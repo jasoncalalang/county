@@ -39,7 +39,6 @@ describe("readPrice", () => {
     ["no digit after the point", "120."],
     ["two points", "1.2.3"],
     ["a unit after the number", "120 pesos"],
-    ["a comma as the decimal mark", "120,5"],
     ["not a number", "NaN"],
     ["infinity", "Infinity"],
   ])("rejects %s", (_what, text) => {
@@ -68,6 +67,10 @@ describe("readPrice", () => {
       expect(readPrice("₱₱5")).toBe(5);
       expect(readPrice("12₱")).toBe(12);
       expect(readPrice(",5")).toBe(5);
+    });
+
+    it("reads a comma decimal mark as a thousands separator", () => {
+      expect(readPrice("120,5")).toBe(1205);
     });
   });
 });

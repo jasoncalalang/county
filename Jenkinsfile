@@ -113,29 +113,55 @@ spec:
             parallel {
                 stage('api image') {
                     steps {
-                        container('kaniko-api') {
-                            sh '''
-                                /kaniko/executor \
-                                    --context=dir://$WORKSPACE \
-                                    --dockerfile=api/Dockerfile \
-                                    --destination=ghcr.io/jasoncalalang/county-api:$GIT_COMMIT \
-                                    --cache=true \
-                                    --cache-repo=ghcr.io/jasoncalalang/county-api-cache
-                            '''
+                        script {
+                            // ADR 0007: a tag is never pushed twice, so a rebuild or replay of a commit skips the build.
+                            def status = 2
+                            container('helm') {
+                                status = sh(returnStatus: true, script: 'sh deploy/image-exists.sh ghcr.io jasoncalalang/county-api $GIT_COMMIT')
+                            }
+                            if (status == 0) {
+                                echo 'county-api for this commit is already in the registry, not building it again'
+                            } else if (status == 1) {
+                                container('kaniko-api') {
+                                    sh '''
+                                        /kaniko/executor \
+                                            --context=dir://$WORKSPACE \
+                                            --dockerfile=api/Dockerfile \
+                                            --destination=ghcr.io/jasoncalalang/county-api:$GIT_COMMIT \
+                                            --cache=true \
+                                            --cache-repo=ghcr.io/jasoncalalang/county-api-cache
+                                    '''
+                                }
+                            } else {
+                                error('cannot tell whether county-api for this commit is in the registry')
+                            }
                         }
                     }
                 }
                 stage('web image') {
                     steps {
-                        container('kaniko-web') {
-                            sh '''
-                                /kaniko/executor \
-                                    --context=dir://$WORKSPACE \
-                                    --dockerfile=web/Dockerfile \
-                                    --destination=ghcr.io/jasoncalalang/county-web:$GIT_COMMIT \
-                                    --cache=true \
-                                    --cache-repo=ghcr.io/jasoncalalang/county-web-cache
-                            '''
+                        script {
+                            // ADR 0007: a tag is never pushed twice, so a rebuild or replay of a commit skips the build.
+                            def status = 2
+                            container('helm') {
+                                status = sh(returnStatus: true, script: 'sh deploy/image-exists.sh ghcr.io jasoncalalang/county-web $GIT_COMMIT')
+                            }
+                            if (status == 0) {
+                                echo 'county-web for this commit is already in the registry, not building it again'
+                            } else if (status == 1) {
+                                container('kaniko-web') {
+                                    sh '''
+                                        /kaniko/executor \
+                                            --context=dir://$WORKSPACE \
+                                            --dockerfile=web/Dockerfile \
+                                            --destination=ghcr.io/jasoncalalang/county-web:$GIT_COMMIT \
+                                            --cache=true \
+                                            --cache-repo=ghcr.io/jasoncalalang/county-web-cache
+                                    '''
+                                }
+                            } else {
+                                error('cannot tell whether county-web for this commit is in the registry')
+                            }
                         }
                     }
                 }

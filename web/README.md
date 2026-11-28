@@ -15,13 +15,19 @@ npm run e2e      # Playwright against the production build of this checkout
 
 Run `npm run build` before any push: Vitest does not type-check.
 
+Logic that can be tested (validation, mapping, fetch and retry) lives in `lib/` with Vitest unit
+tests that need no DOM; hooks are thin wrappers over those functions, and the Playwright suites
+cover the wiring. Code that reads time takes a `now` argument.
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `app/order/[token]/**/route.ts` | The reseller's order page: plain HTML from route handlers, no React runtime, works with JavaScript off. Rendering in `lib/order-page/`. |
 | `auth.ts`, `app/auth/`, `proxy.ts` | Google sign-in with Auth.js at `/auth` (ADR 0002, ADR 0010). The session carries the Google ID token and refreshes it. |
-| `app/(dashboard)/` | The wholesaler dashboard, client-rendered, calling `/api` with the ID token. |
+| `app/(dashboard)/` | The wholesaler dashboard, client-rendered, calling `/api` with the ID token. Pages only wire and render. |
+| `lib/dashboard/` | The dashboard's testable logic: the API call and its 401 retry (`api.ts`), the load state (`load.ts`, wired by the `useLoad` hook in `use-load.ts`), form reading and validation (`price.ts`, `product-form.ts`, `reseller-form.ts`, `business-form.ts`, `quotes.ts`), and mapping an API refusal to field messages and toasts (`errors.ts`). `structure.test.ts` keeps the pages under a line limit and free of input parsing. |
+| `lib/auth/` | The token refresh decision (`refresh.ts`), from a `now` argument and an injected refresh call; `auth.ts` only wires it. |
 | `app/setup/`, `app/page.tsx` | Set-up after the first sign-in, and the sign-in page. |
 | `app/tokens.css` | Design tokens (UI design, section 3). The order page repeats them; a test keeps them equal. |
 

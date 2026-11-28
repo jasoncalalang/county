@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import ph.com.ridgewell.county.domain.Requests;
 
 public final class Inputs {
   private Inputs() {}
@@ -14,7 +15,11 @@ public final class Inputs {
   public record Business(
       @NotBlank @Size(max = 80) @Storable String name,
       @NotNull String cutoff,
-      @NotEmpty Set<@NotNull @Min(1) @Max(7) Integer> deliveryDays) {}
+      @NotEmpty Set<@NotNull @Min(1) @Max(7) Integer> deliveryDays) {
+    Requests.Settings toSettings() {
+      return new Requests.Settings(name, cutoff, deliveryDays);
+    }
+  }
 
   public record Product(
       @NotBlank @Size(max = 80) @Storable String name,

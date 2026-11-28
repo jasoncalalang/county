@@ -11,6 +11,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.persistence.Owners;
 
 @QuarkusTest
@@ -18,7 +19,7 @@ class IdentityPersistenceTest {
   @Inject AgroalDataSource source;
   @Inject Owners owners;
 
-  private long userId(Views.Me me) {
+  private long userId(Results.Me me) {
     return me.user().id();
   }
 

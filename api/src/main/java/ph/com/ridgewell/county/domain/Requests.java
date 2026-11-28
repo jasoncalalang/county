@@ -1,0 +1,17 @@
+package ph.com.ridgewell.county.domain;
+
+import java.util.Set;
+
+/**
+ * What a caller asks a service to do, once the {@code api} package has validated it. Plain values:
+ * a service never sees the request types of the wire.
+ */
+public final class Requests {
+  private Requests() {}
+
+  /**
+   * A business's name, cut-off and delivery days. The cut-off is still text: the service reads it
+   * after its tenant checks, so a bad cut-off is reported at the same point as before.
+   */
+  public record Settings(String name, String cutoff, Set<Integer> deliveryDays) {}
+}

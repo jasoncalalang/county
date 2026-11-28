@@ -29,7 +29,7 @@ public class OwnerResource {
   public Views.Me me() {
     String subject = subject();
     var jwt = (JsonWebToken) identity.getPrincipal();
-    return owners.me(subject, jwt.getClaim("name"), jwt.getClaim("email"));
+    return BusinessViews.me(owners.me(subject, jwt.getClaim("name"), jwt.getClaim("email")));
   }
 
   @POST
@@ -39,21 +39,21 @@ public class OwnerResource {
       content = @Content(schema = @Schema(implementation = Views.Business.class)))
   public Response create(@jakarta.validation.constraints.NotNull @Valid Inputs.Business input) {
     return Response.status(201)
-        .entity(owners.create(subject(), input))
+        .entity(BusinessViews.business(owners.create(subject(), input.toSettings())))
         .build();
   }
 
   @GET
   @Path("settings")
   public Views.Business settings() {
-    return owners.settings(subject());
+    return BusinessViews.business(owners.settings(subject()));
   }
 
   @PUT
   @Path("settings")
   public Views.Business settings(
       @jakarta.validation.constraints.NotNull @Valid Inputs.Business input) {
-    return owners.saveSettings(subject(), input);
+    return BusinessViews.business(owners.saveSettings(subject(), input.toSettings()));
   }
 
   /**
@@ -65,6 +65,6 @@ public class OwnerResource {
   public Views.SettingsPreview preview(
       @QueryParam("cutoff") String cutoff, @QueryParam("deliveryDays") List<String> deliveryDays) {
     subject();
-    return settingsPreviews.preview(cutoff, deliveryDays);
+    return BusinessViews.preview(settingsPreviews.preview(cutoff, deliveryDays));
   }
 }

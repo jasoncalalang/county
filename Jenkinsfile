@@ -41,7 +41,13 @@ spec:
         - {name: POSTGRES_USER, value: county}
         - {name: POSTGRES_DB, value: county_test}
         - {name: POSTGRES_HOST_AUTH_METHOD, value: trust}
-    - name: kaniko
+    - name: kaniko-api
+      image: ghcr.io/osscontainertools/kaniko:debug@sha256:b3cadc638a5b0a7e8ae7b3b76704821b2b5f191163222da401283541c8fa2d41
+      command: [/busybox/cat]
+      tty: true
+      volumeMounts:
+        - {name: registry-config, mountPath: /kaniko/.docker}
+    - name: kaniko-web
       image: ghcr.io/osscontainertools/kaniko:debug@sha256:b3cadc638a5b0a7e8ae7b3b76704821b2b5f191163222da401283541c8fa2d41
       command: [/busybox/cat]
       tty: true
@@ -107,7 +113,7 @@ spec:
             parallel {
                 stage('api image') {
                     steps {
-                        container('kaniko') {
+                        container('kaniko-api') {
                             sh '''
                                 /kaniko/executor \
                                     --context=dir://$WORKSPACE \
@@ -121,7 +127,7 @@ spec:
                 }
                 stage('web image') {
                     steps {
-                        container('kaniko') {
+                        container('kaniko-web') {
                             sh '''
                                 /kaniko/executor \
                                     --context=dir://$WORKSPACE \

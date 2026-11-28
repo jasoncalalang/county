@@ -21,7 +21,7 @@ public class ResellerResource {
 
   @GET
   public Views.Catalog catalog(@PathParam("token") String token) {
-    return orders.catalog(token);
+    return OrderViews.catalog(orders.catalog(token));
   }
 
   @POST
@@ -37,22 +37,22 @@ public class ResellerResource {
   public Response place(
       @PathParam("token") String token,
       @jakarta.validation.constraints.NotNull @Valid Inputs.Place input) {
-    var result = orders.place(token, input);
+    var result = orders.place(token, input.requestedLines(), input.note(), input.idempotencyKey());
     return Response.status(result.replay() ? 200 : 201)
-        .entity(result.order())
+        .entity(OrderViews.order(result.order()))
         .build();
   }
 
   @GET
   @Path("orders/{id}")
   public Views.Order order(@PathParam("token") String token, @PathParam("id") long id) {
-    return orders.getPublic(token, id);
+    return OrderViews.order(orders.getPublic(token, id));
   }
 
   @POST
   @Path("orders/{id}/cancel")
   public Views.Order cancel(@PathParam("token") String token, @PathParam("id") long id) {
-    return actions.cancelByReseller(token, id);
+    return OrderViews.order(actions.cancelByReseller(token, id));
   }
 
   @GET
@@ -82,7 +82,9 @@ public class ResellerResource {
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.AcceptQuote input) {
     var result = quotes.accept(token, id, input);
-    return Response.status(result.replay() ? 200 : 201).entity(result.order()).build();
+    return Response.status(result.replay() ? 200 : 201)
+        .entity(OrderViews.order(result.order()))
+        .build();
   }
 
   @POST

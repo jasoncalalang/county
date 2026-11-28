@@ -47,4 +47,71 @@ public final class Results {
       Instant linkExpiresAt,
       Instant lastOrderAt,
       Long priceTierId) {}
+
+  public record CatalogProduct(long id, String name, String unit, BigDecimal price) {}
+
+  public record OrderLine(
+      long productId,
+      String productName,
+      String unit,
+      BigDecimal quantity,
+      BigDecimal price,
+      BigDecimal total) {}
+
+  public record OrderItem(String productName, String unit, BigDecimal quantity) {}
+
+  public record OrderSummary(
+      long id,
+      long number,
+      long resellerId,
+      String resellerName,
+      Instant placedAt,
+      LocalDate deliveryDate,
+      OrderRules.Status status,
+      BigDecimal total,
+      boolean paid,
+      String note,
+      List<OrderItem> items) {}
+
+  public record RecentOrder(
+      long id,
+      long number,
+      LocalDate deliveryDate,
+      BigDecimal total,
+      OrderRules.Status status,
+      Instant placedAt) {}
+
+  public record OrderEvent(
+      Instant at,
+      OrderRules.Status fromStatus,
+      OrderRules.Status toStatus,
+      boolean paid,
+      OrderRules.Actor actorType,
+      String actorName) {}
+
+  public record Order(
+      long id,
+      long resellerId,
+      String resellerName,
+      long number,
+      Instant placedAt,
+      LocalDate deliveryDate,
+      OrderRules.Status status,
+      BigDecimal total,
+      String note,
+      boolean paid,
+      Instant confirmedAt,
+      Instant deliveredAt,
+      Instant cancelledAt,
+      Instant paidAt,
+      List<OrderLine> lines,
+      List<OrderEvent> events) {}
+
+  public record Catalog(
+      String businessName,
+      String resellerName,
+      LocalDate deliveryDate,
+      LocalTime cutoff,
+      List<CatalogProduct> products,
+      List<RecentOrder> recentOrders) {}
 }

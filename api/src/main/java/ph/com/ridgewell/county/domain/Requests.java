@@ -18,4 +18,7 @@ public final class Requests {
 
   /** A product's name, unit and price; {@code active} is null when the caller left it unset. */
   public record Product(String name, String unit, BigDecimal price, Boolean active) {}
+
+  /** A quantity of a product on an order or a quote. */
+  public record Line(long productId, BigDecimal quantity) {}
 }

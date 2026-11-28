@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import java.util.List;
+import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Results;
 
 /** The wire form of products, price tiers, tier prices and the production run. */
@@ -43,7 +44,11 @@ final class CatalogViews {
             .map(
                 l ->
                     new Views.ProductionLine(
-                        l.productId(), l.productName(), l.unit(), l.quantity(), l.orderCount()))
+                        l.productId(),
+                        l.productName(),
+                        l.unit(),
+                        Quantity.wire(l.quantity()),
+                        l.orderCount()))
             .toList(),
         run.unconfirmedCount());
   }

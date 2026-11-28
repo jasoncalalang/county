@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.util.*;
 import ph.com.ridgewell.county.api.*;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.QuoteRules;
 import ph.com.ridgewell.county.domain.QuoteRules.Actor;
@@ -39,7 +40,7 @@ public class Quotes {
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
 
-  public record Acceptance(boolean replay, Views.Order order) {}
+  public record Acceptance(boolean replay, Results.Order order) {}
 
   /** The business day of an instant: expiry is judged on Manila calendar days. */
   private static LocalDate today(Instant now) {
@@ -94,7 +95,7 @@ public class Quotes {
     LocalDate today = today(now);
     if (input.expiresOn().isBefore(today))
       throw Refusal.field("expiresOn", "Choose today or a later day");
-    var priced = pricing.price(reseller, input.lines());
+    var priced = pricing.price(reseller, input.requestedLines());
     var q = new Quote();
     q.tenantId = tenant;
     q.resellerId = reseller.id;
@@ -165,7 +166,7 @@ public class Quotes {
     List<Quote> found =
         Quote.<Quote>list(query.toString(), Sort.descending("number"), params);
     Map<Long, String> names =
-        Orders.resellerNames(tenant, found.stream().map(q -> q.resellerId).toList());
+        orders.resellerNames(tenant, found.stream().map(q -> q.resellerId).toList());
     return found.stream().map(q -> summary(q, names.get(q.resellerId), today)).toList();
   }
 
@@ -305,7 +306,7 @@ public class Quotes {
     reseller.hasOrdered = true;
     reseller.status = ResellerStatus.ACTIVE.wire();
     SalesOrder.flush();
-    return new Acceptance(false, Orders.view(order, lines));
+    return new Acceptance(false, orders.view(order, lines));
   }
 
   private static Views.QuoteSummary summary(Quote q, String resellerName, LocalDate today) {
@@ -321,18 +322,18 @@ public class Quotes {
         q.total);
   }
 
-  private static Views.Quote view(Quote q, LocalDate today) {
+  private Views.Quote view(Quote q, LocalDate today) {
     return view(
         q,
         QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id),
         today);
   }
 
-  private static Views.Quote view(Quote q, List<QuoteLine> lines, LocalDate today) {
+  private Views.Quote view(Quote q, List<QuoteLine> lines, LocalDate today) {
     return new Views.Quote(
         q.id,
         q.resellerId,
-        Orders.resellerNames(q.tenantId, List.of(q.resellerId)).get(q.resellerId),
+        orders.resellerNames(q.tenantId, List.of(q.resellerId)).get(q.resellerId),
         q.number,
         Times.instant(q.createdAt),
         q.deliveryDate.toString(),

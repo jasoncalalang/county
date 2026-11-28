@@ -11,7 +11,6 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
-import ph.com.ridgewell.county.api.*;
 import ph.com.ridgewell.county.domain.*;
 
 /**
@@ -29,7 +28,7 @@ public class Orders {
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
 
-  public record Placement(boolean replay, Views.Order order) {}
+  public record Placement(boolean replay, Results.Order order) {}
 
   static LocalDate delivery(Business business, Instant now) {
     return delivery(business.cutoff, business.deliveryDays, now);
@@ -62,21 +61,21 @@ public class Orders {
   }
 
   @Transactional
-  public Views.Catalog catalog(String token) {
+  public Results.Catalog catalog(String token) {
     var reseller = links.resolve(token, NONE);
     Business business = Business.findById(reseller.tenantId);
     Map<Long, BigDecimal> tierPrices = tierPrices(reseller);
-    return new Views.Catalog(
+    return new Results.Catalog(
         business.name,
         reseller.name,
-        delivery(business, Times.now(clock)).toString(),
-        Times.clock(business.cutoff),
+        delivery(business, Times.now(clock)),
+        business.cutoff,
         Product.<Product>list(
                 "tenantId = ?1 and active = true", Sort.by("id"), reseller.tenantId)
             .stream()
             .map(
                 p ->
-                    new Views.CatalogProduct(
+                    new Results.CatalogProduct(
                         p.id, p.name, p.unit, tierPrices.getOrDefault(p.id, p.price)))
             .toList(),
         SalesOrder.<SalesOrder>find(
@@ -89,24 +88,25 @@ public class Orders {
             .stream()
             .map(
                 o ->
-                    new Views.RecentOrder(
+                    new Results.RecentOrder(
                         o.id,
                         o.number,
-                        o.deliveryDate.toString(),
+                        o.deliveryDate,
                         o.total,
-                        o.status,
-                        Times.instant(o.placedAt)))
+                        o.currentStatus(),
+                        o.placedAt))
             .toList());
   }
 
   @Transactional
-  public Views.Order getPublic(String token, long id) {
+  public Results.Order getPublic(String token, long id) {
     var reseller = links.resolve(token, NONE);
     return resellerView(order(reseller.tenantId, id, reseller.id, NONE));
   }
 
   @Transactional
-  public Placement place(String token, Inputs.Place input) {
+  public Placement place(
+      String token, List<Requests.Line> submitted, String note, UUID idempotencyKey) {
     var reseller = links.resolve(token, PESSIMISTIC_WRITE);
     // The business lock serializes numbering and the idempotency check for this business.
     Business business = Business.findById(reseller.tenantId, PESSIMISTIC_WRITE);
@@ -114,7 +114,7 @@ public class Orders {
         SalesOrder.<SalesOrder>find(
                 "tenantId = ?1 and idempotencyKey = ?2",
                 reseller.tenantId,
-                input.idempotencyKey())
+                idempotencyKey)
             .singleResultOptional();
     if (existing.isPresent()) {
       // A key used by another reseller of this business must not reveal that order.
@@ -122,7 +122,7 @@ public class Orders {
         throw Refusal.conflict("Idempotency key already used");
       return new Placement(true, resellerView(existing.get()));
     }
-    var priced = pricing.price(reseller, input.lines());
+    var priced = pricing.price(reseller, submitted);
     List<OrderLine> lines = new ArrayList<>();
     for (var p : priced.lines()) {
       var saved = new OrderLine();
@@ -143,8 +143,8 @@ public class Orders {
     order.placedAt = now;
     order.deliveryDate = delivery(business, now);
     order.total = priced.total();
-    order.note = input.note() == null ? "" : input.note();
-    order.idempotencyKey = input.idempotencyKey();
+    order.note = note == null ? "" : note;
+    order.idempotencyKey = idempotencyKey;
     order.persist();
     for (var line : lines) {
       line.orderId = order.id;
@@ -157,12 +157,12 @@ public class Orders {
   }
 
   @Transactional
-  public Views.Order get(String subject, long id) {
+  public Results.Order get(String subject, long id) {
     return ownerView(order(tenants.of(subject).id, id, null, NONE));
   }
 
   @Transactional
-  public List<Views.OrderSummary> list(String subject, String date, String status) {
+  public List<Results.OrderSummary> list(String subject, String date, String status) {
     StringBuilder query = new StringBuilder("tenantId = :tenant");
     Map<String, Object> params = new HashMap<>();
     params.put("tenant", tenants.of(subject).id);
@@ -179,25 +179,25 @@ public class Orders {
         SalesOrder.<SalesOrder>list(query.toString(), Sort.by("number"), params);
     if (found.isEmpty()) return List.of();
     List<Long> ids = found.stream().map(o -> o.id).toList();
-    Map<Long, List<Views.OrderItem>> items = new HashMap<>();
+    Map<Long, List<Results.OrderItem>> items = new HashMap<>();
     for (OrderLine l :
         OrderLine.<OrderLine>list(
             "tenantId = ?1 and orderId in ?2", Sort.by("orderId").and("id"), tenant, ids))
       items
           .computeIfAbsent(l.orderId, k -> new ArrayList<>())
-          .add(new Views.OrderItem(l.productName, l.unit, Quantity.wire(l.quantity)));
+          .add(new Results.OrderItem(l.productName, l.unit, l.quantity));
     Map<Long, String> names = resellerNames(tenant, found.stream().map(o -> o.resellerId).toList());
     return found.stream()
         .map(
             o ->
-                new Views.OrderSummary(
+                new Results.OrderSummary(
                     o.id,
                     o.number,
                     o.resellerId,
                     names.get(o.resellerId),
-                    Times.instant(o.placedAt),
-                    o.deliveryDate.toString(),
-                    o.status,
+                    o.placedAt,
+                    o.deliveryDate,
+                    o.currentStatus(),
                     o.total,
                     o.paid,
                     o.note,
@@ -205,7 +205,7 @@ public class Orders {
         .toList();
   }
 
-  static Map<Long, String> resellerNames(long tenant, Collection<Long> ids) {
+  Map<Long, String> resellerNames(long tenant, Collection<Long> ids) {
     Map<Long, String> names = new HashMap<>();
     for (Reseller r :
         Reseller.<Reseller>list("tenantId = ?1 and id in ?2", tenant, new HashSet<>(ids)))
@@ -246,7 +246,7 @@ public class Orders {
                         (Long) r[0],
                         (String) r[1],
                         (String) r[2],
-                        Quantity.wire((BigDecimal) r[3]),
+                        (BigDecimal) r[3],
                         ((Number) r[4]).longValue()))
             .toList();
     long unconfirmed =
@@ -258,7 +258,7 @@ public class Orders {
     return new Results.ProductionRun(delivery, lines, unconfirmed);
   }
 
-  static SalesOrder order(long tenant, long id, Long reseller, LockModeType lock) {
+  SalesOrder order(long tenant, long id, Long reseller, LockModeType lock) {
     return SalesOrder.inTenant(tenant, id, reseller, lock)
         .orElseThrow(() -> Refusal.notFound());
   }
@@ -268,46 +268,41 @@ public class Orders {
   }
 
   /** An order as the owner sees it, with its history. */
-  Views.Order ownerView(SalesOrder o) {
+  Results.Order ownerView(SalesOrder o) {
     return view(o, lines(o), history.forOwner(o));
   }
 
   /** An order as its reseller sees it: the history names the business, never the owner. */
-  Views.Order resellerView(SalesOrder o) {
+  Results.Order resellerView(SalesOrder o) {
     return view(o, lines(o), history.forReseller(o));
   }
 
-  static Views.Order view(SalesOrder o, List<OrderLine> lines) {
+  Results.Order view(SalesOrder o, List<OrderLine> lines) {
     return view(o, lines, List.of());
   }
 
-  private static Views.Order view(
-      SalesOrder o, List<OrderLine> lines, List<Views.OrderEvent> events) {
-    return new Views.Order(
+  private Results.Order view(
+      SalesOrder o, List<OrderLine> lines, List<Results.OrderEvent> events) {
+    return new Results.Order(
         o.id,
         o.resellerId,
         resellerNames(o.tenantId, List.of(o.resellerId)).get(o.resellerId),
         o.number,
-        Times.instant(o.placedAt),
-        o.deliveryDate.toString(),
-        o.status,
+        o.placedAt,
+        o.deliveryDate,
+        o.currentStatus(),
         o.total,
         o.note,
         o.paid,
-        Times.instant(o.confirmedAt),
-        Times.instant(o.deliveredAt),
-        Times.instant(o.cancelledAt),
-        Times.instant(o.paidAt),
+        o.confirmedAt,
+        o.deliveredAt,
+        o.cancelledAt,
+        o.paidAt,
         lines.stream()
             .map(
                 l ->
-                    new Views.OrderLine(
-                        l.productId,
-                        l.productName,
-                        l.unit,
-                        Quantity.wire(l.quantity),
-                        l.price,
-                        l.total))
+                    new Results.OrderLine(
+                        l.productId, l.productName, l.unit, l.quantity, l.price, l.total))
             .toList(),
         events);
   }

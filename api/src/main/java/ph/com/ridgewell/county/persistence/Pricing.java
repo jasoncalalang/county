@@ -9,9 +9,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import ph.com.ridgewell.county.api.Inputs;
-import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Money;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Unit;
 
 /** Prices submitted lines for a reseller; shared by placing an order and creating a quote. */
@@ -30,7 +30,7 @@ public class Pricing {
    * line as submitted. Each line is rounded half up to centavos and the total is their sum
    * (ADR 0017).
    */
-  Priced price(Reseller reseller, List<Inputs.Line> submitted) {
+  Priced price(Reseller reseller, List<Requests.Line> submitted) {
     Map<Long, Integer> firstIndex = new HashMap<>();
     for (int i = 0; i < submitted.size(); i++)
       if (firstIndex.putIfAbsent(submitted.get(i).productId(), i) != null)
@@ -40,7 +40,7 @@ public class Pricing {
     BigDecimal total = new BigDecimal("0.00");
     // Ascending product ids: a stable lock order avoids deadlocks with product edits.
     for (var line :
-        submitted.stream().sorted(Comparator.comparing(Inputs.Line::productId)).toList()) {
+        submitted.stream().sorted(Comparator.comparing(Requests.Line::productId)).toList()) {
       String field = "lines[" + firstIndex.get(line.productId()) + "]";
       var product =
           Product.inTenant(reseller.tenantId, line.productId(), PESSIMISTIC_READ)

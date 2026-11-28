@@ -43,12 +43,20 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal quantity) {}
+          BigDecimal quantity) {
+    Requests.Line toRequest() {
+      return new Requests.Line(productId, quantity);
+    }
+  }
 
   public record Place(
       @NotEmpty @Size(max = 50) List<@NotNull @Valid Line> lines,
       @Size(max = 500) @Storable String note,
-      @NotNull UUID idempotencyKey) {}
+      @NotNull UUID idempotencyKey) {
+    List<Requests.Line> requestedLines() {
+      return lines.stream().map(Line::toRequest).toList();
+    }
+  }
 
   public record Deliver(@NotNull Boolean paid) {}
 
@@ -71,7 +79,11 @@ public final class Inputs {
       @NotNull
           @org.eclipse.microprofile.openapi.annotations.media.Schema(
               description = "Last day the reseller can accept, in the business timezone")
-          LocalDate expiresOn) {}
+          LocalDate expiresOn) {
+    public List<Requests.Line> requestedLines() {
+      return lines.stream().map(Line::toRequest).toList();
+    }
+  }
 
   public record AcceptQuote(@NotNull UUID idempotencyKey) {}
 

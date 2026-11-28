@@ -43,18 +43,19 @@ public class Discrepancies {
   @Inject Clock clock;
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
+  @Inject Orders orders;
 
   public record Filing(boolean replay, Views.Discrepancy report) {}
 
   /** The owner's order, write-locked. */
   private SalesOrder ownersOrder(String subject, long orderId) {
-    return Orders.order(tenants.of(subject).id, orderId, null, PESSIMISTIC_WRITE);
+    return orders.order(tenants.of(subject).id, orderId, null, PESSIMISTIC_WRITE);
   }
 
   /** The link's reseller, write-locked, then the reseller's order, write-locked (ADR 0013). */
   private SalesOrder resellersOrder(String token, long orderId) {
     var reseller = links.resolve(token, PESSIMISTIC_WRITE);
-    return Orders.order(reseller.tenantId, orderId, reseller.id, PESSIMISTIC_WRITE);
+    return orders.order(reseller.tenantId, orderId, reseller.id, PESSIMISTIC_WRITE);
   }
 
   @Transactional
@@ -71,14 +72,14 @@ public class Discrepancies {
 
   @Transactional
   public Views.Discrepancy forOwner(String subject, long orderId) {
-    var order = Orders.order(tenants.of(subject).id, orderId, null, NONE);
+    var order = orders.order(tenants.of(subject).id, orderId, null, NONE);
     return existing(order);
   }
 
   @Transactional
   public Views.Discrepancy forReseller(String token, long orderId) {
     var reseller = links.resolve(token, NONE);
-    var order = Orders.order(reseller.tenantId, orderId, reseller.id, NONE);
+    var order = orders.order(reseller.tenantId, orderId, reseller.id, NONE);
     return existing(order);
   }
 
@@ -134,9 +135,9 @@ public class Discrepancies {
     return summaries(tenant, found.getResultList());
   }
 
-  private static List<Views.DiscrepancySummary> summaries(long tenant, List<Object[]> rows) {
+  private List<Views.DiscrepancySummary> summaries(long tenant, List<Object[]> rows) {
     Map<Long, String> names =
-        Orders.resellerNames(
+        orders.resellerNames(
             tenant, rows.stream().map(row -> ((SalesOrder) row[1]).resellerId).toList());
     return rows.stream()
         .map(

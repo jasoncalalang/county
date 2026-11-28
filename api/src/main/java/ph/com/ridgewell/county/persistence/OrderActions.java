@@ -12,9 +12,9 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
-import ph.com.ridgewell.county.domain.Refusal;
-import ph.com.ridgewell.county.api.Views;
 import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Results;
 
 /**
  * What an owner or a reseller does to an order. One method per action, each one transaction that
@@ -31,9 +31,9 @@ public class OrderActions {
   @Inject Tenants tenants;
 
   @Transactional
-  public Views.Order confirm(String subject, long orderId) {
+  public Results.Order confirm(String subject, long orderId) {
     var owner = tenants.of(subject);
-    var order = Orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
+    var order = orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, CONFIRMED, OWNER);
     order.confirmedAt = at;
@@ -41,9 +41,9 @@ public class OrderActions {
   }
 
   @Transactional
-  public Views.Order cancelByOwner(String subject, long orderId) {
+  public Results.Order cancelByOwner(String subject, long orderId) {
     var owner = tenants.of(subject);
-    var order = Orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
+    var order = orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, CANCELLED, OWNER);
     order.cancelledAt = at;
@@ -51,9 +51,9 @@ public class OrderActions {
   }
 
   @Transactional
-  public Views.Order cancelByReseller(String token, long orderId) {
+  public Results.Order cancelByReseller(String token, long orderId) {
     var reseller = links.resolve(token, PESSIMISTIC_WRITE);
-    var order = Orders.order(reseller.tenantId, orderId, reseller.id, PESSIMISTIC_WRITE);
+    var order = orders.order(reseller.tenantId, orderId, reseller.id, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, CANCELLED, RESELLER);
     order.cancelledAt = at;
@@ -63,9 +63,9 @@ public class OrderActions {
   }
 
   @Transactional
-  public Views.Order deliver(String subject, long orderId, boolean paid) {
+  public Results.Order deliver(String subject, long orderId, boolean paid) {
     var owner = tenants.of(subject);
-    var order = Orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
+    var order = orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, DELIVERED, OWNER);
     order.deliveredAt = at;
@@ -75,9 +75,9 @@ public class OrderActions {
   }
 
   @Transactional
-  public Views.Order markPaid(String subject, long orderId) {
+  public Results.Order markPaid(String subject, long orderId) {
     var owner = tenants.of(subject);
-    var order = Orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
+    var order = orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var status = order.currentStatus();
     if (status != DELIVERED || order.paid) throw changed(status);
@@ -103,7 +103,7 @@ public class OrderActions {
     return Refusal.conflict("Order is now " + status.wire());
   }
 
-  private Views.Order recordedByOwner(
+  private Results.Order recordedByOwner(
       Business owner,
       SalesOrder order,
       OrderRules.Status from,

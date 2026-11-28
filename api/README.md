@@ -43,7 +43,8 @@ For domain-only tests: `./gradlew test --tests 'ph.com.ridgewell.county.domain.*
 
 Every read of the current time in `src/main` goes through the injected `java.time.Clock`
 that `Clocks` produces (`Clock.systemUTC()`); persistence code reads it through
-`Times.now(clock)`, once per action. In `@QuarkusTest` classes the clock is a `TestClock`
+`Times.now(clock)`, once per action and after the action's last row lock, so a request that waited
+acts at the time it got the lock, not the time it arrived. In `@QuarkusTest` classes the clock is a `TestClock`
 (`src/test`, replaces the `Clocks` producer for tests only): it follows the system clock until
 a test pins it.
 

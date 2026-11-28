@@ -62,7 +62,7 @@ forms.
 | J2 | A failed refresh leaves the user in a half-signed-in state, still sending an expired token | A second 401, or a refreshed session carrying an error, signs out to `/?reason=expired` and throws | V2 |
 | J3 | The refresh token or ID token leaks to the browser, a log or an error message | The refresh token never leaves the server-side token object; the session exposes only what it does today; errors carry a status, not a token; nothing is logged | V3 |
 | J4 | The token is refreshed too late (requests fail) or on every request (rate limits, latency) | Refresh only inside the margin before expiry, decided from the `now` argument | V3 |
-| J5 | A price the API would reject, or an absurd one, is sent because the client parsed it loosely (`1e5`, `1,000`, negative, more than two decimals, above the ceiling) | `readPrice` accepts only plain decimal text within bounds; everything else is a field error before any request | V1 |
+| J5 | A price the API would reject, or an absurd one, is sent because the client parsed it loosely (`1e5`, a misplaced comma such as `120,5` or `1,2,3`, a misplaced `₱`, negative, more than two decimals, above the ceiling) | `readPrice` accepts only plain decimal text within bounds, with `1,000` accepted as a thousands separator and a comma anywhere else rejected; everything else is a field error before any request | V1 |
 | J6 | A slow response from an earlier load overwrites newer data (a list shows stale orders after a reload) | The load reducer ignores a response that is not from the latest request | V4 |
 | J7 | Server text reaches the page as HTML | Messages stay text rendered by React; no `dangerouslySetInnerHTML` appears in the dashboard | V6 |
 | J8 | An API field error is shown under the wrong field, or dropped | Mapping from `ApiError.fields` to form fields is a tested function | V5 |
@@ -73,7 +73,7 @@ Vitest, in `web/lib/**`, no DOM. Times are passed in as `now`.
 
 | # | Behaviour | File | Fails first because |
 |---|---|---|---|
-| V1 | `readPrice`: accepts `120`, `120.5`, `120.50`, surrounding spaces; rejects empty, `abc`, `-1`, `0` if the page rejects it today, `1e5`, `1,000`, three decimals, above the ceiling; returns exactly what the page computes today for accepted input | `lib/dashboard/price.test.ts` | stub |
+| V1 | `readPrice`: accepts `120`, `120.5`, `120.50`, surrounding spaces; rejects empty, `abc`, `-1`, `0`, `1e5`, three decimals, above the ceiling, and a comma anywhere but a thousands separator (`120,5`, `1,2,3`, `,5`, `1,00`), a `₱` anywhere but the start (`12₱`, `₱₱5`) and spaces inside the number (`1 2 0`); accepts `1,000`, `12,345.50`, `1,000,000` and a leading `₱`; returns exactly what the page computed for input both accept | `lib/dashboard/price.test.ts` | stub |
 | V2 | The 401 retry cases listed in scope | `lib/dashboard/api.test.ts` | stub |
 | V3 | The token refresh cases listed in scope; the returned session fields are exactly today's; an error result carries no token text | `lib/auth/refresh.test.ts` | stub |
 | V4 | Load reducer: loading, loaded, failed with a message, reload keeps the old data visible if the page does today, a stale response is ignored | `lib/dashboard/load.test.ts` | stub |

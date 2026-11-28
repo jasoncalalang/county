@@ -1,5 +1,5 @@
 // Pure helpers for the dashboard's quote screens, kept apart so they can be tested.
-import type { QuoteStatus, QuoteSummaryView, QuoteView, ResellerView, Unit } from "../api-types";
+import type { ProductView, QuoteStatus, QuoteSummaryView, QuoteView, ResellerView, Unit } from "../api-types";
 import { manilaDate, quoteNumber } from "../format";
 import { parseQuantity } from "../quantity";
 
@@ -116,4 +116,21 @@ export function quoteActionMessage(action: "send" | "cancel", number: number): s
 /** After a 409 and a fresh read: the API's refusal if the status is the one the owner saw, else what the quote is now. */
 export function quoteConflictMessage(refusal: string, before: QuoteStatus, now: QuoteStatus): string {
   return now === before ? refusal : `This quote is now ${now}`;
+}
+
+export function quoteChoices(resellers: ResellerView[], products: ProductView[]): { resellers: ResellerView[]; products: ProductView[] } {
+  void resellers;
+  void products;
+  return { resellers: [], products: [] };
+}
+
+export function productUnits(products: Pick<ProductView, "id" | "unit">[]): Record<string, Unit> {
+  void products;
+  return {};
+}
+
+export function quoteSaveFailure(error: unknown, sent: { productId: number }[]): DraftErrors | null {
+  void error;
+  void sent;
+  return null;
 }

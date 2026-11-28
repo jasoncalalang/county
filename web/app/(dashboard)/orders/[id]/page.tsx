@@ -2,10 +2,11 @@
 // 6.4 One order: lines, note, reseller, history and the same actions as its row.
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { OrderView, ResellerView } from "@/lib/api-types";
 import { ApiError, useApi } from "@/lib/dashboard/api";
 import { orderHistory } from "@/lib/dashboard/orders";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { formatDayTime, formatLongDate, formatMobile, formatMoney } from "@/lib/format";
 import { PaidBadge, StatusBadge } from "../../_components/badges";
 import { DiscrepancySection } from "../../_components/discrepancy-section";
@@ -16,26 +17,16 @@ import ui from "../../../ui.module.css";
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const api = useApi();
-  const [order, setOrder] = useState<OrderView | null>(null);
-  const [reseller, setReseller] = useState<ResellerView | null>(null);
   const [missing, setMissing] = useState(false);
+  const onError = (error: unknown) => {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 422)) setMissing(true);
+  };
 
-  const load = useCallback(async () => {
-    if (!api.ready) return;
-    try {
-      const found = await api.get<OrderView>(`/orders/${encodeURIComponent(id)}`);
-      setOrder(found);
-      const people = await api.get<ResellerView[]>("/resellers");
-      setReseller(people.find((r) => r.id === found.resellerId) ?? null);
-    } catch (error) {
-      if (error instanceof ApiError && (error.status === 404 || error.status === 422)) setMissing(true);
-    }
-  }, [api, id]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  const fetchOrder = useCallback(() => api.get<OrderView>(`/orders/${encodeURIComponent(id)}`), [api, id]);
+  const { data: order, replace: setOrder } = useLoad(fetchOrder, { enabled: api.ready, onError });
+  const fetchResellers = useCallback(() => api.get<ResellerView[]>("/resellers"), [api]);
+  const { data: people } = useLoad(fetchResellers, { enabled: api.ready && order !== null, onError });
+  const reseller = people?.find((r) => r.id === order?.resellerId) ?? null;
 
   const { buttons, dialogs } = useOrderActions(setOrder);
 

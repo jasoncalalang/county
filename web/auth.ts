@@ -3,8 +3,7 @@
 // the session carries the ID token and refreshes it before Google's one-hour expiry.
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-
-const REFRESH_MARGIN_SECONDS = 120;
+import { nextToken, sessionTokens, tokenAtSignIn, type Refreshed } from "./lib/auth/refresh";
 
 async function refreshIdToken(refreshToken: string) {
   const response = await fetch("https://oauth2.googleapis.com/token", {
@@ -19,7 +18,7 @@ async function refreshIdToken(refreshToken: string) {
     cache: "no-store",
   });
   if (!response.ok) throw new Error(`Google token refresh failed: ${response.status}`);
-  return (await response.json()) as { id_token?: string; expires_in: number; refresh_token?: string };
+  return (await response.json()) as Refreshed;
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -36,32 +35,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async jwt({ token, account }) {
       if (account) {
-        return {
-          ...token,
-          idToken: account.id_token,
-          refreshToken: account.refresh_token,
-          expiresAt: account.expires_at,
-          error: undefined,
-        };
+        return tokenAtSignIn(token, account);
       }
-      const now = Math.floor(Date.now() / 1000);
-      if (token.expiresAt && now < token.expiresAt - REFRESH_MARGIN_SECONDS) return token;
-      if (!token.refreshToken) return { ...token, error: "RefreshTokenMissing" };
-      try {
-        const fresh = await refreshIdToken(token.refreshToken);
-        return {
-          ...token,
-          idToken: fresh.id_token ?? token.idToken,
-          expiresAt: now + fresh.expires_in,
-          refreshToken: fresh.refresh_token ?? token.refreshToken,
-          error: undefined,
-        };
-      } catch {
-        return { ...token, error: "RefreshTokenError" };
-      }
+      return nextToken(token, new Date(), refreshIdToken);
     },
     session({ session, token }) {
-      return { ...session, idToken: token.idToken, idTokenExpiresAt: token.expiresAt, error: token.error };
+      return { ...session, ...sessionTokens(token) };
     },
   },
 });

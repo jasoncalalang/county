@@ -62,7 +62,8 @@ export async function callApi<T>(
   let response = await transport.request(token, method, path, body);
   if (response.status === 401) {
     const fresh = await transport.getSession();
-    if (fresh?.idToken && !fresh.error) response = await transport.request(fresh.idToken, method, path, body);
+    // One retry, and only with a token other than the one just refused.
+    if (fresh?.idToken && !fresh.error && fresh.idToken !== token) response = await transport.request(fresh.idToken, method, path, body);
     if (response.status === 401) {
       await transport.signOut({ redirectTo: "/?reason=expired" });
       throw new ApiError({ status: 401, detail: "Please sign in again" });

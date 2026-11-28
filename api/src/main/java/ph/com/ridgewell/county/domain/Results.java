@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -34,4 +35,16 @@ public final class Results {
       long productId, String productName, String unit, BigDecimal quantity, long orderCount) {}
 
   public record ProductionRun(LocalDate date, List<ProductionLine> lines, long unconfirmedCount) {}
+
+  /** The order link is text: {@code Resellers} owns the public URL it is built on. */
+  public record Reseller(
+      long id,
+      String name,
+      String mobile,
+      ResellerStatus status,
+      String token,
+      String orderLink,
+      Instant linkExpiresAt,
+      Instant lastOrderAt,
+      Long priceTierId) {}
 }

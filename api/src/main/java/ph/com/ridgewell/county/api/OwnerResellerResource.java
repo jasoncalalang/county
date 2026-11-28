@@ -28,7 +28,7 @@ public class OwnerResellerResource {
   @GET
   @Path("resellers")
   public List<Views.Reseller> resellers() {
-    return resellers.list(subject());
+    return ResellerViews.resellers(resellers.list(subject()));
   }
 
   @POST
@@ -37,7 +37,9 @@ public class OwnerResellerResource {
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.Reseller.class)))
   public Response reseller(@jakarta.validation.constraints.NotNull @Valid Inputs.Reseller input) {
-    return Response.status(201).entity(resellers.create(subject(), input)).build();
+    return Response.status(201)
+        .entity(ResellerViews.reseller(resellers.create(subject(), input.name(), input.mobile())))
+        .build();
   }
 
   @PUT
@@ -45,24 +47,24 @@ public class OwnerResellerResource {
   public Views.Reseller reseller(
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.Reseller input) {
-    return resellers.update(subject(), id, input);
+    return ResellerViews.reseller(resellers.update(subject(), id, input.name(), input.mobile()));
   }
 
   @POST
   @Path("resellers/{id}/block")
   public Views.Reseller block(@PathParam("id") long id) {
-    return resellers.block(subject(), id);
+    return ResellerViews.reseller(resellers.block(subject(), id));
   }
 
   @POST
   @Path("resellers/{id}/unblock")
   public Views.Reseller unblock(@PathParam("id") long id) {
-    return resellers.unblock(subject(), id);
+    return ResellerViews.reseller(resellers.unblock(subject(), id));
   }
 
   @POST
   @Path("resellers/{id}/reissue-link")
   public Views.Reseller reissueLink(@PathParam("id") long id) {
-    return resellers.reissueLink(subject(), id);
+    return ResellerViews.reseller(resellers.reissueLink(subject(), id));
   }
 }

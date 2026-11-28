@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
@@ -11,5 +12,10 @@ final class WireTimes {
 
   static String clock(LocalTime time) {
     return time.format(CLOCK);
+  }
+
+  /** ISO-8601 in UTC, or null for a time that was never set. */
+  static String instant(Instant instant) {
+    return instant == null ? null : instant.toString();
   }
 }

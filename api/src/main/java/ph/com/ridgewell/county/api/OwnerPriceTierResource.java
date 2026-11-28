@@ -85,6 +85,10 @@ public class OwnerPriceTierResource {
   public Views.Reseller resellerTier(
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.ResellerTier input) {
-    return priceTiers.assignResellerTier(subject(), id, input);
+    Long tier = input.priceTierId();
+    return ResellerViews.reseller(
+        tier == null
+            ? priceTiers.clearResellerTier(subject(), id)
+            : priceTiers.assignResellerTier(subject(), id, tier));
   }
 }

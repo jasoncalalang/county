@@ -112,13 +112,21 @@ class JenkinsfileTest(unittest.TestCase):
                          ["ghcr.io/jasoncalalang/county-api-cache", "ghcr.io/jasoncalalang/county-web-cache"])
 
     def test_parallel_image_builds_use_separate_kaniko_containers(self):
-        used = [re.search(r"container\('([^']+)'\)", stage(self.text, name)).group(1) for name in ("api image", "web image")]
+        used = [re.search(r"container\('(kaniko[^']*)'\)", stage(self.text, name)).group(1) for name in ("api image", "web image")]
         self.assertEqual(len(set(used)), 2, f"both builds run in {used}")
         pod = yaml.safe_load(re.search(r"yaml '''\n(.*?)'''", self.text, re.S).group(1))
         containers = {c["name"]: c for c in pod["spec"]["containers"]}
         for name in used:
             with self.subTest(container=name):
                 self.assertIn("/kaniko/.docker", [m["mountPath"] for m in containers[name]["volumeMounts"]])
+
+    def test_a_tag_already_in_the_registry_is_not_built_or_pushed_again(self):
+        for name, repository in (("api image", "county-api"), ("web image", "county-web")):
+            body = stage(self.text, name)
+            with self.subTest(stage=name):
+                self.assertIn(f"deploy/image-exists.sh ghcr.io jasoncalalang/{repository} $GIT_COMMIT", body)
+                self.assertIn("returnStatus: true", body)
+                self.assertLess(body.index("image-exists.sh"), body.index("/kaniko/executor"))
 
     def test_the_registry_token_is_a_mounted_file_not_a_value(self):
         self.assertIn("/kaniko/.docker", self.text)

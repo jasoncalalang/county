@@ -116,7 +116,18 @@ the D3 offenders still left.
 
 If commit 9 or 10 grows past about 500 changed lines, split it by service, not by layer.
 
-## 5. Open questions
+## 5. Corrections found while building
+
+- D2: an unknown product on a line answers 404, not 422; an inactive one answers 422. The rollback
+  test pins both, and adds first sign-in with a bad cut-off, where a write does precede the refusal.
+- Scope 3: the reseller's tier is not kept as one nullable argument. `PriceTiers` has
+  `assignResellerTier` and `clearResellerTier`, and the resource picks one, because
+  `ResourceStructureTest` and the one-method-per-action rule forbid the nullable id.
+- `Refusal` is complete in the `test:` commit: D1 has to fail on the 500, which a stub cannot do.
+- One refactor commit beyond the sequence: `Wire.parse`, the inverse of `wire()`, replaces nine
+  repeated conversions.
+
+## 6. Open questions
 
 None that block. One to report, not to act on: `status=` and upper case are read differently by
 the quote list and the report list (found in fix 5). Behaviour stays as it is here.

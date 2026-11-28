@@ -7,7 +7,7 @@ import { initialLoad, loadReducer, performLoad } from "./load";
 interface Options {
   /** False until the page can call the API (the session has a token). */
   enabled?: boolean;
-  /** Called for every failed request, e.g. to show a toast. */
+  /** Called when the newest request fails, e.g. to show a toast. A superseded request stays silent. */
   onError?: (error: unknown) => void;
   /** Reload every this many milliseconds while the page is open. */
   pollMs?: number;

@@ -2,7 +2,7 @@
 // One page load: fetch when the page can, keep the old data on screen while it reloads, and hand
 // failures to the caller. The state transitions are loadReducer's; this only wires them to React.
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { initialLoad, loadReducer } from "./load";
+import { initialLoad, loadReducer, performLoad } from "./load";
 
 interface Options {
   /** False until the page can call the API (the session has a token). */
@@ -25,14 +25,14 @@ export function useLoad<T>(fetch: () => Promise<T>, { enabled = true, onError, p
   const reload = useCallback(async () => {
     if (!enabled) return;
     requests.current += 1;
-    const request = requests.current;
-    dispatch({ type: "start", request });
-    try {
-      dispatch({ type: "loaded", request, data: await fetch(), at: Date.now() });
-    } catch (error) {
-      dispatch({ type: "failed", request, error });
-      failed.current?.(error);
-    }
+    await performLoad({
+      request: requests.current,
+      newest: () => requests.current,
+      fetch,
+      dispatch,
+      onError: (error) => failed.current?.(error),
+      now: Date.now,
+    });
   }, [enabled, fetch]);
 
   useEffect(() => {

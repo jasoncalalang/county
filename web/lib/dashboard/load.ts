@@ -48,12 +48,13 @@ export interface LoadRun<T> {
   now: () => number;
 }
 
-export async function performLoad<T>({ request, fetch, dispatch, onError, now }: LoadRun<T>): Promise<void> {
+/** One request of a load. A failure is reported to `onError` only while it is the newest request. */
+export async function performLoad<T>({ request, newest, fetch, dispatch, onError, now }: LoadRun<T>): Promise<void> {
   dispatch({ type: "start", request });
   try {
     dispatch({ type: "loaded", request, data: await fetch(), at: now() });
   } catch (error) {
     dispatch({ type: "failed", request, error });
-    onError?.(error);
+    if (request === newest()) onError?.(error);
   }
 }

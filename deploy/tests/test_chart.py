@@ -232,6 +232,12 @@ class PodSecurityTest(unittest.TestCase):
         self.assertEqual([m["mountPath"] for m in pod["containers"][0]["volumeMounts"]], ["/app/.next/cache"])
         self.assertEqual([("emptyDir" in v) for v in pod["volumes"]], [True])
 
+    def test_api_and_web_do_not_mount_a_service_account_token(self):
+        docs = objects()
+        for name in ("county-api", "county-web"):
+            with self.subTest(workload=name):
+                self.assertIs(pod_spec(find(docs, "Deployment", name))["automountServiceAccountToken"], False)
+
     def test_postgres_runs_as_uid_999_with_fs_group_999(self):
         statefulset = find(objects(), "StatefulSet", "county-postgres")
         context = pod_spec(statefulset)["securityContext"]

@@ -1,9 +1,10 @@
 "use client";
 // 6.7 Products: the price list resellers see (functional spec 3.2).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { ProductInput, ProductView, Unit } from "@/lib/api-types";
 import { ApiError, useApi } from "@/lib/dashboard/api";
 import { readPrice } from "@/lib/dashboard/price";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { formatMoney } from "@/lib/format";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { Placeholder, useShell } from "../_components/shell";
@@ -20,23 +21,14 @@ type Editing = { id: number; field: "name" | "price" | "unit" } | null;
 export default function ProductsPage() {
   const api = useApi();
   const { toast } = useShell();
-  const [products, setProducts] = useState<ProductView[] | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!api.ready) return;
-    try {
-      setProducts(await api.get<ProductView[]>("/products"));
-    } catch {
-      toast("Could not load products, try again", "error");
-    }
-  }, [api, toast]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  const fetchProducts = useCallback(() => api.get<ProductView[]>("/products"), [api]);
+  const { data: products, edit: setProducts } = useLoad(fetchProducts, {
+    enabled: api.ready,
+    onError: () => toast("Could not load products, try again", "error"),
+  });
 
   async function save(product: ProductView, change: Partial<ProductInput>): Promise<boolean> {
     const body: ProductInput = { name: product.name, unit: product.unit, price: product.price, active: product.active, ...change };

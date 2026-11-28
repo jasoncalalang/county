@@ -2,9 +2,10 @@
 // Quotes: every quote of the business, newest first, filtered by status (build plan §3).
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { QuoteStatus, QuoteSummaryView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { countQuotes, QUOTE_FILTERS } from "@/lib/dashboard/quotes";
 import { formatMoney, formatShortDate, manilaDate, QUOTE_STATUS_LABEL, quoteNumber } from "@/lib/format";
 import { QuoteBadge } from "../_components/badges";
@@ -19,21 +20,11 @@ export default function QuotesPage() {
   const params = useSearchParams();
   const wanted = params.get("status") ?? "";
   const filter = (QUOTE_FILTERS as string[]).includes(wanted) ? (wanted as QuoteStatus) : "all";
-  const [quotes, setQuotes] = useState<QuoteSummaryView[] | null>(null);
-
-  const load = useCallback(async () => {
-    if (!api.ready) return;
-    try {
-      setQuotes(await api.get<QuoteSummaryView[]>("/quotes"));
-    } catch {
-      toast("Could not load quotes, try again", "error");
-    }
-  }, [api, toast]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  const fetchQuotes = useCallback(() => api.get<QuoteSummaryView[]>("/quotes"), [api]);
+  const { data: quotes } = useLoad(fetchQuotes, {
+    enabled: api.ready,
+    onError: () => toast("Could not load quotes, try again", "error"),
+  });
 
   const setFilter = (status: QuoteStatus | "all") => {
     const next = new URLSearchParams(params.toString());

@@ -1,12 +1,13 @@
 "use client";
 // 6.6 Resellers and their order links (functional spec 3.3).
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { ResellerView } from "@/lib/api-types";
 import { ApiError, useApi } from "@/lib/dashboard/api";
 import { formatMobile, formatShortDate, manilaDate } from "@/lib/format";
 import { linkStatus } from "@/lib/dashboard/resellers";
 import { shareMessage } from "@/lib/dashboard/share";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
@@ -26,24 +27,15 @@ export default function ResellersPage() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const [resellers, setResellers] = useState<ResellerView[] | null>(null);
   const [modal, setModal] = useState<Modal>(params.get("add") ? { kind: "add" } : null);
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => new Date());
 
-  const load = useCallback(async () => {
-    if (!api.ready) return;
-    try {
-      setResellers(await api.get<ResellerView[]>("/resellers"));
-    } catch {
-      toast("Could not load resellers, try again", "error");
-    }
-  }, [api, toast]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  const fetchResellers = useCallback(() => api.get<ResellerView[]>("/resellers"), [api]);
+  const { data: resellers, edit: setResellers } = useLoad(fetchResellers, {
+    enabled: api.ready,
+    onError: () => toast("Could not load resellers, try again", "error"),
+  });
 
   const close = () => {
     setModal(null);

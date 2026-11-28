@@ -42,7 +42,9 @@ export function useLoad<T>(fetch: () => Promise<T>, { enabled = true, onError, p
     return () => clearInterval(timer);
   }, [reload, pollMs]);
 
-  const setData = useCallback((edit: (data: T | null) => T | null) => dispatch({ type: "edit", edit }), []);
+  /** Change the data the page holds, e.g. after the owner saves a row. */
+  const edit = useCallback((change: (data: T | null) => T | null) => dispatch({ type: "edit", edit: change }), []);
+  const replace = useCallback((data: T) => dispatch({ type: "edit", edit: () => data }), []);
 
-  return { ...state, reload, setData };
+  return { ...state, reload, edit, replace };
 }

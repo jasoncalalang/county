@@ -2,9 +2,10 @@
 // Delivery reports: the open ones, newest first, each linking to its order, where the owner
 // answers a report the reseller filed.
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import type { DiscrepancySummaryView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { partyLabel, shortfallText } from "@/lib/discrepancy";
 import { formatShortDate, manilaDate } from "@/lib/format";
 import { Placeholder, useShell } from "../_components/shell";
@@ -13,21 +14,11 @@ import ui from "../../ui.module.css";
 export default function DiscrepanciesPage() {
   const api = useApi();
   const { toast } = useShell();
-  const [reports, setReports] = useState<DiscrepancySummaryView[] | null>(null);
-
-  const load = useCallback(async () => {
-    if (!api.ready) return;
-    try {
-      setReports(await api.get<DiscrepancySummaryView[]>("/discrepancies?status=open"));
-    } catch {
-      toast("Could not load delivery reports, try again", "error");
-    }
-  }, [api, toast]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  const fetchReports = useCallback(() => api.get<DiscrepancySummaryView[]>("/discrepancies?status=open"), [api]);
+  const { data: reports } = useLoad(fetchReports, {
+    enabled: api.ready,
+    onError: () => toast("Could not load delivery reports, try again", "error"),
+  });
 
   const filed = (r: DiscrepancySummaryView) => formatShortDate(manilaDate(new Date(r.filedAt)));
 

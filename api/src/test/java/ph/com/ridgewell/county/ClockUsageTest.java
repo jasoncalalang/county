@@ -20,12 +20,19 @@ import org.junit.jupiter.api.Test;
 class ClockUsageTest {
   private static final Path MAIN = Path.of("src/main/java");
 
+  private static final String JAVA_TIME_TYPES =
+      "Instant|LocalDate|LocalDateTime|LocalTime|ZonedDateTime|OffsetDateTime|OffsetTime|Year"
+          + "|YearMonth|MonthDay";
+
+  /** Any way to ask for the current time, or to build a clock, that is not the injected one. */
   private static final List<Pattern> STATIC_READS =
       List.of(
-          Pattern.compile("\\bInstant\\.now\\((?!clock\\))"),
-          Pattern.compile("\\b(LocalDate|LocalDateTime|LocalTime|ZonedDateTime|OffsetDateTime)\\.now\\("),
+          // now() or now(zone) read the system clock; only now(clock) uses the injected one.
+          Pattern.compile("\\b(" + JAVA_TIME_TYPES + ")\\.now\\((?!clock\\))"),
           Pattern.compile("\\bSystem\\.currentTimeMillis\\b"),
-          Pattern.compile("\\bClock\\.system"),
+          Pattern.compile("\\bClock\\.(system\\w*|fixed|offset|tick\\w*)\\b"),
+          Pattern.compile("\\bnew\\s+(java\\.util\\.)?Date\\(\\s*\\)"),
+          Pattern.compile("\\bCalendar\\.getInstance\\b"),
           Pattern.compile("\\bTimes\\.now\\(\\s*\\)"));
 
   private static final Pattern NOW_WITHOUT_A_CLOCK =
@@ -75,11 +82,13 @@ class ClockUsageTest {
   void clocksProducesTheSystemClockAndNothingElse() throws IOException {
     String source = Files.readString(MAIN.resolve("ph/com/ridgewell/county/Clocks.java"));
     assertEquals(1, source.split("@Produces", -1).length - 1, "one producer");
-    assertTrue(source.contains("return Clock.systemUTC();"), "the producer returns systemUTC");
+    var producer = Pattern.compile("Clock\\s+clock\\(\\)\\s*\\{([^}]*)\\}").matcher(source);
+    assertTrue(producer.find(), "Clocks has a method Clock clock()");
+    assertEquals("return Clock.systemUTC();", producer.group(1).strip());
     assertEquals(
         1,
-        hits(Pattern.compile("\\bClock\\.system"), true).size(),
-        "Clock.system appears only in Clocks");
+        hits(Pattern.compile("\\bClock\\.(system\\w*|fixed|offset|tick\\w*)\\b"), true).size(),
+        "a Clock is built only in Clocks");
   }
 
   @Test

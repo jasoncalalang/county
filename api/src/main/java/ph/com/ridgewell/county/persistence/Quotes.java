@@ -86,12 +86,13 @@ public class Quotes {
       throw Problem.field("resellerId", "This reseller is blocked");
     // The business lock allocates the quote number without gaps.
     Business business = Business.findById(tenant, PESSIMISTIC_WRITE);
-    var priced = pricing.price(reseller, input.lines());
-    // The time is read after the last lock: a request that waited acts when it got them.
+    // The time is read after the reseller and business locks: a request that waited acts when it
+    // got them. The expiry is checked before the lines are priced, as before.
     Instant now = Times.now(clock);
     LocalDate today = today(now);
     if (input.expiresOn().isBefore(today))
       throw Problem.field("expiresOn", "Choose today or a later day");
+    var priced = pricing.price(reseller, input.lines());
     var q = new Quote();
     q.tenantId = tenant;
     q.resellerId = reseller.id;

@@ -41,26 +41,32 @@ public class OwnerDiscrepancyResource {
       content = @Content(schema = @Schema(implementation = Views.Discrepancy.class)))
   public Response file(
       @PathParam("id") long id, @NotNull @Valid Inputs.Discrepancy input) {
-    var result = discrepancies.fileByOwner(subject(), id, input);
-    return Response.status(result.replay() ? 200 : 201).entity(result.report()).build();
+    var result =
+        discrepancies.fileByOwner(
+            subject(), id, input.requestedLines(), input.note(), input.idempotencyKey());
+    return Response.status(result.replay() ? 200 : 201)
+        .entity(DiscrepancyViews.discrepancy(result.report()))
+        .build();
   }
 
   @GET
   @Path("orders/{id}/discrepancy")
   public Views.Discrepancy get(@PathParam("id") long id) {
-    return discrepancies.forOwner(subject(), id);
+    return DiscrepancyViews.discrepancy(discrepancies.forOwner(subject(), id));
   }
 
   @POST
   @Path("orders/{id}/discrepancy/approve")
   public Views.Discrepancy approve(@PathParam("id") long id, @RequestBody(required = false) @Valid Inputs.Resolve input) {
-    return discrepancies.approveByOwner(subject(), id, input);
+    return DiscrepancyViews.discrepancy(
+        discrepancies.approveByOwner(subject(), id, Inputs.Resolve.noteOf(input)));
   }
 
   @POST
   @Path("orders/{id}/discrepancy/decline")
   public Views.Discrepancy decline(@PathParam("id") long id, @RequestBody(required = false) @Valid Inputs.Resolve input) {
-    return discrepancies.declineByOwner(subject(), id, input);
+    return DiscrepancyViews.discrepancy(
+        discrepancies.declineByOwner(subject(), id, Inputs.Resolve.noteOf(input)));
   }
 
   @GET
@@ -68,9 +74,10 @@ public class OwnerDiscrepancyResource {
   public List<Views.DiscrepancySummary> list(@QueryParam("status") String status) {
     if (status == null) {
       if (uri.getQueryParameters().containsKey("status")) throw badStatus();
-      return discrepancies.list(subject());
+      return DiscrepancyViews.summaries(discrepancies.list(subject()));
     }
-    return discrepancies.listByStatus(subject(), statusFilter(status));
+    return DiscrepancyViews.summaries(
+        discrepancies.listByStatus(subject(), statusFilter(status)));
   }
 
   /** Statuses are lowercase on the wire: the filter takes exactly those. */

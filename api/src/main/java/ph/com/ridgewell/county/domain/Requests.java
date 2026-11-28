@@ -21,4 +21,7 @@ public final class Requests {
 
   /** A quantity of a product on an order or a quote. */
   public record Line(long productId, BigDecimal quantity) {}
+
+  /** What was received of one product on a delivered order. */
+  public record ReceivedLine(long productId, BigDecimal receivedQuantity) {}
 }

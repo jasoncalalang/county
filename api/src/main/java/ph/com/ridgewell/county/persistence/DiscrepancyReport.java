@@ -60,6 +60,11 @@ public class DiscrepancyReport extends PanacheEntityBase {
     return OrderRules.Actor.valueOf(filedBy.toUpperCase(Locale.ROOT));
   }
 
+  /** Who resolved the report, or null while it is open. */
+  public OrderRules.Actor resolver() {
+    return resolvedBy == null ? null : OrderRules.Actor.valueOf(resolvedBy.toUpperCase(Locale.ROOT));
+  }
+
   public static Optional<DiscrepancyReport> forOrder(long tenant, long order) {
     return find("tenantId = ?1 and orderId = ?2", tenant, order).singleResultOptional();
   }

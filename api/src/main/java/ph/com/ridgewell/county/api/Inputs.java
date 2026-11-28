@@ -97,12 +97,25 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal receivedQuantity) {}
+          BigDecimal receivedQuantity) {
+    Requests.ReceivedLine toRequest() {
+      return new Requests.ReceivedLine(productId, receivedQuantity);
+    }
+  }
 
   public record Discrepancy(
       @NotEmpty @Size(max = 50) List<@NotNull @Valid DiscrepancyLine> lines,
       @Size(max = 500) @Storable String note,
-      @NotNull UUID idempotencyKey) {}
+      @NotNull UUID idempotencyKey) {
+    List<Requests.ReceivedLine> requestedLines() {
+      return lines.stream().map(DiscrepancyLine::toRequest).toList();
+    }
+  }
 
-  public record Resolve(@Size(max = 500) @Storable String note) {}
+  public record Resolve(@Size(max = 500) @Storable String note) {
+    /** The note of an optional body: none when no body was sent. */
+    static String noteOf(Resolve input) {
+      return input == null ? null : input.note();
+    }
+  }
 }

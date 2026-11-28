@@ -152,4 +152,38 @@ public final class Results {
       Instant declinedAt,
       Instant cancelledAt,
       List<QuoteLine> lines) {}
+
+  public record DiscrepancyLine(
+      long productId,
+      String productName,
+      String unit,
+      BigDecimal orderedQuantity,
+      BigDecimal receivedQuantity,
+      BigDecimal price,
+      BigDecimal shortfallTotal) {}
+
+  public record Discrepancy(
+      long id,
+      long orderId,
+      long orderNumber,
+      OrderRules.Actor filedBy,
+      Instant filedAt,
+      DiscrepancyRules.Status status,
+      String note,
+      String resolutionNote,
+      OrderRules.Actor resolvedBy,
+      Instant resolvedAt,
+      BigDecimal shortfallTotal,
+      List<DiscrepancyLine> lines) {}
+
+  public record DiscrepancySummary(
+      long id,
+      long orderId,
+      long orderNumber,
+      long resellerId,
+      String resellerName,
+      OrderRules.Actor filedBy,
+      DiscrepancyRules.Status status,
+      BigDecimal shortfallTotal,
+      Instant filedAt) {}
 }

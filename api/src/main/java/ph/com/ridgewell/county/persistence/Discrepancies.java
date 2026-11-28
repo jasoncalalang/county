@@ -20,13 +20,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import ph.com.ridgewell.county.api.Inputs;
+import java.util.UUID;
 import ph.com.ridgewell.county.domain.Refusal;
-import ph.com.ridgewell.county.api.Views;
 import ph.com.ridgewell.county.domain.DiscrepancyRules;
 import ph.com.ridgewell.county.domain.DiscrepancyRules.Status;
 import ph.com.ridgewell.county.domain.OrderRules.Actor;
-import ph.com.ridgewell.county.domain.Quantity;
+import ph.com.ridgewell.county.domain.Requests;
+import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Unit;
 
 /**
@@ -45,7 +45,7 @@ public class Discrepancies {
   @Inject Tenants tenants;
   @Inject Orders orders;
 
-  public record Filing(boolean replay, Views.Discrepancy report) {}
+  public record Filing(boolean replay, Results.Discrepancy report) {}
 
   /** The owner's order, write-locked. */
   private SalesOrder ownersOrder(String subject, long orderId) {
@@ -59,52 +59,62 @@ public class Discrepancies {
   }
 
   @Transactional
-  public Filing fileByOwner(String subject, long orderId, Inputs.Discrepancy input) {
+  public Filing fileByOwner(
+      String subject,
+      long orderId,
+      List<Requests.ReceivedLine> received,
+      String note,
+      UUID idempotencyKey) {
     var order = ownersOrder(subject, orderId);
-    return file(order, input, OWNER);
+    return file(order, received, note, idempotencyKey, OWNER);
   }
 
   @Transactional
-  public Filing fileByReseller(String token, long orderId, Inputs.Discrepancy input) {
+  public Filing fileByReseller(
+      String token,
+      long orderId,
+      List<Requests.ReceivedLine> received,
+      String note,
+      UUID idempotencyKey) {
     var order = resellersOrder(token, orderId);
-    return file(order, input, RESELLER);
+    return file(order, received, note, idempotencyKey, RESELLER);
   }
 
   @Transactional
-  public Views.Discrepancy forOwner(String subject, long orderId) {
+  public Results.Discrepancy forOwner(String subject, long orderId) {
     var order = orders.order(tenants.of(subject).id, orderId, null, NONE);
     return existing(order);
   }
 
   @Transactional
-  public Views.Discrepancy forReseller(String token, long orderId) {
+  public Results.Discrepancy forReseller(String token, long orderId) {
     var reseller = links.resolve(token, NONE);
     var order = orders.order(reseller.tenantId, orderId, reseller.id, NONE);
     return existing(order);
   }
 
   @Transactional
-  public Views.Discrepancy approveByOwner(String subject, long orderId, Inputs.Resolve input) {
+  public Results.Discrepancy approveByOwner(String subject, long orderId, String note) {
     var order = ownersOrder(subject, orderId);
-    return resolve(order, input, OWNER, APPROVED);
+    return resolve(order, note, OWNER, APPROVED);
   }
 
   @Transactional
-  public Views.Discrepancy declineByOwner(String subject, long orderId, Inputs.Resolve input) {
+  public Results.Discrepancy declineByOwner(String subject, long orderId, String note) {
     var order = ownersOrder(subject, orderId);
-    return resolve(order, input, OWNER, DECLINED);
+    return resolve(order, note, OWNER, DECLINED);
   }
 
   @Transactional
-  public Views.Discrepancy approveByReseller(String token, long orderId, Inputs.Resolve input) {
+  public Results.Discrepancy approveByReseller(String token, long orderId, String note) {
     var order = resellersOrder(token, orderId);
-    return resolve(order, input, RESELLER, APPROVED);
+    return resolve(order, note, RESELLER, APPROVED);
   }
 
   @Transactional
-  public Views.Discrepancy declineByReseller(String token, long orderId, Inputs.Resolve input) {
+  public Results.Discrepancy declineByReseller(String token, long orderId, String note) {
     var order = resellersOrder(token, orderId);
-    return resolve(order, input, RESELLER, DECLINED);
+    return resolve(order, note, RESELLER, DECLINED);
   }
 
   private static final String SUMMARIES =
@@ -114,7 +124,7 @@ public class Discrepancies {
 
   /** The owner's reports, newest first. */
   @Transactional
-  public List<Views.DiscrepancySummary> list(String subject) {
+  public List<Results.DiscrepancySummary> list(String subject) {
     long tenant = tenants.of(subject).id;
     var found =
         DiscrepancyReport.getEntityManager()
@@ -125,7 +135,7 @@ public class Discrepancies {
 
   /** The owner's reports in one status, newest first. */
   @Transactional
-  public List<Views.DiscrepancySummary> listByStatus(String subject, Status status) {
+  public List<Results.DiscrepancySummary> listByStatus(String subject, Status status) {
     long tenant = tenants.of(subject).id;
     var found =
         DiscrepancyReport.getEntityManager()
@@ -135,7 +145,7 @@ public class Discrepancies {
     return summaries(tenant, found.getResultList());
   }
 
-  private List<Views.DiscrepancySummary> summaries(long tenant, List<Object[]> rows) {
+  private List<Results.DiscrepancySummary> summaries(long tenant, List<Object[]> rows) {
     Map<Long, String> names =
         orders.resellerNames(
             tenant, rows.stream().map(row -> ((SalesOrder) row[1]).resellerId).toList());
@@ -144,23 +154,23 @@ public class Discrepancies {
             row -> {
               var r = (DiscrepancyReport) row[0];
               var o = (SalesOrder) row[1];
-              return new Views.DiscrepancySummary(
+              return new Results.DiscrepancySummary(
                   r.id,
                   r.orderId,
                   o.number,
                   o.resellerId,
                   names.get(o.resellerId),
-                  r.filedBy,
-                  r.status,
+                  r.filer(),
+                  r.currentStatus(),
                   r.shortfallTotal,
-                  Times.instant(r.filedAt));
+                  r.filedAt);
             })
         .toList();
   }
 
   /** Resolves the report of a locked order, if the rule lets this party do it. */
-  private Views.Discrepancy resolve(
-      SalesOrder order, Inputs.Resolve input, Actor resolver, Status target) {
+  private Results.Discrepancy resolve(
+      SalesOrder order, String note, Actor resolver, Status target) {
     var report =
         DiscrepancyReport.forOrder(order.tenantId, order.id)
             .orElseThrow(() -> Refusal.notFound());
@@ -172,12 +182,12 @@ public class Discrepancies {
     report.status = target.wire();
     report.resolvedBy = resolver.wire();
     report.resolvedAt = Times.now(clock);
-    report.resolutionNote = input == null || input.note() == null ? "" : input.note();
+    report.resolutionNote = note == null ? "" : note;
     DiscrepancyReport.flush();
     return view(report, order.number, lines(report));
   }
 
-  private Views.Discrepancy existing(SalesOrder order) {
+  private Results.Discrepancy existing(SalesOrder order) {
     var report =
         DiscrepancyReport.forOrder(order.tenantId, order.id)
             .orElseThrow(() -> Refusal.notFound());
@@ -185,8 +195,13 @@ public class Discrepancies {
   }
 
   /** Files a report on a locked order, or replays the one this filer already filed with the key. */
-  private Filing file(SalesOrder order, Inputs.Discrepancy input, Actor filer) {
-    var keyed = DiscrepancyReport.byKey(order.tenantId, input.idempotencyKey());
+  private Filing file(
+      SalesOrder order,
+      List<Requests.ReceivedLine> received,
+      String note,
+      UUID idempotencyKey,
+      Actor filer) {
+    var keyed = DiscrepancyReport.byKey(order.tenantId, idempotencyKey);
     if (keyed.isPresent()) {
       var known = keyed.get();
       // A key spent on another order or by the other party must not reveal that report.
@@ -199,15 +214,15 @@ public class Discrepancies {
     if (DiscrepancyReport.forOrder(order.tenantId, order.id).isPresent())
       throw Refusal.conflict("This order already has a report");
 
-    var captured = capture(order, input.lines());
+    var captured = capture(order, received);
     var report = new DiscrepancyReport();
     report.tenantId = order.tenantId;
     report.orderId = order.id;
     report.filedBy = filer.wire();
     report.filedAt = Times.now(clock);
-    report.note = input.note() == null ? "" : input.note();
+    report.note = note == null ? "" : note;
     report.shortfallTotal = total(captured);
-    report.idempotencyKey = input.idempotencyKey();
+    report.idempotencyKey = idempotencyKey;
     report.persist();
     for (var line : captured) {
       line.reportId = report.id;
@@ -218,7 +233,8 @@ public class Discrepancies {
   }
 
   /** The submitted lines as stored lines, copied from the order's lines. A field error names the line. */
-  private static List<DiscrepancyLine> capture(SalesOrder order, List<Inputs.DiscrepancyLine> submitted) {
+  private static List<DiscrepancyLine> capture(
+      SalesOrder order, List<Requests.ReceivedLine> submitted) {
     Map<Long, OrderLine> ordered = new LinkedHashMap<>();
     for (var line :
         OrderLine.<OrderLine>list(
@@ -269,29 +285,29 @@ public class Discrepancies {
         "tenantId = ?1 and reportId = ?2", Sort.by("id"), report.tenantId, report.id);
   }
 
-  private static Views.Discrepancy view(
+  private static Results.Discrepancy view(
       DiscrepancyReport r, long orderNumber, List<DiscrepancyLine> lines) {
-    return new Views.Discrepancy(
+    return new Results.Discrepancy(
         r.id,
         r.orderId,
         orderNumber,
-        r.filedBy,
-        Times.instant(r.filedAt),
-        r.status,
+        r.filer(),
+        r.filedAt,
+        r.currentStatus(),
         r.note,
         r.resolutionNote,
-        r.resolvedBy,
-        Times.instant(r.resolvedAt),
+        r.resolver(),
+        r.resolvedAt,
         r.shortfallTotal,
         lines.stream()
             .map(
                 l ->
-                    new Views.DiscrepancyLine(
+                    new Results.DiscrepancyLine(
                         l.productId,
                         l.productName,
                         l.unit,
-                        Quantity.wire(l.orderedQuantity),
-                        Quantity.wire(l.receivedQuantity),
+                        l.orderedQuantity,
+                        l.receivedQuantity,
                         l.price,
                         l.shortfallTotal))
             .toList());

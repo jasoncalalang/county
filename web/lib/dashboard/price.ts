@@ -1,7 +1,13 @@
-/** "120", "120.5", "1,200.50" to a number of pesos with at most two decimals, else null. */
+/** An optional leading ₱, then digits with commas only as thousands separators, then up to two decimals. */
+const PRICE = /^(?:₱\s*)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?$/;
+
+/** "120", "120.5", "₱1,200.50" to a number of pesos with at most two decimals, else null. */
 export function readPrice(text: string): number | null {
-  const clean = text.replace(/[₱,\s]/g, "");
-  if (!/^\d{1,10}(\.\d{1,2})?$/.test(clean)) return null;
-  const value = Number(clean);
+  const match = PRICE.exec(text.trim());
+  if (!match) return null;
+  const whole = match[1].replace(/,/g, "");
+  // Ten digits is the money ceiling: 9999999999.99.
+  if (whole.length > 10) return null;
+  const value = Number(whole + (match[2] ?? ""));
   return value > 0 ? value : null;
 }

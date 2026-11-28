@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.DiscrepancyFixtures.ham;
 
 import io.agroal.api.AgroalDataSource;
@@ -14,7 +15,9 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /**
  * The status filter of the order, quote and report lists: which values it takes, what it refuses,
@@ -38,6 +41,12 @@ class StatusFilterApiTest {
   };
 
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseTheClock() {
+    clock.release();
+  }
 
   private static Response list(String path, String status) {
     return given().basePath("").queryParam("status", status).get(path);
@@ -133,7 +142,8 @@ class StatusFilterApiTest {
     for (String status : new String[] {"placed", "confirmed", "delivered", "cancelled"}) {
       orderIn(other, status);
     }
-    LocalDate today = LocalDate.now();
+    clock.pin(manila("2026-11-17T10:00:00"));
+    LocalDate today = LocalDate.of(2026, 11, 17);
     quoteIn(other, 1, "draft", today.plusDays(7));
     quoteIn(other, 2, "sent", today.plusDays(7));
     quoteIn(other, 3, "sent", today.minusDays(3));

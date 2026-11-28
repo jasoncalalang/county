@@ -8,8 +8,8 @@
 
 {{- define "county.publicUrl" -}}
 {{- $url := required "publicUrl is required, for example https://county.example.ph" .Values.publicUrl | toString -}}
-{{- if not (hasPrefix "https://" $url) -}}
-{{- fail (printf "publicUrl must start with https://, got %q" $url) -}}
+{{- if not (regexMatch "^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" $url) -}}
+{{- fail (printf "publicUrl must be https:// and a lowercase host only, with no port, path or trailing slash, got %q" $url) -}}
 {{- end -}}
 {{- $url -}}
 {{- end -}}

@@ -28,7 +28,8 @@ export function readProductForm(data: FormData): { ok: true; input: ProductInput
   const unit = String(data.get("unit")) as Unit;
   const price = readPrice(String(data.get("price") ?? ""));
   const errors: ProductErrors = {};
-  if (!name || name.length > 80) errors.name = NAME_MESSAGE;
+  const nameError = validateProductName(name);
+  if (nameError) errors.name = nameError;
   if (price === null) errors.price = PRICE_MESSAGE;
   if (Object.keys(errors).length || price === null) return { ok: false, errors };
   return { ok: true, input: { name, unit, price, active: true } };

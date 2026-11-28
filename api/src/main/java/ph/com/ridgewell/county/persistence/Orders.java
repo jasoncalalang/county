@@ -222,7 +222,7 @@ public class Orders {
   }
 
   @Transactional
-  public Views.ProductionRun production(String subject, String date) {
+  public Results.ProductionRun production(String subject, String date) {
     LocalDate delivery = date(date);
     long tenant = tenants.of(subject).id;
     var lines =
@@ -242,7 +242,7 @@ public class Orders {
             .stream()
             .map(
                 r ->
-                    new Views.ProductionLine(
+                    new Results.ProductionLine(
                         (Long) r[0],
                         (String) r[1],
                         (String) r[2],
@@ -255,7 +255,7 @@ public class Orders {
             tenant,
             delivery,
             OrderRules.Status.PLACED.wire());
-    return new Views.ProductionRun(date, lines, unconfirmed);
+    return new Results.ProductionRun(delivery, lines, unconfirmed);
   }
 
   static SalesOrder order(long tenant, long id, Long reseller, LockModeType lock) {

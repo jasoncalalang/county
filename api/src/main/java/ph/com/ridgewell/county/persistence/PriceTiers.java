@@ -13,8 +13,10 @@ import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import ph.com.ridgewell.county.api.*;
+import ph.com.ridgewell.county.api.Inputs;
+import ph.com.ridgewell.county.api.Views;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Results;
 
 /** The owner's price tiers, the tier prices of products, and which tier a reseller is on. */
 @ApplicationScoped
@@ -23,7 +25,7 @@ public class PriceTiers {
   @Inject Tenants tenants;
 
   @Transactional
-  public List<Views.PriceTier> priceTiers(String subject) {
+  public List<Results.PriceTier> priceTiers(String subject) {
     return PriceTier.<PriceTier>list(
             "tenantId", Sort.descending("active").and("id"), tenants.of(subject).id)
         .stream()
@@ -32,35 +34,36 @@ public class PriceTiers {
   }
 
   @Transactional
-  public Views.PriceTier createPriceTier(String subject, Inputs.PriceTier input) {
+  public Results.PriceTier createPriceTier(String subject, String name, Boolean active) {
     var tier = new PriceTier();
     tier.tenantId = tenants.of(subject).id;
-    tier.active = input.active() == null || input.active();
-    return save(tier, input);
+    tier.active = active == null || active;
+    return save(tier, name);
   }
 
   @Transactional
-  public Views.PriceTier updatePriceTier(String subject, long id, Inputs.PriceTier input) {
+  public Results.PriceTier updatePriceTier(
+      String subject, long id, String name, Boolean active) {
     var tier =
         PriceTier.inTenant(tenants.of(subject).id, id, PESSIMISTIC_WRITE)
             .orElseThrow(() -> Refusal.notFound());
-    if (input.active() != null) tier.active = input.active();
-    return save(tier, input);
+    if (active != null) tier.active = active;
+    return save(tier, name);
   }
 
-  private static Views.PriceTier save(PriceTier tier, Inputs.PriceTier input) {
-    tier.name = input.name().trim();
+  private static Results.PriceTier save(PriceTier tier, String name) {
+    tier.name = name.trim();
     tier.persist();
     PriceTier.flush();
     return view(tier);
   }
 
-  private static Views.PriceTier view(PriceTier t) {
-    return new Views.PriceTier(t.id, t.name, t.active);
+  private static Results.PriceTier view(PriceTier t) {
+    return new Results.PriceTier(t.id, t.name, t.active);
   }
 
   @Transactional
-  public Views.TierPrices tierPrices(String subject, long tierId) {
+  public Results.TierPrices tierPrices(String subject, long tierId) {
     long tenant = tenants.of(subject).id;
     var tier =
         PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
@@ -72,22 +75,22 @@ public class PriceTiers {
         Product.<Product>list("tenantId", Sort.descending("active").and("id"), tenant).stream()
             .map(
                 p ->
-                    new Views.TierProductPrice(
+                    new Results.TierProductPrice(
                         p.id, p.name, p.unit, p.price, overrides.get(p.id)))
             .toList();
-    return new Views.TierPrices(tier.id, tier.name, tier.active, products);
+    return new Results.TierPrices(tier.id, tier.name, tier.active, products);
   }
 
   @Transactional
-  public Views.TierPrices setTierPrice(
-      String subject, long productId, long tierId, Inputs.TierPrice input) {
+  public Results.TierPrices setTierPrice(
+      String subject, long productId, long tierId, BigDecimal unitPrice) {
     long tenant = tenants.of(subject).id;
     // Exclusive product lock: a placement reading this tier price waits for the edit to commit.
     Product.inTenant(tenant, productId, PESSIMISTIC_WRITE)
         .orElseThrow(() -> Refusal.notFound());
     var tier =
         PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
-    BigDecimal price = input.price().setScale(2, RoundingMode.UNNECESSARY);
+    BigDecimal price = unitPrice.setScale(2, RoundingMode.UNNECESSARY);
     var row = ProductTierPrice.of(tenant, productId, tierId).orElseGet(ProductTierPrice::new);
     row.tenantId = tenant;
     row.productId = productId;

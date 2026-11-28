@@ -1,0 +1,50 @@
+package ph.com.ridgewell.county.api;
+
+import java.util.List;
+import ph.com.ridgewell.county.domain.Results;
+
+/** The wire form of products, price tiers, tier prices and the production run. */
+final class CatalogViews {
+  private CatalogViews() {}
+
+  static Views.Product product(Results.Product p) {
+    return new Views.Product(p.id(), p.name(), p.unit(), p.price(), p.active());
+  }
+
+  static List<Views.Product> products(List<Results.Product> products) {
+    return products.stream().map(CatalogViews::product).toList();
+  }
+
+  static Views.PriceTier priceTier(Results.PriceTier t) {
+    return new Views.PriceTier(t.id(), t.name(), t.active());
+  }
+
+  static List<Views.PriceTier> priceTiers(List<Results.PriceTier> tiers) {
+    return tiers.stream().map(CatalogViews::priceTier).toList();
+  }
+
+  static Views.TierPrices tierPrices(Results.TierPrices t) {
+    return new Views.TierPrices(
+        t.id(),
+        t.name(),
+        t.active(),
+        t.products().stream()
+            .map(
+                p ->
+                    new Views.TierProductPrice(
+                        p.productId(), p.productName(), p.unit(), p.basePrice(), p.tierPrice()))
+            .toList());
+  }
+
+  static Views.ProductionRun productionRun(Results.ProductionRun run) {
+    return new Views.ProductionRun(
+        run.date().toString(),
+        run.lines().stream()
+            .map(
+                l ->
+                    new Views.ProductionLine(
+                        l.productId(), l.productName(), l.unit(), l.quantity(), l.orderCount()))
+            .toList(),
+        run.unconfirmedCount());
+  }
+}

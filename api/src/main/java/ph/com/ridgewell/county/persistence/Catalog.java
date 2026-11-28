@@ -8,15 +8,16 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.RoundingMode;
 import java.util.List;
-import ph.com.ridgewell.county.api.*;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
+import ph.com.ridgewell.county.domain.Results;
 
 /** The owner's products. */
 @ApplicationScoped
 public class Catalog {
   @Inject Tenants tenants;
   @Transactional
-  public List<Views.Product> products(String subject) {
+  public List<Results.Product> products(String subject) {
     return Product.<Product>list(
             "tenantId", Sort.descending("active").and("id"), tenants.of(subject).id)
         .stream()
@@ -25,7 +26,7 @@ public class Catalog {
   }
 
   @Transactional
-  public Views.Product createProduct(String subject, Inputs.Product input) {
+  public Results.Product createProduct(String subject, Requests.Product input) {
     var product = new Product();
     product.tenantId = tenants.of(subject).id;
     product.active = input.active() == null || input.active();
@@ -33,7 +34,7 @@ public class Catalog {
   }
 
   @Transactional
-  public Views.Product updateProduct(String subject, long id, Inputs.Product input) {
+  public Results.Product updateProduct(String subject, long id, Requests.Product input) {
     long tenant = tenants.of(subject).id;
     // Exclusive lock: a placement reading this product waits for the edit to commit.
     var product =
@@ -46,7 +47,7 @@ public class Catalog {
     return save(product, input);
   }
 
-  private static Views.Product save(Product product, Inputs.Product input) {
+  private static Results.Product save(Product product, Requests.Product input) {
     product.name = input.name().trim();
     product.unit = input.unit();
     product.price = input.price().setScale(2, RoundingMode.UNNECESSARY);
@@ -55,7 +56,7 @@ public class Catalog {
     return view(product);
   }
 
-  private static Views.Product view(Product p) {
-    return new Views.Product(p.id, p.name, p.unit, p.price, p.active);
+  private static Results.Product view(Product p) {
+    return new Results.Product(p.id, p.name, p.unit, p.price, p.active);
   }
 }

@@ -31,7 +31,7 @@ public class OwnerPriceTierResource {
   @GET
   @Path("price-tiers")
   public List<Views.PriceTier> priceTiers() {
-    return priceTiers.priceTiers(subject());
+    return CatalogViews.priceTiers(priceTiers.priceTiers(subject()));
   }
 
   @POST
@@ -41,7 +41,11 @@ public class OwnerPriceTierResource {
       content = @Content(schema = @Schema(implementation = Views.PriceTier.class)))
   public Response priceTier(
       @jakarta.validation.constraints.NotNull @Valid Inputs.PriceTier input) {
-    return Response.status(201).entity(priceTiers.createPriceTier(subject(), input)).build();
+    return Response.status(201)
+        .entity(
+            CatalogViews.priceTier(
+                priceTiers.createPriceTier(subject(), input.name(), input.active())))
+        .build();
   }
 
   @PUT
@@ -49,13 +53,14 @@ public class OwnerPriceTierResource {
   public Views.PriceTier priceTier(
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.PriceTier input) {
-    return priceTiers.updatePriceTier(subject(), id, input);
+    return CatalogViews.priceTier(
+        priceTiers.updatePriceTier(subject(), id, input.name(), input.active()));
   }
 
   @GET
   @Path("price-tiers/{id}/prices")
   public Views.TierPrices tierPrices(@PathParam("id") long id) {
-    return priceTiers.tierPrices(subject(), id);
+    return CatalogViews.tierPrices(priceTiers.tierPrices(subject(), id));
   }
 
   @PUT
@@ -64,7 +69,7 @@ public class OwnerPriceTierResource {
       @PathParam("id") long id,
       @PathParam("tierId") long tierId,
       @jakarta.validation.constraints.NotNull @Valid Inputs.TierPrice input) {
-    return priceTiers.setTierPrice(subject(), id, tierId, input);
+    return CatalogViews.tierPrices(priceTiers.setTierPrice(subject(), id, tierId, input.price()));
   }
 
   @DELETE

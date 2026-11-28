@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.domain;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -19,4 +20,18 @@ public final class Results {
   public record Business(long id, String name, LocalTime cutoff, List<Integer> deliveryDays) {}
 
   public record SettingsPreview(LocalDate deliveryDate, String timeZone) {}
+
+  public record Product(long id, String name, String unit, BigDecimal price, boolean active) {}
+
+  public record PriceTier(long id, String name, boolean active) {}
+
+  public record TierProductPrice(
+      long productId, String productName, String unit, BigDecimal basePrice, BigDecimal tierPrice) {}
+
+  public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
+
+  public record ProductionLine(
+      long productId, String productName, String unit, BigDecimal quantity, long orderCount) {}
+
+  public record ProductionRun(LocalDate date, List<ProductionLine> lines, long unconfirmedCount) {}
 }

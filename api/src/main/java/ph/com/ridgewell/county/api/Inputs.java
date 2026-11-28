@@ -26,7 +26,11 @@ public final class Inputs {
       @Pattern(regexp = "pack|kg|pc") @NotNull String unit,
       @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
           BigDecimal price,
-      Boolean active) {}
+      Boolean active) {
+    Requests.Product toRequest() {
+      return new Requests.Product(name, unit, price, active);
+    }
+  }
 
   public record Reseller(@NotBlank @Size(max = 80) @Storable String name, @NotBlank String mobile) {}
 

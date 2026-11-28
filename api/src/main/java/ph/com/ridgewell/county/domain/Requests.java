@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.domain;
 
+import java.math.BigDecimal;
 import java.util.Set;
 
 /**
@@ -14,4 +15,7 @@ public final class Requests {
    * after its tenant checks, so a bad cut-off is reported at the same point as before.
    */
   public record Settings(String name, String cutoff, Set<Integer> deliveryDays) {}
+
+  /** A product's name, unit and price; {@code active} is null when the caller left it unset. */
+  public record Product(String name, String unit, BigDecimal price, Boolean active) {}
 }

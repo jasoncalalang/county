@@ -80,7 +80,11 @@ public class Quotes {
 
   @Transactional
   public Results.Quote create(
-      String subject, long resellerId, List<Requests.Line> submitted, String note, LocalDate expiresOn) {
+      String subject,
+      long resellerId,
+      List<Requests.Line> submitted,
+      String note,
+      LocalDate expiresOn) {
     long tenant = tenants.of(subject).id;
     // The share lock keeps the reseller's tier fixed while the lines are priced.
     var reseller =

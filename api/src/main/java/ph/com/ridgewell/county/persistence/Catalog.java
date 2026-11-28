@@ -16,6 +16,7 @@ import ph.com.ridgewell.county.domain.Results;
 @ApplicationScoped
 public class Catalog {
   @Inject Tenants tenants;
+
   @Transactional
   public List<Results.Product> products(String subject) {
     return Product.<Product>list(

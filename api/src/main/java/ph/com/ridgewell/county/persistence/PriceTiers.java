@@ -44,7 +44,7 @@ public class PriceTiers {
       String subject, long id, String name, Boolean active) {
     var tier =
         PriceTier.inTenant(tenants.of(subject).id, id, PESSIMISTIC_WRITE)
-            .orElseThrow(() -> Refusal.notFound());
+            .orElseThrow(Refusal::notFound);
     if (active != null) tier.active = active;
     return save(tier, name);
   }
@@ -64,7 +64,7 @@ public class PriceTiers {
   public Results.TierPrices tierPrices(String subject, long tierId) {
     long tenant = tenants.of(subject).id;
     var tier =
-        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
+        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(Refusal::notFound);
     Map<Long, BigDecimal> overrides = new HashMap<>();
     for (ProductTierPrice p :
         ProductTierPrice.<ProductTierPrice>list(
@@ -85,9 +85,9 @@ public class PriceTiers {
     long tenant = tenants.of(subject).id;
     // Exclusive product lock: a placement reading this tier price waits for the edit to commit.
     Product.inTenant(tenant, productId, PESSIMISTIC_WRITE)
-        .orElseThrow(() -> Refusal.notFound());
+        .orElseThrow(Refusal::notFound);
     var tier =
-        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
+        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(Refusal::notFound);
     BigDecimal price = unitPrice.setScale(2, RoundingMode.UNNECESSARY);
     var row = ProductTierPrice.of(tenant, productId, tierId).orElseGet(ProductTierPrice::new);
     row.tenantId = tenant;
@@ -103,8 +103,8 @@ public class PriceTiers {
   public void clearTierPrice(String subject, long productId, long tierId) {
     long tenant = tenants.of(subject).id;
     Product.inTenant(tenant, productId, PESSIMISTIC_WRITE)
-        .orElseThrow(() -> Refusal.notFound());
-    PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
+        .orElseThrow(Refusal::notFound);
+    PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(Refusal::notFound);
     ProductTierPrice.delete(
         "tenantId = ?1 and productId = ?2 and priceTierId = ?3", tenant, productId, tierId);
   }

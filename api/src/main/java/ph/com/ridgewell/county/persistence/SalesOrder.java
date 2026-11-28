@@ -6,9 +6,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
-import java.util.Locale;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.Wire;
 
 /**
  * A reseller's order to the business: a sales order (ADR 0016). Lines, note, delivery date and
@@ -56,7 +56,7 @@ public class SalesOrder extends PanacheEntityBase {
   public Instant paidAt;
 
   public OrderRules.Status currentStatus() {
-    return OrderRules.Status.valueOf(status.toUpperCase(Locale.ROOT));
+    return Wire.parse(OrderRules.Status.class, status);
   }
 
   public void moveTo(OrderRules.Status target) {

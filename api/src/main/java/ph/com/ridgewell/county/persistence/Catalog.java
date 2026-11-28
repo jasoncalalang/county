@@ -39,7 +39,7 @@ public class Catalog {
     // Exclusive lock: a placement reading this product waits for the edit to commit.
     var product =
         Product.inTenant(tenant, id, PESSIMISTIC_WRITE)
-            .orElseThrow(() -> Refusal.notFound());
+            .orElseThrow(Refusal::notFound);
     if (!product.unit.equals(input.unit())
         && OrderLine.count("tenantId = ?1 and productId = ?2", tenant, id) > 0)
       throw Refusal.conflict("Unit cannot change after ordering");

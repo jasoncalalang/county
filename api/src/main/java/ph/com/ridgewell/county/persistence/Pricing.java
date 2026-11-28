@@ -44,7 +44,7 @@ public class Pricing {
       String field = "lines[" + firstIndex.get(line.productId()) + "]";
       var product =
           Product.inTenant(reseller.tenantId, line.productId(), PESSIMISTIC_READ)
-              .orElseThrow(() -> Refusal.notFound());
+              .orElseThrow(Refusal::notFound);
       if (!product.active)
         throw Refusal.field(field + ".productId", product.name + " is no longer available");
       if (!Unit.of(product.unit).allows(line.quantity()))

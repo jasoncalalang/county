@@ -20,6 +20,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.ResellerStatus;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Wire;
 
 /**
  * Quotes (build plan §3). The owner creates a quote for one reseller and sends it; the reseller
@@ -53,12 +54,12 @@ public class Quotes {
   /** The status a reader sees on {@code today}, with expiry applied. */
   static Status status(Quote q, LocalDate today) {
     return QuoteRules.effective(
-        Status.valueOf(q.status.toUpperCase(Locale.ROOT)), q.expiresOn, today);
+        Wire.parse(Status.class, q.status), q.expiresOn, today);
   }
 
   private static Quote quote(long tenant, long id, Long reseller, LockModeType lock) {
     return Quote.inTenant(tenant, id, reseller, lock)
-        .orElseThrow(() -> Refusal.notFound());
+        .orElseThrow(Refusal::notFound);
   }
 
   /** A quote on a reseller's link: theirs, and sent at some point. Drafts are not visible. */
@@ -84,7 +85,7 @@ public class Quotes {
     // The share lock keeps the reseller's tier fixed while the lines are priced.
     var reseller =
         Reseller.inTenant(tenant, resellerId, PESSIMISTIC_READ)
-            .orElseThrow(() -> Refusal.notFound());
+            .orElseThrow(Refusal::notFound);
     if (reseller.status.equals(ResellerStatus.BLOCKED.wire()))
       throw Refusal.field("resellerId", "This reseller is blocked");
     // The business lock allocates the quote number without gaps.
@@ -172,7 +173,7 @@ public class Quotes {
 
   private static Status statusValue(String value) {
     try {
-      return Status.valueOf(value.toUpperCase(Locale.ROOT));
+      return Wire.parse(Status.class, value);
     } catch (IllegalArgumentException e) {
       throw Refusal.field("status", "Use draft, sent, accepted, declined, expired or cancelled");
     }

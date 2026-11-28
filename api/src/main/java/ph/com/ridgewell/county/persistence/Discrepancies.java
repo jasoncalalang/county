@@ -173,7 +173,7 @@ public class Discrepancies {
       SalesOrder order, String note, Actor resolver, Status target) {
     var report =
         DiscrepancyReport.forOrder(order.tenantId, order.id)
-            .orElseThrow(() -> Refusal.notFound());
+            .orElseThrow(Refusal::notFound);
     try {
       DiscrepancyRules.resolve(report.currentStatus(), report.filer(), resolver, target);
     } catch (IllegalArgumentException e) {
@@ -190,7 +190,7 @@ public class Discrepancies {
   private Results.Discrepancy existing(SalesOrder order) {
     var report =
         DiscrepancyReport.forOrder(order.tenantId, order.id)
-            .orElseThrow(() -> Refusal.notFound());
+            .orElseThrow(Refusal::notFound);
     return view(report, order.number, lines(report));
   }
 

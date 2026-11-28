@@ -25,7 +25,7 @@ public class ResellerLinks {
   public Reseller resolve(String token, LockModeType lock) {
     if (token == null || !token.matches("[A-Za-z0-9_-]{22}")) throw Refusal.notFound();
     return Reseller.byToken(token, Times.now(clock), lock)
-        .orElseThrow(() -> Refusal.notFound());
+        .orElseThrow(Refusal::notFound);
   }
 
   /** Gives a new reseller its first token and the expiry that goes with it. */

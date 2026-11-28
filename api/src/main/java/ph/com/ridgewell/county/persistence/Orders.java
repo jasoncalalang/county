@@ -215,7 +215,7 @@ public class Orders {
 
   private static OrderRules.Status statusValue(String value) {
     try {
-      return OrderRules.Status.valueOf(value.toUpperCase(Locale.ROOT));
+      return Wire.parse(OrderRules.Status.class, value);
     } catch (IllegalArgumentException e) {
       throw Refusal.field("status", "Use placed, confirmed, delivered or cancelled");
     }
@@ -260,7 +260,7 @@ public class Orders {
 
   SalesOrder order(long tenant, long id, Long reseller, LockModeType lock) {
     return SalesOrder.inTenant(tenant, id, reseller, lock)
-        .orElseThrow(() -> Refusal.notFound());
+        .orElseThrow(Refusal::notFound);
   }
 
   private static List<OrderLine> lines(SalesOrder o) {

@@ -3,9 +3,9 @@ package ph.com.ridgewell.county.persistence;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.ResellerStatus;
+import ph.com.ridgewell.county.domain.Wire;
 
 @Entity
 @Table(name = "reseller")
@@ -37,7 +37,7 @@ public class Reseller extends PanacheEntityBase {
   public Long priceTierId;
 
   public ResellerStatus currentStatus() {
-    return ResellerStatus.valueOf(status.toUpperCase(Locale.ROOT));
+    return Wire.parse(ResellerStatus.class, status);
   }
 
   public static Optional<Reseller> inTenant(long tenant, long id, LockModeType lock) {

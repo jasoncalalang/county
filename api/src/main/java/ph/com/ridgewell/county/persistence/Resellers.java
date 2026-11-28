@@ -100,7 +100,7 @@ public class Resellers {
 
   private static Reseller locked(long tenant, long id) {
     return Reseller.inTenant(tenant, id, PESSIMISTIC_WRITE)
-        .orElseThrow(() -> Refusal.notFound());
+        .orElseThrow(Refusal::notFound);
   }
 
   private static String mobile(String mobileNumber) {

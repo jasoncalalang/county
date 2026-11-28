@@ -229,5 +229,28 @@ class PinsTest(unittest.TestCase):
                     stages.add(alias)
 
 
+class SmokeScriptTest(unittest.TestCase):
+    """The image smoke test must not be fooled or hang."""
+
+    def setUp(self):
+        self.text = read("deploy/tests/smoke.sh")
+
+    def test_postgres_readiness_is_checked_over_tcp(self):
+        # Over the Unix socket pg_isready also succeeds against the entrypoint's temporary init server,
+        # which the real server replaces a moment later. Only the real server listens on TCP.
+        calls = re.findall(r"pg_isready[^\n]*", self.text)
+        self.assertTrue(calls)
+        for call in calls:
+            with self.subTest(call=call):
+                self.assertIn("-h 127.0.0.1", call)
+
+    def test_no_wait_loop_is_unbounded(self):
+        self.assertIsNone(re.search(r"^\s*until\b", self.text, re.M))
+        self.assertIsNone(re.search(r"^\s*while true\b", self.text, re.M))
+        for loop in re.findall(r"^\s*while\b.*", self.text, re.M):
+            with self.subTest(loop=loop):
+                self.assertIn("SECONDS", loop)
+
+
 if __name__ == "__main__":
     unittest.main()

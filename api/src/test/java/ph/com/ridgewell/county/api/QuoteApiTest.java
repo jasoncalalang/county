@@ -500,6 +500,26 @@ class QuoteApiTest {
   }
 
   @Test
+  @TestSecurity(user = "quote-expiry-before-lines", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-expiry-before-lines")})
+  void aQuoteWrongInItsExpiryAndItsLinesIsRefusedForTheExpiryFirst() throws Exception {
+    var s = shop("09171230021");
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(
+            quoteBody(
+                s.reseller(),
+                "[" + line(s.product(), 1) + "," + line(s.product(), 2) + "]",
+                today().minusDays(1)))
+        .post("/api/quotes")
+        .then()
+        .statusCode(422)
+        .body("errors", hasKey("expiresOn"))
+        .body("errors", not(hasKey("lines[1].productId")));
+  }
+
+  @Test
   @TestSecurity(user = "quote-numbers", roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-numbers")})
   void quoteNumbersArePerBusinessGapFreeAndSeparateFromOrders() throws Exception {

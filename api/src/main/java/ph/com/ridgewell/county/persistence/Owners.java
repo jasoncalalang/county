@@ -104,24 +104,6 @@ public class Owners {
     }
   }
 
-  /** What the settings page shows for unsaved values: no business is required. */
-  public static Views.SettingsPreview preview(String cutoff, List<String> deliveryDays) {
-    LocalTime time = cutoff(cutoff);
-    Set<Integer> days = new HashSet<>();
-    for (String day : deliveryDays == null ? List.<String>of() : deliveryDays) {
-      try {
-        int value = Integer.parseInt(day.trim());
-        if (value < 1 || value > 7) throw new NumberFormatException();
-        days.add(value);
-      } catch (NumberFormatException e) {
-        throw Problem.field("deliveryDays", "Use days 1 (Monday) to 7 (Sunday)");
-      }
-    }
-    if (days.isEmpty()) throw Problem.field("deliveryDays", "Choose at least one delivery day");
-    return new Views.SettingsPreview(
-        Orders.delivery(time, days.toArray(Integer[]::new)).toString(), Orders.ZONE.getId());
-  }
-
   @Transactional
   public List<Views.Product> products(String subject) {
     return Product.<Product>list(

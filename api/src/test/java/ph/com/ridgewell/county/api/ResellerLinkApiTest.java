@@ -19,12 +19,20 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** ADR 0018: a reseller link works for 90 days, and an expired link is a blocked one. */
 @QuarkusTest
 class ResellerLinkApiTest {
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   private static final String JSON = "application/json";
 
@@ -106,6 +114,45 @@ class ResellerLinkApiTest {
     expire(token);
 
     given().basePath("").get("/api/order/" + token).then().statusCode(404);
+  }
+
+  @Test
+  void aLinkWorksUntilTheInstantItExpiresAndNotFromThenOn() throws SQLException {
+    String token;
+    Instant expiry = TestClock.manila("2026-11-20T12:00:00");
+    try (Connection c = source.getConnection()) {
+      var shop = DiscrepancyFixtures.shop(c, "link-exact-instant");
+      assertEquals(
+          1,
+          TestSql.execute(
+              c,
+              "UPDATE reseller SET token_expires_at = ? WHERE id = ?",
+              Timestamp.from(expiry),
+              shop.rosa()));
+      token = shop.rosaToken();
+    }
+
+    clock.pin(expiry.minus(Duration.ofNanos(1_000)));
+    given().basePath("").get("/api/order/" + token).then().statusCode(200);
+    clock.pin(expiry);
+    given().basePath("").get("/api/order/" + token).then().statusCode(404);
+    clock.pin(expiry.plus(Duration.ofNanos(1_000)));
+    given().basePath("").get("/api/order/" + token).then().statusCode(404);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "link-pinned-issue",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "link-pinned-issue")})
+  void aLinkIssuedAtAPinnedInstantExpiresNinetyDaysAfterIt() {
+    Instant issued = TestClock.manila("2026-11-16T10:00:00.000001");
+    clock.pin(issued);
+
+    var reseller = newReseller();
+
+    assertEquals(
+        issued.plus(Duration.ofDays(90)).toString(), reseller.getString("linkExpiresAt"));
   }
 
   /** Real rows behind every id, so that a 404 can only come from the link. */

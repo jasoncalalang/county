@@ -18,6 +18,7 @@ import ph.com.ridgewell.county.persistence.*;
 public class OwnerResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
   @Inject Owners owners;
+  @Inject SettingsPreviews settingsPreviews;
   @Inject Orders orders;
   @Inject Quotes quotes;
 
@@ -66,7 +67,7 @@ public class OwnerResource {
   public Views.SettingsPreview preview(
       @QueryParam("cutoff") String cutoff, @QueryParam("deliveryDays") List<String> deliveryDays) {
     subject();
-    return Owners.preview(cutoff, deliveryDays);
+    return settingsPreviews.preview(cutoff, deliveryDays);
   }
 
   @GET

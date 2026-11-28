@@ -9,6 +9,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
@@ -31,20 +32,26 @@ import ph.com.ridgewell.county.domain.ResellerStatus;
  */
 @ApplicationScoped
 public class Quotes {
+  @Inject Clock clock;
   @Inject Orders orders;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
 
   public record Acceptance(boolean replay, Views.Order order) {}
 
-  private static LocalDate today() {
-    return LocalDate.now(Orders.ZONE);
+  /** The business day of an instant: expiry is judged on Manila calendar days. */
+  private static LocalDate today(Instant now) {
+    return now.atZone(Orders.ZONE).toLocalDate();
   }
 
-  /** The status a reader sees, with expiry applied. */
-  static Status status(Quote q) {
+  private LocalDate today() {
+    return today(Times.now(clock));
+  }
+
+  /** The status a reader sees on {@code today}, with expiry applied. */
+  static Status status(Quote q, LocalDate today) {
     return QuoteRules.effective(
-        Status.valueOf(q.status.toUpperCase(Locale.ROOT)), q.expiresOn, today());
+        Status.valueOf(q.status.toUpperCase(Locale.ROOT)), q.expiresOn, today);
   }
 
   private static Quote quote(long tenant, long id, Long reseller, LockModeType lock) {
@@ -59,8 +66,8 @@ public class Quotes {
     return q;
   }
 
-  private static void move(Quote q, Status target, Actor actor) {
-    Status current = status(q);
+  private static void move(Quote q, Status target, Actor actor, LocalDate today) {
+    Status current = status(q, today);
     try {
       QuoteRules.transition(current, target, actor);
     } catch (IllegalArgumentException e) {
@@ -77,18 +84,22 @@ public class Quotes {
             .orElseThrow(() -> new Problem(404, "Not found"));
     if (reseller.status.equals(ResellerStatus.BLOCKED.wire()))
       throw Problem.field("resellerId", "This reseller is blocked");
-    if (input.expiresOn().isBefore(today()))
-      throw Problem.field("expiresOn", "Choose today or a later day");
     // The business lock allocates the quote number without gaps.
     Business business = Business.findById(tenant, PESSIMISTIC_WRITE);
+    // The time is read after the reseller and business locks: a request that waited acts when it
+    // got them. The expiry is checked before the lines are priced, as before.
+    Instant now = Times.now(clock);
+    LocalDate today = today(now);
+    if (input.expiresOn().isBefore(today))
+      throw Problem.field("expiresOn", "Choose today or a later day");
     var priced = pricing.price(reseller, input.lines());
     var q = new Quote();
     q.tenantId = tenant;
     q.resellerId = reseller.id;
     q.number = business.nextQuoteNumber++;
-    q.createdAt = Times.now();
+    q.createdAt = now;
     q.expiresOn = input.expiresOn();
-    q.deliveryDate = Orders.delivery(business);
+    q.deliveryDate = Orders.delivery(business, now);
     q.total = priced.total();
     q.note = input.note() == null ? "" : input.note();
     q.persist();
@@ -107,16 +118,17 @@ public class Quotes {
       lines.add(line);
     }
     Quote.flush();
-    return view(q, lines);
+    return view(q, lines, today);
   }
 
   @Transactional
   public Views.Quote get(String subject, long id) {
-    return view(quote(Owners.tenant(subject).id, id, null, NONE));
+    return view(quote(Owners.tenant(subject).id, id, null, NONE), today());
   }
 
   @Transactional
   public List<Views.QuoteSummary> list(String subject, String status, String resellerId) {
+    LocalDate today = today();
     long tenant = Owners.tenant(subject).id;
     StringBuilder query = new StringBuilder("tenantId = :tenant");
     Map<String, Object> params = new HashMap<>();
@@ -143,13 +155,13 @@ public class Quotes {
           params.put("status", wanted.wire());
         }
       }
-      if (wanted == Status.SENT || wanted == Status.EXPIRED) params.put("today", today());
+      if (wanted == Status.SENT || wanted == Status.EXPIRED) params.put("today", today);
     }
     List<Quote> found =
         Quote.<Quote>list(query.toString(), Sort.descending("number"), params);
     Map<Long, String> names =
         Orders.resellerNames(tenant, found.stream().map(q -> q.resellerId).toList());
-    return found.stream().map(q -> summary(q, names.get(q.resellerId))).toList();
+    return found.stream().map(q -> summary(q, names.get(q.resellerId), today)).toList();
   }
 
   private static Status statusValue(String value) {
@@ -163,56 +175,64 @@ public class Quotes {
   @Transactional
   public Views.Quote send(String subject, long id) {
     var q = quote(Owners.tenant(subject).id, id, null, PESSIMISTIC_WRITE);
-    move(q, Status.SENT, Actor.OWNER);
+    Instant now = Times.now(clock);
+    LocalDate today = today(now);
+    move(q, Status.SENT, Actor.OWNER, today);
     // A draft past its last day would arrive already expired.
-    if (q.expiresOn.isBefore(today()))
+    if (q.expiresOn.isBefore(today))
       throw new Problem(409, "Quote expired on " + q.expiresOn + "; create a new one");
     q.status = Status.SENT.wire();
-    q.sentAt = Times.now();
+    q.sentAt = now;
     Quote.flush();
-    return view(q);
+    return view(q, today);
   }
 
   @Transactional
   public Views.Quote cancel(String subject, long id) {
     var q = quote(Owners.tenant(subject).id, id, null, PESSIMISTIC_WRITE);
-    move(q, Status.CANCELLED, Actor.OWNER);
+    Instant now = Times.now(clock);
+    LocalDate today = today(now);
+    move(q, Status.CANCELLED, Actor.OWNER, today);
     q.status = Status.CANCELLED.wire();
-    q.cancelledAt = Times.now();
+    q.cancelledAt = now;
     Quote.flush();
-    return view(q);
+    return view(q, today);
   }
 
   /** Sent quotes the reseller can still accept, newest first. */
   @Transactional
   public List<Views.QuoteSummary> open(String token) {
+    LocalDate today = today();
     var reseller = links.resolve(token, NONE);
     return Quote.<Quote>list(
             "tenantId = ?1 and resellerId = ?2 and status = 'sent' and expiresOn >= ?3",
             Sort.descending("number"),
             reseller.tenantId,
             reseller.id,
-            today())
+            today)
         .stream()
-        .map(q -> summary(q, reseller.name))
+        .map(q -> summary(q, reseller.name, today))
         .toList();
   }
 
   @Transactional
   public Views.Quote getPublic(String token, long id) {
+    LocalDate today = today();
     var reseller = links.resolve(token, NONE);
-    return view(visible(reseller, id, NONE));
+    return view(visible(reseller, id, NONE), today);
   }
 
   @Transactional
   public Views.Quote decline(String token, long id) {
     var reseller = links.resolve(token, NONE);
     var q = visible(reseller, id, PESSIMISTIC_WRITE);
-    move(q, Status.DECLINED, Actor.RESELLER);
+    Instant now = Times.now(clock);
+    LocalDate today = today(now);
+    move(q, Status.DECLINED, Actor.RESELLER, today);
     q.status = Status.DECLINED.wire();
-    q.declinedAt = Times.now();
+    q.declinedAt = now;
     Quote.flush();
-    return view(q);
+    return view(q, today);
   }
 
   /**
@@ -240,16 +260,21 @@ public class Quotes {
     if (q.acceptedOrderId != null)
       return new Acceptance(
           true, orders.resellerView(SalesOrder.<SalesOrder>findById(q.acceptedOrderId)));
-    move(q, Status.ACCEPTED, Actor.RESELLER);
+    // Read after the locks and the replay return: a request that waited acts when it got them.
+    Instant now = Times.now(clock);
+    LocalDate today = today(now);
+    move(q, Status.ACCEPTED, Actor.RESELLER, today);
     List<QuoteLine> quoted =
         QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id);
-    Instant now = Times.now();
     var order = new SalesOrder();
     order.tenantId = reseller.tenantId;
     order.resellerId = reseller.id;
     order.number = business.nextOrderNumber++;
     order.placedAt = now;
-    order.deliveryDate = acceptedDeliveryDate(q, business);
+    // Computed at acceptance, as for any order placed now, so a quote accepted after the cut-off
+    // never promises a date the kitchen can no longer meet. The quote's own delivery date stays as
+    // the estimate it showed (build plan §3.6).
+    order.deliveryDate = Orders.delivery(business, now);
     order.total = q.total;
     order.note = "";
     order.idempotencyKey = input.idempotencyKey();
@@ -277,16 +302,7 @@ public class Quotes {
     return new Acceptance(false, Orders.view(order, lines));
   }
 
-  /**
-   * The accepted order's delivery date: computed at acceptance, as for any order placed now, so a
-   * quote accepted after the cut-off never promises a date the kitchen can no longer meet. The
-   * quote's own delivery date stays as the estimate it showed (build plan §3.6).
-   */
-  private static LocalDate acceptedDeliveryDate(Quote q, Business business) {
-    return Orders.delivery(business);
-  }
-
-  private static Views.QuoteSummary summary(Quote q, String resellerName) {
+  private static Views.QuoteSummary summary(Quote q, String resellerName, LocalDate today) {
     return new Views.QuoteSummary(
         q.id,
         q.number,
@@ -295,16 +311,18 @@ public class Quotes {
         Times.instant(q.createdAt),
         q.deliveryDate.toString(),
         q.expiresOn.toString(),
-        status(q).wire(),
+        status(q, today).wire(),
         q.total);
   }
 
-  private static Views.Quote view(Quote q) {
+  private static Views.Quote view(Quote q, LocalDate today) {
     return view(
-        q, QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id));
+        q,
+        QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id),
+        today);
   }
 
-  private static Views.Quote view(Quote q, List<QuoteLine> lines) {
+  private static Views.Quote view(Quote q, List<QuoteLine> lines, LocalDate today) {
     return new Views.Quote(
         q.id,
         q.resellerId,
@@ -313,7 +331,7 @@ public class Quotes {
         Times.instant(q.createdAt),
         q.deliveryDate.toString(),
         q.expiresOn.toString(),
-        status(q).wire(),
+        status(q, today).wire(),
         q.total,
         q.note,
         q.acceptedOrderId,

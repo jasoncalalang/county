@@ -99,7 +99,7 @@ public class OrderActions {
   }
 
   private static Problem changed(OrderRules.Status status) {
-    return new Problem(409, "Order is now " + Stored.of(status));
+    return new Problem(409, "Order is now " + status.wire());
   }
 
   private Views.Order recordedByOwner(

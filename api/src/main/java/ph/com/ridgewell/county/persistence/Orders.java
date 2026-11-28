@@ -171,7 +171,7 @@ public class Orders {
     }
     if (status != null) {
       query.append(" and status = :status");
-      params.put("status", statusValue(status).name().toLowerCase(Locale.ROOT));
+      params.put("status", statusValue(status).wire());
     }
     long tenant = (Long) params.get("tenant");
     List<SalesOrder> found =
@@ -236,7 +236,7 @@ public class Orders {
                 Object[].class)
             .setParameter(1, tenant)
             .setParameter(2, delivery)
-            .setParameter(3, Stored.of(OrderRules.Status.CONFIRMED))
+            .setParameter(3, OrderRules.Status.CONFIRMED.wire())
             .getResultList()
             .stream()
             .map(
@@ -253,7 +253,7 @@ public class Orders {
             "tenantId = ?1 and deliveryDate = ?2 and status = ?3",
             tenant,
             delivery,
-            Stored.of(OrderRules.Status.PLACED));
+            OrderRules.Status.PLACED.wire());
     return new Views.ProductionRun(date, lines, unconfirmed);
   }
 

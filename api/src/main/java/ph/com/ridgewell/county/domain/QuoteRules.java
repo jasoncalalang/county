@@ -1,7 +1,6 @@
 package ph.com.ridgewell.county.domain;
 
 import java.time.LocalDate;
-import java.util.Locale;
 
 /**
  * Quote status changes. A quote changes as a whole row; its lines never change. Expiry is read,
@@ -10,20 +9,16 @@ import java.util.Locale;
 public final class QuoteRules {
   private QuoteRules() {}
 
-  public enum Status {
+  public enum Status implements Wire {
     DRAFT,
     SENT,
     ACCEPTED,
     DECLINED,
     EXPIRED,
-    CANCELLED;
-
-    public String wire() {
-      return name().toLowerCase(Locale.ROOT);
-    }
+    CANCELLED
   }
 
-  public enum Actor {
+  public enum Actor implements Wire {
     OWNER,
     RESELLER
   }

@@ -3,7 +3,6 @@ package ph.com.ridgewell.county.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
-import java.util.Locale;
 import ph.com.ridgewell.county.domain.OrderRules.Actor;
 
 /**
@@ -13,14 +12,10 @@ import ph.com.ridgewell.county.domain.OrderRules.Actor;
 public final class DiscrepancyRules {
   private DiscrepancyRules() {}
 
-  public enum Status {
+  public enum Status implements Wire {
     OPEN,
     APPROVED,
-    DECLINED;
-
-    public String wire() {
-      return name().toLowerCase(Locale.ROOT);
-    }
+    DECLINED
   }
 
   /**

@@ -35,7 +35,7 @@ public class SalesOrder extends PanacheEntityBase {
   @Column(name = "delivery_date")
   public LocalDate deliveryDate;
 
-  public String status = Stored.of(OrderRules.Status.PLACED);
+  public String status = OrderRules.Status.PLACED.wire();
   public BigDecimal total;
   public String note = "";
   public boolean paid;
@@ -60,7 +60,7 @@ public class SalesOrder extends PanacheEntityBase {
   }
 
   public void moveTo(OrderRules.Status target) {
-    status = Stored.of(target);
+    status = target.wire();
   }
 
   /** Scoped to the tenant, and to the reseller when one is given. */

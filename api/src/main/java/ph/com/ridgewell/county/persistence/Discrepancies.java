@@ -168,7 +168,7 @@ public class Discrepancies {
       throw new Problem(409, e.getMessage());
     }
     report.status = target.wire();
-    report.resolvedBy = Stored.of(resolver);
+    report.resolvedBy = resolver.wire();
     report.resolvedAt = Times.now(clock);
     report.resolutionNote = input == null || input.note() == null ? "" : input.note();
     DiscrepancyReport.flush();
@@ -188,12 +188,12 @@ public class Discrepancies {
     if (keyed.isPresent()) {
       var known = keyed.get();
       // A key spent on another order or by the other party must not reveal that report.
-      if (known.orderId != order.id || !known.filedBy.equals(Stored.of(filer)))
+      if (known.orderId != order.id || !known.filedBy.equals(filer.wire()))
         throw new Problem(409, "Idempotency key already used");
       return new Filing(true, view(known, order.number, lines(known)));
     }
     var status = order.currentStatus();
-    if (status != DELIVERED) throw new Problem(409, "Order is now " + Stored.of(status));
+    if (status != DELIVERED) throw new Problem(409, "Order is now " + status.wire());
     if (DiscrepancyReport.forOrder(order.tenantId, order.id).isPresent())
       throw new Problem(409, "This order already has a report");
 
@@ -201,7 +201,7 @@ public class Discrepancies {
     var report = new DiscrepancyReport();
     report.tenantId = order.tenantId;
     report.orderId = order.id;
-    report.filedBy = Stored.of(filer);
+    report.filedBy = filer.wire();
     report.filedAt = Times.now(clock);
     report.note = input.note() == null ? "" : input.note();
     report.shortfallTotal = total(captured);

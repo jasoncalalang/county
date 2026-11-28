@@ -4,14 +4,14 @@ package ph.com.ridgewell.county.domain;
 public final class OrderRules {
   private OrderRules() {}
 
-  public enum Status {
+  public enum Status implements Wire {
     PLACED,
     CONFIRMED,
     DELIVERED,
     CANCELLED
   }
 
-  public enum Actor {
+  public enum Actor implements Wire {
     OWNER,
     RESELLER
   }
@@ -28,7 +28,7 @@ public final class OrderRules {
                         && (target == Status.DELIVERED || target == Status.CANCELLED));
     if (!allowed)
       throw new IllegalArgumentException(
-          "This order is now " + current.name().toLowerCase(java.util.Locale.ROOT));
+          "This order is now " + current.wire());
     return target;
   }
 }

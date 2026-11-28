@@ -7,7 +7,7 @@ import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import ph.com.ridgewell.county.api.Problem;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.api.Views;
 
 @ApplicationScoped
@@ -24,10 +24,10 @@ public class SettingsPreviews {
         if (value < 1 || value > 7) throw new NumberFormatException();
         days.add(value);
       } catch (NumberFormatException e) {
-        throw Problem.field("deliveryDays", "Use days 1 (Monday) to 7 (Sunday)");
+        throw Refusal.field("deliveryDays", "Use days 1 (Monday) to 7 (Sunday)");
       }
     }
-    if (days.isEmpty()) throw Problem.field("deliveryDays", "Choose at least one delivery day");
+    if (days.isEmpty()) throw Refusal.field("deliveryDays", "Choose at least one delivery day");
     return new Views.SettingsPreview(
         Orders.delivery(time, days.toArray(Integer[]::new), Times.now(clock)).toString(),
         Orders.ZONE.getId());

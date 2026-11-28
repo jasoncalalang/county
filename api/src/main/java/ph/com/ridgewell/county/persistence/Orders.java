@@ -45,7 +45,7 @@ public class Orders {
     try {
       return LocalDate.parse(value);
     } catch (DateTimeException | NullPointerException e) {
-      throw Problem.field("date", "Enter a date such as 2026-11-05");
+      throw Refusal.field("date", "Enter a date such as 2026-11-05");
     }
   }
 
@@ -118,7 +118,7 @@ public class Orders {
     if (existing.isPresent()) {
       // A key used by another reseller of this business must not reveal that order.
       if (existing.get().resellerId != reseller.id)
-        throw new Problem(409, "Idempotency key already used");
+        throw Refusal.conflict("Idempotency key already used");
       return new Placement(true, resellerView(existing.get()));
     }
     var priced = pricing.price(reseller, input.lines());
@@ -216,7 +216,7 @@ public class Orders {
     try {
       return OrderRules.Status.valueOf(value.toUpperCase(Locale.ROOT));
     } catch (IllegalArgumentException e) {
-      throw Problem.field("status", "Use placed, confirmed, delivered or cancelled");
+      throw Refusal.field("status", "Use placed, confirmed, delivered or cancelled");
     }
   }
 
@@ -259,7 +259,7 @@ public class Orders {
 
   static SalesOrder order(long tenant, long id, Long reseller, LockModeType lock) {
     return SalesOrder.inTenant(tenant, id, reseller, lock)
-        .orElseThrow(() -> new Problem(404, "Not found"));
+        .orElseThrow(() -> Refusal.notFound());
   }
 
   private static List<OrderLine> lines(SalesOrder o) {

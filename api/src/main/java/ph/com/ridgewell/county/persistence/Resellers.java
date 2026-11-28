@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import ph.com.ridgewell.county.api.Inputs;
-import ph.com.ridgewell.county.api.Problem;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.api.Views;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
 import ph.com.ridgewell.county.domain.ResellerStatus;
@@ -100,14 +100,14 @@ public class Resellers {
 
   private static Reseller locked(long tenant, long id) {
     return Reseller.inTenant(tenant, id, PESSIMISTIC_WRITE)
-        .orElseThrow(() -> new Problem(404, "Not found"));
+        .orElseThrow(() -> Refusal.notFound());
   }
 
   private static String mobile(Inputs.Reseller input) {
     try {
       return PhilippineMobile.normalize(input.mobile());
     } catch (IllegalArgumentException e) {
-      throw Problem.field("mobile", e.getMessage());
+      throw Refusal.field("mobile", e.getMessage());
     }
   }
 

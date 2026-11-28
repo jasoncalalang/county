@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import ph.com.ridgewell.county.api.Inputs;
-import ph.com.ridgewell.county.api.Problem;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.api.Views;
 import ph.com.ridgewell.county.domain.DiscrepancyRules;
 import ph.com.ridgewell.county.domain.DiscrepancyRules.Status;
@@ -161,11 +161,11 @@ public class Discrepancies {
       SalesOrder order, Inputs.Resolve input, Actor resolver, Status target) {
     var report =
         DiscrepancyReport.forOrder(order.tenantId, order.id)
-            .orElseThrow(() -> new Problem(404, "Not found"));
+            .orElseThrow(() -> Refusal.notFound());
     try {
       DiscrepancyRules.resolve(report.currentStatus(), report.filer(), resolver, target);
     } catch (IllegalArgumentException e) {
-      throw new Problem(409, e.getMessage());
+      throw Refusal.conflict(e.getMessage());
     }
     report.status = target.wire();
     report.resolvedBy = resolver.wire();
@@ -178,7 +178,7 @@ public class Discrepancies {
   private Views.Discrepancy existing(SalesOrder order) {
     var report =
         DiscrepancyReport.forOrder(order.tenantId, order.id)
-            .orElseThrow(() -> new Problem(404, "Not found"));
+            .orElseThrow(() -> Refusal.notFound());
     return view(report, order.number, lines(report));
   }
 
@@ -189,13 +189,13 @@ public class Discrepancies {
       var known = keyed.get();
       // A key spent on another order or by the other party must not reveal that report.
       if (known.orderId != order.id || !known.filedBy.equals(filer.wire()))
-        throw new Problem(409, "Idempotency key already used");
+        throw Refusal.conflict("Idempotency key already used");
       return new Filing(true, view(known, order.number, lines(known)));
     }
     var status = order.currentStatus();
-    if (status != DELIVERED) throw new Problem(409, "Order is now " + status.wire());
+    if (status != DELIVERED) throw Refusal.conflict("Order is now " + status.wire());
     if (DiscrepancyReport.forOrder(order.tenantId, order.id).isPresent())
-      throw new Problem(409, "This order already has a report");
+      throw Refusal.conflict("This order already has a report");
 
     var captured = capture(order, input.lines());
     var report = new DiscrepancyReport();
@@ -228,11 +228,11 @@ public class Discrepancies {
       String field = "lines[" + i + "]";
       var line = submitted.get(i);
       if (!seen.add(line.productId()))
-        throw Problem.field(field + ".productId", "This product is already on another line");
+        throw Refusal.field(field + ".productId", "This product is already on another line");
       var from = ordered.get(line.productId());
-      if (from == null) throw Problem.field(field + ".productId", "This product is not on the order");
+      if (from == null) throw Refusal.field(field + ".productId", "This product is not on the order");
       if (!Unit.of(from.unit).allows(line.receivedQuantity()))
-        throw Problem.field(
+        throw Refusal.field(
             field + ".receivedQuantity",
             from.productName + " is sold by the " + from.unit + ", so enter a whole number");
       var saved = new DiscrepancyLine();
@@ -247,7 +247,7 @@ public class Discrepancies {
         saved.shortfallTotal =
             DiscrepancyRules.shortfall(from.quantity, line.receivedQuantity(), from.price);
       } catch (IllegalArgumentException e) {
-        throw Problem.field(field + ".receivedQuantity", e.getMessage());
+        throw Refusal.field(field + ".receivedQuantity", e.getMessage());
       }
       captured.add(saved);
     }
@@ -258,7 +258,7 @@ public class Discrepancies {
     try {
       return DiscrepancyRules.total(lines.stream().map(l -> l.shortfallTotal).toList());
     } catch (IllegalArgumentException e) {
-      throw Problem.field("lines", e.getMessage());
+      throw Refusal.field("lines", e.getMessage());
     }
   }
 

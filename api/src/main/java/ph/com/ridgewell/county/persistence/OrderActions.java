@@ -12,7 +12,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
-import ph.com.ridgewell.county.api.Problem;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.api.Views;
 import ph.com.ridgewell.county.domain.OrderRules;
 
@@ -98,8 +98,8 @@ public class OrderActions {
     return from;
   }
 
-  private static Problem changed(OrderRules.Status status) {
-    return new Problem(409, "Order is now " + status.wire());
+  private static Refusal changed(OrderRules.Status status) {
+    return Refusal.conflict("Order is now " + status.wire());
   }
 
   private Views.Order recordedByOwner(

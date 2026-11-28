@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import ph.com.ridgewell.county.api.*;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.QuoteRules;
 import ph.com.ridgewell.county.domain.QuoteRules.Actor;
@@ -56,13 +57,13 @@ public class Quotes {
 
   private static Quote quote(long tenant, long id, Long reseller, LockModeType lock) {
     return Quote.inTenant(tenant, id, reseller, lock)
-        .orElseThrow(() -> new Problem(404, "Not found"));
+        .orElseThrow(() -> Refusal.notFound());
   }
 
   /** A quote on a reseller's link: theirs, and sent at some point. Drafts are not visible. */
   private static Quote visible(Reseller reseller, long id, LockModeType lock) {
     var q = quote(reseller.tenantId, id, reseller.id, lock);
-    if (q.sentAt == null) throw new Problem(404, "Not found");
+    if (q.sentAt == null) throw Refusal.notFound();
     return q;
   }
 
@@ -71,7 +72,7 @@ public class Quotes {
     try {
       QuoteRules.transition(current, target, actor);
     } catch (IllegalArgumentException e) {
-      throw new Problem(409, "Quote is now " + current.wire());
+      throw Refusal.conflict("Quote is now " + current.wire());
     }
   }
 
@@ -81,9 +82,9 @@ public class Quotes {
     // The share lock keeps the reseller's tier fixed while the lines are priced.
     var reseller =
         Reseller.inTenant(tenant, input.resellerId(), PESSIMISTIC_READ)
-            .orElseThrow(() -> new Problem(404, "Not found"));
+            .orElseThrow(() -> Refusal.notFound());
     if (reseller.status.equals(ResellerStatus.BLOCKED.wire()))
-      throw Problem.field("resellerId", "This reseller is blocked");
+      throw Refusal.field("resellerId", "This reseller is blocked");
     // The business lock allocates the quote number without gaps.
     Business business = Business.findById(tenant, PESSIMISTIC_WRITE);
     // The time is read after the reseller and business locks: a request that waited acts when it
@@ -91,7 +92,7 @@ public class Quotes {
     Instant now = Times.now(clock);
     LocalDate today = today(now);
     if (input.expiresOn().isBefore(today))
-      throw Problem.field("expiresOn", "Choose today or a later day");
+      throw Refusal.field("expiresOn", "Choose today or a later day");
     var priced = pricing.price(reseller, input.lines());
     var q = new Quote();
     q.tenantId = tenant;
@@ -138,7 +139,7 @@ public class Quotes {
       try {
         reseller = Long.parseLong(resellerId);
       } catch (NumberFormatException e) {
-        throw Problem.field("resellerId", "Enter a reseller id");
+        throw Refusal.field("resellerId", "Enter a reseller id");
       }
       query.append(" and resellerId = :reseller");
       params.put("reseller", reseller);
@@ -171,7 +172,7 @@ public class Quotes {
     try {
       return Status.valueOf(value.toUpperCase(Locale.ROOT));
     } catch (IllegalArgumentException e) {
-      throw Problem.field("status", "Use draft, sent, accepted, declined, expired or cancelled");
+      throw Refusal.field("status", "Use draft, sent, accepted, declined, expired or cancelled");
     }
   }
 
@@ -183,7 +184,7 @@ public class Quotes {
     move(q, Status.SENT, Actor.OWNER, today);
     // A draft past its last day would arrive already expired.
     if (q.expiresOn.isBefore(today))
-      throw new Problem(409, "Quote expired on " + q.expiresOn + "; create a new one");
+      throw Refusal.conflict("Quote expired on " + q.expiresOn + "; create a new one");
     q.status = Status.SENT.wire();
     q.sentAt = now;
     Quote.flush();
@@ -260,7 +261,7 @@ public class Quotes {
             .singleResultOptional();
     // A key already spent on another order must not reveal or replay that order here.
     if (keyed.isPresent() && !keyed.get().id.equals(q.acceptedOrderId))
-      throw new Problem(409, "Idempotency key already used");
+      throw Refusal.conflict("Idempotency key already used");
     if (q.acceptedOrderId != null)
       return new Acceptance(
           true, orders.resellerView(SalesOrder.<SalesOrder>findById(q.acceptedOrderId)));

@@ -5,6 +5,7 @@ import jakarta.transaction.Transactional;
 import java.time.LocalTime;
 import java.util.*;
 import ph.com.ridgewell.county.api.*;
+import ph.com.ridgewell.county.domain.Refusal;
 
 @ApplicationScoped
 public class Owners {
@@ -12,14 +13,14 @@ public class Owners {
   static Business tenant(String subject) {
     var identity = ExternalIdentity.google(subject);
     var business = identity == null ? null : Business.ownedBy(identity.userId);
-    if (business == null) throw new Problem(404, "Not found");
+    if (business == null) throw Refusal.notFound();
     return business;
   }
 
   // Authentication has already verified the Google token. Profile fields are
   // descriptive only: email is never an account-linking or authorization key.
   private static AppUser user(String subject, String name, String email) {
-    if (subject == null || subject.isBlank()) throw new Problem(401, "Sign in required");
+    if (subject == null || subject.isBlank()) throw Refusal.unauthenticated();
     // Serialize first-sign-in provisioning for this identity. Hash collisions merely
     // serialize unrelated identities; the composite primary key is authoritative.
     AppUser.getEntityManager()
@@ -88,7 +89,7 @@ public class Owners {
     try {
       return LocalTime.parse(value);
     } catch (java.time.DateTimeException | NullPointerException e) {
-      throw Problem.field("cutoff", "Enter a time such as 16:00");
+      throw Refusal.field("cutoff", "Enter a time such as 16:00");
     }
   }
 

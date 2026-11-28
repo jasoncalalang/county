@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import ph.com.ridgewell.county.api.*;
+import ph.com.ridgewell.county.domain.Refusal;
 
 /** The owner's price tiers, the tier prices of products, and which tier a reseller is on. */
 @ApplicationScoped
@@ -41,7 +42,7 @@ public class PriceTiers {
   public Views.PriceTier updatePriceTier(String subject, long id, Inputs.PriceTier input) {
     var tier =
         PriceTier.inTenant(Owners.tenant(subject).id, id, PESSIMISTIC_WRITE)
-            .orElseThrow(() -> new Problem(404, "Not found"));
+            .orElseThrow(() -> Refusal.notFound());
     if (input.active() != null) tier.active = input.active();
     return save(tier, input);
   }
@@ -61,7 +62,7 @@ public class PriceTiers {
   public Views.TierPrices tierPrices(String subject, long tierId) {
     long tenant = Owners.tenant(subject).id;
     var tier =
-        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> new Problem(404, "Not found"));
+        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
     Map<Long, BigDecimal> overrides = new HashMap<>();
     for (ProductTierPrice p :
         ProductTierPrice.<ProductTierPrice>list(
@@ -82,9 +83,9 @@ public class PriceTiers {
     long tenant = Owners.tenant(subject).id;
     // Exclusive product lock: a placement reading this tier price waits for the edit to commit.
     Product.inTenant(tenant, productId, PESSIMISTIC_WRITE)
-        .orElseThrow(() -> new Problem(404, "Not found"));
+        .orElseThrow(() -> Refusal.notFound());
     var tier =
-        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> new Problem(404, "Not found"));
+        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
     BigDecimal price = input.price().setScale(2, RoundingMode.UNNECESSARY);
     var row = ProductTierPrice.of(tenant, productId, tierId).orElseGet(ProductTierPrice::new);
     row.tenantId = tenant;
@@ -100,8 +101,8 @@ public class PriceTiers {
   public void clearTierPrice(String subject, long productId, long tierId) {
     long tenant = Owners.tenant(subject).id;
     Product.inTenant(tenant, productId, PESSIMISTIC_WRITE)
-        .orElseThrow(() -> new Problem(404, "Not found"));
-    PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> new Problem(404, "Not found"));
+        .orElseThrow(() -> Refusal.notFound());
+    PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
     ProductTierPrice.delete(
         "tenantId = ?1 and productId = ?2 and priceTierId = ?3", tenant, productId, tierId);
   }
@@ -111,7 +112,7 @@ public class PriceTiers {
     long tenant = Owners.tenant(subject).id;
     var reseller =
         Reseller.inTenant(tenant, id, PESSIMISTIC_WRITE)
-            .orElseThrow(() -> new Problem(404, "Not found"));
+            .orElseThrow(() -> Refusal.notFound());
     if (input.priceTierId() == null) {
       reseller.priceTierId = null;
     } else {
@@ -119,8 +120,8 @@ public class PriceTiers {
       // holds the tier's write lock, finishes first and the active check sees its result.
       var tier =
           PriceTier.inTenant(tenant, input.priceTierId(), PESSIMISTIC_READ)
-              .orElseThrow(() -> new Problem(404, "Not found"));
-      if (!tier.active) throw Problem.field("priceTierId", "Price tier is not active");
+              .orElseThrow(() -> Refusal.notFound());
+      if (!tier.active) throw Refusal.field("priceTierId", "Price tier is not active");
       reseller.priceTierId = tier.id;
     }
     Reseller.flush();

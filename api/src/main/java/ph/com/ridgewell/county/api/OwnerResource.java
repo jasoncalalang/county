@@ -19,7 +19,6 @@ public class OwnerResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
   @Inject Owners owners;
   @Inject SettingsPreviews settingsPreviews;
-  @Inject Orders orders;
 
   private String subject() {
     return Subjects.of(identity);
@@ -67,37 +66,6 @@ public class OwnerResource {
       @QueryParam("cutoff") String cutoff, @QueryParam("deliveryDays") List<String> deliveryDays) {
     subject();
     return settingsPreviews.preview(cutoff, deliveryDays);
-  }
-
-  @GET
-  @Path("products")
-  public List<Views.Product> products() {
-    return owners.products(subject());
-  }
-
-  @POST
-  @Path("products")
-  @APIResponse(
-      responseCode = "201",
-      content = @Content(schema = @Schema(implementation = Views.Product.class)))
-  public Response product(@jakarta.validation.constraints.NotNull @Valid Inputs.Product input) {
-    return Response.status(201)
-        .entity(owners.product(subject(), null, input))
-        .build();
-  }
-
-  @PUT
-  @Path("products/{id}")
-  public Views.Product product(
-      @PathParam("id") long id,
-      @jakarta.validation.constraints.NotNull @Valid Inputs.Product input) {
-    return owners.product(subject(), id, input);
-  }
-
-  @GET
-  @Path("production-run")
-  public Views.ProductionRun production(@QueryParam("date") String date) {
-    return orders.production(subject(), date);
   }
 
   @GET

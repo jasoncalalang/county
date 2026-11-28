@@ -1601,6 +1601,8 @@ paths:
       - SecurityScheme: []
   /api/production-run:
     get:
+      tags:
+      - Owner Resource
       parameters:
       - name: date
         in: query
@@ -1618,12 +1620,12 @@ paths:
         "403":
           description: Not Allowed
       summary: Production
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/products:
     get:
+      tags:
+      - Owner Resource
       responses:
         "200":
           description: OK
@@ -1638,11 +1640,11 @@ paths:
         "403":
           description: Not Allowed
       summary: Products
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
     post:
+      tags:
+      - Owner Resource
       requestBody:
         content:
           application/json:
@@ -1662,12 +1664,12 @@ paths:
         "400":
           description: Bad Request
       summary: Product
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/products/{id}:
     put:
+      tags:
+      - Owner Resource
       parameters:
       - name: id
         in: path
@@ -1695,8 +1697,6 @@ paths:
         "400":
           description: Bad Request
       summary: Product
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/products/{id}/tier-prices/{tierId}:

@@ -104,48 +104,9 @@ public class Owners {
     }
   }
 
-  @Transactional
-  public List<Views.Product> products(String subject) {
-    return Product.<Product>list(
-            "tenantId", Sort.descending("active").and("id"), tenant(subject).id)
-        .stream()
-        .map(Owners::view)
-        .toList();
-  }
-
-  @Transactional
-  public Views.Product product(String subject, Long id, Inputs.Product input) {
-    long tenant = tenant(subject).id;
-    Product product;
-    if (id == null) {
-      product = new Product();
-      product.tenantId = tenant;
-      product.active = input.active() == null || input.active();
-    } else {
-      // Exclusive lock: a placement reading this product waits for the edit to commit.
-      product =
-          Product.inTenant(tenant, id, PESSIMISTIC_WRITE)
-              .orElseThrow(() -> new Problem(404, "Not found"));
-      if (!product.unit.equals(input.unit())
-          && OrderLine.count("tenantId = ?1 and productId = ?2", tenant, id) > 0)
-        throw new Problem(409, "Unit cannot change after ordering");
-      if (input.active() != null) product.active = input.active();
-    }
-    product.name = input.name().trim();
-    product.unit = input.unit();
-    product.price = input.price().setScale(2, RoundingMode.UNNECESSARY);
-    product.persist();
-    Product.flush();
-    return view(product);
-  }
-
   static Views.Business view(Business b) {
     return new Views.Business(
         b.id, b.name, Times.clock(b.cutoff), Arrays.asList(b.deliveryDays));
-  }
-
-  private static Views.Product view(Product p) {
-    return new Views.Product(p.id, p.name, p.unit, p.price, p.active);
   }
 
   @Transactional

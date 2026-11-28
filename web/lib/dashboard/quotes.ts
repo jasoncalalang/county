@@ -107,3 +107,16 @@ export function quoteHistory(q: Pick<QuoteView, "createdAt" | "sentAt" | "accept
     ] as [string, string | null][]
   ).filter((entry): entry is [string, string] => Boolean(entry[1]));
 }
+
+export function quoteActionMessage(action: "send" | "cancel", number: number): string {
+  void action;
+  void number;
+  return "";
+}
+
+export function quoteConflictMessage(refusal: string, before: QuoteStatus, now: QuoteStatus): string {
+  void refusal;
+  void before;
+  void now;
+  return "";
+}

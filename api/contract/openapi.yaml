@@ -1499,6 +1499,8 @@ paths:
       - SecurityScheme: []
   /api/price-tiers:
     get:
+      tags:
+      - Owner Resource
       responses:
         "200":
           description: OK
@@ -1513,11 +1515,11 @@ paths:
         "403":
           description: Not Allowed
       summary: Price Tiers
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
     post:
+      tags:
+      - Owner Resource
       requestBody:
         content:
           application/json:
@@ -1537,12 +1539,12 @@ paths:
         "400":
           description: Bad Request
       summary: Price Tier
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/price-tiers/{id}:
     put:
+      tags:
+      - Owner Resource
       parameters:
       - name: id
         in: path
@@ -1570,12 +1572,12 @@ paths:
         "400":
           description: Bad Request
       summary: Price Tier
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/price-tiers/{id}/prices:
     get:
+      tags:
+      - Owner Resource
       parameters:
       - name: id
         in: path
@@ -1595,8 +1597,6 @@ paths:
         "403":
           description: Not Allowed
       summary: Tier Prices
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/production-run:
@@ -1701,6 +1701,8 @@ paths:
       - SecurityScheme: []
   /api/products/{id}/tier-prices/{tierId}:
     put:
+      tags:
+      - Owner Resource
       parameters:
       - name: id
         in: path
@@ -1734,11 +1736,11 @@ paths:
         "400":
           description: Bad Request
       summary: Set Tier Price
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
     delete:
+      tags:
+      - Owner Resource
       parameters:
       - name: id
         in: path
@@ -1760,8 +1762,6 @@ paths:
         "403":
           description: Not Allowed
       summary: Clear Tier Price
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/quotes:
@@ -1996,6 +1996,8 @@ paths:
       - SecurityScheme: []
   /api/resellers/{id}/price-tier:
     put:
+      tags:
+      - Owner Resource
       parameters:
       - name: id
         in: path
@@ -2023,8 +2025,6 @@ paths:
         "400":
           description: Bad Request
       summary: Reseller Tier
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/resellers/{id}/reissue-link:

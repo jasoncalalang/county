@@ -28,10 +28,11 @@ public class Resellers {
   String publicUrl;
 
   @Inject ResellerLinks links;
+  @Inject Tenants tenants;
 
   @Transactional
   public List<Views.Reseller> list(String subject) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     Map<Long, Instant> lastOrders = new HashMap<>();
     for (Object[] row :
         SalesOrder.getEntityManager()
@@ -48,7 +49,7 @@ public class Resellers {
 
   @Transactional
   public Views.Reseller create(String subject, Inputs.Reseller input) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     String mobile = mobile(input);
     var reseller = new Reseller();
     reseller.tenantId = tenant;
@@ -62,7 +63,7 @@ public class Resellers {
 
   @Transactional
   public Views.Reseller update(String subject, long id, Inputs.Reseller input) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     String mobile = mobile(input);
     var reseller = locked(tenant, id);
     reseller.name = input.name().trim();
@@ -73,7 +74,7 @@ public class Resellers {
 
   @Transactional
   public Views.Reseller block(String subject, long id) {
-    var reseller = locked(Owners.tenant(subject).id, id);
+    var reseller = locked(tenants.of(subject).id, id);
     reseller.status = ResellerStatus.BLOCKED.wire();
     Reseller.flush();
     return view(reseller, null);
@@ -82,7 +83,7 @@ public class Resellers {
   /** Back to active if the reseller has ordered, else invited. The link is not touched. */
   @Transactional
   public Views.Reseller unblock(String subject, long id) {
-    var reseller = locked(Owners.tenant(subject).id, id);
+    var reseller = locked(tenants.of(subject).id, id);
     reseller.status =
         (reseller.hasOrdered ? ResellerStatus.ACTIVE : ResellerStatus.INVITED).wire();
     Reseller.flush();
@@ -92,7 +93,7 @@ public class Resellers {
   /** A new token and a fresh 90 days. A blocked reseller stays blocked. */
   @Transactional
   public Views.Reseller reissueLink(String subject, long id) {
-    var reseller = locked(Owners.tenant(subject).id, id);
+    var reseller = locked(tenants.of(subject).id, id);
     links.issue(reseller);
     Reseller.flush();
     return view(reseller, null);

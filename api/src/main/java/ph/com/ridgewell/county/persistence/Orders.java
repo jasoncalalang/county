@@ -27,6 +27,7 @@ public class Orders {
   @Inject OrderHistory history;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
+  @Inject Tenants tenants;
 
   public record Placement(boolean replay, Views.Order order) {}
 
@@ -157,14 +158,14 @@ public class Orders {
 
   @Transactional
   public Views.Order get(String subject, long id) {
-    return ownerView(order(Owners.tenant(subject).id, id, null, NONE));
+    return ownerView(order(tenants.of(subject).id, id, null, NONE));
   }
 
   @Transactional
   public List<Views.OrderSummary> list(String subject, String date, String status) {
     StringBuilder query = new StringBuilder("tenantId = :tenant");
     Map<String, Object> params = new HashMap<>();
-    params.put("tenant", Owners.tenant(subject).id);
+    params.put("tenant", tenants.of(subject).id);
     if (date != null) {
       query.append(" and deliveryDate = :date");
       params.put("date", date(date));
@@ -223,7 +224,7 @@ public class Orders {
   @Transactional
   public Views.ProductionRun production(String subject, String date) {
     LocalDate delivery = date(date);
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     var lines =
         OrderLine.getEntityManager()
             .createQuery(

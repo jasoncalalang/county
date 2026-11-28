@@ -37,6 +37,7 @@ public class Quotes {
   @Inject Orders orders;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
+  @Inject Tenants tenants;
 
   public record Acceptance(boolean replay, Views.Order order) {}
 
@@ -78,7 +79,7 @@ public class Quotes {
 
   @Transactional
   public Views.Quote create(String subject, Inputs.Quote input) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     // The share lock keeps the reseller's tier fixed while the lines are priced.
     var reseller =
         Reseller.inTenant(tenant, input.resellerId(), PESSIMISTIC_READ)
@@ -124,13 +125,13 @@ public class Quotes {
 
   @Transactional
   public Views.Quote get(String subject, long id) {
-    return view(quote(Owners.tenant(subject).id, id, null, NONE), today());
+    return view(quote(tenants.of(subject).id, id, null, NONE), today());
   }
 
   @Transactional
   public List<Views.QuoteSummary> list(String subject, String status, String resellerId) {
     LocalDate today = today();
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     StringBuilder query = new StringBuilder("tenantId = :tenant");
     Map<String, Object> params = new HashMap<>();
     params.put("tenant", tenant);
@@ -178,7 +179,7 @@ public class Quotes {
 
   @Transactional
   public Views.Quote send(String subject, long id) {
-    var q = quote(Owners.tenant(subject).id, id, null, PESSIMISTIC_WRITE);
+    var q = quote(tenants.of(subject).id, id, null, PESSIMISTIC_WRITE);
     Instant now = Times.now(clock);
     LocalDate today = today(now);
     move(q, Status.SENT, Actor.OWNER, today);
@@ -193,7 +194,7 @@ public class Quotes {
 
   @Transactional
   public Views.Quote cancel(String subject, long id) {
-    var q = quote(Owners.tenant(subject).id, id, null, PESSIMISTIC_WRITE);
+    var q = quote(tenants.of(subject).id, id, null, PESSIMISTIC_WRITE);
     Instant now = Times.now(clock);
     LocalDate today = today(now);
     move(q, Status.CANCELLED, Actor.OWNER, today);

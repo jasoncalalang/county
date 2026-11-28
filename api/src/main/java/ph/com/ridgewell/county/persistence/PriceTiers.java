@@ -20,11 +20,12 @@ import ph.com.ridgewell.county.domain.Refusal;
 @ApplicationScoped
 public class PriceTiers {
   @Inject Resellers resellers;
+  @Inject Tenants tenants;
 
   @Transactional
   public List<Views.PriceTier> priceTiers(String subject) {
     return PriceTier.<PriceTier>list(
-            "tenantId", Sort.descending("active").and("id"), Owners.tenant(subject).id)
+            "tenantId", Sort.descending("active").and("id"), tenants.of(subject).id)
         .stream()
         .map(PriceTiers::view)
         .toList();
@@ -33,7 +34,7 @@ public class PriceTiers {
   @Transactional
   public Views.PriceTier createPriceTier(String subject, Inputs.PriceTier input) {
     var tier = new PriceTier();
-    tier.tenantId = Owners.tenant(subject).id;
+    tier.tenantId = tenants.of(subject).id;
     tier.active = input.active() == null || input.active();
     return save(tier, input);
   }
@@ -41,7 +42,7 @@ public class PriceTiers {
   @Transactional
   public Views.PriceTier updatePriceTier(String subject, long id, Inputs.PriceTier input) {
     var tier =
-        PriceTier.inTenant(Owners.tenant(subject).id, id, PESSIMISTIC_WRITE)
+        PriceTier.inTenant(tenants.of(subject).id, id, PESSIMISTIC_WRITE)
             .orElseThrow(() -> Refusal.notFound());
     if (input.active() != null) tier.active = input.active();
     return save(tier, input);
@@ -60,7 +61,7 @@ public class PriceTiers {
 
   @Transactional
   public Views.TierPrices tierPrices(String subject, long tierId) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     var tier =
         PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
     Map<Long, BigDecimal> overrides = new HashMap<>();
@@ -80,7 +81,7 @@ public class PriceTiers {
   @Transactional
   public Views.TierPrices setTierPrice(
       String subject, long productId, long tierId, Inputs.TierPrice input) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     // Exclusive product lock: a placement reading this tier price waits for the edit to commit.
     Product.inTenant(tenant, productId, PESSIMISTIC_WRITE)
         .orElseThrow(() -> Refusal.notFound());
@@ -99,7 +100,7 @@ public class PriceTiers {
 
   @Transactional
   public void clearTierPrice(String subject, long productId, long tierId) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     Product.inTenant(tenant, productId, PESSIMISTIC_WRITE)
         .orElseThrow(() -> Refusal.notFound());
     PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(() -> Refusal.notFound());
@@ -109,7 +110,7 @@ public class PriceTiers {
 
   @Transactional
   public Views.Reseller assignResellerTier(String subject, long id, Inputs.ResellerTier input) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     var reseller =
         Reseller.inTenant(tenant, id, PESSIMISTIC_WRITE)
             .orElseThrow(() -> Refusal.notFound());

@@ -28,10 +28,11 @@ public class OrderActions {
   @Inject OrderHistory history;
   @Inject Orders orders;
   @Inject ResellerLinks links;
+  @Inject Tenants tenants;
 
   @Transactional
   public Views.Order confirm(String subject, long orderId) {
-    var owner = Owners.tenant(subject);
+    var owner = tenants.of(subject);
     var order = Orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, CONFIRMED, OWNER);
@@ -41,7 +42,7 @@ public class OrderActions {
 
   @Transactional
   public Views.Order cancelByOwner(String subject, long orderId) {
-    var owner = Owners.tenant(subject);
+    var owner = tenants.of(subject);
     var order = Orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, CANCELLED, OWNER);
@@ -63,7 +64,7 @@ public class OrderActions {
 
   @Transactional
   public Views.Order deliver(String subject, long orderId, boolean paid) {
-    var owner = Owners.tenant(subject);
+    var owner = tenants.of(subject);
     var order = Orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, DELIVERED, OWNER);
@@ -75,7 +76,7 @@ public class OrderActions {
 
   @Transactional
   public Views.Order markPaid(String subject, long orderId) {
-    var owner = Owners.tenant(subject);
+    var owner = tenants.of(subject);
     var order = Orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var status = order.currentStatus();

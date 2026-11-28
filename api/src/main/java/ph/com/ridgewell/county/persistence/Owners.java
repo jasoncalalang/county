@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.LocalTime;
 import java.util.*;
@@ -9,13 +10,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 
 @ApplicationScoped
 public class Owners {
-  /** The business owned by the signed-in Google subject, or 404. */
-  static Business tenant(String subject) {
-    var identity = ExternalIdentity.google(subject);
-    var business = identity == null ? null : Business.ownedBy(identity.userId);
-    if (business == null) throw Refusal.notFound();
-    return business;
-  }
+  @Inject Tenants tenants;
 
   // Authentication has already verified the Google token. Profile fields are
   // descriptive only: email is never an account-linking or authorization key.
@@ -67,12 +62,12 @@ public class Owners {
 
   @Transactional
   public Views.Business settings(String subject) {
-    return view(tenant(subject));
+    return view(tenants.of(subject));
   }
 
   @Transactional
   public Views.Business saveSettings(String subject, Inputs.Business input) {
-    var business = tenant(subject);
+    var business = tenants.of(subject);
     apply(business, input);
     Business.flush();
     return view(business);

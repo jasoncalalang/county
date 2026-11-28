@@ -42,12 +42,13 @@ import ph.com.ridgewell.county.domain.Unit;
 public class Discrepancies {
   @Inject Clock clock;
   @Inject ResellerLinks links;
+  @Inject Tenants tenants;
 
   public record Filing(boolean replay, Views.Discrepancy report) {}
 
   /** The owner's order, write-locked. */
-  private static SalesOrder ownersOrder(String subject, long orderId) {
-    return Orders.order(Owners.tenant(subject).id, orderId, null, PESSIMISTIC_WRITE);
+  private SalesOrder ownersOrder(String subject, long orderId) {
+    return Orders.order(tenants.of(subject).id, orderId, null, PESSIMISTIC_WRITE);
   }
 
   /** The link's reseller, write-locked, then the reseller's order, write-locked (ADR 0013). */
@@ -70,7 +71,7 @@ public class Discrepancies {
 
   @Transactional
   public Views.Discrepancy forOwner(String subject, long orderId) {
-    var order = Orders.order(Owners.tenant(subject).id, orderId, null, NONE);
+    var order = Orders.order(tenants.of(subject).id, orderId, null, NONE);
     return existing(order);
   }
 
@@ -113,7 +114,7 @@ public class Discrepancies {
   /** The owner's reports, newest first. */
   @Transactional
   public List<Views.DiscrepancySummary> list(String subject) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     var found =
         DiscrepancyReport.getEntityManager()
             .createQuery(SUMMARIES + NEWEST_FIRST, Object[].class)
@@ -124,7 +125,7 @@ public class Discrepancies {
   /** The owner's reports in one status, newest first. */
   @Transactional
   public List<Views.DiscrepancySummary> listByStatus(String subject, Status status) {
-    long tenant = Owners.tenant(subject).id;
+    long tenant = tenants.of(subject).id;
     var found =
         DiscrepancyReport.getEntityManager()
             .createQuery(SUMMARIES + " and r.status = ?2" + NEWEST_FIRST, Object[].class)

@@ -1,0 +1,27 @@
+package ph.com.ridgewell.county.domain;
+
+import java.math.BigDecimal;
+import java.util.Set;
+
+/**
+ * What a caller asks a service to do, once the {@code api} package has validated it. Plain values:
+ * a service never sees the request types of the wire.
+ */
+public final class Requests {
+  private Requests() {}
+
+  /**
+   * A business's name, cut-off and delivery days. The cut-off is still text: the service reads it
+   * after its tenant checks, so a bad cut-off is reported at the same point as before.
+   */
+  public record Settings(String name, String cutoff, Set<Integer> deliveryDays) {}
+
+  /** A product's name, unit and price; {@code active} is null when the caller left it unset. */
+  public record Product(String name, String unit, BigDecimal price, Boolean active) {}
+
+  /** A quantity of a product on an order or a quote. */
+  public record Line(long productId, BigDecimal quantity) {}
+
+  /** What was received of one product on a delivered order. */
+  public record ReceivedLine(long productId, BigDecimal receivedQuantity) {}
+}

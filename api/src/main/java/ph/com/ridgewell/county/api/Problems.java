@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import ph.com.ridgewell.county.domain.Refusal;
 
 /** The single exception mapper (v1 design, section 6). Every error leaves as a {@link Problem}. */
 @Provider
@@ -24,6 +25,7 @@ public class Problems implements ExceptionMapper<Exception> {
   @Override
   public Response toResponse(Exception exception) {
     if (exception instanceof Problem problem) return problem.getResponse();
+    if (exception instanceof Refusal refusal) return refusal(refusal);
     if (uniqueViolation(exception))
       return Problem.response(409, "A record with those details already exists", Map.of());
     if (exception instanceof ConstraintViolationException violations)
@@ -38,6 +40,18 @@ public class Problems implements ExceptionMapper<Exception> {
       return Problem.response(status, Problem.title(status), Map.of());
     }
     return Problem.response(500, "The request could not be completed", Map.of());
+  }
+
+  /** The status is the API's choice; the refusal only says what kind it is. */
+  private static Response refusal(Refusal refusal) {
+    int status =
+        switch (refusal.kind()) {
+          case UNAUTHENTICATED -> 401;
+          case NOT_FOUND -> 404;
+          case CONFLICT -> 409;
+          case INVALID -> 422;
+        };
+    return Problem.response(status, refusal.detail(), refusal.errors());
   }
 
   /**

@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.persistence.Owners;
 
 @QuarkusTest
@@ -17,7 +19,7 @@ class IdentityPersistenceTest {
   @Inject AgroalDataSource source;
   @Inject Owners owners;
 
-  private long userId(Views.Me me) {
+  private long userId(Results.Me me) {
     return me.user().id();
   }
 
@@ -40,7 +42,7 @@ class IdentityPersistenceTest {
     assertNotEquals(other, google);
     assertNotEquals(google, second);
     assertEquals(google, userId(owners.me(subject, "Renamed", "new@example.test")));
-    assertThrows(Problem.class, () -> owners.settings(subject));
+    assertThrows(Refusal.class, () -> owners.settings(subject));
   }
 
   @Test

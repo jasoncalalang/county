@@ -4,11 +4,11 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.DiscrepancyRules;
 import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.Wire;
 
 /**
  * A short-delivery report on a delivered order. Its lines are captured at filing; resolving it is
@@ -53,11 +53,16 @@ public class DiscrepancyReport extends PanacheEntityBase {
   public UUID idempotencyKey;
 
   public DiscrepancyRules.Status currentStatus() {
-    return DiscrepancyRules.Status.valueOf(status.toUpperCase(Locale.ROOT));
+    return Wire.parse(DiscrepancyRules.Status.class, status);
   }
 
   public OrderRules.Actor filer() {
-    return OrderRules.Actor.valueOf(filedBy.toUpperCase(Locale.ROOT));
+    return Wire.parse(OrderRules.Actor.class, filedBy);
+  }
+
+  /** Who resolved the report, or null while it is open. */
+  public OrderRules.Actor resolver() {
+    return resolvedBy == null ? null : Wire.parse(OrderRules.Actor.class, resolvedBy);
   }
 
   public static Optional<DiscrepancyReport> forOrder(long tenant, long order) {

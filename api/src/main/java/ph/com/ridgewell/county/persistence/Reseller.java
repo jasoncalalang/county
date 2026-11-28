@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.ResellerStatus;
+import ph.com.ridgewell.county.domain.Wire;
 
 @Entity
 @Table(name = "reseller")
@@ -34,6 +35,10 @@ public class Reseller extends PanacheEntityBase {
   /** The reseller's price tier, or null for the product's base price. */
   @Column(name = "price_tier_id")
   public Long priceTierId;
+
+  public ResellerStatus currentStatus() {
+    return Wire.parse(ResellerStatus.class, status);
+  }
 
   public static Optional<Reseller> inTenant(long tenant, long id, LockModeType lock) {
     return find("tenantId = ?1 and id = ?2", tenant, id).withLock(lock).singleResultOptional();

@@ -3,8 +3,9 @@ package ph.com.ridgewell.county.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.Instant;
 import java.util.List;
-import ph.com.ridgewell.county.api.Views;
 import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Wire;
 
 /**
  * The history of an order. Events are written only by an order action, after its rule check has
@@ -51,18 +52,18 @@ public class OrderHistory {
     return event;
   }
 
-  private static Views.OrderEvent view(Object[] row) {
-    return new Views.OrderEvent(
-        Times.instant((Instant) row[0]),
-        (String) row[1],
-        (String) row[2],
+  private static Results.OrderEvent view(Object[] row) {
+    return new Results.OrderEvent(
+        (Instant) row[0],
+        Wire.parse(OrderRules.Status.class, (String) row[1]),
+        Wire.parse(OrderRules.Status.class, (String) row[2]),
         (Boolean) row[3],
-        (String) row[4],
+        Wire.parse(OrderRules.Actor.class, (String) row[4]),
         (String) row[5]);
   }
 
   /** The order's events, oldest first, as the owner sees them: with the actor's name. */
-  public List<Views.OrderEvent> forOwner(SalesOrder order) {
+  public List<Results.OrderEvent> forOwner(SalesOrder order) {
     return OrderEvent.getEntityManager()
         .createQuery(
             "select e.occurredAt, e.fromStatus, e.toStatus, e.paid, e.actorType,"
@@ -83,7 +84,7 @@ public class OrderHistory {
    * The order's events, oldest first, as its reseller sees them: the reseller's own name, and the
    * business name for what the owner did. No owner name, email or id.
    */
-  public List<Views.OrderEvent> forReseller(SalesOrder order) {
+  public List<Results.OrderEvent> forReseller(SalesOrder order) {
     String business = Business.<Business>findById(order.tenantId).name;
     return OrderEvent.getEntityManager()
         .createQuery(

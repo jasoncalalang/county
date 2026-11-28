@@ -199,6 +199,17 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
 
 ## Implementation notes / limits
 
+- Packages depend downward only: `api` calls the services in `persistence`, which use
+  `domain`. A service takes plain values or `domain/Requests` records and returns
+  `domain/Results` records (typed times, dates and status enums, no tenant id); a refusal
+  is a `domain/Refusal` with a kind (`UNAUTHENTICATED`, `NOT_FOUND`, `CONFLICT`,
+  `INVALID`) and no status code. Only `api` knows HTTP: `Problems` maps a `Refusal`
+  to 401, 404, 409 or 422, the `*Views` classes (`BusinessViews`, `CatalogViews`,
+  `ResellerViews`, `OrderViews`, `QuoteViews`, `DiscrepancyViews`) turn `Results`
+  into `Views`, and `WireTimes` holds the time formats. A tenant is looked up with the
+  injected `persistence/Tenants.of(subject)`. `PackageDependencyTest` fails the build if
+  `persistence` or `domain` import `api`, if `domain` imports a framework, or if
+  `Results` stops mirroring `Views`.
 - Persistence is Hibernate ORM with Panache entities (`persistence/`), per ADR 0013
   in county-architecture. Each service method is one `@Transactional` unit. Tenant
   numbering, order idempotency and state changes use JPA pessimistic locks, always in

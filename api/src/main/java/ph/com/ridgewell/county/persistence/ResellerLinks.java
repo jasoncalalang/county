@@ -6,7 +6,7 @@ import jakarta.persistence.LockModeType;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Base64;
-import ph.com.ridgewell.county.api.Problem;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.ResellerLink;
 
 /**
@@ -23,9 +23,9 @@ public class ResellerLinks {
 
   /** The reseller behind a usable link, locked as asked, or 404. */
   public Reseller resolve(String token, LockModeType lock) {
-    if (token == null || !token.matches("[A-Za-z0-9_-]{22}")) throw new Problem(404, "Not found");
+    if (token == null || !token.matches("[A-Za-z0-9_-]{22}")) throw Refusal.notFound();
     return Reseller.byToken(token, Times.now(clock), lock)
-        .orElseThrow(() -> new Problem(404, "Not found"));
+        .orElseThrow(Refusal::notFound);
   }
 
   /** Gives a new reseller its first token and the expiry that goes with it. */

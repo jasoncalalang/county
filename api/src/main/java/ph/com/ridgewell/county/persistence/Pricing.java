@@ -9,9 +9,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import ph.com.ridgewell.county.api.Inputs;
-import ph.com.ridgewell.county.api.Problem;
 import ph.com.ridgewell.county.domain.Money;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Unit;
 
 /** Prices submitted lines for a reseller; shared by placing an order and creating a quote. */
@@ -30,25 +30,25 @@ public class Pricing {
    * line as submitted. Each line is rounded half up to centavos and the total is their sum
    * (ADR 0017).
    */
-  Priced price(Reseller reseller, List<Inputs.Line> submitted) {
+  Priced price(Reseller reseller, List<Requests.Line> submitted) {
     Map<Long, Integer> firstIndex = new HashMap<>();
     for (int i = 0; i < submitted.size(); i++)
       if (firstIndex.putIfAbsent(submitted.get(i).productId(), i) != null)
-        throw Problem.field(
+        throw Refusal.field(
             "lines[" + i + "].productId", "This product is already on another line");
     List<PricedLine> lines = new ArrayList<>();
     BigDecimal total = new BigDecimal("0.00");
     // Ascending product ids: a stable lock order avoids deadlocks with product edits.
     for (var line :
-        submitted.stream().sorted(Comparator.comparing(Inputs.Line::productId)).toList()) {
+        submitted.stream().sorted(Comparator.comparing(Requests.Line::productId)).toList()) {
       String field = "lines[" + firstIndex.get(line.productId()) + "]";
       var product =
           Product.inTenant(reseller.tenantId, line.productId(), PESSIMISTIC_READ)
-              .orElseThrow(() -> new Problem(404, "Not found"));
+              .orElseThrow(Refusal::notFound);
       if (!product.active)
-        throw Problem.field(field + ".productId", product.name + " is no longer available");
+        throw Refusal.field(field + ".productId", product.name + " is no longer available");
       if (!Unit.of(product.unit).allows(line.quantity()))
-        throw Problem.field(
+        throw Refusal.field(
             field + ".quantity",
             product.name + " is sold by the " + product.unit + ", so enter a whole number");
       // The product's read lock guards the tier price read.
@@ -62,11 +62,11 @@ public class Pricing {
       try {
         lineTotal = Money.line(unitPrice, line.quantity());
       } catch (IllegalArgumentException e) {
-        throw Problem.field(field + ".quantity", e.getMessage());
+        throw Refusal.field(field + ".quantity", e.getMessage());
       }
       total = total.add(lineTotal);
       if (total.compareTo(Money.MAXIMUM) > 0)
-        throw Problem.field("lines", "Order total is too large");
+        throw Refusal.field("lines", "Order total is too large");
       lines.add(new PricedLine(product, line.quantity(), unitPrice, lineTotal));
     }
     return new Priced(lines, total);

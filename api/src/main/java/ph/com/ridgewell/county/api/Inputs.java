@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import ph.com.ridgewell.county.domain.Requests;
 
 public final class Inputs {
   private Inputs() {}
@@ -14,14 +15,22 @@ public final class Inputs {
   public record Business(
       @NotBlank @Size(max = 80) @Storable String name,
       @NotNull String cutoff,
-      @NotEmpty Set<@NotNull @Min(1) @Max(7) Integer> deliveryDays) {}
+      @NotEmpty Set<@NotNull @Min(1) @Max(7) Integer> deliveryDays) {
+    Requests.Settings toSettings() {
+      return new Requests.Settings(name, cutoff, deliveryDays);
+    }
+  }
 
   public record Product(
       @NotBlank @Size(max = 80) @Storable String name,
       @Pattern(regexp = "pack|kg|pc") @NotNull String unit,
       @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
           BigDecimal price,
-      Boolean active) {}
+      Boolean active) {
+    Requests.Product toRequest() {
+      return new Requests.Product(name, unit, price, active);
+    }
+  }
 
   public record Reseller(@NotBlank @Size(max = 80) @Storable String name, @NotBlank String mobile) {}
 
@@ -34,12 +43,20 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal quantity) {}
+          BigDecimal quantity) {
+    Requests.Line toRequest() {
+      return new Requests.Line(productId, quantity);
+    }
+  }
 
   public record Place(
       @NotEmpty @Size(max = 50) List<@NotNull @Valid Line> lines,
       @Size(max = 500) @Storable String note,
-      @NotNull UUID idempotencyKey) {}
+      @NotNull UUID idempotencyKey) {
+    List<Requests.Line> requestedLines() {
+      return lines.stream().map(Line::toRequest).toList();
+    }
+  }
 
   public record Deliver(@NotNull Boolean paid) {}
 
@@ -62,7 +79,11 @@ public final class Inputs {
       @NotNull
           @org.eclipse.microprofile.openapi.annotations.media.Schema(
               description = "Last day the reseller can accept, in the business timezone")
-          LocalDate expiresOn) {}
+          LocalDate expiresOn) {
+    List<Requests.Line> requestedLines() {
+      return lines.stream().map(Line::toRequest).toList();
+    }
+  }
 
   public record AcceptQuote(@NotNull UUID idempotencyKey) {}
 
@@ -76,12 +97,25 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal receivedQuantity) {}
+          BigDecimal receivedQuantity) {
+    Requests.ReceivedLine toRequest() {
+      return new Requests.ReceivedLine(productId, receivedQuantity);
+    }
+  }
 
   public record Discrepancy(
       @NotEmpty @Size(max = 50) List<@NotNull @Valid DiscrepancyLine> lines,
       @Size(max = 500) @Storable String note,
-      @NotNull UUID idempotencyKey) {}
+      @NotNull UUID idempotencyKey) {
+    List<Requests.ReceivedLine> requestedLines() {
+      return lines.stream().map(DiscrepancyLine::toRequest).toList();
+    }
+  }
 
-  public record Resolve(@Size(max = 500) @Storable String note) {}
+  public record Resolve(@Size(max = 500) @Storable String note) {
+    /** The note of an optional body: none when no body was sent. */
+    static String noteOf(Resolve input) {
+      return input == null ? null : input.note();
+    }
+  }
 }

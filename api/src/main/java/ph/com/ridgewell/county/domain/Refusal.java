@@ -1,0 +1,58 @@
+package ph.com.ridgewell.county.domain;
+
+import java.util.Map;
+
+/**
+ * A request the business rules refuse. Services throw it; only the {@code api} package turns it
+ * into an HTTP status and a body, so it knows no status code. A field refusal names the field it
+ * is about, as a JSON path such as {@code lines[0].quantity}.
+ */
+public final class Refusal extends RuntimeException {
+  public enum Kind {
+    UNAUTHENTICATED,
+    NOT_FOUND,
+    CONFLICT,
+    INVALID
+  }
+
+  private final Kind kind;
+  private final String detail;
+  private final Map<String, String> errors;
+
+  private Refusal(Kind kind, String detail, Map<String, String> errors) {
+    super(detail);
+    this.kind = kind;
+    this.detail = detail;
+    this.errors = Map.copyOf(errors);
+  }
+
+  public static Refusal unauthenticated() {
+    return new Refusal(Kind.UNAUTHENTICATED, "Sign in required", Map.of());
+  }
+
+  /** The row does not exist, or belongs to someone else: the caller cannot tell which. */
+  public static Refusal notFound() {
+    return new Refusal(Kind.NOT_FOUND, "Not found", Map.of());
+  }
+
+  public static Refusal conflict(String detail) {
+    return new Refusal(Kind.CONFLICT, detail, Map.of());
+  }
+
+  /** One field is invalid, with the message shown beside it. */
+  public static Refusal field(String name, String message) {
+    return new Refusal(Kind.INVALID, "Check the submitted fields", Map.of(name, message));
+  }
+
+  public Kind kind() {
+    return kind;
+  }
+
+  public String detail() {
+    return detail;
+  }
+
+  public Map<String, String> errors() {
+    return errors;
+  }
+}

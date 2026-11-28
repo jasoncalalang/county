@@ -11,11 +11,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import ph.com.ridgewell.county.api.Inputs;
-import ph.com.ridgewell.county.api.Problem;
-import ph.com.ridgewell.county.api.Views;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.ResellerStatus;
+import ph.com.ridgewell.county.domain.Results;
 
 /**
  * The owner's resellers: list, create, update, and the block, unblock and reissue actions. The
@@ -28,10 +27,11 @@ public class Resellers {
   String publicUrl;
 
   @Inject ResellerLinks links;
+  @Inject Tenants tenants;
 
   @Transactional
-  public List<Views.Reseller> list(String subject) {
-    long tenant = Owners.tenant(subject).id;
+  public List<Results.Reseller> list(String subject) {
+    long tenant = tenants.of(subject).id;
     Map<Long, Instant> lastOrders = new HashMap<>();
     for (Object[] row :
         SalesOrder.getEntityManager()
@@ -47,13 +47,13 @@ public class Resellers {
   }
 
   @Transactional
-  public Views.Reseller create(String subject, Inputs.Reseller input) {
-    long tenant = Owners.tenant(subject).id;
-    String mobile = mobile(input);
+  public Results.Reseller create(String subject, String name, String mobileNumber) {
+    long tenant = tenants.of(subject).id;
+    String mobile = mobile(mobileNumber);
     var reseller = new Reseller();
     reseller.tenantId = tenant;
     links.issue(reseller);
-    reseller.name = input.name().trim();
+    reseller.name = name.trim();
     reseller.mobile = mobile;
     reseller.persist();
     Reseller.flush();
@@ -61,19 +61,19 @@ public class Resellers {
   }
 
   @Transactional
-  public Views.Reseller update(String subject, long id, Inputs.Reseller input) {
-    long tenant = Owners.tenant(subject).id;
-    String mobile = mobile(input);
+  public Results.Reseller update(String subject, long id, String name, String mobileNumber) {
+    long tenant = tenants.of(subject).id;
+    String mobile = mobile(mobileNumber);
     var reseller = locked(tenant, id);
-    reseller.name = input.name().trim();
+    reseller.name = name.trim();
     reseller.mobile = mobile;
     Reseller.flush();
     return view(reseller, null);
   }
 
   @Transactional
-  public Views.Reseller block(String subject, long id) {
-    var reseller = locked(Owners.tenant(subject).id, id);
+  public Results.Reseller block(String subject, long id) {
+    var reseller = locked(tenants.of(subject).id, id);
     reseller.status = ResellerStatus.BLOCKED.wire();
     Reseller.flush();
     return view(reseller, null);
@@ -81,8 +81,8 @@ public class Resellers {
 
   /** Back to active if the reseller has ordered, else invited. The link is not touched. */
   @Transactional
-  public Views.Reseller unblock(String subject, long id) {
-    var reseller = locked(Owners.tenant(subject).id, id);
+  public Results.Reseller unblock(String subject, long id) {
+    var reseller = locked(tenants.of(subject).id, id);
     reseller.status =
         (reseller.hasOrdered ? ResellerStatus.ACTIVE : ResellerStatus.INVITED).wire();
     Reseller.flush();
@@ -91,8 +91,8 @@ public class Resellers {
 
   /** A new token and a fresh 90 days. A blocked reseller stays blocked. */
   @Transactional
-  public Views.Reseller reissueLink(String subject, long id) {
-    var reseller = locked(Owners.tenant(subject).id, id);
+  public Results.Reseller reissueLink(String subject, long id) {
+    var reseller = locked(tenants.of(subject).id, id);
     links.issue(reseller);
     Reseller.flush();
     return view(reseller, null);
@@ -100,27 +100,27 @@ public class Resellers {
 
   private static Reseller locked(long tenant, long id) {
     return Reseller.inTenant(tenant, id, PESSIMISTIC_WRITE)
-        .orElseThrow(() -> new Problem(404, "Not found"));
+        .orElseThrow(Refusal::notFound);
   }
 
-  private static String mobile(Inputs.Reseller input) {
+  private static String mobile(String mobileNumber) {
     try {
-      return PhilippineMobile.normalize(input.mobile());
+      return PhilippineMobile.normalize(mobileNumber);
     } catch (IllegalArgumentException e) {
-      throw Problem.field("mobile", e.getMessage());
+      throw Refusal.field("mobile", e.getMessage());
     }
   }
 
-  Views.Reseller view(Reseller r, Instant lastOrderAt) {
-    return new Views.Reseller(
+  Results.Reseller view(Reseller r, Instant lastOrderAt) {
+    return new Results.Reseller(
         r.id,
         r.name,
         r.mobile,
-        r.status,
+        r.currentStatus(),
         r.token,
         publicUrl.replaceAll("/$", "") + "/order/" + r.token,
-        Times.instant(r.tokenExpiresAt),
-        Times.instant(lastOrderAt),
+        r.tokenExpiresAt,
+        lastOrderAt,
         r.priceTierId);
   }
 }

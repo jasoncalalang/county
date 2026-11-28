@@ -30,7 +30,7 @@ public class OwnerCatalogResource {
   @GET
   @Path("products")
   public List<Views.Product> products() {
-    return catalog.products(subject());
+    return CatalogViews.products(catalog.products(subject()));
   }
 
   @POST
@@ -39,7 +39,9 @@ public class OwnerCatalogResource {
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.Product.class)))
   public Response product(@jakarta.validation.constraints.NotNull @Valid Inputs.Product input) {
-    return Response.status(201).entity(catalog.createProduct(subject(), input)).build();
+    return Response.status(201)
+        .entity(CatalogViews.product(catalog.createProduct(subject(), input.toRequest())))
+        .build();
   }
 
   @PUT
@@ -47,12 +49,12 @@ public class OwnerCatalogResource {
   public Views.Product product(
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.Product input) {
-    return catalog.updateProduct(subject(), id, input);
+    return CatalogViews.product(catalog.updateProduct(subject(), id, input.toRequest()));
   }
 
   @GET
   @Path("production-run")
   public Views.ProductionRun production(@QueryParam("date") String date) {
-    return orders.production(subject(), date);
+    return CatalogViews.productionRun(orders.production(subject(), date));
   }
 }

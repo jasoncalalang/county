@@ -1,0 +1,132 @@
+package ph.com.ridgewell.county;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.lang.reflect.RecordComponent;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.api.Views;
+
+/**
+ * Packages depend downward only: {@code api} to {@code persistence} to {@code domain}. Scans the
+ * production sources, as {@link ClockUsageTest} does, and lists every offending line, so the
+ * cycle between {@code api} and {@code persistence} cannot come back.
+ */
+class PackageDependencyTest {
+  private static final Path MAIN = Path.of("src/main/java");
+  private static final Path BASE = MAIN.resolve("ph/com/ridgewell/county");
+
+  private static List<Path> sources(Path directory) throws IOException {
+    try (Stream<Path> files = Files.walk(directory)) {
+      return files.filter(f -> f.toString().endsWith(".java")).sorted().toList();
+    }
+  }
+
+  private static List<String> hits(Path directory, Pattern pattern) throws IOException {
+    List<String> found = new ArrayList<>();
+    for (Path file : sources(directory)) {
+      List<String> lines = Files.readAllLines(file);
+      for (int i = 0; i < lines.size(); i++)
+        if (pattern.matcher(lines.get(i)).find())
+          found.add(MAIN.relativize(file) + ":" + (i + 1) + ": " + lines.get(i).strip());
+    }
+    return found;
+  }
+
+  @Test
+  void persistenceAndDomainDoNotUseTheApiPackage() throws IOException {
+    Pattern api = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.api\\b");
+    List<String> found = new ArrayList<>();
+    found.addAll(hits(BASE.resolve("persistence"), api));
+    found.addAll(hits(BASE.resolve("domain"), api));
+    assertEquals(List.of(), found);
+  }
+
+  @Test
+  void theDomainIsPlainJava() throws IOException {
+    Pattern outward =
+        Pattern.compile("\\b(ph\\.com\\.ridgewell\\.county\\.persistence|jakarta|io\\.quarkus)\\.");
+    assertEquals(List.of(), hits(BASE.resolve("domain"), outward));
+  }
+
+  @Test
+  void noServiceLooksUpTheTenantThroughAStatic() throws IOException {
+    assertEquals(List.of(), hits(MAIN, Pattern.compile("\\bOwners\\.tenant\\(")));
+  }
+
+  @Test
+  void persistenceKnowsNoHttpTypes() throws IOException {
+    assertEquals(
+        List.of(),
+        hits(
+            BASE.resolve("persistence"),
+            Pattern.compile("\\bResponse\\b|\\bWebApplicationException\\b")));
+  }
+
+  private static Class<?> results() {
+    try {
+      return Class.forName("ph.com.ridgewell.county.domain.Results");
+    } catch (ClassNotFoundException e) {
+      return null;
+    }
+  }
+
+  private static List<Class<?>> records(Class<?> holder) {
+    return Arrays.stream(holder.getDeclaredClasses()).filter(Class::isRecord).toList();
+  }
+
+  private static List<String> components(Class<?> record) {
+    return Arrays.stream(record.getRecordComponents()).map(RecordComponent::getName).toList();
+  }
+
+  @Test
+  void everyViewHasAResultOfTheSameNameAndComponents() {
+    Class<?> results = results();
+    assertTrue(results != null, "domain/Results does not exist");
+    List<Class<?>> views = records(Views.class);
+    assertFalse(views.isEmpty(), "Views has no records");
+    List<String> mismatches = new ArrayList<>();
+    for (Class<?> view : views) {
+      Class<?> result =
+          records(results).stream()
+              .filter(r -> r.getSimpleName().equals(view.getSimpleName()))
+              .findFirst()
+              .orElse(null);
+      if (result == null) mismatches.add("Results." + view.getSimpleName() + " is missing");
+      else if (!components(view).equals(components(result)))
+        mismatches.add(
+            "Results."
+                + view.getSimpleName()
+                + " has "
+                + components(result)
+                + ", Views has "
+                + components(view));
+    }
+    // One for one: a result with no view could carry a field the wire contract never showed.
+    List<String> viewNames = views.stream().map(Class::getSimpleName).toList();
+    for (Class<?> result : records(results))
+      if (!viewNames.contains(result.getSimpleName()))
+        mismatches.add("Results." + result.getSimpleName() + " has no view");
+    assertEquals(List.of(), mismatches);
+  }
+
+  @Test
+  void noResultCarriesATenantId() {
+    Class<?> results = results();
+    assertTrue(results != null, "domain/Results does not exist");
+    assertFalse(records(results).isEmpty(), "domain/Results has no records");
+    List<String> offenders = new ArrayList<>();
+    for (Class<?> result : records(results))
+      if (components(result).contains("tenantId")) offenders.add(result.getSimpleName());
+    assertEquals(List.of(), offenders);
+  }
+}

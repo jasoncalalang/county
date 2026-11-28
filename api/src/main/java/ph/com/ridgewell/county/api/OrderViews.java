@@ -1,0 +1,96 @@
+package ph.com.ridgewell.county.api;
+
+import java.util.List;
+import ph.com.ridgewell.county.domain.Quantity;
+import ph.com.ridgewell.county.domain.Results;
+
+/** The wire form of an order, its history, the order list and the reseller's catalog page. */
+final class OrderViews {
+  private OrderViews() {}
+
+  static Views.Order order(Results.Order o) {
+    return new Views.Order(
+        o.id(),
+        o.resellerId(),
+        o.resellerName(),
+        o.number(),
+        WireTimes.instant(o.placedAt()),
+        o.deliveryDate().toString(),
+        o.status().wire(),
+        o.total(),
+        o.note(),
+        o.paid(),
+        WireTimes.instant(o.confirmedAt()),
+        WireTimes.instant(o.deliveredAt()),
+        WireTimes.instant(o.cancelledAt()),
+        WireTimes.instant(o.paidAt()),
+        o.lines().stream()
+            .map(
+                l ->
+                    new Views.OrderLine(
+                        l.productId(),
+                        l.productName(),
+                        l.unit(),
+                        Quantity.wire(l.quantity()),
+                        l.price(),
+                        l.total()))
+            .toList(),
+        o.events().stream()
+            .map(
+                e ->
+                    new Views.OrderEvent(
+                        WireTimes.instant(e.at()),
+                        e.fromStatus().wire(),
+                        e.toStatus().wire(),
+                        e.paid(),
+                        e.actorType().wire(),
+                        e.actorName()))
+            .toList());
+  }
+
+  static List<Views.OrderSummary> summaries(List<Results.OrderSummary> orders) {
+    return orders.stream()
+        .map(
+            o ->
+                new Views.OrderSummary(
+                    o.id(),
+                    o.number(),
+                    o.resellerId(),
+                    o.resellerName(),
+                    WireTimes.instant(o.placedAt()),
+                    o.deliveryDate().toString(),
+                    o.status().wire(),
+                    o.total(),
+                    o.paid(),
+                    o.note(),
+                    o.items().stream()
+                        .map(
+                            i ->
+                                new Views.OrderItem(
+                                    i.productName(), i.unit(), Quantity.wire(i.quantity())))
+                        .toList()))
+        .toList();
+  }
+
+  static Views.Catalog catalog(Results.Catalog c) {
+    return new Views.Catalog(
+        c.businessName(),
+        c.resellerName(),
+        c.deliveryDate().toString(),
+        WireTimes.clock(c.cutoff()),
+        c.products().stream()
+            .map(p -> new Views.CatalogProduct(p.id(), p.name(), p.unit(), p.price()))
+            .toList(),
+        c.recentOrders().stream()
+            .map(
+                o ->
+                    new Views.RecentOrder(
+                        o.id(),
+                        o.number(),
+                        o.deliveryDate().toString(),
+                        o.total(),
+                        o.status().wire(),
+                        WireTimes.instant(o.placedAt())))
+            .toList());
+  }
+}

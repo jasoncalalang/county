@@ -30,26 +30,32 @@ public class ResellerDiscrepancyResource {
       @PathParam("token") String token,
       @PathParam("id") long id,
       @NotNull @Valid Inputs.Discrepancy input) {
-    var result = discrepancies.fileByReseller(token, id, input);
-    return Response.status(result.replay() ? 200 : 201).entity(result.report()).build();
+    var result =
+        discrepancies.fileByReseller(
+            token, id, input.requestedLines(), input.note(), input.idempotencyKey());
+    return Response.status(result.replay() ? 200 : 201)
+        .entity(DiscrepancyViews.discrepancy(result.report()))
+        .build();
   }
 
   @GET
   public Views.Discrepancy get(@PathParam("token") String token, @PathParam("id") long id) {
-    return discrepancies.forReseller(token, id);
+    return DiscrepancyViews.discrepancy(discrepancies.forReseller(token, id));
   }
 
   @POST
   @Path("approve")
   public Views.Discrepancy approve(
       @PathParam("token") String token, @PathParam("id") long id, @RequestBody(required = false) @Valid Inputs.Resolve input) {
-    return discrepancies.approveByReseller(token, id, input);
+    return DiscrepancyViews.discrepancy(
+        discrepancies.approveByReseller(token, id, Inputs.Resolve.noteOf(input)));
   }
 
   @POST
   @Path("decline")
   public Views.Discrepancy decline(
       @PathParam("token") String token, @PathParam("id") long id, @RequestBody(required = false) @Valid Inputs.Resolve input) {
-    return discrepancies.declineByReseller(token, id, input);
+    return DiscrepancyViews.discrepancy(
+        discrepancies.declineByReseller(token, id, Inputs.Resolve.noteOf(input)));
   }
 }

@@ -26,8 +26,12 @@ class FakeRegistry(BaseHTTPRequestHandler):
     def do_GET(self):
         type(self).seen.append((self.path, self.headers.get("Authorization"), self.headers.get("Accept")))
         if self.path.startswith("/token"):
-            if self.mode == "no-token":
-                return self.reply(403, b"denied")
+            if self.mode == "denied":
+                return self.reply(403, b'{"errors":[{"code":"DENIED","message":"denied"}]}')
+            if self.mode == "token-error":
+                return self.reply(500, b"oops")
+            if self.mode == "no-token-in-answer":
+                return self.reply(200, b"{}")
             return self.reply(200, ('{"token":"%s"}' % SECRET_TOKEN).encode())
         if self.mode == "private":
             return self.reply(401, b"unauthorized")
@@ -86,9 +90,24 @@ class ImageExistsTest(unittest.TestCase):
         self.assertEqual(manifest_request[0], "/v2/team/app/manifests/present")
         self.assertIn("application/vnd.oci.image.index.v1+json", manifest_request[2])
 
-    def test_a_refused_token_request_exits_2(self):
-        FakeRegistry.mode = "no-token"
-        self.assertEqual(self.run_script("team/app", "present").returncode, 2)
+    def test_a_package_the_registry_denies_an_anonymous_token_for_exits_1(self):
+        # ghcr.io answers the token request of a package that does not exist yet (or is private) with 403.
+        FakeRegistry.mode = "denied"
+        result = self.run_script("team/app", "present")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("anonymous", result.stderr)
+
+    def test_a_failing_token_endpoint_exits_2(self):
+        for mode in ("token-error", "no-token-in-answer"):
+            with self.subTest(mode=mode):
+                FakeRegistry.mode = mode
+                self.assertEqual(self.run_script("team/app", "present").returncode, 2)
+
+    def test_an_unreachable_registry_exits_2(self):
+        env = {**os.environ, "NO_PROXY": "*", "no_proxy": "*", "IMAGE_EXISTS_SCHEME": "http"}
+        result = subprocess.run(["sh", str(SCRIPT), "127.0.0.1:1", "team/app", "present"],
+                                capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(result.returncode, 2, result.stderr)
 
     def test_a_private_repository_exits_2_not_1(self):
         FakeRegistry.mode = "private"

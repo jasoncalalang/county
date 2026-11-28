@@ -23,6 +23,16 @@ export function initialLoad<T>(): LoadState<T> {
 }
 
 export function loadReducer<T>(state: LoadState<T>, action: LoadAction<T>): LoadState<T> {
-  void action;
-  return state;
+  switch (action.type) {
+    case "start":
+      return { ...state, loading: true, latest: action.request };
+    case "loaded":
+      if (action.request !== state.latest) return state;
+      return { ...state, data: action.data, error: null, loading: false, failures: 0, loadedAt: action.at };
+    case "failed":
+      if (action.request !== state.latest) return state;
+      return { ...state, error: action.error, loading: false, failures: state.failures + 1 };
+    case "edit":
+      return { ...state, data: action.edit(state.data) };
+  }
 }

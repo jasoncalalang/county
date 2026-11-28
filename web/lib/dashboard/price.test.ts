@@ -72,6 +72,8 @@ describe("readPrice", () => {
       ["the symbol alone", "₱"],
       ["spaces inside the number", "1 2 0"],
       ["a space inside a thousands group", "1,000 000"],
+      ["a zero before a comma, as a decimal mark", "0,500"],
+      ["a first group that starts with zero", "012,345"],
     ])("rejects %s", (_what, text) => {
       expect(readPrice(text)).toBeNull();
     });

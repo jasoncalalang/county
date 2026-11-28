@@ -48,7 +48,7 @@ async function rejection(call: Promise<unknown>): Promise<ApiError> {
   } catch (error) {
     return error as ApiError;
   }
-  throw new Error("expected the call to reject");
+  return expect.unreachable("expected the call to reject");
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -128,12 +128,20 @@ describe("callApi", () => {
       expect(calls.signOut).toEqual([]);
     });
 
-    // Today's behaviour, pinned and reported: the retry does not check that the token changed,
-    // so a session that hands back the same expired token costs one more request.
-    it("retries with a fresh session even when its token is the one that was refused", async () => {
-      const { fake, sent } = transport([json(401), json(200, { ok: true })], { idToken: OLD });
-      await expect(callApi(fake, OLD, "GET", "/me")).resolves.toEqual({ ok: true });
-      expect(sent.map((s) => s.token)).toEqual([OLD, OLD]);
+    it("signs out without a second request when the session hands back the token that was refused", async () => {
+      const { fake, sent, calls } = transport([json(401), json(200, { ok: true })], { idToken: OLD });
+      const failure = await rejection(callApi(fake, OLD, "GET", "/me"));
+      expect(failure.status).toBe(401);
+      expect(failure.message).toBe("Please sign in again");
+      expect(sent).toHaveLength(1);
+      expect(calls.getSession).toBe(1);
+      expect(calls.signOut).toEqual([{ redirectTo: "/?reason=expired" }]);
+    });
+
+    it("retries when the call had no token and the session now has one", async () => {
+      const { fake, sent } = transport([json(401), json(200, { ok: true })], { idToken: FRESH });
+      await expect(callApi(fake, undefined, "GET", "/me")).resolves.toEqual({ ok: true });
+      expect(sent.map((s) => s.token)).toEqual([undefined, FRESH]);
     });
 
     it("never logs a token", async () => {

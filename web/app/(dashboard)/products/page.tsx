@@ -1,8 +1,20 @@
 "use client";
 // 6.7 Products: the price list resellers see (functional spec 3.2).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { ProductInput, ProductView, Unit } from "@/lib/api-types";
-import { ApiError, useApi } from "@/lib/dashboard/api";
+import { useApi } from "@/lib/dashboard/api";
+import {
+  addProductFailure,
+  productBody,
+  productChange,
+  readProductForm,
+  saveProductFailure,
+  sortProducts,
+  validateProductName,
+  validateProductPrice,
+  type ProductErrors,
+} from "@/lib/dashboard/product-form";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { formatMoney } from "@/lib/format";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { Placeholder, useShell } from "../_components/shell";
@@ -10,55 +22,28 @@ import ui from "../../ui.module.css";
 
 const UNITS: Unit[] = ["pack", "kg", "pc"];
 
-/** "120", "120.5", "1,200.50" to a number of pesos with at most two decimals, else null. */
-function readPrice(text: string): number | null {
-  const clean = text.replace(/[₱,\s]/g, "");
-  if (!/^\d{1,10}(\.\d{1,2})?$/.test(clean)) return null;
-  const value = Number(clean);
-  return value > 0 ? value : null;
-}
-
-function sortProducts(products: ProductView[]) {
-  return [...products].sort((a, b) => Number(b.active) - Number(a.active));
-}
-
 type Editing = { id: number; field: "name" | "price" | "unit" } | null;
 
 export default function ProductsPage() {
   const api = useApi();
   const { toast } = useShell();
-  const [products, setProducts] = useState<ProductView[] | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!api.ready) return;
-    try {
-      setProducts(await api.get<ProductView[]>("/products"));
-    } catch {
-      toast("Could not load products, try again", "error");
-    }
-  }, [api, toast]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  const fetchProducts = useCallback(() => api.get<ProductView[]>("/products"), [api]);
+  const { data: products, edit: setProducts } = useLoad(fetchProducts, {
+    enabled: api.ready,
+    onError: () => toast("Could not load products, try again", "error"),
+  });
 
   async function save(product: ProductView, change: Partial<ProductInput>): Promise<boolean> {
-    const body: ProductInput = { name: product.name, unit: product.unit, price: product.price, active: product.active, ...change };
     try {
-      const updated = await api.put<ProductView>(`/products/${product.id}`, body);
+      const updated = await api.put<ProductView>(`/products/${product.id}`, productBody(product, change));
       setProducts((all) => all?.map((p) => (p.id === updated.id ? updated : p)) ?? all);
       return true;
     } catch (error) {
-      // GUESS: the API does not say which products have orders, so the unit is editable until
-      // the API refuses with 409 "Unit cannot change after ordering".
-      if (error instanceof ApiError && error.status === 409 && change.unit) toast("This product is in use; its unit cannot change.", "error");
-      else if (error instanceof ApiError && error.status === 409) toast("Another active product has that name.", "error");
-      else if (error instanceof ApiError && Object.keys(error.fields).length)
-        toast(Object.values(error.fields)[0], "error");
-      else if (!(error instanceof ApiError && error.status === 401)) toast("Could not save, try again", "error");
+      const message = saveProductFailure(error, change);
+      if (message) toast(message, "error");
       return false;
     }
   }
@@ -68,18 +53,10 @@ export default function ProductsPage() {
       <InlineEdit
         label={field === "name" ? `Name of ${p.name}` : `Price of ${p.name}`}
         initial={field === "name" ? p.name : p.price.toFixed(2)}
-        validate={(v) =>
-          field === "name"
-            ? v.trim() && v.trim().length <= 80
-              ? null
-              : "Use 1 to 80 characters."
-            : readPrice(v) === null
-              ? "Enter a price above ₱0.00."
-              : null
-        }
+        validate={field === "name" ? validateProductName : validateProductPrice}
         onCancel={() => setEditing(null)}
         onSave={async (v) => {
-          const ok = await save(p, field === "name" ? { name: v.trim() } : { price: readPrice(v) ?? p.price });
+          const ok = await save(p, productChange(field, v, p));
           if (ok) setEditing(null);
         }}
       />
@@ -256,30 +233,21 @@ function AddProduct({
   onAdded: (product: ProductView) => void;
 }) {
   const api = useApi();
-  const [errors, setErrors] = useState<{ name?: string; price?: string; form?: string }>({});
+  const [errors, setErrors] = useState<ProductErrors>({});
   const [busy, setBusy] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const data = new FormData(form);
-    const name = String(data.get("name") ?? "").trim();
-    const unit = String(data.get("unit")) as Unit;
-    const price = readPrice(String(data.get("price") ?? ""));
-    const found: typeof errors = {};
-    if (!name || name.length > 80) found.name = "Use 1 to 80 characters.";
-    if (price === null) found.price = "Enter a price above ₱0.00.";
-    setErrors(found);
-    if (Object.keys(found).length || price === null) return;
+    const read = readProductForm(new FormData(form));
+    setErrors(read.ok ? {} : read.errors);
+    if (!read.ok) return;
     setBusy(true);
     try {
-      onAdded(await api.post<ProductView>("/products", { name, unit, price, active: true }));
+      onAdded(await api.post<ProductView>("/products", read.input));
       form.reset();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) setErrors({ name: "An active product already has this name." });
-      else if (error instanceof ApiError && Object.keys(error.fields).length)
-        setErrors({ name: error.fields.name ?? error.fields.unit, price: error.fields.price, form: error.fields.body });
-      else setErrors({ form: "Could not save, try again" });
+      setErrors(addProductFailure(error));
     } finally {
       setBusy(false);
     }

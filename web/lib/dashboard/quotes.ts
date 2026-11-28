@@ -1,9 +1,15 @@
 // Pure helpers for the dashboard's quote screens, kept apart so they can be tested.
-import type { QuoteStatus, QuoteSummaryView, QuoteView, ResellerView, Unit } from "../api-types";
+import type { ProductView, QuoteStatus, QuoteSummaryView, QuoteView, ResellerView, Unit } from "../api-types";
 import { manilaDate, quoteNumber } from "../format";
 import { parseQuantity } from "../quantity";
+import { fieldErrors, hasStatus } from "./errors";
 
 export const QUOTE_FILTERS: (QuoteStatus | "all")[] = ["all", "draft", "sent", "accepted", "declined", "expired", "cancelled"];
+
+/** The status chip the address asks for; anything the page does not list is "all". */
+export function quoteFilter(wanted: string | null): QuoteStatus | "all" {
+  return (QUOTE_FILTERS as string[]).includes(wanted ?? "") ? (wanted as QuoteStatus) : "all";
+}
 
 /** Days a new quote stays open unless the owner picks another last day. */
 export const DEFAULT_QUOTE_DAYS = 7;
@@ -106,4 +112,32 @@ export function quoteHistory(q: Pick<QuoteView, "createdAt" | "sentAt" | "accept
       ["Cancelled", q.cancelledAt],
     ] as [string, string | null][]
   ).filter((entry): entry is [string, string] => Boolean(entry[1]));
+}
+
+/** The toast after the owner sends or cancels a quote. */
+export function quoteActionMessage(action: "send" | "cancel", number: number): string {
+  return `Quote ${quoteNumber(number)} ${action === "send" ? "sent" : "cancelled"}`;
+}
+
+/** After a 409 and a fresh read: the API's refusal if the status is the one the owner saw, else what the quote is now. */
+export function quoteConflictMessage(refusal: string, before: QuoteStatus, now: QuoteStatus): string {
+  return now === before ? refusal : `This quote is now ${now}`;
+}
+
+/** What the new-quote form offers: resellers that are not blocked, products that are active. */
+export function quoteChoices(resellers: ResellerView[], products: ProductView[]): { resellers: ResellerView[]; products: ProductView[] } {
+  return { resellers: resellers.filter((r) => r.status !== "blocked"), products: products.filter((p) => p.active) };
+}
+
+/** Each product's unit by its id as text, which `quoteInput` reads quantities against. */
+export function productUnits(products: Pick<ProductView, "id" | "unit">[]): Record<string, Unit> {
+  return Object.fromEntries(products.map((p) => [String(p.id), p.unit]));
+}
+
+/** What a refused save shows on the form, or null when there is nothing to show (a 401 is already on its way to sign-in). */
+export function quoteSaveFailure(error: unknown, sent: { productId: number }[]): DraftErrors | null {
+  const fields = fieldErrors(error);
+  if (fields) return apiErrors(fields, sent);
+  if (hasStatus(error, 404)) return { form: "That reseller or a product is no longer available. Reload and try again." };
+  return hasStatus(error, 401) ? null : { form: "Could not save, try again" };
 }

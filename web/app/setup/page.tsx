@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { MeView } from "@/lib/api-types";
-import { ApiError, useApi } from "@/lib/dashboard/api";
+import { useApi } from "@/lib/dashboard/api";
 import { readBusinessForm, type BusinessErrors } from "@/lib/dashboard/business-form";
+import { fieldErrors, hasStatus } from "@/lib/dashboard/errors";
 import { BusinessFields } from "../(dashboard)/_components/business-fields";
 import ui from "../ui.module.css";
 
@@ -37,9 +38,10 @@ export default function SetupPage() {
       await api.post("/tenants", input);
       router.replace("/orders");
     } catch (error) {
+      const fields = fieldErrors(error);
       // A second tab may have created the business first.
-      if (error instanceof ApiError && error.status === 409) router.replace("/orders");
-      else if (error instanceof ApiError && Object.keys(error.fields).length) setErrors(error.fields);
+      if (hasStatus(error, 409)) router.replace("/orders");
+      else if (fields) setErrors(fields);
       else setFailed(true);
       setBusy(false);
     }

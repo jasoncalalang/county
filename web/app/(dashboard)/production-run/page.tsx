@@ -1,9 +1,10 @@
 "use client";
 // 6.5 Production run: what the kitchen makes for one delivery date, from confirmed orders.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import type { OrderSummaryView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { formatLongDate, formatMoney, formatShortDate } from "@/lib/format";
 import { DatePicker } from "../_components/date-picker";
 import { Placeholder, useShell } from "../_components/shell";
@@ -14,26 +15,20 @@ export default function ProductionRunPage() {
   const api = useApi();
   const { business, toast } = useShell();
   const [date, setDate] = useDeliveryDate();
-  const [run, setRun] = useState<ProductionRunView | null>(null);
-  const [confirmed, setConfirmed] = useState<OrderSummaryView[]>([]);
 
-  useEffect(() => {
-    if (!date || !api.ready) return;
-    let live = true;
-    Promise.all([
+  const fetchRun = useCallback(async () => {
+    const [run, confirmed] = await Promise.all([
       api.get<ProductionRunView>(`/production-run?date=${date}`),
       api.get<OrderSummaryView[]>(`/orders?date=${date}&status=confirmed`),
-    ])
-      .then(([r, c]) => {
-        if (!live) return;
-        setRun(r);
-        setConfirmed(c);
-      })
-      .catch(() => toast("Could not load the production run, try again", "error"));
-    return () => {
-      live = false;
-    };
-  }, [api, date, toast]);
+    ]);
+    return { run, confirmed };
+  }, [api, date]);
+  const { data: loaded } = useLoad(fetchRun, {
+    enabled: Boolean(date) && api.ready,
+    onError: () => toast("Could not load the production run, try again", "error"),
+  });
+  const run = loaded?.run ?? null;
+  const confirmed = loaded?.confirmed ?? [];
 
   const total = confirmed.reduce((sum, o) => sum + Math.round(o.total * 100), 0) / 100;
   const unconfirmed = run?.unconfirmedCount ?? 0;

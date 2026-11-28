@@ -2,10 +2,11 @@
 // 6.3 Orders for one delivery date (UI design; functional spec 3.4).
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { OrderSummaryView, OrderView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { countByStatus, itemsSummary, sortOrders, summarize } from "@/lib/dashboard/orders";
+import { countByStatus, itemsSummary, ORDER_FILTERS, orderFilter, sortOrders, summarize } from "@/lib/dashboard/orders";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { formatClock, formatMoney, formatPlaced, formatShortDate, STATUS_LABEL, type Status } from "@/lib/format";
 import { PaidBadge, StatusBadge } from "../_components/badges";
 import { DatePicker } from "../_components/date-picker";
@@ -16,7 +17,6 @@ import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
 
 const POLL_MS = 30_000;
-const FILTERS: (Status | "all")[] = ["all", "placed", "confirmed", "delivered", "cancelled"];
 
 export default function OrdersPage() {
   const api = useApi();
@@ -25,48 +25,37 @@ export default function OrdersPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const [date, setDate] = useDeliveryDate();
-  const filter = (FILTERS as string[]).includes(params.get("status") ?? "") ? (params.get("status") as Status) : "all";
+  const filter = orderFilter(params.get("status"));
 
-  const [loaded, setLoaded] = useState<{ date: string; list: OrderSummaryView[] } | null>(null);
-  const orders = loaded && loaded.date === date ? loaded.list : null;
-  // Only an empty list needs the resellers: it tells a new business from a quiet day.
-  const [hasResellers, setHasResellers] = useState(true);
-  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
-  const [failures, setFailures] = useState(0);
-
-  const load = useCallback(async () => {
-    if (!date || !api.ready) return;
-    try {
-      const list = await api.get<OrderSummaryView[]>(`/orders?date=${date}`);
-      if (list.length === 0) setHasResellers((await api.get<ResellerView[]>("/resellers")).length > 0);
-      setLoaded({ date, list });
-      setUpdatedAt(Date.now());
-      setFailures(0);
-    } catch {
-      setFailures((n) => n + 1);
-    }
+  const fetchOrders = useCallback(async () => {
+    const list = await api.get<OrderSummaryView[]>(`/orders?date=${date}`);
+    // Only an empty list needs the resellers: it tells a new business from a quiet day.
+    const hasResellers = list.length > 0 || (await api.get<ResellerView[]>("/resellers")).length > 0;
+    return { date, list, hasResellers };
   }, [api, date]);
-
-  useEffect(() => {
-    // A fetch never clears the table; rows are swapped when the response arrives.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-    const timer = setInterval(load, POLL_MS);
-    return () => clearInterval(timer);
-  }, [load]);
+  // A fetch never clears the table; rows are swapped when the response arrives.
+  const {
+    data: loaded,
+    edit,
+    reload,
+    loadedAt: updatedAt,
+    failures,
+  } = useLoad(fetchOrders, { enabled: Boolean(date) && api.ready, pollMs: POLL_MS });
+  const orders = loaded && loaded.date === date ? loaded.list : null;
+  const hasResellers = loaded?.hasResellers ?? true;
 
   const onUpdated = useCallback(
     (updated: OrderView) => {
-      setLoaded(
+      edit(
         (all) =>
           all && {
             ...all,
             list: all.list.map((o) => (o.id === updated.id ? { ...o, ...updated, items: o.items } : o)),
           },
       );
-      load();
+      reload();
     },
-    [load],
+    [edit, reload],
   );
   const { buttons, dialogs } = useOrderActions(onUpdated);
 
@@ -111,7 +100,7 @@ export default function OrdersPage() {
       ) : (
         <>
           <div className={ui.chips} role="group" aria-label="Filter by status">
-            {FILTERS.map((s) => (
+            {ORDER_FILTERS.map((s) => (
               <button key={s} type="button" className={ui.chip} aria-pressed={filter === s} onClick={() => setFilter(s)}>
                 {s === "all" ? "All" : STATUS_LABEL[s]} <span className={ui.num}>{counts[s]}</span>
               </button>

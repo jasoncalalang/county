@@ -1,0 +1,211 @@
+import { describe, expect, it } from "vitest";
+import type { ProductView } from "../api-types";
+import { ApiError } from "./api";
+import {
+  addProductFailure,
+  productBody,
+  productChange,
+  readProductForm,
+  saveProductFailure,
+  sortProducts,
+  validateProductName,
+  validateProductPrice,
+} from "./product-form";
+
+// The products page's form logic: what the owner typed into a request, the messages under the
+// fields, and what a refusal from the API says. These pin what the page did before it moved.
+
+const NAME_MESSAGE = "Use 1 to 80 characters.";
+const PRICE_MESSAGE = "Enter a price above ₱0.00.";
+
+const product = (over: Partial<ProductView> = {}): ProductView => ({
+  id: 1,
+  name: "Pandesal",
+  unit: "pack",
+  price: 120,
+  active: true,
+  ...over,
+});
+
+function form(fields: Record<string, string>): FormData {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+}
+
+describe("sortProducts", () => {
+  it("lists active products first and keeps the order within each group", () => {
+    const sorted = sortProducts([
+      product({ id: 1, active: false }),
+      product({ id: 2, active: true }),
+      product({ id: 3, active: false }),
+      product({ id: 4, active: true }),
+    ]);
+    expect(sorted.map((p) => p.id)).toEqual([2, 4, 1, 3]);
+  });
+
+  it("does not change the list it was given", () => {
+    const list = [product({ id: 1, active: false }), product({ id: 2 })];
+    sortProducts(list);
+    expect(list.map((p) => p.id)).toEqual([1, 2]);
+  });
+});
+
+describe("validateProductName", () => {
+  it("accepts 1 to 80 characters once trimmed", () => {
+    expect(validateProductName("Pandesal")).toBeNull();
+    expect(validateProductName("  x  ")).toBeNull();
+    expect(validateProductName("a".repeat(80))).toBeNull();
+    expect(validateProductName(`  ${"a".repeat(80)}  `)).toBeNull();
+  });
+
+  it("asks for 1 to 80 characters when it is empty, blank or longer", () => {
+    expect(validateProductName("")).toBe(NAME_MESSAGE);
+    expect(validateProductName("   ")).toBe(NAME_MESSAGE);
+    expect(validateProductName("a".repeat(81))).toBe(NAME_MESSAGE);
+  });
+});
+
+describe("validateProductPrice", () => {
+  it("accepts a price readPrice accepts", () => {
+    expect(validateProductPrice("120")).toBeNull();
+    expect(validateProductPrice("₱1,200.50")).toBeNull();
+  });
+
+  it("asks for a price above zero otherwise", () => {
+    for (const bad of ["", "abc", "0", "-5", "1e5", "1.234", "10000000000"]) expect(validateProductPrice(bad)).toBe(PRICE_MESSAGE);
+  });
+});
+
+describe("readProductForm", () => {
+  it("builds an active product from the name, unit and price", () => {
+    const read = readProductForm(form({ name: "  Pandesal  ", unit: "kg", price: "₱ 1,200.50" }));
+    expect(read).toEqual({ ok: true, input: { name: "Pandesal", unit: "kg", price: 1200.5, active: true } });
+  });
+
+  it("accepts a name of exactly 80 characters", () => {
+    const name = "a".repeat(80);
+    expect(readProductForm(form({ name, unit: "pc", price: "5" }))).toMatchObject({ ok: true, input: { name } });
+  });
+
+  it("names the field when the name is missing, blank or too long", () => {
+    for (const name of ["", "   ", "a".repeat(81)]) {
+      expect(readProductForm(form({ name, unit: "pack", price: "5" }))).toEqual({ ok: false, errors: { name: NAME_MESSAGE } });
+    }
+  });
+
+  it("names the field when the price does not read", () => {
+    for (const price of ["", "abc", "0", "1e5", "1.234", "10000000000"]) {
+      expect(readProductForm(form({ name: "Pandesal", unit: "pack", price }))).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
+    }
+  });
+
+  it("reports the name and the price together", () => {
+    expect(readProductForm(form({ name: "", unit: "pack", price: "" }))).toEqual({
+      ok: false,
+      errors: { name: NAME_MESSAGE, price: PRICE_MESSAGE },
+    });
+  });
+
+  it("treats a missing price field like an empty one", () => {
+    expect(readProductForm(form({ name: "Pandesal", unit: "pack" }))).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
+  });
+
+  // Today's behaviour, pinned and reported: the unit is passed on as the form sends it.
+  it("passes the unit on without checking it", () => {
+    expect(readProductForm(form({ name: "Pandesal", unit: "crate", price: "5" }))).toMatchObject({ input: { unit: "crate" } });
+    expect(readProductForm(form({ name: "Pandesal", price: "5" }))).toMatchObject({ input: { unit: "null" } });
+  });
+});
+
+describe("productChange", () => {
+  it("changes the name to the trimmed text", () => {
+    expect(productChange("name", "  Pan de coco ", product())).toEqual({ name: "Pan de coco" });
+  });
+
+  it("changes the price to what readPrice reads", () => {
+    expect(productChange("price", "₱130.50", product())).toEqual({ price: 130.5 });
+  });
+
+  it("keeps the product's price when the text does not read", () => {
+    expect(productChange("price", "abc", product({ price: 120 }))).toEqual({ price: 120 });
+  });
+});
+
+describe("productBody", () => {
+  it("sends the whole product, with the change on top", () => {
+    const body = productBody(product({ name: "Pandesal", unit: "pack", price: 120, active: true }), { price: 130 });
+    expect(body).toEqual({ name: "Pandesal", unit: "pack", price: 130, active: true });
+  });
+
+  it("does not send the product's id, and a change of unit or activity wins", () => {
+    const body = productBody(product({ id: 9 }), { unit: "kg", active: false });
+    expect(body).toEqual({ name: "Pandesal", unit: "kg", price: 120, active: false });
+    expect(body).not.toHaveProperty("id");
+  });
+});
+
+describe("addProductFailure", () => {
+  it("says the name is taken on a 409", () => {
+    expect(addProductFailure(new ApiError({ status: 409 }))).toEqual({ name: "An active product already has this name." });
+  });
+
+  it("puts the API's messages under their fields, the unit's under the name, a body message in the form", () => {
+    const error = new ApiError({ status: 422, errors: { name: "Too long", price: "Too high", body: "Malformed" } });
+    expect(addProductFailure(error)).toEqual({ name: "Too long", price: "Too high", form: "Malformed" });
+    expect(addProductFailure(new ApiError({ status: 422, errors: { unit: "Unknown unit" } }))).toEqual({
+      name: "Unknown unit",
+      price: undefined,
+      form: undefined,
+    });
+  });
+
+  it("prefers the name's message to the unit's when the API sends both", () => {
+    const error = new ApiError({ status: 422, errors: { name: "Too long", unit: "Unknown unit" } });
+    expect(addProductFailure(error).name).toBe("Too long");
+  });
+
+  it("reads a 409 before any field messages", () => {
+    expect(addProductFailure(new ApiError({ status: 409, errors: { price: "Too high" } }))).toEqual({
+      name: "An active product already has this name.",
+    });
+  });
+
+  it("asks to try again for anything else", () => {
+    expect(addProductFailure(new ApiError({ status: 500 }))).toEqual({ form: "Could not save, try again" });
+    expect(addProductFailure(new ApiError({ status: 401 }))).toEqual({ form: "Could not save, try again" });
+    expect(addProductFailure(new TypeError("fetch failed"))).toEqual({ form: "Could not save, try again" });
+  });
+});
+
+describe("saveProductFailure", () => {
+  it("says the unit is locked when a unit change meets a 409", () => {
+    expect(saveProductFailure(new ApiError({ status: 409 }), { unit: "kg" })).toBe("This product is in use; its unit cannot change.");
+  });
+
+  it("says the name is taken when any other change meets a 409", () => {
+    expect(saveProductFailure(new ApiError({ status: 409 }), { name: "Pandesal" })).toBe("Another active product has that name.");
+    expect(saveProductFailure(new ApiError({ status: 409 }), { active: true })).toBe("Another active product has that name.");
+  });
+
+  it("reads a 409 before any field messages", () => {
+    expect(saveProductFailure(new ApiError({ status: 409, errors: { price: "Too high" } }), { price: 5 })).toBe(
+      "Another active product has that name.",
+    );
+  });
+
+  it("shows the first field message the API gave", () => {
+    const error = new ApiError({ status: 422, errors: { price: "Too high", name: "Too long" } });
+    expect(saveProductFailure(error, { price: 5 })).toBe("Too high");
+  });
+
+  it("says nothing on a 401: the owner is already on the way to sign in", () => {
+    expect(saveProductFailure(new ApiError({ status: 401 }), { price: 5 })).toBeNull();
+  });
+
+  it("asks to try again for anything else", () => {
+    expect(saveProductFailure(new ApiError({ status: 500 }), { price: 5 })).toBe("Could not save, try again");
+    expect(saveProductFailure(new ApiError({ status: 422 }), { price: 5 })).toBe("Could not save, try again");
+    expect(saveProductFailure(new TypeError("fetch failed"), { price: 5 })).toBe("Could not save, try again");
+  });
+});

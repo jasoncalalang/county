@@ -24,7 +24,7 @@ export function fieldError(error: unknown, field: string): string | undefined {
   return error instanceof ApiError ? error.fields[field] : undefined;
 }
 
-type Method = "GET" | "POST" | "PUT";
+export type Method = "GET" | "POST" | "PUT";
 
 export async function request(token: string | undefined, method: Method, path: string, body?: unknown): Promise<Response> {
   return fetch(`/api${path}`, {
@@ -45,23 +45,41 @@ async function parse<T>(response: Response): Promise<T> {
   return body as T;
 }
 
+/** What `callApi` needs from the outside world, so the retry runs without a browser. */
+export interface Transport {
+  request: (token: string | undefined, method: Method, path: string, body?: unknown) => Promise<Response>;
+  getSession: () => Promise<{ idToken?: string; error?: string } | null>;
+  signOut: (options: { redirectTo: string }) => Promise<unknown>;
+}
+
+export async function callApi<T>(
+  transport: Transport,
+  token: string | undefined,
+  method: Method,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  let response = await transport.request(token, method, path, body);
+  if (response.status === 401) {
+    const fresh = await transport.getSession();
+    // One retry, and only with a token other than the one just refused.
+    if (fresh?.idToken && !fresh.error && fresh.idToken !== token) response = await transport.request(fresh.idToken, method, path, body);
+    if (response.status === 401) {
+      await transport.signOut({ redirectTo: "/?reason=expired" });
+      throw new ApiError({ status: 401, detail: "Please sign in again" });
+    }
+  }
+  return parse<T>(response);
+}
+
+const transport: Transport = { request, getSession, signOut };
+
 export function useApi() {
   const { data } = useSession();
   const token = data?.idToken;
 
   const call = useCallback(
-    async <T,>(method: Method, path: string, body?: unknown): Promise<T> => {
-      let response = await request(token, method, path, body);
-      if (response.status === 401) {
-        const fresh = await getSession();
-        if (fresh?.idToken && !fresh.error) response = await request(fresh.idToken, method, path, body);
-        if (response.status === 401) {
-          await signOut({ redirectTo: "/?reason=expired" });
-          throw new ApiError({ status: 401, detail: "Please sign in again" });
-        }
-      }
-      return parse<T>(response);
-    },
+    <T,>(method: Method, path: string, body?: unknown): Promise<T> => callApi<T>(transport, token, method, path, body),
     [token],
   );
 

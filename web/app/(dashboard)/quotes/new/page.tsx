@@ -3,11 +3,12 @@
 // order placed now would be and saves a draft; the owner checks it on the detail, then sends.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { ProductView, QuoteView, ResellerView } from "@/lib/api-types";
-import { ApiError, useApi } from "@/lib/dashboard/api";
-import { apiErrors, defaultExpiry, quoteInput, type DraftErrors } from "@/lib/dashboard/quotes";
+import { useApi } from "@/lib/dashboard/api";
+import { defaultExpiry, productUnits, quoteChoices, quoteInput, quoteSaveFailure, type DraftErrors } from "@/lib/dashboard/quotes";
 import { formatMoney, manilaDate, quoteNumber } from "@/lib/format";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { quantityAttrs } from "@/lib/quantity";
 import { Placeholder, useShell } from "../../_components/shell";
 import ui from "../../../ui.module.css";
@@ -17,8 +18,6 @@ export default function NewQuotePage() {
   const { toast } = useShell();
   const router = useRouter();
   const params = useSearchParams();
-  const [resellers, setResellers] = useState<ResellerView[] | null>(null);
-  const [products, setProducts] = useState<ProductView[] | null>(null);
   const [resellerId, setResellerId] = useState(params.get("resellerId") ?? "");
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [expiresOn, setExpiresOn] = useState(() => defaultExpiry());
@@ -26,26 +25,20 @@ export default function NewQuotePage() {
   const [errors, setErrors] = useState<DraftErrors>({});
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!api.ready) return;
-    try {
-      const [people, list] = await Promise.all([api.get<ResellerView[]>("/resellers"), api.get<ProductView[]>("/products")]);
-      setResellers(people.filter((r) => r.status !== "blocked"));
-      setProducts(list.filter((p) => p.active));
-    } catch {
-      toast("Could not load resellers and products, try again", "error");
-    }
-  }, [api, toast]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  const fetchChoices = useCallback(async () => {
+    const [people, list] = await Promise.all([api.get<ResellerView[]>("/resellers"), api.get<ProductView[]>("/products")]);
+    return quoteChoices(people, list);
+  }, [api]);
+  const { data: choices } = useLoad(fetchChoices, {
+    enabled: api.ready,
+    onError: () => toast("Could not load resellers and products, try again", "error"),
+  });
+  const resellers = choices?.resellers ?? null;
+  const products = choices?.products ?? null;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const units = Object.fromEntries((products ?? []).map((p) => [String(p.id), p.unit]));
-    const checked = quoteInput({ resellerId, quantities, expiresOn, note }, manilaDate(new Date()), units);
+    const checked = quoteInput({ resellerId, quantities, expiresOn, note }, manilaDate(new Date()), productUnits(products ?? []));
     if (!checked.ok) {
       setErrors(checked.errors);
       return;
@@ -57,10 +50,8 @@ export default function NewQuotePage() {
       toast(`Quote ${quoteNumber(quote.number)} saved as a draft`);
       router.push(`/quotes/${quote.id}`);
     } catch (error) {
-      if (error instanceof ApiError && Object.keys(error.fields).length) setErrors(apiErrors(error.fields, checked.input.lines));
-      else if (error instanceof ApiError && error.status === 404)
-        setErrors({ form: "That reseller or a product is no longer available. Reload and try again." });
-      else if (!(error instanceof ApiError && error.status === 401)) setErrors({ form: "Could not save, try again" });
+      const failure = quoteSaveFailure(error, checked.input.lines);
+      if (failure) setErrors(failure);
       setBusy(false);
     }
   }

@@ -3,10 +3,12 @@
 // the reseller's order link, where they accept it into an order or decline it.
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { QuoteView, ResellerView } from "@/lib/api-types";
-import { ApiError, useApi } from "@/lib/dashboard/api";
-import { quoteHistory, quoteLink, quoteShareMessage } from "@/lib/dashboard/quotes";
+import { useApi } from "@/lib/dashboard/api";
+import { hasStatus } from "@/lib/dashboard/errors";
+import { quoteActionMessage, quoteConflictMessage, quoteHistory, quoteLink, quoteShareMessage } from "@/lib/dashboard/quotes";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { formatDayTime, formatLongDate, formatMobile, formatMoney, quoteNumber } from "@/lib/format";
 import { QuoteBadge } from "../../_components/badges";
 import { Dialog, DialogActions } from "../../_components/dialog";
@@ -19,29 +21,20 @@ export default function QuoteDetailPage() {
   const { id } = useParams<{ id: string }>();
   const api = useApi();
   const { business, toast } = useShell();
-  const [quote, setQuote] = useState<QuoteView | null>(null);
-  const [reseller, setReseller] = useState<ResellerView | null>(null);
   const [missing, setMissing] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!api.ready) return;
-    try {
-      const found = await api.get<QuoteView>(`/quotes/${encodeURIComponent(id)}`);
-      setQuote(found);
-      const people = await api.get<ResellerView[]>("/resellers");
-      setReseller(people.find((r) => r.id === found.resellerId) ?? null);
-    } catch (error) {
-      if (error instanceof ApiError && (error.status === 404 || error.status === 422)) setMissing(true);
-      else toast("Could not load the quote, try again", "error");
-    }
-  }, [api, id, toast]);
+  const onError = (error: unknown) => {
+    if (hasStatus(error, 404, 422)) setMissing(true);
+    else toast("Could not load the quote, try again", "error");
+  };
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  const fetchQuote = useCallback(() => api.get<QuoteView>(`/quotes/${encodeURIComponent(id)}`), [api, id]);
+  const { data: quote, replace: setQuote } = useLoad(fetchQuote, { enabled: api.ready, onError });
+  const fetchResellers = useCallback(() => api.get<ResellerView[]>("/resellers"), [api]);
+  const { data: people } = useLoad(fetchResellers, { enabled: api.ready && quote !== null, onError });
+  const reseller = people?.find((r) => r.id === quote?.resellerId) ?? null;
 
   async function run(action: "send" | "cancel") {
     if (!quote) return;
@@ -50,20 +43,18 @@ export default function QuoteDetailPage() {
     try {
       const updated = await api.post<QuoteView>(`/quotes/${quote.id}/${action}`);
       setQuote(updated);
-      if (action === "send") {
-        toast(`Quote ${quoteNumber(updated.number)} sent`);
-        setModal("share");
-      } else toast(`Quote ${quoteNumber(updated.number)} cancelled`);
+      toast(quoteActionMessage(action, updated.number));
+      if (action === "send") setModal("share");
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      if (hasStatus(error, 409)) {
         try {
           const now = await api.get<QuoteView>(`/quotes/${quote.id}`);
           setQuote(now);
-          toast(now.status === quote.status ? error.message : `This quote is now ${now.status}`, "error");
+          toast(quoteConflictMessage(error.message, quote.status, now.status), "error");
         } catch {
           toast("Could not save, try again", "error");
         }
-      } else if (!(error instanceof ApiError && error.status === 401)) {
+      } else if (!hasStatus(error, 401)) {
         toast("Could not save, try again", "error");
       }
     } finally {

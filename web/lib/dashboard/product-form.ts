@@ -1,0 +1,64 @@
+import type { ProductInput, ProductView, Unit } from "../api-types";
+import { fieldErrors, hasStatus } from "./errors";
+import { readPrice } from "./price";
+
+export type ProductErrors = { name?: string; price?: string; form?: string };
+
+const NAME_MESSAGE = "Use 1 to 80 characters.";
+const PRICE_MESSAGE = "Enter a price above ₱0.00.";
+const TRY_AGAIN = "Could not save, try again";
+
+/** Active products first, the order within each group kept. */
+export function sortProducts(products: ProductView[]): ProductView[] {
+  return [...products].sort((a, b) => Number(b.active) - Number(a.active));
+}
+
+export function validateProductName(value: string): string | null {
+  const name = value.trim();
+  return name && name.length <= 80 ? null : NAME_MESSAGE;
+}
+
+export function validateProductPrice(value: string): string | null {
+  return readPrice(value) === null ? PRICE_MESSAGE : null;
+}
+
+/** Reads the add-product form into a request, or the messages for the fields that do not check. */
+export function readProductForm(data: FormData): { ok: true; input: ProductInput } | { ok: false; errors: ProductErrors } {
+  const name = String(data.get("name") ?? "").trim();
+  const unit = String(data.get("unit")) as Unit;
+  const price = readPrice(String(data.get("price") ?? ""));
+  const errors: ProductErrors = {};
+  const nameError = validateProductName(name);
+  if (nameError) errors.name = nameError;
+  if (price === null) errors.price = PRICE_MESSAGE;
+  if (Object.keys(errors).length || price === null) return { ok: false, errors };
+  return { ok: true, input: { name, unit, price, active: true } };
+}
+
+/** What an inline edit of the name or price changes. A price that does not read changes nothing. */
+export function productChange(field: "name" | "price", value: string, product: Pick<ProductView, "price">): Partial<ProductInput> {
+  return field === "name" ? { name: value.trim() } : { price: readPrice(value) ?? product.price };
+}
+
+/** The whole product with the change on top: the API replaces the product, it does not patch it. */
+export function productBody(product: ProductView, change: Partial<ProductInput>): ProductInput {
+  return { name: product.name, unit: product.unit, price: product.price, active: product.active, ...change };
+}
+
+/** The messages for a refused add-product request. */
+export function addProductFailure(error: unknown): ProductErrors {
+  if (hasStatus(error, 409)) return { name: "An active product already has this name." };
+  const fields = fieldErrors(error);
+  if (fields) return { name: fields.name ?? fields.unit, price: fields.price, form: fields.body };
+  return { form: TRY_AGAIN };
+}
+
+/** The toast for a refused save, or null when there is nothing to say (a 401 is already on its way to sign-in). */
+export function saveProductFailure(error: unknown, change: Partial<ProductInput>): string | null {
+  // GUESS: the API does not say which products have orders, so the unit is editable until
+  // the API refuses with 409 "Unit cannot change after ordering".
+  if (hasStatus(error, 409)) return change.unit ? "This product is in use; its unit cannot change." : "Another active product has that name.";
+  const fields = fieldErrors(error);
+  if (fields) return Object.values(fields)[0];
+  return hasStatus(error, 401) ? null : TRY_AGAIN;
+}

@@ -2,8 +2,9 @@
 // 6.8 Settings, with the delivery preview asked of the API as the fields change.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BusinessView, SettingsPreviewView } from "@/lib/api-types";
-import { ApiError, useApi } from "@/lib/dashboard/api";
+import { useApi } from "@/lib/dashboard/api";
 import { readBusinessForm, type BusinessErrors } from "@/lib/dashboard/business-form";
+import { fieldErrors, hasStatus } from "@/lib/dashboard/errors";
 import { previewQuery } from "@/lib/dashboard/orders";
 import { formatShortDate } from "@/lib/format";
 import { BusinessFields } from "../_components/business-fields";
@@ -59,8 +60,9 @@ export default function SettingsPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 4000);
     } catch (error) {
-      if (error instanceof ApiError && Object.keys(error.fields).length) setErrors(error.fields);
-      else if (!(error instanceof ApiError && error.status === 401)) toast("Could not save, try again", "error");
+      const fields = fieldErrors(error);
+      if (fields) setErrors(fields);
+      else if (!hasStatus(error, 401)) toast("Could not save, try again", "error");
     } finally {
       setBusy(false);
     }

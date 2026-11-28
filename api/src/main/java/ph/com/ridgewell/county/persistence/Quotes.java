@@ -44,6 +44,10 @@ public class Quotes {
     return now.atZone(Orders.ZONE).toLocalDate();
   }
 
+  private LocalDate today() {
+    return today(Times.now(clock));
+  }
+
   /** The status a reader sees on {@code today}, with expiry applied. */
   static Status status(Quote q, LocalDate today) {
     return QuoteRules.effective(
@@ -117,12 +121,12 @@ public class Quotes {
 
   @Transactional
   public Views.Quote get(String subject, long id) {
-    return view(quote(Owners.tenant(subject).id, id, null, NONE), today(Times.now(clock)));
+    return view(quote(Owners.tenant(subject).id, id, null, NONE), today());
   }
 
   @Transactional
   public List<Views.QuoteSummary> list(String subject, String status, String resellerId) {
-    LocalDate today = today(Times.now(clock));
+    LocalDate today = today();
     long tenant = Owners.tenant(subject).id;
     StringBuilder query = new StringBuilder("tenantId = :tenant");
     Map<String, Object> params = new HashMap<>();
@@ -196,7 +200,7 @@ public class Quotes {
   /** Sent quotes the reseller can still accept, newest first. */
   @Transactional
   public List<Views.QuoteSummary> open(String token) {
-    LocalDate today = today(Times.now(clock));
+    LocalDate today = today();
     var reseller = links.resolve(token, NONE);
     return Quote.<Quote>list(
             "tenantId = ?1 and resellerId = ?2 and status = 'sent' and expiresOn >= ?3",
@@ -211,7 +215,7 @@ public class Quotes {
 
   @Transactional
   public Views.Quote getPublic(String token, long id) {
-    LocalDate today = today(Times.now(clock));
+    LocalDate today = today();
     var reseller = links.resolve(token, NONE);
     return view(visible(reseller, id, NONE), today);
   }
@@ -264,7 +268,10 @@ public class Quotes {
     order.resellerId = reseller.id;
     order.number = business.nextOrderNumber++;
     order.placedAt = now;
-    order.deliveryDate = acceptedDeliveryDate(q, business, now);
+    // Computed at acceptance, as for any order placed now, so a quote accepted after the cut-off
+    // never promises a date the kitchen can no longer meet. The quote's own delivery date stays as
+    // the estimate it showed (build plan §3.6).
+    order.deliveryDate = Orders.delivery(business, now);
     order.total = q.total;
     order.note = "";
     order.idempotencyKey = input.idempotencyKey();
@@ -290,15 +297,6 @@ public class Quotes {
     reseller.status = ResellerStatus.ACTIVE.wire();
     SalesOrder.flush();
     return new Acceptance(false, Orders.view(order, lines));
-  }
-
-  /**
-   * The accepted order's delivery date: computed at acceptance, as for any order placed now, so a
-   * quote accepted after the cut-off never promises a date the kitchen can no longer meet. The
-   * quote's own delivery date stays as the estimate it showed (build plan §3.6).
-   */
-  private static LocalDate acceptedDeliveryDate(Quote q, Business business, Instant now) {
-    return Orders.delivery(business, now);
   }
 
   private static Views.QuoteSummary summary(Quote q, String resellerName, LocalDate today) {

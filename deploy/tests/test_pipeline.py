@@ -111,6 +111,15 @@ class JenkinsfileTest(unittest.TestCase):
         self.assertEqual(re.findall(r"--cache-repo=(\S+)", self.text),
                          ["ghcr.io/jasoncalalang/county-api-cache", "ghcr.io/jasoncalalang/county-web-cache"])
 
+    def test_parallel_image_builds_use_separate_kaniko_containers(self):
+        used = [re.search(r"container\('([^']+)'\)", stage(self.text, name)).group(1) for name in ("api image", "web image")]
+        self.assertEqual(len(set(used)), 2, f"both builds run in {used}")
+        pod = yaml.safe_load(re.search(r"yaml '''\n(.*?)'''", self.text, re.S).group(1))
+        containers = {c["name"]: c for c in pod["spec"]["containers"]}
+        for name in used:
+            with self.subTest(container=name):
+                self.assertIn("/kaniko/.docker", [m["mountPath"] for m in containers[name]["volumeMounts"]])
+
     def test_the_registry_token_is_a_mounted_file_not_a_value(self):
         self.assertIn("/kaniko/.docker", self.text)
         self.assertRegex(self.text, r"secretName: \S+")

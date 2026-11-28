@@ -2,6 +2,13 @@
 import type { OrderEventView, OrderItemView, OrderSummaryView, OrderView } from "../api-types";
 import { formatMoney, manilaDate, type Status } from "../format";
 
+export const ORDER_FILTERS: (Status | "all")[] = ["all", "placed", "confirmed", "delivered", "cancelled"];
+
+export function orderFilter(wanted: string | null): Status | "all" {
+  void wanted;
+  return "all";
+}
+
 const RANK: Record<Status, number> = { placed: 0, confirmed: 1, delivered: 2, cancelled: 3 };
 
 /** Placed first, then confirmed, delivered, cancelled; newest first within a status (UI 6.3). */

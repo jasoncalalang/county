@@ -6,6 +6,11 @@ import { fieldErrors, hasStatus } from "./errors";
 
 export const QUOTE_FILTERS: (QuoteStatus | "all")[] = ["all", "draft", "sent", "accepted", "declined", "expired", "cancelled"];
 
+export function quoteFilter(wanted: string | null): QuoteStatus | "all" {
+  void wanted;
+  return "all";
+}
+
 /** Days a new quote stays open unless the owner picks another last day. */
 export const DEFAULT_QUOTE_DAYS = 7;
 

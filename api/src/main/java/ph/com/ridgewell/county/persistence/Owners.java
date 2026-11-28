@@ -46,11 +46,6 @@ public class Owners {
   }
 
   @Transactional
-  public Views.Me me(String subject) {
-    return me(subject, null, null);
-  }
-
-  @Transactional
   public Views.Me me(String subject, String displayName, String email) {
     var user = user(subject, displayName, email);
     var business = Business.ownedBy(user.id);
@@ -70,12 +65,15 @@ public class Owners {
   }
 
   @Transactional
-  public Views.Business settings(String subject, Inputs.Business input) {
+  public Views.Business settings(String subject) {
+    return view(tenant(subject));
+  }
+
+  @Transactional
+  public Views.Business saveSettings(String subject, Inputs.Business input) {
     var business = tenant(subject);
-    if (input != null) {
-      apply(business, input);
-      Business.flush();
-    }
+    apply(business, input);
+    Business.flush();
     return view(business);
   }
 

@@ -40,7 +40,7 @@ class IdentityPersistenceTest {
     assertNotEquals(other, google);
     assertNotEquals(google, second);
     assertEquals(google, userId(owners.me(subject, "Renamed", "new@example.test")));
-    assertThrows(Problem.class, () -> owners.settings(subject, null));
+    assertThrows(Problem.class, () -> owners.settings(subject));
   }
 
   @Test
@@ -54,7 +54,7 @@ class IdentityPersistenceTest {
             pool.submit(
                 () -> {
                   start.await();
-                  return userId(owners.me(subject));
+                  return userId(owners.me(subject, null, null));
                 }));
       start.countDown();
       Set<Long> ids = new HashSet<>();

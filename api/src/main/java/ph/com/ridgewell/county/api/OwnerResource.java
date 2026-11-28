@@ -46,14 +46,14 @@ public class OwnerResource {
   @GET
   @Path("settings")
   public Views.Business settings() {
-    return owners.settings(subject(), null);
+    return owners.settings(subject());
   }
 
   @PUT
   @Path("settings")
   public Views.Business settings(
       @jakarta.validation.constraints.NotNull @Valid Inputs.Business input) {
-    return owners.settings(subject(), input);
+    return owners.saveSettings(subject(), input);
   }
 
   /**

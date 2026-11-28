@@ -231,11 +231,12 @@ public class Orders {
                     + " from OrderLine l"
                     + " join SalesOrder o on o.id = l.orderId and o.tenantId = l.tenantId"
                     + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
-                    + " where o.tenantId = ?1 and o.deliveryDate = ?2 and o.status = 'confirmed'"
+                    + " where o.tenantId = ?1 and o.deliveryDate = ?2 and o.status = ?3"
                     + " group by l.productId, p.name, l.unit order by l.productId",
                 Object[].class)
             .setParameter(1, tenant)
             .setParameter(2, delivery)
+            .setParameter(3, Stored.of(OrderRules.Status.CONFIRMED))
             .getResultList()
             .stream()
             .map(
@@ -249,7 +250,10 @@ public class Orders {
             .toList();
     long unconfirmed =
         SalesOrder.count(
-            "tenantId = ?1 and deliveryDate = ?2 and status = 'placed'", tenant, delivery);
+            "tenantId = ?1 and deliveryDate = ?2 and status = ?3",
+            tenant,
+            delivery,
+            Stored.of(OrderRules.Status.PLACED));
     return new Views.ProductionRun(date, lines, unconfirmed);
   }
 

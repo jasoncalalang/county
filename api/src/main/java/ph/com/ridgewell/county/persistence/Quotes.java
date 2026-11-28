@@ -146,16 +146,19 @@ public class Quotes {
     if (status != null) {
       Status wanted = statusValue(status);
       // Expiry is read, not stored: a sent quote past its last day is expired.
+      params.put("status", wanted.wire());
       switch (wanted) {
-        case SENT -> query.append(" and status = 'sent' and expiresOn >= :today");
-        case EXPIRED ->
-            query.append(" and (status = 'expired' or status = 'sent' and expiresOn < :today)");
-        default -> {
-          query.append(" and status = :status");
-          params.put("status", wanted.wire());
+        case SENT -> {
+          query.append(" and status = :status and expiresOn >= :today");
+          params.put("today", today);
         }
+        case EXPIRED -> {
+          query.append(" and (status = :status or status = :sent and expiresOn < :today)");
+          params.put("sent", Status.SENT.wire());
+          params.put("today", today);
+        }
+        default -> query.append(" and status = :status");
       }
-      if (wanted == Status.SENT || wanted == Status.EXPIRED) params.put("today", today);
     }
     List<Quote> found =
         Quote.<Quote>list(query.toString(), Sort.descending("number"), params);
@@ -205,10 +208,11 @@ public class Quotes {
     LocalDate today = today();
     var reseller = links.resolve(token, NONE);
     return Quote.<Quote>list(
-            "tenantId = ?1 and resellerId = ?2 and status = 'sent' and expiresOn >= ?3",
+            "tenantId = ?1 and resellerId = ?2 and status = ?3 and expiresOn >= ?4",
             Sort.descending("number"),
             reseller.tenantId,
             reseller.id,
+            Status.SENT.wire(),
             today)
         .stream()
         .map(q -> summary(q, reseller.name, today))

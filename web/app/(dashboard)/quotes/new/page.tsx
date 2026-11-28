@@ -3,11 +3,12 @@
 // order placed now would be and saves a draft; the owner checks it on the detail, then sends.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { ProductView, QuoteView, ResellerView } from "@/lib/api-types";
 import { ApiError, useApi } from "@/lib/dashboard/api";
 import { apiErrors, defaultExpiry, quoteInput, type DraftErrors } from "@/lib/dashboard/quotes";
 import { formatMoney, manilaDate, quoteNumber } from "@/lib/format";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { quantityAttrs } from "@/lib/quantity";
 import { Placeholder, useShell } from "../../_components/shell";
 import ui from "../../../ui.module.css";
@@ -17,8 +18,6 @@ export default function NewQuotePage() {
   const { toast } = useShell();
   const router = useRouter();
   const params = useSearchParams();
-  const [resellers, setResellers] = useState<ResellerView[] | null>(null);
-  const [products, setProducts] = useState<ProductView[] | null>(null);
   const [resellerId, setResellerId] = useState(params.get("resellerId") ?? "");
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [expiresOn, setExpiresOn] = useState(() => defaultExpiry());
@@ -26,21 +25,16 @@ export default function NewQuotePage() {
   const [errors, setErrors] = useState<DraftErrors>({});
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!api.ready) return;
-    try {
-      const [people, list] = await Promise.all([api.get<ResellerView[]>("/resellers"), api.get<ProductView[]>("/products")]);
-      setResellers(people.filter((r) => r.status !== "blocked"));
-      setProducts(list.filter((p) => p.active));
-    } catch {
-      toast("Could not load resellers and products, try again", "error");
-    }
-  }, [api, toast]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-  }, [load]);
+  const fetchChoices = useCallback(async () => {
+    const [people, list] = await Promise.all([api.get<ResellerView[]>("/resellers"), api.get<ProductView[]>("/products")]);
+    return { resellers: people.filter((r) => r.status !== "blocked"), products: list.filter((p) => p.active) };
+  }, [api]);
+  const { data: choices } = useLoad(fetchChoices, {
+    enabled: api.ready,
+    onError: () => toast("Could not load resellers and products, try again", "error"),
+  });
+  const resellers = choices?.resellers ?? null;
+  const products = choices?.products ?? null;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

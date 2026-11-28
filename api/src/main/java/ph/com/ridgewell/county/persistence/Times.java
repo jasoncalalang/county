@@ -12,11 +12,6 @@ final class Times {
 
   private Times() {}
 
-  /** Now, at the microsecond precision of a PostgreSQL timestamp. */
-  static Instant now() {
-    return Instant.now().truncatedTo(ChronoUnit.MICROS);
-  }
-
   /** The clock's now, at the microsecond precision of a PostgreSQL timestamp. */
   static Instant now(Clock clock) {
     return Instant.now(clock).truncatedTo(ChronoUnit.MICROS);

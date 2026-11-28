@@ -1,5 +1,5 @@
 /** An optional leading ₱, then digits with commas only as thousands separators, then up to two decimals. */
-const PRICE = /^(?:₱\s*)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?$/;
+const PRICE = /^(?:₱\s*)?([1-9]\d{0,2}(?:,\d{3})+|\d+)(\.\d{1,2})?$/;
 
 /** "120", "120.5", "₱1,200.50" to a number of pesos with at most two decimals, else null. */
 export function readPrice(text: string): number | null {

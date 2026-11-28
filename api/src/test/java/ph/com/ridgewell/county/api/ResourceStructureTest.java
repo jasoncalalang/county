@@ -1,0 +1,185 @@
+package ph.com.ridgewell.county.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.quarkus.security.Authenticated;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Keeps the owner resources and services split by area, and every owner resource behind
+ * authentication, so one class cannot grow back into the whole API.
+ */
+class ResourceStructureTest {
+  private static final String API = "ph.com.ridgewell.county.api.";
+  private static final String PERSISTENCE = "ph.com.ridgewell.county.persistence.";
+  private static final java.nio.file.Path API_SOURCES =
+      java.nio.file.Path.of("src/main/java/ph/com/ridgewell/county/api");
+
+  private static Class<?> load(String name) {
+    try {
+      return Class.forName(name, false, ResourceStructureTest.class.getClassLoader());
+    } catch (ClassNotFoundException e) {
+      return null;
+    }
+  }
+
+  private static List<Class<?>> resources() throws IOException {
+    try (Stream<java.nio.file.Path> files = Files.list(API_SOURCES)) {
+      return files
+          .map(f -> f.getFileName().toString())
+          .filter(n -> n.endsWith(".java"))
+          .<Class<?>>map(n -> load(API + n.substring(0, n.length() - ".java".length())))
+          .filter(c -> c != null && c.isAnnotationPresent(Path.class))
+          .sorted(java.util.Comparator.comparing(Class::getName))
+          .collect(java.util.stream.Collectors.toList());
+    }
+  }
+
+  /** The operations a resource class declares, as {@code "VERB path"}; empty if it is missing. */
+  private static Set<String> operations(String simpleName) {
+    Class<?> resource = load(API + simpleName);
+    Set<String> found = new TreeSet<>();
+    if (resource == null) return found;
+    for (Method m : resource.getDeclaredMethods()) {
+      String verb = verb(m);
+      if (verb == null) continue;
+      String path = m.isAnnotationPresent(Path.class) ? m.getAnnotation(Path.class).value() : "";
+      found.add(verb + " " + path);
+    }
+    return found;
+  }
+
+  private static String verb(Method m) {
+    if (m.isAnnotationPresent(GET.class)) return "GET";
+    if (m.isAnnotationPresent(POST.class)) return "POST";
+    if (m.isAnnotationPresent(PUT.class)) return "PUT";
+    if (m.isAnnotationPresent(DELETE.class)) return "DELETE";
+    return null;
+  }
+
+  private static List<Method> publicMethods(Class<?> service) {
+    return Arrays.stream(service.getDeclaredMethods())
+        .filter(m -> Modifier.isPublic(m.getModifiers()))
+        .toList();
+  }
+
+  @Test
+  void everyOwnerResourceRequiresAuthenticationAndOnlyResellerTokenResourcesDoNot()
+      throws IOException {
+    List<String> unauthenticated = new ArrayList<>();
+    int owners = 0;
+    for (Class<?> resource : resources()) {
+      String name = resource.getSimpleName();
+      if (name.startsWith("Owner") && name.endsWith("Resource")) owners++;
+      if (!resource.isAnnotationPresent(Authenticated.class) && !name.startsWith("Reseller"))
+        unauthenticated.add(name);
+    }
+    assertTrue(owners >= 4, "Found only " + owners + " owner resources");
+    assertEquals(List.of(), unauthenticated, "Resources without @Authenticated");
+  }
+
+  @Test
+  void identityAndSettingsResourceDeclaresOnlyMeTenantsAndSettings() {
+    assertEquals(
+        Set.of(
+            "GET me",
+            "POST tenants",
+            "GET settings",
+            "PUT settings",
+            "GET settings/preview"),
+        operations("OwnerResource"));
+  }
+
+  @Test
+  void productsAndTheProductionRunAreOnlyInTheCatalogResource() {
+    assertEquals(
+        Set.of("GET products", "POST products", "PUT products/{id}", "GET production-run"),
+        operations("OwnerCatalogResource"));
+  }
+
+  @Test
+  void priceTiersTierPricesAndTheResellersTierAreOnlyInThePriceTierResource() {
+    assertEquals(
+        Set.of(
+            "GET price-tiers",
+            "POST price-tiers",
+            "PUT price-tiers/{id}",
+            "GET price-tiers/{id}/prices",
+            "PUT products/{id}/tier-prices/{tierId}",
+            "DELETE products/{id}/tier-prices/{tierId}",
+            "PUT resellers/{id}/price-tier"),
+        operations("OwnerPriceTierResource"));
+  }
+
+  @Test
+  void quotesAreOnlyInTheQuoteResource() {
+    assertEquals(
+        Set.of(
+            "GET quotes",
+            "POST quotes",
+            "GET quotes/{id}",
+            "POST quotes/{id}/send",
+            "POST quotes/{id}/cancel"),
+        operations("OwnerQuoteResource"));
+  }
+
+  @Test
+  void theOwnersServiceHasNoProductOrPriceTierMethod() {
+    List<String> names =
+        publicMethods(load(PERSISTENCE + "Owners")).stream()
+            .map(Method::getName)
+            .filter(n -> n.toLowerCase().contains("product") || n.toLowerCase().contains("tier"))
+            .sorted()
+            .toList();
+    assertEquals(List.of(), names);
+  }
+
+  @Test
+  void servicesHaveNoNullableIdParameterStandingForCreate() {
+    List<String> offenders = new ArrayList<>();
+    for (String name : new String[] {"Owners", "Catalog", "PriceTiers"}) {
+      Class<?> service = load(PERSISTENCE + name);
+      assertTrue(service != null, name + " does not exist");
+      for (Method m : publicMethods(service))
+        if (Arrays.asList(m.getParameterTypes()).contains(Long.class))
+          offenders.add(name + "." + m.getName());
+    }
+    assertEquals(List.of(), offenders);
+  }
+
+  @Test
+  void theOwnersServiceDoesNotReadSettingsThroughTheSaveOverload() {
+    List<String> overloads =
+        publicMethods(load(PERSISTENCE + "Owners")).stream()
+            .filter(m -> m.getName().equals("settings") && m.getParameterCount() == 2)
+            .map(Method::toGenericString)
+            .toList();
+    assertEquals(List.of(), overloads);
+  }
+
+  @Test
+  void theOwnersServiceHasNoOneArgumentMe() {
+    List<String> overloads =
+        publicMethods(load(PERSISTENCE + "Owners")).stream()
+            .filter(m -> m.getName().equals("me") && m.getParameterCount() == 1)
+            .map(Method::toGenericString)
+            .toList();
+    assertEquals(List.of(), overloads);
+  }
+}

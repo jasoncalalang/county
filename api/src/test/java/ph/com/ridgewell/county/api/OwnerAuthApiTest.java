@@ -1,0 +1,89 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.quarkus.test.junit.QuarkusTest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Deny by default: every owner operation in the contract, that is everything outside a reseller's
+ * {@code /api/order/{token}}, answers 401 to a caller with no credential.
+ */
+@QuarkusTest
+class OwnerAuthApiTest {
+  private static final List<String> VERBS = List.of("get", "post", "put", "patch", "delete");
+
+  /** The operations that moved out of {@code OwnerResource}, and the settings ones it keeps. */
+  private static final Set<String> NAMED =
+      Set.of(
+          "get /api/products",
+          "post /api/products",
+          "put /api/products/{id}",
+          "get /api/production-run",
+          "get /api/price-tiers",
+          "post /api/price-tiers",
+          "put /api/price-tiers/{id}",
+          "get /api/price-tiers/{id}/prices",
+          "put /api/products/{id}/tier-prices/{tierId}",
+          "delete /api/products/{id}/tier-prices/{tierId}",
+          "put /api/resellers/{id}/price-tier",
+          "get /api/quotes",
+          "post /api/quotes",
+          "get /api/quotes/{id}",
+          "post /api/quotes/{id}/send",
+          "post /api/quotes/{id}/cancel",
+          "get /api/settings",
+          "put /api/settings",
+          "get /api/settings/preview");
+
+  /** Every owner operation in the contract, as "verb path". */
+  @SuppressWarnings("unchecked")
+  private static List<String> ownerOperations() {
+    Map<String, Map<String, Object>> paths =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getMap("paths");
+    List<String> operations = new ArrayList<>();
+    for (var path : paths.entrySet()) {
+      if (path.getKey().startsWith("/api/order/{token}")) continue;
+      for (String verb : VERBS)
+        if (path.getValue().containsKey(verb)) operations.add(verb + " " + path.getKey());
+    }
+    return operations;
+  }
+
+  @Test
+  void everyOwnerOperationAnswers401WithoutAToken() {
+    List<String> operations = ownerOperations();
+    assertTrue(
+        new TreeSet<>(operations).containsAll(NAMED),
+        "The walk must reach the moved operations; found " + operations);
+    List<String> notRefused = new ArrayList<>();
+    for (String operation : operations) {
+      String[] parts = operation.split(" ");
+      String url = parts[1].replaceAll("\\{[^}]+}", "1");
+      int status =
+          given()
+              .basePath("")
+              .contentType("application/json")
+              .body("{}")
+              .request(parts[0].toUpperCase(), url)
+              .statusCode();
+      if (status != 401) notRefused.add(operation + " -> " + status);
+    }
+    assertEquals(List.of(), notRefused);
+  }
+}

@@ -458,6 +458,86 @@ class IsolationApiTest {
 
   @Test
   @TestSecurity(
+      user = "isolation-settings",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-settings")})
+  void savingSettingsChangesOnlyTheCallersBusiness() throws SQLException {
+    Fixture own = fixture("isolation-settings");
+    Fixture other = fixture("settings-foreign-" + UUID.randomUUID());
+
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Renamed\",\"cutoff\":\"15:00\",\"deliveryDays\":[2]}")
+        .put("/api/settings")
+        .then()
+        .statusCode(200)
+        .body("id", is((int) own.tenant))
+        .body("name", is("Renamed"));
+    given()
+        .basePath("")
+        .get("/api/settings")
+        .then()
+        .statusCode(200)
+        .body("id", is((int) own.tenant))
+        .body("name", is("Renamed"));
+
+    try (Connection c = dataSource.getConnection()) {
+      var row =
+          TestSql.one(c, "SELECT name, cutoff::text AS cutoff FROM business WHERE id=?", other.tenant);
+      assertEquals("Fixture business", row.get("name"));
+      assertEquals("16:00:00", row.get("cutoff"));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-create-scope",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-create-scope")})
+  void aTenantIdInACreateBodyCannotPlaceTheRecordInAnotherBusiness() throws SQLException {
+    Fixture own = fixture("isolation-create-scope");
+    Fixture other = fixture("create-foreign-" + UUID.randomUUID());
+    for (String[] create :
+        new String[][] {
+          {"/api/products", "\"name\":\"Planted\",\"unit\":\"pack\",\"price\":1", "product"},
+          {"/api/price-tiers", "\"name\":\"Planted\"", "price_tier"}
+        }) {
+      int status =
+          given()
+              .basePath("")
+              .contentType("application/json")
+              .body("{\"tenantId\":" + other.tenant + "," + create[1] + "}")
+              .post(create[0])
+              .statusCode();
+      // Rejecting the unknown field or ignoring it are both safe; obeying it is not.
+      assertTrue(status == 201 || status == 400 || status == 422, create[0] + " " + status);
+      try (Connection c = dataSource.getConnection()) {
+        assertEquals(
+            0L,
+            TestSql.one(
+                    c,
+                    "SELECT count(*) AS n FROM " + create[2] + " WHERE tenant_id=? AND name='Planted'",
+                    other.tenant)
+                .get("n"),
+            create[0]);
+        if (status == 201)
+          assertEquals(
+              1L,
+              TestSql.one(
+                      c,
+                      "SELECT count(*) AS n FROM "
+                          + create[2]
+                          + " WHERE tenant_id=? AND name='Planted'",
+                      own.tenant)
+                  .get("n"),
+              create[0]);
+      }
+    }
+  }
+
+  @Test
+  @TestSecurity(
       user = "isolation-request-scope",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-request-scope")})

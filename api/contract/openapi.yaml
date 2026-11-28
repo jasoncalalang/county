@@ -1766,6 +1766,8 @@ paths:
       - SecurityScheme: []
   /api/quotes:
     get:
+      tags:
+      - Owner Resource
       parameters:
       - name: resellerId
         in: query
@@ -1789,11 +1791,11 @@ paths:
         "403":
           description: Not Allowed
       summary: Quotes
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
     post:
+      tags:
+      - Owner Resource
       requestBody:
         content:
           application/json:
@@ -1813,12 +1815,12 @@ paths:
         "400":
           description: Bad Request
       summary: Quote
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/quotes/{id}:
     get:
+      tags:
+      - Owner Resource
       parameters:
       - name: id
         in: path
@@ -1838,12 +1840,12 @@ paths:
         "403":
           description: Not Allowed
       summary: Quote
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/quotes/{id}/cancel:
     post:
+      tags:
+      - Owner Resource
       parameters:
       - name: id
         in: path
@@ -1863,12 +1865,12 @@ paths:
         "403":
           description: Not Allowed
       summary: Cancel Quote
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/quotes/{id}/send:
     post:
+      tags:
+      - Owner Resource
       parameters:
       - name: id
         in: path
@@ -1888,8 +1890,6 @@ paths:
         "403":
           description: Not Allowed
       summary: Send Quote
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/resellers:

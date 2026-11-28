@@ -24,7 +24,7 @@ export function fieldError(error: unknown, field: string): string | undefined {
   return error instanceof ApiError ? error.fields[field] : undefined;
 }
 
-type Method = "GET" | "POST" | "PUT";
+export type Method = "GET" | "POST" | "PUT";
 
 export async function request(token: string | undefined, method: Method, path: string, body?: unknown): Promise<Response> {
   return fetch(`/api${path}`, {
@@ -43,6 +43,23 @@ async function parse<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError({ status: response.status, ...body });
   return body as T;
+}
+
+/** What `callApi` needs from the outside world, so the retry runs without a browser. */
+export interface Transport {
+  request: (token: string | undefined, method: Method, path: string, body?: unknown) => Promise<Response>;
+  getSession: () => Promise<{ idToken?: string; error?: string } | null>;
+  signOut: (options: { redirectTo: string }) => Promise<unknown>;
+}
+
+export async function callApi<T>(
+  transport: Transport,
+  token: string | undefined,
+  method: Method,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  return parse<T>(await transport.request(token, method, path, body));
 }
 
 export function useApi() {

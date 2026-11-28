@@ -3,20 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ProductInput, ProductView, Unit } from "@/lib/api-types";
 import { ApiError, useApi } from "@/lib/dashboard/api";
+import { readPrice } from "@/lib/dashboard/price";
 import { formatMoney } from "@/lib/format";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
 
 const UNITS: Unit[] = ["pack", "kg", "pc"];
-
-/** "120", "120.5", "1,200.50" to a number of pesos with at most two decimals, else null. */
-function readPrice(text: string): number | null {
-  const clean = text.replace(/[₱,\s]/g, "");
-  if (!/^\d{1,10}(\.\d{1,2})?$/.test(clean)) return null;
-  const value = Number(clean);
-  return value > 0 ? value : null;
-}
 
 function sortProducts(products: ProductView[]) {
   return [...products].sort((a, b) => Number(b.active) - Number(a.active));

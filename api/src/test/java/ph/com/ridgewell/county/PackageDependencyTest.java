@@ -111,6 +111,11 @@ class PackageDependencyTest {
                 + ", Views has "
                 + components(view));
     }
+    // One for one: a result with no view could carry a field the wire contract never showed.
+    List<String> viewNames = views.stream().map(Class::getSimpleName).toList();
+    for (Class<?> result : records(results))
+      if (!viewNames.contains(result.getSimpleName()))
+        mismatches.add("Results." + result.getSimpleName() + " has no view");
     assertEquals(List.of(), mismatches);
   }
 

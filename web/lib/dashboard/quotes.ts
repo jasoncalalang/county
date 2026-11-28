@@ -6,9 +6,9 @@ import { fieldErrors, hasStatus } from "./errors";
 
 export const QUOTE_FILTERS: (QuoteStatus | "all")[] = ["all", "draft", "sent", "accepted", "declined", "expired", "cancelled"];
 
+/** The status chip the address asks for; anything the page does not list is "all". */
 export function quoteFilter(wanted: string | null): QuoteStatus | "all" {
-  void wanted;
-  return "all";
+  return (QUOTE_FILTERS as string[]).includes(wanted ?? "") ? (wanted as QuoteStatus) : "all";
 }
 
 /** Days a new quote stays open unless the owner picks another last day. */

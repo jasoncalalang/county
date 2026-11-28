@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import type { OrderSummaryView, OrderView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { countByStatus, itemsSummary, sortOrders, summarize } from "@/lib/dashboard/orders";
+import { countByStatus, itemsSummary, ORDER_FILTERS, orderFilter, sortOrders, summarize } from "@/lib/dashboard/orders";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatClock, formatMoney, formatPlaced, formatShortDate, STATUS_LABEL, type Status } from "@/lib/format";
 import { PaidBadge, StatusBadge } from "../_components/badges";
@@ -17,7 +17,6 @@ import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
 
 const POLL_MS = 30_000;
-const FILTERS: (Status | "all")[] = ["all", "placed", "confirmed", "delivered", "cancelled"];
 
 export default function OrdersPage() {
   const api = useApi();
@@ -26,7 +25,7 @@ export default function OrdersPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const [date, setDate] = useDeliveryDate();
-  const filter = (FILTERS as string[]).includes(params.get("status") ?? "") ? (params.get("status") as Status) : "all";
+  const filter = orderFilter(params.get("status"));
 
   const fetchOrders = useCallback(async () => {
     const list = await api.get<OrderSummaryView[]>(`/orders?date=${date}`);
@@ -101,7 +100,7 @@ export default function OrdersPage() {
       ) : (
         <>
           <div className={ui.chips} role="group" aria-label="Filter by status">
-            {FILTERS.map((s) => (
+            {ORDER_FILTERS.map((s) => (
               <button key={s} type="button" className={ui.chip} aria-pressed={filter === s} onClick={() => setFilter(s)}>
                 {s === "all" ? "All" : STATUS_LABEL[s]} <span className={ui.num}>{counts[s]}</span>
               </button>

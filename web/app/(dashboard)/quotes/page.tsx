@@ -6,7 +6,7 @@ import { useCallback, useMemo } from "react";
 import type { QuoteStatus, QuoteSummaryView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { useLoad } from "@/lib/dashboard/use-load";
-import { countQuotes, QUOTE_FILTERS } from "@/lib/dashboard/quotes";
+import { countQuotes, QUOTE_FILTERS, quoteFilter } from "@/lib/dashboard/quotes";
 import { formatMoney, formatShortDate, manilaDate, QUOTE_STATUS_LABEL, quoteNumber } from "@/lib/format";
 import { QuoteBadge } from "../_components/badges";
 import { Placeholder, useShell } from "../_components/shell";
@@ -18,8 +18,7 @@ export default function QuotesPage() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const wanted = params.get("status") ?? "";
-  const filter = (QUOTE_FILTERS as string[]).includes(wanted) ? (wanted as QuoteStatus) : "all";
+  const filter = quoteFilter(params.get("status"));
   const fetchQuotes = useCallback(() => api.get<QuoteSummaryView[]>("/quotes"), [api]);
   const { data: quotes } = useLoad(fetchQuotes, {
     enabled: api.ready,

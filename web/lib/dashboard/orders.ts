@@ -4,9 +4,9 @@ import { formatMoney, manilaDate, type Status } from "../format";
 
 export const ORDER_FILTERS: (Status | "all")[] = ["all", "placed", "confirmed", "delivered", "cancelled"];
 
+/** The status chip the address asks for; anything the page does not list is "all". */
 export function orderFilter(wanted: string | null): Status | "all" {
-  void wanted;
-  return "all";
+  return (ORDER_FILTERS as string[]).includes(wanted ?? "") ? (wanted as Status) : "all";
 }
 
 const RANK: Record<Status, number> = { placed: 0, confirmed: 1, delivered: 2, cancelled: 3 };

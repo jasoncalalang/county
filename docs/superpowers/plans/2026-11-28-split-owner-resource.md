@@ -84,7 +84,9 @@ This item is a refactor under test, so most commits are `refactor:`.
 5. `refactor:` price tiers move to `OwnerPriceTierResource` and `PriceTiers`, with
    `createPriceTier` / `updatePriceTier`.
 6. `refactor:` `settings` / `saveSettings`; remove `Owners.me(String)`.
-   S6 is green after the last of these; each commit keeps the suite green.
+   The existing suite stays green after every refactor commit. The S6 cases turn green commit by
+   commit (quotes, then catalog, then price tiers, then settings and `me`) and all are green after
+   the last of these; until then the full build fails only on the S6 cases not yet satisfied.
 7. `docs:` playbook status and any README mention of the class names.
 
 ## 5. Open questions

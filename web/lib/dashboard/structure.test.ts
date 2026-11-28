@@ -39,6 +39,10 @@ describe("dashboard structure", () => {
     expect(page.text).not.toMatch(/\bNumber\(|\bparseFloat\(|\bparseInt\(/);
   });
 
+  it.each(pages.map((page) => [page.name, page] as const))("%s does not read an API error by hand", (_name, page) => {
+    expect(page.text).not.toContain("instanceof ApiError");
+  });
+
   it.each(files.map((file) => [file.name, file] as const))("%s never sets inner HTML", (_name, file) => {
     expect(file.text).not.toContain("dangerouslySetInnerHTML");
   });

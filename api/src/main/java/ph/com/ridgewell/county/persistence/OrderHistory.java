@@ -44,10 +44,10 @@ public class OrderHistory {
     event.tenantId = order.tenantId;
     event.orderId = order.id;
     event.occurredAt = at;
-    event.fromStatus = Stored.of(from);
-    event.toStatus = Stored.of(to);
+    event.fromStatus = from.wire();
+    event.toStatus = to.wire();
     event.paid = order.paid;
-    event.actorType = Stored.of(actor);
+    event.actorType = actor.wire();
     return event;
   }
 

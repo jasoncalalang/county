@@ -34,7 +34,7 @@ public class DiscrepancyReport extends PanacheEntityBase {
   @Column(name = "filed_at")
   public Instant filedAt;
 
-  public String status = "open";
+  public String status = DiscrepancyRules.Status.OPEN.wire();
   public String note = "";
 
   @Column(name = "resolution_note")

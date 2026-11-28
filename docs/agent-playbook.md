@@ -152,6 +152,7 @@ provided `COUNTY_TEST_JDBC_URL`. Never point tests at production credentials.
 | D5 | Deployment artifacts (images, Helm chart, Jenkinsfile; roadmap item 5) | P0 | built, never deployed; waits for review, the first `images` CI run and Jason's go-ahead (`deploy/README.md`) | — (ADR 0006 to 0011) |
 | CR3 | One injected clock, and HTTP tests at fixed times (code review fix 3) | P0 | done (no migration, no OpenAPI change; `docs/superpowers/plans/2026-11-28-injected-clock.md`; tests pin time with `TestClock`, see `api/README.md`) | — |
 | CR4 | Split `OwnerResource` and `Owners` by area (code review fix 4) | P0 | done (no migration, no wire change; `docs/superpowers/plans/2026-11-28-split-owner-resource.md`; `OwnerResource` is identity and settings, `OwnerCatalogResource`, `OwnerPriceTierResource` and `OwnerQuoteResource` take the rest; services `Owners`, `Catalog`, `PriceTiers`; `ResourceStructureTest` keeps it split) | — |
+| CR5 | No raw status strings in the services (code review fix 5) | P0 | done (no migration, no OpenAPI change; `docs/superpowers/plans/2026-11-28-status-enums.md`; queries bind status parameters from the enums, entity defaults come from them, `domain/Wire` is the one enum-to-text conversion, `StatusLiteralTest` keeps literals out of `persistence`; the order and quote list filters still take upper case and read `status=` as no filter) | — |
 
 `P0` = breaks the v1 promise or forces a data rewrite. `P1` = next slice. `P2` = explicit ceiling; do not
 start without a named customer.

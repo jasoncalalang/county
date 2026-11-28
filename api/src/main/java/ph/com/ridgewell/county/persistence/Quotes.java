@@ -88,7 +88,7 @@ public class Quotes {
     q.number = business.nextQuoteNumber++;
     q.createdAt = Times.now();
     q.expiresOn = input.expiresOn();
-    q.deliveryDate = Orders.delivery(business);
+    q.deliveryDate = Orders.delivery(business, Times.now());
     q.total = priced.total();
     q.note = input.note() == null ? "" : input.note();
     q.persist();
@@ -283,7 +283,7 @@ public class Quotes {
    * quote's own delivery date stays as the estimate it showed (build plan §3.6).
    */
   private static LocalDate acceptedDeliveryDate(Quote q, Business business) {
-    return Orders.delivery(business);
+    return Orders.delivery(business, Times.now());
   }
 
   private static Views.QuoteSummary summary(Quote q, String resellerName) {

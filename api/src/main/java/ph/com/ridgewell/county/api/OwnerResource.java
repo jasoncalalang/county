@@ -66,7 +66,7 @@ public class OwnerResource {
   public Views.SettingsPreview preview(
       @QueryParam("cutoff") String cutoff, @QueryParam("deliveryDays") List<String> deliveryDays) {
     subject();
-    return Owners.preview(cutoff, deliveryDays);
+    return owners.preview(cutoff, deliveryDays);
   }
 
   @GET

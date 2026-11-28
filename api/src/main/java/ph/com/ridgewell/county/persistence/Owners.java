@@ -10,12 +10,14 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalTime;
 import java.util.*;
 import ph.com.ridgewell.county.api.*;
 
 @ApplicationScoped
 public class Owners {
+  @Inject Clock clock;
   @Inject Resellers resellers;
 
   /** The business owned by the signed-in Google subject, or 404. */
@@ -105,7 +107,7 @@ public class Owners {
   }
 
   /** What the settings page shows for unsaved values: no business is required. */
-  public static Views.SettingsPreview preview(String cutoff, List<String> deliveryDays) {
+  public Views.SettingsPreview preview(String cutoff, List<String> deliveryDays) {
     LocalTime time = cutoff(cutoff);
     Set<Integer> days = new HashSet<>();
     for (String day : deliveryDays == null ? List.<String>of() : deliveryDays) {
@@ -119,7 +121,8 @@ public class Owners {
     }
     if (days.isEmpty()) throw Problem.field("deliveryDays", "Choose at least one delivery day");
     return new Views.SettingsPreview(
-        Orders.delivery(time, days.toArray(Integer[]::new)).toString(), Orders.ZONE.getId());
+        Orders.delivery(time, days.toArray(Integer[]::new), Times.now(clock)).toString(),
+        Orders.ZONE.getId());
   }
 
   @Transactional

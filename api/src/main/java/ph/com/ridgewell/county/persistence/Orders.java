@@ -23,21 +23,22 @@ import ph.com.ridgewell.county.domain.*;
 public class Orders {
   static final ZoneId ZONE = ZoneId.of("Asia/Manila");
 
+  @Inject Clock clock;
   @Inject OrderHistory history;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
 
   public record Placement(boolean replay, Views.Order order) {}
 
-  static LocalDate delivery(Business business) {
-    return delivery(business.cutoff, business.deliveryDays);
+  static LocalDate delivery(Business business, Instant now) {
+    return delivery(business.cutoff, business.deliveryDays, now);
   }
 
-  /** The delivery date of an order placed now, in the business timezone. */
-  static LocalDate delivery(LocalTime cutoff, Integer[] deliveryDays) {
+  /** The delivery date of an order placed at {@code now}, in the business timezone. */
+  static LocalDate delivery(LocalTime cutoff, Integer[] deliveryDays, Instant now) {
     Set<DayOfWeek> weekdays = new HashSet<>();
     for (Integer d : deliveryDays) weekdays.add(DayOfWeek.of(d));
-    return DeliveryDates.compute(Instant.now(), ZONE, cutoff, weekdays);
+    return DeliveryDates.compute(now, ZONE, cutoff, weekdays);
   }
 
   private static LocalDate date(String value) {
@@ -67,7 +68,7 @@ public class Orders {
     return new Views.Catalog(
         business.name,
         reseller.name,
-        delivery(business).toString(),
+        delivery(business, Times.now(clock)).toString(),
         Times.clock(business.cutoff),
         Product.<Product>list(
                 "tenantId = ?1 and active = true", Sort.by("id"), reseller.tenantId)
@@ -137,8 +138,9 @@ public class Orders {
     order.tenantId = reseller.tenantId;
     order.resellerId = reseller.id;
     order.number = business.nextOrderNumber++;
-    order.placedAt = Times.now();
-    order.deliveryDate = delivery(business);
+    Instant now = Times.now(clock);
+    order.placedAt = now;
+    order.deliveryDate = delivery(business, now);
     order.total = priced.total();
     order.note = input.note() == null ? "" : input.note();
     order.idempotencyKey = input.idempotencyKey();

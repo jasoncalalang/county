@@ -35,7 +35,7 @@ public class SalesOrder extends PanacheEntityBase {
   @Column(name = "delivery_date")
   public LocalDate deliveryDate;
 
-  public String status = "placed";
+  public String status = Stored.of(OrderRules.Status.PLACED);
   public BigDecimal total;
   public String note = "";
   public boolean paid;

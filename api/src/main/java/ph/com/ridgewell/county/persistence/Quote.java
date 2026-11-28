@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
+import ph.com.ridgewell.county.domain.QuoteRules;
 
 /**
  * A quote: prices offered to one reseller. Lines, total and delivery estimate never change; only
@@ -38,7 +39,7 @@ public class Quote extends PanacheEntityBase {
   public LocalDate deliveryDate;
 
   /** As stored; read it through {@code Quotes.status} to see expiry. */
-  public String status = "draft";
+  public String status = QuoteRules.Status.DRAFT.wire();
 
   public BigDecimal total;
   public String note = "";

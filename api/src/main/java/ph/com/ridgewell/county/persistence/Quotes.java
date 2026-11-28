@@ -153,8 +153,8 @@ public class Quotes {
           params.put("today", today);
         }
         case EXPIRED -> {
-          query.append(" and (status = :status or status = :sent and expiresOn < :today)");
-          params.put("sent", Status.SENT.wire());
+          query.append(" and (status = :status or status = :sentStatus and expiresOn < :today)");
+          params.put("sentStatus", Status.SENT.wire());
           params.put("today", today);
         }
         default -> query.append(" and status = :status");

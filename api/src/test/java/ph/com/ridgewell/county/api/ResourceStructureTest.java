@@ -15,7 +15,9 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -79,19 +81,72 @@ class ResourceStructureTest {
         .toList();
   }
 
+  private static final String TOKEN_PATH = "order/{token}";
+
+  /** The full path of an operation, class path then method path, without slashes at the ends. */
+  private static String fullPath(Class<?> resource, Method m) {
+    String method = m.isAnnotationPresent(Path.class) ? m.getAnnotation(Path.class).value() : "";
+    return (resource.getAnnotation(Path.class).value() + "/" + method)
+        .replaceAll("/+", "/")
+        .replaceAll("^/|/$", "");
+  }
+
+  private static boolean under(String path, String prefix) {
+    return path.equals(prefix) || path.startsWith(prefix + "/");
+  }
+
   @Test
-  void everyOwnerResourceRequiresAuthenticationAndOnlyResellerTokenResourcesDoNot()
-      throws IOException {
+  void everyOperationOutsideAResellersOrderTokenPathIsAuthenticated() throws IOException {
     List<String> unauthenticated = new ArrayList<>();
     int owners = 0;
+    int tokenOperations = 0;
     for (Class<?> resource : resources()) {
       String name = resource.getSimpleName();
       if (name.startsWith("Owner") && name.endsWith("Resource")) owners++;
-      if (!resource.isAnnotationPresent(Authenticated.class) && !name.startsWith("Reseller"))
-        unauthenticated.add(name);
+      for (Method m : resource.getDeclaredMethods()) {
+        if (verb(m) == null) continue;
+        String path = fullPath(resource, m);
+        if (under(path, TOKEN_PATH)) tokenOperations++;
+        else if (!resource.isAnnotationPresent(Authenticated.class))
+          unauthenticated.add(name + " " + verb(m) + " " + path);
+      }
     }
     assertTrue(owners >= 4, "Found only " + owners + " owner resources");
-    assertEquals(List.of(), unauthenticated, "Resources without @Authenticated");
+    assertTrue(tokenOperations >= 12, "Found only " + tokenOperations + " reseller operations");
+    assertEquals(List.of(), unauthenticated, "Operations outside order/{token} without @Authenticated");
+  }
+
+  /** Where each owner area lives. The most specific prefix wins, so list those first. */
+  private static final Map<String, String> AREAS = areas();
+
+  private static Map<String, String> areas() {
+    Map<String, String> areas = new LinkedHashMap<>();
+    areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
+    areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
+    areas.put("price-tiers", "OwnerPriceTierResource");
+    areas.put("products", "OwnerCatalogResource");
+    areas.put("production-run", "OwnerCatalogResource");
+    areas.put("quotes", "OwnerQuoteResource");
+    areas.put("settings", "OwnerResource");
+    return areas;
+  }
+
+  @Test
+  void noOtherResourceDeclaresAPathInAnotherResourcesArea() throws IOException {
+    List<String> strays = new ArrayList<>();
+    for (Class<?> resource : resources()) {
+      for (Method m : resource.getDeclaredMethods()) {
+        if (verb(m) == null) continue;
+        String path = fullPath(resource, m);
+        for (var area : AREAS.entrySet()) {
+          if (!under(path, area.getKey())) continue;
+          if (!resource.getSimpleName().equals(area.getValue()))
+            strays.add(resource.getSimpleName() + " " + verb(m) + " " + path);
+          break;
+        }
+      }
+    }
+    assertEquals(List.of(), strays);
   }
 
   @Test

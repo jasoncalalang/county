@@ -1,0 +1,4 @@
+{{- if .Values.networkPolicy.enabled }}
+{{ include "county.networkPolicy" (dict "root" . "component" "web" "port" 3000
+    "from" (list (include "county.ingressNamespacePeer" .))) }}
+{{- end }}

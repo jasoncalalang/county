@@ -36,3 +36,24 @@ export function loadReducer<T>(state: LoadState<T>, action: LoadAction<T>): Load
       return { ...state, data: action.edit(state.data) };
   }
 }
+
+export interface LoadRun<T> {
+  /** This request's id; the hook hands out ids in order. */
+  request: number;
+  /** The id of the newest request so far. */
+  newest: () => number;
+  fetch: () => Promise<T>;
+  dispatch: (action: LoadAction<T>) => void;
+  onError?: (error: unknown) => void;
+  now: () => number;
+}
+
+export async function performLoad<T>({ request, fetch, dispatch, onError, now }: LoadRun<T>): Promise<void> {
+  dispatch({ type: "start", request });
+  try {
+    dispatch({ type: "loaded", request, data: await fetch(), at: now() });
+  } catch (error) {
+    dispatch({ type: "failed", request, error });
+    onError?.(error);
+  }
+}

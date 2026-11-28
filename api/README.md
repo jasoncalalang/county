@@ -39,6 +39,35 @@ not silently skip. Tests do not use production credentials or an external Google
 
 For domain-only tests: `./gradlew test --tests 'ph.com.ridgewell.county.domain.*'`.
 
+### Tests at a fixed time
+
+Every read of the current time in `src/main` goes through the injected `java.time.Clock`
+that `Clocks` produces (`Clock.systemUTC()`); persistence code reads it through
+`Times.now(clock)`, once per action. In `@QuarkusTest` classes the clock is a `TestClock`
+(`src/test`, replaces the `Clocks` producer for tests only): it follows the system clock until
+a test pins it.
+
+```java
+@Inject TestClock clock;
+
+@AfterEach
+void releaseClock() {
+  clock.release();
+}
+
+@Test
+void atTheCutoff() {
+  clock.pin(TestClock.manila("2026-11-16T16:00:00"));
+  // call the API; the application sees 16:00 in Manila
+}
+```
+
+Rules: release the clock in `@AfterEach`; pin whole microseconds (PostgreSQL stores no
+finer); a reseller link created by SQL fixture expires 90 days after the database's own
+`now()`, so pin before that or set `token_expires_at`. Nothing in production can move time:
+there is no setter, header, parameter or endpoint for it, and `ClockUsageTest` fails if a
+static time read or a clock setter appears in `src/main`.
+
 ## API
 
 Root `/api`; health `/q/health`, OpenAPI `/q/openapi`. Generated OpenAPI is written

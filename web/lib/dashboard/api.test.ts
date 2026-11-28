@@ -41,6 +41,16 @@ function transport(responses: (Response | Error)[], session: Awaited<ReturnType<
   return { fake, sent, calls };
 }
 
+/** The error a call rejected with. */
+async function rejection(call: Promise<unknown>): Promise<ApiError> {
+  try {
+    await call;
+  } catch (error) {
+    return error as ApiError;
+  }
+  throw new Error("expected the call to reject");
+}
+
 afterEach(() => vi.restoreAllMocks());
 
 describe("callApi", () => {
@@ -79,7 +89,7 @@ describe("callApi", () => {
 
     it("signs out to the expired screen and throws when the retry is a 401 too", async () => {
       const { fake, sent, calls } = transport([json(401), json(401)]);
-      const failure = await callApi(fake, OLD, "PUT", "/products/1", { price: 5 }).catch((e: unknown) => e as ApiError);
+      const failure = await rejection(callApi(fake, OLD, "PUT", "/products/1", { price: 5 }));
       expect(failure).toBeInstanceOf(ApiError);
       expect(failure.status).toBe(401);
       expect(failure.message).toBe("Please sign in again");
@@ -137,7 +147,7 @@ describe("callApi", () => {
   describe("any other failure", () => {
     it.each([400, 403, 404, 409, 422, 500])("is not retried when it is a %d", async (status) => {
       const { fake, sent, calls } = transport([json(status, { title: "Refused", errors: { name: "Bad" } })]);
-      const failure = await callApi(fake, OLD, "POST", "/products", { name: "x" }).catch((e: unknown) => e as ApiError);
+      const failure = await rejection(callApi(fake, OLD, "POST", "/products", { name: "x" }));
       expect(failure).toBeInstanceOf(ApiError);
       expect(failure.status).toBe(status);
       expect(failure.fields).toEqual({ name: "Bad" });

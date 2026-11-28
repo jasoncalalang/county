@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import type { QuoteView, ResellerView } from "@/lib/api-types";
-import { ApiError, useApi } from "@/lib/dashboard/api";
-import { quoteHistory, quoteLink, quoteShareMessage } from "@/lib/dashboard/quotes";
+import { useApi } from "@/lib/dashboard/api";
+import { hasStatus } from "@/lib/dashboard/errors";
+import { quoteActionMessage, quoteConflictMessage, quoteHistory, quoteLink, quoteShareMessage } from "@/lib/dashboard/quotes";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatDayTime, formatLongDate, formatMobile, formatMoney, quoteNumber } from "@/lib/format";
 import { QuoteBadge } from "../../_components/badges";
@@ -25,7 +26,7 @@ export default function QuoteDetailPage() {
   const [busy, setBusy] = useState(false);
 
   const onError = (error: unknown) => {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 422)) setMissing(true);
+    if (hasStatus(error, 404, 422)) setMissing(true);
     else toast("Could not load the quote, try again", "error");
   };
 
@@ -42,20 +43,18 @@ export default function QuoteDetailPage() {
     try {
       const updated = await api.post<QuoteView>(`/quotes/${quote.id}/${action}`);
       setQuote(updated);
-      if (action === "send") {
-        toast(`Quote ${quoteNumber(updated.number)} sent`);
-        setModal("share");
-      } else toast(`Quote ${quoteNumber(updated.number)} cancelled`);
+      toast(quoteActionMessage(action, updated.number));
+      if (action === "send") setModal("share");
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      if (hasStatus(error, 409)) {
         try {
           const now = await api.get<QuoteView>(`/quotes/${quote.id}`);
           setQuote(now);
-          toast(now.status === quote.status ? error.message : `This quote is now ${now.status}`, "error");
+          toast(quoteConflictMessage(error.message, quote.status, now.status), "error");
         } catch {
           toast("Could not save, try again", "error");
         }
-      } else if (!(error instanceof ApiError && error.status === 401)) {
+      } else if (!hasStatus(error, 401)) {
         toast("Could not save, try again", "error");
       }
     } finally {

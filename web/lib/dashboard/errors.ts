@@ -1,7 +1,7 @@
 import { ApiError } from "./api";
 
 /** Whether the API refused with one of these statuses. Anything else thrown is not a refusal. */
-export function hasStatus(error: unknown, ...statuses: number[]): boolean {
+export function hasStatus(error: unknown, ...statuses: number[]): error is ApiError {
   return error instanceof ApiError && statuses.includes(error.status);
 }
 

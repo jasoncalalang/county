@@ -108,15 +108,12 @@ export function quoteHistory(q: Pick<QuoteView, "createdAt" | "sentAt" | "accept
   ).filter((entry): entry is [string, string] => Boolean(entry[1]));
 }
 
+/** The toast after the owner sends or cancels a quote. */
 export function quoteActionMessage(action: "send" | "cancel", number: number): string {
-  void action;
-  void number;
-  return "";
+  return `Quote ${quoteNumber(number)} ${action === "send" ? "sent" : "cancelled"}`;
 }
 
+/** After a 409 and a fresh read: the API's refusal if the status is the one the owner saw, else what the quote is now. */
 export function quoteConflictMessage(refusal: string, before: QuoteStatus, now: QuoteStatus): string {
-  void refusal;
-  void before;
-  void now;
-  return "";
+  return now === before ? refusal : `This quote is now ${now}`;
 }

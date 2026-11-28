@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import type { OrderView, ResellerView } from "@/lib/api-types";
-import { ApiError, useApi } from "@/lib/dashboard/api";
+import { useApi } from "@/lib/dashboard/api";
+import { hasStatus } from "@/lib/dashboard/errors";
 import { orderHistory } from "@/lib/dashboard/orders";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatDayTime, formatLongDate, formatMobile, formatMoney } from "@/lib/format";
@@ -19,7 +20,7 @@ export default function OrderDetailPage() {
   const api = useApi();
   const [missing, setMissing] = useState(false);
   const onError = (error: unknown) => {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 422)) setMissing(true);
+    if (hasStatus(error, 404, 422)) setMissing(true);
   };
 
   const fetchOrder = useCallback(() => api.get<OrderView>(`/orders/${encodeURIComponent(id)}`), [api, id]);

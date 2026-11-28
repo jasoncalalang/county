@@ -80,7 +80,7 @@ public final class Inputs {
           @org.eclipse.microprofile.openapi.annotations.media.Schema(
               description = "Last day the reseller can accept, in the business timezone")
           LocalDate expiresOn) {
-    public List<Requests.Line> requestedLines() {
+    List<Requests.Line> requestedLines() {
       return lines.stream().map(Line::toRequest).toList();
     }
   }

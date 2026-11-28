@@ -13,14 +13,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
-import ph.com.ridgewell.county.api.*;
-import ph.com.ridgewell.county.domain.Refusal;
-import ph.com.ridgewell.county.domain.Results;
-import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.QuoteRules;
 import ph.com.ridgewell.county.domain.QuoteRules.Actor;
 import ph.com.ridgewell.county.domain.QuoteRules.Status;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.ResellerStatus;
+import ph.com.ridgewell.county.domain.Results;
 
 /**
  * Quotes (build plan §3). The owner creates a quote for one reseller and sends it; the reseller
@@ -79,11 +78,12 @@ public class Quotes {
   }
 
   @Transactional
-  public Views.Quote create(String subject, Inputs.Quote input) {
+  public Results.Quote create(
+      String subject, long resellerId, List<Requests.Line> submitted, String note, LocalDate expiresOn) {
     long tenant = tenants.of(subject).id;
     // The share lock keeps the reseller's tier fixed while the lines are priced.
     var reseller =
-        Reseller.inTenant(tenant, input.resellerId(), PESSIMISTIC_READ)
+        Reseller.inTenant(tenant, resellerId, PESSIMISTIC_READ)
             .orElseThrow(() -> Refusal.notFound());
     if (reseller.status.equals(ResellerStatus.BLOCKED.wire()))
       throw Refusal.field("resellerId", "This reseller is blocked");
@@ -93,18 +93,18 @@ public class Quotes {
     // got them. The expiry is checked before the lines are priced, as before.
     Instant now = Times.now(clock);
     LocalDate today = today(now);
-    if (input.expiresOn().isBefore(today))
+    if (expiresOn.isBefore(today))
       throw Refusal.field("expiresOn", "Choose today or a later day");
-    var priced = pricing.price(reseller, input.requestedLines());
+    var priced = pricing.price(reseller, submitted);
     var q = new Quote();
     q.tenantId = tenant;
     q.resellerId = reseller.id;
     q.number = business.nextQuoteNumber++;
     q.createdAt = now;
-    q.expiresOn = input.expiresOn();
+    q.expiresOn = expiresOn;
     q.deliveryDate = Orders.delivery(business, now);
     q.total = priced.total();
-    q.note = input.note() == null ? "" : input.note();
+    q.note = note == null ? "" : note;
     q.persist();
     List<QuoteLine> lines = new ArrayList<>();
     for (var p : priced.lines()) {
@@ -125,12 +125,12 @@ public class Quotes {
   }
 
   @Transactional
-  public Views.Quote get(String subject, long id) {
+  public Results.Quote get(String subject, long id) {
     return view(quote(tenants.of(subject).id, id, null, NONE), today());
   }
 
   @Transactional
-  public List<Views.QuoteSummary> list(String subject, String status, String resellerId) {
+  public List<Results.QuoteSummary> list(String subject, String status, String resellerId) {
     LocalDate today = today();
     long tenant = tenants.of(subject).id;
     StringBuilder query = new StringBuilder("tenantId = :tenant");
@@ -179,7 +179,7 @@ public class Quotes {
   }
 
   @Transactional
-  public Views.Quote send(String subject, long id) {
+  public Results.Quote send(String subject, long id) {
     var q = quote(tenants.of(subject).id, id, null, PESSIMISTIC_WRITE);
     Instant now = Times.now(clock);
     LocalDate today = today(now);
@@ -194,7 +194,7 @@ public class Quotes {
   }
 
   @Transactional
-  public Views.Quote cancel(String subject, long id) {
+  public Results.Quote cancel(String subject, long id) {
     var q = quote(tenants.of(subject).id, id, null, PESSIMISTIC_WRITE);
     Instant now = Times.now(clock);
     LocalDate today = today(now);
@@ -207,7 +207,7 @@ public class Quotes {
 
   /** Sent quotes the reseller can still accept, newest first. */
   @Transactional
-  public List<Views.QuoteSummary> open(String token) {
+  public List<Results.QuoteSummary> open(String token) {
     LocalDate today = today();
     var reseller = links.resolve(token, NONE);
     return Quote.<Quote>list(
@@ -223,14 +223,14 @@ public class Quotes {
   }
 
   @Transactional
-  public Views.Quote getPublic(String token, long id) {
+  public Results.Quote getPublic(String token, long id) {
     LocalDate today = today();
     var reseller = links.resolve(token, NONE);
     return view(visible(reseller, id, NONE), today);
   }
 
   @Transactional
-  public Views.Quote decline(String token, long id) {
+  public Results.Quote decline(String token, long id) {
     var reseller = links.resolve(token, NONE);
     var q = visible(reseller, id, PESSIMISTIC_WRITE);
     Instant now = Times.now(clock);
@@ -249,7 +249,7 @@ public class Quotes {
    * the order the quote produced.
    */
   @Transactional
-  public Acceptance accept(String token, long id, Inputs.AcceptQuote input) {
+  public Acceptance accept(String token, long id, UUID idempotencyKey) {
     // Accepting marks the reseller as having ordered, as placing does: hence the write lock.
     var reseller = links.resolve(token, PESSIMISTIC_WRITE);
     // Serializes order numbering and the idempotency check for this business.
@@ -259,7 +259,7 @@ public class Quotes {
         SalesOrder.<SalesOrder>find(
                 "tenantId = ?1 and idempotencyKey = ?2",
                 reseller.tenantId,
-                input.idempotencyKey())
+                idempotencyKey)
             .singleResultOptional();
     // A key already spent on another order must not reveal or replay that order here.
     if (keyed.isPresent() && !keyed.get().id.equals(q.acceptedOrderId))
@@ -284,7 +284,7 @@ public class Quotes {
     order.deliveryDate = Orders.delivery(business, now);
     order.total = q.total;
     order.note = "";
-    order.idempotencyKey = input.idempotencyKey();
+    order.idempotencyKey = idempotencyKey;
     order.persist();
     List<OrderLine> lines = new ArrayList<>();
     for (var l : quoted) {
@@ -309,53 +309,48 @@ public class Quotes {
     return new Acceptance(false, orders.view(order, lines));
   }
 
-  private static Views.QuoteSummary summary(Quote q, String resellerName, LocalDate today) {
-    return new Views.QuoteSummary(
+  private static Results.QuoteSummary summary(Quote q, String resellerName, LocalDate today) {
+    return new Results.QuoteSummary(
         q.id,
         q.number,
         q.resellerId,
         resellerName,
-        Times.instant(q.createdAt),
-        q.deliveryDate.toString(),
-        q.expiresOn.toString(),
-        status(q, today).wire(),
+        q.createdAt,
+        q.deliveryDate,
+        q.expiresOn,
+        status(q, today),
         q.total);
   }
 
-  private Views.Quote view(Quote q, LocalDate today) {
+  private Results.Quote view(Quote q, LocalDate today) {
     return view(
         q,
         QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id),
         today);
   }
 
-  private Views.Quote view(Quote q, List<QuoteLine> lines, LocalDate today) {
-    return new Views.Quote(
+  private Results.Quote view(Quote q, List<QuoteLine> lines, LocalDate today) {
+    return new Results.Quote(
         q.id,
         q.resellerId,
         orders.resellerNames(q.tenantId, List.of(q.resellerId)).get(q.resellerId),
         q.number,
-        Times.instant(q.createdAt),
-        q.deliveryDate.toString(),
-        q.expiresOn.toString(),
-        status(q, today).wire(),
+        q.createdAt,
+        q.deliveryDate,
+        q.expiresOn,
+        status(q, today),
         q.total,
         q.note,
         q.acceptedOrderId,
-        Times.instant(q.sentAt),
-        Times.instant(q.acceptedAt),
-        Times.instant(q.declinedAt),
-        Times.instant(q.cancelledAt),
+        q.sentAt,
+        q.acceptedAt,
+        q.declinedAt,
+        q.cancelledAt,
         lines.stream()
             .map(
                 l ->
-                    new Views.QuoteLine(
-                        l.productId,
-                        l.productName,
-                        l.unit,
-                        Quantity.wire(l.quantity),
-                        l.price,
-                        l.total))
+                    new Results.QuoteLine(
+                        l.productId, l.productName, l.unit, l.quantity, l.price, l.total))
             .toList());
   }
 }

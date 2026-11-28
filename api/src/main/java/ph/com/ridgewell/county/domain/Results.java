@@ -114,4 +114,42 @@ public final class Results {
       LocalTime cutoff,
       List<CatalogProduct> products,
       List<RecentOrder> recentOrders) {}
+
+  public record QuoteLine(
+      long productId,
+      String productName,
+      String unit,
+      BigDecimal quantity,
+      BigDecimal price,
+      BigDecimal total) {}
+
+  public record QuoteSummary(
+      long id,
+      long number,
+      long resellerId,
+      String resellerName,
+      Instant createdAt,
+      LocalDate deliveryDate,
+      LocalDate expiresOn,
+      QuoteRules.Status status,
+      BigDecimal total) {}
+
+  /** The status is the one a reader sees: a sent quote past its last day is already expired. */
+  public record Quote(
+      long id,
+      long resellerId,
+      String resellerName,
+      long number,
+      Instant createdAt,
+      LocalDate deliveryDate,
+      LocalDate expiresOn,
+      QuoteRules.Status status,
+      BigDecimal total,
+      String note,
+      Long acceptedOrderId,
+      Instant sentAt,
+      Instant acceptedAt,
+      Instant declinedAt,
+      Instant cancelledAt,
+      List<QuoteLine> lines) {}
 }

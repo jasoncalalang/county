@@ -29,7 +29,7 @@ public class OwnerQuoteResource {
   @Path("quotes")
   public List<Views.QuoteSummary> quotes(
       @QueryParam("status") String status, @QueryParam("resellerId") String resellerId) {
-    return quotes.list(subject(), status, resellerId);
+    return QuoteViews.summaries(quotes.list(subject(), status, resellerId));
   }
 
   @POST
@@ -38,24 +38,33 @@ public class OwnerQuoteResource {
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.Quote.class)))
   public Response quote(@jakarta.validation.constraints.NotNull @Valid Inputs.Quote input) {
-    return Response.status(201).entity(quotes.create(subject(), input)).build();
+    return Response.status(201)
+        .entity(
+            QuoteViews.quote(
+                quotes.create(
+                    subject(),
+                    input.resellerId(),
+                    input.requestedLines(),
+                    input.note(),
+                    input.expiresOn())))
+        .build();
   }
 
   @GET
   @Path("quotes/{id}")
   public Views.Quote quote(@PathParam("id") long id) {
-    return quotes.get(subject(), id);
+    return QuoteViews.quote(quotes.get(subject(), id));
   }
 
   @POST
   @Path("quotes/{id}/send")
   public Views.Quote sendQuote(@PathParam("id") long id) {
-    return quotes.send(subject(), id);
+    return QuoteViews.quote(quotes.send(subject(), id));
   }
 
   @POST
   @Path("quotes/{id}/cancel")
   public Views.Quote cancelQuote(@PathParam("id") long id) {
-    return quotes.cancel(subject(), id);
+    return QuoteViews.quote(quotes.cancel(subject(), id));
   }
 }

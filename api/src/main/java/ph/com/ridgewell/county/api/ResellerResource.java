@@ -58,13 +58,13 @@ public class ResellerResource {
   @GET
   @Path("quotes")
   public List<Views.QuoteSummary> quotes(@PathParam("token") String token) {
-    return quotes.open(token);
+    return QuoteViews.summaries(quotes.open(token));
   }
 
   @GET
   @Path("quotes/{id}")
   public Views.Quote quote(@PathParam("token") String token, @PathParam("id") long id) {
-    return quotes.getPublic(token, id);
+    return QuoteViews.quote(quotes.getPublic(token, id));
   }
 
   @POST
@@ -81,7 +81,7 @@ public class ResellerResource {
       @PathParam("token") String token,
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.AcceptQuote input) {
-    var result = quotes.accept(token, id, input);
+    var result = quotes.accept(token, id, input.idempotencyKey());
     return Response.status(result.replay() ? 200 : 201)
         .entity(OrderViews.order(result.order()))
         .build();
@@ -90,6 +90,6 @@ public class ResellerResource {
   @POST
   @Path("quotes/{id}/decline")
   public Views.Quote decline(@PathParam("token") String token, @PathParam("id") long id) {
-    return quotes.decline(token, id);
+    return QuoteViews.quote(quotes.decline(token, id));
   }
 }

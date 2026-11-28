@@ -124,6 +124,12 @@ class RenderGuardsTest(unittest.TestCase):
     def test_public_url_must_be_https(self):
         self.assertRenderFails("publicUrl", "publicUrl=http://county.example.ph")
 
+    def test_public_url_must_be_a_bare_origin(self):
+        for url in ("https://county.example.ph/", "https://", "https://county.example.ph:8443",
+                    "https://county.example.ph/app", "https://county.example.ph?x=1", "https://-bad.example"):
+            with self.subTest(url=url):
+                self.assertRenderFails("publicUrl", f"publicUrl={url}")
+
     def test_images_are_registry_name_and_sha(self):
         docs = objects()
         self.assertEqual(container_image(docs, "county-api"), f"ghcr.io/jasoncalalang/county-api:{SHA}")

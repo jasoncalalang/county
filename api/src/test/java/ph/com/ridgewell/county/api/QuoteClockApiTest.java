@@ -45,26 +45,7 @@ class QuoteClockApiTest {
   private long sentQuote(DiscrepancyFixtures.Shop s, int number, String expiresOn)
       throws SQLException {
     try (var c = source.getConnection()) {
-      long id =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO quote(tenant_id,reseller_id,number,created_at,expires_on,"
-                      + "delivery_date,status,total,sent_at) VALUES (?,?,?,"
-                      + "'2026-11-01T00:00:00Z',?::date,'2026-11-02','sent',1200,"
-                      + "'2026-11-01T00:00:00Z') RETURNING id",
-                  s.tenant(),
-                  s.rosa(),
-                  number,
-                  expiresOn));
-      TestSql.execute(
-          c,
-          "INSERT INTO quote_line(tenant_id,quote_id,product_id,product_name,unit,quantity,"
-              + "price,total) VALUES (?,?,?,'Hamonado','pack',10,120,1200)",
-          s.tenant(),
-          id,
-          s.ham());
-      return id;
+      return ClockFixtures.quote(c, s, number, "sent", expiresOn);
     }
   }
 

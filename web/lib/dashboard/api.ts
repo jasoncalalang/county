@@ -59,26 +59,26 @@ export async function callApi<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  return parse<T>(await transport.request(token, method, path, body));
+  let response = await transport.request(token, method, path, body);
+  if (response.status === 401) {
+    const fresh = await transport.getSession();
+    if (fresh?.idToken && !fresh.error) response = await transport.request(fresh.idToken, method, path, body);
+    if (response.status === 401) {
+      await transport.signOut({ redirectTo: "/?reason=expired" });
+      throw new ApiError({ status: 401, detail: "Please sign in again" });
+    }
+  }
+  return parse<T>(response);
 }
+
+const transport: Transport = { request, getSession, signOut };
 
 export function useApi() {
   const { data } = useSession();
   const token = data?.idToken;
 
   const call = useCallback(
-    async <T,>(method: Method, path: string, body?: unknown): Promise<T> => {
-      let response = await request(token, method, path, body);
-      if (response.status === 401) {
-        const fresh = await getSession();
-        if (fresh?.idToken && !fresh.error) response = await request(fresh.idToken, method, path, body);
-        if (response.status === 401) {
-          await signOut({ redirectTo: "/?reason=expired" });
-          throw new ApiError({ status: 401, detail: "Please sign in again" });
-        }
-      }
-      return parse<T>(response);
-    },
+    <T,>(method: Method, path: string, body?: unknown): Promise<T> => callApi<T>(transport, token, method, path, body),
     [token],
   );
 

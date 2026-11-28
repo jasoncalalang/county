@@ -1,0 +1,61 @@
+package ph.com.ridgewell.county.api;
+
+import io.quarkus.security.Authenticated;
+import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Response;
+import java.util.List;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.persistence.Quotes;
+
+/** The owner's quotes. Tenant comes from the verified subject. */
+@Path("/")
+@Authenticated
+@Produces("application/json")
+@Tag(name = "Owner Resource")
+public class OwnerQuoteResource {
+  @Inject io.quarkus.security.identity.SecurityIdentity identity;
+  @Inject Quotes quotes;
+
+  private String subject() {
+    return Subjects.of(identity);
+  }
+
+  @GET
+  @Path("quotes")
+  public List<Views.QuoteSummary> quotes(
+      @QueryParam("status") String status, @QueryParam("resellerId") String resellerId) {
+    return quotes.list(subject(), status, resellerId);
+  }
+
+  @POST
+  @Path("quotes")
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.Quote.class)))
+  public Response quote(@jakarta.validation.constraints.NotNull @Valid Inputs.Quote input) {
+    return Response.status(201).entity(quotes.create(subject(), input)).build();
+  }
+
+  @GET
+  @Path("quotes/{id}")
+  public Views.Quote quote(@PathParam("id") long id) {
+    return quotes.get(subject(), id);
+  }
+
+  @POST
+  @Path("quotes/{id}/send")
+  public Views.Quote sendQuote(@PathParam("id") long id) {
+    return quotes.send(subject(), id);
+  }
+
+  @POST
+  @Path("quotes/{id}/cancel")
+  public Views.Quote cancelQuote(@PathParam("id") long id) {
+    return quotes.cancel(subject(), id);
+  }
+}

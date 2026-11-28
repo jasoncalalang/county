@@ -1,0 +1,85 @@
+package ph.com.ridgewell.county.api;
+
+import io.quarkus.security.Authenticated;
+import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Response;
+import java.util.List;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.persistence.PriceTiers;
+
+/**
+ * The owner's price tiers, the tier prices of products, and a reseller's tier. Tenant comes from
+ * the verified subject.
+ */
+@Path("/")
+@Authenticated
+@Produces("application/json")
+@Tag(name = "Owner Resource")
+public class OwnerPriceTierResource {
+  @Inject io.quarkus.security.identity.SecurityIdentity identity;
+  @Inject PriceTiers priceTiers;
+
+  private String subject() {
+    return Subjects.of(identity);
+  }
+
+  @GET
+  @Path("price-tiers")
+  public List<Views.PriceTier> priceTiers() {
+    return priceTiers.priceTiers(subject());
+  }
+
+  @POST
+  @Path("price-tiers")
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.PriceTier.class)))
+  public Response priceTier(
+      @jakarta.validation.constraints.NotNull @Valid Inputs.PriceTier input) {
+    return Response.status(201).entity(priceTiers.createPriceTier(subject(), input)).build();
+  }
+
+  @PUT
+  @Path("price-tiers/{id}")
+  public Views.PriceTier priceTier(
+      @PathParam("id") long id,
+      @jakarta.validation.constraints.NotNull @Valid Inputs.PriceTier input) {
+    return priceTiers.updatePriceTier(subject(), id, input);
+  }
+
+  @GET
+  @Path("price-tiers/{id}/prices")
+  public Views.TierPrices tierPrices(@PathParam("id") long id) {
+    return priceTiers.tierPrices(subject(), id);
+  }
+
+  @PUT
+  @Path("products/{id}/tier-prices/{tierId}")
+  public Views.TierPrices setTierPrice(
+      @PathParam("id") long id,
+      @PathParam("tierId") long tierId,
+      @jakarta.validation.constraints.NotNull @Valid Inputs.TierPrice input) {
+    return priceTiers.setTierPrice(subject(), id, tierId, input);
+  }
+
+  @DELETE
+  @Path("products/{id}/tier-prices/{tierId}")
+  @APIResponse(responseCode = "204", description = "No Content")
+  public Response clearTierPrice(@PathParam("id") long id, @PathParam("tierId") long tierId) {
+    priceTiers.clearTierPrice(subject(), id, tierId);
+    return Response.noContent().build();
+  }
+
+  @PUT
+  @Path("resellers/{id}/price-tier")
+  public Views.Reseller resellerTier(
+      @PathParam("id") long id,
+      @jakarta.validation.constraints.NotNull @Valid Inputs.ResellerTier input) {
+    return priceTiers.assignResellerTier(subject(), id, input);
+  }
+}

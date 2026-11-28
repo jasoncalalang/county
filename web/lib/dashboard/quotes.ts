@@ -2,6 +2,7 @@
 import type { ProductView, QuoteStatus, QuoteSummaryView, QuoteView, ResellerView, Unit } from "../api-types";
 import { manilaDate, quoteNumber } from "../format";
 import { parseQuantity } from "../quantity";
+import { fieldErrors, hasStatus } from "./errors";
 
 export const QUOTE_FILTERS: (QuoteStatus | "all")[] = ["all", "draft", "sent", "accepted", "declined", "expired", "cancelled"];
 
@@ -118,19 +119,20 @@ export function quoteConflictMessage(refusal: string, before: QuoteStatus, now: 
   return now === before ? refusal : `This quote is now ${now}`;
 }
 
+/** What the new-quote form offers: resellers that are not blocked, products that are active. */
 export function quoteChoices(resellers: ResellerView[], products: ProductView[]): { resellers: ResellerView[]; products: ProductView[] } {
-  void resellers;
-  void products;
-  return { resellers: [], products: [] };
+  return { resellers: resellers.filter((r) => r.status !== "blocked"), products: products.filter((p) => p.active) };
 }
 
+/** Each product's unit by its id as text, which `quoteInput` reads quantities against. */
 export function productUnits(products: Pick<ProductView, "id" | "unit">[]): Record<string, Unit> {
-  void products;
-  return {};
+  return Object.fromEntries(products.map((p) => [String(p.id), p.unit]));
 }
 
+/** What a refused save shows on the form, or null when there is nothing to show (a 401 is already on its way to sign-in). */
 export function quoteSaveFailure(error: unknown, sent: { productId: number }[]): DraftErrors | null {
-  void error;
-  void sent;
-  return null;
+  const fields = fieldErrors(error);
+  if (fields) return apiErrors(fields, sent);
+  if (hasStatus(error, 404)) return { form: "That reseller or a product is no longer available. Reload and try again." };
+  return hasStatus(error, 401) ? null : { form: "Could not save, try again" };
 }

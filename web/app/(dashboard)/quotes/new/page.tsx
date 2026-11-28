@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import type { ProductView, QuoteView, ResellerView } from "@/lib/api-types";
-import { ApiError, useApi } from "@/lib/dashboard/api";
-import { apiErrors, defaultExpiry, quoteInput, type DraftErrors } from "@/lib/dashboard/quotes";
+import { useApi } from "@/lib/dashboard/api";
+import { defaultExpiry, productUnits, quoteChoices, quoteInput, quoteSaveFailure, type DraftErrors } from "@/lib/dashboard/quotes";
 import { formatMoney, manilaDate, quoteNumber } from "@/lib/format";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { quantityAttrs } from "@/lib/quantity";
@@ -27,7 +27,7 @@ export default function NewQuotePage() {
 
   const fetchChoices = useCallback(async () => {
     const [people, list] = await Promise.all([api.get<ResellerView[]>("/resellers"), api.get<ProductView[]>("/products")]);
-    return { resellers: people.filter((r) => r.status !== "blocked"), products: list.filter((p) => p.active) };
+    return quoteChoices(people, list);
   }, [api]);
   const { data: choices } = useLoad(fetchChoices, {
     enabled: api.ready,
@@ -38,8 +38,7 @@ export default function NewQuotePage() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const units = Object.fromEntries((products ?? []).map((p) => [String(p.id), p.unit]));
-    const checked = quoteInput({ resellerId, quantities, expiresOn, note }, manilaDate(new Date()), units);
+    const checked = quoteInput({ resellerId, quantities, expiresOn, note }, manilaDate(new Date()), productUnits(products ?? []));
     if (!checked.ok) {
       setErrors(checked.errors);
       return;
@@ -51,10 +50,8 @@ export default function NewQuotePage() {
       toast(`Quote ${quoteNumber(quote.number)} saved as a draft`);
       router.push(`/quotes/${quote.id}`);
     } catch (error) {
-      if (error instanceof ApiError && Object.keys(error.fields).length) setErrors(apiErrors(error.fields, checked.input.lines));
-      else if (error instanceof ApiError && error.status === 404)
-        setErrors({ form: "That reseller or a product is no longer available. Reload and try again." });
-      else if (!(error instanceof ApiError && error.status === 401)) setErrors({ form: "Could not save, try again" });
+      const failure = quoteSaveFailure(error, checked.input.lines);
+      if (failure) setErrors(failure);
       setBusy(false);
     }
   }

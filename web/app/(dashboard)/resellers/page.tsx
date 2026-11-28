@@ -3,8 +3,9 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import type { ResellerView } from "@/lib/api-types";
-import { ApiError, useApi } from "@/lib/dashboard/api";
+import { useApi } from "@/lib/dashboard/api";
 import { formatMobile, formatShortDate, manilaDate } from "@/lib/format";
+import { addResellerFailure, readResellerForm, resellerActionMessage, type ResellerErrors } from "@/lib/dashboard/reseller-form";
 import { linkStatus } from "@/lib/dashboard/resellers";
 import { shareMessage } from "@/lib/dashboard/share";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -53,7 +54,7 @@ export default function ResellersPage() {
       if (name === "reissue-link") setModal({ kind: "reveal", reseller: updated });
       else {
         setModal(null);
-        toast(name === "block" ? `${reseller.name} is blocked` : `${reseller.name} is unblocked`);
+        toast(resellerActionMessage(name, reseller));
       }
     } catch {
       toast("Could not save, try again", "error");
@@ -276,31 +277,20 @@ function AddReseller({
   onAdded: (reseller: ResellerView) => void;
 }) {
   const api = useApi();
-  const [errors, setErrors] = useState<{ name?: string; mobile?: string; form?: string }>({});
+  const [errors, setErrors] = useState<ResellerErrors>({});
   const [busy, setBusy] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const name = String(data.get("name") ?? "").trim();
-    const mobile = String(data.get("mobile") ?? "").trim();
-    const found: typeof errors = {};
-    if (!name) found.name = "Enter a name.";
-    else if (name.length > 80) found.name = "Use 80 characters or fewer.";
-    if (!mobile) found.mobile = "Enter a Philippine mobile number";
-    setErrors(found);
-    if (Object.keys(found).length) return;
+    const read = readResellerForm(new FormData(event.currentTarget));
+    setErrors(read.ok ? {} : read.errors);
+    if (!read.ok) return;
     setBusy(true);
     try {
-      onAdded(await api.post<ResellerView>("/resellers", { name, mobile }));
+      onAdded(await api.post<ResellerView>("/resellers", read.input));
       setErrors({});
     } catch (error) {
-      // The API names the field at fault; a duplicate number is a 409 with no field.
-      if (error instanceof ApiError && Object.keys(error.fields).length)
-        setErrors({ name: error.fields.name, mobile: error.fields.mobile, form: error.fields.body });
-      else if (error instanceof ApiError && error.status === 409)
-        setErrors({ mobile: "Another reseller already has this number." });
-      else setErrors({ form: "Could not save, try again" });
+      setErrors(addResellerFailure(error));
     } finally {
       setBusy(false);
     }

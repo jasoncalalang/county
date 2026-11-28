@@ -33,7 +33,10 @@ class ClockUsageTest {
           Pattern.compile("\\bClock\\.(system\\w*|fixed|offset|tick\\w*)\\b"),
           Pattern.compile("\\bnew\\s+(java\\.util\\.)?Date\\(\\s*\\)"),
           Pattern.compile("\\bCalendar\\.getInstance\\b"),
-          Pattern.compile("\\bTimes\\.now\\(\\s*\\)"));
+          Pattern.compile("\\bTimes\\.now\\(\\s*\\)"),
+          // A clock of our own, or a second producer, would be another way to move time.
+          Pattern.compile("\\bextends\\s+(java\\.time\\.)?Clock\\b"),
+          Pattern.compile("\\b(java\\.time\\.)?Clock\\s+\\w+\\s*\\([^)]*\\)\\s*\\{"));
 
   private static final Pattern NOW_WITHOUT_A_CLOCK =
       Pattern.compile("\\bstatic\\s+[\\w.<>]+\\s+now\\(\\s*\\)");

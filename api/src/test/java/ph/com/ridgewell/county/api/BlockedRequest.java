@@ -37,7 +37,7 @@ final class BlockedRequest {
       TestSql.rows(holder, lockSql, lockArg);
       clock.pin(before);
       Future<Response> response = pool.submit(request::get);
-      awaitWaitingForALock(holder);
+      awaitBlockedBy(source, holderPid(holder));
       clock.pin(after);
       holder.commit();
       return response.get(30, TimeUnit.SECONDS);
@@ -46,19 +46,33 @@ final class BlockedRequest {
     }
   }
 
-  private static void awaitWaitingForALock(Connection c) throws SQLException, InterruptedException {
+  private static int holderPid(Connection holder) throws SQLException {
+    return ((Number) TestSql.one(holder, "SELECT pg_backend_pid() AS pid").get("pid")).intValue();
+  }
+
+  /**
+   * Waits until some backend is blocked by the holder. It asks on a connection of its own, in
+   * autocommit: inside the holder's transaction PostgreSQL may keep showing the activity it first
+   * saw. Counting only what the holder blocks ignores lock waits elsewhere in a shared database.
+   */
+  private static void awaitBlockedBy(DataSource source, int holderPid)
+      throws SQLException, InterruptedException {
     Instant giveUp = Instant.now().plus(Duration.ofSeconds(20));
-    while (Instant.now().isBefore(giveUp)) {
-      long waiting =
-          ((Number)
-                  TestSql.one(
-                          c,
-                          "SELECT count(*) AS n FROM pg_stat_activity"
-                              + " WHERE wait_event_type = 'Lock' AND datname = current_database()")
-                      .get("n"))
-              .longValue();
-      if (waiting > 0) return;
-      Thread.sleep(20);
+    try (Connection watcher = source.getConnection()) {
+      watcher.setAutoCommit(true);
+      while (Instant.now().isBefore(giveUp)) {
+        long waiting =
+            ((Number)
+                    TestSql.one(
+                            watcher,
+                            "SELECT count(*) AS n FROM pg_stat_activity"
+                                + " WHERE ? = ANY(pg_blocking_pids(pid))",
+                            holderPid)
+                        .get("n"))
+                .longValue();
+        if (waiting > 0) return;
+        Thread.sleep(20);
+      }
     }
     throw new AssertionError("The request never waited for the lock");
   }

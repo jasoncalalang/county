@@ -77,8 +77,6 @@ public class Quotes {
 
   @Transactional
   public Views.Quote create(String subject, Inputs.Quote input) {
-    Instant now = Times.now(clock);
-    LocalDate today = today(now);
     long tenant = Owners.tenant(subject).id;
     // The share lock keeps the reseller's tier fixed while the lines are priced.
     var reseller =
@@ -86,11 +84,14 @@ public class Quotes {
             .orElseThrow(() -> new Problem(404, "Not found"));
     if (reseller.status.equals(ResellerStatus.BLOCKED.wire()))
       throw Problem.field("resellerId", "This reseller is blocked");
-    if (input.expiresOn().isBefore(today))
-      throw Problem.field("expiresOn", "Choose today or a later day");
     // The business lock allocates the quote number without gaps.
     Business business = Business.findById(tenant, PESSIMISTIC_WRITE);
     var priced = pricing.price(reseller, input.lines());
+    // The time is read after the last lock: a request that waited acts when it got them.
+    Instant now = Times.now(clock);
+    LocalDate today = today(now);
+    if (input.expiresOn().isBefore(today))
+      throw Problem.field("expiresOn", "Choose today or a later day");
     var q = new Quote();
     q.tenantId = tenant;
     q.resellerId = reseller.id;
@@ -172,9 +173,9 @@ public class Quotes {
 
   @Transactional
   public Views.Quote send(String subject, long id) {
+    var q = quote(Owners.tenant(subject).id, id, null, PESSIMISTIC_WRITE);
     Instant now = Times.now(clock);
     LocalDate today = today(now);
-    var q = quote(Owners.tenant(subject).id, id, null, PESSIMISTIC_WRITE);
     move(q, Status.SENT, Actor.OWNER, today);
     // A draft past its last day would arrive already expired.
     if (q.expiresOn.isBefore(today))
@@ -187,9 +188,9 @@ public class Quotes {
 
   @Transactional
   public Views.Quote cancel(String subject, long id) {
+    var q = quote(Owners.tenant(subject).id, id, null, PESSIMISTIC_WRITE);
     Instant now = Times.now(clock);
     LocalDate today = today(now);
-    var q = quote(Owners.tenant(subject).id, id, null, PESSIMISTIC_WRITE);
     move(q, Status.CANCELLED, Actor.OWNER, today);
     q.status = Status.CANCELLED.wire();
     q.cancelledAt = now;
@@ -222,10 +223,10 @@ public class Quotes {
 
   @Transactional
   public Views.Quote decline(String token, long id) {
-    Instant now = Times.now(clock);
-    LocalDate today = today(now);
     var reseller = links.resolve(token, NONE);
     var q = visible(reseller, id, PESSIMISTIC_WRITE);
+    Instant now = Times.now(clock);
+    LocalDate today = today(now);
     move(q, Status.DECLINED, Actor.RESELLER, today);
     q.status = Status.DECLINED.wire();
     q.declinedAt = now;
@@ -241,8 +242,6 @@ public class Quotes {
    */
   @Transactional
   public Acceptance accept(String token, long id, Inputs.AcceptQuote input) {
-    Instant now = Times.now(clock);
-    LocalDate today = today(now);
     // Accepting marks the reseller as having ordered, as placing does: hence the write lock.
     var reseller = links.resolve(token, PESSIMISTIC_WRITE);
     // Serializes order numbering and the idempotency check for this business.
@@ -260,6 +259,9 @@ public class Quotes {
     if (q.acceptedOrderId != null)
       return new Acceptance(
           true, orders.resellerView(SalesOrder.<SalesOrder>findById(q.acceptedOrderId)));
+    // Read after the locks and the replay return: a request that waited acts when it got them.
+    Instant now = Times.now(clock);
+    LocalDate today = today(now);
     move(q, Status.ACCEPTED, Actor.RESELLER, today);
     List<QuoteLine> quoted =
         QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id);

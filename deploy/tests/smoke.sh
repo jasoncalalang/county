@@ -60,6 +60,17 @@ wait_for_status() { # container, url, expected, seconds
   fail "$2 did not answer $3 within $4 seconds"
 }
 
+# Over TCP: the entrypoint's temporary init server listens on the Unix socket only, so a socket check
+# can pass just before the real server replaces it.
+wait_for_postgres() {
+  local deadline=$((SECONDS + 60))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    docker exec "$run_id-postgres" pg_isready -h 127.0.0.1 -U county -d county >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  fail "postgres did not accept connections within 60 seconds"
+}
+
 assert_numeric_non_root_user() {
   local user
   user="$(docker inspect -f '{{.Config.User}}' "county-$1:smoke")"
@@ -90,7 +101,7 @@ smoke_api() {
   pg_image="$(grep -m1 '^  image: postgres:' deploy/county/values.yaml | sed 's/^  image: //')"
   start postgres -e POSTGRES_DB=county -e POSTGRES_USER=county \
     -e POSTGRES_PASSWORD="$password" "$pg_image"
-  until docker exec "$run_id-postgres" pg_isready -U county -d county >/dev/null 2>&1; do sleep 1; done
+  wait_for_postgres
   start api "${hardened[@]}" --tmpfs /tmp -p 127.0.0.1::8080 \
     -e COUNTY_JDBC_URL="jdbc:postgresql://$run_id-postgres:5432/county" \
     -e COUNTY_DB_USER=county -e COUNTY_DB_PASSWORD="$password" \

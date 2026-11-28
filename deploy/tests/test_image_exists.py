@@ -109,7 +109,7 @@ class ImageExistsTest(unittest.TestCase):
                                 capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(result.returncode, 2, result.stderr)
 
-    def test_a_private_repository_exits_2_not_1(self):
+    def test_a_manifest_401_exits_2(self):
         FakeRegistry.mode = "private"
         self.assertEqual(self.run_script("team/app", "present").returncode, 2)
 

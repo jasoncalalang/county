@@ -145,11 +145,11 @@ namespaces away from api and web; `--wait` has already run their health probes.
 Objects the operator creates once, in the namespace where Jenkins runs its agents (written here as `jenkins`):
 
 ```bash
-# registry push credential, mounted as /kaniko/.docker/config.json in the Kaniko container only.
-# GHCR_USER and GHCR_TOKEN (a token that can write packages) come from your shell, never from a file in git.
-printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 -w0)" > /tmp/ghcr-config.json
-kubectl -n jenkins create secret generic ghcr-push --from-file=config.json=/tmp/ghcr-config.json
-rm /tmp/ghcr-config.json
+# registry push credential, mounted as /kaniko/.docker/config.json in the two Kaniko containers only.
+# GHCR_USER and GHCR_TOKEN come from your shell, never from a file in git. The credential goes straight
+# into the Secret and is never written to disk.
+printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 -w0)" \
+  | kubectl -n jenkins create secret generic ghcr-push --from-file=config.json=/dev/stdin
 
 kubectl -n jenkins create serviceaccount jenkins-deployer
 ```
@@ -186,6 +186,20 @@ subjects:
   - {kind: ServiceAccount, name: jenkins-deployer, namespace: jenkins}
 ```
 
+**Scope the registry token to the county packages and nothing else.** Kaniko runs every `RUN` step of the
+Dockerfiles (`npm ci` and its install scripts, the Gradle build and its plugins) inside its own container,
+and that container mounts the push credential. Code from a dependency can therefore read the token, in a
+build of any branch. Use a token that can write only the county packages (`county-api`, `county-web` and their
+`-cache` repositories), not one for the whole account or for repositories, and rotate it if a build is ever in
+doubt. The `Jenkinsfile` runs the two builds in separate containers, `kaniko-api` and `kaniko-web`, because
+Kaniko rewrites its container's filesystem between stages.
+
+Each image stage first runs `deploy/image-exists.sh` in the `helm` container, which asks ghcr.io anonymously
+whether `<package>:<sha>` exists and skips the build and the push when it does, since a tag is never pushed
+twice (ADR 0007): rebuilding or replaying a commit does not replace its images. This needs public packages
+(A5). A package that does not exist yet reads as absent, which is right for the first build; a private
+package also reads as absent and would be rebuilt and overwritten, so keep the packages public.
+
 Any build that can edit the `Jenkinsfile` can remove the `main` guard from the deploy stage, so only people
 who may deploy should be able to push branches to this repository.
 
@@ -219,6 +233,8 @@ Written 2026-11-28, before any deploy.
 - **web image.** Built and run hardened with `deploy/tests/smoke.sh web`.
 - **Kaniko.** The executor image is the community fork `ghcr.io/osscontainertools/kaniko:debug`, pinned by
   digest; ADR 0007 leaves the fork open. The `.dockerignore` handling and the cache repositories are untested.
+- **`deploy/image-exists.sh`.** Tested against a fake registry with GNU wget and busybox wget, and against the
+  real ghcr.io with GNU wget. Busybox wget over HTTPS to ghcr.io, as the pipeline runs it, was not tested.
 - **Placeholder host.** `deploy/values/demo.yaml` holds `county.example.ph`.
 
 ## Left out on purpose

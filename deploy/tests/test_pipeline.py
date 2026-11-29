@@ -53,18 +53,24 @@ DIGEST_PIN = re.compile(r"@sha256:[0-9a-f]{64}")
 
 
 def unpinned_images(dockerfile):
-    """The base images of a Dockerfile that carry no digest and are not an earlier stage."""
+    """The base images of a Dockerfile that carry no digest and are not an earlier stage.
+
+    A line that starts with FROM and cannot be parsed is reported as it is, never skipped.
+    """
     stages = set()
     offenders = []
     for line in dockerfile.splitlines():
-        match = re.match(r"FROM (\S+)(?: AS (\S+))?$", line)
+        if not re.match(r"\s*FROM\b", line, re.I):
+            continue
+        match = re.fullmatch(r"\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*", line, re.I)
         if not match:
+            offenders.append(line.strip())
             continue
         image, alias = match.groups()
-        if image not in stages and not DIGEST_PIN.search(image):
+        if image.lower() not in stages and not DIGEST_PIN.search(image):
             offenders.append(image)
         if alias:
-            stages.add(alias)
+            stages.add(alias.lower())
     return offenders
 
 

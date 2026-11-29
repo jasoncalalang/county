@@ -1,6 +1,7 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { API_URL, AUTH_SECRET, OIDC_URL, WEB_URL } from "./env";
+import { API_URL, AUTH_SECRET, DB, OIDC_URL, SCHEMA, WEB_URL } from "./env";
 
 /** An ID token signed by the local issuer, which the real API verifies like one from Google. */
 export async function mintIdToken(sub: string, name = "E2E Owner"): Promise<string> {
@@ -25,6 +26,12 @@ export async function signedIn(browser: Browser, sub: string, width = 1280): Pro
   });
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   await context.addCookies([{ name: salt, value, url: WEB_URL, httpOnly: true, sameSite: "Lax" }]);
+  return context.newPage();
+}
+
+/** A phone with JavaScript off: how the order page must work for any reseller. */
+export async function resellerPage(browser: Browser): Promise<Page> {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   return context.newPage();
 }
 
@@ -58,15 +65,76 @@ export async function addProduct(page: Page, name: string, unit: string, price: 
   await expect(page.getByRole("cell", { name })).toBeVisible();
 }
 
-/** Adds a reseller through the dialog and returns the order link it reveals. */
-export async function addReseller(page: Page, name: string, mobile: string): Promise<string> {
+/** The dialog that reveals a reseller's order link, after adding the reseller or reissuing the link. */
+export function linkDialog(page: Page, name: string): Locator {
+  return page.getByRole("dialog", { name: `Send this link to ${name}` });
+}
+
+/** The order link a reveal dialog shows. */
+export async function readLink(dialog: Locator): Promise<string> {
+  return (await dialog.locator("div", { hasText: "/order/" }).last().textContent())!.trim();
+}
+
+/** Adds a reseller through the dialog and returns the dialog that reveals the link, still open. */
+export async function addResellerDialog(page: Page, name: string, mobile: string): Promise<Locator> {
   await page.getByRole("button", { name: "Add reseller" }).first().click();
   const add = page.getByRole("dialog", { name: "Add reseller" });
   await add.getByLabel("Name").fill(name);
   await add.getByLabel("Mobile number").fill(mobile);
   await add.getByRole("button", { name: "Add", exact: true }).click();
-  const reveal = page.getByRole("dialog", { name: `Send this link to ${name}` });
-  const link = (await reveal.locator("div", { hasText: "/order/" }).last().textContent())!.trim();
+  return linkDialog(page, name);
+}
+
+/** Adds a reseller through the dialog and returns the order link it reveals. */
+export async function addReseller(page: Page, name: string, mobile: string): Promise<string> {
+  const reveal = await addResellerDialog(page, name, mobile);
+  const link = await readLink(reveal);
   await reveal.getByRole("button", { name: "Done" }).click();
   return link;
+}
+
+/** Fixed SQL for the helper below: the schema and the token arrive as psql variables, never in the text. */
+const EXPIRE_SQL = `SET search_path TO :"schema";
+UPDATE reseller SET token_expires_at = now() - interval '1 minute' WHERE token = :'token' RETURNING 1;
+`;
+
+/**
+ * Moves one reseller link's expiry into the past, as if 90 days had passed. The API has no clock
+ * and no test endpoint, so this writes to the run's own schema with the `psql` client: an argument
+ * array and no shell, the password only in the child's environment, the token as a psql variable.
+ * It refuses any schema that is not one of this tier's `county_e2e_*` schemas, and fails unless
+ * exactly one reseller row changed.
+ */
+export function expireResellerLink(token: string, schema: string = SCHEMA): void {
+  if (!schema.startsWith("county_e2e_")) {
+    throw new Error(`Refusing to change schema "${schema}": only county_e2e_* schemas may be touched.`);
+  }
+  let changed: string;
+  try {
+    changed = execFileSync(
+      "psql",
+      [
+        "--no-psqlrc",
+        "--quiet",
+        "--tuples-only",
+        "--no-align",
+        "--host", DB.host,
+        "--port", DB.port,
+        "--username", DB.user,
+        "--dbname", DB.name,
+        "--set", "ON_ERROR_STOP=1",
+        "--set", `schema=${schema}`,
+        "--set", `token=${token}`,
+      ],
+      { input: EXPIRE_SQL, env: { ...process.env, PGPASSWORD: DB.password }, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error("The link-expiry spec needs the psql command-line client on the PATH, and it is not installed.");
+    }
+    // psql's own output can quote the statement with the token in it, so it is not repeated here.
+    throw new Error(`psql could not expire the reseller link (exit status ${(error as { status?: number }).status ?? "unknown"}).`);
+  }
+  const rows = changed.split("\n").filter((line) => line.trim() !== "").length;
+  if (rows !== 1) throw new Error(`Expected exactly one reseller row to change, but ${rows} did.`);
 }

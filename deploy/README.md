@@ -218,7 +218,7 @@ already return the same 404.
 
 ## What is unverified
 
-Written 2026-11-28, before any deploy.
+Written 2026-11-28, updated 2026-11-29, before any deploy.
 
 - **Never installed.** The chart renders and lints with Helm v3.19.0, and its tests pass. No cluster has
   accepted it. Role verbs, NetworkPolicy behaviour on xeon's CNI, the Longhorn objects above and the

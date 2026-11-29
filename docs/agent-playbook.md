@@ -97,7 +97,7 @@ build. If `./gradlew` is not executable, `chmod +x api/gradlew` — do not subst
 | Tenant scope comes from the verified Google subject or the reseller token — **never** from a request field | `AGENTS.md` | Adding `tenantId` to any input record, path, or query parameter |
 | Every endpoint change ships with isolation **and** validation tests | `AGENTS.md` | Merging a route change without a new `IsolationApiTest` case |
 | Tests are written first | `AGENTS.md` | A PR whose tests could not have failed before the change |
-| Flyway owns the schema; Hibernate never generates or alters it | `api/README.md`, `application.properties` (`schema-management.strategy=validate`) | Editing an entity without a `V*__*.sql` migration; the API then fails to start |
+| Flyway owns the schema; Hibernate never generates or alters it | `api/README.md`, `application.properties` (`schema-management.strategy=validate`) | Editing an entity without a `V*__*.sql` migration; the API then fails to start if a mapped table or column is missing or its type family changed |
 | Migrations are append-only | Flyway convention | Editing `V1__ordering.sql` or `V2__owner_identities.sql` |
 | Lock order is fixed: **reseller → business → products by ascending id → order** | `api/README.md` | A new workflow that locks in another order (deadlock) |
 | API changes go through the contract: `./gradlew updateOpenApi`, inspect the diff, commit it; `verifyOpenApi` runs in `build` | `api/README.md` | Hand-editing `api/contract/openapi.yaml` without the generator, or letting drift through |

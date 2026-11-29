@@ -183,7 +183,8 @@ a report, lets an open report change only by being resolved (what was filed stay
 resolved one change no more (`TRUNCATE` is not covered).
 
 Date filters are delivery dates. Money is decimal PHP, quantity up to three decimals. Status
-strings are lowercase. The order list includes each order's `resellerName` and its
+strings are lowercase, and the `status` filter of the order, quote and report lists takes exactly that
+text: another case or an empty `status=` is a 422 on `status`, and no parameter lists everything. The order list includes each order's `resellerName` and its
 `items` (product name, unit, quantity) so a dashboard row needs no further calls;
 order detail includes `resellerName` too. The settings preview takes unsaved values,
 needs a signed-in owner but no business, and returns the delivery date an order placed

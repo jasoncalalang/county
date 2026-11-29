@@ -9,9 +9,10 @@ COPY api/settings.gradle api/build.gradle api/gradle.properties ./
 COPY api/src src
 RUN ./gradlew --no-daemon quarkusBuild -x test
 
-# Pinned by tag only: the digest could not be resolved when this was written. The CI job prints it
-# (see .github/workflows/deploy.yml) so it can be pinned in a follow-up.
-FROM registry.access.redhat.com/ubi9/openjdk-21-runtime:1.23
+# Pinned by digest (a manifest list). To move the pin, read what the tag resolves to now in the "Print the
+# digest of the api runtime base image" step of the images job (.github/workflows/deploy.yml), review it,
+# and replace the digest here.
+FROM registry.access.redhat.com/ubi9/openjdk-21-runtime:1.23@sha256:14e5af876865b25abdc15c137dd30e68b3394aaee18e26bd1777036a52a907c5
 ENV LANGUAGE='en_US:en'
 # Four layers, so a code change does not re-copy the libraries.
 COPY --from=build --chown=185 /src/api/build/quarkus-app/lib/ /deployments/lib/

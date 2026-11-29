@@ -1,7 +1,7 @@
 // Order history through the real stack: who placed, confirmed, delivered, marked paid or
 // cancelled an order, as the owner's order page shows it from the API's events.
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { addProduct, addReseller, createBusiness, signedIn } from "./support";
+import { expect, test, type Page } from "@playwright/test";
+import { addProduct, addReseller, createBusiness, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -9,12 +9,6 @@ const OWNER = "history-owner";
 const RESELLER = "Aling Rosa";
 const OWNER_NAME = "E2E Owner";
 let link = "";
-
-/** A phone with JavaScript off: how the order page must work for any reseller. */
-async function resellerPage(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
-  return context.newPage();
-}
 
 /** The history lines of the owner's order page, in the order shown. */
 function historyLines(page: Page) {

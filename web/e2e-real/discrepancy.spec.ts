@@ -1,7 +1,7 @@
 // Short-delivery reports through the real stack: the reseller reports with JavaScript off and the
 // owner approves; then the owner reports and the reseller declines on the link.
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { addProduct, addReseller, createBusiness, ownerApi, signedIn } from "./support";
+import { expect, test, type Browser } from "@playwright/test";
+import { addProduct, addReseller, createBusiness, ownerApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -9,12 +9,6 @@ const OWNER = "discrepancy-owner";
 let link = "";
 let firstOrder = "";
 let secondOrder = "";
-
-/** A phone with JavaScript off: how the order page must work for any reseller. */
-async function resellerPage(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
-  return context.newPage();
-}
 
 /** Places an order of Longganisa Hamonado from the link; returns the order's page URL. */
 async function place(browser: Browser, quantity: string, heading: string): Promise<string> {

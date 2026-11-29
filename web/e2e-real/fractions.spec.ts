@@ -1,18 +1,12 @@
 // Fractional quantities through the real stack: a kg product takes 1.5 and 0.333, a pack product
 // takes whole numbers only, totals round half up, and the owner sees the same quantities.
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { addProduct, addReseller, createBusiness, signedIn } from "./support";
+import { expect, test } from "@playwright/test";
+import { addProduct, addReseller, createBusiness, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
 const OWNER = "fractions-owner";
 let link = "";
-
-/** A phone with JavaScript off: how the order page must work for any reseller. */
-async function resellerPage(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
-  return context.newPage();
-}
 
 test("set up a business with a pack product, two kg products and a reseller", async ({ browser }) => {
   const page = await signedIn(browser, OWNER);

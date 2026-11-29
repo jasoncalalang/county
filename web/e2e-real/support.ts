@@ -28,6 +28,12 @@ export async function signedIn(browser: Browser, sub: string, width = 1280): Pro
   return context.newPage();
 }
 
+/** A phone with JavaScript off: how the order page must work for any reseller. */
+export async function resellerPage(browser: Browser): Promise<Page> {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+  return context.newPage();
+}
+
 /** Calls the owner API directly, for set-up a test is not about. */
 export async function ownerApi(sub: string, path: string, init: { method?: string; body?: unknown } = {}) {
   const response = await fetch(`${API_URL}${path}`, {

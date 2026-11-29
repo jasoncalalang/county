@@ -214,11 +214,9 @@ public class Orders {
   }
 
   private static OrderRules.Status statusValue(String value) {
-    try {
-      return Wire.parse(OrderRules.Status.class, value);
-    } catch (IllegalArgumentException e) {
-      throw Refusal.field("status", "Use placed, confirmed, delivered or cancelled");
-    }
+    return Wire.exact(OrderRules.Status.class, value)
+        .orElseThrow(
+            () -> Refusal.field("status", "Use placed, confirmed, delivered or cancelled"));
   }
 
   @Transactional

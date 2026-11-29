@@ -30,6 +30,8 @@ public class OwnerOrderResource {
       @QueryParam("date") String date, @QueryParam("status") String status) {
     if (date == null && uri.getQueryParameters().containsKey("date"))
       throw Problem.field("date", "Enter a date such as 2026-11-05");
+    // An empty `status=` arrives as null: hand the service the empty text so it refuses it.
+    if (status == null && uri.getQueryParameters().containsKey("status")) status = "";
     return OrderViews.summaries(orders.list(subject(), date, status));
   }
 

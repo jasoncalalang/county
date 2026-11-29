@@ -176,11 +176,11 @@ public class Quotes {
   }
 
   private static Status statusValue(String value) {
-    try {
-      return Wire.parse(Status.class, value);
-    } catch (IllegalArgumentException e) {
-      throw Refusal.field("status", "Use draft, sent, accepted, declined, expired or cancelled");
-    }
+    return Wire.exact(Status.class, value)
+        .orElseThrow(
+            () ->
+                Refusal.field(
+                    "status", "Use draft, sent, accepted, declined, expired or cancelled"));
   }
 
   @Transactional

@@ -19,6 +19,7 @@ import ph.com.ridgewell.county.persistence.Quotes;
 @Tag(name = "Owner Resource")
 public class OwnerQuoteResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
+  @jakarta.ws.rs.core.Context jakarta.ws.rs.core.UriInfo uri;
   @Inject Quotes quotes;
 
   private String subject() {
@@ -29,6 +30,8 @@ public class OwnerQuoteResource {
   @Path("quotes")
   public List<Views.QuoteSummary> quotes(
       @QueryParam("status") String status, @QueryParam("resellerId") String resellerId) {
+    // An empty `status=` arrives as null: hand the service the empty text so it refuses it.
+    if (status == null && uri.getQueryParameters().containsKey("status")) status = "";
     return QuoteViews.summaries(quotes.list(subject(), status, resellerId));
   }
 

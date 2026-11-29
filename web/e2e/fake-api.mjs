@@ -408,6 +408,7 @@ createServer(async (req, res) => {
     if (path === "/orders") {
       const date = url.searchParams.get("date");
       const status = url.searchParams.get("status");
+      if (status !== null && !["placed", "confirmed", "delivered", "cancelled"].includes(status)) return field(res, "status", "Use placed, confirmed, delivered or cancelled");
       return send(
         res,
         200,
@@ -459,6 +460,7 @@ createServer(async (req, res) => {
     }
     if (path === "/quotes") {
       const status = url.searchParams.get("status");
+      if (status !== null && !["draft", "sent", "accepted", "declined", "expired", "cancelled"].includes(status)) return field(res, "status", "Use draft, sent, accepted, declined, expired or cancelled");
       const reseller = url.searchParams.get("resellerId");
       const found = db.quotes.filter((q) => (!status || quoteStatus(q) === status) && (!reseller || q.resellerId === Number(reseller)));
       return send(res, 200, [...found].reverse().map(quoteSummary));

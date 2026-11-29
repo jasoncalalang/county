@@ -226,19 +226,25 @@ class ReviewRegressionTest {
       user = "review-status",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "review-status")})
-  void acceptedUppercaseStatusFiltersTheSameAsLowercase() throws SQLException {
+  void theOrderStatusFilterTakesLowercaseAndRefusesUppercase() throws SQLException {
     Fixture f = fixture("review-status");
     long id = place(f, 1).getLong("id");
-    for (String status : new String[] {"placed", "PLACED"})
-      given()
-          .basePath("")
-          .queryParam("status", status)
-          .get("/api/orders")
-          .then()
-          .statusCode(200)
-          .body("size()", is(1))
-          .body("[0].id", is((int) id))
-          .body("[0].status", is("placed"));
+    given()
+        .basePath("")
+        .queryParam("status", "placed")
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("size()", is(1))
+        .body("[0].id", is((int) id))
+        .body("[0].status", is("placed"));
+    given()
+        .basePath("")
+        .queryParam("status", "PLACED")
+        .get("/api/orders")
+        .then()
+        .statusCode(422)
+        .body("errors.status", is("Use placed, confirmed, delivered or cancelled"));
     given().basePath("").queryParam("status", "unknown").get("/api/orders").then().statusCode(422);
   }
 }

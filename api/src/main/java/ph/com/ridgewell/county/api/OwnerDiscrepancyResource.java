@@ -13,6 +13,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.DiscrepancyRules;
+import ph.com.ridgewell.county.domain.Wire;
 import ph.com.ridgewell.county.persistence.Discrepancies;
 
 /** The owner's short-delivery reports. Tenant comes from the verified subject. */
@@ -80,11 +81,8 @@ public class OwnerDiscrepancyResource {
         discrepancies.listByStatus(subject(), statusFilter(status)));
   }
 
-  /** Statuses are lowercase on the wire: the filter takes exactly those. */
   private static DiscrepancyRules.Status statusFilter(String value) {
-    for (var status : DiscrepancyRules.Status.values())
-      if (status.wire().equals(value)) return status;
-    throw badStatus();
+    return Wire.exact(DiscrepancyRules.Status.class, value).orElseThrow(OwnerDiscrepancyResource::badStatus);
   }
 
   private static Problem badStatus() {

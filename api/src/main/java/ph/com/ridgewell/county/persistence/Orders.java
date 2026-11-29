@@ -214,9 +214,9 @@ public class Orders {
   }
 
   private static OrderRules.Status statusValue(String value) {
-    // Statuses are lowercase on the wire: the filter takes exactly those.
-    for (var status : OrderRules.Status.values()) if (status.wire().equals(value)) return status;
-    throw Refusal.field("status", "Use placed, confirmed, delivered or cancelled");
+    return Wire.exact(OrderRules.Status.class, value)
+        .orElseThrow(
+            () -> Refusal.field("status", "Use placed, confirmed, delivered or cancelled"));
   }
 
   @Transactional

@@ -176,11 +176,9 @@ public class Quotes {
   }
 
   private static Status statusValue(String value) {
-    try {
-      return Wire.parse(Status.class, value);
-    } catch (IllegalArgumentException e) {
-      throw Refusal.field("status", "Use draft, sent, accepted, declined, expired or cancelled");
-    }
+    // Statuses are lowercase on the wire: the filter takes exactly those.
+    for (var status : Status.values()) if (status.wire().equals(value)) return status;
+    throw Refusal.field("status", "Use draft, sent, accepted, declined, expired or cancelled");
   }
 
   @Transactional

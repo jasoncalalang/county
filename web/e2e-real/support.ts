@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { API_URL, AUTH_SECRET, OIDC_URL, WEB_URL } from "./env";
+import { API_URL, AUTH_SECRET, DB, OIDC_URL, SCHEMA, WEB_URL } from "./env";
 
 /** An ID token signed by the local issuer, which the real API verifies like one from Google. */
 export async function mintIdToken(sub: string, name = "E2E Owner"): Promise<string> {
@@ -75,4 +76,44 @@ export async function addReseller(page: Page, name: string, mobile: string): Pro
   const link = (await reveal.locator("div", { hasText: "/order/" }).last().textContent())!.trim();
   await reveal.getByRole("button", { name: "Done" }).click();
   return link;
+}
+
+/** Fixed SQL for the helper below: the schema and the token arrive as psql variables, never in the text. */
+const EXPIRE_SQL = `SET search_path TO :"schema";
+UPDATE reseller SET token_expires_at = now() - interval '1 minute' WHERE token = :'token';
+`;
+
+/**
+ * Moves one reseller link's expiry into the past, as if 90 days had passed. The API has no clock
+ * and no test endpoint, so this writes to the run's own schema with the `psql` client: an argument
+ * array and no shell, the password only in the child's environment, the token as a psql variable.
+ * It refuses any schema that is not one of this tier's `county_e2e_*` schemas.
+ */
+export function expireResellerLink(token: string, schema: string = SCHEMA): void {
+  if (!schema.startsWith("county_e2e_")) {
+    throw new Error(`Refusing to change schema "${schema}": only county_e2e_* schemas may be touched.`);
+  }
+  try {
+    execFileSync(
+      "psql",
+      [
+        "--no-psqlrc",
+        "--quiet",
+        "--host", DB.host,
+        "--port", DB.port,
+        "--username", DB.user,
+        "--dbname", DB.name,
+        "--set", "ON_ERROR_STOP=1",
+        "--set", `schema=${schema}`,
+        "--set", `token=${token}`,
+      ],
+      { input: EXPIRE_SQL, env: { ...process.env, PGPASSWORD: DB.password }, stdio: ["pipe", "pipe", "pipe"] },
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error("The link-expiry spec needs the psql command-line client on the PATH, and it is not installed.");
+    }
+    // psql's own output can quote the statement with the token in it, so it is not repeated here.
+    throw new Error(`psql could not expire the reseller link (exit status ${(error as { status?: number }).status ?? "unknown"}).`);
+  }
 }

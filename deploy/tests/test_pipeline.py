@@ -52,6 +52,28 @@ HELM_SHA256 = "a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496"
 DIGEST_PIN = re.compile(r"@sha256:[0-9a-f]{64}")
 
 
+def unpinned_images(dockerfile):
+    """The base images of a Dockerfile that carry no digest and are not an earlier stage.
+
+    A line that starts with FROM and cannot be parsed is reported as it is, never skipped.
+    """
+    stages = set()
+    offenders = []
+    for line in dockerfile.splitlines():
+        if not re.match(r"\s*FROM\b", line, re.I):
+            continue
+        match = re.fullmatch(r"\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*", line, re.I)
+        if not match:
+            offenders.append(line.strip())
+            continue
+        image, alias = match.groups()
+        if image.lower() not in stages and not DIGEST_PIN.search(image):
+            offenders.append(image)
+        if alias:
+            stages.add(alias.lower())
+    return offenders
+
+
 def stage(text, name):
     """The body of `stage('name') { ... }`, found by matching braces."""
     start = re.search(rf"stage\('{re.escape(name)}'\)\s*\{{", text)
@@ -196,8 +218,11 @@ class DeployWorkflowTest(unittest.TestCase):
         self.assertIn("deploy/tests/smoke.sh", self.text)
 
     def test_it_prints_the_digest_of_the_api_runtime_base_image(self):
-        base = re.search(r"^FROM (registry\.access\.redhat\.com/\S+)$", read("api/Dockerfile"), re.M).group(1)
-        self.assertIn(f"imagetools inspect {base}", self.text)
+        pinned = re.search(r"^FROM (registry\.access\.redhat\.com/\S+)$", read("api/Dockerfile"), re.M).group(1)
+        # The step names the tag without the digest, so a run shows what the tag resolves to now.
+        tag = pinned.split("@")[0]
+        self.assertRegex(self.text, rf"imagetools inspect {re.escape(tag)}(?![\w.:@/-])")
+        self.assertNotIn(f"imagetools inspect {tag}@", self.text)
 
 
 class PinsTest(unittest.TestCase):
@@ -210,23 +235,41 @@ class PinsTest(unittest.TestCase):
                 self.assertIn(f"helm-v{HELM_VERSION}-linux-amd64.tar.gz", text)
                 self.assertIn(HELM_SHA256, text)
 
-    def test_dockerfile_base_images_are_pinned_by_digest_except_the_ubi_runtime(self):
+    def test_every_dockerfile_base_image_is_pinned_by_digest(self):
         for path in ("api/Dockerfile", "web/Dockerfile"):
-            stages = set()
-            for line in read(path).splitlines():
-                match = re.match(r"FROM (\S+)(?: AS (\S+))?$", line)
-                if not match:
-                    continue
-                image, alias = match.groups()
-                with self.subTest(path=path, image=image):
-                    if image in stages:
-                        pass
-                    elif image.startswith("registry.access.redhat.com/ubi9/openjdk-21-runtime:"):
-                        self.assertNotRegex(image, r":(latest)?$")
-                    else:
-                        self.assertRegex(image, DIGEST_PIN)
-                if alias:
-                    stages.add(alias)
+            with self.subTest(path=path):
+                text = read(path)
+                self.assertRegex(text, r"(?im)^\s*FROM\b")
+                self.assertEqual([], unpinned_images(text))
+
+
+class UnpinnedImagesTest(unittest.TestCase):
+    """The pin test must not skip a FROM line it cannot read."""
+
+    PINNED = "alpine:3@sha256:" + "a" * 64
+
+    def test_every_way_of_writing_an_unpinned_from_is_reported(self):
+        for line in (
+            "FROM --platform=$BUILDPLATFORM alpine:3 AS b",
+            "from alpine:3",
+            "FROM alpine:3 as b",
+            "FROM alpine:3 ",
+            "  FROM alpine:3",
+            "FROM",
+        ):
+            with self.subTest(line=line):
+                self.assertTrue(unpinned_images(line + "\n"))
+
+    def test_a_pinned_multi_stage_dockerfile_reports_nothing(self):
+        dockerfile = (
+            f"# comment\nFROM {self.PINNED} AS build\nRUN true\n"
+            f"FROM {self.PINNED}\nFROM build AS final\nCOPY --from=build /a /b\n"
+        )
+        self.assertEqual([], unpinned_images(dockerfile))
+
+    def test_an_earlier_stage_is_found_whatever_the_case_of_its_name(self):
+        dockerfile = f"FROM {self.PINNED} AS Build\nFROM build\n"
+        self.assertEqual([], unpinned_images(dockerfile))
 
 
 class SmokeScriptTest(unittest.TestCase):

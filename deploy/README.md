@@ -205,7 +205,8 @@ who may deploy should be able to push branches to this repository.
 
 `.github/workflows/deploy.yml` runs the chart and pipeline tests and builds both images with
 `deploy/tests/smoke.sh` on pull requests that touch these files. It pushes nothing and reaches no cluster.
-Its `images` job prints the digest of the api runtime base image so that it can be pinned (see below).
+Its `images` job prints what the api runtime base image tag resolves to now, so a moved tag is visible when
+the pin is updated (see below).
 
 ## Rate limiting
 
@@ -217,7 +218,7 @@ already return the same 404.
 
 ## What is unverified
 
-Written 2026-11-28, before any deploy.
+Written 2026-11-28, updated 2026-11-29, before any deploy.
 
 - **Never installed.** The chart renders and lints with Helm v3.19.0, and its tests pass. No cluster has
   accepted it. Role verbs, NetworkPolicy behaviour on xeon's CNI, the Longhorn objects above and the
@@ -226,10 +227,13 @@ Written 2026-11-28, before any deploy.
   snippet and the smoke check were run on their own; the Groovy and the Kubernetes plugin behaviour were not.
   The first Jenkins run is the real test.
 - **api runtime image.** `api/Dockerfile` runs on `registry.access.redhat.com/ubi9/openjdk-21-runtime:1.23`,
-  pinned by tag only. That registry was unreachable when it was written, so the tag, the digest and the
-  runtime stage were never built or run. The `images` job of `deploy.yml` is their first run; pin the digest
-  it prints. The build stage, and the application started from its output on a Temurin JDK with a read-only
-  root filesystem, were checked.
+  pinned by digest (`sha256:14e5af87...`, a manifest list read from the `images` job of the `main` run for
+  county #24). That registry is unreachable from the cloud sessions, so the pinned line is verified only by
+  the `images` job on a pull request, which builds from it and runs it hardened. To update the pin, read what
+  `1.23` resolves to in the job's "Print the digest of the api runtime base image" step (it inspects the tag
+  without the digest, and does not fail the job), review it, and replace the digest in the `FROM` line.
+  `PinsTest` requires every `FROM` image in both Dockerfiles to carry a digest. The build stage, and the
+  application started from its output on a Temurin JDK with a read-only root filesystem, were checked.
 - **web image.** Built and run hardened with `deploy/tests/smoke.sh web`.
 - **Kaniko.** The executor image is the community fork `ghcr.io/osscontainertools/kaniko:debug`, pinned by
   digest; ADR 0007 leaves the fork open. The `.dockerignore` handling and the cache repositories are untested.

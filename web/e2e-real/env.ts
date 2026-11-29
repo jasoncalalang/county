@@ -13,3 +13,13 @@ export const CLIENT_ID = "county-e2e-real";
 // first process to load this file (the Playwright runner) picks the name and workers inherit it.
 process.env.E2E_REAL_SCHEMA ??= `county_e2e_${Date.now()}`;
 export const SCHEMA = process.env.E2E_REAL_SCHEMA;
+
+// The database the API and the specs' direct SQL both use. The default password is a test-only
+// value that protects nothing; CI and cloud sessions override it with E2E_DB_PASSWORD.
+export const DB = {
+  host: process.env.E2E_DB_HOST ?? "localhost",
+  port: process.env.E2E_DB_PORT ?? "5432",
+  name: process.env.E2E_DB_NAME ?? "county_e2e",
+  user: process.env.E2E_DB_USER ?? "county",
+  password: process.env.E2E_DB_PASSWORD ?? "test-only",
+};

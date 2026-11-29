@@ -1,16 +1,9 @@
 import { defineConfig } from "@playwright/test";
-import { API_PORT, API_URL, AUTH_SECRET, CLIENT_ID, OIDC_PORT, OIDC_URL, SCHEMA, WEB_PORT, WEB_URL } from "./e2e-real/env";
+import { API_PORT, API_URL, AUTH_SECRET, CLIENT_ID, DB, OIDC_PORT, OIDC_URL, SCHEMA, WEB_PORT, WEB_URL } from "./e2e-real/env";
 
 // The real-stack tier: the production web build, the Quarkus API and PostgreSQL, with a local
 // OIDC issuer standing in for Google. Needs a reachable PostgreSQL and a built API
 // (`cd ../api && ./gradlew quarkusBuild`). See e2e-real/README.md.
-const db = {
-  host: process.env.E2E_DB_HOST ?? "localhost",
-  port: process.env.E2E_DB_PORT ?? "5432",
-  name: process.env.E2E_DB_NAME ?? "county_e2e",
-  user: process.env.E2E_DB_USER ?? "county",
-  password: process.env.E2E_DB_PASSWORD ?? "test-only",
-};
 const apiJar = process.env.E2E_API_JAR ?? "../api/build/quarkus-app/quarkus-run.jar";
 
 export default defineConfig({
@@ -33,9 +26,9 @@ export default defineConfig({
       env: {
         QUARKUS_HTTP_PORT: String(API_PORT),
         QUARKUS_HTTP_HOST: "127.0.0.1",
-        COUNTY_JDBC_URL: `jdbc:postgresql://${db.host}:${db.port}/${db.name}?currentSchema=${SCHEMA}`,
-        COUNTY_DB_USER: db.user,
-        COUNTY_DB_PASSWORD: db.password,
+        COUNTY_JDBC_URL: `jdbc:postgresql://${DB.host}:${DB.port}/${DB.name}?currentSchema=${SCHEMA}`,
+        COUNTY_DB_USER: DB.user,
+        COUNTY_DB_PASSWORD: DB.password,
         QUARKUS_FLYWAY_SCHEMAS: SCHEMA,
         GOOGLE_CLIENT_ID: CLIENT_ID,
         COUNTY_PUBLIC_URL: WEB_URL,

@@ -49,7 +49,7 @@ Each file is a story on its own owner, so tenants never share data.
 - `history.spec.ts`: order history on the owner's order page: placed by the reseller, then confirmed,
   delivered and marked paid by the owner, and a reseller's cancel from the link.
 - `fractions.spec.ts`: a kg product takes 1.5 and 0.333, the total rounds half up, a half pack is refused
-  with 422, and the owner's order page and production run show the same quantities.
+  with 422 by the order page and by the API (and makes no order), and the owner's order page and production run show the same quantities.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 
@@ -59,5 +59,5 @@ The API has no clock and no test endpoint, so `link-expiry.spec.ts` cannot wait 
 `expireResellerLink` (`support.ts`), which sets one reseller's `token_expires_at` into the past with `psql`:
 `execFileSync` with an argument array and no shell, the password only in the child's `PGPASSWORD`, the
 schema and the token passed as `psql` variables and used as `:"schema"` and `:'token'` in fixed SQL, and
-`search_path` limited to the run's schema. It refuses a schema that does not start with `county_e2e_`. If
+`search_path` limited to the run's schema. It refuses a schema that does not start with `county_e2e_`, and fails unless exactly one reseller row changed. If
 `psql` is missing it fails and says so.

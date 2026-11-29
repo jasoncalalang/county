@@ -2,7 +2,7 @@
 // reseller's expiry into the past in the run's own schema (`expireResellerLink` in support.ts).
 import { expect, test } from "@playwright/test";
 import { API_URL } from "./env";
-import { addProduct, createBusiness, expireResellerLink, resellerPage, signedIn } from "./support";
+import { addProduct, addResellerDialog, createBusiness, expireResellerLink, linkDialog, readLink, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -43,14 +43,9 @@ test("a new link expires in 90 days, then reads as expired and answers 404, also
   await page.getByRole("link", { name: "Products" }).click();
   await addProduct(page, "Longganisa Hamonado", "pack", "120");
   await page.getByRole("link", { name: "Resellers" }).click();
-  await page.getByRole("button", { name: "Add reseller" }).first().click();
-  const add = page.getByRole("dialog", { name: "Add reseller" });
-  await add.getByLabel("Name").fill("Ka Bert");
-  await add.getByLabel("Mobile number").fill("0918 765 4321");
-  await add.getByRole("button", { name: "Add", exact: true }).click();
-  const reveal = page.getByRole("dialog", { name: "Send this link to Ka Bert" });
+  const reveal = await addResellerDialog(page, "Ka Bert", "0918 765 4321");
   await expect(reveal.getByText(`Link expires ${inNinetyDays}`)).toBeVisible();
-  oldLink = (await reveal.locator("div", { hasText: "/order/" }).last().textContent())!.trim();
+  oldLink = await readLink(reveal);
   await reveal.getByRole("button", { name: "Done" }).click();
 
   const bert = page.getByRole("row", { name: /Ka Bert/ });
@@ -90,9 +85,9 @@ test("reissuing gives a different link that expires in 90 days and opens; the ol
   const bert = page.getByRole("row", { name: /Ka Bert/ });
   await bert.getByRole("button", { name: "Reissue link" }).click();
   await page.getByRole("dialog", { name: "Reissue the link for Ka Bert?" }).getByRole("button", { name: "Reissue" }).click();
-  const fresh = page.getByRole("dialog", { name: "Send this link to Ka Bert" });
+  const fresh = linkDialog(page, "Ka Bert");
   await expect(fresh.getByText(`Link expires ${inNinetyDays}`)).toBeVisible();
-  newLink = (await fresh.locator("div", { hasText: "/order/" }).last().textContent())!.trim();
+  newLink = await readLink(fresh);
   expect(newLink).not.toBe(oldLink);
   await fresh.getByRole("button", { name: "Done" }).click();
   await expect(bert.getByText(`Link expires ${inNinetyDays}`)).toBeVisible();

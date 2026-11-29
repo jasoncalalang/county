@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { API_URL, AUTH_SECRET, DB, OIDC_URL, SCHEMA, WEB_URL } from "./env";
 
@@ -65,15 +65,30 @@ export async function addProduct(page: Page, name: string, unit: string, price: 
   await expect(page.getByRole("cell", { name })).toBeVisible();
 }
 
-/** Adds a reseller through the dialog and returns the order link it reveals. */
-export async function addReseller(page: Page, name: string, mobile: string): Promise<string> {
+/** The dialog that reveals a reseller's order link, after adding the reseller or reissuing the link. */
+export function linkDialog(page: Page, name: string): Locator {
+  return page.getByRole("dialog", { name: `Send this link to ${name}` });
+}
+
+/** The order link a reveal dialog shows. */
+export async function readLink(dialog: Locator): Promise<string> {
+  return (await dialog.locator("div", { hasText: "/order/" }).last().textContent())!.trim();
+}
+
+/** Adds a reseller through the dialog and returns the dialog that reveals the link, still open. */
+export async function addResellerDialog(page: Page, name: string, mobile: string): Promise<Locator> {
   await page.getByRole("button", { name: "Add reseller" }).first().click();
   const add = page.getByRole("dialog", { name: "Add reseller" });
   await add.getByLabel("Name").fill(name);
   await add.getByLabel("Mobile number").fill(mobile);
   await add.getByRole("button", { name: "Add", exact: true }).click();
-  const reveal = page.getByRole("dialog", { name: `Send this link to ${name}` });
-  const link = (await reveal.locator("div", { hasText: "/order/" }).last().textContent())!.trim();
+  return linkDialog(page, name);
+}
+
+/** Adds a reseller through the dialog and returns the order link it reveals. */
+export async function addReseller(page: Page, name: string, mobile: string): Promise<string> {
+  const reveal = await addResellerDialog(page, name, mobile);
+  const link = await readLink(reveal);
   await reveal.getByRole("button", { name: "Done" }).click();
   return link;
 }

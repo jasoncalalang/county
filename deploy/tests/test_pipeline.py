@@ -196,8 +196,11 @@ class DeployWorkflowTest(unittest.TestCase):
         self.assertIn("deploy/tests/smoke.sh", self.text)
 
     def test_it_prints_the_digest_of_the_api_runtime_base_image(self):
-        base = re.search(r"^FROM (registry\.access\.redhat\.com/\S+)$", read("api/Dockerfile"), re.M).group(1)
-        self.assertIn(f"imagetools inspect {base}", self.text)
+        pinned = re.search(r"^FROM (registry\.access\.redhat\.com/\S+)$", read("api/Dockerfile"), re.M).group(1)
+        # The step names the tag without the digest, so a run shows what the tag resolves to now.
+        tag = pinned.split("@")[0]
+        self.assertIn(f"imagetools inspect {tag}", self.text)
+        self.assertNotIn(f"imagetools inspect {tag}@", self.text)
 
 
 class PinsTest(unittest.TestCase):
@@ -210,7 +213,7 @@ class PinsTest(unittest.TestCase):
                 self.assertIn(f"helm-v{HELM_VERSION}-linux-amd64.tar.gz", text)
                 self.assertIn(HELM_SHA256, text)
 
-    def test_dockerfile_base_images_are_pinned_by_digest_except_the_ubi_runtime(self):
+    def test_every_dockerfile_base_image_is_pinned_by_digest(self):
         for path in ("api/Dockerfile", "web/Dockerfile"):
             stages = set()
             for line in read(path).splitlines():
@@ -219,11 +222,7 @@ class PinsTest(unittest.TestCase):
                     continue
                 image, alias = match.groups()
                 with self.subTest(path=path, image=image):
-                    if image in stages:
-                        pass
-                    elif image.startswith("registry.access.redhat.com/ubi9/openjdk-21-runtime:"):
-                        self.assertNotRegex(image, r":(latest)?$")
-                    else:
+                    if image not in stages:
                         self.assertRegex(image, DIGEST_PIN)
                 if alias:
                     stages.add(alias)

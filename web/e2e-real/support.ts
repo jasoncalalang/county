@@ -80,25 +80,29 @@ export async function addReseller(page: Page, name: string, mobile: string): Pro
 
 /** Fixed SQL for the helper below: the schema and the token arrive as psql variables, never in the text. */
 const EXPIRE_SQL = `SET search_path TO :"schema";
-UPDATE reseller SET token_expires_at = now() - interval '1 minute' WHERE token = :'token';
+UPDATE reseller SET token_expires_at = now() - interval '1 minute' WHERE token = :'token' RETURNING 1;
 `;
 
 /**
  * Moves one reseller link's expiry into the past, as if 90 days had passed. The API has no clock
  * and no test endpoint, so this writes to the run's own schema with the `psql` client: an argument
  * array and no shell, the password only in the child's environment, the token as a psql variable.
- * It refuses any schema that is not one of this tier's `county_e2e_*` schemas.
+ * It refuses any schema that is not one of this tier's `county_e2e_*` schemas, and fails unless
+ * exactly one reseller row changed.
  */
 export function expireResellerLink(token: string, schema: string = SCHEMA): void {
   if (!schema.startsWith("county_e2e_")) {
     throw new Error(`Refusing to change schema "${schema}": only county_e2e_* schemas may be touched.`);
   }
+  let changed: string;
   try {
-    execFileSync(
+    changed = execFileSync(
       "psql",
       [
         "--no-psqlrc",
         "--quiet",
+        "--tuples-only",
+        "--no-align",
         "--host", DB.host,
         "--port", DB.port,
         "--username", DB.user,
@@ -107,7 +111,7 @@ export function expireResellerLink(token: string, schema: string = SCHEMA): void
         "--set", `schema=${schema}`,
         "--set", `token=${token}`,
       ],
-      { input: EXPIRE_SQL, env: { ...process.env, PGPASSWORD: DB.password }, stdio: ["pipe", "pipe", "pipe"] },
+      { input: EXPIRE_SQL, env: { ...process.env, PGPASSWORD: DB.password }, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
     );
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
@@ -116,4 +120,6 @@ export function expireResellerLink(token: string, schema: string = SCHEMA): void
     // psql's own output can quote the statement with the token in it, so it is not repeated here.
     throw new Error(`psql could not expire the reseller link (exit status ${(error as { status?: number }).status ?? "unknown"}).`);
   }
+  const rows = changed.split("\n").filter((line) => line.trim() !== "").length;
+  if (rows !== 1) throw new Error(`Expected exactly one reseller row to change, but ${rows} did.`);
 }

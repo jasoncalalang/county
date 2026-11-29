@@ -84,7 +84,7 @@ timeout covers it.
 | Task | Action |
 |---|---|
 | Release | Merge to `main`. The pipeline builds, tests, pushes the images and deploys. |
-| Roll back | `helm rollback county -n county-demo` (`helm history county -n county-demo` lists releases). The previous image runs on the current schema because every migration stays compatible with the previous release (ADR 0009). |
+| Roll back | `helm rollback county -n county-demo` (`helm history county -n county-demo` lists releases). The previous image runs on the current schema because every migration stays compatible with the previous release (ADR 0009). The previous image validates the current schema when it starts, so a migration that removes or retypes a column it maps blocks the rollback (ADR 0009 rule 2). |
 | Read logs | `kubectl -n county-demo logs deploy/county-api -f` |
 | Rotate a secret | Recreate it, then restart what reads it (below). |
 

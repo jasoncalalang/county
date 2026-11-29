@@ -216,8 +216,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   numbering, order idempotency and state changes use JPA pessimistic locks, always in
   this order: reseller, business, products by ascending id, order. Keep that order in
   new workflows. A product's tier prices are guarded by that product's lock: take
-  it before reading or writing one. Flyway owns the schema; Hibernate never generates
-  or alters it.
+  it before reading or writing one. Flyway owns the schema; Hibernate never generates or
+  alters it, and validates it at start: the API does not start if a mapped table or column is
+  missing or has the wrong type. It does not check precision, length or constraints.
 - Added lock targets (ADR 0015 in county-architecture): a row outside those four is
   locked only after every one of the four the workflow takes, and added targets are
   taken in this order. Add a line here in the PR that adds a target.

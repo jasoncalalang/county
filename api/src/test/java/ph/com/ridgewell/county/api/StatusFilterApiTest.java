@@ -21,8 +21,9 @@ import ph.com.ridgewell.county.TestClock;
 
 /**
  * The status filter of the order, quote and report lists: which values it takes, what it refuses,
- * and that it never reaches another business's rows. Statuses are lowercase on the wire; the order
- * and quote lists also take them in upper case, as {@code ReviewRegressionTest} pins for orders.
+ * and that it never reaches another business's rows. Statuses are lowercase on the wire, so all
+ * three lists take exactly that text: no other case, and not an empty value. A request without the
+ * parameter lists everything.
  */
 @QuarkusTest
 class StatusFilterApiTest {
@@ -32,12 +33,11 @@ class StatusFilterApiTest {
   private static final String REPORT_STATUSES = "Use open, approved or declined";
 
   /**
-   * Text that is not a status, including padding and SQL, which must never reach a query. An empty
-   * value is not here: the order and quote lists read {@code status=} as no filter, and the report
-   * list refuses it ({@code DiscrepancyApiTest} pins that).
+   * Text that is not a status, including an empty value, padding and SQL, which must never reach a
+   * query.
    */
   private static final String[] NOT_A_STATUS = {
-    " ", "unknown", "open", "placed ", " placed", "placed' or '1'='1", "placed'; --", "%"
+    "", " ", "unknown", "open", "placed ", " placed", "placed' or '1'='1", "placed'; --", "%"
   };
 
   @Inject AgroalDataSource source;
@@ -76,8 +76,8 @@ class StatusFilterApiTest {
     shop("filter-orders");
     for (String status : new String[] {"placed", "confirmed", "delivered", "cancelled"}) {
       list("/api/orders", status).then().statusCode(200);
-      list("/api/orders", status.toUpperCase()).then().statusCode(200);
     }
+    given().basePath("").get("/api/orders").then().statusCode(200);
     for (String status : NOT_A_STATUS) refused(list("/api/orders", status), ORDER_STATUSES);
   }
 
@@ -91,9 +91,56 @@ class StatusFilterApiTest {
     for (String status :
         new String[] {"draft", "sent", "accepted", "declined", "expired", "cancelled"}) {
       list("/api/quotes", status).then().statusCode(200);
-      list("/api/quotes", status.toUpperCase()).then().statusCode(200);
     }
+    given().basePath("").get("/api/quotes").then().statusCode(200);
     for (String status : NOT_A_STATUS) refused(list("/api/quotes", status), QUOTE_STATUSES);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "filter-order-case",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "filter-order-case")})
+  void theOrderListRefusesAnEmptyOrWronglyCasedStatus() throws SQLException {
+    shop("filter-order-case");
+    for (String status : new String[] {"", "PLACED", "Placed", "pLaCeD"})
+      refused(list("/api/orders", status), ORDER_STATUSES);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "filter-quote-case",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "filter-quote-case")})
+  void theQuoteListRefusesAnEmptyOrWronglyCasedStatus() throws SQLException {
+    shop("filter-quote-case");
+    for (String status : new String[] {"", "SENT", "Expired", "eXpIrEd"})
+      refused(list("/api/quotes", status), QUOTE_STATUSES);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "filter-one-rule",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "filter-one-rule")})
+  void allThreeListsReadTheStatusFilterByOneRule() throws SQLException {
+    shop("filter-one-rule");
+    String[][] lists = {
+      {"/api/orders", ORDER_STATUSES, "placed"},
+      {"/api/quotes", QUOTE_STATUSES, "sent"},
+      {"/api/discrepancies", REPORT_STATUSES, "open"}
+    };
+    for (String[] row : lists) {
+      String path = row[0];
+      String exact = row[2];
+      list(path, exact).then().statusCode(200);
+      given().basePath("").get(path).then().statusCode(200);
+      for (String status :
+          new String[] {
+            "", exact.toUpperCase(), exact.substring(0, 1).toUpperCase() + exact.substring(1)
+          })
+        refused(list(path, status), row[1]);
+    }
   }
 
   @Test

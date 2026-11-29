@@ -19,9 +19,12 @@ pg_ctlcluster 16 main start                    # cloud sessions; PostgreSQL must
 npm run e2e:real -- --trace off
 ```
 
+The `psql` command-line client must be on the PATH: `link-expiry.spec.ts` uses it (see below). It is on the
+GitHub runner image and in the cloud environment; elsewhere install the PostgreSQL client package.
+
 The database defaults to `county_e2e` on `localhost:5432`, user `county`, password
 `test-only`. Override with `E2E_DB_HOST`, `E2E_DB_PORT`, `E2E_DB_NAME`, `E2E_DB_USER` and
-`E2E_DB_PASSWORD`; `E2E_API_JAR` points at a jar elsewhere. The web build runs again under this tier's
+`E2E_DB_PASSWORD` (read once, in `env.ts`); `E2E_API_JAR` points at a jar elsewhere. The web build runs again under this tier's
 API origin, because `next.config.ts` bakes `COUNTY_DEV_API_ORIGIN` into the build. Every run creates a schema named
 `county_e2e_<timestamp>` and never drops it, as the API tests do.
 
@@ -43,3 +46,18 @@ Each file is a story on its own owner, so tenants never share data.
 - `discrepancy.spec.ts`: short-delivery reports: the reseller reports with JavaScript off and the
   owner approves it, then the owner reports on a second order and the reseller declines.
 - `isolation.spec.ts`: two owners, one UI each, and guessed ids.
+- `history.spec.ts`: order history on the owner's order page: placed by the reseller, then confirmed,
+  delivered and marked paid by the owner, and a reseller's cancel from the link.
+- `fractions.spec.ts`: a kg product takes 1.5 and 0.333, the total rounds half up, a half pack is refused
+  with 422, and the owner's order page and production run show the same quantities.
+- `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
+  page, to an order posted to it and to the API), and reissuing gives a fresh link.
+
+## Moving time for the expiry spec
+
+The API has no clock and no test endpoint, so `link-expiry.spec.ts` cannot wait 90 days. It calls
+`expireResellerLink` (`support.ts`), which sets one reseller's `token_expires_at` into the past with `psql`:
+`execFileSync` with an argument array and no shell, the password only in the child's `PGPASSWORD`, the
+schema and the token passed as `psql` variables and used as `:"schema"` and `:'token'` in fixed SQL, and
+`search_path` limited to the run's schema. It refuses a schema that does not start with `county_e2e_`. If
+`psql` is missing it fails and says so.

@@ -21,6 +21,18 @@ test("the expiry helper refuses a schema that is not a county_e2e_ one", () => {
   }
 });
 
+test("the expiry helper fails when no reseller has the token, without repeating it", () => {
+  const token = "no-such-token-9f3a";
+  let message = "";
+  try {
+    expireResellerLink(token);
+  } catch (error) {
+    message = (error as Error).message;
+  }
+  expect(message).toMatch(/exactly one reseller row/);
+  expect(message).not.toContain(token);
+});
+
 let oldLink = "";
 let newLink = "";
 

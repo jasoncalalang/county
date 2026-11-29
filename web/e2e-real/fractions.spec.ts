@@ -1,7 +1,8 @@
 // Fractional quantities through the real stack: a kg product takes 1.5 and 0.333, a pack product
 // takes whole numbers only, totals round half up, and the owner sees the same quantities.
 import { expect, test } from "@playwright/test";
-import { addProduct, addReseller, createBusiness, resellerPage, signedIn } from "./support";
+import { API_URL } from "./env";
+import { addProduct, addReseller, createBusiness, ownerApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -31,7 +32,8 @@ test("with JavaScript on, the running total rounds half up", async ({ browser })
   await context.close();
 });
 
-test("a half pack is refused with 422 when posted straight to the order page", async ({ browser }) => {
+test("a half pack is refused with 422 by the order page and by the API, and no order is made", async ({ browser }) => {
+  const ordersBefore = (await ownerApi(OWNER, "/orders")).body.length;
   const page = await resellerPage(browser);
   await page.goto(link);
   // The browser stops a half pack before it is sent, so the server's answer is read by posting
@@ -42,6 +44,20 @@ test("a half pack is refused with 422 when posted straight to the order page", a
   expect(refused.status()).toBe(422);
   expect(await refused.text()).toContain("Enter a whole number from 0 to 9999.");
   await page.context().close();
+
+  // The order page checks first, so the API's own whole-unit rule is read by posting to it.
+  const token = link.split("/").pop()!;
+  const direct = await fetch(`${API_URL}/order/${token}/orders`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ lines: [{ productId: Number(pack.slice(1)), quantity: 1.5 }], idempotencyKey: crypto.randomUUID() }),
+  });
+  expect(direct.status).toBe(422);
+  expect(direct.headers.get("content-type")).toContain("application/problem+json");
+  expect(((await direct.json()) as { errors: Record<string, string> }).errors).toEqual({
+    "lines[0].quantity": "Longganisa Hamonado is sold by the pack, so enter a whole number",
+  });
+  expect((await ownerApi(OWNER, "/orders")).body).toHaveLength(ordersBefore);
 });
 
 test("the reseller's order shows the fractions, and the owner sees the same quantities", async ({ browser }) => {

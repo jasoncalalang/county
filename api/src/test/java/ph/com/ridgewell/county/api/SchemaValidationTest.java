@@ -1,0 +1,52 @@
+package ph.com.ridgewell.county.api;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.hibernate.SessionFactory;
+import org.hibernate.tool.schema.spi.SchemaManagementException;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR 0009 and 0013: Flyway owns the schema, and Hibernate validates it when the API starts, so an
+ * entity and a migration that part company stop the pod instead of failing a request.
+ */
+@QuarkusTest
+class SchemaValidationTest {
+  @Inject AgroalDataSource source;
+  @Inject SessionFactory sessions;
+
+  @ConfigProperty(name = "quarkus.hibernate-orm.schema-management.strategy")
+  String strategy;
+
+  @Test
+  void theApiValidatesTheSchemaWhenItStarts() {
+    assertEquals("validate", strategy);
+  }
+
+  @Test
+  void theMigratedSchemaMatchesEveryEntity() {
+    assertDoesNotThrow(() -> sessions.getSchemaManager().validateMappedObjects());
+  }
+
+  @Test
+  void aColumnMissingFromTheRunSchemaIsRefused() throws Exception {
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "ALTER TABLE app_user RENAME COLUMN display_name TO display_name_drift");
+      try {
+        var refusal =
+            assertThrows(
+                SchemaManagementException.class,
+                () -> sessions.getSchemaManager().validateMappedObjects());
+        assertTrue(refusal.getMessage().contains("display_name"), refusal.getMessage());
+      } finally {
+        TestSql.execute(c, "ALTER TABLE app_user RENAME COLUMN display_name_drift TO display_name");
+      }
+    }
+    assertDoesNotThrow(() -> sessions.getSchemaManager().validateMappedObjects());
+  }
+}

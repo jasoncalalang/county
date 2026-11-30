@@ -53,6 +53,47 @@ Each file is a story on its own owner, so tenants never share data.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 
+## Journeys, with pictures
+
+Three specs walk the app as whole user journeys, screen to screen on one tenant, and leave a picture of
+every step. The feature specs above prove one feature each; the journeys prove the screens hand state to
+each other (a renamed business on the reseller's page, a switched-off product missing from it, a cancelled
+order missing from the production run) and cover screens nothing else walks (product inline edit, Settings
+save, Sign out, the status chips, the Cancel order and Cancel quote dialogs, the whole dashboard on a phone).
+
+| Spec | Who and what | Viewport | Pictures |
+|---|---|---|---|
+| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, then signs out; another owner gets 404 for her order and quote | 1280 x 900 | `owner/` |
+| `journey-reseller.spec.ts` | A reseller with a link, JavaScript off: orders, cancels, is too late to cancel, accepts a quote, reports a short delivery and sees it answered; another reseller's order and a blocked link answer 404 | 390 x 844 | `reseller/` |
+| `journey-owner-phone.spec.ts` | The owner at the market: confirms, delivers and marks paid from the cards of a 390 px screen | 390 x 900 | `owner-phone/` |
+
+```bash
+npm run e2e:real -- --trace off journey     # the journeys alone
+```
+
+- **Where the pictures are.** `web/journey-screens/<journey>/NN-<step>.png`, numbered in the order of the
+  steps. The folder is git-ignored, and each journey empties its own folder when it takes its first picture.
+  In CI the same folder is uploaded as the `journey-screens` artifact (success or failure, kept 14 days).
+  Each picture is also attached to the Playwright report, in whichever reporter you run.
+- **How a step is written.** `journey.ts`: `createJourney(name).step(title, page, body)` runs `body` as a
+  named `test.step`, then takes a full-page picture of `page`. `expectScreens()` at the end of a journey checks
+  the folder holds exactly the pictures that run took, with no gap in the numbers. File names come from
+  `shotFile` in `journey-names.ts` (digits, `a-z` and `-` only; it is unit-tested by `journey-names.test.ts`,
+  which `npm test` runs).
+- **Order links are masked.** An order link or quote link is a credential, and the repository is public, so
+  the helper paints over every element whose text looks like one (`ORDER_LINK`) on every picture, with no way
+  to opt out. A journey asserts the link is on screen where the mask is needed (the link dialog, the quote
+  share dialog), so a change that moved the link out of reach of the mask fails the journey and not the
+  privacy of the picture. The artifact holds PNG files only: tracing stays off, and no video, HAR or HTML
+  report is made.
+- **No visual baselines.** The pictures are for people to look at, not to compare. Dates and times differ on
+  every run (this tier has no injectable clock), and fonts differ between a laptop and the runner, so a pixel
+  comparison would fail daily. Date text is asserted by its shape, as in the other specs, and nothing asserts
+  on a toast.
+- **What a journey may not do.** It adds no endpoint, flag or clock to the API or the web app. If a journey
+  shows a defect, the journey stays out of the branch and the defect is its own work item. A run that crosses
+  midnight in Manila between two steps may fail, as with the other specs.
+
 ## Moving time for the expiry spec
 
 The API has no clock and no test endpoint, so `link-expiry.spec.ts` cannot wait 90 days. It calls

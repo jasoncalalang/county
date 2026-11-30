@@ -17,5 +17,8 @@ export const ORDER_LINK: RegExp = /\/order\/[A-Za-z0-9_-]{22}/;
 
 /** The folder a journey's pictures go in, checked because the folder is emptied with a recursive delete. */
 export function journeyFolder(name: string): string {
-  throw new Error(`not implemented: ${name}`);
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) {
+    throw new Error(`The journey name must be lowercase letters, digits and inner hyphens, got "${name}".`);
+  }
+  return name;
 }

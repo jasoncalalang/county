@@ -3,7 +3,7 @@
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { ORDER_LINK, shotFile } from "./journey-names";
+import { ORDER_LINK, journeyFolder, shotFile } from "./journey-names";
 
 const ROOT = path.join(__dirname, "..", "journey-screens");
 
@@ -13,7 +13,7 @@ export function orderLinkText(page: Page): Locator {
 }
 
 export function createJourney(name: string) {
-  const dir = path.join(ROOT, name);
+  const dir = path.join(ROOT, journeyFolder(name));
   const written: string[] = [];
 
   return {

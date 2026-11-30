@@ -86,6 +86,9 @@ npm run e2e:real -- --trace off journey     # the journeys alone
   share dialog), so a change that moved the link out of reach of the mask fails the journey and not the
   privacy of the picture. The artifact holds PNG files only: tracing stays off, and no video, HAR or HTML
   report is made.
+  The masking covers the pictures only. When a run fails, an order link can still appear in the job log
+  (a failed `goto` or `toMatch`) and in the `playwright-report` failure artifact, as it can for the other
+  specs; those links die with the run's database.
 - **No visual baselines.** The pictures are for people to look at, not to compare. Dates and times differ on
   every run (this tier has no injectable clock), and fonts differ between a laptop and the runner, so a pixel
   comparison would fail daily. Date text is asserted by its shape, as in the other specs, and nothing asserts

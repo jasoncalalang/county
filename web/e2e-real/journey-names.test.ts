@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ORDER_LINK, shotFile } from "./journey-names";
+import { ORDER_LINK, journeyFolder, shotFile } from "./journey-names";
 
 describe("shotFile", () => {
   it("numbers and slugs a title", () => {
@@ -38,5 +38,18 @@ describe("ORDER_LINK", () => {
     expect("Order #1").not.toMatch(ORDER_LINK);
     expect("/orders/12").not.toMatch(ORDER_LINK);
     expect("/order/short").not.toMatch(ORDER_LINK);
+  });
+});
+
+describe("journeyFolder", () => {
+  it("keeps a name of lowercase letters, digits and inner hyphens", () => {
+    expect(journeyFolder("owner")).toBe("owner");
+    expect(journeyFolder("owner-phone")).toBe("owner-phone");
+  });
+
+  it("refuses a name that could empty another folder", () => {
+    for (const name of ["", ".", "..", "../web", "owner/..", "Owner", "-owner", "owner-"]) {
+      expect(() => journeyFolder(name), name).toThrow(/journey name/);
+    }
   });
 });

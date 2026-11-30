@@ -5,7 +5,7 @@
 // web/journey-screens/owner-phone/.
 import { expect, test, type Page } from "@playwright/test";
 import { createJourney } from "./journey";
-import { ownerApi, resellerPage, signedIn } from "./support";
+import { addProductApi, addResellerApi, createBusinessApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -23,14 +23,12 @@ const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test("set-up: a business, a product, a reseller and one order (no pictures)", async ({ browser }) => {
-  const all = [1, 2, 3, 4, 5, 6, 7];
-  expect((await ownerApi(OWNER, "/tenants", { method: "POST", body: { name: "Nena's Longganisa", cutoff: "16:00", deliveryDays: all } })).status).toBe(201);
-  expect((await ownerApi(OWNER, "/products", { method: "POST", body: { name: "Longganisa Hamonado", unit: "pack", price: 120 } })).status).toBe(201);
-  const reseller = await ownerApi(OWNER, "/resellers", { method: "POST", body: { name: "Aling Rosa", mobile: "0917 123 4567" } });
-  expect(reseller.status).toBe(201);
+  await createBusinessApi(OWNER, "Nena's Longganisa");
+  await addProductApi(OWNER, "Longganisa Hamonado", "pack", 120);
+  const reseller = await addResellerApi(OWNER, "Aling Rosa", "0917 123 4567");
 
   const page = await resellerPage(browser);
-  await page.goto(reseller.body.orderLink);
+  await page.goto(reseller.orderLink);
   await page.getByLabel("Quantity of Longganisa Hamonado").fill("10");
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();

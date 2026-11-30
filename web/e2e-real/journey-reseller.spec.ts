@@ -5,7 +5,7 @@
 // they land in web/journey-screens/reseller/.
 import { expect, test, type Page } from "@playwright/test";
 import { createJourney } from "./journey";
-import { ownerApi, resellerPage } from "./support";
+import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -30,17 +30,14 @@ function manilaDayAfter(days: number): string {
 }
 
 test("set-up: the owner's business, products and two resellers (no pictures)", async () => {
-  const all = [1, 2, 3, 4, 5, 6, 7];
-  expect((await ownerApi(OWNER, "/tenants", { method: "POST", body: { name: BUSINESS, cutoff: "16:00", deliveryDays: all } })).status).toBe(201);
-  const hamonado = await ownerApi(OWNER, "/products", { method: "POST", body: { name: "Longganisa Hamonado", unit: "pack", price: 120 } });
-  const tocino = await ownerApi(OWNER, "/products", { method: "POST", body: { name: "Tocino", unit: "kg", price: 320 } });
-  tocinoId = tocino.body.id;
-  const rosa = await ownerApi(OWNER, "/resellers", { method: "POST", body: { name: "Aling Rosa", mobile: "0917 123 4567" } });
-  const bert = await ownerApi(OWNER, "/resellers", { method: "POST", body: { name: "Ka Bert", mobile: "0917 000 1111" } });
-  expect([hamonado.status, tocino.status, rosa.status, bert.status]).toEqual([201, 201, 201, 201]);
-  resellerId = rosa.body.id;
-  link = rosa.body.orderLink;
-  otherLink = bert.body.orderLink;
+  await createBusinessApi(OWNER, BUSINESS);
+  await addProductApi(OWNER, "Longganisa Hamonado", "pack", 120);
+  tocinoId = await addProductApi(OWNER, "Tocino", "kg", 320);
+  const rosa = await addResellerApi(OWNER, "Aling Rosa", "0917 123 4567");
+  const bert = await addResellerApi(OWNER, "Ka Bert", "0917 000 1111");
+  resellerId = rosa.id;
+  link = rosa.orderLink;
+  otherLink = bert.orderLink;
 });
 
 test("J2.1 opens the link", async ({ browser }) => {

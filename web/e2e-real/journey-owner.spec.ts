@@ -5,7 +5,7 @@
 // missing from it, a cancelled order missing from the production run.
 import { expect, test, type Page } from "@playwright/test";
 import { API_URL } from "./env";
-import { addProduct, addResellerDialog, createBusiness, ownerApi, readLink, signedIn } from "./support";
+import { addProduct, addResellerDialog, createBusiness, createBusinessApi, ownerApi, readLink, signedIn } from "./support";
 import { createJourney, orderLinkText } from "./journey";
 
 test.describe.configure({ mode: "serial" });
@@ -374,7 +374,7 @@ test("J1.10 signs out, and nobody else gets in", async ({ browser }) => {
   const quoteId = quoteUrl.split("/").pop()!;
   expect((await ownerApi(OWNER, `/orders/${orderId}`)).status).toBe(200);
   expect((await ownerApi(OWNER, `/quotes/${quoteId}`)).status).toBe(200);
-  expect((await ownerApi(OTHER_OWNER, "/tenants", { method: "POST", body: { name: "Other Foods", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] } })).status).toBe(201);
+  await createBusinessApi(OTHER_OWNER, "Other Foods");
 
   const other = await signedIn(browser, OTHER_OWNER);
   await journey.step("Another owner's guess at order 1 finds nothing", other, async () => {

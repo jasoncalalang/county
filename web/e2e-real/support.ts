@@ -46,6 +46,29 @@ export async function ownerApi(sub: string, path: string, init: { method?: strin
   return { status: response.status, body: text ? JSON.parse(text) : undefined };
 }
 
+/** Creates a business through the API, delivering every day, for set-up a test is not about. */
+export async function createBusinessApi(sub: string, name: string): Promise<void> {
+  const created = await ownerApi(sub, "/tenants", {
+    method: "POST",
+    body: { name, cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] },
+  });
+  expect(created.status).toBe(201);
+}
+
+/** Adds a product through the API and returns its id. */
+export async function addProductApi(sub: string, name: string, unit: string, price: number): Promise<number> {
+  const created = await ownerApi(sub, "/products", { method: "POST", body: { name, unit, price } });
+  expect(created.status).toBe(201);
+  return created.body.id;
+}
+
+/** Adds a reseller through the API and returns its id and order link. */
+export async function addResellerApi(sub: string, name: string, mobile: string): Promise<{ id: number; orderLink: string }> {
+  const created = await ownerApi(sub, "/resellers", { method: "POST", body: { name, mobile } });
+  expect(created.status).toBe(201);
+  return { id: created.body.id, orderLink: created.body.orderLink };
+}
+
 /** Walks the setup screen for a brand-new owner and lands on Orders. */
 export async function createBusiness(page: Page, name: string) {
   await page.goto("/");

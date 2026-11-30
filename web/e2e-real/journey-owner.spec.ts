@@ -24,7 +24,7 @@ const chip = (page: Page, name: RegExp) =>
   page.getByRole("group", { name: "Filter by status" }).getByRole("button", { name });
 
 test("J1.1 signs in and sets up", async ({ browser }) => {
-  const visitor = await browser.newPage();
+  const visitor = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   await journey.step("Signed out, the dashboard asks for sign-in", visitor, async () => {
     await visitor.goto("/orders");
     await expect(visitor).toHaveURL(/\/$/);

@@ -1,0 +1,58 @@
+"use client";
+import { useState } from "react";
+import ui from "../../ui.module.css";
+
+export function InlineEdit({
+  label,
+  initial,
+  decimal,
+  validate,
+  onSave,
+  onCancel,
+}: {
+  label: string;
+  initial: string;
+  decimal?: boolean;
+  validate: (value: string) => string | null;
+  onSave: (value: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function commit() {
+    const problem = validate(value);
+    setError(problem);
+    if (problem) return;
+    setBusy(true);
+    await onSave(value);
+    setBusy(false);
+  }
+
+  return (
+    <span>
+      <span className={ui.inlineEdit}>
+        <input
+          aria-label={label}
+          value={value}
+          autoFocus
+          aria-invalid={Boolean(error)}
+          inputMode={decimal ? "decimal" : undefined}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            if (e.key === "Escape") onCancel();
+          }}
+        />
+        <button type="button" className={ui.textButton} disabled={busy} onClick={commit}>
+          Save
+        </button>
+        <button type="button" className={ui.textButton} onClick={onCancel}>
+          Cancel
+        </button>
+      </span>
+      {error && <span className={ui.fieldError}>{error}</span>}
+    </span>
+  );
+}

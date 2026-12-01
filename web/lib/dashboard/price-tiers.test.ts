@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { addTierFailure, readTierForm, renameBody, resellerCount, resellersOn, saveTierFailure, validateTierName } from "./price-tiers";
+import {
+  addTierFailure,
+  readTierForm,
+  renameBody,
+  resellerCount,
+  resellersOn,
+  retireBody,
+  retireQuestion,
+  saveTierFailure,
+  validateTierName,
+} from "./price-tiers";
 
 // The price tiers screen: the name rule, the add and rename requests, and what a refusal says.
 
@@ -103,5 +113,33 @@ describe("resellerCount", () => {
     expect(resellerCount(0)).toBe("No resellers");
     expect(resellerCount(1)).toBe("1 reseller");
     expect(resellerCount(3)).toBe("3 resellers");
+  });
+});
+
+describe("retireBody", () => {
+  it("carries the tier's own name and active: false, and nothing else", () => {
+    const body = retireBody({ id: 7, name: "Wholesale", active: true });
+    expect(body).toEqual({ name: "Wholesale", active: false });
+    expect(Object.keys(body).sort()).toEqual(["active", "name"]);
+  });
+});
+
+describe("retireQuestion", () => {
+  const LAST = "It can no longer be given to a reseller.";
+
+  it("puts the tier's name in the title", () => {
+    expect(retireQuestion({ name: "Wholesale" }, 0).title).toBe("Retire Wholesale?");
+  });
+
+  it("says only what retiring does when no reseller is on the tier", () => {
+    expect(retireQuestion({ name: "Wholesale" }, 0).body).toEqual([LAST]);
+  });
+
+  it("says first that one reseller keeps the tier's prices", () => {
+    expect(retireQuestion({ name: "Wholesale" }, 1).body).toEqual(["1 reseller keeps its prices until you move them.", LAST]);
+  });
+
+  it("says first that several resellers keep the tier's prices", () => {
+    expect(retireQuestion({ name: "Wholesale" }, 2).body).toEqual(["2 resellers keep its prices until you move them.", LAST]);
   });
 });

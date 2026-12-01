@@ -727,3 +727,78 @@ test("price tier assignment: choose a tier, the reseller's price list follows, a
   await expect(orderPage.locator("label", { hasText: "Tocino" })).toContainText("kg · ₱320.00");
   await phone.close();
 });
+
+test("price tier retire: resellers keep its prices, nobody new can be given it, and its name is free again", async ({ browser, baseURL, request }) => {
+  const [rosaLink] = await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [
+      ["Aling Rosa", "0917 123 4567"],
+      ["Ka Bert", "0918 765 4321"],
+    ],
+  });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } });
+  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const tocino = products.find((p: { name: string }) => p.name === "Tocino");
+  await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
+  const resellers = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  const rosa = resellers.find((r: { name: string }) => r.name === "Aling Rosa");
+  await request.put(`${API}/resellers/${rosa.id}/price-tier`, { headers: OWNER, data: { priceTierId: suki.id } });
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/price-tiers");
+  const table = page.getByRole("table");
+  const row = table.getByRole("row", { name: /Suki/ });
+  await expect(row.getByText("1 reseller", { exact: true })).toBeVisible();
+
+  await row.getByRole("button", { name: "Retire" }).click();
+  const question = page.getByRole("dialog", { name: "Retire Suki?" });
+  await expect(question.getByText("1 reseller keeps its prices until you move them.")).toBeVisible();
+  await expect(question.getByText("It can no longer be given to a reseller.")).toBeVisible();
+  await question.getByRole("button", { name: "Keep" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+
+  await row.getByRole("button", { name: "Retire" }).click();
+  await page.getByRole("dialog", { name: "Retire Suki?" }).getByRole("button", { name: "Retire" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row.getByText("Retired", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(0);
+  await expect(row.getByRole("link", { name: "Prices" })).toBeVisible();
+  await expect(row.getByText("1 reseller", { exact: true })).toBeVisible();
+
+  await row.getByRole("link", { name: "Prices" }).click();
+  await expect(page.getByText("Retired. Resellers already on it keep these prices until you move them.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "₱300.00" })).toBeVisible();
+
+  await page.goto("/resellers");
+  const rosaRow = page.getByRole("row", { name: /Aling Rosa/ });
+  await expect(rosaRow.getByRole("cell", { name: "Suki (retired)" })).toBeVisible();
+  await rosaRow.getByRole("button", { name: "Price tier", exact: true }).click();
+  const rosaDialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  await expect(rosaDialog.getByLabel("Price tier", { exact: true }).locator("option")).toHaveText(["Base prices", "Wholesale", "Suki (retired)"]);
+  await expect(rosaDialog.getByRole("option", { name: "Suki (retired)" })).toBeDisabled();
+  await rosaDialog.getByRole("button", { name: "Cancel" }).click();
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const orderPage = await phone.newPage();
+  await orderPage.goto(rosaLink);
+  await expect(orderPage.locator("label", { hasText: "Tocino" })).toContainText("kg · ₱300.00");
+  await phone.close();
+
+  await page.getByRole("row", { name: /Ka Bert/ }).getByRole("button", { name: "Price tier", exact: true }).click();
+  const bertDialog = page.getByRole("dialog", { name: "Price tier for Ka Bert" });
+  await expect(bertDialog.getByLabel("Price tier", { exact: true }).locator("option")).toHaveText(["Base prices", "Wholesale"]);
+  await bertDialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto("/price-tiers");
+  await page.getByRole("button", { name: "Add price tier" }).first().click();
+  const add = page.getByRole("dialog", { name: "Add price tier" });
+  await add.getByLabel("Name").fill("Suki");
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("table").getByRole("row", { name: /Suki/ })).toHaveCount(2);
+});

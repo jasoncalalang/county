@@ -1,4 +1,4 @@
-import type { PriceTierInput, ResellerView } from "../api-types";
+import type { PriceTierInput, PriceTierView, ResellerView } from "../api-types";
 import { fieldErrors, hasStatus } from "./errors";
 
 export type TierErrors = { name?: string; form?: string };
@@ -48,4 +48,17 @@ export function resellersOn(resellers: Pick<ResellerView, "priceTierId">[], tier
 export function resellerCount(count: number): string {
   if (count === 0) return "No resellers";
   return count === 1 ? "1 reseller" : `${count} resellers`;
+}
+
+/** The request that retires a tier: its own name and `active: false`, nothing else. */
+export function retireBody(tier: PriceTierView): PriceTierInput {
+  void tier;
+  throw new Error("not implemented");
+}
+
+/** The retire dialog: a title and one paragraph each, the resellers who keep the tier's prices first. */
+export function retireQuestion(tier: Pick<PriceTierView, "name">, resellers: number): { title: string; body: string[] } {
+  void tier;
+  void resellers;
+  throw new Error("not implemented");
 }

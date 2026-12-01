@@ -54,3 +54,10 @@ export function assignTierFailure(error: unknown): { field?: string; toast?: str
 export function tierAssignedMessage(reseller: Pick<ResellerView, "name">, tierName: string | null): string {
   return `${reseller.name} now pays ${tierName ?? "base"} prices`;
 }
+
+/** The line that replaces the select when it would offer nothing but base prices, else null. */
+export function nothingToChoose(reseller: Pick<ResellerView, "priceTierId">, tiers: PriceTierView[]): string | null {
+  void reseller;
+  void tiers;
+  throw new Error("not implemented");
+}

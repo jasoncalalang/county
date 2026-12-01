@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PriceTierView } from "../api-types";
 import { ApiError } from "./api";
-import { assignTierFailure, readTierChoice, tierAssignedMessage, tierChanged, tierChoices, tierLabel } from "./reseller-tier";
+import { assignTierFailure, nothingToChoose, readTierChoice, tierAssignedMessage, tierChanged, tierChoices, tierLabel } from "./reseller-tier";
 
 // Which price tier a reseller is on, and the choices the owner is offered when moving them.
 
@@ -107,5 +107,24 @@ describe("tierAssignedMessage", () => {
   it("names the tier, or base prices", () => {
     expect(tierAssignedMessage({ name: "Aling Rosa" }, "Wholesale")).toBe("Aling Rosa now pays Wholesale prices");
     expect(tierAssignedMessage({ name: "Aling Rosa" }, null)).toBe("Aling Rosa now pays base prices");
+  });
+});
+
+describe("nothingToChoose", () => {
+  it("says there are no price tiers when the business has none", () => {
+    expect(nothingToChoose({ priceTierId: null }, [])).toBe("No price tiers yet.");
+  });
+
+  it("says there are no active price tiers when every tier is retired", () => {
+    expect(nothingToChoose({ priceTierId: null }, [tier(9, "Old prices", false)])).toBe("No active price tiers.");
+  });
+
+  it("is null when an active tier can be chosen", () => {
+    expect(nothingToChoose({ priceTierId: null }, TIERS)).toBeNull();
+    expect(nothingToChoose({ priceTierId: 7 }, [tier(7, "Wholesale")])).toBeNull();
+  });
+
+  it("is null for a reseller on a retired tier, who can still be moved to base prices", () => {
+    expect(nothingToChoose({ priceTierId: 9 }, [tier(9, "Old prices", false)])).toBeNull();
   });
 });

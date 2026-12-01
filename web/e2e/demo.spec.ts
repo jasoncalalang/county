@@ -906,3 +906,16 @@ test("price tier assignment: a tier retired behind the dialog's back is refused,
   await expect(select.locator("option:checked")).toHaveText("Wholesale");
   await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
 });
+
+test("price tier assignment: with every tier retired the dialog says so", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  await request.put(`${API}/price-tiers/${suki.id}`, { headers: OWNER, data: { name: "Suki", active: false } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  await page.getByRole("row", { name: /Aling Rosa/ }).getByRole("button", { name: "Price tier", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  await expect(dialog.getByText("No active price tiers.")).toBeVisible();
+  await expect(dialog.getByText("No price tiers yet.")).toHaveCount(0);
+  await expect(dialog.getByRole("link", { name: "Price tiers" })).toBeVisible();
+});

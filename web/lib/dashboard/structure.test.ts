@@ -26,9 +26,33 @@ const files = sourceFiles(DASHBOARD).map((path) => ({
 }));
 const pages = files.filter((file) => file.name.endsWith("page.tsx"));
 
+// proxy.ts lists the dashboard paths by hand, in DASHBOARD and in the matcher. A folder with a
+// page that is missing from either would open the dashboard frame to a signed-out visitor.
+const PROXY = readFileSync(join(WEB, "proxy.ts"), "utf8");
+const quoted = (list: string | undefined) => [...(list ?? "").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+const guarded = quoted(/const DASHBOARD = \[([^\]]*)\]/.exec(PROXY)?.[1]);
+const matched = quoted(/matcher: \[([^\]]*)\]/.exec(PROXY)?.[1]);
+const folders = readdirSync(DASHBOARD, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && pages.some((page) => page.name.startsWith(`app/(dashboard)/${entry.name}/`)))
+  .map((entry) => ({
+    path: `/${entry.name}`,
+    nested: pages.some((page) => page.name.startsWith(`app/(dashboard)/${entry.name}/`) && !page.name.endsWith(`/${entry.name}/page.tsx`)),
+  }));
+
 describe("dashboard structure", () => {
+  it("reads the paths proxy.ts guards", () => {
+    expect(guarded.length).toBeGreaterThan(0);
+    expect(matched.length).toBeGreaterThan(0);
+    expect(folders.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it.each(folders.map((folder) => [folder.path, folder] as const))("proxy.ts guards %s", (_path, folder) => {
+    expect(guarded).toContain(folder.path);
+    expect(matched).toContain(folder.nested ? `${folder.path}/:path*` : folder.path);
+  });
+
   it("finds the dashboard pages", () => {
-    expect(pages.length).toBeGreaterThanOrEqual(9);
+    expect(pages.length).toBeGreaterThanOrEqual(12);
   });
 
   it.each(pages.map((page) => [page.name, page] as const))("%s stays under the page line limit", (_name, page) => {

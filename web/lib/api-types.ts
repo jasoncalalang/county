@@ -47,6 +47,7 @@ export interface ResellerView {
   /** When the link stops working: 90 days after it was issued (ADR 0018). */
   linkExpiresAt: string;
   lastOrderAt: string | null;
+  priceTierId: number | null;
 }
 
 export interface PriceTierView {

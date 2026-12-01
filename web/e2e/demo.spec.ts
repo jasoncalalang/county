@@ -543,3 +543,74 @@ test("link expiry: the owner sees when a link expires, an expired one is marked,
   await orderPage.goto(newLink);
   await expect(orderPage.getByText("Ordering as Ka Bert")).toBeVisible();
 });
+
+// Price tiers (PI1). Each test starts from a reset fake API and adds the business, products and
+// resellers it needs through the API, so these tests do not depend on the ones above.
+type Seed = { products?: [name: string, unit: "pack" | "kg" | "pc", price: number][]; resellers?: [name: string, mobile: string][] };
+
+async function freshBusiness(request: APIRequestContext, { products = [], resellers = [] }: Seed = {}): Promise<string[]> {
+  const headers = { authorization: "Bearer e2e-id-token" };
+  await request.post(`${API}/__reset`);
+  await request.post(`${API}/tenants`, { headers, data: { name: "Nena's Longganisa", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] } });
+  for (const [name, unit, price] of products) await request.post(`${API}/products`, { headers, data: { name, unit, price, active: true } });
+  const links: string[] = [];
+  for (const [name, mobile] of resellers) {
+    const added = await request.post(`${API}/resellers`, { headers, data: { name, mobile } });
+    links.push((await added.json()).orderLink);
+  }
+  return links;
+}
+
+test("price tiers: signed out, both screens send you to sign in", async ({ page }) => {
+  for (const path of ["/price-tiers", "/price-tiers/1"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  }
+});
+
+test("price tiers: add, refuse a duplicate and a blank name, rename, and show markup as text", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  await page.getByRole("link", { name: "Price tiers" }).click();
+  await expect(page).toHaveURL(/\/price-tiers$/);
+  await expect(page.getByRole("heading", { name: "Price tiers", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No price tiers yet" })).toBeVisible();
+  await expect(page.getByText("Add a tier to give some resellers their own prices.")).toBeVisible();
+
+  const addTier = async (name: string) => {
+    await page.getByRole("button", { name: "Add price tier" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Add price tier" });
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    return dialog;
+  };
+
+  await addTier("Wholesale");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const wholesale = page.getByRole("row", { name: /Wholesale/ });
+  await expect(wholesale.getByText("No resellers")).toBeVisible();
+  await expect(wholesale.getByText("Active", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No price tiers yet" })).toHaveCount(0);
+
+  const duplicate = await addTier("wholesale");
+  await expect(duplicate.getByText("An active price tier already has this name.")).toBeVisible();
+  await duplicate.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("row", { name: /wholesale/i })).toHaveCount(1);
+
+  const blank = await addTier("   ");
+  await expect(blank.getByText("Use 1 to 80 characters.")).toBeVisible();
+  await blank.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("row")).toHaveCount(2);
+
+  await wholesale.getByRole("button", { name: "Wholesale" }).click();
+  await page.getByLabel("Name of Wholesale").fill("Suki");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /Suki/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Wholesale/ })).toHaveCount(0);
+
+  await addTier("<i>VIP</i>");
+  await expect(page.getByRole("cell", { name: "<i>VIP</i>" })).toBeVisible();
+  await expect(page.locator("main i")).toHaveCount(0);
+});

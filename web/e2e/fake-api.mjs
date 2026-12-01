@@ -8,7 +8,7 @@ const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
 
 function reset() {
-  db = { tenant: null, products: [], resellers: [], orders: [], quotes: [], reports: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
+  db = { tenant: null, products: [], tiers: [], resellers: [], orders: [], quotes: [], reports: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
 }
 reset();
 
@@ -188,6 +188,22 @@ async function resolveReport(req, res, o, viewer, action) {
   Object.assign(report, { status: action === "approve" ? "approved" : "declined", resolvedBy: viewer, resolvedAt: now(), resolutionNote: input.note ?? "" });
   return send(res, 200, reportView(report));
 }
+
+/**
+ * The API's rules for a tier's name: 1 to 80 characters, and one active tier per name, ignoring
+ * case. Answers the refusal itself and returns null, or returns the name and whether it is active.
+ */
+function checkedTier(res, input, current) {
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  if (!name) return field(res, "name", "must not be blank"), null;
+  if (name.length > 80) return field(res, "name", "size must be between 0 and 80"), null;
+  const active = input.active ?? current?.active ?? true;
+  const taken = db.tiers.some((t) => t !== current && t.active && t.name.toLowerCase() === name.toLowerCase());
+  if (active && taken) return problem(res, 409, "A record with those details already exists"), null;
+  return { name, active };
+}
+/** Active tiers first, then by id, as the API lists them. */
+const tierViews = () => [...db.tiers].sort((a, b) => Number(b.active) - Number(a.active) || a.id - b.id).map(({ id, name, active }) => ({ id, name, active }));
 
 async function body(req) {
   let text = "";
@@ -373,11 +389,29 @@ createServer(async (req, res) => {
         const mobile = `+63${digits}`;
         if (db.resellers.some((r) => r.mobile === mobile)) return problem(res, 409, "A record with those details already exists");
         const t = token();
-        const r = { id: db.nextId++, name: input.name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null };
+        const r = { id: db.nextId++, name: input.name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null };
         db.resellers.push(r);
         return send(res, 201, r);
       }
       return send(res, 200, db.resellers);
+    }
+    if (path === "/price-tiers") {
+      if (req.method === "POST") {
+        const checked = checkedTier(res, await body(req));
+        if (!checked) return;
+        const tier = { id: db.nextId++, ...checked };
+        db.tiers.push(tier);
+        return send(res, 201, { id: tier.id, name: tier.name, active: tier.active });
+      }
+      return send(res, 200, tierViews());
+    }
+    if ((x = m(/^\/price-tiers\/(\d+)$/)) && req.method === "PUT") {
+      const tier = db.tiers.find((t) => t.id === Number(x[1]));
+      if (!tier) return problem(res, 404, "Not found");
+      const checked = checkedTier(res, await body(req), tier);
+      if (!checked) return;
+      Object.assign(tier, checked);
+      return send(res, 200, { id: tier.id, name: tier.name, active: tier.active });
     }
     if ((x = m(/^\/resellers\/(\d+)\/(block|unblock|reissue-link)$/))) {
       const r = db.resellers.find((q) => q.id === Number(x[1]));

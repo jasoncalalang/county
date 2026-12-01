@@ -36,6 +36,7 @@ const reseller = (id: number, status: ResellerView["status"]): ResellerView => (
   orderLink: `https://orders.example.test/${id}`,
   linkExpiresAt: "2027-06-01T00:00:00Z",
   lastOrderAt: null,
+  priceTierId: null,
 });
 
 const product = (id: number, active: boolean, unit: ProductView["unit"] = "pack"): ProductView => ({

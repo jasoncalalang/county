@@ -941,3 +941,28 @@ test("price tier assignment: the reseller's row keeps its last order", async ({ 
   await expect(row.getByText("No orders yet")).toHaveCount(0);
   await expect(row.getByText(/^\w{3}, \d{1,2} \w{3}$/)).toBeVisible();
 });
+
+test("tier prices: pressing Enter twice while a save is running sends one request", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320]] });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/price-tiers/${suki.id}`);
+  const table = page.getByRole("table");
+
+  // The API answers slowly, so the second Enter lands while the first save is still running.
+  let puts = 0;
+  await page.route("**/api/products/*/tier-prices/*", async (route) => {
+    if (route.request().method() === "PUT") {
+      puts += 1;
+      await new Promise((done) => setTimeout(done, 600));
+    }
+    await route.continue();
+  });
+  await table.getByRole("button", { name: "Base price" }).click();
+  const input = table.getByLabel("Tier price of Tocino");
+  await input.fill("300");
+  await input.press("Enter");
+  await input.press("Enter");
+  await expect(table.getByRole("button", { name: "₱300.00" })).toBeVisible();
+  expect(puts).toBe(1);
+});

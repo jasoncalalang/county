@@ -52,13 +52,17 @@ export function resellerCount(count: number): string {
 
 /** The request that retires a tier: its own name and `active: false`, nothing else. */
 export function retireBody(tier: PriceTierView): PriceTierInput {
-  void tier;
-  throw new Error("not implemented");
+  return { name: tier.name, active: false };
 }
 
 /** The retire dialog: a title and one paragraph each, the resellers who keep the tier's prices first. */
 export function retireQuestion(tier: Pick<PriceTierView, "name">, resellers: number): { title: string; body: string[] } {
-  void tier;
-  void resellers;
-  throw new Error("not implemented");
+  const keep = resellers === 1 ? "keeps" : "keep";
+  return {
+    title: `Retire ${tier.name}?`,
+    body: [
+      ...(resellers > 0 ? [`${resellerCount(resellers)} ${keep} its prices until you move them.`] : []),
+      "It can no longer be given to a reseller.",
+    ],
+  };
 }

@@ -119,6 +119,7 @@ function TierEditor({ tierId }: { tierId: number }) {
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>{view.name}</h1>
       </div>
+      {!view.active && <p className={ui.notice}>Retired. Resellers already on it keep these prices until you move them.</p>}
 
       {view.products.length === 0 ? (
         <div className={ui.empty}>

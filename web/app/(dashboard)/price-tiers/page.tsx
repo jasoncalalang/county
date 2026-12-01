@@ -4,9 +4,18 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import type { PriceTierView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { renameBody, resellerCount, resellersOn, saveTierFailure, validateTierName } from "@/lib/dashboard/price-tiers";
+import {
+  renameBody,
+  resellerCount,
+  resellersOn,
+  retireBody,
+  retireQuestion,
+  saveTierFailure,
+  validateTierName,
+} from "@/lib/dashboard/price-tiers";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { AddPriceTier } from "../_components/add-price-tier";
+import { Dialog, DialogActions } from "../_components/dialog";
 import { InlineEdit } from "../_components/inline-edit";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
@@ -16,6 +25,8 @@ export default function PriceTiersPage() {
   const { toast } = useShell();
   const [editing, setEditing] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  const [retiring, setRetiring] = useState<PriceTierView | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const fetchTiers = useCallback(() => api.get<PriceTierView[]>("/price-tiers"), [api]);
   const { data: tiers, edit: setTiers, reload } = useLoad(fetchTiers, {
@@ -40,8 +51,25 @@ export default function PriceTiersPage() {
     }
   }
 
+  async function retire(tier: PriceTierView) {
+    setBusy(true);
+    try {
+      await api.put<PriceTierView>(`/price-tiers/${tier.id}`, retireBody(tier));
+      setRetiring(null);
+      reload();
+      toast(`${tier.name} retired`);
+    } catch (error) {
+      const message = saveTierFailure(error);
+      if (message) toast(message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const nameCell = (tier: PriceTierView) =>
-    editing === tier.id ? (
+    !tier.active ? (
+      tier.name
+    ) : editing === tier.id ? (
       <InlineEdit
         label={`Name of ${tier.name}`}
         initial={tier.name}
@@ -60,11 +88,18 @@ export default function PriceTiersPage() {
   const count = (tier: PriceTierView) => (resellers ? resellerCount(resellersOn(resellers, tier.id)) : "");
   const status = (tier: PriceTierView) => (tier.active ? "Active" : "Retired");
 
+  const question = retiring && resellers ? retireQuestion(retiring, resellersOn(resellers, retiring.id)) : null;
+
   const actions = (tier: PriceTierView) => (
     <div className={ui.actions}>
       <Link href={`/price-tiers/${tier.id}`} className={ui.textButton}>
         Prices
       </Link>
+      {tier.active && (
+        <button type="button" className={ui.dangerButton} disabled={!resellers} onClick={() => setRetiring(tier)}>
+          Retire
+        </button>
+      )}
     </div>
   );
 
@@ -103,7 +138,7 @@ export default function PriceTiersPage() {
               </thead>
               <tbody>
                 {tiers.map((t) => (
-                  <tr key={t.id}>
+                  <tr key={t.id} className={t.active ? undefined : ui.inactiveRow}>
                     <td>{nameCell(t)}</td>
                     <td className={ui.small}>{count(t)}</td>
                     <td>{status(t)}</td>
@@ -117,7 +152,7 @@ export default function PriceTiersPage() {
             {tiers.map((t) => (
               <li key={t.id}>
                 <div className={ui.cardLine}>
-                  <strong>{nameCell(t)}</strong>
+                  <strong className={t.active ? undefined : ui.inactiveName}>{nameCell(t)}</strong>
                   <span className={ui.small}>{status(t)}</span>
                 </div>
                 <div className={ui.small}>{count(t)}</div>
@@ -127,6 +162,23 @@ export default function PriceTiersPage() {
           </ul>
         </>
       )}
+
+      <Dialog open={question !== null} title={question?.title ?? ""} onClose={() => setRetiring(null)}>
+        {question?.body.map((line) => <p key={line}>{line}</p>)}
+        <DialogActions>
+          <button type="button" className={ui.secondary} onClick={() => setRetiring(null)}>
+            Keep
+          </button>
+          <button
+            type="button"
+            className={`${ui.primary} ${ui.dangerPrimary}`}
+            disabled={busy}
+            onClick={() => retiring && retire(retiring)}
+          >
+            Retire
+          </button>
+        </DialogActions>
+      </Dialog>
 
       <AddPriceTier
         open={adding}

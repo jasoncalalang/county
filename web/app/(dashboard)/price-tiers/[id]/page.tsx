@@ -94,7 +94,7 @@ function TierEditor({ tierId }: { tierId: number }) {
     editing === p.productId ? (
       <InlineEdit
         label={`Tier price of ${p.productName}`}
-        initial=""
+        initial={p.tierPrice?.toFixed(2) ?? ""}
         decimal
         validate={validateTierPrice}
         onCancel={() => setEditing(null)}

@@ -63,6 +63,5 @@ export function nothingToChoose(reseller: Pick<ResellerView, "priceTierId">, tie
 
 /** The reseller as the list holds it, with only the tier taken from the API's answer to an assignment. */
 export function withAssignedTier(reseller: ResellerView, answer: Pick<ResellerView, "priceTierId">): ResellerView {
-  void answer;
-  throw new Error("not implemented");
+  return { ...reseller, priceTierId: answer.priceTierId };
 }

@@ -1,5 +1,6 @@
 "use client";
 // Price tiers: the named price lists an owner can give to resellers (build plan 2, ADR 0014).
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import type { PriceTierView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
@@ -59,6 +60,14 @@ export default function PriceTiersPage() {
   const count = (tier: PriceTierView) => (resellers ? resellerCount(resellersOn(resellers, tier.id)) : "");
   const status = (tier: PriceTierView) => (tier.active ? "Active" : "Retired");
 
+  const actions = (tier: PriceTierView) => (
+    <div className={ui.actions}>
+      <Link href={`/price-tiers/${tier.id}`} className={ui.textButton}>
+        Prices
+      </Link>
+    </div>
+  );
+
   return (
     <>
       <div className={ui.pageHeader}>
@@ -87,6 +96,9 @@ export default function PriceTiersPage() {
                   <th scope="col">Name</th>
                   <th scope="col">Resellers</th>
                   <th scope="col">Status</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -95,6 +107,7 @@ export default function PriceTiersPage() {
                     <td>{nameCell(t)}</td>
                     <td className={ui.small}>{count(t)}</td>
                     <td>{status(t)}</td>
+                    <td>{actions(t)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -108,6 +121,7 @@ export default function PriceTiersPage() {
                   <span className={ui.small}>{status(t)}</span>
                 </div>
                 <div className={ui.small}>{count(t)}</div>
+                {actions(t)}
               </li>
             ))}
           </ul>

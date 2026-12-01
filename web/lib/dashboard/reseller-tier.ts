@@ -1,4 +1,6 @@
 import type { PriceTierView, ResellerView } from "../api-types";
+import { fieldErrors, hasStatus } from "./errors";
+import { tierIdFromParam } from "./tier-prices";
 
 export interface TierChoice {
   /** `""` for base prices, else the tier id as text. */
@@ -7,43 +9,47 @@ export interface TierChoice {
   disabled: boolean;
 }
 
+const retired = (tier: PriceTierView) => `${tier.name} (retired)`;
+
 /** What the reseller's row says about their prices. */
 export function tierLabel(reseller: Pick<ResellerView, "priceTierId">, tiers: PriceTierView[] | null): string {
-  void reseller;
-  void tiers;
-  throw new Error("not implemented");
+  if (reseller.priceTierId === null) return "Base prices";
+  const tier = tiers?.find((t) => t.id === reseller.priceTierId);
+  if (!tier) return "Price tier";
+  return tier.active ? tier.name : retired(tier);
 }
 
 /** The options of the tier select, in the order shown. */
 export function tierChoices(reseller: Pick<ResellerView, "priceTierId">, tiers: PriceTierView[]): TierChoice[] {
-  void reseller;
-  void tiers;
-  throw new Error("not implemented");
+  const own = tiers.find((t) => t.id === reseller.priceTierId && !t.active);
+  return [
+    { value: "", label: "Base prices", disabled: false },
+    ...tiers.filter((t) => t.active).map((t) => ({ value: String(t.id), label: t.name, disabled: false })),
+    ...(own ? [{ value: String(own.id), label: retired(own), disabled: true }] : []),
+  ];
 }
 
 /** What the select's value asks for, or null when it is not something the owner was offered. */
 export function readTierChoice(value: string, tiers: PriceTierView[]): { priceTierId: number | null } | null {
-  void value;
-  void tiers;
-  throw new Error("not implemented");
+  if (value === "") return { priceTierId: null };
+  const id = tierIdFromParam(value);
+  return tiers.some((t) => t.id === id && t.active) ? { priceTierId: id } : null;
 }
 
 /** Whether the choice differs from what the reseller already has. */
 export function tierChanged(reseller: Pick<ResellerView, "priceTierId">, body: { priceTierId: number | null }): boolean {
-  void reseller;
-  void body;
-  throw new Error("not implemented");
+  return reseller.priceTierId !== body.priceTierId;
 }
 
 /** A refused assignment: a message for the select, or a toast, or nothing (a 401 is already on its way to sign-in). */
 export function assignTierFailure(error: unknown): { field?: string; toast?: string } {
-  void error;
-  throw new Error("not implemented");
+  const field = hasStatus(error, 422) ? fieldErrors(error)?.priceTierId : undefined;
+  if (field) return { field };
+  if (hasStatus(error, 404)) return { toast: "This reseller or price tier no longer exists." };
+  return hasStatus(error, 401) ? {} : { toast: "Could not save, try again" };
 }
 
 /** The toast after a tier is assigned, or removed when `tierName` is null. */
 export function tierAssignedMessage(reseller: Pick<ResellerView, "name">, tierName: string | null): string {
-  void reseller;
-  void tierName;
-  throw new Error("not implemented");
+  return `${reseller.name} now pays ${tierName ?? "base"} prices`;
 }

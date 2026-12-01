@@ -143,8 +143,8 @@ provided `COUNTY_TEST_JDBC_URL`. Never point tests at production credentials.
 | W2 | Harden the public order surface | P0 | done (V9 migration; link expiry, reissue, dashboard; rate limiting is a Cloudflare edge rule) | — (D3: ADR 0018) |
 | W3 | `order_event` (actor-level history) | P0 | done (V6 migration) | — |
 | W4 | Rename `purchase_order` → `sales_order` | P0 | done (V5 migration) | — |
-| W5 | Web UI (owner screens + reseller page) | P0 | not started | — |
-| W6 | Pagination on orders/products/resellers | P1 | not started | — |
+| W5 | Web UI (owner screens + reseller page) | P0 | done (county #6, #8, #11; screens for every API area except price tiers, see PI1) | — |
+| W6 | Pagination on orders/products/resellers | P1 | not started; parity increment 4 | — |
 | W7 | Minimal stock (`stock_on_hand`) | P1 | not started | W1 |
 | W8 | Product variants | P1 | not started | W1, W7 |
 | W9 | Delivery calendar depth | P2 | not started | — |
@@ -160,6 +160,8 @@ provided `COUNTY_TEST_JDBC_URL`. Never point tests at production credentials.
 | E2 | User journey Playwright tests, with a picture of every step (follow-up to E1; Jason's request of 2026-11-30) | P1 | done (web tests only: no API, contract, `web/app` or `web/lib` change; `docs/superpowers/plans/2026-11-30-user-journey-e2e.md`; `journey-owner`, `journey-reseller` and `journey-owner-phone` specs in `web/e2e-real` write `web/journey-screens/<journey>/NN-<step>.png`, order links masked, and CI uploads the folder as the `journey-screens` artifact, see `web/e2e-real/README.md`; the phone journey shows the Orders and Production run pages 498 px wide at 390 px, which is an open defect, not fixed here) | — |
 | UI1 | Orders and Production run scroll sideways at 390 px (found by E2) | P1 | open; priority proposed, not set by Jason (the page is 498 px wide at 390 px because the delivery date picker is 482 px wide; the status chips scrolling sideways is by design, UI design section 9; `web/journey-screens/owner-phone/01` to `06` show it; start with a reproducing `fitsWidth` assertion on Orders and Production run in `journey-owner-phone.spec.ts`, then fix) | — |
 | H1 | Hibernate validates the Flyway-migrated schema at start (`schema-management.strategy=validate`) | P0 | done (no migration, no entity, no OpenAPI change; `docs/superpowers/plans/2026-11-29-hibernate-schema-validation.md`; `SchemaValidationTest` pins the strategy and checks the entities against the run schema; the previous release also validates on a rollback, see `deploy/README.md`) | — |
+| PI1 | Price tier screens (parity increment 1): create, price, assign and retire tiers in the dashboard; web only, the API is county #4 | P0 (ADR 0020) | not started | — |
+| PI2 | Minimum order and order windows (parity increment 2, ADR 0014 feature 4) | P0 (ADR 0020) | not started | PD9 |
 
 `P0` = breaks the v1 promise or forces a data rewrite. `P1` = next slice. `P2` = explicit ceiling; do not
 start without a named customer.
@@ -172,6 +174,13 @@ ADR 0014 in `county-architecture` (accepted 2026-11-26) lifts the v1 scope freez
 features in this order: price tiers, quotes, receive-with-discrepancy, MOQ + order windows, payment links.
 W10 is the first of them. The other four are specified in the architecture repository's Beyond-v1 build
 plan, not in this queue.
+
+ADR 0020 (accepted 2026-12-01) widens the scope to Itemcount parity for the wholesale back office: 20
+increments in phases 0 to 4, in the order of the architecture repository's
+`design/2026-12-01-itemcount-parity-roadmap.md`. Phase 5 (POS, HRIS, marketplace and accounting sync,
+franchise groups) is not accepted. Each increment gets a `PI<n>` row on this board when it is planned; UI1 is
+increment 3, W6 increment 4, W9 increment 7, W8 increment 10, W7 increment 11. An increment that depends on an
+open `PD` decision (§5) does not start until Jason answers it.
 
 Feature 3, receive-with-discrepancy, is built, API and web: a delivered order takes one short-delivery
 report from the reseller (on their order link, no JavaScript needed) or the owner (on the order detail),
@@ -391,6 +400,22 @@ Resellers on a deactivated tier keep its prices until reassigned (owner decision
 | D2 | Rounding rule when quantity has three decimals | `HALF_UP` to centavos per line; order total = sum of rounded lines | ADR 0017 |
 | D3 | Reseller link lifetime | 90 days; reissue gives a new token and a new 90 days; expired behaves exactly like blocked | ADR 0018 |
 | D4 | BIR/receipts stance | No receipts, TIN, series or VAT flag while payment is a flag | ADR 0019 |
+
+Parity decisions (ADR 0020; the roadmap's §4 has proposed answers, which are not decisions):
+
+| ID | Decision | Answer | Blocks increment |
+|---|---|---|---|
+| PD1 | How far parity reaches | Phases 0 to 4; phase 5 after phase 3 ships (Jason, 2026-12-01) | — |
+| PD2 | Issue BIR invoices; VAT registration; what registration county needs | open | 18 |
+| PD3 | Payment provider, merchant account, fees | open | 17 |
+| PD4 | Pay before delivery (loosens mark-paid) | open | 16 |
+| PD5 | Roles; Google-only sign-in for staff | open | 5 |
+| PD6 | Stock taken at confirm or delivery; oversell; restore on cancel | open | 11 |
+| PD7 | Per-branch cut-off, delivery days, stock; reseller in one branch | open | 15 |
+| PD8 | SMS gateway, who pays, consent | open | 19 (SMS part) |
+| PD9 | Minimum order per order or per reseller per delivery date | open | 2 |
+| PD10 | Server-sent live updates instead of polling | open | 20 |
+| PD11 | Keep account-free reseller links (ADR 0003) | open | 5 |
 
 ADRs are in `county-architecture/adr/`. A new decision goes in this table with "open" in the Answer column
 until a human answers it. Do not implement against a guessed answer.

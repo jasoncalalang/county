@@ -858,3 +858,26 @@ test("tier prices: the API's 422 on a price shows under the field", async ({ bro
   await expect(table.getByText("must be greater than 0")).toBeVisible();
   await expect(table.getByLabel("Tier price of Tocino")).toHaveAttribute("aria-invalid", "true");
 });
+
+test("tier prices: an edit starts from the price that is set, and from nothing when none is", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+  });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const tocino = products.find((p: { name: string }) => p.name === "Tocino");
+  await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300.5 } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/price-tiers/${suki.id}`);
+  const table = page.getByRole("table");
+
+  await table.getByRole("button", { name: "₱300.50" }).click();
+  await expect(table.getByLabel("Tier price of Tocino")).toHaveValue("300.50");
+  await table.getByRole("button", { name: "Cancel" }).click();
+
+  await table.getByRole("row", { name: /Longganisa Hamonado/ }).getByRole("button", { name: "Base price" }).click();
+  await expect(table.getByLabel("Tier price of Longganisa Hamonado")).toHaveValue("");
+});

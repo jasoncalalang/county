@@ -88,6 +88,18 @@ test("R1: the owner gives a reseller her own prices, and a later change does not
   await expect(page.getByText("₱300.00").first()).toBeVisible();
   await expect(page.getByText("₱310.00")).toHaveCount(0);
   await expect(page.getByText("₱620.00")).toHaveCount(0);
+
+  // Clear sends the dashboard's DELETE; the real API answers 204 and the price goes back to base.
+  await page.getByRole("link", { name: "Price tiers" }).click();
+  await table.getByRole("row", { name: /Suki/ }).getByRole("link", { name: "Prices" }).click();
+  const cleared = page.waitForResponse((r) => r.request().method() === "DELETE" && /\/tier-prices\//.test(r.url()));
+  await table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Clear" }).click();
+  expect((await cleared).status()).toBe(204);
+  await expect(table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Base price" })).toBeVisible();
+  await expect(table.getByRole("button", { name: "Clear" })).toHaveCount(0);
+  const [tier] = (await ownerApi(OWNER, "/price-tiers")).body;
+  const after = (await ownerApi(OWNER, `/price-tiers/${tier.id}/prices`)).body;
+  expect(after.products.find((p: { productName: string }) => p.productName === "Tocino").tierPrice).toBeNull();
 });
 
 test("R2: after Retire the reseller keeps the tier's prices, and nobody new can be given it", async ({ browser }) => {

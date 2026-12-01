@@ -57,6 +57,11 @@ function TierEditor({ tierId }: { tierId: number }) {
     },
   });
 
+  const report = (failure: unknown) => {
+    const message = tierPriceFailure(failure);
+    if (message) toast(message, "error");
+  };
+
   async function save(product: TierProductPriceView, text: string) {
     const body = tierPriceBody(text);
     if (!body) return;
@@ -64,8 +69,7 @@ function TierEditor({ tierId }: { tierId: number }) {
       replace(await api.put<TierPricesView>(tierPricePath(product.productId, tierId), body));
       setEditing(null);
     } catch (failure) {
-      const message = tierPriceFailure(failure);
-      if (message) toast(message, "error");
+      report(failure);
     }
   }
 
@@ -75,8 +79,7 @@ function TierEditor({ tierId }: { tierId: number }) {
       await api.delete(tierPricePath(product.productId, tierId));
       edit((current) => current && withoutTierPrice(current, product.productId));
     } catch (failure) {
-      const message = tierPriceFailure(failure);
-      if (message) toast(message, "error");
+      report(failure);
     } finally {
       setBusy(false);
     }

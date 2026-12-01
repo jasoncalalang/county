@@ -676,3 +676,54 @@ test("tier prices: set a price, refuse bad ones without a request, clear it, and
   await expect(page.getByRole("heading", { name: "Price tier not found" })).toBeVisible();
   expect(sent).toEqual(["GET /api/price-tiers/99999/prices"]);
 });
+
+test("price tier assignment: choose a tier, the reseller's price list follows, and back to base prices", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const row = page.getByRole("row", { name: /Aling Rosa/ });
+  await expect(row.getByRole("cell", { name: "Base prices" })).toBeVisible();
+
+  await row.getByRole("button", { name: "Price tier", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  await expect(dialog.getByText("No price tiers yet.")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Price tiers" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } });
+  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const tocino = products.find((p: { name: string }) => p.name === "Tocino");
+  await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
+
+  await page.reload();
+  await row.getByRole("button", { name: "Price tier", exact: true }).click();
+  const choose = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  const select = choose.getByLabel("Price tier", { exact: true });
+  await expect(select.locator("option")).toHaveText(["Base prices", "Suki", "Wholesale"]);
+  await expect(choose.getByRole("button", { name: "Save" })).toBeDisabled();
+  await select.selectOption({ label: "Suki" });
+  await choose.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row.getByRole("cell", { name: "Suki" })).toBeVisible();
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const orderPage = await phone.newPage();
+  await orderPage.goto(link);
+  await expect(orderPage.locator("label", { hasText: "Tocino" })).toContainText("kg · ₱300.00");
+  await expect(orderPage.locator("label", { hasText: "Longganisa Hamonado" })).toContainText("pack · ₱120.00");
+
+  await row.getByRole("button", { name: "Price tier", exact: true }).click();
+  await page.getByRole("dialog", { name: "Price tier for Aling Rosa" }).getByLabel("Price tier", { exact: true }).selectOption({ label: "Base prices" });
+  await page.getByRole("dialog", { name: "Price tier for Aling Rosa" }).getByRole("button", { name: "Save" }).click();
+  await expect(row.getByRole("cell", { name: "Base prices" })).toBeVisible();
+  await orderPage.reload();
+  await expect(orderPage.locator("label", { hasText: "Tocino" })).toContainText("kg · ₱320.00");
+  await phone.close();
+});

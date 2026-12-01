@@ -205,6 +205,9 @@ function checkedTier(res, input, current) {
 /** Active tiers first, then by id, as the API lists them. */
 const tierViews = () => [...db.tiers].sort((a, b) => Number(b.active) - Number(a.active) || a.id - b.id).map(({ id, name, active }) => ({ id, name, active }));
 
+/** What a reseller pays for a product: the price on their tier if it has one, else the base price. */
+const priceFor = (reseller, product) => db.tierPrices.get(`${product.id}:${reseller.priceTierId}`) ?? product.price;
+
 /** A tier's prices beside the base prices, active products first, as the API answers. */
 const tierPricesView = (tier) => ({
   id: tier.id,
@@ -300,7 +303,7 @@ createServer(async (req, res) => {
           resellerName: reseller.name,
           deliveryDate: deliveryDate(),
           cutoff: db.tenant.cutoff,
-          products: db.products.filter((p) => p.active).map(({ id, name, unit, price }) => ({ id, name, unit, price })),
+          products: db.products.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, unit: p.unit, price: priceFor(reseller, p) })),
           recentOrders: db.orders
             .filter((o) => o.resellerId === reseller.id)
             .reverse()
@@ -319,7 +322,8 @@ createServer(async (req, res) => {
           if (!p.active) return field(res, `lines[${i}].productId`, `${p.name} is no longer available`);
           const bad = quantityProblem(p, line.quantity);
           if (bad) return field(res, `lines[${i}].quantity`, bad);
-          lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price: p.price, total: lineTotal(p.price, line.quantity) });
+          const price = priceFor(reseller, p);
+          lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
         }
         const order = {
           id: db.nextId++,
@@ -441,6 +445,18 @@ createServer(async (req, res) => {
         return send(res, 200, tierPricesView(tier));
       }
     }
+    if ((x = m(/^\/resellers\/(\d+)\/price-tier$/)) && req.method === "PUT") {
+      const r = db.resellers.find((q) => q.id === Number(x[1]));
+      if (!r) return problem(res, 404, "Not found");
+      const { priceTierId } = (await body(req)) ?? {};
+      if (priceTierId !== null) {
+        const tier = db.tiers.find((t) => t.id === priceTierId);
+        if (!tier) return problem(res, 404, "Not found");
+        if (!tier.active) return field(res, "priceTierId", "Price tier is not active");
+      }
+      r.priceTierId = priceTierId;
+      return send(res, 200, r);
+    }
     if ((x = m(/^\/resellers\/(\d+)\/(block|unblock|reissue-link)$/))) {
       const r = db.resellers.find((q) => q.id === Number(x[1]));
       if (!r) return problem(res, 404, "Not found");
@@ -498,7 +514,8 @@ createServer(async (req, res) => {
         if (!p) return problem(res, 404, "Not found");
         const bad = quantityProblem(p, line.quantity);
         if (bad) return field(res, `lines[${i}].quantity`, bad);
-        lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price: p.price, total: lineTotal(p.price, line.quantity) });
+        const price = priceFor(r, p);
+        lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
       }
       const q = {
         id: db.nextId++,

@@ -881,3 +881,28 @@ test("tier prices: an edit starts from the price that is set, and from nothing w
   await table.getByRole("row", { name: /Longganisa Hamonado/ }).getByRole("button", { name: "Base price" }).click();
   await expect(table.getByLabel("Tier price of Longganisa Hamonado")).toHaveValue("");
 });
+
+test("price tier assignment: a tier retired behind the dialog's back is refused, and the select goes back to what the reseller has", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const wholesale = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } })).json();
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const [rosa] = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  await request.put(`${API}/resellers/${rosa.id}/price-tier`, { headers: OWNER, data: { priceTierId: wholesale.id } });
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  await page.getByRole("row", { name: /Aling Rosa/ }).getByRole("button", { name: "Price tier", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  const select = dialog.getByLabel("Price tier", { exact: true });
+  await expect(select.locator("option")).toHaveText(["Base prices", "Wholesale", "Suki"]);
+
+  // Another tab retires Suki while the dialog is open.
+  await request.put(`${API}/price-tiers/${suki.id}`, { headers: OWNER, data: { name: "Suki", active: false } });
+  await select.selectOption({ label: "Suki" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await expect(dialog.getByText("Price tier is not active")).toBeVisible();
+  await expect(select.locator("option")).toHaveText(["Base prices", "Wholesale"]);
+  await expect(select.locator("option:checked")).toHaveText("Wholesale");
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+});

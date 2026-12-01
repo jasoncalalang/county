@@ -832,3 +832,29 @@ test("price tiers on a 390 px phone: cards, no table, no sideways scroll, a pric
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   expect(fits, "the editor scrolls sideways with a price set").toBe(true);
 });
+
+test("tier prices: the API's 422 on a price shows under the field", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320]] });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  await request.put(`${API}/products/${products[0].id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/price-tiers/${suki.id}`);
+  const table = page.getByRole("table");
+
+  // A price the screen accepts but the API refuses is shown under the field, not as a toast.
+  await table.getByRole("button", { name: "₱300.00" }).click();
+  await page.route("**/api/products/*/tier-prices/*", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({
+          status: 422,
+          contentType: "application/problem+json",
+          body: JSON.stringify({ status: 422, errors: { price: "must be greater than 0" } }),
+        })
+      : route.continue(),
+  );
+  await table.getByLabel("Tier price of Tocino").fill("250");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(table.getByText("must be greater than 0")).toBeVisible();
+  await expect(table.getByLabel("Tier price of Tocino")).toHaveAttribute("aria-invalid", "true");
+});

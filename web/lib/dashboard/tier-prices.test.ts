@@ -79,18 +79,22 @@ describe("tierLoadFailure", () => {
 });
 
 describe("tierPriceFailure", () => {
-  it("gives the API's price message for a 422 and the 404 text", () => {
-    expect(tierPriceFailure(refused(422, { price: "must be greater than 0" }))).toBe("must be greater than 0");
-    expect(tierPriceFailure(refused(404))).toBe("This product or price tier no longer exists.");
+  it("puts the API's price message on the field for a 422", () => {
+    expect(tierPriceFailure(refused(422, { price: "must be greater than 0" }))).toEqual({ field: "must be greater than 0" });
+  });
+
+  it("toasts that the product or tier is gone for a 404", () => {
+    expect(tierPriceFailure(refused(404))).toEqual({ toast: "This product or price tier no longer exists." });
   });
 
   it("gives nothing for a 401", () => {
-    expect(tierPriceFailure(refused(401))).toBeNull();
+    expect(tierPriceFailure(refused(401))).toEqual({});
   });
 
-  it("says to try again otherwise", () => {
-    expect(tierPriceFailure(refused(500))).toBe(TRY_AGAIN);
-    expect(tierPriceFailure(new TypeError("fetch failed"))).toBe(TRY_AGAIN);
+  it("toasts to try again otherwise, a 422 that names no price included", () => {
+    expect(tierPriceFailure(refused(422, { body: "Send a price" }))).toEqual({ toast: TRY_AGAIN });
+    expect(tierPriceFailure(refused(500))).toEqual({ toast: TRY_AGAIN });
+    expect(tierPriceFailure(new TypeError("fetch failed"))).toEqual({ toast: TRY_AGAIN });
   });
 });
 

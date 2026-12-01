@@ -1,5 +1,5 @@
 import type { TierPricesView } from "../api-types";
-import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { readPrice } from "./price";
 
 const PRICE_MESSAGE = "Enter a price above ₱0.00, or use Clear.";
@@ -44,9 +44,11 @@ export function tierLoadFailure(error: unknown): "missing" | "retry" {
   return hasStatus(error, 404) ? "missing" : "retry";
 }
 
-/** The toast for a refused tier price, or null when there is nothing to say (a 401 is already on its way to sign-in). */
-export function tierPriceFailure(error: unknown): string | null {
-  if (hasStatus(error, 404)) return "This product or price tier no longer exists.";
-  if (hasStatus(error, 422)) return fieldErrors(error)?.price ?? TRY_AGAIN;
-  return unexpectedFailure(error);
+/** A refused tier price: a message for the field, or a toast, or nothing (a 401 is already on its way to sign-in). */
+export function tierPriceFailure(error: unknown): { field?: string; toast?: string } {
+  const field = hasStatus(error, 422) ? fieldErrors(error)?.price : undefined;
+  if (field) return { field };
+  if (hasStatus(error, 404)) return { toast: "This product or price tier no longer exists." };
+  const message = unexpectedFailure(error);
+  return message ? { toast: message } : {};
 }

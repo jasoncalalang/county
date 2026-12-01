@@ -14,7 +14,8 @@ export function InlineEdit({
   initial: string;
   decimal?: boolean;
   validate: (value: string) => string | null;
-  onSave: (value: string) => Promise<void>;
+  /** Resolves with the message to show under the field when the save was refused. */
+  onSave: (value: string) => Promise<string | void>;
   onCancel: () => void;
 }) {
   const [value, setValue] = useState(initial);
@@ -26,8 +27,9 @@ export function InlineEdit({
     setError(problem);
     if (problem) return;
     setBusy(true);
-    await onSave(value);
+    const refused = await onSave(value);
     setBusy(false);
+    if (refused) setError(refused);
   }
 
   return (

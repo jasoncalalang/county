@@ -57,19 +57,21 @@ function TierEditor({ tierId }: { tierId: number }) {
     },
   });
 
-  const report = (failure: unknown) => {
-    const message = tierPriceFailure(failure);
+  const report = ({ toast: message }: ReturnType<typeof tierPriceFailure>) => {
     if (message) toast(message, "error");
   };
 
-  async function save(product: TierProductPriceView, text: string) {
+  /** Saves the price; resolves with the API's message for the field when it refused the price. */
+  async function save(product: TierProductPriceView, text: string): Promise<string | void> {
     const body = tierPriceBody(text);
     if (!body) return;
     try {
       replace(await api.put<TierPricesView>(tierPricePath(product.productId, tierId), body));
       setEditing(null);
     } catch (failure) {
-      report(failure);
+      const refused = tierPriceFailure(failure);
+      if (refused.field) return refused.field;
+      report(refused);
     }
   }
 
@@ -79,7 +81,7 @@ function TierEditor({ tierId }: { tierId: number }) {
       await api.delete(tierPricePath(product.productId, tierId));
       edit((current) => current && withoutTierPrice(current, product.productId));
     } catch (failure) {
-      report(failure);
+      report(tierPriceFailure(failure));
     } finally {
       setBusy(false);
     }

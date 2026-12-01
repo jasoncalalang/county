@@ -356,7 +356,40 @@ test("J1.9 files a delivery report", async () => {
   });
 });
 
-test("J1.10 signs out, and nobody else gets in", async ({ browser }) => {
+test("J1.10 gives a reseller her own prices", async () => {
+  await journey.step("Price tiers start empty", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Price tiers" }).click();
+    await expect(owner.getByRole("heading", { name: "No price tiers yet" })).toBeVisible();
+  });
+
+  await journey.step("The tier editor with Tocino priced for Suki", owner, async () => {
+    await owner.getByRole("button", { name: "Add price tier" }).first().click();
+    const dialog = owner.getByRole("dialog", { name: "Add price tier" });
+    await dialog.getByLabel("Name").fill("Suki");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    const table = owner.getByRole("table");
+    await table.getByRole("row", { name: /Suki/ }).getByRole("link", { name: "Prices" }).click();
+    await expect(owner.getByRole("heading", { name: "Suki", level: 1 })).toBeVisible();
+    await table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Base price" }).click();
+    await table.getByLabel("Tier price of Tocino").fill("300");
+    await table.getByRole("button", { name: "Save" }).click();
+    await expect(table.getByRole("button", { name: "₱300.00" })).toBeVisible();
+    await expect(table.getByRole("row", { name: /Tocino/ }).getByRole("cell", { name: "₱340.00" })).toBeVisible();
+  });
+
+  await journey.step("Aling Rosa is on Suki", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Resellers" }).click();
+    const row = owner.getByRole("row", { name: /Aling Rosa/ });
+    await expect(row.getByRole("cell", { name: "Base prices" })).toBeVisible();
+    await row.getByRole("button", { name: "Price tier", exact: true }).click();
+    const dialog = owner.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+    await dialog.getByLabel("Price tier", { exact: true }).selectOption({ label: "Suki" });
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(row.getByRole("cell", { name: "Suki" })).toBeVisible();
+  });
+});
+
+test("J1.11 signs out, and nobody else gets in", async ({ browser }) => {
   await journey.step("Signed out, back at the sign-in screen", owner, async () => {
     await owner.getByRole("button", { name: "Sign out" }).click();
     await expect(owner).toHaveURL(/\/$/);

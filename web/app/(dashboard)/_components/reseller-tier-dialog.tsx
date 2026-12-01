@@ -70,7 +70,11 @@ function TierForm({
     } catch (failure) {
       const refused = assignTierFailure(failure);
       setError(refused.field ?? null);
-      if (refused.field) onStale();
+      if (refused.field) {
+        // The tier was refused, so the list is out of date: reload it and go back to what the reseller has.
+        setValue(String(reseller.priceTierId ?? ""));
+        onStale();
+      }
       if (refused.toast) toast(refused.toast, "error");
     } finally {
       setBusy(false);

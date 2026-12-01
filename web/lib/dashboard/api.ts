@@ -83,8 +83,12 @@ export interface Verbs {
 }
 
 export function apiVerbs(call: Call): Verbs {
-  void call;
-  throw new Error("not implemented");
+  return {
+    get: (path) => call("GET", path),
+    post: (path, body) => call("POST", path, body),
+    put: (path, body) => call("PUT", path, body),
+    delete: (path) => call("DELETE", path),
+  };
 }
 
 const transport: Transport = { request, getSession, signOut };
@@ -98,15 +102,7 @@ export function useApi() {
     [token],
   );
 
-  return useMemo(
-    () => ({
-      ready: Boolean(token),
-      get: <T,>(path: string) => call<T>("GET", path),
-      post: <T,>(path: string, body?: unknown) => call<T>("POST", path, body),
-      put: <T,>(path: string, body: unknown) => call<T>("PUT", path, body),
-    }),
-    [call, token],
-  );
+  return useMemo(() => ({ ready: Boolean(token), ...apiVerbs(call) }), [call, token]);
 }
 
 export type Api = ReturnType<typeof useApi>;

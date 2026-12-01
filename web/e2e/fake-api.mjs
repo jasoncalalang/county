@@ -455,7 +455,8 @@ createServer(async (req, res) => {
         if (!tier.active) return field(res, "priceTierId", "Price tier is not active");
       }
       r.priceTierId = priceTierId;
-      return send(res, 200, r);
+      // Like the API, a tier change answers with lastOrderAt: null, whatever the reseller has ordered.
+      return send(res, 200, { ...r, lastOrderAt: null });
     }
     if ((x = m(/^\/resellers\/(\d+)\/(block|unblock|reissue-link)$/))) {
       const r = db.resellers.find((q) => q.id === Number(x[1]));

@@ -381,11 +381,15 @@ test("J1.10 gives a reseller her own prices", async () => {
     await nav(owner).getByRole("link", { name: "Resellers" }).click();
     const row = owner.getByRole("row", { name: /Aling Rosa/ });
     await expect(row.getByRole("cell", { name: "Base prices" })).toBeVisible();
+    await expect(row.getByText(/^\w{3}, \d{1,2} \w{3}$/)).toBeVisible();
     await row.getByRole("button", { name: "Price tier", exact: true }).click();
     const dialog = owner.getByRole("dialog", { name: "Price tier for Aling Rosa" });
     await dialog.getByLabel("Price tier", { exact: true }).selectOption({ label: "Suki" });
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(row.getByRole("cell", { name: "Suki" })).toBeVisible();
+    // The API's answer to the assignment carries no last order; the row must keep the one it had.
+    await expect(row.getByText("No orders yet")).toHaveCount(0);
+    await expect(row.getByText(/^\w{3}, \d{1,2} \w{3}$/)).toBeVisible();
   });
 });
 

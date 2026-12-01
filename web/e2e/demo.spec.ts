@@ -919,3 +919,25 @@ test("price tier assignment: with every tier retired the dialog says so", async 
   await expect(dialog.getByText("No price tiers yet.")).toHaveCount(0);
   await expect(dialog.getByRole("link", { name: "Price tiers" })).toBeVisible();
 });
+
+test("price tier assignment: the reseller's row keeps its last order", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, { products: [["Tocino", "kg", 320]], resellers: [["Aling Rosa", "0917 123 4567"]] });
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } });
+  const phone = await browser.newPage();
+  await phone.goto(link);
+  await phone.getByLabel("Quantity of Tocino").fill("1");
+  await phone.getByRole("button", { name: "Place order" }).click();
+  await expect(phone.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const row = page.getByRole("row", { name: /Aling Rosa/ });
+  await expect(row.getByText(/^\w{3}, \d{1,2} \w{3}$/)).toBeVisible();
+  await row.getByRole("button", { name: "Price tier", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  await dialog.getByLabel("Price tier", { exact: true }).selectOption({ label: "Suki" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByRole("cell", { name: "Suki" })).toBeVisible();
+  await expect(row.getByText("No orders yet")).toHaveCount(0);
+  await expect(row.getByText(/^\w{3}, \d{1,2} \w{3}$/)).toBeVisible();
+});

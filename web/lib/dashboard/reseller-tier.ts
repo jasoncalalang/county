@@ -60,3 +60,9 @@ export function nothingToChoose(reseller: Pick<ResellerView, "priceTierId">, tie
   if (tierChoices(reseller, tiers).length > 1) return null;
   return tiers.length === 0 ? "No price tiers yet." : "No active price tiers.";
 }
+
+/** The reseller as the list holds it, with only the tier taken from the API's answer to an assignment. */
+export function withAssignedTier(reseller: ResellerView, answer: Pick<ResellerView, "priceTierId">): ResellerView {
+  void answer;
+  throw new Error("not implemented");
+}

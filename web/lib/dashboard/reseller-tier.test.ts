@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { PriceTierView } from "../api-types";
+import type { PriceTierView, ResellerView } from "../api-types";
 import { ApiError } from "./api";
-import { assignTierFailure, nothingToChoose, readTierChoice, tierAssignedMessage, tierChanged, tierChoices, tierLabel } from "./reseller-tier";
+import { assignTierFailure, nothingToChoose, readTierChoice, tierAssignedMessage, tierChanged, tierChoices, tierLabel, withAssignedTier } from "./reseller-tier";
 
 // Which price tier a reseller is on, and the choices the owner is offered when moving them.
 
@@ -126,5 +126,34 @@ describe("nothingToChoose", () => {
 
   it("is null for a reseller on a retired tier, who can still be moved to base prices", () => {
     expect(nothingToChoose({ priceTierId: 9 }, [tier(9, "Old prices", false)])).toBeNull();
+  });
+});
+
+describe("withAssignedTier", () => {
+  const rosa: ResellerView = {
+    id: 3,
+    name: "Aling Rosa",
+    mobile: "+639171234567",
+    status: "active",
+    token: "fake-token",
+    orderLink: "https://orders.example.test/3",
+    linkExpiresAt: "2027-06-01T00:00:00Z",
+    lastOrderAt: "2026-11-30T02:00:00Z",
+    priceTierId: null,
+  };
+
+  // The API answers a tier change with lastOrderAt: null, whatever the reseller has ordered.
+  const answer = { ...rosa, status: "invited" as const, lastOrderAt: null, priceTierId: 7 };
+
+  it("takes the tier from the answer and keeps everything else the list had", () => {
+    expect(withAssignedTier(rosa, answer)).toEqual({ ...rosa, priceTierId: 7 });
+  });
+
+  it("takes a cleared tier too, and returns a new reseller", () => {
+    const onTier = { ...rosa, priceTierId: 7 };
+    const cleared = withAssignedTier(onTier, { priceTierId: null });
+    expect(cleared).toEqual({ ...rosa, priceTierId: null });
+    expect(cleared).not.toBe(onTier);
+    expect(onTier.priceTierId).toBe(7);
   });
 });

@@ -24,7 +24,7 @@ export function fieldError(error: unknown, field: string): string | undefined {
   return error instanceof ApiError ? error.fields[field] : undefined;
 }
 
-export type Method = "GET" | "POST" | "PUT";
+export type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 export async function request(token: string | undefined, method: Method, path: string, body?: unknown): Promise<Response> {
   return fetch(`/api${path}`, {
@@ -70,6 +70,21 @@ export async function callApi<T>(
     }
   }
   return parse<T>(response);
+}
+
+/** What the verbs call through: `callApi` with the transport and the token already chosen. */
+export type Call = <T>(method: Method, path: string, body?: unknown) => Promise<T>;
+
+export interface Verbs {
+  get: <T>(path: string) => Promise<T>;
+  post: <T>(path: string, body?: unknown) => Promise<T>;
+  put: <T>(path: string, body: unknown) => Promise<T>;
+  delete: <T>(path: string) => Promise<T>;
+}
+
+export function apiVerbs(call: Call): Verbs {
+  void call;
+  throw new Error("not implemented");
 }
 
 const transport: Transport = { request, getSession, signOut };

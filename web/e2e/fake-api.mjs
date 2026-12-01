@@ -8,7 +8,7 @@ const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
 
 function reset() {
-  db = { tenant: null, products: [], tiers: [], resellers: [], orders: [], quotes: [], reports: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
+  db = { tenant: null, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
 }
 reset();
 
@@ -204,6 +204,16 @@ function checkedTier(res, input, current) {
 }
 /** Active tiers first, then by id, as the API lists them. */
 const tierViews = () => [...db.tiers].sort((a, b) => Number(b.active) - Number(a.active) || a.id - b.id).map(({ id, name, active }) => ({ id, name, active }));
+
+/** A tier's prices beside the base prices, active products first, as the API answers. */
+const tierPricesView = (tier) => ({
+  id: tier.id,
+  name: tier.name,
+  active: tier.active,
+  products: [...db.products]
+    .sort((a, b) => Number(b.active) - Number(a.active) || a.id - b.id)
+    .map((p) => ({ productId: p.id, productName: p.name, unit: p.unit, basePrice: p.price, tierPrice: db.tierPrices.get(`${p.id}:${tier.id}`) ?? null })),
+});
 
 async function body(req) {
   let text = "";
@@ -412,6 +422,24 @@ createServer(async (req, res) => {
       if (!checked) return;
       Object.assign(tier, checked);
       return send(res, 200, { id: tier.id, name: tier.name, active: tier.active });
+    }
+    if ((x = m(/^\/price-tiers\/(\d+)\/prices$/))) {
+      const tier = db.tiers.find((t) => t.id === Number(x[1]));
+      return tier ? send(res, 200, tierPricesView(tier)) : problem(res, 404, "Not found");
+    }
+    if ((x = m(/^\/products\/(\d+)\/tier-prices\/(\d+)$/))) {
+      const product = db.products.find((p) => p.id === Number(x[1]));
+      const tier = db.tiers.find((t) => t.id === Number(x[2]));
+      if (!product || !tier) return problem(res, 404, "Not found");
+      const key = `${product.id}:${tier.id}`;
+      if (req.method === "DELETE") return db.tierPrices.delete(key), send(res, 204);
+      if (req.method === "PUT") {
+        const { price } = (await body(req)) ?? {};
+        if (typeof price !== "number" || !(price > 0)) return field(res, "price", "must be greater than 0");
+        if (price >= 1e10 || Math.abs(price * 100 - Math.round(price * 100)) > 1e-6) return field(res, "price", "numeric value out of bounds (<10 digits>.<2 digits> expected)");
+        db.tierPrices.set(key, price);
+        return send(res, 200, tierPricesView(tier));
+      }
     }
     if ((x = m(/^\/resellers\/(\d+)\/(block|unblock|reissue-link)$/))) {
       const r = db.resellers.find((q) => q.id === Number(x[1]));

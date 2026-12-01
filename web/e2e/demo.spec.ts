@@ -548,8 +548,10 @@ test("link expiry: the owner sees when a link expires, an expired one is marked,
 // resellers it needs through the API, so these tests do not depend on the ones above.
 type Seed = { products?: [name: string, unit: "pack" | "kg" | "pc", price: number][]; resellers?: [name: string, mobile: string][] };
 
+const OWNER = { authorization: "Bearer e2e-id-token" };
+
 async function freshBusiness(request: APIRequestContext, { products = [], resellers = [] }: Seed = {}): Promise<string[]> {
-  const headers = { authorization: "Bearer e2e-id-token" };
+  const headers = OWNER;
   await request.post(`${API}/__reset`);
   await request.post(`${API}/tenants`, { headers, data: { name: "Nena's Longganisa", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] } });
   for (const [name, unit, price] of products) await request.post(`${API}/products`, { headers, data: { name, unit, price, active: true } });
@@ -615,4 +617,62 @@ test("price tiers: add, refuse a duplicate and a blank name, rename, and show ma
   await addTier("<i>VIP</i>");
   await expect(page.getByRole("cell", { name: "<i>VIP</i>" })).toBeVisible();
   await expect(page.locator("main i")).toHaveCount(0);
+});
+
+test("tier prices: set a price, refuse bad ones without a request, clear it, and a tier that is not there", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+  });
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } });
+  const page = await signedIn(browser, baseURL!);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/price-tiers/") || r.url().includes("/tier-prices/")) sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  });
+
+  await page.goto("/price-tiers");
+  await page.getByRole("row", { name: /Suki/ }).getByRole("link", { name: "Prices" }).click();
+  await expect(page).toHaveURL(/\/price-tiers\/\d+$/);
+  await expect(page.getByRole("heading", { name: "Suki", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "← Price tiers" })).toBeVisible();
+  const table = page.getByRole("table");
+  const hamonado = table.getByRole("row", { name: /Longganisa Hamonado/ });
+  await expect(hamonado.getByRole("cell", { name: "₱120.00" })).toBeVisible();
+  await expect(hamonado.getByRole("button", { name: "Base price" })).toBeVisible();
+  const tocino = table.getByRole("row", { name: /Tocino/ });
+  await expect(tocino.getByRole("cell", { name: "₱320.00" })).toBeVisible();
+  await expect(tocino.getByRole("button", { name: "Clear" })).toHaveCount(0);
+
+  sent.length = 0;
+  await tocino.getByRole("button", { name: "Base price" }).click();
+  for (const bad of ["0", "10000000000"]) {
+    await table.getByLabel("Tier price of Tocino").fill(bad);
+    await table.getByRole("button", { name: "Save" }).click();
+    await expect(table.getByText("Enter a price above ₱0.00, or use Clear.")).toBeVisible();
+  }
+  expect(sent).toEqual([]);
+
+  await table.getByLabel("Tier price of Tocino").fill("300");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(table.getByRole("button", { name: "₱300.00" })).toBeVisible();
+  await expect(table.getByRole("row", { name: /Tocino/ }).getByRole("cell", { name: "₱320.00" })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatch(/^PUT \/api\/products\/\d+\/tier-prices\/\d+$/);
+
+  await table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Base price" })).toBeVisible();
+  await expect(table.getByRole("button", { name: "Clear" })).toHaveCount(0);
+  expect(sent[1]).toMatch(/^DELETE \/api\/products\/\d+\/tier-prices\/\d+$/);
+
+  sent.length = 0;
+  await page.goto("/price-tiers/abc");
+  await expect(page.getByRole("heading", { name: "Price tier not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to price tiers" })).toBeVisible();
+  expect(sent).toEqual([]);
+  await page.goto("/price-tiers/99999");
+  await expect(page.getByRole("heading", { name: "Price tier not found" })).toBeVisible();
+  expect(sent).toEqual(["GET /api/price-tiers/99999/prices"]);
 });

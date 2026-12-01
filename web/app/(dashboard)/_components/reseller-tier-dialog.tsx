@@ -8,20 +8,21 @@ import ui from "../../ui.module.css";
 import { Dialog, DialogActions } from "./dialog";
 import { useShell } from "./shell";
 
+interface Props {
+  tiers: PriceTierView[];
+  onClose: () => void;
+  onSaved: (updated: ResellerView, tierName: string | null) => void;
+  /** The API refused the tier the owner chose: the list the dialog was built from is out of date. */
+  onStale: () => void;
+}
+
 export function ResellerTierDialog({
   reseller,
   tiers,
   onClose,
   onSaved,
   onStale,
-}: {
-  reseller: ResellerView | null;
-  tiers: PriceTierView[];
-  onClose: () => void;
-  onSaved: (updated: ResellerView, tierName: string | null) => void;
-  /** The API refused the tier the owner chose: the list the dialog was built from is out of date. */
-  onStale: () => void;
-}) {
+}: Props & { reseller: ResellerView | null }) {
   return (
     <Dialog open={reseller !== null} title={reseller ? `Price tier for ${reseller.name}` : ""} onClose={onClose}>
       {reseller && <TierForm reseller={reseller} tiers={tiers} onClose={onClose} onSaved={onSaved} onStale={onStale} />}
@@ -35,13 +36,7 @@ function TierForm({
   onClose,
   onSaved,
   onStale,
-}: {
-  reseller: ResellerView;
-  tiers: PriceTierView[];
-  onClose: () => void;
-  onSaved: (updated: ResellerView, tierName: string | null) => void;
-  onStale: () => void;
-}) {
+}: Props & { reseller: ResellerView }) {
   const api = useApi();
   const { toast } = useShell();
   const [value, setValue] = useState(String(reseller.priceTierId ?? ""));

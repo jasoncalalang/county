@@ -23,6 +23,7 @@ export function InlineEdit({
   const [busy, setBusy] = useState(false);
 
   async function commit() {
+    if (busy) return;
     const problem = validate(value);
     setError(problem);
     if (problem) return;

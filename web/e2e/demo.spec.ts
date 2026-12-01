@@ -802,3 +802,33 @@ test("price tier retire: resellers keep its prices, nobody new can be given it, 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("table").getByRole("row", { name: /Suki/ })).toHaveCount(2);
 });
+
+test("price tiers on a 390 px phone: cards, no table, no sideways scroll, a price set from its card", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const page = await signedIn(browser, baseURL!, 390);
+
+  for (const path of ["/price-tiers", `/price-tiers/${suki.id}`, "/resellers"]) {
+    await page.goto(path);
+    await expect(page.locator("main ul li").first()).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(0);
+    const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+    expect(fits, `${path} scrolls sideways`).toBe(true);
+  }
+
+  await page.goto(`/price-tiers/${suki.id}`);
+  const cards = page.locator("main ul");
+  const tocino = cards.getByRole("listitem").filter({ hasText: "Tocino" });
+  await tocino.getByRole("button", { name: "Base price" }).click();
+  await cards.getByLabel("Tier price of Tocino").fill("300");
+  await cards.getByRole("button", { name: "Save" }).click();
+  await expect(tocino.getByRole("button", { name: "₱300.00" })).toBeVisible();
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  expect(fits, "the editor scrolls sideways with a price set").toBe(true);
+});

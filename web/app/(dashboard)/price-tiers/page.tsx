@@ -39,14 +39,18 @@ export default function PriceTiersPage() {
     onError: () => toast("Could not load resellers, try again", "error"),
   });
 
+  const report = (error: unknown) => {
+    const message = saveTierFailure(error);
+    if (message) toast(message, "error");
+  };
+
   async function rename(tier: PriceTierView, text: string): Promise<boolean> {
     try {
       const updated = await api.put<PriceTierView>(`/price-tiers/${tier.id}`, renameBody(text));
       setTiers((all) => all?.map((t) => (t.id === updated.id ? updated : t)) ?? all);
       return true;
     } catch (error) {
-      const message = saveTierFailure(error);
-      if (message) toast(message, "error");
+      report(error);
       return false;
     }
   }
@@ -59,8 +63,7 @@ export default function PriceTiersPage() {
       reload();
       toast(`${tier.name} retired`);
     } catch (error) {
-      const message = saveTierFailure(error);
-      if (message) toast(message, "error");
+      report(error);
     } finally {
       setBusy(false);
     }

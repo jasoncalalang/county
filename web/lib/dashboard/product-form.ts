@@ -1,12 +1,11 @@
 import type { ProductInput, ProductView, Unit } from "../api-types";
-import { fieldErrors, hasStatus } from "./errors";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import { readPrice } from "./price";
 
 export type ProductErrors = { name?: string; price?: string; form?: string };
 
 const NAME_MESSAGE = "Use 1 to 80 characters.";
 const PRICE_MESSAGE = "Enter a price above ₱0.00.";
-const TRY_AGAIN = "Could not save, try again";
 
 /** Active products first, the order within each group kept. */
 export function sortProducts(products: ProductView[]): ProductView[] {
@@ -60,5 +59,5 @@ export function saveProductFailure(error: unknown, change: Partial<ProductInput>
   if (hasStatus(error, 409)) return change.unit ? "This product is in use; its unit cannot change." : "Another active product has that name.";
   const fields = fieldErrors(error);
   if (fields) return Object.values(fields)[0];
-  return hasStatus(error, 401) ? null : TRY_AGAIN;
+  return unexpectedFailure(error);
 }

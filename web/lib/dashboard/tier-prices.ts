@@ -1,9 +1,8 @@
 import type { TierPricesView } from "../api-types";
-import { fieldErrors, hasStatus } from "./errors";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import { readPrice } from "./price";
 
 const PRICE_MESSAGE = "Enter a price above ₱0.00, or use Clear.";
-const TRY_AGAIN = "Could not save, try again";
 
 /** The tier id in the address: a positive whole number of up to fifteen digits, else null. */
 export function tierIdFromParam(text: string): number | null {
@@ -49,5 +48,5 @@ export function tierLoadFailure(error: unknown): "missing" | "retry" {
 export function tierPriceFailure(error: unknown): string | null {
   if (hasStatus(error, 404)) return "This product or price tier no longer exists.";
   if (hasStatus(error, 422)) return fieldErrors(error)?.price ?? TRY_AGAIN;
-  return hasStatus(error, 401) ? null : TRY_AGAIN;
+  return unexpectedFailure(error);
 }

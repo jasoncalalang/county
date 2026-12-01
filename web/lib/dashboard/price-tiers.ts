@@ -1,10 +1,9 @@
 import type { PriceTierInput, PriceTierView, ResellerView } from "../api-types";
-import { fieldErrors, hasStatus } from "./errors";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 
 export type TierErrors = { name?: string; form?: string };
 
 const NAME_MESSAGE = "Use 1 to 80 characters.";
-const TRY_AGAIN = "Could not save, try again";
 
 export function validateTierName(text: string): string | null {
   const name = text.trim();
@@ -37,7 +36,7 @@ export function saveTierFailure(error: unknown): string | null {
   if (hasStatus(error, 404)) return "This price tier no longer exists.";
   const fields = fieldErrors(error);
   if (fields) return Object.values(fields)[0];
-  return hasStatus(error, 401) ? null : TRY_AGAIN;
+  return unexpectedFailure(error);
 }
 
 /** How many of the resellers are on this tier. */

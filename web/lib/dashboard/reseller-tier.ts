@@ -1,5 +1,5 @@
 import type { PriceTierView, ResellerView } from "../api-types";
-import { fieldErrors, hasStatus } from "./errors";
+import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { tierIdFromParam } from "./tier-prices";
 
 export interface TierChoice {
@@ -46,7 +46,8 @@ export function assignTierFailure(error: unknown): { field?: string; toast?: str
   const field = hasStatus(error, 422) ? fieldErrors(error)?.priceTierId : undefined;
   if (field) return { field };
   if (hasStatus(error, 404)) return { toast: "This reseller or price tier no longer exists." };
-  return hasStatus(error, 401) ? {} : { toast: "Could not save, try again" };
+  const message = unexpectedFailure(error);
+  return message ? { toast: message } : {};
 }
 
 /** The toast after a tier is assigned, or removed when `tierName` is null. */

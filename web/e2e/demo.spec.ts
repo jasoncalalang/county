@@ -605,8 +605,10 @@ test("price tiers: add, refuse a duplicate and a blank name, rename, and show ma
   await expect(page.getByRole("row")).toHaveCount(2);
 
   await wholesale.getByRole("button", { name: "Wholesale" }).click();
-  await page.getByLabel("Name of Wholesale").fill("Suki");
-  await page.getByRole("button", { name: "Save" }).click();
+  // The cards hold an editor too (hidden at this width), so the table scopes the locators.
+  const table = page.getByRole("table");
+  await table.getByLabel("Name of Wholesale").fill("Suki");
+  await table.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("row", { name: /Suki/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Wholesale/ })).toHaveCount(0);
 

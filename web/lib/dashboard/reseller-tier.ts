@@ -57,7 +57,6 @@ export function tierAssignedMessage(reseller: Pick<ResellerView, "name">, tierNa
 
 /** The line that replaces the select when it would offer nothing but base prices, else null. */
 export function nothingToChoose(reseller: Pick<ResellerView, "priceTierId">, tiers: PriceTierView[]): string | null {
-  void reseller;
-  void tiers;
-  throw new Error("not implemented");
+  if (tierChoices(reseller, tiers).length > 1) return null;
+  return tiers.length === 0 ? "No price tiers yet." : "No active price tiers.";
 }

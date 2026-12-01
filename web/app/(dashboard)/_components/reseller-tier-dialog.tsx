@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { PriceTierView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { assignTierFailure, readTierChoice, tierChanged, tierChoices } from "@/lib/dashboard/reseller-tier";
+import { assignTierFailure, nothingToChoose, readTierChoice, tierChanged, tierChoices } from "@/lib/dashboard/reseller-tier";
 import ui from "../../ui.module.css";
 import { Dialog, DialogActions } from "./dialog";
 import { useShell } from "./shell";
@@ -45,11 +45,12 @@ function TierForm({
 
   const choices = tierChoices(reseller, tiers);
   const choice = readTierChoice(value, tiers);
+  const nothing = nothingToChoose(reseller, tiers);
 
-  if (choices.length === 1) {
+  if (nothing) {
     return (
       <>
-        <p>No price tiers yet.</p>
+        <p>{nothing}</p>
         <Link href="/price-tiers">Price tiers</Link>
         <DialogActions>
           <button type="button" className={ui.secondary} onClick={onClose}>

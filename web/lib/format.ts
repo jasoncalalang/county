@@ -62,6 +62,12 @@ const timeOfDay = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
   timeZone: TIME_ZONE,
 });
+const clock24 = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: TIME_ZONE,
+});
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: TIME_ZONE });
 const dayKey = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
@@ -77,7 +83,9 @@ export function manilaDate(instant: Date): string {
 
 /** The Manila clock time of an instant as `HH:mm`, on the 24-hour clock. */
 export function manilaClock(iso: string): string {
-  throw new Error(`Not built yet: ${iso}`);
+  const parts = clock24.formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("hour")}:${get("minute")}`;
 }
 
 /** `9:12 AM` when placed today, else `Tue 3:40 PM` (interface design 6.3). */

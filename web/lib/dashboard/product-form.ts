@@ -48,16 +48,25 @@ export function readProductForm(data: FormData): { ok: true; input: ProductInput
   return { ok: true, input: { name, unit, price, active: true, minOrderQuantity: minimum.quantity ?? 0 } };
 }
 
-/** What an inline edit of the name, price or minimum changes. A price or minimum that does not read changes nothing. */
+type EditableField = "name" | "price" | "minimum";
+
+/** What each inline edit changes. A price or minimum that does not read changes nothing. */
+const CHANGES: Record<EditableField, (value: string, product: Pick<ProductView, "price" | "unit" | "minOrderQuantity">) => Partial<ProductInput>> = {
+  name: (value) => ({ name: value.trim() }),
+  price: (value, product) => ({ price: readPrice(value) ?? product.price }),
+  minimum: (value, product) => {
+    const minimum = parseQuantity(value, product.unit);
+    return { minOrderQuantity: "error" in minimum ? product.minOrderQuantity : (minimum.quantity ?? 0) };
+  },
+};
+
+/** What an inline edit of the name, price or minimum changes. */
 export function productChange(
-  field: "name" | "price" | "minimum",
+  field: EditableField,
   value: string,
   product: Pick<ProductView, "price" | "unit" | "minOrderQuantity">,
 ): Partial<ProductInput> {
-  if (field === "name") return { name: value.trim() };
-  if (field === "price") return { price: readPrice(value) ?? product.price };
-  const minimum = parseQuantity(value, product.unit);
-  return { minOrderQuantity: "error" in minimum ? product.minOrderQuantity : (minimum.quantity ?? 0) };
+  return CHANGES[field](value, product);
 }
 
 /** The whole product with the change on top: the API replaces the product, it does not patch it. */

@@ -43,4 +43,9 @@ public class Business extends PanacheEntityBase {
   public static Business ownedBy(long userId) {
     return find("ownerUserId", userId).firstResult();
   }
+
+  /** The owner's business read under {@code lock}: the row is as it is when the lock is granted. */
+  public static Business ownedBy(long userId, LockModeType lock) {
+    return find("ownerUserId", userId).withLock(lock).firstResult();
+  }
 }

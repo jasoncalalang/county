@@ -67,7 +67,7 @@ public class Owners {
 
   @Transactional
   public Results.Business saveSettings(String subject, Requests.Settings input) {
-    var business = tenants.of(subject);
+    var business = tenants.lockedOf(subject);
     apply(business, input);
     Business.flush();
     return BusinessResults.of(business);

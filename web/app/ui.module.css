@@ -509,6 +509,22 @@ button:disabled {
     overflow-x: auto;
   }
 }
+
+/* Text with no space (a long name, a note) wraps inside the page below 900 px. A table or the
+   date picker broken mid-word to save width would read worse than a scrolled table. */
+@media screen and (max-width: 899px) {
+  .main {
+    overflow-wrap: anywhere;
+  }
+  .table,
+  .datePicker {
+    overflow-wrap: normal;
+  }
+  .field select {
+    width: 100%;
+    min-width: 0;
+  }
+}
 .inactiveRow td:first-child,
 .inactiveName {
   color: var(--ink-muted);

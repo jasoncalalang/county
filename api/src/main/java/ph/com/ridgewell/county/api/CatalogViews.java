@@ -9,7 +9,8 @@ final class CatalogViews {
   private CatalogViews() {}
 
   static Views.Product product(Results.Product p) {
-    return new Views.Product(p.id(), p.name(), p.unit(), p.price(), p.active());
+    return new Views.Product(
+        p.id(), p.name(), p.unit(), p.price(), p.active(), Quantity.wire(p.minOrderQuantity()));
   }
 
   static List<Views.Product> products(List<Results.Product> products) {

@@ -26,9 +26,16 @@ public final class Inputs {
       @Pattern(regexp = "pack|kg|pc") @NotNull String unit,
       @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
           BigDecimal price,
-      Boolean active) {
+      Boolean active,
+      @DecimalMin(value = "0", message = "Use 0 or more")
+          @DecimalMax(value = "9999", message = "Use at most 9999")
+          @Digits(
+              integer = 4,
+              fraction = 3,
+              message = "Use up to 3 decimal places and no more than 9999")
+          BigDecimal minOrderQuantity) {
     Requests.Product toRequest() {
-      return new Requests.Product(name, unit, price, active);
+      return new Requests.Product(name, unit, price, active, minOrderQuantity);
     }
   }
 

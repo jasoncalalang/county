@@ -27,7 +27,9 @@ public final class Views {
       String name,
       @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
       BigDecimal price,
-      boolean active) {}
+      boolean active,
+      @Schema(description = "Least a reseller must order per delivery date; 0 means none")
+          BigDecimal minOrderQuantity) {}
 
   @Schema(name = "CatalogProductView")
   public record CatalogProduct(

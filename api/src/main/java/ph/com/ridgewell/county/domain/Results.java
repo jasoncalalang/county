@@ -22,7 +22,13 @@ public final class Results {
 
   public record SettingsPreview(LocalDate deliveryDate, String timeZone) {}
 
-  public record Product(long id, String name, String unit, BigDecimal price, boolean active) {}
+  public record Product(
+      long id,
+      String name,
+      String unit,
+      BigDecimal price,
+      boolean active,
+      BigDecimal minOrderQuantity) {}
 
   public record PriceTier(long id, String name, boolean active) {}
 

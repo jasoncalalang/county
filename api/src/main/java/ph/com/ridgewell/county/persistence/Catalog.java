@@ -6,11 +6,13 @@ import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Unit;
 
 /** The owner's products. */
 @ApplicationScoped
@@ -48,7 +50,18 @@ public class Catalog {
     return save(product, input);
   }
 
+  /** An omitted minimum keeps the stored one (none on a new product); the unit must allow it. */
+  private static BigDecimal minimum(Product product, Requests.Product input) {
+    BigDecimal minimum =
+        input.minOrderQuantity() == null ? product.minOrderQuantity : input.minOrderQuantity();
+    if (!Unit.of(input.unit()).allows(minimum))
+      throw Refusal.field(
+          "minOrderQuantity", "Use a whole number: this product is sold by the " + input.unit());
+    return minimum;
+  }
+
   private static Results.Product save(Product product, Requests.Product input) {
+    product.minOrderQuantity = minimum(product, input);
     product.name = input.name().trim();
     product.unit = input.unit();
     product.price = input.price().setScale(2, RoundingMode.UNNECESSARY);
@@ -58,6 +71,6 @@ public class Catalog {
   }
 
   private static Results.Product view(Product p) {
-    return new Results.Product(p.id, p.name, p.unit, p.price, p.active);
+    return new Results.Product(p.id, p.name, p.unit, p.price, p.active, p.minOrderQuantity);
   }
 }

@@ -478,6 +478,11 @@ components:
           multipleOf: 0.01
         active:
           type: boolean
+        minOrderQuantity:
+          type: number
+          maximum: 9999
+          minimum: 0
+          multipleOf: 0.001
     ProductView:
       type: object
       properties:
@@ -496,6 +501,9 @@ components:
           type: number
         active:
           type: boolean
+        minOrderQuantity:
+          type: number
+          description: Least a reseller must order per delivery date; 0 means none
     ProductionLineView:
       type: object
       properties:

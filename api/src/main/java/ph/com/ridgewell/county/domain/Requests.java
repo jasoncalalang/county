@@ -16,8 +16,12 @@ public final class Requests {
    */
   public record Settings(String name, String cutoff, Set<Integer> deliveryDays) {}
 
-  /** A product's name, unit and price; {@code active} is null when the caller left it unset. */
-  public record Product(String name, String unit, BigDecimal price, Boolean active) {}
+  /**
+   * A product's name, unit, price and minimum order per delivery date. {@code active} and {@code
+   * minOrderQuantity} are null when the caller left them unset: the stored value is kept.
+   */
+  public record Product(
+      String name, String unit, BigDecimal price, Boolean active, BigDecimal minOrderQuantity) {}
 
   /** A quantity of a product on an order or a quote. */
   public record Line(long productId, BigDecimal quantity) {}

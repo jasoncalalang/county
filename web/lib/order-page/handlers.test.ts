@@ -140,6 +140,20 @@ describe("price list", () => {
     expect(await (await showPriceList(TOKEN, fakeFetch)).text()).not.toContain("already ordered");
   });
 
+  // Pins the reading of L2 that the quantity shows for any product, not only one with a minimum.
+  test("what is already ordered shows on a row with no minimum too", async () => {
+    const [ham, tocino] = catalog.products;
+    routes[`GET /order/${TOKEN}`] = () => ({
+      status: 200,
+      body: { ...catalog, products: [{ ...ham, orderedQuantity: 2 }, { ...tocino, orderedQuantity: 1.5 }] },
+    });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).toContain("2 pack already ordered");
+    expect(page).toContain("1.5 kg already ordered");
+    expect(page).not.toContain("per delivery date");
+  });
+
   test("the quantity boxes still accept zero and a small top-up: no min attribute above zero", async () => {
     const [ham, tocino] = catalog.products;
     routes[`GET /order/${TOKEN}`] = () => ({

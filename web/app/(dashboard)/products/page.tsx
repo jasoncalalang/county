@@ -5,11 +5,13 @@ import type { ProductInput, ProductView, Unit } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
   addProductFailure,
+  minimumLabel,
   productBody,
   productChange,
   readProductForm,
   saveProductFailure,
   sortProducts,
+  validateProductMinimum,
   validateProductName,
   validateProductPrice,
   type ProductErrors,
@@ -23,7 +25,7 @@ import ui from "../../ui.module.css";
 
 const UNITS: Unit[] = ["pack", "kg", "pc"];
 
-type Editing = { id: number; field: "name" | "price" | "unit" } | null;
+type Editing = { id: number; field: "name" | "price" | "minimum" | "unit" } | null;
 
 export default function ProductsPage() {
   const api = useApi();
@@ -49,13 +51,13 @@ export default function ProductsPage() {
     }
   }
 
-  const cell = (p: ProductView, field: "name" | "price", shown: React.ReactNode) =>
+  const cell = (p: ProductView, field: "name" | "price" | "minimum", shown: React.ReactNode) =>
     editing?.id === p.id && editing.field === field ? (
       <InlineEdit
-        label={field === "name" ? `Name of ${p.name}` : `Price of ${p.name}`}
-        initial={field === "name" ? p.name : p.price.toFixed(2)}
-        decimal={field === "price"}
-        validate={field === "name" ? validateProductName : validateProductPrice}
+        label={field === "name" ? `Name of ${p.name}` : field === "price" ? `Price of ${p.name}` : `Minimum of ${p.name}`}
+        initial={field === "name" ? p.name : field === "price" ? p.price.toFixed(2) : p.minOrderQuantity ? String(p.minOrderQuantity) : ""}
+        decimal={field === "price" || (field === "minimum" && p.unit === "kg")}
+        validate={field === "name" ? validateProductName : field === "price" ? validateProductPrice : (v) => validateProductMinimum(v, p.unit)}
         onCancel={() => setEditing(null)}
         onSave={async (v) => {
           const ok = await save(p, productChange(field, v, p));
@@ -129,6 +131,7 @@ export default function ProductsPage() {
                   <th scope="col" className={ui.right}>
                     Price
                   </th>
+                  <th scope="col">Minimum per delivery date</th>
                   <th scope="col">Active</th>
                 </tr>
               </thead>
@@ -138,6 +141,7 @@ export default function ProductsPage() {
                     <td>{cell(p, "name", p.name)}</td>
                     <td>{unitCell(p)}</td>
                     <td className={ui.right}>{cell(p, "price", formatMoney(p.price))}</td>
+                    <td>{cell(p, "minimum", minimumLabel(p))}</td>
                     <td>{toggle(p)}</td>
                   </tr>
                 ))}
@@ -152,6 +156,7 @@ export default function ProductsPage() {
                   <strong className={ui.num}>{cell(p, "price", formatMoney(p.price))}</strong>
                 </div>
                 <div className={ui.small}>per {unitCell(p)}</div>
+                <div className={ui.small}>Minimum per delivery date: {cell(p, "minimum", minimumLabel(p))}</div>
                 <div className={ui.cardLine}>{toggle(p)}</div>
               </li>
             ))}
@@ -231,6 +236,20 @@ function AddProduct({
             <input id="product-price" name="price" inputMode="decimal" autoComplete="off" aria-invalid={Boolean(errors.price)} />
           </span>
           {errors.price && <span className={ui.fieldError}>{errors.price}</span>}
+        </div>
+        <div className={ui.field}>
+          <label htmlFor="product-minimum" className={ui.label}>
+            Minimum per delivery date
+          </label>
+          <input
+            id="product-minimum"
+            name="minOrderQuantity"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="None"
+            aria-invalid={Boolean(errors.minOrderQuantity)}
+          />
+          {errors.minOrderQuantity && <span className={ui.fieldError}>{errors.minOrderQuantity}</span>}
         </div>
         {errors.form && <p className={ui.fieldError}>{errors.form}</p>}
         <DialogActions>

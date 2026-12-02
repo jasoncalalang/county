@@ -57,7 +57,8 @@ Each file is a story on its own owner, so tenants never share data.
 - `minimum-order.spec.ts`: the minimum order per product. The owner sets minimums from the Add product dialog and from a row
   on Products, the reseller's price list (JavaScript off) shows them, an order under one is refused with the reasons and makes
   no order, an order at it is placed, and a small top-up for the same delivery date is placed too. It places orders in real
-  time, so it would fail if it ran across the 16:00 Manila cut-off between two orders.
+  time, so its first test sets the cut-off 12 hours from the current Manila time, which keeps a run from crossing the
+  cut-off between two orders.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 

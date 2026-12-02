@@ -366,9 +366,80 @@ class OrderWindowApiTest {
     Shop s = shop();
 
     clock.pin(manila("2026-12-02T16:59:00"));
-    given().basePath("").get("/api/order/" + s.token()).then().statusCode(200);
+    given()
+        .basePath("")
+        .get("/api/order/" + s.token())
+        .then()
+        .statusCode(200)
+        .body("orderingOpen", is(true));
     clock.pin(manila("2026-12-02T17:00:00"));
     assertClosed(place(s));
+  }
+
+  private static ValidatableResponse catalog(Shop s) {
+    return given().basePath("").get("/api/order/" + s.token()).then().statusCode(200);
+  }
+
+  @Test
+  @TestSecurity(user = "window-catalog", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "window-catalog")})
+  void thePriceListSaysIfOrderingIsOpenAndWhenItOpensAndCloses() {
+    Shop s = shop();
+
+    // Open inside the hours: closes today at 17:00 Manila, which is 09:00 UTC.
+    clock.pin(manila("2026-12-02T10:00:00"));
+    catalog(s)
+        .body("orderingOpen", is(true))
+        .body("opensAt", nullValue())
+        .body("closesAt", is("2026-12-02T09:00:00Z"))
+        .body("products", hasSize(1));
+
+    // Before the start: opens at 08:00 today, which is 00:00 UTC.
+    clock.pin(manila("2026-12-02T07:00:00"));
+    catalog(s)
+        .body("orderingOpen", is(false))
+        .body("opensAt", is("2026-12-02T00:00:00Z"))
+        .body("closesAt", nullValue())
+        .body("products", hasSize(1));
+
+    // At the end: opens tomorrow.
+    clock.pin(manila("2026-12-02T17:00:00"));
+    catalog(s)
+        .body("orderingOpen", is(false))
+        .body("opensAt", is("2026-12-03T00:00:00Z"))
+        .body("closesAt", nullValue());
+
+    // Saturday evening, with Sunday closed: opens on Monday.
+    clock.pin(manila("2026-12-05T18:00:00"));
+    catalog(s).body("orderingOpen", is(false)).body("opensAt", is("2026-12-07T00:00:00Z"));
+
+    // On the closed day itself, at any hour.
+    clock.pin(manila("2026-12-06T12:00:00"));
+    catalog(s)
+        .body("orderingOpen", is(false))
+        .body("opensAt", is("2026-12-07T00:00:00Z"))
+        .body("closesAt", nullValue());
+  }
+
+  @Test
+  @TestSecurity(user = "window-catalog-open", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "window-catalog-open")})
+  void withNoHoursThePriceListIsOpenWithNoClosingTimeUnlessTheDayIsClosed() {
+    Shop s = shop();
+    save(window(null, null, "[]")).then().statusCode(200);
+    clock.pin(manila("2026-12-02T23:59:00"));
+    catalog(s)
+        .body("orderingOpen", is(true))
+        .body("opensAt", nullValue())
+        .body("closesAt", nullValue());
+
+    // Wednesday closed with no hours: opens at midnight Manila, Thursday.
+    save(window(null, null, "[3]")).then().statusCode(200);
+    clock.pin(manila("2026-12-02T12:00:00"));
+    catalog(s)
+        .body("orderingOpen", is(false))
+        .body("opensAt", is("2026-12-02T16:00:00Z"))
+        .body("closesAt", nullValue());
   }
 
   @Test

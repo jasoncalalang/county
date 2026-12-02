@@ -726,6 +726,23 @@ class IsolationApiTest {
         .body("id", is((int) other.tenant))
         .body("orderWindowEnd", is("17:00:00"));
 
+    // On a Sunday, which B closed, B's reseller is closed and tenant A's is not.
+    clock.pin(TestClock.manila("2026-12-06T12:00:00"));
+    given()
+        .basePath("")
+        .get("/api/order/" + other.token)
+        .then()
+        .statusCode(200)
+        .body("orderingOpen", is(false));
+    given()
+        .basePath("")
+        .get("/api/order/" + a.token)
+        .then()
+        .statusCode(200)
+        .body("orderingOpen", is(true))
+        .body("opensAt", nullValue())
+        .body("closesAt", nullValue());
+
     try (Connection c = dataSource.getConnection()) {
       var untouched =
           TestSql.one(

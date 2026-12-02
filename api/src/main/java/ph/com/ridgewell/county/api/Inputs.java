@@ -13,6 +13,9 @@ import ph.com.ridgewell.county.domain.Requests;
 public final class Inputs {
   private Inputs() {}
 
+  /** HH:mm, the only form the order window accepts: no seconds, so not {@code format: time}. */
+  private static final String HOURS_AND_MINUTES = "^([01]\\d|2[0-3]):[0-5]\\d$";
+
   public record Business(
       @NotBlank @Size(max = 80) @Storable String name,
       @NotNull String cutoff,
@@ -23,8 +26,8 @@ public final class Inputs {
   }
 
   public record OrderWindow(
-      @Schema(format = "time", nullable = true) String start,
-      @Schema(format = "time", nullable = true) String end,
+      @Schema(pattern = HOURS_AND_MINUTES, nullable = true) String start,
+      @Schema(pattern = HOURS_AND_MINUTES, nullable = true) String end,
       @NotNull
           @Size(max = 6, message = "Leave at least one day open")
           Set<@NotNull @Min(1) @Max(7) Integer> restrictedDays) {

@@ -9,10 +9,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 public class Tenants {
   /** The business owned by the signed-in Google subject, or 404. */
   public Business of(String subject) {
-    var identity = ExternalIdentity.google(subject);
-    var business = identity == null ? null : Business.ownedBy(identity.userId);
-    if (business == null) throw Refusal.notFound();
-    return business;
+    return owned(subject, LockModeType.NONE);
   }
 
   /**
@@ -22,9 +19,12 @@ public class Tenants {
    * is the only row it locks (ADR 0013).
    */
   public Business lockedOf(String subject) {
+    return owned(subject, LockModeType.PESSIMISTIC_WRITE);
+  }
+
+  private static Business owned(String subject, LockModeType lock) {
     var identity = ExternalIdentity.google(subject);
-    var business =
-        identity == null ? null : Business.ownedBy(identity.userId, LockModeType.PESSIMISTIC_WRITE);
+    var business = identity == null ? null : Business.ownedBy(identity.userId, lock);
     if (business == null) throw Refusal.notFound();
     return business;
   }

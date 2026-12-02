@@ -5,6 +5,7 @@ import type { ProductInput, ProductView, Unit } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
   addProductFailure,
+  minimumInitial,
   minimumLabel,
   productBody,
   productChange,
@@ -34,7 +35,7 @@ const FIELDS: Record<EditableField, { label: string; initial: (p: ProductView) =
   price: { label: "Price", initial: (p) => p.price.toFixed(2), validate: () => validateProductPrice },
   minimum: {
     label: "Minimum",
-    initial: (p) => (p.minOrderQuantity ? String(p.minOrderQuantity) : ""),
+    initial: minimumInitial,
     validate: (p) => (value) => validateProductMinimum(value, p.unit),
   },
 };

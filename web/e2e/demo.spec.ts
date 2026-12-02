@@ -1,6 +1,7 @@
 // The demo script of functional spec section 10, against e2e/fake-api.mjs. The Google step is
 // replaced by a minted Auth.js session cookie; everything after sign-in is the real web app.
-import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { E2E_AUTH_SECRET } from "../playwright.config";
 
@@ -965,4 +966,102 @@ test("tier prices: pressing Enter twice while a save is running sends one reques
   await input.press("Enter");
   await expect(table.getByRole("button", { name: "₱300.00" })).toBeVisible();
   expect(puts).toBe(1);
+});
+
+// Phone layout (PI3, UI1). Every page is measured at 390 px. "Fits" is the page not scrolling
+// sideways; "in view" is a control's right edge inside the 390 px screen. Each test starts from a
+// reset fake API and seeds it through the API.
+const PHONE = 390;
+
+/** Ordinary data: two products, Aling Rosa, and one order of 10 pack and 150 kg placed through her link. */
+async function ordinaryPhoneBusiness(request: APIRequestContext): Promise<{ link: string; orderId: number }> {
+  const [link] = await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()) as { id: number; name: string }[];
+  const idOf = (name: string) => products.find((p) => p.name === name)!.id;
+  const placed = await request.post(`${link.replace("/order/", "/api/order/")}/orders`, {
+    data: {
+      idempotencyKey: randomUUID(),
+      lines: [
+        { productId: idOf("Longganisa Hamonado"), quantity: 10 },
+        { productId: idOf("Tocino"), quantity: 150 },
+      ],
+    },
+  });
+  expect(placed.status()).toBe(201);
+  return { link, orderId: (await placed.json()).id };
+}
+
+async function confirmOrder(request: APIRequestContext, orderId: number) {
+  expect((await request.post(`${API}/orders/${orderId}/confirm`, { headers: OWNER })).status()).toBe(200);
+}
+
+/** Fails with the page's width when the page scrolls sideways. */
+async function expectFits(page: Page, what: string) {
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth, `${what} is ${scrollWidth} px wide on a ${clientWidth} px screen`).toBeLessThanOrEqual(clientWidth);
+}
+
+/** Fails when any part of the control is outside the screen. */
+async function expectInView(control: Locator, what: string) {
+  const box = await control.boundingBox();
+  expect(box, `${what} is not on the page`).not.toBeNull();
+  expect(box!.x, `${what} starts at ${box!.x}`).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width, `${what} ends at ${box!.x + box!.width}`).toBeLessThanOrEqual(PHONE);
+}
+
+test("phone: Orders fits 390 px, with an order and on a date with none", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!, PHONE);
+
+  await page.goto("/orders");
+  await expect(page.getByRole("listitem").filter({ hasText: "#1 · Aling Rosa" })).toBeVisible();
+  await expectFits(page, "Orders with an order");
+
+  await page.goto("/orders?date=2020-01-01");
+  await expect(page.getByRole("heading", { name: /^No orders for / })).toBeVisible();
+  await expectFits(page, "Orders on a date with none");
+});
+
+test("phone: Production run fits 390 px, with a confirmed order and on a date with none", async ({ browser, baseURL, request }) => {
+  const { orderId } = await ordinaryPhoneBusiness(request);
+  await confirmOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!, PHONE);
+
+  await page.goto("/production-run");
+  await expect(page.getByRole("row", { name: /Tocino kg 150 1/ })).toBeVisible();
+  await expectFits(page, "Production run with a confirmed order");
+
+  await page.goto("/production-run?date=2020-01-01");
+  await expect(page.getByRole("heading", { name: /^Nothing to make for / })).toBeVisible();
+  await expectFits(page, "Production run on a date with none");
+});
+
+test("phone: the delivery date picker keeps both arrows, the date and the date input in view", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!, PHONE);
+
+  // The month is matched by its first three letters: en-GB spells September "Sep" or "Sept" by ICU version.
+  const date = (p: Page) => p.getByText(/^Wed, 30 Sep/);
+  for (const path of ["/orders?date=2026-09-30", "/production-run?date=2026-09-30"]) {
+    await page.goto(path);
+    const previous = page.getByRole("button", { name: "Previous delivery day" });
+    const next = page.getByRole("button", { name: "Next delivery day" });
+    await expect(date(page)).toBeVisible();
+    await expectInView(previous, `${path}: the previous arrow`);
+    await expectInView(next, `${path}: the next arrow`);
+    await expectInView(date(page), `${path}: the date`);
+    await expectInView(page.getByLabel("Choose a delivery date"), `${path}: the date input`);
+    expect((await previous.boundingBox())!.y, `${path}: the arrows are on different lines`).toBe((await next.boundingBox())!.y);
+    const label = await page.getByText("Delivery date", { exact: true }).boundingBox();
+    expect(label!.height, `${path}: the label "Delivery date" is ${label!.height} px tall`).toBeLessThanOrEqual(44);
+  }
 });

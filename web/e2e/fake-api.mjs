@@ -48,6 +48,19 @@ function quantityProblem(product, quantity) {
   if (lineTotal(product.price, quantity) < 0.01) return "A line must come to at least 0.01";
   return null;
 }
+/**
+ * What a reseller has ordered of a product for a delivery date, without cancelled orders: the
+ * tally the API's minimum-order gate and the price list read (PD9). Rounded to three decimals.
+ */
+const orderedFor = (reseller, date, productId) =>
+  Math.round(
+    1000 *
+      db.orders
+        .filter((o) => o.resellerId === reseller.id && o.deliveryDate === date && o.status !== "cancelled")
+        .flatMap((o) => o.lines)
+        .filter((l) => l.productId === productId)
+        .reduce((sum, l) => sum + l.quantity, 0),
+  ) / 1000;
 const resellerName = (o) => db.resellers.find((r) => r.id === o.resellerId)?.name;
 
 /**
@@ -303,7 +316,9 @@ createServer(async (req, res) => {
           resellerName: reseller.name,
           deliveryDate: deliveryDate(),
           cutoff: db.tenant.cutoff,
-          products: db.products.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, unit: p.unit, price: priceFor(reseller, p) })),
+          products: db.products
+            .filter((p) => p.active)
+            .map((p) => ({ id: p.id, name: p.name, unit: p.unit, price: priceFor(reseller, p), minOrderQuantity: p.minOrderQuantity, orderedQuantity: orderedFor(reseller, deliveryDate(), p.id) })),
           recentOrders: db.orders
             .filter((o) => o.resellerId === reseller.id)
             .reverse()
@@ -325,6 +340,16 @@ createServer(async (req, res) => {
           const price = priceFor(reseller, p);
           lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
         }
+        // Every line under its product's minimum for the date is named at once, as the API does.
+        const short = {};
+        for (const [i, l] of lines.entries()) {
+          const p = db.products.find((q) => q.id === l.productId);
+          const total = Math.round((orderedFor(reseller, deliveryDate(), p.id) + l.quantity) * 1000) / 1000;
+          if (total < p.minOrderQuantity) {
+            short[`lines[${i}].quantity`] = `${p.name} has a minimum of ${p.minOrderQuantity} ${p.unit} per delivery date; this order brings you to ${total} ${p.unit} for ${deliveryDate()}`;
+          }
+        }
+        if (Object.keys(short).length) return problem(res, 422, "Check the submitted fields", short);
         const order = {
           id: db.nextId++,
           number: db.nextNumber++,
@@ -383,7 +408,7 @@ createServer(async (req, res) => {
     if (path === "/products") {
       if (req.method === "POST") {
         const input = await body(req);
-        const p = { id: db.nextId++, name: input.name, unit: input.unit, price: input.price, active: input.active ?? true };
+        const p = { id: db.nextId++, name: input.name, unit: input.unit, price: input.price, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0 };
         db.products.push(p);
         return send(res, 201, p);
       }
@@ -392,7 +417,9 @@ createServer(async (req, res) => {
     if ((x = m(/^\/products\/(\d+)$/)) && req.method === "PUT") {
       const p = db.products.find((q) => q.id === Number(x[1]));
       if (!p) return problem(res, 404, "Not found");
-      Object.assign(p, await body(req));
+      const input = await body(req);
+      // Like the API, a minimum left out keeps the stored one.
+      Object.assign(p, input, { minOrderQuantity: input.minOrderQuantity ?? p.minOrderQuantity });
       return send(res, 200, p);
     }
     if (path === "/resellers") {

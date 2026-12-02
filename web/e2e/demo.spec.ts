@@ -1265,3 +1265,72 @@ test("phone: the printout of the production run keeps its padding and does not s
   const overflow = await page.getByRole("table").first().locator("xpath=..").evaluate((el) => getComputedStyle(el).overflowX);
   expect(overflow, "the production run's table wrapper clips in print").toBe("visible");
 });
+
+test("minimum order: the owner sets one on Products, the reseller sees it, an order under it is refused and one at it is placed", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [["Longganisa Hamonado", "pack", 120]],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const owner = await signedIn(browser, baseURL!);
+  await owner.goto("/products");
+
+  // Added with a minimum: a fourth decimal is refused under the field, with nothing sent.
+  await owner.getByRole("button", { name: "Add product" }).first().click();
+  const dialog = owner.getByRole("dialog", { name: "Add product" });
+  await dialog.getByLabel("Name").fill("Tocino");
+  await dialog.getByLabel("Unit").selectOption("kg");
+  await dialog.getByLabel("Price").fill("320");
+  await dialog.getByLabel("Minimum per delivery date").fill("1.2345");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByText("Enter a number from 0 to 9999, with up to 3 decimals")).toBeVisible();
+  await dialog.getByLabel("Minimum per delivery date").fill("5");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  // The cards hold an editor too (hidden at this width), so the table scopes the locators.
+  const table = owner.getByRole("table");
+  await expect(table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "5 kg" })).toBeVisible();
+
+  // Set from its row: no minimum reads "None", a fraction of a pack is refused, a whole number is saved.
+  const hamonado = table.getByRole("row", { name: /Longganisa Hamonado/ });
+  await hamonado.getByRole("button", { name: "None" }).click();
+  await table.getByLabel("Minimum of Longganisa Hamonado").fill("2.5");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(table.getByText("Enter a whole number from 0 to 9999")).toBeVisible();
+  await table.getByLabel("Minimum of Longganisa Hamonado").fill("12");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(hamonado.getByRole("button", { name: "12 pack" })).toBeVisible();
+
+  // Saving another field keeps the minimum, and it is still there after a reload.
+  await hamonado.getByRole("button", { name: "₱120.00" }).click();
+  await table.getByLabel("Price of Longganisa Hamonado").fill("125");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(hamonado.getByRole("button", { name: "₱125.00" })).toBeVisible();
+  await owner.reload();
+  await expect(owner.getByRole("table").getByRole("row", { name: /Longganisa Hamonado/ }).getByRole("button", { name: "12 pack" })).toBeVisible();
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto(link);
+  await expect(page.getByText("kg · ₱320.00 · minimum 5 kg per delivery date")).toBeVisible();
+  await expect(page.getByText("pack · ₱125.00 · minimum 12 pack per delivery date")).toBeVisible();
+  await expect(page.getByText("already ordered")).toHaveCount(0);
+
+  // Under the minimum: refused with the reason, the typed quantity kept, and no order made.
+  await page.getByLabel("Quantity of Tocino").fill("3");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("alert")).toContainText(/Tocino has a minimum of 5 kg per delivery date; this order brings you to 3 kg for \d{4}-\d{2}-\d{2}\./);
+  await expect(page.getByLabel("Quantity of Tocino")).toHaveValue("3");
+  expect(await (await request.get(`${API}/orders`, { headers: OWNER })).json()).toEqual([]);
+
+  // At the minimum: placed. Then the price list says what is ordered, and a small top-up goes through.
+  await page.getByLabel("Quantity of Tocino").fill("5");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
+  await page.goto(link);
+  await expect(page.getByText("5 kg already ordered")).toBeVisible();
+  await page.getByLabel("Quantity of Tocino").fill("0.5");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("heading", { name: "Order #2 placed" })).toBeVisible();
+  await page.goto(link);
+  await expect(page.getByText("5.5 kg already ordered")).toBeVisible();
+  await context.close();
+});

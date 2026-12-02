@@ -10,9 +10,22 @@ test.describe.configure({ mode: "serial" });
 const OWNER = "minimum-order-owner";
 let link = "";
 
+/**
+ * The orders below are placed in real time and tallied by delivery date, which changes at the
+ * cut-off. Setting the cut-off 12 hours from now in Manila keeps a run far from it, whatever the hour.
+ */
+async function cutoffTwelveHoursAway() {
+  const manila = new Date(Date.now() + (8 + 12) * 3_600_000);
+  const cutoff = `${String(manila.getUTCHours()).padStart(2, "0")}:${String(manila.getUTCMinutes()).padStart(2, "0")}`;
+  const current = (await ownerApi(OWNER, "/settings")).body as { name: string; deliveryDays: number[] };
+  const saved = await ownerApi(OWNER, "/settings", { method: "PUT", body: { name: current.name, cutoff, deliveryDays: current.deliveryDays } });
+  expect(saved.status).toBe(200);
+}
+
 test("the owner sets a minimum when adding a product and from its row", async ({ browser }) => {
   const page = await signedIn(browser, OWNER);
   await createBusiness(page, "Minimum Test Foods");
+  await cutoffTwelveHoursAway();
   await page.getByRole("link", { name: "Products" }).click();
   await addProduct(page, "Tocino", "kg", "320", "5");
   await addProduct(page, "Longganisa Hamonado", "pack", "120");

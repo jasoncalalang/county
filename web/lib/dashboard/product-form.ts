@@ -33,8 +33,9 @@ export function minimumLabel(product: Pick<ProductView, "minOrderQuantity" | "un
   return product.minOrderQuantity > 0 ? `${product.minOrderQuantity} ${product.unit}` : "None";
 }
 
+/** Where an inline edit of the minimum starts: empty for none, else the number as text. */
 export function minimumInitial(product: Pick<ProductView, "minOrderQuantity">): string {
-  throw new Error("not implemented");
+  return product.minOrderQuantity ? String(product.minOrderQuantity) : "";
 }
 
 /** Reads the add-product form into a request, or the messages for the fields that do not check. */

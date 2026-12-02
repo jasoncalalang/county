@@ -310,13 +310,6 @@ button:disabled {
   align-items: center;
   gap: 4px;
 }
-@media screen and (max-width: 899px) {
-  /* With wrapping on the label stops shrinking: keep its two-line width so the row is
-     label, arrows and date, and the native input drops to a second line. */
-  .datePicker > .label {
-    width: min-content;
-  }
-}
 .arrow {
   min-width: 44px;
   min-height: 44px;
@@ -483,46 +476,6 @@ button:disabled {
   }
   .cards {
     display: block;
-  }
-}
-/* The tables that stay tables on a phone (the detail lines, the delivery report and the
-   production run) are tightened to fit, and scroll inside their own box when a name or an
-   amount is still too wide, as the chips do. Never the page. */
-@media screen and (max-width: 899px) {
-  .table th,
-  .table td {
-    padding-left: 4px;
-    padding-right: 4px;
-  }
-  .table th:first-child,
-  .table td:first-child {
-    padding-left: 8px;
-  }
-  .table th:last-child,
-  .table td:last-child {
-    padding-right: 8px;
-  }
-  .table th {
-    white-space: normal;
-  }
-  .tableScroll {
-    overflow-x: auto;
-  }
-}
-
-/* Text with no space (a long name, a note) wraps inside the page below 900 px. A table or the
-   date picker broken mid-word to save width would read worse than a scrolled table. */
-@media screen and (max-width: 899px) {
-  .main {
-    overflow-wrap: anywhere;
-  }
-  .table,
-  .datePicker {
-    overflow-wrap: normal;
-  }
-  .field select {
-    width: 100%;
-    min-width: 0;
   }
 }
 .inactiveRow td:first-child,
@@ -831,4 +784,52 @@ button:disabled {
 /* Short-delivery report on the order detail */
 .report {
   margin-top: 24px;
+}
+
+/* Phone layout (UI design section 9): below 900 px, on screen only. The rules are scoped to
+   screen so the kitchen printout on A4, which is narrower than 900 px, does not get them. */
+@media screen and (max-width: 899px) {
+  /* The date picker wraps. With wrapping on, the label stops shrinking: it keeps its
+     two-line width so line one is label, arrows and date, and the native input drops to
+     line two. */
+  .datePicker > .label {
+    width: min-content;
+  }
+
+  /* The tables that stay tables on a phone (the detail lines, the delivery report and the
+     production run) are tightened to fit, and scroll inside their own box when a name or an
+     amount is still too wide, as the chips do. Never the page. */
+  .table th,
+  .table td {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  .table th:first-child,
+  .table td:first-child {
+    padding-left: 8px;
+  }
+  .table th:last-child,
+  .table td:last-child {
+    padding-right: 8px;
+  }
+  .table th {
+    white-space: normal;
+  }
+  .tableScroll {
+    overflow-x: auto;
+  }
+
+  /* Text with no space (a long name, a note) wraps inside the page. A table or the date
+     picker broken mid-word to save width would read worse than a table that scrolls. */
+  .main {
+    overflow-wrap: anywhere;
+  }
+  .table,
+  .datePicker {
+    overflow-wrap: normal;
+  }
+  .field select {
+    width: 100%;
+    min-width: 0;
+  }
 }

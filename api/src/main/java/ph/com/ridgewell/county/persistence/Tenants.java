@@ -7,7 +7,11 @@ import ph.com.ridgewell.county.domain.Refusal;
 /** The one place a verified Google subject becomes a tenant. */
 @ApplicationScoped
 public class Tenants {
-  /** The business owned by the signed-in Google subject, or 404. */
+  /**
+   * The business owned by the signed-in Google subject, or 404. It is read without a lock: a
+   * request that rewrites the business uses {@link #lockedOf}, and one that numbers from the
+   * business row uses {@link #idOf} and locks the row itself.
+   */
   public Business of(String subject) {
     return owned(subject, LockModeType.NONE);
   }

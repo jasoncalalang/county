@@ -33,6 +33,10 @@ export function minimumLabel(product: Pick<ProductView, "minOrderQuantity" | "un
   return product.minOrderQuantity > 0 ? `${product.minOrderQuantity} ${product.unit}` : "None";
 }
 
+export function minimumInitial(product: Pick<ProductView, "minOrderQuantity">): string {
+  throw new Error("not implemented");
+}
+
 /** Reads the add-product form into a request, or the messages for the fields that do not check. */
 export function readProductForm(data: FormData): { ok: true; input: ProductInput } | { ok: false; errors: ProductErrors } {
   const name = String(data.get("name") ?? "").trim();

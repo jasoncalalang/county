@@ -3,6 +3,7 @@ import type { ProductView } from "../api-types";
 import { ApiError } from "./api";
 import {
   addProductFailure,
+  minimumInitial,
   minimumLabel,
   productBody,
   productChange,
@@ -121,6 +122,24 @@ describe("minimumLabel", () => {
     expect(minimumLabel({ minOrderQuantity: 2.5, unit: "kg" })).toBe("2.5 kg");
     expect(minimumLabel({ minOrderQuantity: 12, unit: "pack" })).toBe("12 pack");
     expect(minimumLabel({ minOrderQuantity: 0.001, unit: "kg" })).toBe("0.001 kg");
+  });
+});
+
+describe("minimumInitial", () => {
+  it("starts an inline edit empty when there is no minimum", () => {
+    expect(minimumInitial({ minOrderQuantity: 0 })).toBe("");
+  });
+
+  it("starts it from the minimum as a plain number, without trailing zeros", () => {
+    expect(minimumInitial({ minOrderQuantity: 5 })).toBe("5");
+    expect(minimumInitial({ minOrderQuantity: 2.5 })).toBe("2.5");
+    expect(minimumInitial({ minOrderQuantity: 0.001 })).toBe("0.001");
+  });
+
+  it("reads back as the same minimum", () => {
+    for (const minOrderQuantity of [0, 5, 2.5, 9999]) {
+      expect(productChange("minimum", minimumInitial({ minOrderQuantity }), { price: 1, unit: "kg", minOrderQuantity: 1 })).toEqual({ minOrderQuantity });
+    }
   });
 });
 

@@ -470,4 +470,96 @@ class MinimumOrderApiTest {
         .body("errors.'lines[0].quantity'", is(below("Tocino", "5", "kg", "1", "2026-12-04")));
     place(rosa, line(tocino, "5")).then().statusCode(201).body("deliveryDate", is("2026-12-04"));
   }
+
+  private static ValidatableResponse catalog(Reseller r) {
+    return given().basePath("").get("/api/order/" + r.token()).then().statusCode(200);
+  }
+
+  private static String productField(String name, String field) {
+    return "products.find { it.name == '" + name + "' }." + field;
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-catalog", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-catalog")})
+  void theCatalogShowsEachMinimumAndWhatTheResellerHasOrderedForTheDate() {
+    business();
+    long tocino = created("Tocino", "kg", "2.5");
+    long salt = created("Salt", "kg", "5");
+    long ham = created("Ham", "pack", null);
+    var rosa = reseller("Rosa", "09171230301");
+
+    catalog(rosa)
+        .body("deliveryDate", is("2026-12-03"))
+        .body(productField("Tocino", "minOrderQuantity"), is(2.5f))
+        .body(productField("Tocino", "orderedQuantity"), is(0))
+        .body(productField("Salt", "minOrderQuantity"), is(5))
+        .body(productField("Ham", "minOrderQuantity"), is(0))
+        .body(productField("Ham", "orderedQuantity"), is(0));
+
+    place(rosa, line(tocino, "2.5"), line(salt, "5"), line(ham, "2")).then().statusCode(201);
+    // A top-up for the same date may be under the minimum.
+    place(rosa, line(tocino, "1.5")).then().statusCode(201);
+
+    // 1.5 + 2.5 = 4, with no trailing zeros; whole totals come back whole.
+    catalog(rosa)
+        .body(productField("Tocino", "orderedQuantity"), is(4))
+        .body(productField("Salt", "orderedQuantity"), is(5))
+        .body(productField("Ham", "orderedQuantity"), is(2));
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-catalog-cancel", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-catalog-cancel")})
+  void theCatalogDoesNotCountACancelledOrder() {
+    business();
+    long tocino = created("Tocino", "kg", "2.5");
+    var rosa = reseller("Rosa", "09171230302");
+
+    long kept = placed(rosa, line(tocino, "2.5"));
+    long cancelled = placed(rosa, line(tocino, "3"));
+    catalog(rosa).body(productField("Tocino", "orderedQuantity"), is(5.5f));
+
+    given()
+        .basePath("")
+        .post("/api/order/" + rosa.token() + "/orders/" + cancelled + "/cancel")
+        .then()
+        .statusCode(200);
+    catalog(rosa).body(productField("Tocino", "orderedQuantity"), is(2.5f));
+    given().basePath("").get("/api/orders/" + kept).then().body("status", is("placed"));
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-catalog-date", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-catalog-date")})
+  void theCatalogCountsOnlyTheDeliveryDateItShows() {
+    business();
+    long salt = created("Salt", "kg", "5");
+    var rosa = reseller("Rosa", "09171230303");
+
+    // After the cut-off an order is for the 4th; the morning catalog shows the 3rd.
+    clock.pin(manila("2026-12-02T16:00:00"));
+    place(rosa, line(salt, "5")).then().statusCode(201).body("deliveryDate", is("2026-12-04"));
+    catalog(rosa)
+        .body("deliveryDate", is("2026-12-04"))
+        .body(productField("Salt", "orderedQuantity"), is(5));
+    clock.pin(manila(MORNING));
+    catalog(rosa)
+        .body("deliveryDate", is("2026-12-03"))
+        .body(productField("Salt", "orderedQuantity"), is(0));
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-catalog-other", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-catalog-other")})
+  void theCatalogShowsOnlyThisResellersQuantity() {
+    business();
+    long tocino = created("Tocino", "kg", "5");
+    var rosa = reseller("Rosa", "09171230304");
+    var ben = reseller("Ben", "09171230305");
+
+    place(ben, line(tocino, "5")).then().statusCode(201);
+    catalog(rosa).body(productField("Tocino", "orderedQuantity"), is(0));
+    catalog(ben).body(productField("Tocino", "orderedQuantity"), is(5));
+  }
 }

@@ -25,7 +25,19 @@ import ui from "../../ui.module.css";
 
 const UNITS: Unit[] = ["pack", "kg", "pc"];
 
-type Editing = { id: number; field: "name" | "price" | "minimum" | "unit" } | null;
+type EditableField = "name" | "price" | "minimum";
+type Editing = { id: number; field: EditableField | "unit" } | null;
+
+/** What each text cell edits inline: its label, where the editor starts and how it checks. */
+const FIELDS: Record<EditableField, { label: string; initial: (p: ProductView) => string; validate: (p: ProductView) => (value: string) => string | null }> = {
+  name: { label: "Name", initial: (p) => p.name, validate: () => validateProductName },
+  price: { label: "Price", initial: (p) => p.price.toFixed(2), validate: () => validateProductPrice },
+  minimum: {
+    label: "Minimum",
+    initial: (p) => (p.minOrderQuantity ? String(p.minOrderQuantity) : ""),
+    validate: (p) => (value) => validateProductMinimum(value, p.unit),
+  },
+};
 
 export default function ProductsPage() {
   const api = useApi();
@@ -51,13 +63,13 @@ export default function ProductsPage() {
     }
   }
 
-  const cell = (p: ProductView, field: "name" | "price" | "minimum", shown: React.ReactNode) =>
+  const cell = (p: ProductView, field: EditableField, shown: React.ReactNode) =>
     editing?.id === p.id && editing.field === field ? (
       <InlineEdit
-        label={field === "name" ? `Name of ${p.name}` : field === "price" ? `Price of ${p.name}` : `Minimum of ${p.name}`}
-        initial={field === "name" ? p.name : field === "price" ? p.price.toFixed(2) : p.minOrderQuantity ? String(p.minOrderQuantity) : ""}
+        label={`${FIELDS[field].label} of ${p.name}`}
+        initial={FIELDS[field].initial(p)}
         decimal={field === "price" || (field === "minimum" && p.unit === "kg")}
-        validate={field === "name" ? validateProductName : field === "price" ? validateProductPrice : (v) => validateProductMinimum(v, p.unit)}
+        validate={FIELDS[field].validate(p)}
         onCancel={() => setEditing(null)}
         onSave={async (v) => {
           const ok = await save(p, productChange(field, v, p));

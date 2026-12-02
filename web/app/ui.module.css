@@ -306,8 +306,16 @@ button:disabled {
 /* Date picker and chips */
 .datePicker {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+}
+@media screen and (max-width: 899px) {
+  /* With wrapping on the label stops shrinking: keep its two-line width so the row is
+     label, arrows and date, and the native input drops to a second line. */
+  .datePicker > .label {
+    width: min-content;
+  }
 }
 .arrow {
   min-width: 44px;

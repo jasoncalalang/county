@@ -2,7 +2,7 @@ import type { ProductInput, ProductView, Unit } from "../api-types";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import { readPrice } from "./price";
 
-export type ProductErrors = { name?: string; price?: string; form?: string };
+export type ProductErrors = { name?: string; price?: string; minOrderQuantity?: string; form?: string };
 
 const NAME_MESSAGE = "Use 1 to 80 characters.";
 const PRICE_MESSAGE = "Enter a price above ₱0.00.";
@@ -21,6 +21,10 @@ export function validateProductPrice(value: string): string | null {
   return readPrice(value) === null ? PRICE_MESSAGE : null;
 }
 
+export function validateProductMinimum(value: string, unit: Unit): string | null {
+  throw new Error("not implemented");
+}
+
 /** Reads the add-product form into a request, or the messages for the fields that do not check. */
 export function readProductForm(data: FormData): { ok: true; input: ProductInput } | { ok: false; errors: ProductErrors } {
   const name = String(data.get("name") ?? "").trim();
@@ -35,7 +39,7 @@ export function readProductForm(data: FormData): { ok: true; input: ProductInput
 }
 
 /** What an inline edit of the name or price changes. A price that does not read changes nothing. */
-export function productChange(field: "name" | "price", value: string, product: Pick<ProductView, "price">): Partial<ProductInput> {
+export function productChange(field: "name" | "price" | "minimum", value: string, product: Pick<ProductView, "price">): Partial<ProductInput> {
   return field === "name" ? { name: value.trim() } : { price: readPrice(value) ?? product.price };
 }
 

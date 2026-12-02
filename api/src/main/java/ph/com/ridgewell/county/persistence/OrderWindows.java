@@ -36,7 +36,7 @@ public class OrderWindows {
     business.orderWindowEnd = end;
     business.restrictedDays = input.restrictedDays().stream().sorted().toArray(Integer[]::new);
     Business.flush();
-    return Owners.view(business);
+    return BusinessResults.of(business);
   }
 
   /** A time such as {@code 08:00}, or null when none was sent. */

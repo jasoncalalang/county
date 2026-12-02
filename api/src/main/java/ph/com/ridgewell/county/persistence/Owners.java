@@ -4,7 +4,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.LocalTime;
-import java.util.*;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -49,7 +48,7 @@ public class Owners {
     return new Results.Me(
         subject,
         new Results.User(user.id, user.displayName, user.email),
-        business == null ? null : view(business));
+        business == null ? null : BusinessResults.of(business));
   }
 
   @Transactional
@@ -58,12 +57,12 @@ public class Owners {
     business.ownerUserId = user(subject, null, null).id;
     apply(business, input);
     business.persist();
-    return view(business);
+    return BusinessResults.of(business);
   }
 
   @Transactional
   public Results.Business settings(String subject) {
-    return view(tenants.of(subject));
+    return BusinessResults.of(tenants.of(subject));
   }
 
   @Transactional
@@ -71,7 +70,7 @@ public class Owners {
     var business = tenants.of(subject);
     apply(business, input);
     Business.flush();
-    return view(business);
+    return BusinessResults.of(business);
   }
 
   private static void apply(Business business, Requests.Settings input) {
@@ -87,16 +86,5 @@ public class Owners {
     } catch (java.time.DateTimeException | NullPointerException e) {
       throw Refusal.field("cutoff", "Enter a time such as 16:00");
     }
-  }
-
-  static Results.Business view(Business b) {
-    return new Results.Business(
-        b.id,
-        b.name,
-        b.cutoff,
-        Arrays.asList(b.deliveryDays),
-        b.orderWindowStart,
-        b.orderWindowEnd,
-        Arrays.asList(b.restrictedDays));
   }
 }

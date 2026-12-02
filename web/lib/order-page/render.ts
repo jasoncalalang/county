@@ -1,6 +1,6 @@
 // The reseller's pages (interface design, section 7). Every page is a full HTML document with
 // the stylesheet and the optional script inlined; every action is a link or a form post.
-import type { CatalogView, DiscrepancyView, OrderView, QuoteStatus, QuoteSummaryView, QuoteView } from "../api-types";
+import type { CatalogProductView, CatalogView, DiscrepancyView, OrderView, QuoteStatus, QuoteSummaryView, QuoteView } from "../api-types";
 import { DISCREPANCY_STATUS_LABEL } from "../discrepancy";
 import { formatClock, formatMoney, formatShortDate, QUOTE_STATUS_LABEL, quoteNumber, STATUS_LABEL, type Status } from "../format";
 import { quantityAttrs } from "../quantity";
@@ -31,6 +31,13 @@ export function orderPath(token: string, id?: number): string {
 
 function cancelForm(token: string, order: { id: number; number: number }, back: "list" | "order"): Html {
   return html`<form method="post" action="${orderPath(token, order.id)}/cancel" data-confirm="Cancel order #${order.number}?"><input type="hidden" name="back" value="${back}"><button class="text danger" type="submit">${back === "list" ? "Cancel" : "Cancel order"}</button></form>`;
+}
+
+/** What a price-list row says under the name: unit, price, the minimum, and what is already ordered. */
+function productNotes(p: CatalogProductView): Html {
+  const minimum = p.minOrderQuantity > 0 ? ` · minimum ${p.minOrderQuantity} ${p.unit} per delivery date` : "";
+  const ordered = p.orderedQuantity > 0 ? html`<span class="small num">${p.orderedQuantity} ${p.unit} already ordered</span>` : "";
+  return html`<span class="small num">${p.unit} · ${formatMoney(p.price)}${minimum}</span>${ordered}`;
 }
 
 export interface FormState {
@@ -67,7 +74,7 @@ export function priceListPage(
 <div class="rows">${catalog.products.map(
         (p) => {
           const attrs = quantityAttrs(p.unit);
-          return html`<label class="row${bad.has(p.id) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b><span class="small num">${p.unit} · ${formatMoney(p.price)}${p.minOrderQuantity > 0 ? ` · minimum ${p.minOrderQuantity} ${p.unit} per delivery date` : ""}</span>${p.orderedQuantity > 0 ? html`<span class="small num">${p.orderedQuantity} ${p.unit} already ordered</span>` : ""}</span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"></label>`;
+          return html`<label class="row${bad.has(p.id) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b>${productNotes(p)}</span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"></label>`;
         },
       )}</div>
 <label class="block" for="note">Note for your supplier (optional)</label>

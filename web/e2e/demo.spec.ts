@@ -973,6 +973,11 @@ test("tier prices: pressing Enter twice while a save is running sends one reques
 // reset fake API and seeds it through the API.
 const PHONE = 390;
 
+async function productIdOf(request: APIRequestContext, name: string): Promise<number> {
+  const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()) as { id: number; name: string }[];
+  return products.find((p) => p.name === name)!.id;
+}
+
 /** Ordinary data: two products, Aling Rosa, and one order of 10 pack and 150 kg placed through her link. */
 async function ordinaryPhoneBusiness(request: APIRequestContext): Promise<{ link: string; orderId: number }> {
   const [link] = await freshBusiness(request, {
@@ -982,14 +987,12 @@ async function ordinaryPhoneBusiness(request: APIRequestContext): Promise<{ link
     ],
     resellers: [["Aling Rosa", "0917 123 4567"]],
   });
-  const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()) as { id: number; name: string }[];
-  const idOf = (name: string) => products.find((p) => p.name === name)!.id;
   const placed = await request.post(`${link.replace("/order/", "/api/order/")}/orders`, {
     data: {
       idempotencyKey: randomUUID(),
       lines: [
-        { productId: idOf("Longganisa Hamonado"), quantity: 10 },
-        { productId: idOf("Tocino"), quantity: 150 },
+        { productId: await productIdOf(request, "Longganisa Hamonado"), quantity: 10 },
+        { productId: await productIdOf(request, "Tocino"), quantity: 150 },
       ],
     },
   });
@@ -1063,5 +1066,90 @@ test("phone: the delivery date picker keeps both arrows, the date and the date i
     expect((await previous.boundingBox())!.y, `${path}: the arrows are on different lines`).toBe((await next.boundingBox())!.y);
     const label = await page.getByText("Delivery date", { exact: true }).boundingBox();
     expect(label!.height, `${path}: the label "Delivery date" is ${label!.height} px tall`).toBeLessThanOrEqual(44);
+  }
+});
+
+async function deliverOrder(request: APIRequestContext, orderId: number) {
+  const delivered = await request.post(`${API}/orders/${orderId}/deliver`, { headers: OWNER, data: { paid: false } });
+  expect(delivered.status()).toBe(200);
+}
+
+/** The owner's short-delivery report: 8 of the 10 packs arrived. */
+async function fileShortPackReport(request: APIRequestContext, orderId: number, note = "2 packs were crushed") {
+  const filed = await request.post(`${API}/orders/${orderId}/discrepancy`, {
+    headers: OWNER,
+    data: {
+      idempotencyKey: randomUUID(),
+      note,
+      lines: [{ productId: await productIdOf(request, "Longganisa Hamonado"), receivedQuantity: 8 }],
+    },
+  });
+  expect(filed.status()).toBe(201);
+}
+
+/** A draft quote for Aling Rosa with the same two lines as the ordinary order. */
+async function draftQuote(request: APIRequestContext): Promise<number> {
+  const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()) as { id: number }[];
+  const made = await request.post(`${API}/quotes`, {
+    headers: OWNER,
+    data: {
+      resellerId: resellers[0].id,
+      expiresOn: "2099-12-31",
+      lines: [
+        { productId: await productIdOf(request, "Longganisa Hamonado"), quantity: 10 },
+        { productId: await productIdOf(request, "Tocino"), quantity: 150 },
+      ],
+    },
+  });
+  expect(made.status()).toBe(201);
+  return (await made.json()).id;
+}
+
+test("phone: Order detail and Quote detail fit 390 px with ordinary data", async ({ browser, baseURL, request }) => {
+  const { orderId } = await ordinaryPhoneBusiness(request);
+  await confirmOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!, PHONE);
+
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByRole("columnheader", { name: "Line total" })).toBeVisible();
+  await expectFits(page, "Order detail, confirmed");
+
+  await deliverOrder(request, orderId);
+  await page.goto(`/orders/${orderId}`);
+  await page.getByRole("button", { name: "Report a short delivery" }).click();
+  await expect(page.getByRole("dialog", { name: "Report a short delivery" })).toBeVisible();
+  await expectFits(page, "Order detail, delivered, with the report form open");
+
+  await fileShortPackReport(request, orderId);
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByRole("region", { name: "Delivery report" })).toBeVisible();
+  await expectFits(page, "Order detail, delivered, with a report filed");
+
+  await page.goto(`/quotes/${await draftQuote(request)}`);
+  await expect(page.getByRole("columnheader", { name: "Line total" })).toBeVisible();
+  await expectFits(page, "Quote detail, a draft");
+});
+
+test("phone: the Line total column is in view and the lines table needs no scrolling", async ({ browser, baseURL, request }) => {
+  const { orderId } = await ordinaryPhoneBusiness(request);
+  await confirmOrder(request, orderId);
+  const quoteId = await draftQuote(request);
+  const page = await signedIn(browser, baseURL!, PHONE);
+
+  for (const path of [`/orders/${orderId}`, `/quotes/${quoteId}`]) {
+    await page.goto(path);
+    const total = page.getByRole("columnheader", { name: "Line total" });
+    await expect(total).toBeVisible();
+    await expectInView(total, `${path}: the Line total header`);
+    await expectInView(page.getByRole("cell", { name: "₱48,000.00" }).first(), `${path}: the 150 kg line total`);
+
+    // The table's wrapper is the backstop for what does not fit; with ordinary data it stays unused.
+    const wrapper = page.getByRole("table").first().locator("xpath=..");
+    const scrolls = await wrapper.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(scrolls.scrollWidth, `${path}: the lines table scrolls inside its box`).toBeLessThanOrEqual(scrolls.clientWidth);
+
+    // Wrapping text mid-word must not be what makes the table fit.
+    const wrap = await page.getByRole("table").first().getByRole("cell").first().evaluate((el) => getComputedStyle(el).overflowWrap);
+    expect(wrap, `${path}: a lines-table cell breaks words with overflow-wrap`).toBe("normal");
   }
 });

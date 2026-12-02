@@ -25,6 +25,7 @@ public class Orders {
   @Inject Clock clock;
   @Inject OrderHistory history;
   @Inject OrderMinimums minimums;
+  @Inject OrderWindows windows;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
@@ -76,6 +77,7 @@ public class Orders {
     }
     var priced = pricing.price(reseller, submitted);
     Instant now = Times.now(clock);
+    windows.check(business, now);
     LocalDate deliveryDate = delivery(business, now);
     minimums.check(reseller, deliveryDate, priced);
     List<OrderLine> lines = new ArrayList<>();

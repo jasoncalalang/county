@@ -100,4 +100,38 @@ class BusinessSaveLockApiTest {
         () -> assertEquals("{1,2,3}", row.get("days"), "the save itself"),
         () -> assertEquals("08:00:00", response.jsonPath().getString("orderWindowStart"), "answer"));
   }
+
+  @Test
+  @TestSecurity(
+      user = "save-lock-window",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "save-lock-window")})
+  void savingTheWindowKeepsTheNumbersAndTheSettingsThatCommittedWhileItWaited() throws Exception {
+    var s = shop("save-lock-window");
+    var elsewhere =
+        numberingElsewhere(
+            s, ", name = 'Renamed elsewhere', cutoff = '15:00', delivery_days = '{1,2,3}'");
+
+    var response =
+        BlockedRequest.whileHeld(
+            source,
+            elsewhere,
+            true,
+            put(
+                "/api/settings/order-window",
+                "{\"start\":\"08:00\",\"end\":\"17:00\",\"restrictedDays\":[7]}"));
+    response.then().statusCode(200);
+
+    var row = stored(s.tenant());
+    assertAll(
+        () -> assertEquals(42L, row.get("orders"), "next_order_number"),
+        () -> assertEquals(7L, row.get("quotes"), "next_quote_number"),
+        () -> assertEquals("Renamed elsewhere", row.get("name"), "name"),
+        () -> assertEquals("15:00:00", row.get("cutoff"), "cutoff"),
+        () -> assertEquals("{1,2,3}", row.get("days"), "delivery_days"),
+        () -> assertEquals("08:00:00", row.get("start"), "the save itself"),
+        () -> assertEquals("17:00:00", row.get("finish"), "the save itself"),
+        () -> assertEquals("{7}", row.get("closed"), "the save itself"),
+        () -> assertEquals("Renamed elsewhere", response.jsonPath().getString("name"), "answer"));
+  }
 }

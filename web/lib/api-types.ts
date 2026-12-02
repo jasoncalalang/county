@@ -167,6 +167,12 @@ export interface CatalogView {
   resellerName: string;
   deliveryDate: string;
   cutoff: string;
+  /** Whether an order placed now is accepted. */
+  orderingOpen: boolean;
+  /** When ordering next opens; null while it is open. */
+  opensAt: string | null;
+  /** When ordering closes today; null while closed or with no hours. */
+  closesAt: string | null;
   products: CatalogProductView[];
   recentOrders: RecentOrderView[];
 }

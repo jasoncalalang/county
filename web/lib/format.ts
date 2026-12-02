@@ -75,6 +75,11 @@ export function manilaDate(instant: Date): string {
   return dayKey.format(instant);
 }
 
+/** The Manila clock time of an instant as `HH:mm`, on the 24-hour clock. */
+export function manilaClock(iso: string): string {
+  throw new Error(`Not built yet: ${iso}`);
+}
+
 /** `9:12 AM` when placed today, else `Tue 3:40 PM` (interface design 6.3). */
 export function formatPlaced(iso: string, now: Date = new Date()): string {
   const at = new Date(iso);

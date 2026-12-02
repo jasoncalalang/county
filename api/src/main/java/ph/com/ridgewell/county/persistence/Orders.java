@@ -24,6 +24,7 @@ public class Orders {
 
   @Inject Clock clock;
   @Inject OrderHistory history;
+  @Inject OrderMinimums minimums;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
@@ -123,6 +124,9 @@ public class Orders {
       return new Placement(true, resellerView(existing.get()));
     }
     var priced = pricing.price(reseller, submitted);
+    Instant now = Times.now(clock);
+    LocalDate deliveryDate = delivery(business, now);
+    minimums.check(reseller, deliveryDate, priced);
     List<OrderLine> lines = new ArrayList<>();
     for (var p : priced.lines()) {
       var saved = new OrderLine();
@@ -139,9 +143,8 @@ public class Orders {
     order.tenantId = reseller.tenantId;
     order.resellerId = reseller.id;
     order.number = business.nextOrderNumber++;
-    Instant now = Times.now(clock);
     order.placedAt = now;
-    order.deliveryDate = delivery(business, now);
+    order.deliveryDate = deliveryDate;
     order.total = priced.total();
     order.note = note == null ? "" : note;
     order.idempotencyKey = idempotencyKey;

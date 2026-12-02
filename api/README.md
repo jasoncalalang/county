@@ -177,7 +177,7 @@ for the delivery date shown, without cancelled orders. V10 is expand-first (a co
 release ignores the minimum and its inserts still work, so a rollback does not break, it only stops enforcing minimums.
 
 Order window (PI2 PR B, V11): the owner sets ordering hours and closed weekdays with `PUT /settings/order-window`, a body of
-`start` and `end` (`HH:mm`, both or neither, `null` for none) and `restrictedDays` (weekdays 1 Monday to 7 Sunday on which orders
+`start` and `end` (`HH:mm`, hours and minutes only, both or neither, `null` for none) and `restrictedDays` (weekdays 1 Monday to 7 Sunday on which orders
 are not taken, `[]` for none). It replaces all three and answers the business, whose `BusinessView` (so `GET /me`,
 `POST /tenants` and `GET`/`PUT /settings` too) gains `orderWindowStart`, `orderWindowEnd` and `restrictedDays`; the defaults mean
 always open. The rules, in Asia/Manila: the end must be after the start (hours do not cross midnight, so `22:00` to `04:00` is a

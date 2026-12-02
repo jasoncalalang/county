@@ -7,6 +7,8 @@ import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.HashSet;
 import java.util.Set;
 import ph.com.ridgewell.county.domain.OrderWindow;
@@ -22,6 +24,9 @@ import ph.com.ridgewell.county.domain.Results;
 @ApplicationScoped
 public class OrderWindows {
   private static final String TIME = "Enter a time such as 08:00";
+  /** Hours and minutes, as the dashboard sends them: no seconds, no fractions. */
+  private static final DateTimeFormatter HOUR_MINUTE =
+      DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT);
 
   @Inject Tenants tenants;
 
@@ -54,11 +59,11 @@ public class OrderWindows {
         now, Orders.ZONE, business.orderWindowStart, business.orderWindowEnd, closed);
   }
 
-  /** A time such as {@code 08:00}, or null when none was sent. */
+  /** A time such as {@code 08:00}, hours and minutes only, or null when none was sent. */
   private static LocalTime time(String value, String field) {
     if (value == null) return null;
     try {
-      return LocalTime.parse(value);
+      return LocalTime.parse(value, HOUR_MINUTE);
     } catch (DateTimeException e) {
       throw Refusal.field(field, TIME);
     }

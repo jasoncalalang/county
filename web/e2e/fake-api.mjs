@@ -79,7 +79,7 @@ function orderWindow() {
 
 /** The API's rules for the ordering hours and closed days. Answers the refusal itself and returns null, or returns the checked window. */
 function checkedWindow(res, input) {
-  const time = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
   for (const key of ["start", "end"]) {
     if (input?.[key] != null && !time.test(input[key])) return field(res, key, "Enter a time such as 08:00"), null;
   }

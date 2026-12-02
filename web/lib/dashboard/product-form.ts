@@ -28,8 +28,9 @@ export function validateProductMinimum(value: string, unit: Unit): string | null
   return "error" in read ? read.error : null;
 }
 
+/** What the Products screen shows for a minimum: None, or the quantity with the product's unit. */
 export function minimumLabel(product: Pick<ProductView, "minOrderQuantity" | "unit">): string {
-  throw new Error("not implemented");
+  return product.minOrderQuantity > 0 ? `${product.minOrderQuantity} ${product.unit}` : "None";
 }
 
 /** Reads the add-product form into a request, or the messages for the fields that do not check. */

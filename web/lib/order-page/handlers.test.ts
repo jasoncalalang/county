@@ -10,8 +10,8 @@ const catalog: CatalogView = {
   deliveryDate: "2026-11-27",
   cutoff: "16:00:00",
   products: [
-    { id: 1, name: "Longganisa Hamonado", unit: "pack", price: 120 },
-    { id: 3, name: "Tocino", unit: "kg", price: 320 },
+    { id: 1, name: "Longganisa Hamonado", unit: "pack", price: 120, minOrderQuantity: 0, orderedQuantity: 0 },
+    { id: 3, name: "Tocino", unit: "kg", price: 320, minOrderQuantity: 0, orderedQuantity: 0 },
   ],
   recentOrders: [],
 };
@@ -92,7 +92,7 @@ describe("price list", () => {
   });
 
   test("stays within the page budget: under 50 KB with a 2 KB script and 8 KB of CSS", async () => {
-    const many = { ...catalog, products: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: `Product ${i + 1} with a longer name`, unit: "pack" as const, price: 123.45 })) };
+    const many = { ...catalog, products: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: `Product ${i + 1} with a longer name`, unit: "pack" as const, price: 123.45, minOrderQuantity: 0, orderedQuantity: 0 })) };
     routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...many, recentOrders: Array.from({ length: 10 }, (_, i) => ({ id: i + 1, number: i + 1, deliveryDate: "2026-11-27", total: 2160, status: "placed", placedAt: "2026-11-26T02:00:00Z" })) } });
     const page = await (await showPriceList(TOKEN, fakeFetch)).text();
     const { ORDER_PAGE_SCRIPT } = await import("./script");
@@ -101,6 +101,54 @@ describe("price list", () => {
     expect(new TextEncoder().encode(page).length).toBeLessThan(50 * 1024);
     expect(new TextEncoder().encode(ORDER_PAGE_SCRIPT).length).toBeLessThan(2 * 1024);
     expect(new TextEncoder().encode(ORDER_PAGE_CSS).length).toBeLessThan(8 * 1024);
+  });
+
+  test("a row with a minimum shows it with its unit, a row without shows nothing", async () => {
+    const [ham, tocino] = catalog.products;
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...catalog, products: [ham, { ...tocino, minOrderQuantity: 5 }] } });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).toContain("kg · ₱320.00 · minimum 5 kg per delivery date");
+    expect(page).toContain("pack · ₱120.00</span>");
+    expect(page.match(/per delivery date/g)).toHaveLength(1);
+  });
+
+  test("a minimum with decimals and one on a pack read as the API gives them", async () => {
+    const [ham, tocino] = catalog.products;
+    routes[`GET /order/${TOKEN}`] = () => ({
+      status: 200,
+      body: { ...catalog, products: [{ ...ham, minOrderQuantity: 12 }, { ...tocino, minOrderQuantity: 2.5 }] },
+    });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).toContain("pack · ₱120.00 · minimum 12 pack per delivery date");
+    expect(page).toContain("kg · ₱320.00 · minimum 2.5 kg per delivery date");
+  });
+
+  test("what is already ordered for the date shows when above zero and not otherwise", async () => {
+    const [ham, tocino] = catalog.products;
+    routes[`GET /order/${TOKEN}`] = () => ({
+      status: 200,
+      body: { ...catalog, products: [ham, { ...tocino, minOrderQuantity: 5, orderedQuantity: 3 }] },
+    });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).toContain("3 kg already ordered");
+    expect(page.match(/already ordered/g)).toHaveLength(1);
+
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...catalog, products: [ham, { ...tocino, minOrderQuantity: 5 }] } });
+    expect(await (await showPriceList(TOKEN, fakeFetch)).text()).not.toContain("already ordered");
+  });
+
+  test("the quantity boxes still accept zero and a small top-up: no min attribute above zero", async () => {
+    const [ham, tocino] = catalog.products;
+    routes[`GET /order/${TOKEN}`] = () => ({
+      status: 200,
+      body: { ...catalog, products: [ham, { ...tocino, minOrderQuantity: 5, orderedQuantity: 5 }] },
+    });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).toMatch(/min="0"[^>]*id="q3"/);
   });
 
   test("an unknown or blocked token shows only the inactive message with 404", async () => {
@@ -227,6 +275,33 @@ describe("placing an order", () => {
 
     expect(page).toContain('<a href="#q1">must be less than or equal to 9999.</a>');
     expect(page).toContain('class="row bad" for="q1"');
+  });
+
+  // Passes when written: a guard for the escaping of names that now reach the page in a refusal.
+  test("a minimum refusal naming a product with markup is escaped, linked to its row, with the quantities kept", async () => {
+    const name = "<img src=x onerror=alert(1)>";
+    const [ham, tocino] = catalog.products;
+    const listed = { ...catalog, products: [ham, { ...tocino, name, minOrderQuantity: 5 }] };
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: listed });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({
+      status: 422,
+      body: {
+        status: 422,
+        detail: "Check the submitted fields",
+        errors: { "lines[1].quantity": `${name} has a minimum of 5 kg per delivery date; this order brings you to 3 kg for 2026-11-27` },
+      },
+    });
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2", q3: "3" }), fakeFetch);
+    const page = await response.text();
+
+    expect(response.status).toBe(422);
+    expect(page).not.toContain("<img");
+    expect(page).toContain(
+      '<a href="#q3">&lt;img src=x onerror=alert(1)&gt; has a minimum of 5 kg per delivery date; this order brings you to 3 kg for 2026-11-27.</a>',
+    );
+    expect(page).toContain('class="row bad" for="q3"');
+    expect(page).toContain('id="q1" name="q1" value="2"');
+    expect(page).toContain('id="q3" name="q3" value="3"');
   });
 
   test("a token blocked between render and submit shows the inactive page", async () => {

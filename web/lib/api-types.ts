@@ -136,6 +136,10 @@ export interface CatalogProductView {
   name: string;
   unit: Unit;
   price: number;
+  /** Least the reseller must order per delivery date; 0 means none. */
+  minOrderQuantity: number;
+  /** What the reseller has already ordered of it for the delivery date shown. */
+  orderedQuantity: number;
 }
 
 export interface RecentOrderView {

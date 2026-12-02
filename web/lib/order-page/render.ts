@@ -67,7 +67,7 @@ export function priceListPage(
 <div class="rows">${catalog.products.map(
         (p) => {
           const attrs = quantityAttrs(p.unit);
-          return html`<label class="row${bad.has(p.id) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b><span class="small num">${p.unit} · ${formatMoney(p.price)}</span></span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"></label>`;
+          return html`<label class="row${bad.has(p.id) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b><span class="small num">${p.unit} · ${formatMoney(p.price)}${p.minOrderQuantity > 0 ? ` · minimum ${p.minOrderQuantity} ${p.unit} per delivery date` : ""}</span>${p.orderedQuantity > 0 ? html`<span class="small num">${p.orderedQuantity} ${p.unit} already ordered</span>` : ""}</span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"></label>`;
         },
       )}</div>
 <label class="block" for="note">Note for your supplier (optional)</label>

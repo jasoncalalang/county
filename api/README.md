@@ -183,8 +183,8 @@ are not taken, `[]` for none). It replaces all three and answers the business, w
 always open. The rules, in Asia/Manila: the end must be after the start (hours do not cross midnight, so `22:00` to `04:00` is a
 422 on `end`); one time without the other is a 422 on the missing field; a time that is not one is a 422 on that field; a day
 outside 1 to 7, a missing or null `restrictedDays`, or all seven days is a 422 on `restrictedDays` (at least one day stays
-open); the checks on the table back them up. `PUT /settings` and `POST /tenants` neither read nor write the window, so an older
-dashboard's save never clears it, and window fields in their bodies are ignored. Ordering is open when today (Manila) is not a
+open); the checks on the table back them up. `PUT /settings` and `POST /tenants` take no window from their bodies (window fields in them are ignored): a create
+starts always open, and a `PUT /settings` keeps the stored window, so an older dashboard's save never clears it. Ordering is open when today (Manila) is not a
 closed day and, with hours, from the start up to but not including the end, as the cut-off is. Placing an order outside it is a
 `422` with the detail `Ordering is closed` and an empty `errors` map; the gate runs in `Orders.place` after the lines are priced
 (a line error is reported before a closed window) and before the minimums, on the one clock read taken after the last row lock,
@@ -283,9 +283,12 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   result is one the cancel rule allows. A product's minimum is read from the row placement share-locks, and an edit of it
   holds the write lock.
 
-  The order window takes no lock of its own: `PUT /settings/order-window` is an `UPDATE` of the business row, which waits for a
-  placement that holds that row for writing, and placement reads the window from that row, so a window saved during a placement
-  applies to the next one.
+  An owner's save of the business, `PUT /settings` and `PUT /settings/order-window`, takes the business row for writing
+  before it reads it (`Tenants.lockedOf`, one `SELECT ... FOR UPDATE`; it locks nothing else, so ADR 0013's order holds). It
+  waits for a placement or quote that holds the row and then reads what that one committed. Without the lock the save read
+  the row first, waited on its `UPDATE`, and wrote back every column as read, undoing the order and quote numbers (the next
+  placement then collided on `UNIQUE (tenant_id, number)`), and a window or setting saved in between. Placement reads the window
+  from the row it holds for writing, so a window saved during a placement applies to the next one.
 
   `order_event` is not a lock target: an action inserts its event after it has locked the
   order (and the reseller, for a reseller's cancel) and never locks an event. The row's foreign

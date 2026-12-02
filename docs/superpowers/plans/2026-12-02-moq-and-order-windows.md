@@ -105,7 +105,7 @@ Entry points: `POST`/`PUT /api/products`, `PUT /api/settings/order-window` (new)
 | A11 | Owner of tenant B sets tenant A's minimum or window | Tenant from the verified subject; a product id of another tenant is 404; the window endpoint takes no id | M20, W8 |
 | A12 | Anonymous caller sets a minimum or the window | `@Authenticated`; 401 | M20, W8 |
 | A13 | Owner input breaks placement: a negative or huge minimum, a fraction of a pack, a window that never opens, a day 0 or 8 | Typed, bounded inputs; 422 with the `errors` map; `CHECK` constraints behind them | M2, M4 to M6, W2, W4 to W7 |
-| A14 | An older dashboard's `PUT /products/{id}` or `PUT /settings` silently clears a minimum or the window | An omitted minimum keeps the stored one; `PUT /settings` neither reads nor writes the window | M7, W9 |
+| A14 | An older dashboard's `PUT /products/{id}` or `PUT /settings` silently clears a minimum or the window | An omitted minimum keeps the stored one; `PUT /settings` takes no window from its body and keeps the stored one (its save reads the business row under the write lock, so it also keeps the numbers and window another request committed meanwhile) | M7, W9 |
 | A15 | A product or business name with markup reaches the reseller page through the new text | Only the escaping `html` template; no `raw` for data | L3, L7 |
 | A16 | Refusals leak ids, SQL or another tenant's settings | Messages carry the product's name, the minimum and the caller's own total only | M9, M20, W10 |
 | A17 | Tenant B's window or minimum affects tenant A's resellers | Every read is by the token's tenant | M20, W8 |
@@ -231,8 +231,9 @@ with no end makes `start < end` NULL, which a CHECK accepts, and W2 refuses it.
 - `Business` gains the three fields.
 - `OrderWindows` (new service): `save(subject, Requests.OrderWindow)` replaces all three and
   returns `Results.Business`; package-private `check(business, now)` throws
-  `Refusal.invalid("Ordering is closed")`; `state(business, now)` for the catalog. It takes no
-  explicit lock: like `PUT /settings`, its `UPDATE` waits on the business row.
+  `Refusal.invalid("Ordering is closed")`; `state(business, now)` for the catalog. It takes the
+  business row for writing as it reads it (`Tenants.lockedOf`), as `Owners.saveSettings` now does too: without
+  the lock the flush writes back the order and quote numbers read before the wait.
 - `BusinessResults.of(Business)` (new, package-private): the mapping moves out of `Owners.view`
   so `Owners` and `OrderWindows` share it and `Owners` does not grow.
 - `Orders.place`: `windows.check(business, now)` before `OrderMinimums.check`. It runs after
@@ -262,8 +263,10 @@ Refusals:
 | `restrictedDays` missing, or a day outside 1 to 7 | 422 | `restrictedDays` (the key bean validation gives `deliveryDays` today) |
 | All seven days | 422 | `restrictedDays`: "Leave at least one day open" |
 
-Locks: none added. The window is read from the business row placement already holds for
-writing, so a window saved during a placement applies to the next one.
+Locks: no new target. The window is read from the business row placement already holds for
+writing, so a window saved during a placement applies to the next one. Saving the window (and
+`PUT /settings`) takes that row for writing before it reads it, and nothing else, so it never
+writes back stale numbers (review of this PR found it; `Owners.saveSettings` had the same bug on main).
 
 Web:
 

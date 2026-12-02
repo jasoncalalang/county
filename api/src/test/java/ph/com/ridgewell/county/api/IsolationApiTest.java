@@ -773,6 +773,25 @@ class IsolationApiTest {
   }
 
   @Test
+  @TestSecurity(
+      user = "isolation-quote-nobody",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-quote-nobody")})
+  void anOwnerWithNoBusinessCannotCreateAQuote() {
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(
+            "{\"resellerId\":1,\"lines\":[{\"productId\":1,\"quantity\":1}],"
+                + "\"expiresOn\":\"2027-01-15\"}")
+        .post("/api/quotes")
+        .then()
+        .statusCode(404)
+        .contentType("application/problem+json")
+        .body("detail", is("Not found"));
+  }
+
+  @Test
   void savingAWindowWithoutACredentialIsUnauthorized() {
     given()
         .basePath("")

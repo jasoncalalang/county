@@ -24,6 +24,7 @@ import ph.com.ridgewell.county.domain.Results;
 public class ResellerCatalog {
   @Inject Clock clock;
   @Inject OrderMinimums minimums;
+  @Inject OrderWindows windows;
   @Inject ResellerLinks links;
 
   @Transactional
@@ -32,7 +33,7 @@ public class ResellerCatalog {
     Business business = Business.findById(reseller.tenantId);
     Instant now = Times.now(clock);
     LocalDate deliveryDate = Orders.delivery(business, now);
-    var window = OrderWindows.state(business, now);
+    var window = windows.state(business, now);
     return new Results.Catalog(
         business.name,
         reseller.name,

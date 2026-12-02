@@ -47,7 +47,7 @@ public class OrderWindows {
     if (!state(business, now).open()) throw Refusal.invalid("Ordering is closed");
   }
 
-  static OrderWindow.State state(Business business, Instant now) {
+  OrderWindow.State state(Business business, Instant now) {
     Set<DayOfWeek> closed = new HashSet<>();
     for (Integer day : business.restrictedDays) closed.add(DayOfWeek.of(day));
     return OrderWindow.state(

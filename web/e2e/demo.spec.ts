@@ -1179,7 +1179,8 @@ test("phone: a reseller's notes without a space do not widen Order detail or Del
 
   await page.goto("/discrepancies");
   await expect(page.getByRole("heading", { name: "Delivery reports", level: 1 })).toBeVisible();
-  await expect(page.getByText("Aling Rosa").first()).toBeVisible();
+  // Below 900 px the report is in the page twice, as a table that is hidden and as a card.
+  await expect(page.getByText("Aling Rosa").filter({ visible: true }).first()).toBeVisible();
   await expectFits(page, "Delivery reports with a report on that order");
 });
 

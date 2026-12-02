@@ -15,9 +15,9 @@ import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
- * The owner's ordering hours and closed days. It takes no explicit lock: like {@code PUT
- * /settings}, its UPDATE waits on the business row, so a placement that holds that row for writing
- * finishes first and the new window applies to the next one.
+ * The owner's ordering hours and closed days. A save takes the business row for writing before it
+ * reads it (the only row it locks, ADR 0013), so it waits for a placement that holds that row and
+ * then reads what that one committed; the new window applies to the next placement.
  */
 @ApplicationScoped
 public class OrderWindows {
@@ -27,7 +27,7 @@ public class OrderWindows {
 
   @Transactional
   public Results.Business save(String subject, Requests.OrderWindow input) {
-    var business = tenants.of(subject);
+    var business = tenants.lockedOf(subject);
     LocalTime start = time(input.start(), "start");
     LocalTime end = time(input.end(), "end");
     if ((start == null) != (end == null))

@@ -45,13 +45,18 @@ function formatOpensAt(iso: string): string {
   return `${formatShortDate(manilaDate(new Date(iso)))} at ${formatClock(manilaClock(iso))}`;
 }
 
+/** Only an explicit `false` is closed: an API release that sends no flag has no hours to enforce. */
+export function orderingClosed(catalog: Pick<CatalogView, "orderingOpen">): boolean {
+  return catalog.orderingOpen === false;
+}
+
 /** The notice above the form: when ordering opens while it is closed, when it closes while open. */
 function orderingNotices(catalog: CatalogView): { closed: Html | ""; closesToday: Html | "" } {
-  const closed = catalog.orderingOpen
-    ? ""
-    : html`<div class="banner closed" role="status">Ordering is closed.${catalog.opensAt ? ` It opens ${formatOpensAt(catalog.opensAt)}.` : ""}</div>`;
+  const closed = orderingClosed(catalog)
+    ? html`<div class="banner closed" role="status">Ordering is closed.${catalog.opensAt ? ` It opens ${formatOpensAt(catalog.opensAt)}.` : ""}</div>`
+    : "";
   const closesToday =
-    catalog.orderingOpen && catalog.closesAt ? html`<span class="small">Order by ${formatClock(manilaClock(catalog.closesAt))} today.</span>` : "";
+    !orderingClosed(catalog) && catalog.closesAt ? html`<span class="small">Order by ${formatClock(manilaClock(catalog.closesAt))} today.</span>` : "";
   return { closed, closesToday };
 }
 
@@ -84,7 +89,7 @@ export function priceListPage(
     : "";
 
   const { closed, closesToday } = orderingNotices(catalog);
-  const off = catalog.orderingOpen ? "" : raw(" disabled");
+  const off = orderingClosed(catalog) ? raw(" disabled") : "";
   const form = catalog.products.length
     ? html`<form method="post" action="${orderPath(token)}" id="order">
 <input type="hidden" name="idempotencyKey" value="${idempotencyKey}">

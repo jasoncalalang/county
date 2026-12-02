@@ -33,15 +33,15 @@ export function readOrderWindowForm(data: FormData): { input: OrderWindowInput; 
 
 /** The weekdays orders are not taken on, none when the API sends no window. */
 export function closedDays(business: Pick<BusinessView, "restrictedDays">): number[] {
-  void business;
-  throw new Error("Not built yet");
+  return business.restrictedDays ?? [];
 }
 
 /** The saved window in one line, for the Settings screen. */
 export function orderWindowSummary(
   business: Pick<BusinessView, "orderWindowStart" | "orderWindowEnd" | "restrictedDays">,
 ): string {
-  const { orderWindowStart: start, orderWindowEnd: end, restrictedDays } = business;
+  const { orderWindowStart: start, orderWindowEnd: end } = business;
+  const restrictedDays = closedDays(business);
   const hours = start && end ? `Open ${formatClock(start)} to ${formatClock(end)}` : "Open all day";
   const closed = WEEKDAYS.filter(({ day }) => restrictedDays.includes(day)).map(({ label }) => label);
   return `${hours}, ${closed.length ? `closed ${closed.join(", ")}` : "every day"}`;

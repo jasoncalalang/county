@@ -7,6 +7,7 @@ import {
   confirmCancelPage,
   confirmDeclinePage,
   confirmationPage,
+  orderingClosed,
   priceListPage,
   quotePage,
   unavailablePage,
@@ -18,7 +19,7 @@ const CLOSED_MESSAGE = "Ordering is closed. Your order was not placed.";
 /** Whether a fresh price list says ordering is closed now, which is why a refusal named no field. */
 async function closedSince(api: ReturnType<typeof resellerApi>, token: string): Promise<boolean> {
   const fresh = await api.catalog(token);
-  return fresh.ok && !fresh.body.orderingOpen;
+  return fresh.ok && orderingClosed(fresh.body);
 }
 
 export async function showPriceList(token: string, fetchImpl?: Fetch, state?: FormState): Promise<Response> {

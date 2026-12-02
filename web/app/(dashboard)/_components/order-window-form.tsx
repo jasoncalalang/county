@@ -4,7 +4,7 @@ import type { BusinessView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { WEEKDAYS } from "@/lib/dashboard/business-form";
 import { fieldErrors, hasStatus } from "@/lib/dashboard/errors";
-import { orderWindowSummary, readOrderWindowForm, type OrderWindowErrors } from "@/lib/dashboard/order-window";
+import { closedDays, orderWindowSummary, readOrderWindowForm, type OrderWindowErrors } from "@/lib/dashboard/order-window";
 import { useShell } from "./shell";
 import ui from "../../ui.module.css";
 
@@ -81,7 +81,7 @@ export function OrderWindowForm() {
           <legend className={ui.label}>Closed days</legend>
           {WEEKDAYS.map(({ day, label }) => (
             <label key={day} className={ui.day}>
-              <input type="checkbox" name="restrictedDays" value={day} defaultChecked={business.restrictedDays.includes(day)} />
+              <input type="checkbox" name="restrictedDays" value={day} defaultChecked={closedDays(business).includes(day)} />
               {label}
             </label>
           ))}

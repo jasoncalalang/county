@@ -50,63 +50,6 @@ public class Orders {
     }
   }
 
-  /** Per-product tier prices for a reseller, empty when the reseller has no tier. */
-  private static Map<Long, BigDecimal> tierPrices(Reseller reseller) {
-    if (reseller.priceTierId == null) return Map.of();
-    Map<Long, BigDecimal> prices = new HashMap<>();
-    for (ProductTierPrice p :
-        ProductTierPrice.<ProductTierPrice>list(
-            "tenantId = ?1 and priceTierId = ?2", reseller.tenantId, reseller.priceTierId))
-      prices.put(p.productId, p.price);
-    return prices;
-  }
-
-  @Transactional
-  public Results.Catalog catalog(String token) {
-    var reseller = links.resolve(token, NONE);
-    Business business = Business.findById(reseller.tenantId);
-    Map<Long, BigDecimal> tierPrices = tierPrices(reseller);
-    LocalDate deliveryDate = delivery(business, Times.now(clock));
-    List<Product> products =
-        Product.list("tenantId = ?1 and active = true", Sort.by("id"), reseller.tenantId);
-    Map<Long, BigDecimal> ordered =
-        minimums.ordered(reseller, deliveryDate, products.stream().map(p -> p.id).toList());
-    return new Results.Catalog(
-        business.name,
-        reseller.name,
-        deliveryDate,
-        business.cutoff,
-        products.stream()
-            .map(
-                p ->
-                    new Results.CatalogProduct(
-                        p.id,
-                        p.name,
-                        p.unit,
-                        tierPrices.getOrDefault(p.id, p.price),
-                        p.minOrderQuantity,
-                        ordered.getOrDefault(p.id, BigDecimal.ZERO)))
-            .toList(),
-        SalesOrder.<SalesOrder>find(
-                "tenantId = ?1 and resellerId = ?2",
-                Sort.descending("placedAt", "id"),
-                reseller.tenantId,
-                reseller.id)
-            .range(0, 9)
-            .list()
-            .stream()
-            .map(
-                o ->
-                    new Results.RecentOrder(
-                        o.id,
-                        o.number,
-                        o.deliveryDate,
-                        o.total,
-                        o.currentStatus(),
-                        o.placedAt))
-            .toList());
-  }
-
   @Transactional
   public Results.Order getPublic(String token, long id) {
     var reseller = links.resolve(token, NONE);

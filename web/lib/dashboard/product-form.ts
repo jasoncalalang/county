@@ -1,5 +1,6 @@
 import type { ProductInput, ProductView, Unit } from "../api-types";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { parseQuantity } from "../quantity";
 import { readPrice } from "./price";
 
 export type ProductErrors = { name?: string; price?: string; minOrderQuantity?: string; form?: string };
@@ -21,8 +22,10 @@ export function validateProductPrice(value: string): string | null {
   return readPrice(value) === null ? PRICE_MESSAGE : null;
 }
 
+/** Empty and 0 are no minimum; kg takes up to three decimals, the other units whole numbers. */
 export function validateProductMinimum(value: string, unit: Unit): string | null {
-  throw new Error("not implemented");
+  const read = parseQuantity(value, unit);
+  return "error" in read ? read.error : null;
 }
 
 /** Reads the add-product form into a request, or the messages for the fields that do not check. */
@@ -30,29 +33,45 @@ export function readProductForm(data: FormData): { ok: true; input: ProductInput
   const name = String(data.get("name") ?? "").trim();
   const unit = String(data.get("unit")) as Unit;
   const price = readPrice(String(data.get("price") ?? ""));
+  const minimum = parseQuantity(String(data.get("minOrderQuantity") ?? ""), unit);
   const errors: ProductErrors = {};
   const nameError = validateProductName(name);
   if (nameError) errors.name = nameError;
   if (price === null) errors.price = PRICE_MESSAGE;
-  if (Object.keys(errors).length || price === null) return { ok: false, errors };
-  return { ok: true, input: { name, unit, price, active: true } };
+  if ("error" in minimum) errors.minOrderQuantity = minimum.error;
+  if (Object.keys(errors).length || price === null || "error" in minimum) return { ok: false, errors };
+  return { ok: true, input: { name, unit, price, active: true, minOrderQuantity: minimum.quantity ?? 0 } };
 }
 
-/** What an inline edit of the name or price changes. A price that does not read changes nothing. */
-export function productChange(field: "name" | "price" | "minimum", value: string, product: Pick<ProductView, "price">): Partial<ProductInput> {
-  return field === "name" ? { name: value.trim() } : { price: readPrice(value) ?? product.price };
+/** What an inline edit of the name, price or minimum changes. A price or minimum that does not read changes nothing. */
+export function productChange(
+  field: "name" | "price" | "minimum",
+  value: string,
+  product: Pick<ProductView, "price" | "unit" | "minOrderQuantity">,
+): Partial<ProductInput> {
+  if (field === "name") return { name: value.trim() };
+  if (field === "price") return { price: readPrice(value) ?? product.price };
+  const minimum = parseQuantity(value, product.unit);
+  return { minOrderQuantity: "error" in minimum ? product.minOrderQuantity : (minimum.quantity ?? 0) };
 }
 
 /** The whole product with the change on top: the API replaces the product, it does not patch it. */
 export function productBody(product: ProductView, change: Partial<ProductInput>): ProductInput {
-  return { name: product.name, unit: product.unit, price: product.price, active: product.active, ...change };
+  return {
+    name: product.name,
+    unit: product.unit,
+    price: product.price,
+    active: product.active,
+    minOrderQuantity: product.minOrderQuantity,
+    ...change,
+  };
 }
 
 /** The messages for a refused add-product request. */
 export function addProductFailure(error: unknown): ProductErrors {
   if (hasStatus(error, 409)) return { name: "An active product already has this name." };
   const fields = fieldErrors(error);
-  if (fields) return { name: fields.name ?? fields.unit, price: fields.price, form: fields.body };
+  if (fields) return { name: fields.name ?? fields.unit, price: fields.price, minOrderQuantity: fields.minOrderQuantity, form: fields.body };
   return { form: TRY_AGAIN };
 }
 

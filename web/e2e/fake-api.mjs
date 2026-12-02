@@ -19,9 +19,9 @@ const linkExpiry = () => new Date(Date.now() + 90 * 86_400_000).toISOString();
 // The reseller behind a usable link: a blocked or expired link is the same 404 as an unknown one.
 const liveReseller = (t) => db.resellers.find((r) => r.token === t && r.status !== "blocked" && Date.parse(r.linkExpiresAt) > Date.now());
 
-/** Tomorrow in Manila, then the next configured delivery day. Good enough for a fake. */
+/** Tomorrow in Manila, then the next configured delivery day. Good enough for a fake. A test can pin the clock it reads. */
 function deliveryDate(days = db.tenant.deliveryDays) {
-  const manila = new Date(Date.now() + 8 * 3600_000);
+  const manila = new Date((db.pinnedNow ?? Date.now()) + 8 * 3600_000);
   for (let i = 1; i <= 8; i += 1) {
     const d = new Date(Date.UTC(manila.getUTCFullYear(), manila.getUTCMonth(), manila.getUTCDate() + i));
     const iso = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
@@ -244,6 +244,13 @@ createServer(async (req, res) => {
   let x;
   try {
     if (req.method === "POST" && path === "/__reset") return reset(), send(res, 204);
+    // Test hook: the delivery date is worked out as if it were this instant, until the next reset.
+    if (req.method === "POST" && path === "/__now") {
+      const at = Date.parse((await body(req))?.at);
+      if (Number.isNaN(at)) return problem(res, 400, "at must be an ISO time");
+      db.pinnedNow = at;
+      return send(res, 204);
+    }
     // Test hook: ninety days have passed for this link.
     if (req.method === "POST" && (x = m(/^\/__expire\/([^/]+)$/))) {
       const r = db.resellers.find((q) => q.token === x[1]);

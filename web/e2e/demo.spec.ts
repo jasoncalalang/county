@@ -1271,6 +1271,9 @@ test("minimum order: the owner sets one on Products, the reseller sees it, an or
     products: [["Longganisa Hamonado", "pack", 120]],
     resellers: [["Aling Rosa", "0917 123 4567"]],
   });
+  // The orders below are tallied by delivery date, which the fake works out from Manila's date:
+  // pin it to 10:00 on a Wednesday so a run cannot cross midnight between two orders.
+  expect((await request.post(`${API}/__now`, { data: { at: "2026-12-02T02:00:00Z" } })).status()).toBe(204);
   const owner = await signedIn(browser, baseURL!);
   await owner.goto("/products");
 
@@ -1310,6 +1313,7 @@ test("minimum order: the owner sets one on Products, the reseller sees it, an or
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   await page.goto(link);
+  await expect(page.getByText("Delivery on Thu, 3 Dec")).toBeVisible();
   await expect(page.getByText("kg · ₱320.00 · minimum 5 kg per delivery date")).toBeVisible();
   await expect(page.getByText("pack · ₱125.00 · minimum 12 pack per delivery date")).toBeVisible();
   await expect(page.getByText("already ordered")).toHaveCount(0);
@@ -1317,7 +1321,7 @@ test("minimum order: the owner sets one on Products, the reseller sees it, an or
   // Under the minimum: refused with the reason, the typed quantity kept, and no order made.
   await page.getByLabel("Quantity of Tocino").fill("3");
   await page.getByRole("button", { name: "Place order" }).click();
-  await expect(page.getByRole("alert")).toContainText(/Tocino has a minimum of 5 kg per delivery date; this order brings you to 3 kg for \d{4}-\d{2}-\d{2}\./);
+  await expect(page.getByRole("alert")).toContainText(/Tocino has a minimum of 5 kg per delivery date; this order brings you to 3 kg for 2026-12-03\./);
   await expect(page.getByLabel("Quantity of Tocino")).toHaveValue("3");
   expect(await (await request.get(`${API}/orders`, { headers: OWNER })).json()).toEqual([]);
 

@@ -10,8 +10,8 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import java.util.List;
 import ph.com.ridgewell.county.persistence.OrderActions;
 import ph.com.ridgewell.county.persistence.Orders;
-import ph.com.ridgewell.county.persistence.ResellerCatalog;
 import ph.com.ridgewell.county.persistence.Quotes;
+import ph.com.ridgewell.county.persistence.ResellerCatalog;
 
 @Path("/order/{token}")
 @Produces("application/json")

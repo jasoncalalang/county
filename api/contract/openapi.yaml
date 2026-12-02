@@ -101,6 +101,21 @@ components:
         cutoff:
           type: string
           format: time
+        orderingOpen:
+          type: boolean
+          description: Whether an order placed now is accepted
+        opensAt:
+          type:
+          - string
+          - "null"
+          description: When ordering next opens; null while it is open
+          format: date-time
+        closesAt:
+          type:
+          - string
+          - "null"
+          description: When ordering closes today; null while closed or with no hours
+          format: date-time
         products:
           type: array
           items:

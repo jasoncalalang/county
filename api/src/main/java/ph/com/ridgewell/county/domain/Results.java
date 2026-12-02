@@ -131,6 +131,9 @@ public final class Results {
       String resellerName,
       LocalDate deliveryDate,
       LocalTime cutoff,
+      boolean orderingOpen,
+      Instant opensAt,
+      Instant closesAt,
       List<CatalogProduct> products,
       List<RecentOrder> recentOrders) {}
 

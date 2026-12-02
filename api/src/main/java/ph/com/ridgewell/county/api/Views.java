@@ -152,6 +152,17 @@ public final class Views {
       String resellerName,
       @Schema(format = "date") String deliveryDate,
       @Schema(format = "time") String cutoff,
+      @Schema(description = "Whether an order placed now is accepted") boolean orderingOpen,
+      @Schema(
+              format = "date-time",
+              nullable = true,
+              description = "When ordering next opens; null while it is open")
+          String opensAt,
+      @Schema(
+              format = "date-time",
+              nullable = true,
+              description = "When ordering closes today; null while closed or with no hours")
+          String closesAt,
       List<CatalogProduct> products,
       List<RecentOrder> recentOrders) {}
 

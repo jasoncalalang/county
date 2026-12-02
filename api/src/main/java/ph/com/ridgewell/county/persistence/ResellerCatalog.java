@@ -8,6 +8,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -29,12 +30,17 @@ public class ResellerCatalog {
   public Results.Catalog catalog(String token) {
     var reseller = links.resolve(token, NONE);
     Business business = Business.findById(reseller.tenantId);
-    LocalDate deliveryDate = Orders.delivery(business, Times.now(clock));
+    Instant now = Times.now(clock);
+    LocalDate deliveryDate = Orders.delivery(business, now);
+    var window = OrderWindows.state(business, now);
     return new Results.Catalog(
         business.name,
         reseller.name,
         deliveryDate,
         business.cutoff,
+        window.open(),
+        window.opensAt(),
+        window.closesAt(),
         products(reseller, deliveryDate),
         recentOrders(reseller));
   }

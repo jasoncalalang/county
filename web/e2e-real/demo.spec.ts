@@ -151,9 +151,11 @@ test("settings preview the delivery date as the fields change", async ({ browser
   await page.goto("/settings");
   const preview = page.getByText(/^An order placed now would be delivered on \w{3}, \d{1,2} \w{3}\.$/);
   await expect(preview).toBeVisible();
-  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) await page.getByLabel(day).uncheck();
+  // The ordering hours below have a Closed days group with the same weekday labels.
+  const delivery = page.getByRole("group", { name: "Delivery days" });
+  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) await delivery.getByLabel(day).uncheck();
   await expect(preview).toHaveCount(0);
-  await page.getByLabel("Sun").check();
+  await delivery.getByLabel("Sun").check();
   await expect(page.getByText(/^An order placed now would be delivered on Sun, \d{1,2} \w{3}\.$/)).toBeVisible();
 });
 

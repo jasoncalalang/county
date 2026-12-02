@@ -264,6 +264,35 @@ describe("ordering hours", () => {
     expect(page).not.toContain("Ordering is closed");
   });
 
+  // A web release rolls out before the API is migrated: the previous API sends none of the
+  // ordering fields, and that must read as open, never as closed.
+  const previousRelease = Object.fromEntries(
+    Object.entries(catalog).filter(([key]) => !["orderingOpen", "opensAt", "closesAt"].includes(key)),
+  );
+
+  test("a price list from an API that sends no ordering fields is open and nothing is disabled", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: previousRelease });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).not.toContain("Ordering is closed");
+    expect(page).not.toContain("banner closed");
+    expect(page).not.toMatch(/<(input|textarea|button)[^>]*\sdisabled/);
+    expect(page).not.toContain("Order by");
+    expect(page).toContain("Longganisa Hamonado");
+  });
+
+  test("a refusal with no field errors, from an API that sends no ordering fields, is not read as closed", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: previousRelease });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({
+      status: 422,
+      body: { status: 422, detail: "Invalid input", errors: {} },
+    });
+    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2" }), fakeFetch)).text();
+
+    expect(page).toContain("Please check your order and place it again.");
+    expect(page).not.toContain("Ordering is closed");
+  });
+
   // Passes when written: a guard for the escaping of the business name on the closed page.
   test("a business name with markup on the closed page is escaped", async () => {
     routes[`GET /order/${TOKEN}`] = () => ({

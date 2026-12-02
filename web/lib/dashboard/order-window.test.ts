@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderWindowSummary, readOrderWindowForm } from "./order-window";
+import { closedDays, orderWindowSummary, readOrderWindowForm } from "./order-window";
 
 // The Settings screen's ordering hours: what the owner typed into a request, and the saved window
 // in words. The messages and keys are the API's, so a refusal from the server reads the same.
@@ -96,5 +96,18 @@ describe("orderWindowSummary", () => {
   it("names the closed days in week order", () => {
     expect(orderWindowSummary(saved("08:00:00", "17:00:00", [7, 6]))).toBe("Open 8:00 AM to 5:00 PM, closed Sat, Sun");
     expect(orderWindowSummary(saved(null, null, [3]))).toBe("Open all day, closed Wed");
+  });
+
+  // A web release rolls out before the API is migrated: the previous API sends no window fields.
+  it("reads a business from an API that sends no window as open all day, every day", () => {
+    expect(orderWindowSummary({} as never)).toBe("Open all day, every day");
+  });
+});
+
+describe("closedDays", () => {
+  it("gives the saved closed days, and none when the API sends none", () => {
+    expect(closedDays({ restrictedDays: [6, 7] })).toEqual([6, 7]);
+    expect(closedDays({ restrictedDays: [] })).toEqual([]);
+    expect(closedDays({} as never)).toEqual([]);
   });
 });

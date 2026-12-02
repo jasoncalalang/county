@@ -8,7 +8,7 @@ const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
 
 function reset() {
-  db = { tenant: null, products: [], resellers: [], orders: [], quotes: [], reports: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
+  db = { tenant: null, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
 }
 reset();
 
@@ -189,6 +189,35 @@ async function resolveReport(req, res, o, viewer, action) {
   return send(res, 200, reportView(report));
 }
 
+/**
+ * The API's rules for a tier's name: 1 to 80 characters, and one active tier per name, ignoring
+ * case. Answers the refusal itself and returns null, or returns the name and whether it is active.
+ */
+function checkedTier(res, input, current) {
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  if (!name) return field(res, "name", "must not be blank"), null;
+  if (name.length > 80) return field(res, "name", "size must be between 0 and 80"), null;
+  const active = input.active ?? current?.active ?? true;
+  const taken = db.tiers.some((t) => t !== current && t.active && t.name.toLowerCase() === name.toLowerCase());
+  if (active && taken) return problem(res, 409, "A record with those details already exists"), null;
+  return { name, active };
+}
+/** Active tiers first, then by id, as the API lists them. */
+const tierViews = () => [...db.tiers].sort((a, b) => Number(b.active) - Number(a.active) || a.id - b.id).map(({ id, name, active }) => ({ id, name, active }));
+
+/** What a reseller pays for a product: the price on their tier if it has one, else the base price. */
+const priceFor = (reseller, product) => db.tierPrices.get(`${product.id}:${reseller.priceTierId}`) ?? product.price;
+
+/** A tier's prices beside the base prices, active products first, as the API answers. */
+const tierPricesView = (tier) => ({
+  id: tier.id,
+  name: tier.name,
+  active: tier.active,
+  products: [...db.products]
+    .sort((a, b) => Number(b.active) - Number(a.active) || a.id - b.id)
+    .map((p) => ({ productId: p.id, productName: p.name, unit: p.unit, basePrice: p.price, tierPrice: db.tierPrices.get(`${p.id}:${tier.id}`) ?? null })),
+});
+
 async function body(req) {
   let text = "";
   for await (const chunk of req) text += chunk;
@@ -274,7 +303,7 @@ createServer(async (req, res) => {
           resellerName: reseller.name,
           deliveryDate: deliveryDate(),
           cutoff: db.tenant.cutoff,
-          products: db.products.filter((p) => p.active).map(({ id, name, unit, price }) => ({ id, name, unit, price })),
+          products: db.products.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, unit: p.unit, price: priceFor(reseller, p) })),
           recentOrders: db.orders
             .filter((o) => o.resellerId === reseller.id)
             .reverse()
@@ -293,7 +322,8 @@ createServer(async (req, res) => {
           if (!p.active) return field(res, `lines[${i}].productId`, `${p.name} is no longer available`);
           const bad = quantityProblem(p, line.quantity);
           if (bad) return field(res, `lines[${i}].quantity`, bad);
-          lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price: p.price, total: lineTotal(p.price, line.quantity) });
+          const price = priceFor(reseller, p);
+          lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
         }
         const order = {
           id: db.nextId++,
@@ -373,11 +403,60 @@ createServer(async (req, res) => {
         const mobile = `+63${digits}`;
         if (db.resellers.some((r) => r.mobile === mobile)) return problem(res, 409, "A record with those details already exists");
         const t = token();
-        const r = { id: db.nextId++, name: input.name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null };
+        const r = { id: db.nextId++, name: input.name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null };
         db.resellers.push(r);
         return send(res, 201, r);
       }
       return send(res, 200, db.resellers);
+    }
+    if (path === "/price-tiers") {
+      if (req.method === "POST") {
+        const checked = checkedTier(res, await body(req));
+        if (!checked) return;
+        const tier = { id: db.nextId++, ...checked };
+        db.tiers.push(tier);
+        return send(res, 201, { id: tier.id, name: tier.name, active: tier.active });
+      }
+      return send(res, 200, tierViews());
+    }
+    if ((x = m(/^\/price-tiers\/(\d+)$/)) && req.method === "PUT") {
+      const tier = db.tiers.find((t) => t.id === Number(x[1]));
+      if (!tier) return problem(res, 404, "Not found");
+      const checked = checkedTier(res, await body(req), tier);
+      if (!checked) return;
+      Object.assign(tier, checked);
+      return send(res, 200, { id: tier.id, name: tier.name, active: tier.active });
+    }
+    if ((x = m(/^\/price-tiers\/(\d+)\/prices$/))) {
+      const tier = db.tiers.find((t) => t.id === Number(x[1]));
+      return tier ? send(res, 200, tierPricesView(tier)) : problem(res, 404, "Not found");
+    }
+    if ((x = m(/^\/products\/(\d+)\/tier-prices\/(\d+)$/))) {
+      const product = db.products.find((p) => p.id === Number(x[1]));
+      const tier = db.tiers.find((t) => t.id === Number(x[2]));
+      if (!product || !tier) return problem(res, 404, "Not found");
+      const key = `${product.id}:${tier.id}`;
+      if (req.method === "DELETE") return db.tierPrices.delete(key), send(res, 204);
+      if (req.method === "PUT") {
+        const { price } = (await body(req)) ?? {};
+        if (typeof price !== "number" || !(price > 0)) return field(res, "price", "must be greater than 0");
+        if (price >= 1e10 || Math.abs(price * 100 - Math.round(price * 100)) > 1e-6) return field(res, "price", "numeric value out of bounds (<10 digits>.<2 digits> expected)");
+        db.tierPrices.set(key, price);
+        return send(res, 200, tierPricesView(tier));
+      }
+    }
+    if ((x = m(/^\/resellers\/(\d+)\/price-tier$/)) && req.method === "PUT") {
+      const r = db.resellers.find((q) => q.id === Number(x[1]));
+      if (!r) return problem(res, 404, "Not found");
+      const { priceTierId } = (await body(req)) ?? {};
+      if (priceTierId !== null) {
+        const tier = db.tiers.find((t) => t.id === priceTierId);
+        if (!tier) return problem(res, 404, "Not found");
+        if (!tier.active) return field(res, "priceTierId", "Price tier is not active");
+      }
+      r.priceTierId = priceTierId;
+      // Like the API, a tier change answers with lastOrderAt: null, whatever the reseller has ordered.
+      return send(res, 200, { ...r, lastOrderAt: null });
     }
     if ((x = m(/^\/resellers\/(\d+)\/(block|unblock|reissue-link)$/))) {
       const r = db.resellers.find((q) => q.id === Number(x[1]));
@@ -436,7 +515,8 @@ createServer(async (req, res) => {
         if (!p) return problem(res, 404, "Not found");
         const bad = quantityProblem(p, line.quantity);
         if (bad) return field(res, `lines[${i}].quantity`, bad);
-        lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price: p.price, total: lineTotal(p.price, line.quantity) });
+        const price = priceFor(r, p);
+        lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
       }
       const q = {
         id: db.nextId++,

@@ -2,14 +2,17 @@
 // 6.6 Resellers and their order links (functional spec 3.3).
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import type { ResellerView } from "@/lib/api-types";
+import type { PriceTierView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { formatMobile, formatShortDate, manilaDate } from "@/lib/format";
-import { addResellerFailure, readResellerForm, resellerActionMessage, type ResellerErrors } from "@/lib/dashboard/reseller-form";
+import { resellerActionMessage } from "@/lib/dashboard/reseller-form";
+import { tierAssignedMessage, tierLabel } from "@/lib/dashboard/reseller-tier";
 import { linkStatus } from "@/lib/dashboard/resellers";
 import { shareMessage } from "@/lib/dashboard/share";
 import { useLoad } from "@/lib/dashboard/use-load";
+import { AddReseller } from "../_components/add-reseller";
 import { Dialog, DialogActions } from "../_components/dialog";
+import { ResellerTierDialog } from "../_components/reseller-tier-dialog";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
 
@@ -20,6 +23,7 @@ type Modal =
   | { kind: "reveal"; reseller: ResellerView }
   | { kind: "block"; reseller: ResellerView }
   | { kind: "reissue"; reseller: ResellerView }
+  | { kind: "tier"; reseller: ResellerView }
   | null;
 
 export default function ResellersPage() {
@@ -36,6 +40,12 @@ export default function ResellersPage() {
   const { data: resellers, edit: setResellers } = useLoad(fetchResellers, {
     enabled: api.ready,
     onError: () => toast("Could not load resellers, try again", "error"),
+  });
+
+  const fetchTiers = useCallback(() => api.get<PriceTierView[]>("/price-tiers"), [api]);
+  const { data: tiers, reload: reloadTiers } = useLoad(fetchTiers, {
+    enabled: api.ready,
+    onError: () => toast("Could not load price tiers, try again", "error"),
   });
 
   const close = () => {
@@ -99,6 +109,9 @@ export default function ResellersPage() {
             Reissue
           </button>
         )}
+        <button type="button" className={ui.textButton} disabled={!tiers} onClick={() => setModal({ kind: "tier", reseller: r })}>
+          Price tier
+        </button>
       </div>
     );
   };
@@ -138,6 +151,7 @@ export default function ResellersPage() {
                   <th scope="col">Name</th>
                   <th scope="col">Mobile</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Price tier</th>
                   <th scope="col">Link</th>
                   <th scope="col">Last order</th>
                   <th scope="col">
@@ -153,6 +167,7 @@ export default function ResellersPage() {
                     </td>
                     <td className={ui.num}>{formatMobile(r.mobile)}</td>
                     <td>{badge(r)}</td>
+                    <td className={ui.small}>{tierLabel(r, tiers)}</td>
                     <td className={ui.small}>{expiry(r)}</td>
                     <td className={ui.small}>{lastOrder(r)}</td>
                     <td>{rowActions(r)}</td>
@@ -171,6 +186,7 @@ export default function ResellersPage() {
                 <div className={ui.small}>
                   {formatMobile(r.mobile)} · {lastOrder(r)}
                 </div>
+                <div className={ui.small}>{tierLabel(r, tiers)}</div>
                 <div className={ui.small}>{expiry(r)}</div>
                 {rowActions(r)}
               </li>
@@ -185,6 +201,18 @@ export default function ResellersPage() {
         onAdded={(r) => {
           setResellers((all) => [...(all ?? []), r]);
           setModal({ kind: "reveal", reseller: r });
+        }}
+      />
+
+      <ResellerTierDialog
+        reseller={modal?.kind === "tier" ? modal.reseller : null}
+        tiers={tiers ?? []}
+        onClose={close}
+        onStale={reloadTiers}
+        onSaved={(updated, tierName) => {
+          replace(updated);
+          setModal(null);
+          toast(tierAssignedMessage(updated, tierName));
         }}
       />
 
@@ -264,75 +292,5 @@ export default function ResellersPage() {
         </DialogActions>
       </Dialog>
     </>
-  );
-}
-
-function AddReseller({
-  open,
-  onClose,
-  onAdded,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onAdded: (reseller: ResellerView) => void;
-}) {
-  const api = useApi();
-  const [errors, setErrors] = useState<ResellerErrors>({});
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const read = readResellerForm(new FormData(event.currentTarget));
-    setErrors(read.ok ? {} : read.errors);
-    if (!read.ok) return;
-    setBusy(true);
-    try {
-      onAdded(await api.post<ResellerView>("/resellers", read.input));
-      setErrors({});
-    } catch (error) {
-      setErrors(addResellerFailure(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog open={open} title="Add reseller" onClose={onClose}>
-      <form onSubmit={submit} noValidate style={{ marginTop: 16 }}>
-        <div className={ui.field}>
-          <label htmlFor="reseller-name" className={ui.label}>
-            Name
-          </label>
-          <input id="reseller-name" name="name" maxLength={80} autoComplete="off" aria-invalid={Boolean(errors.name)} />
-          {errors.name && <span className={ui.fieldError}>{errors.name}</span>}
-        </div>
-        <div className={ui.field}>
-          <label htmlFor="reseller-mobile" className={ui.label}>
-            Mobile number
-          </label>
-          <input
-            id="reseller-mobile"
-            name="mobile"
-            type="tel"
-            inputMode="tel"
-            autoComplete="off"
-            aria-invalid={Boolean(errors.mobile)}
-            aria-describedby="reseller-mobile-hint"
-          />
-          <span id="reseller-mobile-hint" className={errors.mobile ? ui.fieldError : ui.small}>
-            {errors.mobile ?? "09XX XXX XXXX"}
-          </span>
-        </div>
-        {errors.form && <p className={ui.fieldError}>{errors.form}</p>}
-        <DialogActions>
-          <button type="button" className={ui.secondary} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className={ui.primary} disabled={busy}>
-            Add
-          </button>
-        </DialogActions>
-      </form>
-    </Dialog>
   );
 }

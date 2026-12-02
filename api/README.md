@@ -83,7 +83,7 @@ Owner: `/me`, `POST /tenants`, `GET/PUT /settings`,
 `GET /orders/{id}`, `POST /orders/{id}/{confirm|cancel|deliver|mark-paid}`,
 `GET /production-run?date=YYYY-MM-DD`.
 
-Owner, price tiers (Beyond v1, not yet in scope; see the build plan in
+Owner, price tiers (Beyond v1, dashboard screens are web item PI1; see the build plan in
 county-architecture): `GET/POST /price-tiers`, `PUT /price-tiers/{id}`,
 `GET /price-tiers/{id}/prices`, `PUT/DELETE /products/{id}/tier-prices/{tierId}`,
 `PUT /resellers/{id}/price-tier`. A reseller on a tier sees and is charged the

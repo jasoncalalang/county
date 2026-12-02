@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, callApi, type Method, type Transport } from "./api";
+import { ApiError, apiVerbs, callApi, type Call, type Method, type Transport } from "./api";
 
 // The dashboard's call to the API: one retry after a 401 with a refreshed session, then back to
 // the sign-in screen. Tokens here are obviously fake strings.
@@ -179,5 +179,63 @@ describe("callApi", () => {
       expect(sent).toHaveLength(1);
       expect(calls.getSession).toBe(0);
     });
+  });
+});
+
+describe("apiVerbs", () => {
+  /** A call that records what each verb asked for. */
+  function recorder() {
+    const asked: { method: Method; path: string; body: unknown; args: number }[] = [];
+    const call: Call = async <T,>(...args: [Method, string, unknown?]) => {
+      asked.push({ method: args[0], path: args[1], body: args[2], args: args.length });
+      return { ok: true } as T;
+    };
+    return { call, asked };
+  }
+
+  it("delete calls DELETE on the path with no body", async () => {
+    const { call, asked } = recorder();
+    await expect(apiVerbs(call).delete("/products/3/tier-prices/7")).resolves.toEqual({ ok: true });
+    expect(asked).toEqual([{ method: "DELETE", path: "/products/3/tier-prices/7", body: undefined, args: 2 }]);
+  });
+
+  it("get, post and put call as before", async () => {
+    const { call, asked } = recorder();
+    const verbs = apiVerbs(call);
+    await verbs.get("/products");
+    await verbs.post("/resellers", { name: "Mila" });
+    await verbs.post("/resellers/1/block");
+    await verbs.put("/products/1", { price: 5 });
+    expect(asked).toEqual([
+      { method: "GET", path: "/products", body: undefined, args: 2 },
+      { method: "POST", path: "/resellers", body: { name: "Mila" }, args: 3 },
+      { method: "POST", path: "/resellers/1/block", body: undefined, args: 3 },
+      { method: "PUT", path: "/products/1", body: { price: 5 }, args: 3 },
+    ]);
+  });
+});
+
+describe("callApi with DELETE", () => {
+  it("resolves a 204 with no body", async () => {
+    const { fake, sent } = transport([json(204)]);
+    await expect(callApi(fake, OLD, "DELETE", "/products/3/tier-prices/7")).resolves.toEqual({});
+    expect(sent).toEqual([{ token: OLD, method: "DELETE", path: "/products/3/tier-prices/7", body: undefined }]);
+  });
+
+  it("retries a 401 once with the fresh token, as the same DELETE", async () => {
+    const { fake, sent, calls } = transport([json(401), json(204)]);
+    await expect(callApi(fake, OLD, "DELETE", "/products/3/tier-prices/7")).resolves.toEqual({});
+    expect(sent.map((s) => [s.token, s.method, s.path])).toEqual([
+      [OLD, "DELETE", "/products/3/tier-prices/7"],
+      [FRESH, "DELETE", "/products/3/tier-prices/7"],
+    ]);
+    expect(calls.signOut).toEqual([]);
+  });
+
+  it("signs out when the retry is a 401 too", async () => {
+    const { fake, sent, calls } = transport([json(401), json(401)]);
+    await expect(callApi(fake, OLD, "DELETE", "/products/3/tier-prices/7")).rejects.toMatchObject({ status: 401 });
+    expect(sent).toHaveLength(2);
+    expect(calls.signOut).toEqual([{ redirectTo: "/?reason=expired" }]);
   });
 });

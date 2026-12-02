@@ -543,3 +543,426 @@ test("link expiry: the owner sees when a link expires, an expired one is marked,
   await orderPage.goto(newLink);
   await expect(orderPage.getByText("Ordering as Ka Bert")).toBeVisible();
 });
+
+// Price tiers (PI1). Each test starts from a reset fake API and adds the business, products and
+// resellers it needs through the API, so these tests do not depend on the ones above.
+type Seed = { products?: [name: string, unit: "pack" | "kg" | "pc", price: number][]; resellers?: [name: string, mobile: string][] };
+
+const OWNER = { authorization: "Bearer e2e-id-token" };
+
+async function freshBusiness(request: APIRequestContext, { products = [], resellers = [] }: Seed = {}): Promise<string[]> {
+  const headers = OWNER;
+  await request.post(`${API}/__reset`);
+  await request.post(`${API}/tenants`, { headers, data: { name: "Nena's Longganisa", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] } });
+  for (const [name, unit, price] of products) await request.post(`${API}/products`, { headers, data: { name, unit, price, active: true } });
+  const links: string[] = [];
+  for (const [name, mobile] of resellers) {
+    const added = await request.post(`${API}/resellers`, { headers, data: { name, mobile } });
+    links.push((await added.json()).orderLink);
+  }
+  return links;
+}
+
+test("price tiers: signed out, both screens send you to sign in", async ({ page }) => {
+  for (const path of ["/price-tiers", "/price-tiers/1"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  }
+});
+
+test("price tiers: add, refuse a duplicate and a blank name, rename, and show markup as text", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  await page.getByRole("link", { name: "Price tiers" }).click();
+  await expect(page).toHaveURL(/\/price-tiers$/);
+  await expect(page.getByRole("heading", { name: "Price tiers", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No price tiers yet" })).toBeVisible();
+  await expect(page.getByText("Add a tier to give some resellers their own prices.")).toBeVisible();
+
+  const addTier = async (name: string) => {
+    await page.getByRole("button", { name: "Add price tier" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Add price tier" });
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    return dialog;
+  };
+
+  await addTier("Wholesale");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const wholesale = page.getByRole("row", { name: /Wholesale/ });
+  await expect(wholesale.getByText("No resellers")).toBeVisible();
+  await expect(wholesale.getByText("Active", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No price tiers yet" })).toHaveCount(0);
+
+  const duplicate = await addTier("wholesale");
+  await expect(duplicate.getByText("An active price tier already has this name.")).toBeVisible();
+  await duplicate.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("row", { name: /wholesale/i })).toHaveCount(1);
+
+  const blank = await addTier("   ");
+  await expect(blank.getByText("Use 1 to 80 characters.")).toBeVisible();
+  await blank.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("row")).toHaveCount(2);
+
+  await wholesale.getByRole("button", { name: "Wholesale" }).click();
+  // The cards hold an editor too (hidden at this width), so the table scopes the locators.
+  const table = page.getByRole("table");
+  await table.getByLabel("Name of Wholesale").fill("Suki");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /Suki/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Wholesale/ })).toHaveCount(0);
+
+  await addTier("<i>VIP</i>");
+  await expect(page.getByRole("cell", { name: "<i>VIP</i>" })).toBeVisible();
+  await expect(page.locator("main i")).toHaveCount(0);
+});
+
+test("tier prices: set a price, refuse bad ones without a request, clear it, and a tier that is not there", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+  });
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } });
+  const page = await signedIn(browser, baseURL!);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/price-tiers/") || r.url().includes("/tier-prices/")) sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  });
+
+  await page.goto("/price-tiers");
+  await page.getByRole("row", { name: /Suki/ }).getByRole("link", { name: "Prices" }).click();
+  await expect(page).toHaveURL(/\/price-tiers\/\d+$/);
+  await expect(page.getByRole("heading", { name: "Suki", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "← Price tiers" })).toBeVisible();
+  const table = page.getByRole("table");
+  const hamonado = table.getByRole("row", { name: /Longganisa Hamonado/ });
+  await expect(hamonado.getByRole("cell", { name: "₱120.00" })).toBeVisible();
+  await expect(hamonado.getByRole("button", { name: "Base price" })).toBeVisible();
+  const tocino = table.getByRole("row", { name: /Tocino/ });
+  await expect(tocino.getByRole("cell", { name: "₱320.00" })).toBeVisible();
+  await expect(tocino.getByRole("button", { name: "Clear" })).toHaveCount(0);
+
+  sent.length = 0;
+  await tocino.getByRole("button", { name: "Base price" }).click();
+  for (const bad of ["0", "10000000000"]) {
+    await table.getByLabel("Tier price of Tocino").fill(bad);
+    await table.getByRole("button", { name: "Save" }).click();
+    await expect(table.getByText("Enter a price above ₱0.00, or use Clear.")).toBeVisible();
+  }
+  expect(sent).toEqual([]);
+
+  await table.getByLabel("Tier price of Tocino").fill("300");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(table.getByRole("button", { name: "₱300.00" })).toBeVisible();
+  await expect(table.getByRole("row", { name: /Tocino/ }).getByRole("cell", { name: "₱320.00" })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatch(/^PUT \/api\/products\/\d+\/tier-prices\/\d+$/);
+
+  await table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Base price" })).toBeVisible();
+  await expect(table.getByRole("button", { name: "Clear" })).toHaveCount(0);
+  expect(sent[1]).toMatch(/^DELETE \/api\/products\/\d+\/tier-prices\/\d+$/);
+
+  sent.length = 0;
+  await page.goto("/price-tiers/abc");
+  await expect(page.getByRole("heading", { name: "Price tier not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to price tiers" })).toBeVisible();
+  expect(sent).toEqual([]);
+  await page.goto("/price-tiers/99999");
+  await expect(page.getByRole("heading", { name: "Price tier not found" })).toBeVisible();
+  expect(sent).toEqual(["GET /api/price-tiers/99999/prices"]);
+});
+
+test("price tier assignment: choose a tier, the reseller's price list follows, and back to base prices", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const row = page.getByRole("row", { name: /Aling Rosa/ });
+  await expect(row.getByRole("cell", { name: "Base prices" })).toBeVisible();
+
+  await row.getByRole("button", { name: "Price tier", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  await expect(dialog.getByText("No price tiers yet.")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Price tiers" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } });
+  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const tocino = products.find((p: { name: string }) => p.name === "Tocino");
+  await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
+
+  await page.reload();
+  await row.getByRole("button", { name: "Price tier", exact: true }).click();
+  const choose = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  const select = choose.getByLabel("Price tier", { exact: true });
+  await expect(select.locator("option")).toHaveText(["Base prices", "Suki", "Wholesale"]);
+  await expect(choose.getByRole("button", { name: "Save" })).toBeDisabled();
+  await select.selectOption({ label: "Suki" });
+  await choose.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row.getByRole("cell", { name: "Suki" })).toBeVisible();
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const orderPage = await phone.newPage();
+  await orderPage.goto(link);
+  await expect(orderPage.locator("label", { hasText: "Tocino" })).toContainText("kg · ₱300.00");
+  await expect(orderPage.locator("label", { hasText: "Longganisa Hamonado" })).toContainText("pack · ₱120.00");
+
+  await row.getByRole("button", { name: "Price tier", exact: true }).click();
+  await page.getByRole("dialog", { name: "Price tier for Aling Rosa" }).getByLabel("Price tier", { exact: true }).selectOption({ label: "Base prices" });
+  await page.getByRole("dialog", { name: "Price tier for Aling Rosa" }).getByRole("button", { name: "Save" }).click();
+  await expect(row.getByRole("cell", { name: "Base prices" })).toBeVisible();
+  await orderPage.reload();
+  await expect(orderPage.locator("label", { hasText: "Tocino" })).toContainText("kg · ₱320.00");
+  await phone.close();
+});
+
+test("price tier retire: resellers keep its prices, nobody new can be given it, and its name is free again", async ({ browser, baseURL, request }) => {
+  const [rosaLink] = await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [
+      ["Aling Rosa", "0917 123 4567"],
+      ["Ka Bert", "0918 765 4321"],
+    ],
+  });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } });
+  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const tocino = products.find((p: { name: string }) => p.name === "Tocino");
+  await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
+  const resellers = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  const rosa = resellers.find((r: { name: string }) => r.name === "Aling Rosa");
+  await request.put(`${API}/resellers/${rosa.id}/price-tier`, { headers: OWNER, data: { priceTierId: suki.id } });
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/price-tiers");
+  const table = page.getByRole("table");
+  const row = table.getByRole("row", { name: /Suki/ });
+  await expect(row.getByText("1 reseller", { exact: true })).toBeVisible();
+
+  await row.getByRole("button", { name: "Retire" }).click();
+  const question = page.getByRole("dialog", { name: "Retire Suki?" });
+  await expect(question.getByText("1 reseller keeps its prices until you move them.")).toBeVisible();
+  await expect(question.getByText("It can no longer be given to a reseller.")).toBeVisible();
+  await question.getByRole("button", { name: "Keep" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+
+  await row.getByRole("button", { name: "Retire" }).click();
+  await page.getByRole("dialog", { name: "Retire Suki?" }).getByRole("button", { name: "Retire" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row.getByText("Retired", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(0);
+  await expect(row.getByRole("link", { name: "Prices" })).toBeVisible();
+  await expect(row.getByText("1 reseller", { exact: true })).toBeVisible();
+
+  await row.getByRole("link", { name: "Prices" }).click();
+  await expect(page.getByText("Retired. Resellers already on it keep these prices until you move them.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "₱300.00" })).toBeVisible();
+
+  await page.goto("/resellers");
+  const rosaRow = page.getByRole("row", { name: /Aling Rosa/ });
+  await expect(rosaRow.getByRole("cell", { name: "Suki (retired)" })).toBeVisible();
+  await rosaRow.getByRole("button", { name: "Price tier", exact: true }).click();
+  const rosaDialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  await expect(rosaDialog.getByLabel("Price tier", { exact: true }).locator("option")).toHaveText(["Base prices", "Wholesale", "Suki (retired)"]);
+  await expect(rosaDialog.getByRole("option", { name: "Suki (retired)" })).toBeDisabled();
+  await rosaDialog.getByRole("button", { name: "Cancel" }).click();
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const orderPage = await phone.newPage();
+  await orderPage.goto(rosaLink);
+  await expect(orderPage.locator("label", { hasText: "Tocino" })).toContainText("kg · ₱300.00");
+  await phone.close();
+
+  await page.getByRole("row", { name: /Ka Bert/ }).getByRole("button", { name: "Price tier", exact: true }).click();
+  const bertDialog = page.getByRole("dialog", { name: "Price tier for Ka Bert" });
+  await expect(bertDialog.getByLabel("Price tier", { exact: true }).locator("option")).toHaveText(["Base prices", "Wholesale"]);
+  await bertDialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto("/price-tiers");
+  await page.getByRole("button", { name: "Add price tier" }).first().click();
+  const add = page.getByRole("dialog", { name: "Add price tier" });
+  await add.getByLabel("Name").fill("Suki");
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("table").getByRole("row", { name: /Suki/ })).toHaveCount(2);
+});
+
+test("price tiers on a 390 px phone: cards, no table, no sideways scroll, a price set from its card", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const page = await signedIn(browser, baseURL!, 390);
+
+  for (const path of ["/price-tiers", `/price-tiers/${suki.id}`, "/resellers"]) {
+    await page.goto(path);
+    await expect(page.locator("main ul li").first()).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(0);
+    const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+    expect(fits, `${path} scrolls sideways`).toBe(true);
+  }
+
+  await page.goto(`/price-tiers/${suki.id}`);
+  const cards = page.locator("main ul");
+  const tocino = cards.getByRole("listitem").filter({ hasText: "Tocino" });
+  await tocino.getByRole("button", { name: "Base price" }).click();
+  await cards.getByLabel("Tier price of Tocino").fill("300");
+  await cards.getByRole("button", { name: "Save" }).click();
+  await expect(tocino.getByRole("button", { name: "₱300.00" })).toBeVisible();
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  expect(fits, "the editor scrolls sideways with a price set").toBe(true);
+});
+
+test("tier prices: the API's 422 on a price shows under the field", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320]] });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  await request.put(`${API}/products/${products[0].id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/price-tiers/${suki.id}`);
+  const table = page.getByRole("table");
+
+  // A price the screen accepts but the API refuses is shown under the field, not as a toast.
+  await table.getByRole("button", { name: "₱300.00" }).click();
+  await page.route("**/api/products/*/tier-prices/*", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({
+          status: 422,
+          contentType: "application/problem+json",
+          body: JSON.stringify({ status: 422, errors: { price: "must be greater than 0" } }),
+        })
+      : route.continue(),
+  );
+  await table.getByLabel("Tier price of Tocino").fill("250");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(table.getByText("must be greater than 0")).toBeVisible();
+  await expect(table.getByLabel("Tier price of Tocino")).toHaveAttribute("aria-invalid", "true");
+});
+
+test("tier prices: an edit starts from the price that is set, and from nothing when none is", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+  });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const tocino = products.find((p: { name: string }) => p.name === "Tocino");
+  await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300.5 } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/price-tiers/${suki.id}`);
+  const table = page.getByRole("table");
+
+  await table.getByRole("button", { name: "₱300.50" }).click();
+  await expect(table.getByLabel("Tier price of Tocino")).toHaveValue("300.50");
+  await table.getByRole("button", { name: "Cancel" }).click();
+
+  await table.getByRole("row", { name: /Longganisa Hamonado/ }).getByRole("button", { name: "Base price" }).click();
+  await expect(table.getByLabel("Tier price of Longganisa Hamonado")).toHaveValue("");
+});
+
+test("price tier assignment: a tier retired behind the dialog's back is refused, and the select goes back to what the reseller has", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const wholesale = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } })).json();
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const [rosa] = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  await request.put(`${API}/resellers/${rosa.id}/price-tier`, { headers: OWNER, data: { priceTierId: wholesale.id } });
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  await page.getByRole("row", { name: /Aling Rosa/ }).getByRole("button", { name: "Price tier", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  const select = dialog.getByLabel("Price tier", { exact: true });
+  await expect(select.locator("option")).toHaveText(["Base prices", "Wholesale", "Suki"]);
+
+  // Another tab retires Suki while the dialog is open.
+  await request.put(`${API}/price-tiers/${suki.id}`, { headers: OWNER, data: { name: "Suki", active: false } });
+  await select.selectOption({ label: "Suki" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await expect(dialog.getByText("Price tier is not active")).toBeVisible();
+  await expect(select.locator("option")).toHaveText(["Base prices", "Wholesale"]);
+  await expect(select.locator("option:checked")).toHaveText("Wholesale");
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+test("price tier assignment: with every tier retired the dialog says so", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  await request.put(`${API}/price-tiers/${suki.id}`, { headers: OWNER, data: { name: "Suki", active: false } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  await page.getByRole("row", { name: /Aling Rosa/ }).getByRole("button", { name: "Price tier", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  await expect(dialog.getByText("No active price tiers.")).toBeVisible();
+  await expect(dialog.getByText("No price tiers yet.")).toHaveCount(0);
+  await expect(dialog.getByRole("link", { name: "Price tiers" })).toBeVisible();
+});
+
+test("price tier assignment: the reseller's row keeps its last order", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, { products: [["Tocino", "kg", 320]], resellers: [["Aling Rosa", "0917 123 4567"]] });
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } });
+  const phone = await browser.newPage();
+  await phone.goto(link);
+  await phone.getByLabel("Quantity of Tocino").fill("1");
+  await phone.getByRole("button", { name: "Place order" }).click();
+  await expect(phone.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const row = page.getByRole("row", { name: /Aling Rosa/ });
+  await expect(row.getByText(/^\w{3}, \d{1,2} \w{3}$/)).toBeVisible();
+  await row.getByRole("button", { name: "Price tier", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Price tier for Aling Rosa" });
+  await dialog.getByLabel("Price tier", { exact: true }).selectOption({ label: "Suki" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByRole("cell", { name: "Suki" })).toBeVisible();
+  await expect(row.getByText("No orders yet")).toHaveCount(0);
+  await expect(row.getByText(/^\w{3}, \d{1,2} \w{3}$/)).toBeVisible();
+});
+
+test("tier prices: pressing Enter twice while a save is running sends one request", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320]] });
+  const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/price-tiers/${suki.id}`);
+  const table = page.getByRole("table");
+
+  // The API answers slowly, so the second Enter lands while the first save is still running.
+  let puts = 0;
+  await page.route("**/api/products/*/tier-prices/*", async (route) => {
+    if (route.request().method() === "PUT") {
+      puts += 1;
+      await new Promise((done) => setTimeout(done, 600));
+    }
+    await route.continue();
+  });
+  await table.getByRole("button", { name: "Base price" }).click();
+  const input = table.getByLabel("Tier price of Tocino");
+  await input.fill("300");
+  await input.press("Enter");
+  await input.press("Enter");
+  await expect(table.getByRole("button", { name: "₱300.00" })).toBeVisible();
+  expect(puts).toBe(1);
+});

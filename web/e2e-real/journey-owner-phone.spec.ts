@@ -5,7 +5,7 @@
 // web/journey-screens/owner-phone/.
 import { expect, test, type Page } from "@playwright/test";
 import { createJourney } from "./journey";
-import { addProductApi, addResellerApi, createBusinessApi, resellerPage, signedIn } from "./support";
+import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -22,10 +22,11 @@ const card = (page: Page) => page.getByRole("listitem").filter({ hasText: "#1 ·
 const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test("set-up: a business, a product, a reseller and one order (no pictures)", async ({ browser }) => {
+test("set-up: a business, a product, a reseller, a price tier and one order (no pictures)", async ({ browser }) => {
   await createBusinessApi(OWNER, "Nena's Longganisa");
   await addProductApi(OWNER, "Longganisa Hamonado", "pack", 120);
   const reseller = await addResellerApi(OWNER, "Aling Rosa", "0917 123 4567");
+  expect((await ownerApi(OWNER, "/price-tiers", { method: "POST", body: { name: "Suki" } })).status).toBe(201);
 
   const page = await resellerPage(browser);
   await page.goto(reseller.orderLink);
@@ -87,6 +88,14 @@ test("J3.3 looks through the rest", async () => {
     await nav(phone).getByRole("link", { name: "Products" }).click();
     await expect(phone.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
     await expect(phone.getByRole("listitem").filter({ hasText: "Longganisa Hamonado" })).toBeVisible();
+    await expect(phone.getByRole("table")).toHaveCount(0);
+    expect(await fitsWidth(phone)).toBe(true);
+  });
+
+  await journey.step("Price tiers as cards", phone, async () => {
+    await nav(phone).getByRole("link", { name: "Price tiers" }).click();
+    await expect(phone.getByRole("heading", { name: "Price tiers", level: 1 })).toBeVisible();
+    await expect(phone.getByRole("listitem").filter({ hasText: "Suki" })).toBeVisible();
     await expect(phone.getByRole("table")).toHaveCount(0);
     expect(await fitsWidth(phone)).toBe(true);
   });

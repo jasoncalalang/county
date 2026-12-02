@@ -35,6 +35,7 @@ const NAV = [
   { href: "/production-run", label: "Production run" },
   { href: "/resellers", label: "Resellers" },
   { href: "/products", label: "Products" },
+  { href: "/price-tiers", label: "Price tiers" },
   { href: "/settings", label: "Settings" },
 ];
 

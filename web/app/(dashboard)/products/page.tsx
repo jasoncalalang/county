@@ -17,6 +17,7 @@ import {
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatMoney } from "@/lib/format";
 import { Dialog, DialogActions } from "../_components/dialog";
+import { InlineEdit } from "../_components/inline-edit";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
 
@@ -53,6 +54,7 @@ export default function ProductsPage() {
       <InlineEdit
         label={field === "name" ? `Name of ${p.name}` : `Price of ${p.name}`}
         initial={field === "name" ? p.name : p.price.toFixed(2)}
+        decimal={field === "price"}
         validate={field === "name" ? validateProductName : validateProductPrice}
         onCancel={() => setEditing(null)}
         onSave={async (v) => {
@@ -167,59 +169,6 @@ export default function ProductsPage() {
         }}
       />
     </>
-  );
-}
-
-function InlineEdit({
-  label,
-  initial,
-  validate,
-  onSave,
-  onCancel,
-}: {
-  label: string;
-  initial: string;
-  validate: (value: string) => string | null;
-  onSave: (value: string) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const [value, setValue] = useState(initial);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function commit() {
-    const problem = validate(value);
-    setError(problem);
-    if (problem) return;
-    setBusy(true);
-    await onSave(value);
-    setBusy(false);
-  }
-
-  return (
-    <span>
-      <span className={ui.inlineEdit}>
-        <input
-          aria-label={label}
-          value={value}
-          autoFocus
-          aria-invalid={Boolean(error)}
-          inputMode={label.startsWith("Price") ? "decimal" : undefined}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
-            if (e.key === "Escape") onCancel();
-          }}
-        />
-        <button type="button" className={ui.textButton} disabled={busy} onClick={commit}>
-          Save
-        </button>
-        <button type="button" className={ui.textButton} onClick={onCancel}>
-          Cancel
-        </button>
-      </span>
-      {error && <span className={ui.fieldError}>{error}</span>}
-    </span>
   );
 }
 

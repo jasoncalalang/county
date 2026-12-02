@@ -50,6 +50,10 @@ Each file is a story on its own owner, so tenants never share data.
   delivered and marked paid by the owner, and a reseller's cancel from the link.
 - `fractions.spec.ts`: a kg product takes 1.5 and 0.333, the total rounds half up, a half pack is refused
   with 422 by the order page and by the API (and makes no order), and the owner's order page and production run show the same quantities.
+- `price-tiers.spec.ts`: price tiers end to end. The owner creates a tier, prices a product and assigns a reseller through
+  the screens, the reseller sees and is charged the tier price, and a later price change does not touch the placed order;
+  after Retire the reseller keeps its price and nobody new can be given the tier; a second owner gets "Price tier not
+  found" and 404 from the API for every operation; and the API's own 422 for a bad price or name.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 
@@ -63,9 +67,9 @@ save, Sign out, the status chips, the Cancel order and Cancel quote dialogs, the
 
 | Spec | Who and what | Viewport | Pictures |
 |---|---|---|---|
-| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, then signs out; another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
+| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, then signs out; another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
 | `journey-reseller.spec.ts` | A reseller with a link, JavaScript off: orders, cancels, is too late to cancel, accepts a quote, reports a short delivery and sees it answered; another reseller's order and a blocked link answer 404 | 390 x 844 | `reseller/` |
-| `journey-owner-phone.spec.ts` | The owner at the market: confirms, delivers and marks paid from the cards of a 390 px screen (Orders and Production run still render 498 px wide, open defect UI1 in `docs/agent-playbook.md`) | 390 x 900 | `owner-phone/` |
+| `journey-owner-phone.spec.ts` | The owner at the market: confirms, delivers and marks paid from the cards of a 390 px screen, and looks through Resellers, Products, Price tiers and Settings (Orders and Production run still render 498 px wide, open defect UI1 in `docs/agent-playbook.md`) | 390 x 900 | `owner-phone/` |
 
 ```bash
 npm run e2e:real -- --trace off journey     # the journeys alone

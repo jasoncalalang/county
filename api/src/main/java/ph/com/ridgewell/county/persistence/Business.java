@@ -21,6 +21,17 @@ public class Business extends PanacheEntityBase {
   @Column(name = "delivery_days")
   public Integer[] deliveryDays;
 
+  /** Ordering hours, both null when ordering is open all day. */
+  @Column(name = "order_window_start")
+  public LocalTime orderWindowStart;
+
+  @Column(name = "order_window_end")
+  public LocalTime orderWindowEnd;
+
+  /** Weekdays, 1 Monday to 7 Sunday, on which orders are not taken. */
+  @Column(name = "restricted_days")
+  public Integer[] restrictedDays = new Integer[0];
+
   /** Next visible order number. Rolled-back placements never consume one. */
   @Column(name = "next_order_number")
   public long nextOrderNumber = 1;

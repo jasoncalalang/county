@@ -18,7 +18,14 @@ public final class Results {
 
   public record Me(String subject, User user, Business tenant) {}
 
-  public record Business(long id, String name, LocalTime cutoff, List<Integer> deliveryDays) {}
+  public record Business(
+      long id,
+      String name,
+      LocalTime cutoff,
+      List<Integer> deliveryDays,
+      LocalTime orderWindowStart,
+      LocalTime orderWindowEnd,
+      List<Integer> restrictedDays) {}
 
   public record SettingsPreview(LocalDate deliveryDate, String timeZone) {}
 

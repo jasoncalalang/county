@@ -18,7 +18,10 @@ final class BusinessViews {
         business.id(),
         business.name(),
         WireTimes.clock(business.cutoff()),
-        business.deliveryDays());
+        business.deliveryDays(),
+        WireTimes.clock(business.orderWindowStart()),
+        WireTimes.clock(business.orderWindowEnd()),
+        business.restrictedDays());
   }
 
   static Views.SettingsPreview preview(Results.SettingsPreview preview) {

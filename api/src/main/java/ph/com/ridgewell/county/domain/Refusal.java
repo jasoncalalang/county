@@ -51,7 +51,7 @@ public final class Refusal extends RuntimeException {
 
   /** The request is refused as a whole, with no field to blame. */
   public static Refusal invalid(String detail) {
-    throw new UnsupportedOperationException("Not built yet");
+    return new Refusal(Kind.INVALID, detail, Map.of());
   }
 
   public Kind kind() {

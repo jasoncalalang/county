@@ -89,7 +89,14 @@ public class Owners {
     }
   }
 
-  private static Results.Business view(Business b) {
-    return new Results.Business(b.id, b.name, b.cutoff, Arrays.asList(b.deliveryDays));
+  static Results.Business view(Business b) {
+    return new Results.Business(
+        b.id,
+        b.name,
+        b.cutoff,
+        Arrays.asList(b.deliveryDays),
+        b.orderWindowStart,
+        b.orderWindowEnd,
+        Arrays.asList(b.restrictedDays));
   }
 }

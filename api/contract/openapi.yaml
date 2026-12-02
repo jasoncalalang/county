@@ -47,6 +47,24 @@ components:
           items:
             type: integer
             format: int32
+        orderWindowStart:
+          type:
+          - string
+          - "null"
+          description: When ordering opens each day
+          format: time
+        orderWindowEnd:
+          type:
+          - string
+          - "null"
+          description: When ordering closes each day
+          format: time
+        restrictedDays:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: "Weekdays, 1 Monday to 7 Sunday, on which orders are not taken"
     CatalogProductView:
       type: object
       properties:
@@ -427,6 +445,30 @@ components:
           items:
             $ref: "#/components/schemas/OrderEventView"
           description: "What was done to the order, oldest first"
+    OrderWindow:
+      type: object
+      properties:
+        start:
+          type:
+          - string
+          - "null"
+          format: time
+        end:
+          type:
+          - string
+          - "null"
+          format: time
+        restrictedDays:
+          type: array
+          uniqueItems: true
+          items:
+            type: integer
+            format: int32
+            maximum: 7
+            minimum: 1
+          maxItems: 6
+      required:
+      - restrictedDays
     Place:
       type: object
       required:
@@ -2133,6 +2175,32 @@ paths:
       summary: Settings
       tags:
       - Owner Resource
+      security:
+      - SecurityScheme: []
+  /api/settings/order-window:
+    put:
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderWindow"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Save
       security:
       - SecurityScheme: []
   /api/settings/preview:

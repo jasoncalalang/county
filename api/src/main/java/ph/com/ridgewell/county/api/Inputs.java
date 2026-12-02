@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.Requests;
 
 public final class Inputs {
@@ -18,6 +19,17 @@ public final class Inputs {
       @NotEmpty Set<@NotNull @Min(1) @Max(7) Integer> deliveryDays) {
     Requests.Settings toSettings() {
       return new Requests.Settings(name, cutoff, deliveryDays);
+    }
+  }
+
+  public record OrderWindow(
+      @Schema(format = "time", nullable = true) String start,
+      @Schema(format = "time", nullable = true) String end,
+      @NotNull
+          @Size(max = 6, message = "Leave at least one day open")
+          Set<@NotNull @Min(1) @Max(7) Integer> restrictedDays) {
+    Requests.OrderWindow toRequest() {
+      return new Requests.OrderWindow(start, end, restrictedDays);
     }
   }
 

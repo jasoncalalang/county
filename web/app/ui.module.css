@@ -801,16 +801,16 @@ button:disabled {
      amount is still too wide, as the chips do. Never the page. */
   .table th,
   .table td {
-    padding-left: 4px;
-    padding-right: 4px;
+    padding-left: 3px;
+    padding-right: 3px;
   }
   .table th:first-child,
   .table td:first-child {
-    padding-left: 8px;
+    padding-left: 6px;
   }
   .table th:last-child,
   .table td:last-child {
-    padding-right: 8px;
+    padding-right: 6px;
   }
   .table th {
     white-space: normal;

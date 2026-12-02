@@ -210,6 +210,10 @@ ALTER TABLE business
     restricted_days <@ ARRAY[1,2,3,4,5,6,7] AND cardinality(restricted_days) < 7);
 ```
 
+As built, the first check's second branch reads `(order_window_start IS NOT NULL AND
+order_window_end IS NOT NULL AND order_window_start < order_window_end)`: with the SQL above, a start
+with no end makes `start < end` NULL, which a CHECK accepts, and W2 refuses it.
+
 `domain`:
 
 - `OrderWindow` (new, pure, modelled on `DeliveryDates`): `state(now, zone, start, end,

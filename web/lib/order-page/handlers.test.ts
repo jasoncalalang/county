@@ -251,6 +251,17 @@ describe("ordering hours", () => {
     expect(page).toContain("before 7am</textarea>");
   });
 
+  test("a placement refused as closed reads the price list once for the page, after the one that gave the units", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: closed });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({
+      status: 422,
+      body: { status: 422, detail: "Ordering is closed", errors: {} },
+    });
+    await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2" }), fakeFetch);
+
+    expect(calls.filter((c) => c.key === `GET /order/${TOKEN}`)).toHaveLength(2);
+  });
+
   test("a refusal with no field errors while the price list is open keeps the generic message", async () => {
     routes[`POST /order/${TOKEN}/orders`] = () => ({
       status: 422,

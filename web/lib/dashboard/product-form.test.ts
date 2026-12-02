@@ -3,6 +3,7 @@ import type { ProductView } from "../api-types";
 import { ApiError } from "./api";
 import {
   addProductFailure,
+  minimumLabel,
   productBody,
   productChange,
   readProductForm,
@@ -107,6 +108,19 @@ describe("validateProductMinimum", () => {
       expect(validateProductMinimum(bad, "kg")).toBe(DECIMAL_MESSAGE);
       expect(validateProductMinimum(bad, "pack")).toBe(WHOLE_MESSAGE);
     }
+  });
+});
+
+describe("minimumLabel", () => {
+  it("says None for no minimum", () => {
+    expect(minimumLabel({ minOrderQuantity: 0, unit: "kg" })).toBe("None");
+  });
+
+  it("gives the minimum with the product's unit, without trailing zeros", () => {
+    expect(minimumLabel({ minOrderQuantity: 5, unit: "kg" })).toBe("5 kg");
+    expect(minimumLabel({ minOrderQuantity: 2.5, unit: "kg" })).toBe("2.5 kg");
+    expect(minimumLabel({ minOrderQuantity: 12, unit: "pack" })).toBe("12 pack");
+    expect(minimumLabel({ minOrderQuantity: 0.001, unit: "kg" })).toBe("0.001 kg");
   });
 });
 

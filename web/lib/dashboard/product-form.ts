@@ -28,6 +28,10 @@ export function validateProductMinimum(value: string, unit: Unit): string | null
   return "error" in read ? read.error : null;
 }
 
+export function minimumLabel(product: Pick<ProductView, "minOrderQuantity" | "unit">): string {
+  throw new Error("not implemented");
+}
+
 /** Reads the add-product form into a request, or the messages for the fields that do not check. */
 export function readProductForm(data: FormData): { ok: true; input: ProductInput } | { ok: false; errors: ProductErrors } {
   const name = String(data.get("name") ?? "").trim();

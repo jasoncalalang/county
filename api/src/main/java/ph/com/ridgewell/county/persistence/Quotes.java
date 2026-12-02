@@ -85,7 +85,7 @@ public class Quotes {
       List<Requests.Line> submitted,
       String note,
       LocalDate expiresOn) {
-    long tenant = tenants.of(subject).id;
+    long tenant = tenants.idOf(subject);
     // The share lock keeps the reseller's tier fixed while the lines are priced.
     var reseller =
         Reseller.inTenant(tenant, resellerId, PESSIMISTIC_READ)

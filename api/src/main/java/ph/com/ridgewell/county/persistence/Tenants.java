@@ -22,6 +22,18 @@ public class Tenants {
     return owned(subject, LockModeType.PESSIMISTIC_WRITE);
   }
 
+  /**
+   * The id of the signed-in subject's business, or 404, without loading the business. A request
+   * that numbers from the business row takes its lock before it first reads it, so it needs the
+   * id and not the entity.
+   */
+  public long idOf(String subject) {
+    var identity = ExternalIdentity.google(subject);
+    var id = identity == null ? null : Business.idOwnedBy(identity.userId);
+    if (id == null) throw Refusal.notFound();
+    return id;
+  }
+
   private static Business owned(String subject, LockModeType lock) {
     var identity = ExternalIdentity.google(subject);
     var business = identity == null ? null : Business.ownedBy(identity.userId, lock);

@@ -259,8 +259,8 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   business for writing and each product for sharing, so it sees every committed order of that reseller and no other (the only
   writers of a non-cancelled order, placement and quote acceptance, hold the same two rows until commit). A cancel takes the
   order lock only (and the reseller, for a reseller's cancel) and may commit on either side of a placement; either way the
-  result is one the cancel rule allows. A
-  product's minimum is read from the row placement share-locks, and an edit of it holds the write lock.
+  result is one the cancel rule allows. A product's minimum is read from the row placement share-locks, and an edit of it
+  holds the write lock.
 
   `order_event` is not a lock target: an action inserts its event after it has locked the
   order (and the reseller, for a reseller's cancel) and never locks an event. The row's foreign

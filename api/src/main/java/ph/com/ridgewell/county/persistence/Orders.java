@@ -66,18 +66,26 @@ public class Orders {
     var reseller = links.resolve(token, NONE);
     Business business = Business.findById(reseller.tenantId);
     Map<Long, BigDecimal> tierPrices = tierPrices(reseller);
+    LocalDate deliveryDate = delivery(business, Times.now(clock));
+    List<Product> products =
+        Product.list("tenantId = ?1 and active = true", Sort.by("id"), reseller.tenantId);
+    Map<Long, BigDecimal> ordered =
+        minimums.ordered(reseller, deliveryDate, products.stream().map(p -> p.id).toList());
     return new Results.Catalog(
         business.name,
         reseller.name,
-        delivery(business, Times.now(clock)),
+        deliveryDate,
         business.cutoff,
-        Product.<Product>list(
-                "tenantId = ?1 and active = true", Sort.by("id"), reseller.tenantId)
-            .stream()
+        products.stream()
             .map(
                 p ->
                     new Results.CatalogProduct(
-                        p.id, p.name, p.unit, tierPrices.getOrDefault(p.id, p.price)))
+                        p.id,
+                        p.name,
+                        p.unit,
+                        tierPrices.getOrDefault(p.id, p.price),
+                        p.minOrderQuantity,
+                        ordered.getOrDefault(p.id, BigDecimal.ZERO)))
             .toList(),
         SalesOrder.<SalesOrder>find(
                 "tenantId = ?1 and resellerId = ?2",

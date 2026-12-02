@@ -36,7 +36,14 @@ public final class Views {
       long id,
       String name,
       @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
-      BigDecimal price) {}
+      BigDecimal price,
+      @Schema(description = "Least the reseller must order per delivery date; 0 means none")
+          BigDecimal minOrderQuantity,
+      @Schema(
+              description =
+                  "What the reseller has already ordered of this product for the delivery date,"
+                      + " without cancelled orders")
+          BigDecimal orderedQuantity) {}
 
   @Schema(name = "ResellerView")
   public record Reseller(

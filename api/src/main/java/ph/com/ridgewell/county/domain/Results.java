@@ -54,7 +54,13 @@ public final class Results {
       Instant lastOrderAt,
       Long priceTierId) {}
 
-  public record CatalogProduct(long id, String name, String unit, BigDecimal price) {}
+  public record CatalogProduct(
+      long id,
+      String name,
+      String unit,
+      BigDecimal price,
+      BigDecimal minOrderQuantity,
+      BigDecimal orderedQuantity) {}
 
   public record OrderLine(
       long productId,

@@ -28,16 +28,21 @@ public class Tenants {
    * id and not the entity.
    */
   public long idOf(String subject) {
-    var identity = ExternalIdentity.google(subject);
-    var id = identity == null ? null : Business.idOwnedBy(identity.userId);
+    var id = Business.idOwnedBy(userOf(subject));
     if (id == null) throw Refusal.notFound();
     return id;
   }
 
   private static Business owned(String subject, LockModeType lock) {
-    var identity = ExternalIdentity.google(subject);
-    var business = identity == null ? null : Business.ownedBy(identity.userId, lock);
+    var business = Business.ownedBy(userOf(subject), lock);
     if (business == null) throw Refusal.notFound();
     return business;
+  }
+
+  /** The user a verified Google subject belongs to, or 404: an unknown subject owns nothing. */
+  private static long userOf(String subject) {
+    var identity = ExternalIdentity.google(subject);
+    if (identity == null) throw Refusal.notFound();
+    return identity.userId;
   }
 }

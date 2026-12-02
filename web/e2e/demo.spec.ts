@@ -1033,6 +1033,9 @@ async function expectInView(control: Locator, what: string) {
   expect(box!.x + box!.width, `${what} ends at ${box!.x + box!.width}`).toBeLessThanOrEqual(PHONE);
 }
 
+/** The first match that is on screen. Below 900 px a list is in the page twice: a table that is hidden, and cards. */
+const visibleText = (page: Page, text: string) => page.getByText(text).filter({ visible: true }).first();
+
 test("phone: Orders fits 390 px, with an order and on a date with none", async ({ browser, baseURL, request }) => {
   await ordinaryPhoneBusiness(request);
   const page = await signedIn(browser, baseURL!, PHONE);
@@ -1179,8 +1182,7 @@ test("phone: a reseller's notes without a space do not widen Order detail or Del
 
   await page.goto("/discrepancies");
   await expect(page.getByRole("heading", { name: "Delivery reports", level: 1 })).toBeVisible();
-  // Below 900 px the report is in the page twice, as a table that is hidden and as a card.
-  await expect(page.getByText("Aling Rosa").filter({ visible: true }).first()).toBeVisible();
+  await expect(visibleText(page, "Aling Rosa")).toBeVisible();
   await expectFits(page, "Delivery reports with a report on that order");
 });
 
@@ -1208,8 +1210,7 @@ test("phone: names of 80 characters without a space and the largest price do not
   const quoteId = await draftQuote(request, [[product, 1]]);
   const page = await signedIn(browser, baseURL!, PHONE);
 
-  // Below 900 px a list is in the page twice, as a table that is hidden and as cards.
-  const seen = (text: string) => page.getByText(text).filter({ visible: true }).first();
+  const seen = (text: string) => visibleText(page, text);
   const pages: [path: string, ready: Locator][] = [
     ["/orders", seen(reseller)],
     [`/orders/${reported}`, page.getByRole("columnheader", { name: "Line total" })],
@@ -1228,4 +1229,39 @@ test("phone: names of 80 characters without a space and the largest price do not
     await expect(ready, `${path} did not show`).toBeVisible();
     await expectFits(page, path);
   }
+});
+
+test("phone: Quotes, New quote and Delivery reports fit 390 px with ordinary data", async ({ browser, baseURL, request }) => {
+  const { orderId } = await ordinaryPhoneBusiness(request);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await fileReport(request, orderId, [["Longganisa Hamonado", 8]], "2 packs were crushed");
+  await draftQuote(request);
+  const page = await signedIn(browser, baseURL!, PHONE);
+
+  for (const [path, text] of [
+    ["/quotes", "Aling Rosa"],
+    ["/quotes/new", "Longganisa Hamonado"],
+    ["/discrepancies", "Aling Rosa"],
+  ]) {
+    await page.goto(path);
+    await expect(visibleText(page, text), `${path} did not show`).toBeVisible();
+    await expectFits(page, path);
+  }
+});
+
+test("phone: the printout of the production run keeps its padding and does not scroll", async ({ browser, baseURL, request }) => {
+  const { orderId } = await ordinaryPhoneBusiness(request);
+  await confirmOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!, PHONE);
+
+  await page.goto("/production-run");
+  await expect(page.getByRole("cell", { name: "Tocino" })).toBeVisible();
+  // A4 is narrower than 900 px, so a phone rule that is not limited to screens would match the printout.
+  await page.emulateMedia({ media: "print" });
+  const cell = page.getByRole("cell", { name: "Tocino" });
+  const padding = await cell.evaluate((el) => `${getComputedStyle(el).paddingLeft} ${getComputedStyle(el).paddingRight}`);
+  expect(padding, "a production run cell in print has the phone padding").toBe("12px 12px");
+  const overflow = await page.getByRole("table").first().locator("xpath=..").evaluate((el) => getComputedStyle(el).overflowX);
+  expect(overflow, "the production run's table wrapper clips in print").toBe("visible");
 });

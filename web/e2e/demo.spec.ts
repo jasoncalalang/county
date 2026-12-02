@@ -978,8 +978,30 @@ async function productIdOf(request: APIRequestContext, name: string): Promise<nu
   return products.find((p) => p.name === name)!.id;
 }
 
+type Lines = [productName: string, quantity: number][];
+const ORDINARY_LINES: Lines = [
+  ["Longganisa Hamonado", 10],
+  ["Tocino", 150],
+];
+
+/** The API under a reseller's order link. */
+const resellerApi = (link: string) => link.replace("/order/", "/api/order/");
+
+async function lineBodies(request: APIRequestContext, lines: Lines) {
+  return Promise.all(lines.map(async ([name, quantity]) => ({ productId: await productIdOf(request, name), quantity })));
+}
+
+/** An order placed through the reseller's link, as her order page does. */
+async function placeOrder(request: APIRequestContext, link: string, lines: Lines, note = ""): Promise<number> {
+  const placed = await request.post(`${resellerApi(link)}/orders`, {
+    data: { idempotencyKey: randomUUID(), lines: await lineBodies(request, lines), note },
+  });
+  expect(placed.status()).toBe(201);
+  return (await placed.json()).id;
+}
+
 /** Ordinary data: two products, Aling Rosa, and one order of 10 pack and 150 kg placed through her link. */
-async function ordinaryPhoneBusiness(request: APIRequestContext): Promise<{ link: string; orderId: number }> {
+async function ordinaryPhoneBusiness(request: APIRequestContext, note = ""): Promise<{ link: string; orderId: number }> {
   const [link] = await freshBusiness(request, {
     products: [
       ["Longganisa Hamonado", "pack", 120],
@@ -987,17 +1009,7 @@ async function ordinaryPhoneBusiness(request: APIRequestContext): Promise<{ link
     ],
     resellers: [["Aling Rosa", "0917 123 4567"]],
   });
-  const placed = await request.post(`${link.replace("/order/", "/api/order/")}/orders`, {
-    data: {
-      idempotencyKey: randomUUID(),
-      lines: [
-        { productId: await productIdOf(request, "Longganisa Hamonado"), quantity: 10 },
-        { productId: await productIdOf(request, "Tocino"), quantity: 150 },
-      ],
-    },
-  });
-  expect(placed.status()).toBe(201);
-  return { link, orderId: (await placed.json()).id };
+  return { link, orderId: await placeOrder(request, link, ORDINARY_LINES, note) };
 }
 
 async function confirmOrder(request: APIRequestContext, orderId: number) {
@@ -1074,32 +1086,25 @@ async function deliverOrder(request: APIRequestContext, orderId: number) {
   expect(delivered.status()).toBe(200);
 }
 
-/** The owner's short-delivery report: 8 of the 10 packs arrived. */
-async function fileShortPackReport(request: APIRequestContext, orderId: number, note = "2 packs were crushed") {
-  const filed = await request.post(`${API}/orders/${orderId}/discrepancy`, {
-    headers: OWNER,
-    data: {
-      idempotencyKey: randomUUID(),
-      note,
-      lines: [{ productId: await productIdOf(request, "Longganisa Hamonado"), receivedQuantity: 8 }],
-    },
-  });
+type Received = [productName: string, received: number][];
+
+/** A short-delivery report, filed by the owner, or by the reseller when her order link is given. */
+async function fileReport(request: APIRequestContext, orderId: number, received: Received, note: string, link?: string) {
+  const lines = await Promise.all(
+    received.map(async ([name, receivedQuantity]) => ({ productId: await productIdOf(request, name), receivedQuantity })),
+  );
+  const filed = link
+    ? await request.post(`${resellerApi(link)}/orders/${orderId}/discrepancy`, { data: { idempotencyKey: randomUUID(), note, lines } })
+    : await request.post(`${API}/orders/${orderId}/discrepancy`, { headers: OWNER, data: { idempotencyKey: randomUUID(), note, lines } });
   expect(filed.status()).toBe(201);
 }
 
-/** A draft quote for Aling Rosa with the same two lines as the ordinary order. */
-async function draftQuote(request: APIRequestContext): Promise<number> {
+/** A draft quote for the first reseller. */
+async function draftQuote(request: APIRequestContext, lines: Lines = ORDINARY_LINES): Promise<number> {
   const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()) as { id: number }[];
   const made = await request.post(`${API}/quotes`, {
     headers: OWNER,
-    data: {
-      resellerId: resellers[0].id,
-      expiresOn: "2099-12-31",
-      lines: [
-        { productId: await productIdOf(request, "Longganisa Hamonado"), quantity: 10 },
-        { productId: await productIdOf(request, "Tocino"), quantity: 150 },
-      ],
-    },
+    data: { resellerId: resellers[0].id, expiresOn: "2099-12-31", lines: await lineBodies(request, lines) },
   });
   expect(made.status()).toBe(201);
   return (await made.json()).id;
@@ -1120,7 +1125,7 @@ test("phone: Order detail and Quote detail fit 390 px with ordinary data", async
   await expect(page.getByRole("dialog", { name: "Report a short delivery" })).toBeVisible();
   await expectFits(page, "Order detail, delivered, with the report form open");
 
-  await fileShortPackReport(request, orderId);
+  await fileReport(request, orderId, [["Longganisa Hamonado", 8]], "2 packs were crushed");
   await page.goto(`/orders/${orderId}`);
   await expect(page.getByRole("region", { name: "Delivery report" })).toBeVisible();
   await expectFits(page, "Order detail, delivered, with a report filed");
@@ -1151,5 +1156,75 @@ test("phone: the Line total column is in view and the lines table needs no scrol
     // Wrapping text mid-word must not be what makes the table fit.
     const wrap = await page.getByRole("table").first().getByRole("cell").first().evaluate((el) => getComputedStyle(el).overflowWrap);
     expect(wrap, `${path}: a lines-table cell breaks words with overflow-wrap`).toBe("normal");
+  }
+});
+
+/** Text a person can type that has no place to wrap, as long as the API accepts. */
+const unbroken = (letter: string, length: number) => letter.repeat(length);
+
+test("phone: a reseller's notes without a space do not widen Order detail or Delivery reports", async ({ browser, baseURL, request }) => {
+  const orderNote = unbroken("N", 500);
+  const reportNote = unbroken("R", 500);
+  const { link, orderId } = await ordinaryPhoneBusiness(request, orderNote);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await fileReport(request, orderId, [["Longganisa Hamonado", 8]], reportNote, link);
+  const page = await signedIn(browser, baseURL!, PHONE);
+
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByText(orderNote)).toBeVisible();
+  await expect(page.getByText(reportNote)).toBeVisible();
+  await expectFits(page, "Order detail with a 500-character order note and report note");
+  await expectInView(page.getByRole("button", { name: "Mark paid" }), "Order detail: Mark paid");
+
+  await page.goto("/discrepancies");
+  await expect(page.getByRole("heading", { name: "Delivery reports", level: 1 })).toBeVisible();
+  await expect(page.getByText("Aling Rosa").first()).toBeVisible();
+  await expectFits(page, "Delivery reports with a report on that order");
+});
+
+test("phone: names of 80 characters without a space and the largest price do not widen any dashboard page", async ({ browser, baseURL, request }) => {
+  const product = unbroken("P", 80);
+  const reseller = unbroken("R", 80);
+  const tier = unbroken("T", 80);
+  const [link] = await freshBusiness(request, {
+    products: [[product, "pack", 9999999999.99]],
+    resellers: [[reseller, "0917 123 4567"]],
+  });
+  const tierId = ((await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: tier } })).json()) as { id: number }).id;
+  const productId = await productIdOf(request, product);
+  expect((await request.put(`${API}/products/${productId}/tier-prices/${tierId}`, { headers: OWNER, data: { price: 9999999999.5 } })).status()).toBe(200);
+
+  // One order stays confirmed for the production run; the other is delivered and short, for the report.
+  const confirmed = await placeOrder(request, link, [[product, 1]]);
+  const reported = await placeOrder(request, link, [[product, 1]]);
+  await confirmOrder(request, confirmed);
+  await confirmOrder(request, reported);
+  await deliverOrder(request, reported);
+  await fileReport(request, reported, [[product, 0]], "Nothing arrived");
+  const resellerId = ((await (await request.get(`${API}/resellers`, { headers: OWNER })).json()) as { id: number }[])[0].id;
+  expect((await request.put(`${API}/resellers/${resellerId}/price-tier`, { headers: OWNER, data: { priceTierId: tierId } })).status()).toBe(200);
+  const quoteId = await draftQuote(request, [[product, 1]]);
+  const page = await signedIn(browser, baseURL!, PHONE);
+
+  // Below 900 px a list is in the page twice, as a table that is hidden and as cards.
+  const seen = (text: string) => page.getByText(text).filter({ visible: true }).first();
+  const pages: [path: string, ready: Locator][] = [
+    ["/orders", seen(reseller)],
+    [`/orders/${reported}`, page.getByRole("columnheader", { name: "Line total" })],
+    ["/production-run", page.getByRole("columnheader", { name: "Quantity" })],
+    ["/quotes", seen(reseller)],
+    ["/quotes/new", seen(product)],
+    [`/quotes/${quoteId}`, page.getByRole("columnheader", { name: "Line total" })],
+    ["/discrepancies", seen(reseller)],
+    ["/resellers", seen(reseller)],
+    ["/products", seen(product)],
+    ["/price-tiers", seen(tier)],
+    [`/price-tiers/${tierId}`, seen(product)],
+  ];
+  for (const [path, ready] of pages) {
+    await page.goto(path);
+    await expect(ready, `${path} did not show`).toBeVisible();
+    await expectFits(page, path);
   }
 });

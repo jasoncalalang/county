@@ -166,6 +166,19 @@ class OrderWindowApiTest {
   }
 
   @Test
+  @TestSecurity(user = "window-seconds", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "window-seconds")})
+  void aTimeWithSecondsOrFractionsIsRefusedBecauseTheWindowIsInHoursAndMinutes() {
+    business();
+    for (String bad : new String[] {"08:00:30.5", "08:00:30", "08:00:00", "8:00", "08:0"}) {
+      refused(save(window(bad, "17:00", "[]")), "start", "Enter a time such as 08:00");
+      refused(save(window("08:00", bad.replace("08", "18"), "[]")), "end", "Enter a time such as 08:00");
+    }
+    settings().body("orderWindowStart", nullValue());
+    save(window("08:00", "17:59", "[]")).then().statusCode(200).body("orderWindowEnd", is("17:59:00"));
+  }
+
+  @Test
   @TestSecurity(user = "window-pair", roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "window-pair")})
   void oneTimeWithoutTheOtherIsRefusedOnTheMissingField() {

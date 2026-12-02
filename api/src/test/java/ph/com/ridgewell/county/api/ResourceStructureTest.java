@@ -127,6 +127,7 @@ class ResourceStructureTest {
     areas.put("products", "OwnerCatalogResource");
     areas.put("production-run", "OwnerCatalogResource");
     areas.put("quotes", "OwnerQuoteResource");
+    areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings", "OwnerResource");
     return areas;
   }
@@ -192,6 +193,13 @@ class ResourceStructureTest {
             "POST quotes/{id}/send",
             "POST quotes/{id}/cancel"),
         operations("OwnerQuoteResource"));
+  }
+
+  @Test
+  void theOrderWindowIsOnlyInItsOwnAuthenticatedResource() {
+    assertEquals(Set.of("PUT settings/order-window"), operations("OwnerOrderWindowResource"));
+    Class<?> resource = load(API + "OwnerOrderWindowResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
   @Test

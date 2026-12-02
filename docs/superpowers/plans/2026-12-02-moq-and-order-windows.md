@@ -415,6 +415,8 @@ PR merges; questions 1 and 2 change the most, so answer those first.
    on Sunday; delivery days and the cut-off are unchanged. Default: as written.
 7. **Words on the reseller page**: "minimum 5 kg per delivery date", "3 kg already ordered",
    "Ordering is closed. It opens Tue, 8 Dec at 8:00 AM.", "Order by 5:00 PM today." Default:
-   these.
+   these. Also: does "3 kg already ordered" show only on a product that has a minimum, or on any
+   product? Built: any product with something already ordered for the date (L2 reads that way);
+   limiting it to products with a minimum is a one-line change in `productNotes`.
 8. **`county-architecture`**: the roadmap's PD9 line and functional spec §5.7 need the answer
    and the "new orders only" row. Not part of these PRs; say who updates them.

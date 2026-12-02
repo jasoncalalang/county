@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.TestClock.manila;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
@@ -9,7 +10,12 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import io.restassured.response.ValidatableResponse;
+import jakarta.inject.Inject;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /**
  * PD9: a product's minimum order applies per reseller per delivery date. The owner sets it on the
@@ -17,6 +23,21 @@ import org.junit.jupiter.api.Test;
  */
 @QuarkusTest
 class MinimumOrderApiTest {
+  /** Before the 16:00 cut-off, so an order placed now is for 2026-12-03. */
+  private static final String MORNING = "2026-12-02T10:00:00";
+
+  @Inject TestClock clock;
+
+  @BeforeEach
+  void pinTheClock() {
+    clock.pin(manila(MORNING));
+  }
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
+
   private static void business() {
     given()
         .basePath("")
@@ -56,6 +77,68 @@ class MinimumOrderApiTest {
         .contentType("application/json")
         .body(productBody(name, unit, minimum))
         .put("/api/products/" + id);
+  }
+
+
+  record Reseller(long id, String token) {}
+
+  private static Reseller reseller(String name, String mobile) {
+    var created =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"name\":\"" + name + "\",\"mobile\":\"" + mobile + "\"}")
+            .post("/api/resellers")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath();
+    return new Reseller(created.getLong("id"), created.getString("token"));
+  }
+
+  private static String line(long product, String quantity) {
+    return "{\"productId\":" + product + ",\"quantity\":" + quantity + "}";
+  }
+
+  private static Response placeBody(String token, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .post("/api/order/" + token + "/orders");
+  }
+
+  private static String body(String key, String extra, String... lines) {
+    return "{\"lines\":["
+        + String.join(",", lines)
+        + "],\"idempotencyKey\":\""
+        + key
+        + "\""
+        + extra
+        + "}";
+  }
+
+  private static Response place(Reseller r, String... lines) {
+    return placeBody(r.token(), body(UUID.randomUUID().toString(), "", lines));
+  }
+
+  /** Places an order that must be accepted and returns its id. */
+  private static long placed(Reseller r, String... lines) {
+    return place(r, lines).then().statusCode(201).extract().jsonPath().getLong("id");
+  }
+
+  private static String below(String name, String minimum, String unit, String total, String date) {
+    return name
+        + " has a minimum of "
+        + minimum
+        + " "
+        + unit
+        + " per delivery date; this order brings you to "
+        + total
+        + " "
+        + unit
+        + " for "
+        + date;
   }
 
   private static ValidatableResponse refused(Response response, String field) {
@@ -178,5 +261,213 @@ class MinimumOrderApiTest {
         .get("/api/products")
         .then()
         .body("[0].minOrderQuantity", is(0));
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-first", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-first")})
+  void aFirstOrderBelowTheMinimumIsRefusedAndOneAtItIsPlaced() {
+    business();
+    long tocino = created("Tocino", "kg", "5");
+    long ham = created("Ham", "pack", null);
+    var rosa = reseller("Rosa", "09171230201");
+
+    refused(place(rosa, line(tocino, "4")), "lines[0].quantity")
+        .body("detail", is("Check the submitted fields"))
+        .body(
+            "errors.'lines[0].quantity'",
+            is(below("Tocino", "5", "kg", "4", "2026-12-03")));
+    // A product with no minimum is placed as it always was.
+    place(rosa, line(ham, "1")).then().statusCode(201);
+    place(rosa, line(tocino, "5")).then().statusCode(201).body("lines[0].quantity", is(5));
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-lines", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-lines")})
+  void aRefusalNamesEveryShortLineAsSubmittedAndConsumesNothing() {
+    business();
+    long first = created("Aaa", "kg", "5");
+    long second = created("Bbb", "pack", "3");
+    var rosa = reseller("Rosa", "09171230202");
+
+    // Sent in descending product id: the second product is line 0.
+    refused(place(rosa, line(second, "1"), line(first, "3")), "lines[0].quantity")
+        .body("errors.size()", is(2))
+        .body("errors.'lines[0].quantity'", is(below("Bbb", "3", "pack", "1", "2026-12-03")))
+        .body("errors.'lines[1].quantity'", is(below("Aaa", "5", "kg", "3", "2026-12-03")));
+    // Only the short line is named.
+    refused(place(rosa, line(second, "3"), line(first, "3")), "lines[1].quantity")
+        .body("errors.size()", is(1));
+
+    // The refusals left no order and used no number.
+    place(rosa, line(first, "5"), line(second, "3")).then().statusCode(201).body("number", is(1));
+    given().basePath("").get("/api/orders").then().statusCode(200).body("number", contains(1));
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-later", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-later")})
+  void aLaterOrderForTheSameDateCanBeAnySize() {
+    // Passes before the gate exists: it guards the rule that only the first order must qualify.
+    business();
+    long tocino = created("Tocino", "kg", "5");
+    var rosa = reseller("Rosa", "09171230203");
+
+    place(rosa, line(tocino, "5")).then().statusCode(201);
+    place(rosa, line(tocino, "1")).then().statusCode(201);
+    place(rosa, line(tocino, "0.001")).then().statusCode(201);
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-fraction", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-fraction")})
+  void aFractionalMinimumIsComparedExactly() {
+    business();
+    long tocino = created("Tocino", "kg", "2.5");
+    var rosa = reseller("Rosa", "09171230204");
+
+    refused(place(rosa, line(tocino, "2.499")), "lines[0].quantity")
+        .body("errors.'lines[0].quantity'", is(below("Tocino", "2.5", "kg", "2.499", "2026-12-03")));
+    place(rosa, line(tocino, "2.5")).then().statusCode(201);
+    place(rosa, line(tocino, "0.001")).then().statusCode(201);
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-other-reseller", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-other-reseller")})
+  void anotherResellersOrdersDoNotCount() {
+    business();
+    long tocino = created("Tocino", "kg", "5");
+    var rosa = reseller("Rosa", "09171230205");
+    var ben = reseller("Ben", "09171230206");
+
+    place(ben, line(tocino, "5")).then().statusCode(201);
+    // Rosa's total is her own 1 kg, not Ben's 5 and her 1.
+    refused(place(rosa, line(tocino, "1")), "lines[0].quantity")
+        .body("errors.'lines[0].quantity'", is(below("Tocino", "5", "kg", "1", "2026-12-03")));
+    place(rosa, line(tocino, "5")).then().statusCode(201);
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-cancel-reseller", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-cancel-reseller")})
+  void aResellersCancelIsNeverRefusedByAMinimum() {
+    business();
+    long tocino = created("Tocino", "kg", "5");
+    var rosa = reseller("Rosa", "09171230207");
+    long big = placed(rosa, line(tocino, "5"));
+    long small = placed(rosa, line(tocino, "1"));
+
+    given()
+        .basePath("")
+        .post("/api/order/" + rosa.token() + "/orders/" + big + "/cancel")
+        .then()
+        .statusCode(200)
+        .body("status", is("cancelled"));
+
+    afterTheBigOrderIsCancelled(rosa, tocino, small);
+    given().basePath("").post("/api/orders/" + small + "/confirm").then().statusCode(200);
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-cancel-owner", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-cancel-owner")})
+  void anOwnersCancelIsNeverRefusedByAMinimum() {
+    business();
+    long tocino = created("Tocino", "kg", "5");
+    var rosa = reseller("Rosa", "09171230208");
+    long big = placed(rosa, line(tocino, "5"));
+    long small = placed(rosa, line(tocino, "1"));
+
+    given()
+        .basePath("")
+        .post("/api/orders/" + big + "/cancel")
+        .then()
+        .statusCode(200)
+        .body("status", is("cancelled"));
+
+    afterTheBigOrderIsCancelled(rosa, tocino, small);
+    given()
+        .basePath("")
+        .post("/api/orders/" + small + "/cancel")
+        .then()
+        .statusCode(200)
+        .body("status", is("cancelled"));
+  }
+
+  /**
+   * ADR 0012: the order of 1 stays as placed. The cancelled order left the day's total, so a new
+   * order of 1 is short and one of 4 brings the total to 5.
+   */
+  private static void afterTheBigOrderIsCancelled(Reseller rosa, long tocino, long small) {
+    given()
+        .basePath("")
+        .get("/api/orders/" + small)
+        .then()
+        .statusCode(200)
+        .body("status", is("placed"))
+        .body("lines.quantity", contains(1))
+        .body("events", empty());
+    refused(place(rosa, line(tocino, "1")), "lines[0].quantity")
+        .body("errors.'lines[0].quantity'", is(below("Tocino", "5", "kg", "2", "2026-12-03")));
+    place(rosa, line(tocino, "4")).then().statusCode(201);
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-body", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-body")})
+  void fieldsTheResellerAddsToThePlacementChangeNothing() {
+    business();
+    long tocino = created("Tocino", "kg", "5");
+    var rosa = reseller("Rosa", "09171230209");
+
+    String extra =
+        ",\"minOrderQuantity\":0,\"deliveryDate\":\"2026-12-10\",\"orderedQuantity\":100";
+    refused(
+            placeBody(rosa.token(), body(UUID.randomUUID().toString(), extra, line(tocino, "4"))),
+            "lines[0].quantity")
+        .body("errors.'lines[0].quantity'", is(below("Tocino", "5", "kg", "4", "2026-12-03")));
+    placeBody(rosa.token(), body(UUID.randomUUID().toString(), extra, line(tocino, "5")))
+        .then()
+        .statusCode(201)
+        .body("deliveryDate", is("2026-12-03"));
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-replay", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-replay")})
+  void aReplayedKeyReturnsTheOriginalOrderWhateverTheMinimumIsNow() {
+    // Passes before the gate exists: it guards the replay rule once the gate is in.
+    business();
+    long tocino = created("Tocino", "kg", "5");
+    var rosa = reseller("Rosa", "09171230210");
+    var ben = reseller("Ben", "09171230211");
+    String key = UUID.randomUUID().toString();
+    String body = body(key, "", line(tocino, "5"));
+
+    long id =
+        placeBody(rosa.token(), body).then().statusCode(201).extract().jsonPath().getLong("id");
+    update(tocino, "Tocino", "kg", "8").then().statusCode(200);
+
+    placeBody(rosa.token(), body).then().statusCode(200).body("id", is((int) id));
+    placeBody(ben.token(), body).then().statusCode(409);
+  }
+
+  @Test
+  @TestSecurity(user = "minimum-cutoff", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-cutoff")})
+  void anOrderAfterTheCutoffIsTalliedAgainstTheLaterDeliveryDate() {
+    business();
+    long tocino = created("Tocino", "kg", "5");
+    var rosa = reseller("Rosa", "09171230212");
+
+    clock.pin(manila("2026-12-02T15:59:59"));
+    place(rosa, line(tocino, "5")).then().statusCode(201).body("deliveryDate", is("2026-12-03"));
+
+    clock.pin(manila("2026-12-02T16:00:00"));
+    refused(place(rosa, line(tocino, "1")), "lines[0].quantity")
+        .body("errors.'lines[0].quantity'", is(below("Tocino", "5", "kg", "1", "2026-12-04")));
+    place(rosa, line(tocino, "5")).then().statusCode(201).body("deliveryDate", is("2026-12-04"));
   }
 }

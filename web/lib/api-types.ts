@@ -8,6 +8,17 @@ export interface BusinessView {
   name: string;
   cutoff: string;
   deliveryDays: number[];
+  /** When ordering opens each day, `08:00:00`; null with no hours. */
+  orderWindowStart: string | null;
+  orderWindowEnd: string | null;
+  /** Weekdays, 1 Monday to 7 Sunday, on which orders are not taken. */
+  restrictedDays: number[];
+}
+
+export interface OrderWindowInput {
+  start: string | null;
+  end: string | null;
+  restrictedDays: number[];
 }
 
 export interface BusinessInput {

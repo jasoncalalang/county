@@ -485,6 +485,30 @@ button:disabled {
     display: block;
   }
 }
+/* The tables that stay tables on a phone (the detail lines, the delivery report and the
+   production run) are tightened to fit, and scroll inside their own box when a name or an
+   amount is still too wide, as the chips do. Never the page. */
+@media screen and (max-width: 899px) {
+  .table th,
+  .table td {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  .table th:first-child,
+  .table td:first-child {
+    padding-left: 8px;
+  }
+  .table th:last-child,
+  .table td:last-child {
+    padding-right: 8px;
+  }
+  .table th {
+    white-space: normal;
+  }
+  .tableScroll {
+    overflow-x: auto;
+  }
+}
 .inactiveRow td:first-child,
 .inactiveName {
   color: var(--ink-muted);
@@ -622,6 +646,7 @@ button:disabled {
 /* Order detail */
 .detail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 @media (min-width: 900px) {

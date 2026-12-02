@@ -166,28 +166,30 @@ export function DiscrepancySection({ order }: { order: Pick<OrderView, "id" | "n
         </h2>
         <ReportBadge status={report.status} />
       </div>
-      <table className={ui.table}>
-        <thead>
-          <tr>
-            <th scope="col">Product</th>
-            <th scope="col" className={ui.right}>
-              Received
-            </th>
-            <th scope="col" className={ui.right}>
-              Difference
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {report.lines.map((line) => (
-            <tr key={line.productId}>
-              <td>{line.productName}</td>
-              <td className={ui.right}>{receivedText(line)}</td>
-              <td className={ui.right}>{shortfallText(line.shortfallTotal)}</td>
+      <div className={ui.tableScroll}>
+        <table className={ui.table}>
+          <thead>
+            <tr>
+              <th scope="col">Product</th>
+              <th scope="col" className={ui.right}>
+                Received
+              </th>
+              <th scope="col" className={ui.right}>
+                Difference
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {report.lines.map((line) => (
+              <tr key={line.productId}>
+                <td>{line.productName}</td>
+                <td className={ui.right}>{receivedText(line)}</td>
+                <td className={ui.right}>{shortfallText(line.shortfallTotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p>
         In value: <strong>{shortfallText(report.shortfallTotal)}</strong>
       </p>

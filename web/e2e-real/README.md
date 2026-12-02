@@ -54,6 +54,10 @@ Each file is a story on its own owner, so tenants never share data.
   the screens, the reseller sees and is charged the tier price, and a later price change does not touch the placed order;
   after Retire the reseller keeps its price and nobody new can be given the tier; a second owner gets "Price tier not
   found" and 404 from the API for every operation; and the API's own 422 for a bad price or name.
+- `minimum-order.spec.ts`: the minimum order per product. The owner sets minimums from the Add product dialog and from a row
+  on Products, the reseller's price list (JavaScript off) shows them, an order under one is refused with the reasons and makes
+  no order, an order at it is placed, and a small top-up for the same delivery date is placed too. It places orders in real
+  time, so it would fail if it ran across the 16:00 Manila cut-off between two orders.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 

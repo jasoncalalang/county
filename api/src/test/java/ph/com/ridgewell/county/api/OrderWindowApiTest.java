@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.TestClock.manila;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
@@ -9,7 +10,11 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import io.restassured.response.ValidatableResponse;
+import jakarta.inject.Inject;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /**
  * The owner's ordering hours and closed days. A start and end time, or neither, on one day; the
@@ -17,6 +22,16 @@ import org.junit.jupiter.api.Test;
  */
 @QuarkusTest
 class OrderWindowApiTest {
+  /** 2026-12-02 is a Wednesday and 2026-12-06 a Sunday. Hours are 08:00 to 17:00 Manila. */
+  private static final String CLOSED = "Ordering is closed";
+
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
+
   private static final String SETTINGS =
       "{\"name\":\"Nena\",\"cutoff\":\"16:00\",\"deliveryDays\":[1,2,3,4,5,6,7]}";
 
@@ -241,5 +256,193 @@ class OrderWindowApiTest {
     settings()
         .body("orderWindowStart", is("08:00:00"))
         .body("restrictedDays", contains(7));
+  }
+
+  record Shop(long product, String token) {}
+
+  /** A product, a reseller and a window of 08:00 to 17:00 with Sundays closed. */
+  private static Shop shop() {
+    business();
+    save(window("08:00", "17:00", "[7]")).then().statusCode(200);
+    long product =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"name\":\"Tocino\",\"unit\":\"pack\",\"price\":120}")
+            .post("/api/products")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    String token =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"name\":\"Rosa\",\"mobile\":\"09171230401\"}")
+            .post("/api/resellers")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getString("token");
+    return new Shop(product, token);
+  }
+
+  private static String placement(Shop s, String key, String extra) {
+    return "{\"lines\":[{\"productId\":"
+        + s.product()
+        + ",\"quantity\":2}],\"idempotencyKey\":\""
+        + key
+        + "\""
+        + extra
+        + "}";
+  }
+
+  private static Response place(Shop s, String key, String extra) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(placement(s, key, extra))
+        .post("/api/order/" + s.token() + "/orders");
+  }
+
+  private static Response place(Shop s) {
+    return place(s, UUID.randomUUID().toString(), "");
+  }
+
+  private static void assertClosed(Response response) {
+    response
+        .then()
+        .statusCode(422)
+        .contentType("application/problem+json")
+        .body("detail", is(CLOSED))
+        .body("errors", anEmptyMap());
+  }
+
+  @Test
+  @TestSecurity(user = "window-place", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "window-place")})
+  void placingOutsideTheHoursOrOnAClosedDayIsRefusedAndCreatesNothing() {
+    Shop s = shop();
+
+    clock.pin(manila("2026-12-02T07:59:00"));
+    assertClosed(place(s));
+    clock.pin(manila("2026-12-02T17:00:00"));
+    assertClosed(place(s));
+    clock.pin(manila("2026-12-02T23:59:59"));
+    assertClosed(place(s));
+    clock.pin(manila("2026-12-06T12:00:00"));
+    assertClosed(place(s));
+
+    given().basePath("").get("/api/orders").then().statusCode(200).body("$", empty());
+
+    // At the start it is accepted, and no order number was spent by the refusals.
+    clock.pin(manila("2026-12-02T08:00:00"));
+    place(s).then().statusCode(201).body("number", is(1));
+    clock.pin(manila("2026-12-02T16:59:59"));
+    place(s).then().statusCode(201).body("number", is(2));
+  }
+
+  @Test
+  @TestSecurity(user = "window-days-gate", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "window-days-gate")})
+  void aClosedDayWithNoHoursRefusesOrdersAllDay() {
+    Shop s = shop();
+    save(window(null, null, "[3]")).then().statusCode(200);
+
+    for (String time : new String[] {"00:00:00", "12:00:00", "23:59:59"}) {
+      clock.pin(manila("2026-12-02T" + time));
+      assertClosed(place(s));
+    }
+    clock.pin(manila("2026-12-03T00:00:00"));
+    place(s).then().statusCode(201);
+  }
+
+  @Test
+  @TestSecurity(user = "window-race", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "window-race")})
+  void aWindowThatClosesAfterThePriceListWasReadStillRefusesThePlacement() {
+    Shop s = shop();
+
+    clock.pin(manila("2026-12-02T16:59:00"));
+    given().basePath("").get("/api/order/" + s.token()).then().statusCode(200);
+    clock.pin(manila("2026-12-02T17:00:00"));
+    assertClosed(place(s));
+  }
+
+  @Test
+  @TestSecurity(user = "window-replay", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "window-replay")})
+  void aReplayedKeyWhileClosedReturnsTheOriginalOrder() {
+    Shop s = shop();
+    String key = UUID.randomUUID().toString();
+
+    clock.pin(manila("2026-12-02T10:00:00"));
+    long id = place(s, key, "").then().statusCode(201).extract().jsonPath().getLong("id");
+
+    clock.pin(manila("2026-12-02T18:00:00"));
+    place(s, key, "").then().statusCode(200).body("id", is((int) id));
+    given().basePath("").get("/api/orders").then().body("size()", is(1));
+  }
+
+  @Test
+  @TestSecurity(user = "window-body", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "window-body")})
+  void aPlacementCannotClaimTheWindowIsOpenOrNameATime() {
+    Shop s = shop();
+
+    clock.pin(manila("2026-12-02T18:00:00"));
+    assertClosed(
+        place(
+            s,
+            UUID.randomUUID().toString(),
+            ",\"orderingOpen\":true,\"placedAt\":\"2026-12-02T10:00:00Z\","
+                + "\"time\":\"10:00\",\"timeZone\":\"UTC\",\"deliveryDate\":\"2026-12-03\""));
+  }
+
+  @Test
+  @TestSecurity(user = "window-quote", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "window-quote")})
+  void whileClosedAnAcceptedQuoteIsPlacedAndAnOrderCanBeCancelled() {
+    Shop s = shop();
+    long reseller =
+        given().basePath("").get("/api/resellers").then().extract().jsonPath().getLong("[0].id");
+    clock.pin(manila("2026-12-02T10:00:00"));
+    long order = place(s).then().statusCode(201).extract().jsonPath().getLong("id");
+    long quote =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body(
+                "{\"resellerId\":"
+                    + reseller
+                    + ",\"lines\":[{\"productId\":"
+                    + s.product()
+                    + ",\"quantity\":3}],\"expiresOn\":\"2026-12-20\"}")
+            .post("/api/quotes")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
+
+    // Sunday is closed (see placingOutsideTheHours...). The owner's own offer is still
+    // accepted, and a cancel is never refused.
+    clock.pin(manila("2026-12-06T12:00:00"));
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}")
+        .post("/api/order/" + s.token() + "/quotes/" + quote + "/accept")
+        .then()
+        .statusCode(201);
+    given()
+        .basePath("")
+        .post("/api/order/" + s.token() + "/orders/" + order + "/cancel")
+        .then()
+        .statusCode(200)
+        .body("status", is("cancelled"));
   }
 }

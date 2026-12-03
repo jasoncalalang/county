@@ -87,7 +87,7 @@ class PageParamsApiTest {
   private static final List<Listing> LISTS = List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES);
 
   /** The lists that also take a search. */
-  private static final List<Listing> SEARCHED = List.of(PRODUCTS, RESELLERS, ORDERS);
+  private static final List<Listing> SEARCHED = List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES);
 
   private void shop(String subject) throws SQLException {
     try (Connection c = source.getConnection()) {

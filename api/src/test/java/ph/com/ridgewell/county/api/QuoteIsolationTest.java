@@ -284,4 +284,53 @@ class QuoteIsolationTest {
           .statusCode(401);
     }
   }
+
+  @Test
+  @TestSecurity(user = "quote-iso-search", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-iso-search")})
+  void aQuoteSearchNeverFindsAnotherTenantsResellerNamesOrQuoteNumbers() throws SQLException {
+    long own;
+    var week = LocalDate.now().plusDays(7);
+    try (Connection c = source.getConnection()) {
+      long mine = TestOwners.createBusiness(c, "quote-iso-search");
+      long theirs = TestOwners.createBusiness(c, "quote-search-foreign-" + UUID.randomUUID());
+      long myShared = ListFixtures.reseller(c, mine, "Shared Rosa").id();
+      long theirShared = ListFixtures.reseller(c, theirs, "Shared Rosa").id();
+      long theirSecret = ListFixtures.reseller(c, theirs, "Secret Mila").id();
+      own = ListFixtures.quote(c, mine, myShared, 5, "draft", week);
+      ListFixtures.quote(c, theirs, theirShared, 5, "draft", week);
+      ListFixtures.quote(c, theirs, theirSecret, 777, "draft", week);
+      ListFixtures.quote(c, theirs, theirSecret, 778, "cancelled", week);
+    }
+
+    for (String q : new String[] {"secret", "mila", "777", "Q777", "#Q778"})
+      given()
+          .basePath("")
+          .queryParam("q", q)
+          .get("/api/quotes")
+          .then()
+          .statusCode(200)
+          .body("items", empty())
+          .body("nextCursor", nullValue());
+    // A name and a number both businesses have find the caller's own quote once.
+    for (String q : new String[] {"shared", "5", "Q5", "#Q5"})
+      given()
+          .basePath("")
+          .queryParam("q", q)
+          .get("/api/quotes")
+          .then()
+          .statusCode(200)
+          .body("items.id", contains((int) own))
+          .body("items.resellerName", contains("Shared Rosa"))
+          .body("nextCursor", nullValue());
+    given()
+        .basePath("")
+        .queryParam("q", "s")
+        .queryParam("limit", 1)
+        .get("/api/quotes")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) own))
+        .body("nextCursor", nullValue());
+  }
 }

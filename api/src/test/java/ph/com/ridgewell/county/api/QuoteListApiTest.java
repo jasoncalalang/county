@@ -270,4 +270,110 @@ class QuoteListApiTest {
     assertEquals(List.of(), page("sent", null, 50, null).numbers());
     assertEquals(List.of(5, 4, 3, 2, 1), page("expired", null, 50, null).numbers());
   }
+
+  private static Page search(String q, String status, Long reseller, int limit, String after) {
+    var request = given().basePath("").queryParam("q", q).queryParam("limit", limit);
+    if (status != null) request = request.queryParam("status", status);
+    if (reseller != null) request = request.queryParam("resellerId", reseller);
+    if (after != null) request = request.queryParam("after", after);
+    return Page.of(request.get("/api/quotes"));
+  }
+
+  private static List<Integer> found(String q) {
+    return search(q, null, null, 50, null).numbers();
+  }
+
+  /** Quotes of resellers named so that a search has something to tell apart. */
+  private Shop searchShop(String subject) throws SQLException {
+    Shop s = shop(subject);
+    Reseller pure;
+    Reseller underscore;
+    Reseller space;
+    Reseller stall;
+    try (Connection c = source.getConnection()) {
+      pure = ListFixtures.reseller(c, s.tenant(), "100% Pure");
+      underscore = ListFixtures.reseller(c, s.tenant(), "Sari_Sari");
+      space = ListFixtures.reseller(c, s.tenant(), "Sari Sari");
+      stall = ListFixtures.reseller(c, s.tenant(), "Stall 7");
+    }
+    quote(s, s.ben(), 7, "draft", 7);
+    quote(s, s.rosa(), 17, "draft", 7);
+    quote(s, s.rosa(), 70, "sent", 7);
+    quote(s, stall, 8, "draft", 7);
+    quote(s, s.rosa(), 3, "cancelled", 7);
+    quote(s, s.rosa(), 2, "sent", -3);
+    quote(s, pure, 4, "draft", 7);
+    quote(s, underscore, 5, "draft", 7);
+    quote(s, space, 6, "draft", 7);
+    return s;
+  }
+
+  @Test
+  @TestSecurity(
+      user = "quote-search-name",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-search-name")})
+  void aSearchFindsTheQuotesOfResellersWhoseNameHasTheTextIgnoringCase() throws SQLException {
+    Shop s = searchShop("quote-search-name");
+    assertEquals(List.of(70, 17, 3, 2), found("rosa"));
+    assertEquals(List.of(70, 17, 3, 2), found("ALING"));
+    assertEquals(List.of(70, 17, 3, 2), found("  g Ro "));
+    assertEquals(List.of(), found("nobody"));
+    // One more filter beside the status, as read today, and the reseller.
+    assertEquals(List.of(70), search("rosa", "sent", null, 50, null).numbers());
+    assertEquals(List.of(2), search("rosa", "expired", null, 50, null).numbers());
+    assertEquals(List.of(17), search("rosa", "draft", null, 50, null).numbers());
+    assertEquals(List.of(), search("rosa", null, s.ben().id(), 50, null).numbers());
+    assertEquals(List.of(70, 17, 3, 2), search("rosa", null, s.rosa().id(), 50, null).numbers());
+    // A walk over the matches gives the matches only.
+    var matches = new ArrayList<Page>();
+    String after = null;
+    do {
+      Page page = search("rosa", null, null, 1, after);
+      matches.add(page);
+      after = page.next();
+    } while (after != null && matches.size() < 10);
+    assertEquals(List.of(List.of(70), List.of(17), List.of(3), List.of(2)), numbers(matches));
+    assertNull(matches.get(3).next());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "quote-search-number",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-search-number")})
+  void aSearchForANumberFindsThatQuoteAndNotOthersThatHaveItsDigits() throws SQLException {
+    searchShop("quote-search-number");
+    for (String text : new String[] {"Q7", "q7", "#Q7", "#q7"})
+      assertEquals(List.of(7), found(text), text);
+    // Plain digits are the number, and the names that have them: Stall 7 is quote 8's reseller.
+    assertEquals(List.of(8, 7), found("7"));
+    // 17 and 70 are not 7, and 7 is not 17 or 70.
+    assertEquals(List.of(17), found("Q17"));
+    assertEquals(List.of(70), found("#Q70"));
+    assertEquals(List.of(), found("Q1"));
+    // The hash alone is not a quote number's spelling here, and no name has it.
+    assertEquals(List.of(), found("#7"));
+    assertEquals(List.of(), found("Q0"));
+    assertEquals(List.of(7), search("Q7", "draft", null, 50, null).numbers());
+    assertEquals(List.of(), search("Q7", "sent", null, 50, null).numbers());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "quote-search-literal",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-search-literal")})
+  void percentUnderscoreAndBackslashAreSearchedAsThemselvesAndInjectionFindsNothing()
+      throws SQLException {
+    searchShop("quote-search-literal");
+    assertEquals(List.of(4), found("%"));
+    assertEquals(List.of(5), found("_"));
+    assertEquals(List.of(5), found("sari_"));
+    assertEquals(List.of(6), found("sari s"));
+    assertEquals(List.of(), found("\\"));
+    assertEquals(List.of(), found("' or '1'='1"));
+    assertEquals(List.of(), found("'; drop table quote; --"));
+    assertEquals(9, page(null, null, 50, null).numbers().size());
+  }
 }

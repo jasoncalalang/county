@@ -157,4 +157,77 @@ class IdentityApiTest {
         .body("tenant.name", equalTo("Fixture business"))
         .body("role", equalTo("staff"));
   }
+
+  @Test
+  @TestSecurity(
+      user = "identity-staff-creates",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "identity-staff-creates")})
+  void aStaffMemberCannotSetUpABusinessOfTheirOwn() throws Exception {
+    long tenant;
+    long staff;
+    try (var c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "identity-staff-creates-owner");
+      staff = TestOwners.addStaff(c, tenant, "identity-staff-creates");
+    }
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Mine\",\"cutoff\":\"16:00\",\"deliveryDays\":[1,2,3]}")
+        .post("/api/tenants")
+        .then()
+        .statusCode(409)
+        .contentType("application/problem+json")
+        .body("detail", equalTo("You already belong to a business"));
+    try (var c = source.getConnection();
+        var s = c.prepareStatement("SELECT count(*) FROM business WHERE owner_user_id = ?")) {
+      s.setLong(1, staff);
+      try (var rs = s.executeQuery()) {
+        rs.next();
+        assertEquals(0, rs.getLong(1));
+      }
+    }
+    given()
+        .basePath("")
+        .get("/api/me")
+        .then()
+        .statusCode(200)
+        .body("tenant.id", equalTo((int) tenant))
+        .body("role", equalTo("staff"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "identity-owner-creates-twice",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "identity-owner-creates-twice")})
+  void anOwnersSecondBusinessIsStillAConflictAndKeepsTheFirst() {
+    String body = "{\"name\":\"First\",\"cutoff\":\"16:00\",\"deliveryDays\":[1,2,3]}";
+    long first =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body(body)
+            .post("/api/tenants")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body.replace("First", "Second"))
+        .post("/api/tenants")
+        .then()
+        .statusCode(409);
+    given()
+        .basePath("")
+        .get("/api/me")
+        .then()
+        .statusCode(200)
+        .body("tenant.id", equalTo((int) first))
+        .body("tenant.name", equalTo("First"))
+        .body("role", equalTo("owner"));
+  }
 }

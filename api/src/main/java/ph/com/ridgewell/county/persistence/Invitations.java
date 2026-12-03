@@ -20,6 +20,7 @@ import ph.com.ridgewell.county.domain.Results;
 public class Invitations {
   @Inject Clock clock;
   @Inject Tenants tenants;
+  @Inject Identities identities;
 
   /**
    * The unexpired invitations the token can claim, oldest first, each with the inviting
@@ -63,7 +64,7 @@ public class Invitations {
    */
   @Transactional
   public void accept(String subject, Requests.TokenEmail token, long id) {
-    var user = Accounts.user(subject, null, null);
+    var user = identities.user(subject, null, null);
     if (tenants.memberOf(user.id).isPresent())
       throw Refusal.conflict("You already belong to a business");
     String address = InvitationRules.claimable(token).orElseThrow(Refusal::notFound);

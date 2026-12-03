@@ -21,7 +21,7 @@ interface Options {
  * `get` must keep its identity between renders. `filters` (a date, a status) are compared by
  * value; the search text is the hook's own, so it can drop it when the API cannot search.
  */
-export function useRows<T>(get: Get, path: string, filters: Record<string, QueryValue>, options: Options = {}) {
+export function useRows<T extends { id: number }>(get: Get, path: string, filters: Record<string, QueryValue>, options: Options = {}) {
   const [q, setQ] = useState<string | null>(null);
   const key = JSON.stringify({ ...filters, q });
   const [stored, setAsked] = useState(() => firstPage(key));

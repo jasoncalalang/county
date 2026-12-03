@@ -43,8 +43,8 @@ export function listPath(path: string, query: Record<string, QueryValue>): strin
  * Reads pages from the first row until `want` rows are held, the cursor is null, a page is empty
  * or the API answers a bare array. `want` of `Infinity` reads the whole list.
  */
-export async function loadRows<T>(get: Get, path: string, query: Record<string, QueryValue>, want: number): Promise<Rows<T>> {
-  const items: T[] = [];
+export async function loadRows<T extends { id: number }>(get: Get, path: string, query: Record<string, QueryValue>, want: number): Promise<Rows<T>> {
+  let items: T[] = [];
   let after: string | null = null;
   for (;;) {
     const limit = Math.min(MAX_LIMIT, want - items.length);
@@ -52,7 +52,10 @@ export async function loadRows<T>(get: Get, path: string, query: Record<string, 
     // A bare array is the whole list, so it replaces what earlier pages gave (an old API pod
     // answering in the middle of a walk), and is never added to it.
     if (!page.paged) return { items: page.items, more: false, paged: false };
-    items.push(...page.items);
+    // A row whose place in the list moved between two requests (an order confirmed meanwhile) comes
+    // again, further on: the later read is the fresh one, held once, at its later place.
+    const again = new Set(page.items.map((row) => row.id));
+    items = [...items.filter((row) => !again.has(row.id)), ...page.items];
     if (page.items.length === 0 || page.nextCursor === null) return { items, more: false, paged: true };
     if (items.length >= want) return { items, more: true, paged: true };
     after = page.nextCursor;

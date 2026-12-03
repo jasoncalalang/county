@@ -160,6 +160,27 @@ class IdentityApiTest {
 
   @Test
   @TestSecurity(
+      user = "identity-member-bad-body",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "identity-member-bad-body")})
+  void aMemberWhoSendsAnInvalidBodyIsToldWhatIsWrongBeforeTheyAreToldTheyBelong()
+      throws Exception {
+    try (var c = source.getConnection()) {
+      TestOwners.createBusiness(c, "identity-member-bad-body");
+    }
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Mine\",\"cutoff\":\"25:00\",\"deliveryDays\":[1]}")
+        .post("/api/tenants")
+        .then()
+        .statusCode(422)
+        .contentType("application/problem+json")
+        .body("errors.cutoff", notNullValue());
+  }
+
+  @Test
+  @TestSecurity(
       user = "identity-staff-creates",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "identity-staff-creates")})

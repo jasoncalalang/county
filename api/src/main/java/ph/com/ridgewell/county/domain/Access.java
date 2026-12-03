@@ -16,6 +16,9 @@ public enum Access {
 
   /** What this level makes of a caller whose role in their business is {@code role}, if any. */
   public Verdict verdict(Optional<Role> role) {
-    throw new UnsupportedOperationException();
+    if (this == SIGNED_IN) return Verdict.ALLOWED;
+    if (role.isEmpty()) return Verdict.NOT_A_MEMBER;
+    if (this == OWNER && role.get() != Role.OWNER) return Verdict.OWNER_ONLY;
+    return Verdict.ALLOWED;
   }
 }

@@ -22,6 +22,19 @@ describe("hold", () => {
   });
 });
 
+describe("hold with other query values", () => {
+  test("a date or a status chip is not a search: an empty answer under one is not 'no match'", () => {
+    expect(hold(rows([]), { date: "2026-11-27", status: "placed", q: null }).searching).toBe(false);
+    expect(hold(rows([]), { date: "2026-11-27" }).searching).toBe(false);
+    expect(hold(rows([]), { status: "placed" }).searching).toBe(false);
+  });
+
+  test("q is the search, whatever else the query carries", () => {
+    expect(hold(rows([]), { date: "2026-11-27", status: "placed", q: "rosa" }).searching).toBe(true);
+    expect(hold(rows([]), { status: "placed", q: "rosa" }).key).toBe(JSON.stringify({ status: "placed", q: "rosa" }));
+  });
+});
+
 describe("rowsUnder", () => {
   test("nothing is held before the first answer", () => {
     expect(rowsUnder(null, ALL)).toBeNull();

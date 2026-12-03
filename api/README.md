@@ -79,11 +79,31 @@ intentional API change, run `./gradlew updateOpenApi`, inspect and commit its di
 Who may call what (PI5, ADR 0022): every operation of a signed-in resource carries `@Requires` with one of three levels
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
-`POST /tenants` and `GET /settings/preview` are `SIGNED_IN` and need only a verified token; 25 operations are `MEMBER` (the owner or
-a staff member of the business); 13 are `OWNER` only. A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
+`POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
+verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 17 are `OWNER` only (the 13 before staff and
+the four staff operations below). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
 staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
+
+Staff and invitations (PI5 PR B, ADR 0022; V14 `staff_invitation`): the owner invites an address and the invited person joins.
+`GET /staff` (`{staff: [{id, displayName, email, joinedAt}], invitations: [{id, email, invitedAt, expiresAt}]}`),
+`POST /staff/invitations` (`{email}`: 201 for a new invitation, 200 when the business had already invited the address, which
+renews it for 7 days from now), `DELETE /staff/invitations/{id}` and `DELETE /staff/{id}` (204; another business's id, an unknown id
+and the owner's own user id are the same 404) are `OWNER` only. `GET /invitations` (the unexpired invitations the caller's token
+can claim: `[{id, businessName, invitedAt, expiresAt}]`) and `POST /invitations/{id}/accept` (204) are `SIGNED_IN`.
+An address is plain ASCII, trimmed and lower-cased and nothing else: dots and plus tags stay, so `ana@gmail.com` and
+`a.na@gmail.com` are different addresses. A bad one is 422 on `email` with one message that never repeats it. A business has at
+most 50 staff and open invitations together (409; renewing still works), and an expired invitation counts until it is cancelled.
+An invitation can be claimed only by a token whose `email_verified` is the JSON value true and whose address is `@gmail.com` or
+whose token names a Workspace domain (`hd`): Google is authoritative for those. Accepting joins the user behind the token's
+`sub`, deletes the invitation, and is 409 ("You already belong to a business") for an owner or staff member whatever the id; an
+unclaimable token and an unknown, expired, cancelled or another person's invitation are one 404. The address is read from the token
+once, to match; no stored email is ever used to match, and nothing is logged or answered with an address. Removing a staff member
+ends their access at their next call (404) and keeps their name on the events they caused; links they saw keep working until the
+owner reissues them. Deploy note: rolling back from this release to the previous one while staff exist is not safe (that release
+honours `staff_member` rows, records the owner's user id on a staff member's actions and has no way to remove staff); roll back past
+it, or delete the `staff_member` rows first.
 
 Operations below are named by the area that carries them: `/me`, `POST /tenants`, `GET/PUT /settings`,
 `GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`,
@@ -108,6 +128,8 @@ shows on the reseller's link.
 Owner, short-delivery reports (Beyond v1; build plan §4 in county-architecture, ADR 0012):
 `POST /orders/{id}/discrepancy` (201; 200 when the same key is replayed), `GET /orders/{id}/discrepancy`,
 `POST /orders/{id}/discrepancy/{approve|decline}`, `GET /discrepancies?status=open|approved|declined`.
+A report filed or resolved by the business's side records the acting user's id (V13 `filed_by_user_id`,
+`resolved_by_user_id`; not on the wire); one from before staff, or one a reseller filed, holds none.
 
 Public reseller: `GET /order/{token}`, `POST /order/{token}/orders`,
 `GET /order/{token}/orders/{id}`, `POST /order/{token}/orders/{id}/cancel`,
@@ -176,14 +198,15 @@ a list.
 Order history (W3): every successful order action (confirm, cancel by the owner, cancel by the
 reseller, deliver, mark paid) writes one `order_event` row in the transaction that changes the
 order, after the rule check, so a rejected action leaves nothing. An event has the time, the
-status before and after, the order's `paid` flag afterwards, and the actor: the owner's user id
-or the reseller's id, taken only from the verified subject or the link's token, never from the
-request. Delivering as paid is one event; marking paid later is an event from `delivered` to
+status before and after, the order's `paid` flag afterwards, and the actor: the acting user's id (the
+owner's or a staff member's) or the reseller's id, taken only from the verified subject or the link's
+token, never from the request. Delivering as paid is one event; marking paid later is an event from `delivered` to
 `delivered`. `OrderView.events` lists them oldest first on `GET /orders/{id}`, on the owner
 action responses and on the reseller's order, cancel, placement-replay and quote-acceptance
 replay responses; it is empty for an order that has had no action, and for orders changed
-before V6, which are not backfilled. Each event carries `actorName` and no id: the owner sees
-the owner's display name (which may be null) or the reseller's name; a link holder sees the
+before V6, which are not backfilled. Each event carries `actorName` and no id: the owner and staff see
+the display name of whoever acted (which may be null) or the reseller's name, and `actorRole`
+(`owner` or `staff`, computed from the business's owner, null for a reseller and on a link); a link holder sees the
 reseller's own name and the business name for what the owner did, never the owner's name or
 email. A database trigger rejects `UPDATE` and `DELETE` of an event (`TRUNCATE` is not
 covered). Placement has no event: `placedAt` records it.

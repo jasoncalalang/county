@@ -34,7 +34,7 @@ function Staff() {
   const [now] = useState(() => new Date());
 
   const fetchStaff = useCallback(() => api.get<StaffView>("/staff"), [api]);
-  const { data, edit } = useLoad(fetchStaff, {
+  const { data, edit, reload } = useLoad(fetchStaff, {
     enabled: api.ready,
     onError: () => toast("Could not load staff, try again", "error"),
   });
@@ -42,12 +42,14 @@ function Staff() {
   const invited = (invitation: StaffInvitationView) =>
     edit((all) => all && { ...all, invitations: [...all.invitations.filter((i) => i.id !== invitation.id), invitation] });
 
-  // The row goes from the screen once the API says it is gone.
+  // The row goes from the screen once the API says it is gone, and the list is read again: a removal
+  // also withdraws the invitations for the person's address, which only the API knows.
   async function take(path: string, gone: (all: StaffView) => StaffView, done: string) {
     setBusy(true);
     try {
       await api.delete(path);
       edit((all) => all && gone(all));
+      void reload();
       setModal(null);
       toast(done);
     } catch (error) {

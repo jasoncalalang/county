@@ -8,6 +8,14 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 public final class Views {
   private Views() {}
 
+  /** One page of a list. A null cursor is the end of the list. */
+  public record Page<T>(
+      List<T> items,
+      @Schema(
+              nullable = true,
+              description = "The after value that asks for the next page; null at the end")
+          String nextCursor) {}
+
   @Schema(name = "UserView")
   public record User(
       long id,

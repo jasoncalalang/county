@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import ph.com.ridgewell.county.domain.Paging;
+import ph.com.ridgewell.county.domain.Results;
 
 /**
  * The cursor of each list: a position in the list's order, as unpadded base64url of a JSON array
@@ -58,6 +59,13 @@ final class Cursors {
       } catch (IOException e) {
         throw new IllegalStateException(e);
       }
+    }
+
+    /** A page of results as the page of views the API sends, with its key as a cursor. */
+    <R, V> Views.Page<V> view(Results.Page<R, K> page, Function<R, V> row) {
+      return new Views.Page<>(
+          page.items().stream().map(row).toList(),
+          page.nextCursor() == null ? null : encode(page.nextCursor()));
     }
 
     /** The key, or empty for anything this list's cursor cannot be. */

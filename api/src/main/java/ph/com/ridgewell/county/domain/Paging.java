@@ -1,8 +1,15 @@
 package ph.com.ridgewell.county.domain;
 
-/** Where a list page starts: the sort key of the last row of the page before it. */
+import java.util.Optional;
+
+/** What a list page asks for: how many rows, and where it starts. */
 public final class Paging {
   private Paging() {}
+
+  public static final int DEFAULT_LIMIT = 50;
+
+  /** The page after {@code after}, or the first page when it is empty, of at most {@code limit} rows. */
+  public record Request<K>(int limit, Optional<K> after) {}
 
   /** Products come active first, then by id. */
   public record ProductKey(boolean active, long id) {}

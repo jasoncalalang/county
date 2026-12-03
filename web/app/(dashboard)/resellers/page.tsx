@@ -8,6 +8,7 @@ import { formatMobile, formatShortDate, manilaDate } from "@/lib/format";
 import { resellerActionMessage } from "@/lib/dashboard/reseller-form";
 import { tierAssignedMessage, tierLabel } from "@/lib/dashboard/reseller-tier";
 import { linkStatus } from "@/lib/dashboard/resellers";
+import { loadRows } from "@/lib/dashboard/paging";
 import { shareMessage } from "@/lib/dashboard/share";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { AddReseller } from "../_components/add-reseller";
@@ -36,7 +37,7 @@ export default function ResellersPage() {
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => new Date());
 
-  const fetchResellers = useCallback(() => api.get<ResellerView[]>("/resellers"), [api]);
+  const fetchResellers = useCallback(async () => (await loadRows<ResellerView>(api.get, "/resellers", {}, Infinity)).items, [api]);
   const { data: resellers, edit: setResellers } = useLoad(fetchResellers, {
     enabled: api.ready,
     onError: () => toast("Could not load resellers, try again", "error"),

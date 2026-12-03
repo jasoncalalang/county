@@ -8,6 +8,7 @@ import type { ProductView, QuoteView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { defaultExpiry, productUnits, quoteChoices, quoteInput, quoteSaveFailure, type DraftErrors } from "@/lib/dashboard/quotes";
 import { formatMoney, manilaDate, quoteNumber } from "@/lib/format";
+import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { quantityAttrs } from "@/lib/quantity";
 import { Placeholder, useShell } from "../../_components/shell";
@@ -26,8 +27,11 @@ export default function NewQuotePage() {
   const [busy, setBusy] = useState(false);
 
   const fetchChoices = useCallback(async () => {
-    const [people, list] = await Promise.all([api.get<ResellerView[]>("/resellers"), api.get<ProductView[]>("/products")]);
-    return quoteChoices(people, list);
+    const [people, list] = await Promise.all([
+      loadRows<ResellerView>(api.get, "/resellers", {}, Infinity),
+      loadRows<ProductView>(api.get, "/products", {}, Infinity),
+    ]);
+    return quoteChoices(people.items, list.items);
   }, [api]);
   const { data: choices } = useLoad(fetchChoices, {
     enabled: api.ready,

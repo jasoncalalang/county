@@ -17,6 +17,7 @@ import {
   validateProductPrice,
   type ProductErrors,
 } from "@/lib/dashboard/product-form";
+import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatMoney } from "@/lib/format";
 import { Dialog, DialogActions } from "../_components/dialog";
@@ -46,7 +47,7 @@ export default function ProductsPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
 
-  const fetchProducts = useCallback(() => api.get<ProductView[]>("/products"), [api]);
+  const fetchProducts = useCallback(async () => (await loadRows<ProductView>(api.get, "/products", {}, Infinity)).items, [api]);
   const { data: products, edit: setProducts } = useLoad(fetchProducts, {
     enabled: api.ready,
     onError: () => toast("Could not load products, try again", "error"),

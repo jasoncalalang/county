@@ -6,6 +6,7 @@ import { useCallback, useMemo } from "react";
 import type { OrderSummaryView, OrderView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { countByStatus, itemsSummary, ORDER_FILTERS, orderFilter, sortOrders, summarize } from "@/lib/dashboard/orders";
+import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatClock, formatMoney, formatPlaced, formatShortDate, STATUS_LABEL, type Status } from "@/lib/format";
 import { PaidBadge, StatusBadge } from "../_components/badges";
@@ -30,7 +31,7 @@ export default function OrdersPage() {
   const fetchOrders = useCallback(async () => {
     const list = await api.get<OrderSummaryView[]>(`/orders?date=${date}`);
     // Only an empty list needs the resellers: it tells a new business from a quiet day.
-    const hasResellers = list.length > 0 || (await api.get<ResellerView[]>("/resellers")).length > 0;
+    const hasResellers = list.length > 0 || (await loadRows<ResellerView>(api.get, "/resellers", {}, 1)).items.length > 0;
     return { date, list, hasResellers };
   }, [api, date]);
   // A fetch never clears the table; rows are swapped when the response arrives.

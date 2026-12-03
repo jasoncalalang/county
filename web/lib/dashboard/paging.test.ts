@@ -143,4 +143,13 @@ describe("searchText", () => {
   test("trims again after cutting, so the text never ends in a space", () => {
     expect(searchText(`${"a".repeat(79)} bcd`)).toBe("a".repeat(79));
   });
+
+  test("counts characters as the API does, never cutting a character in two", () => {
+    // 80 characters, the last one an emoji of two UTF-16 units: the API accepts it whole.
+    const eighty = `${"a".repeat(79)}\u{1F600}`;
+    expect(searchText(eighty)).toBe(eighty);
+    // Past 80 the cut falls between characters, not inside one.
+    expect(searchText("\u{1F600}".repeat(100))).toBe("\u{1F600}".repeat(80));
+    expect(searchText(`${"a".repeat(79)}\u{1F600}\u{1F600}`)).toBe(eighty);
+  });
 });

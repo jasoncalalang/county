@@ -57,6 +57,13 @@ describe("findReseller", () => {
     expect(query.get("q")).toBe("Aling Rosa");
   });
 
+  test("sends a name of 80 characters that ends in an emoji whole, so the API finds it", async () => {
+    const name = `${"a".repeat(79)}\u{1F600}`;
+    const { get, asked } = fakeGet({ items: [person(3, name)], nextCursor: null });
+    expect(await findReseller(get, 3, name)).toMatchObject({ id: 3 });
+    expect(new URL(`http://x${asked[0]}`).searchParams.get("q")).toBe(name);
+  });
+
   test("keeps a name with & and # as one q", async () => {
     const { get, asked } = fakeGet({ items: [person(3, "Tita & Co #1")], nextCursor: null });
     expect(await findReseller(get, 3, "Tita & Co #1")).toMatchObject({ id: 3 });

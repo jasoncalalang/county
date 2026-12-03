@@ -21,11 +21,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.Requests;
+import ph.com.ridgewell.county.persistence.Invitations;
 
 /** Inviting, joining and cancelling take the locks of ADR 0015, tested on real locks. */
 @QuarkusTest
 class InvitationConcurrencyTest {
   @Inject AgroalDataSource source;
+  @Inject Invitations invitations;
 
   private static Response invite(String email) {
     return given()
@@ -299,6 +302,77 @@ class InvitationConcurrencyTest {
                       .get("n"))
               .longValue();
       assertEquals(1, staff + owned);
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "invite-limit-join",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "invite-limit-join")})
+  void aJoinThatCommitsBetweenTheInvitesCountsDoesNotLetTheFiftyFirstIn() throws Exception {
+    String address = "limit.race.joiner@gmail.com";
+    long tenant;
+    long open;
+    try (Connection c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "invite-limit-join");
+      TestSql.requireTable(c, "staff_invitation");
+      for (int i = 0; i < 49; i++) TestOwners.addStaff(c, tenant, "invite-limit-join-" + i);
+      open = InvitationFixtures.inviteForAWeek(c, tenant, address);
+    }
+    assertEquals(50L, people(tenant));
+
+    // The owner invites a 51st address. The invite has counted the staff (49) when the invited
+    // person joins and commits: 50 staff, no invitation. Whatever it counts next, the business is
+    // full and the answer is the limit.
+    CountStatementHook.beforeNextInvitationCount(
+        () -> {
+          ExecutorService other = Executors.newSingleThreadExecutor();
+          try {
+            other
+                .submit(
+                    () ->
+                        invitations.accept(
+                            "invite-limit-joiner",
+                            new Requests.TokenEmail(address, Boolean.TRUE, null),
+                            open))
+                .get(30, TimeUnit.SECONDS);
+          } catch (Exception e) {
+            throw new IllegalStateException(e);
+          } finally {
+            other.shutdownNow();
+          }
+        });
+    Response response;
+    try {
+      response = invite("fifty.first.race@gmail.com");
+    } finally {
+      assertFalse(CountStatementHook.disarm(), "The invite never counted invitations");
+    }
+
+    assertEquals(409, response.statusCode(), response.asString());
+    assertEquals(50L, people(tenant));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          50L,
+          ((Number)
+                  TestSql.one(c, "SELECT count(*) AS n FROM staff_member WHERE tenant_id = ?", tenant)
+                      .get("n"))
+              .longValue());
+    }
+  }
+
+  private long people(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ((Number)
+              TestSql.one(
+                      c,
+                      "SELECT (SELECT count(*) FROM staff_member WHERE tenant_id = ?)"
+                          + " + (SELECT count(*) FROM staff_invitation WHERE tenant_id = ?) AS n",
+                      tenant,
+                      tenant)
+                  .get("n"))
+          .longValue();
     }
   }
 }

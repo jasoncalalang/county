@@ -5,7 +5,7 @@ import { useCallback } from "react";
 import type { OrderCountsView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
-import { confirmedFooter } from "@/lib/dashboard/order-counts";
+import { confirmedFooter } from "@/lib/dashboard/orders";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatLongDate, formatShortDate } from "@/lib/format";
 import { DatePicker } from "../_components/date-picker";

@@ -4,8 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { OrderCountsView, SettingsPreviewView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
-import { defaultDeliveryDate } from "@/lib/dashboard/order-counts";
-import { previewQuery } from "@/lib/dashboard/orders";
+import { defaultDeliveryDate, previewQuery } from "@/lib/dashboard/orders";
 import { useShell } from "./shell";
 
 /** The page's delivery date: `?date=` when given, else the default of functional spec 3.4. */

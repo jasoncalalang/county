@@ -33,21 +33,26 @@ public class Resellers {
   // Java disagree on some letters, and a key that sorts differently from the column skips rows.
   private static final String RESELLERS =
       "select r, lower(r.name) from Reseller r where r.tenantId = :tenant";
+  private static final String SEARCH = " and " + Search.matches("r.name");
   private static final String AFTER =
       " and (lower(r.name) > :keyName or lower(r.name) = :keyName and r.id > :keyId)";
   private static final String ORDER = " order by lower(r.name), r.id";
 
-  /** By name ignoring case, then by id: {@code request.limit()} rows from {@code request.after()}. */
+  /** By name ignoring case, then by id: a page of those whose name has the search text, if any. */
   @Transactional
   public Results.Page<Results.Reseller, Paging.ResellerKey> list(
       String subject, Paging.Request<Paging.ResellerKey> request) {
     long tenant = tenants.of(subject).id;
     var after = request.after();
+    var search = request.search();
     var query =
         Reseller.getEntityManager()
-            .createQuery(RESELLERS + (after.isPresent() ? AFTER : "") + ORDER, Object[].class)
+            .createQuery(
+                RESELLERS + (search.isPresent() ? SEARCH : "") + (after.isPresent() ? AFTER : "") + ORDER,
+                Object[].class)
             .setParameter("tenant", tenant)
             .setMaxResults(request.limit() + 1);
+    search.ifPresent(text -> query.setParameter("pattern", Search.pattern(text)));
     after.ifPresent(
         key -> query.setParameter("keyName", key.lowerName()).setParameter("keyId", key.id()));
     List<Object[]> rows = query.getResultList();

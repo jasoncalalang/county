@@ -37,7 +37,10 @@ public class OwnerResellerResource {
               schema = @Schema(type = SchemaType.INTEGER, minimum = "1", maximum = "200", defaultValue = "50"))
           @QueryParam("limit")
           String limit,
-      @Parameter(description = "The nextCursor of the previous page") @QueryParam("after") String after) {
+      @Parameter(description = "The nextCursor of the previous page") @QueryParam("after") String after,
+      @Parameter(description = "Find resellers whose name has this text, ignoring case; 1 to 80 characters")
+          @QueryParam("q")
+          String q) {
     return Cursors.RESELLERS.view(
         resellers.list(subject(), PageParams.read(uri, Cursors.RESELLERS)), ResellerViews::reseller);
   }

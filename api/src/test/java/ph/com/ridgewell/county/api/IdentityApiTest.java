@@ -96,4 +96,42 @@ class IdentityApiTest {
         .then()
         .statusCode(409);
   }
+
+  @Test
+  @TestSecurity(
+      user = "identity-role-owner",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "identity-role-owner")})
+  void meNamesTheOwnerAsOwnerOnceTheyHaveABusiness() {
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Role business\",\"cutoff\":\"16:00\",\"deliveryDays\":[1,2,3]}")
+        .post("/api/tenants")
+        .then()
+        .statusCode(201);
+    given()
+        .basePath("")
+        .get("/api/me")
+        .then()
+        .statusCode(200)
+        .body("tenant.name", equalTo("Role business"))
+        .body("role", equalTo("owner"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "identity-role-nobody",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "identity-role-nobody")})
+  void meHasNoRoleForACallerWithNoBusiness() {
+    given()
+        .basePath("")
+        .get("/api/me")
+        .then()
+        .statusCode(200)
+        .body("tenant", nullValue())
+        .body("$", hasKey("role"))
+        .body("role", nullValue());
+  }
 }

@@ -11,8 +11,11 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.api.ContractOperations.Operation;
 import ph.com.ridgewell.county.domain.Access;
@@ -111,5 +114,284 @@ class StaffAccessApiTest {
         if (status == 403 || status == 401) refused.add(operation.key() + " -> " + status);
       }
     assertEquals(List.of(), refused);
+  }
+
+  /** One business with something of each kind an owner-only operation changes, and a staff member. */
+  record World(long tenant, long product, long tier, long reseller) {}
+
+  private World world(String ownerSubject, String staffSubject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, ownerSubject);
+      TestOwners.addStaff(c, tenant, staffSubject);
+      long product =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?, 'Hamonado','pack',120)"
+                      + " RETURNING id",
+                  tenant));
+      long tier =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "INSERT INTO price_tier(tenant_id,name) VALUES (?, 'Wholesale') RETURNING id",
+                  tenant));
+      TestSql.execute(
+          c,
+          "INSERT INTO product_tier_price(tenant_id,product_id,price_tier_id,price) VALUES"
+              + " (?,?,?,100)",
+          tenant,
+          product,
+          tier);
+      String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
+      long reseller =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?, 'Rosa',"
+                      + " '+639171234567', ?) RETURNING id",
+                  tenant,
+                  token));
+      return new World(tenant, product, tier, reseller);
+    }
+  }
+
+  /** Everything an owner-only operation could change, as JSON text, to compare before and after. */
+  private String everythingOf(World w) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      List<String> parts = new ArrayList<>();
+      parts.add(json(c, "business", "id = ?", w.tenant));
+      for (String table : List.of("product", "price_tier", "product_tier_price", "reseller"))
+        parts.add(json(c, table, "tenant_id = ?", w.tenant));
+      return String.join("\n", parts);
+    }
+  }
+
+  /** The rows of a table, as text the database writes, so array and time columns compare by value. */
+  private static String json(Connection c, String table, String where, long id)
+      throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT coalesce(json_agg(t ORDER BY t.id)::text, '[]') AS rows FROM "
+                + table
+                + " t WHERE "
+                + where,
+            id)
+        .getFirst()
+        .get("rows")
+        .toString();
+  }
+
+  private static void refusedAsOwnerOnly(Response response) {
+    response
+        .then()
+        .statusCode(403)
+        .contentType("application/problem+json")
+        .body("detail", is("Only the owner can do this"))
+        .body("title", is("Forbidden"))
+        .body("errors.size()", is(0));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-walk",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-walk")})
+  void staffAreRefusedExactlyOnTheOwnerOnlyOperationsOfTheContract() throws SQLException {
+    world("access-staff-walk-owner", "access-staff-walk");
+    var operations = ContractOperations.all();
+    assertEquals(
+        operations.size(),
+        AccessTable.at(Access.SIGNED_IN).size()
+            + AccessTable.at(Access.MEMBER).size()
+            + AccessTable.at(Access.OWNER).size());
+    List<String> wrong = new ArrayList<>();
+    for (Operation operation : operations) {
+      // R12 covers POST /tenants: a caller with no business creates one.
+      if (operation.key().equals("POST tenants")) continue;
+      boolean ownerOnly = AccessTable.at(Access.OWNER).contains(operation.key());
+      for (boolean valid : List.of(false, true)) {
+        var response = call(operation, valid);
+        boolean problem =
+            "Only the owner can do this".equals(response.jsonPath().getString("detail"));
+        if (ownerOnly != (response.statusCode() == 403 && problem))
+          wrong.add(
+              operation.key() + (valid ? " valid" : " empty") + " -> " + response.statusCode());
+      }
+    }
+    assertEquals(List.of(), wrong);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-claims",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-claims")})
+  void aRoleOrATenantNamedInTheRequestChangesNothingForStaff() throws SQLException {
+    World w = world("access-staff-claims-owner", "access-staff-claims");
+    String before = everythingOf(w);
+    String settings = AccessTable.validBody("PUT settings");
+    String withClaims =
+        settings.substring(0, settings.length() - 1)
+            + ",\"role\":\"owner\",\"tenantId\":"
+            + w.tenant
+            + "}";
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .queryParam("role", "owner")
+            .queryParam("tenantId", w.tenant)
+            .body(settings)
+            .put("/api/settings"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .header("X-Role", "owner")
+            .header("X-Tenant-Id", w.tenant)
+            .body(settings)
+            .put("/api/settings"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body(withClaims)
+            .put("/api/settings"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-products",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-products")})
+  void staffCannotAddOrChangeAProduct() throws SQLException {
+    World w = world("access-staff-products-owner", "access-staff-products");
+    String before = everythingOf(w);
+    String change =
+        "{\"name\":\"Renamed\",\"unit\":\"kg\",\"price\":999,\"active\":false,"
+            + "\"minOrderQuantity\":5}";
+    refusedAsOwnerOnly(
+        given().basePath("").contentType("application/json").body(change).post("/api/products"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body(change)
+            .put("/api/products/" + w.product));
+    assertEquals(before, everythingOf(w));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-tiers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-tiers")})
+  void staffCannotReadOrChangePriceTiersTierPricesOrAResellersTier() throws SQLException {
+    World w = world("access-staff-tiers-owner", "access-staff-tiers");
+    String before = everythingOf(w);
+    String tier = "{\"name\":\"Gold\",\"active\":false}";
+    String json = "application/json";
+    refusedAsOwnerOnly(given().basePath("").contentType(json).body(tier).post("/api/price-tiers"));
+    refusedAsOwnerOnly(
+        given().basePath("").contentType(json).body(tier).put("/api/price-tiers/" + w.tier));
+    refusedAsOwnerOnly(given().basePath("").get("/api/price-tiers/" + w.tier + "/prices"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType(json)
+            .body("{\"price\":1}")
+            .put("/api/products/" + w.product + "/tier-prices/" + w.tier));
+    refusedAsOwnerOnly(
+        given().basePath("").delete("/api/products/" + w.product + "/tier-prices/" + w.tier));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType(json)
+            .body("{\"priceTierId\":" + w.tier + "}")
+            .put("/api/resellers/" + w.reseller + "/price-tier"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-resellers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-resellers")})
+  void staffCannotEditBlockOrUnblockAReseller() throws SQLException {
+    World w = world("access-staff-resellers-owner", "access-staff-resellers");
+    String before = everythingOf(w);
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"name\":\"Renamed\",\"mobile\":\"+639170000000\"}")
+            .put("/api/resellers/" + w.reseller));
+    refusedAsOwnerOnly(given().basePath("").post("/api/resellers/" + w.reseller + "/block"));
+    refusedAsOwnerOnly(given().basePath("").post("/api/resellers/" + w.reseller + "/unblock"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-settings",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-settings")})
+  void staffCannotSaveSettingsOrTheOrderWindow() throws SQLException {
+    World w = world("access-staff-settings-owner", "access-staff-settings");
+    String before = everythingOf(w);
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"name\":\"Renamed\",\"cutoff\":\"09:00\",\"deliveryDays\":[1]}")
+            .put("/api/settings"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"start\":\"08:00\",\"end\":\"12:00\",\"restrictedDays\":[7]}")
+            .put("/api/settings/order-window"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-changes",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-changes")})
+  void theOwnerMakesTheChangesStaffAreRefused() throws SQLException {
+    World w = world("access-owner-changes", "access-owner-changes-staff");
+    String json = "application/json";
+    given()
+        .basePath("")
+        .contentType(json)
+        .body("{\"name\":\"Renamed\",\"unit\":\"kg\",\"price\":999,\"active\":false}")
+        .put("/api/products/" + w.product)
+        .then()
+        .statusCode(200)
+        .body("price", equalTo(999.0f));
+    given()
+        .basePath("")
+        .contentType(json)
+        .body("{\"name\":\"Gold\"}")
+        .put("/api/price-tiers/" + w.tier)
+        .then()
+        .statusCode(200);
+    given()
+        .basePath("")
+        .contentType(json)
+        .body("{\"name\":\"Renamed\",\"mobile\":\"+639170000000\"}")
+        .put("/api/resellers/" + w.reseller)
+        .then()
+        .statusCode(200);
+    given()
+        .basePath("")
+        .contentType(json)
+        .body("{\"name\":\"Renamed\",\"cutoff\":\"09:00\",\"deliveryDays\":[1]}")
+        .put("/api/settings")
+        .then()
+        .statusCode(200);
   }
 }

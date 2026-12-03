@@ -1,0 +1,126 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.hamcrest.Matchers.*;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * What every list refuses in its paging parameters, with a 422 keyed by the parameter's name, as
+ * every refused query parameter is (plan PI4: V1 to V3). The same refusals walk each list.
+ */
+@QuarkusTest
+class PageParamsApiTest {
+  private static final String LIMIT = "Use a number from 1 to 200";
+  private static final String AFTER = "Use the nextCursor of the previous page";
+
+  @Inject AgroalDataSource source;
+
+  /** A list, a cursor of another list, and keys of its own kind that were changed by hand. */
+  private record Listing(String path, String otherListsCursor, List<String> forgedKeys) {}
+
+  private static String b64(String text) {
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(text.getBytes(UTF_8));
+  }
+
+  private static final Listing PRODUCTS =
+      new Listing(
+          "/api/products",
+          b64("[\"r\",\"rosa\",1]"),
+          List.of(
+              b64("[\"p\",true,0]"),
+              b64("[\"p\",true,\"1\"]"),
+              b64("[\"p\",true,1,2]"),
+              b64("[\"p\",\"true\",1]")));
+
+  private static final List<Listing> LISTS = List.of(PRODUCTS);
+
+  private void shop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestOwners.createBusiness(c, subject);
+    }
+  }
+
+  private static Response get(Listing list, String name, String value) {
+    return given().basePath("").queryParam(name, value).get(list.path());
+  }
+
+  private static void refused(Response response, String field, String message, String sent) {
+    var body =
+        response
+            .then()
+            .statusCode(422)
+            .contentType("application/problem+json")
+            .body("errors", hasKey(field))
+            .body("errors." + field, is(message))
+            .body("errors.size()", is(1))
+            .extract()
+            .asString();
+    // What was sent is not echoed, unless it is too short to tell from the message.
+    if (sent.length() > 3 && !message.contains(sent))
+      org.junit.jupiter.api.Assertions.assertFalse(
+          body.contains(sent), "the answer repeats what was sent: " + sent);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "params-limit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "params-limit")})
+  void aLimitOutsideOneToTwoHundredOrNotAWholeNumberIsRefusedOnTheLimitField()
+      throws SQLException {
+    shop("params-limit");
+    for (Listing list : LISTS)
+      for (String limit : new String[] {"0", "-1", "201", "abc", "1.5", "99999999999999999999", ""})
+        refused(get(list, "limit", limit), "limit", LIMIT, limit);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "params-limit-ok",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "params-limit-ok")})
+  void theLimitsAtBothEndsOfTheRangeAreAccepted() throws SQLException {
+    shop("params-limit-ok");
+    for (Listing list : LISTS)
+      for (String limit : new String[] {"1", "200"})
+        get(list, "limit", limit).then().statusCode(200);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "params-after",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "params-after")})
+  void aCursorThatIsNotTheListsOwnIsRefusedOnTheAfterFieldAndNeverAFiveHundred()
+      throws SQLException {
+    shop("params-after");
+    for (Listing list : LISTS) {
+      List<String> bad = new ArrayList<>();
+      bad.addAll(List.of("", "x", "!!!", b64("hello"), list.otherListsCursor(), "A".repeat(2000)));
+      bad.addAll(list.forgedKeys());
+      for (String after : bad) refused(get(list, "after", after), "after", AFTER, after);
+    }
+  }
+
+  @Test
+  void aBadLimitOrCursorWithoutACredentialIsUnauthorizedNotRefused() {
+    for (Listing list : LISTS) {
+      get(list, "limit", "0").then().statusCode(401);
+      get(list, "after", "!!!").then().statusCode(401);
+    }
+  }
+}

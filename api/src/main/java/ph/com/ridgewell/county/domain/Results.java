@@ -28,6 +28,9 @@ public final class Results {
 
   public record Staff(List<StaffMember> staff, List<StaffInvitation> invitations) {}
 
+  /** An invitation as the invited person sees it: the inviting business's name and nothing else. */
+  public record OpenInvitation(long id, String businessName, Instant invitedAt, Instant expiresAt) {}
+
   public record Business(
       long id,
       String name,

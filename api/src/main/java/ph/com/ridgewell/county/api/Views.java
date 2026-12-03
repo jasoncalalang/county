@@ -50,6 +50,13 @@ public final class Views {
   @Schema(name = "StaffView")
   public record Staff(List<StaffMember> staff, List<StaffInvitation> invitations) {}
 
+  @Schema(name = "OpenInvitationView")
+  public record OpenInvitation(
+      long id,
+      String businessName,
+      @Schema(format = "date-time") String invitedAt,
+      @Schema(format = "date-time") String expiresAt) {}
+
   @Schema(name = "BusinessView")
   public record Business(
       long id,

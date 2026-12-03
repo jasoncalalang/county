@@ -82,6 +82,7 @@ class StaffAccessApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-nobody-signed-in")})
   void theSignedInOperationsStillAnswerACallerWithNoBusiness() {
     given().basePath("").get("/api/me").then().statusCode(200).body("tenant", nullValue());
+    given().basePath("").get("/api/invitations").then().statusCode(200).body("$", hasSize(0));
     given()
         .basePath("")
         .queryParam("cutoff", "16:00")

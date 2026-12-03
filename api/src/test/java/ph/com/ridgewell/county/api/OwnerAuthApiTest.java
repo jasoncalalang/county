@@ -46,7 +46,8 @@ class OwnerAuthApiTest {
           "get /api/settings/preview",
           "get /api/staff",
           "post /api/staff/invitations",
-          "delete /api/staff/invitations/{id}");
+          "delete /api/staff/invitations/{id}",
+          "get /api/invitations");
 
   /** Every owner operation in the contract, as "verb path". */
   @SuppressWarnings("unchecked")

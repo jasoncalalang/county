@@ -192,6 +192,7 @@ class ResourceStructureTest {
     areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings", "OwnerResource");
     areas.put("staff", "OwnerStaffResource");
+    areas.put("invitations", "InvitationResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;
@@ -235,6 +236,13 @@ class ResourceStructureTest {
         Set.of("GET staff", "POST staff/invitations", "DELETE staff/invitations/{id}"),
         operations("OwnerStaffResource"));
     Class<?> resource = load(API + "OwnerStaffResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  @Test
+  void theInvitedPersonsInvitationsAreOnlyInTheInvitationResource() {
+    assertEquals(Set.of("GET invitations"), operations("InvitationResource"));
+    Class<?> resource = load(API + "InvitationResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 

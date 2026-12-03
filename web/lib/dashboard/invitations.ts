@@ -24,6 +24,9 @@ export interface JoinFailure {
   gone: boolean;
 }
 
-export function joinFailure(_error: unknown): JoinFailure {
-  throw new Error("not built");
+export function joinFailure(error: unknown): JoinFailure {
+  if (hasStatus(error, 409)) return { goToOrders: true, message: null, gone: false };
+  if (hasStatus(error, 404)) return { goToOrders: false, message: "This invitation is no longer open", gone: true };
+  if (hasStatus(error, 401)) return { goToOrders: false, message: null, gone: false };
+  return { goToOrders: false, message: "Could not join, try again", gone: false };
 }

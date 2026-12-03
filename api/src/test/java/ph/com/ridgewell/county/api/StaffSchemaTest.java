@@ -135,4 +135,26 @@ class StaffSchemaTest {
       assertEquals(NOT_NULL_VIOLATION, stateOf(e));
     }
   }
+
+  @Test
+  void theRecordOfWhoActedHoldsIdsAndNoEmailOrName() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var holding =
+          TestSql.rows(
+              c,
+              "SELECT table_name, column_name FROM information_schema.columns"
+                  + " WHERE table_schema = current_schema()"
+                  + " AND table_name IN ('order_event', 'discrepancy_report', 'staff_member')"
+                  + " AND column_name ~ '(email|name|mobile|phone|address)'"
+                  + " ORDER BY table_name, column_name");
+      assertEquals(List.of(), holding);
+      var checked =
+          TestSql.rows(
+              c,
+              "SELECT count(DISTINCT table_name) AS n FROM information_schema.columns"
+                  + " WHERE table_schema = current_schema()"
+                  + " AND table_name IN ('order_event', 'discrepancy_report', 'staff_member')");
+      assertEquals(3L, ((Number) checked.getFirst().get("n")).longValue());
+    }
+  }
 }

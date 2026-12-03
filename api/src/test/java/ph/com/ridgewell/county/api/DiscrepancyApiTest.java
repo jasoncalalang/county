@@ -885,4 +885,94 @@ class DiscrepancyApiTest {
     for (String query : new String[] {"", "?status=open", "?status=approved", "?status=declined"})
       listAsOwner(query).then().statusCode(200);
   }
+
+  /** The users a report names as having filed and resolved it; null for a reseller or an open report. */
+  private record Actors(Long filedBy, Long resolvedBy) {}
+
+  private Actors actors(Shop s, Order o) throws SQLException {
+    try (var c = source.getConnection()) {
+      var columns =
+          TestSql.rows(
+              c,
+              "SELECT column_name FROM information_schema.columns WHERE table_schema ="
+                  + " current_schema() AND table_name = 'discrepancy_report' AND column_name LIKE"
+                  + " '%_user_id' ORDER BY column_name");
+      assertEquals(
+          List.of("filed_by_user_id", "resolved_by_user_id"),
+          columns.stream().map(r -> r.get("column_name")).toList());
+      var row =
+          TestSql.one(
+              c,
+              "SELECT filed_by_user_id, resolved_by_user_id FROM discrepancy_report"
+                  + " WHERE tenant_id=? AND order_id=?",
+              s.tenant(),
+              o.id());
+      return new Actors(
+          row.get("filed_by_user_id") == null
+              ? null
+              : ((Number) row.get("filed_by_user_id")).longValue(),
+          row.get("resolved_by_user_id") == null
+              ? null
+              : ((Number) row.get("resolved_by_user_id")).longValue());
+    }
+  }
+
+  private long ownerOf(Shop s) throws SQLException {
+    try (var c = source.getConnection()) {
+      return TestSql.id(
+          TestSql.one(c, "SELECT owner_user_id AS id FROM business WHERE id=?", s.tenant()));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "disc-actor-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "disc-actor-staff")})
+  void aReportFiledOrResolvedByStaffHoldsTheirUserId() throws SQLException {
+    Shop s = shop("disc-actor-staff-owner");
+    long staff;
+    try (var c = source.getConnection()) {
+      staff = TestOwners.addStaff(c, s.tenant(), "disc-actor-staff");
+    }
+    assertNotEquals(ownerOf(s), staff);
+
+    Order filedByStaff = deliveredHam(s, s.rosa());
+    var filed = fileAsOwner(filedByStaff.id(), body(line(s.ham(), "8")));
+    filed.then().statusCode(201);
+    assertFalse(filed.asString().contains("UserId"), filed.asString());
+    assertEquals(new Actors(staff, null), actors(s, filedByStaff));
+    resolveAsReseller(s.rosaToken(), filedByStaff.id(), "decline", "{}").then().statusCode(200);
+    assertEquals(new Actors(staff, null), actors(s, filedByStaff));
+
+    Order resolvedByStaff = deliveredHam(s, s.ben());
+    fileAsReseller(s.benToken(), resolvedByStaff.id(), body(line(s.ham(), "8")))
+        .then()
+        .statusCode(201);
+    assertEquals(new Actors(null, null), actors(s, resolvedByStaff));
+    var resolved = resolveAsOwner(resolvedByStaff.id(), "approve", "{}");
+    resolved.then().statusCode(200);
+    assertFalse(resolved.asString().contains("UserId"), resolved.asString());
+    assertEquals(new Actors(null, staff), actors(s, resolvedByStaff));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "disc-actor-owner",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "disc-actor-owner")})
+  void aReportTheOwnerFiledOrApprovedHoldsTheOwnersUserIdAndAResellersHoldsNone()
+      throws SQLException {
+    Shop s = shop("disc-actor-owner");
+    long owner = ownerOf(s);
+
+    Order byOwner = deliveredHam(s, s.rosa());
+    fileAsOwner(byOwner.id(), body(line(s.ham(), "8"))).then().statusCode(201);
+    assertEquals(new Actors(owner, null), actors(s, byOwner));
+
+    Order byReseller = deliveredHam(s, s.ben());
+    fileAsReseller(s.benToken(), byReseller.id(), body(line(s.ham(), "8"))).then().statusCode(201);
+    resolveAsOwner(byReseller.id(), "approve", "{}").then().statusCode(200);
+    assertEquals(new Actors(null, owner), actors(s, byReseller));
+  }
 }

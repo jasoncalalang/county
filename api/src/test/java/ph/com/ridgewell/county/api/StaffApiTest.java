@@ -307,4 +307,67 @@ class StaffApiTest {
     assertEquals(0, invitations(otherTenant));
     assertEquals(users, count("SELECT count(*) AS n FROM app_user"));
   }
+
+  @Test
+  @TestSecurity(
+      user = "staff-cancel",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "staff-cancel")})
+  void cancellingAnInvitationDeletesItAndCancellingItAgainIsNotFound() throws SQLException {
+    long tenant = business("staff-cancel");
+    long first = invite("first.cancel@gmail.com").then().statusCode(201).extract().jsonPath().getLong("id");
+    long second = invite("second.cancel@gmail.com").then().statusCode(201).extract().jsonPath().getLong("id");
+
+    var gone = given().basePath("").delete("/api/staff/invitations/" + first);
+    gone.then().statusCode(204);
+    assertEquals("", gone.asString());
+    assertEquals(
+        0,
+        count("SELECT count(*) AS n FROM staff_invitation WHERE id = ?", first));
+    given()
+        .basePath("")
+        .get("/api/staff")
+        .then()
+        .body("invitations", hasSize(1))
+        .body("invitations[0].id", is((int) second));
+
+    given()
+        .basePath("")
+        .delete("/api/staff/invitations/" + first)
+        .then()
+        .statusCode(404)
+        .contentType("application/problem+json")
+        .body("detail", is("Not found"));
+    given()
+        .basePath("")
+        .delete("/api/staff/invitations/" + Long.MAX_VALUE)
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+    assertEquals(1, invitations(tenant));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "staff-cancel-expired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "staff-cancel-expired")})
+  void anExpiredInvitationStaysListedUntilTheOwnerCancelsIt() throws SQLException {
+    long tenant = business("staff-cancel-expired");
+    long id;
+    try (Connection c = source.getConnection()) {
+      TestSql.requireTable(c, "staff_invitation");
+      seedInvitation(c, tenant, "long.expired@gmail.com", "-30 days");
+      id = TestSql.id(TestSql.one(c, "SELECT id FROM staff_invitation WHERE tenant_id = ?", tenant));
+    }
+    given()
+        .basePath("")
+        .get("/api/staff")
+        .then()
+        .body("invitations", hasSize(1))
+        .body("invitations[0].id", is((int) id));
+
+    given().basePath("").delete("/api/staff/invitations/" + id).then().statusCode(204);
+    assertEquals(0, invitations(tenant));
+  }
 }

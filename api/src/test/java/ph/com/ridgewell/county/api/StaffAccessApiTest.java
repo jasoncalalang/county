@@ -397,13 +397,38 @@ class StaffAccessApiTest {
         .statusCode(200);
   }
 
+  /** An invitation of the business, written straight into the table. */
+  private long invitation(long tenant, String email) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestSql.id(
+          TestSql.one(
+              c,
+              "INSERT INTO staff_invitation(tenant_id, email, invited_by_user_id, invited_at,"
+                  + " expires_at) SELECT id, ?, owner_user_id, now(), now() + interval '7 days'"
+                  + " FROM business WHERE id = ? RETURNING id",
+              email,
+              tenant));
+    }
+  }
+
+  private long invitationRows(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ((Number)
+              TestSql.one(
+                      c, "SELECT count(*) AS n FROM staff_invitation WHERE tenant_id = ?", tenant)
+                  .get("n"))
+          .longValue();
+    }
+  }
+
   @Test
   @TestSecurity(
       user = "access-staff-staffops",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-staffops")})
-  void staffCannotListStaffOrInviteAndNothingIsWritten() throws SQLException {
+  void staffAreRefusedTheStaffOperationsAndNothingIsWritten() throws SQLException {
     World w = world("access-staff-staffops-owner", "access-staff-staffops");
+    long invitation = invitation(w.tenant, "kept.invitation@gmail.com");
     refusedAsOwnerOnly(given().basePath("").get("/api/staff"));
     refusedAsOwnerOnly(
         given()
@@ -411,17 +436,8 @@ class StaffAccessApiTest {
             .contentType("application/json")
             .body("{\"email\":\"staff.invites@gmail.com\"}")
             .post("/api/staff/invitations"));
-    try (Connection c = source.getConnection()) {
-      assertEquals(
-          0L,
-          ((Number)
-                  TestSql.one(
-                          c,
-                          "SELECT count(*) AS n FROM staff_invitation WHERE tenant_id = ?",
-                          w.tenant)
-                      .get("n"))
-              .longValue());
-    }
+    refusedAsOwnerOnly(given().basePath("").delete("/api/staff/invitations/" + invitation));
+    assertEquals(1, invitationRows(w.tenant));
   }
 
   @Test
@@ -429,8 +445,9 @@ class StaffAccessApiTest {
       user = "access-owner-staffops",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-staffops")})
-  void theOwnerListsStaffAndInvites() throws SQLException {
-    world("access-owner-staffops", "access-owner-staffops-staff");
+  void theOwnerMakesTheStaffCalls() throws SQLException {
+    World w = world("access-owner-staffops", "access-owner-staffops-staff");
+    long invitation = invitation(w.tenant, "cancelled.by.owner@gmail.com");
     given().basePath("").get("/api/staff").then().statusCode(200);
     given()
         .basePath("")
@@ -439,5 +456,7 @@ class StaffAccessApiTest {
         .post("/api/staff/invitations")
         .then()
         .statusCode(201);
+    given().basePath("").delete("/api/staff/invitations/" + invitation).then().statusCode(204);
+    assertEquals(1, invitationRows(w.tenant));
   }
 }

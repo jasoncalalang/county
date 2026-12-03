@@ -1497,4 +1497,84 @@ class IsolationApiTest {
     for (var response : responses) response.then().statusCode(403);
     return responses.stream().map(r -> r.jsonPath().getString("detail")).toList();
   }
+
+  /** An invitation written straight into the table; returns its id. */
+  private long invitationOf(long tenant, String email) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return TestSql.id(
+          TestSql.one(
+              c,
+              "INSERT INTO staff_invitation(tenant_id, email, invited_by_user_id, invited_at,"
+                  + " expires_at) SELECT id, ?, owner_user_id, now(), now() + interval '7 days'"
+                  + " FROM business WHERE id = ? RETURNING id",
+              email,
+              tenant));
+    }
+  }
+
+  private long invitationRowsOf(long tenant) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return ((Number)
+              TestSql.one(
+                      c, "SELECT count(*) AS n FROM staff_invitation WHERE tenant_id = ?", tenant)
+                  .get("n"))
+          .longValue();
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-invitations-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-invitations-b")})
+  void anotherBusinessOwnerSeesAndCancelsNoneOfAnothersInvitations() throws SQLException {
+    long a;
+    long b;
+    try (Connection c = dataSource.getConnection()) {
+      a = TestOwners.createBusiness(c, "iso-invitations-a");
+      b = TestOwners.createBusiness(c, "iso-invitations-b");
+    }
+    long shared = invitationOf(a, "shared.address@gmail.com");
+    long aOnly = invitationOf(a, "a.only@gmail.com");
+
+    given()
+        .basePath("")
+        .get("/api/staff")
+        .then()
+        .statusCode(200)
+        .body("staff", hasSize(0))
+        .body("invitations", hasSize(0));
+    String known = null;
+    String unknown = null;
+    for (long id : new long[] {shared, aOnly, Long.MAX_VALUE}) {
+      var response = given().basePath("").delete("/api/staff/invitations/" + id);
+      response.then().statusCode(404).body("detail", is("Not found"));
+      if (id == shared) known = response.asString();
+      if (id == Long.MAX_VALUE) unknown = response.asString();
+    }
+    assertEquals(unknown, known);
+    assertEquals(2, invitationRowsOf(a));
+
+    // B inviting an address A invited is B's own invitation: a new row, not A's renewed.
+    long mine =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"email\":\"shared.address@gmail.com\"}")
+            .post("/api/staff/invitations")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    assertNotEquals(shared, mine);
+    assertEquals(2, invitationRowsOf(a));
+    assertEquals(1, invitationRowsOf(b));
+    given()
+        .basePath("")
+        .get("/api/staff")
+        .then()
+        .body("invitations", hasSize(1))
+        .body("invitations[0].id", is((int) mine));
+  }
 }

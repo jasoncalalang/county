@@ -78,8 +78,23 @@ public class Staff {
     Business.findById(tenant, PESSIMISTIC_WRITE);
   }
 
+  /**
+   * Staff and invitations are counted in one statement, so one snapshot answers for both: a join
+   * does not take the business lock, and two statements could see it as staff in neither count.
+   */
+  private static long peopleIn(long tenant) {
+    return ((Number)
+            StaffMember.getEntityManager()
+                .createNativeQuery(
+                    "SELECT (SELECT count(*) FROM staff_member WHERE tenant_id = ?1)"
+                        + " + (SELECT count(*) FROM staff_invitation WHERE tenant_id = ?1)")
+                .setParameter(1, tenant)
+                .getSingleResult())
+        .longValue();
+  }
+
   private static void requireRoomFor(long tenant) {
-    long people = StaffMember.countIn(tenant) + StaffInvitation.countIn(tenant);
+    long people = peopleIn(tenant);
     if (people >= InvitationRules.MAX_PEOPLE)
       throw Refusal.conflict(
           "A business can have at most " + InvitationRules.MAX_PEOPLE + " staff and open invitations");

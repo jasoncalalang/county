@@ -33,9 +33,4 @@ public class StaffMember extends PanacheEntityBase {
         .findFirst()
         .orElse(null);
   }
-
-  /** How many staff the business has. */
-  public static long countIn(long tenant) {
-    return count("tenantId", tenant);
-  }
 }

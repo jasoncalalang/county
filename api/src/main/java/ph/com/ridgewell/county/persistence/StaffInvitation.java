@@ -44,9 +44,4 @@ public class StaffInvitation extends PanacheEntityBase {
   public static Optional<StaffInvitation> lockedById(long id) {
     return Optional.ofNullable(findById(id, PESSIMISTIC_WRITE));
   }
-
-  /** How many invitations the business holds, expired ones included. */
-  public static long countIn(long tenant) {
-    return count("tenantId", tenant);
-  }
 }

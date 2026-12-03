@@ -1724,6 +1724,12 @@ paths:
           default: 50
         name: limit
         in: query
+      - description: "Find products whose name has this text, ignoring case; 1 to\
+          \ 80 characters"
+        name: q
+        in: query
+        schema:
+          type: string
       responses:
         "200":
           description: OK

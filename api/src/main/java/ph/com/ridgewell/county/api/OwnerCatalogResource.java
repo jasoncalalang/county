@@ -39,7 +39,10 @@ public class OwnerCatalogResource {
               schema = @Schema(type = SchemaType.INTEGER, minimum = "1", maximum = "200", defaultValue = "50"))
           @QueryParam("limit")
           String limit,
-      @Parameter(description = "The nextCursor of the previous page") @QueryParam("after") String after) {
+      @Parameter(description = "The nextCursor of the previous page") @QueryParam("after") String after,
+      @Parameter(description = "Find products whose name has this text, ignoring case; 1 to 80 characters")
+          @QueryParam("q")
+          String q) {
     return Cursors.PRODUCTS.view(
         catalog.products(subject(), PageParams.read(uri, Cursors.PRODUCTS)), CatalogViews::product);
   }

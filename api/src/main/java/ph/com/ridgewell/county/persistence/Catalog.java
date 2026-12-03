@@ -20,21 +20,25 @@ public class Catalog {
   @Inject Tenants tenants;
 
   private static final String PRODUCTS = "from Product p where p.tenantId = :tenant";
+  private static final String SEARCH = " and " + Search.matches("p.name");
   private static final String AFTER =
       " and (p.active = :keyActive and p.id > :keyId or p.active < :keyActive)";
   private static final String ORDER = " order by p.active desc, p.id";
 
-  /** Active products first, then by id; {@code request.limit()} rows from {@code request.after()}. */
+  /** Active products first, then by id: a page of those whose name has the search text, if any. */
   @Transactional
   public Results.Page<Results.Product, Paging.ProductKey> products(
       String subject, Paging.Request<Paging.ProductKey> request) {
     var after = request.after();
+    var search = request.search();
     var query =
         Product.getEntityManager()
             .createQuery(
-                PRODUCTS + (after.isPresent() ? AFTER : "") + ORDER, Product.class)
+                PRODUCTS + (search.isPresent() ? SEARCH : "") + (after.isPresent() ? AFTER : "") + ORDER,
+                Product.class)
             .setParameter("tenant", tenants.of(subject).id)
             .setMaxResults(request.limit() + 1);
+    search.ifPresent(text -> query.setParameter("pattern", Search.pattern(text)));
     after.ifPresent(
         key -> query.setParameter("keyActive", key.active()).setParameter("keyId", key.id()));
     List<Product> rows = query.getResultList();

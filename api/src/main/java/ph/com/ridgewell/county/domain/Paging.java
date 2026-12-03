@@ -8,9 +8,14 @@ public final class Paging {
 
   public static final int DEFAULT_LIMIT = 50;
   public static final int MAX_LIMIT = 200;
+  public static final int MAX_SEARCH = 80;
 
-  /** The page after {@code after}, or the first page when it is empty, of at most {@code limit} rows. */
-  public record Request<K>(int limit, Optional<K> after) {}
+  /**
+   * The page after {@code after}, or the first page when it is empty, of at most {@code limit}
+   * rows, among the rows that match {@code search} when there is one: trimmed text, 1 to {@link
+   * #MAX_SEARCH} characters.
+   */
+  public record Request<K>(int limit, Optional<K> after, Optional<String> search) {}
 
   /** Products come active first, then by id. */
   public record ProductKey(boolean active, long id) {}

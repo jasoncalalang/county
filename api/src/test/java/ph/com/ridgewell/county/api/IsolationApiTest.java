@@ -936,4 +936,45 @@ class IsolationApiTest {
     for (String query : new String[] {"", "?limit=1", "?limit=abc&after=!!!", "?q=toc&limit=0"})
       given().basePath("").get("/api/products" + query).then().statusCode(401);
   }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-product-search",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-product-search")})
+  void aProductSearchNeverFindsAnotherTenantsProductNames() throws SQLException {
+    long mine = business("isolation-product-search");
+    long theirs = business("search-foreign-" + UUID.randomUUID());
+    long own = product(mine, "Shared tocino", true);
+    product(theirs, "Shared tocino", true);
+    product(theirs, "Secret longganisa", true);
+    product(theirs, "Secret ham", false);
+
+    given()
+        .basePath("")
+        .queryParam("q", "secret")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items", empty())
+        .body("nextCursor", nullValue());
+    given()
+        .basePath("")
+        .queryParam("q", "tocino")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) own))
+        .body("nextCursor", nullValue());
+    // A search for everything the other tenant has, one row at a time, still gives only mine.
+    given()
+        .basePath("")
+        .queryParam("q", "s")
+        .queryParam("limit", 1)
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) own))
+        .body("nextCursor", nullValue());
+  }
 }

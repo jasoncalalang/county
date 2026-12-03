@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 class PageParamsApiTest {
   private static final String LIMIT = "Use a number from 1 to 200";
   private static final String AFTER = "Use the nextCursor of the previous page";
+  private static final String SEARCH = "Use 1 to 80 characters";
 
   @Inject AgroalDataSource source;
 
@@ -116,11 +117,38 @@ class PageParamsApiTest {
     }
   }
 
+
   @Test
-  void aBadLimitOrCursorWithoutACredentialIsUnauthorizedNotRefused() {
+  @TestSecurity(
+      user = "params-search",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "params-search")})
+  void aSearchOfNoTextOrOverEightyCharactersOrWithANulIsRefusedOnTheQField()
+      throws SQLException {
+    shop("params-search");
+    for (Listing list : LISTS)
+      for (String q : new String[] {"", " ", "   \t ", "a".repeat(81), "ab\u0000cd", "\u0000"})
+        refused(get(list, "q", q), "q", SEARCH, q);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "params-search-ok",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "params-search-ok")})
+  void aSearchOfEightyCharactersIsAcceptedAndPaddingDoesNotCount() throws SQLException {
+    shop("params-search-ok");
+    for (Listing list : LISTS)
+      for (String q : new String[] {"a", "a".repeat(80), " " + "a".repeat(80) + " "})
+        get(list, "q", q).then().statusCode(200);
+  }
+
+  @Test
+  void aBadLimitCursorOrSearchWithoutACredentialIsUnauthorizedNotRefused() {
     for (Listing list : LISTS) {
       get(list, "limit", "0").then().statusCode(401);
       get(list, "after", "!!!").then().statusCode(401);
+      get(list, "q", "").then().statusCode(401);
     }
   }
 }

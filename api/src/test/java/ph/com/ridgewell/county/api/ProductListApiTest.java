@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.agroal.api.AgroalDataSource;
@@ -204,5 +205,74 @@ class ProductListApiTest {
     assertEquals(five, seen.subList(0, 5), "the first five, each once and in order");
     assertEquals(List.of(five.get(4), added), third.ids());
     assertNull(third.next());
+  }
+
+  /** The ids on every page of a search, {@code limit} rows each, following the cursor. */
+  private static List<Long> found(String q, int limit) {
+    List<Long> ids = new ArrayList<>();
+    String after = null;
+    for (int pages = 0; pages < 100; pages++) {
+      var request = given().basePath("").queryParam("q", q).queryParam("limit", limit);
+      if (after != null) request = request.queryParam("after", after);
+      Page page = Page.of(request.get("/api/products"));
+      ids.addAll(page.ids());
+      after = page.next();
+      if (after == null) return ids;
+    }
+    throw new AssertionError("the cursor never ended");
+  }
+
+  @Test
+  @TestSecurity(
+      user = "product-search",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "product-search")})
+  void qFindsTheProductsWhoseNameHasThatTextWhateverTheCaseAndTheCursorWalksTheMatchesOnly()
+      throws SQLException {
+    long tenant = shop("product-search");
+    long tocino = product(tenant, "Tocino", true);
+    product(tenant, "Longganisa", true);
+    long pork = product(tenant, "Pork TOCINO", true);
+    product(tenant, "Hamonado", true);
+    long old = product(tenant, "Old tocino", false);
+
+    assertEquals(List.of(tocino, pork, old), Page.of(page("?q=toc")).ids());
+    assertEquals(List.of(tocino, pork, old), Page.of(page("?q=TOCINO")).ids());
+    // RestAssured encodes a query parameter itself: pass the text, not its encoding.
+    assertEquals(List.of(tocino, pork, old), found("  toc ", 50));
+    assertEquals(List.of(), found("longganisa ham", 50));
+
+    var first = Page.of(page("?q=toc&limit=1"));
+    assertEquals(List.of(tocino), first.ids());
+    assertNotNull(first.next());
+    assertEquals(List.of(tocino, pork, old), found("toc", 1));
+    assertEquals(List.of(tocino, pork), found("toc", 2).subList(0, 2));
+    assertNull(Page.of(page("?q=toc&limit=3")).next());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "product-search-literal",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "product-search-literal")})
+  void percentUnderscoreAndBackslashInQAreLiteralAndSqlInQIsOnlyText() throws SQLException {
+    long tenant = shop("product-search-literal");
+    long percent = product(tenant, "100% Pure", true);
+    long underscore = product(tenant, "Snack_Pack", true);
+    long backslash = product(tenant, "Back\\slash", true);
+    long plain = product(tenant, "Tocino", true);
+
+    assertEquals(List.of(percent), found("%", 50));
+    assertEquals(List.of(underscore), found("_", 50));
+    assertEquals(List.of(backslash), found("\\", 50));
+    assertEquals(List.of(percent), found("0% P", 50));
+    assertEquals(List.of(underscore), found("k_P", 50));
+    assertEquals(List.of(), found("k__ack", 50));
+    assertEquals(List.of(), found("\\%", 50));
+
+    assertEquals(List.of(), found("' or '1'='1", 50));
+    assertEquals(List.of(), found("'; drop table product; --", 50));
+    // Nothing was dropped or widened.
+    assertEquals(List.of(percent, underscore, backslash, plain), Page.of(page("")).ids());
   }
 }

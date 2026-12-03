@@ -335,6 +335,15 @@ that changes a list's shape also moves the existing readers of that list to `ite
 
 ### PR B
 
+Handed over from PR A's reviews, each needs a failing test first in PR B:
+
+- `hold` in `web/lib/dashboard/rows-held.ts` counts any non-empty query value as a search. That
+  is right while the only key is `q`. Orders will pass `date` and `status`, so an empty day would
+  read as "no match" and keep a search box: PR B names which keys are the search.
+- When an older API answers while a search is active, the box is hidden with `q` still set, and
+  if the newer API returns, the box comes back empty over rows that are still filtered until
+  Clear. PR B clears or shows the search text in that case.
+
 | # | Behaviour | Class | Fails first because |
 |---|---|---|---|
 | D1 | `Paging.number`: `12` and `#12` are 12 with `#`; `7`, `Q7`, `q7` and `#Q7` are 7 with `#Q`; `12a`, `-1`, `0`, 19 digits and empty are none | `domain/PagingTest` (new) | stub |

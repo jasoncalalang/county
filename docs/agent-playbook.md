@@ -405,20 +405,21 @@ Resellers on a deactivated tier keep its prices until reassigned (owner decision
 
 Parity decisions (ADR 0020). PD1 and PD9 are Jason's own answers. Jason delegated the rest on 2026-12-03
 ("use context.dev to help research to decide on your own"); Claude decided them in ADR 0021, with the
-evidence in `county-architecture/research/2026-12-03-parity-decisions-research.md`. Jason can overturn any of
-them before its increment starts. An answer here unblocks the decision, not the ADR that increments 5, 11,
+evidence in `county-architecture/research/2026-12-03-parity-decisions-research.md`. Jason accepted them the
+same day ("merge them, lets not place a paywall for now") and can overturn any of them before its increment
+starts. Nothing waits on anyone outside the project; increment 18 is parked by PD2. An answer here unblocks the decision, not the ADR that increments 5, 11,
 15, 16, 18, 19 and 20 each still need before their code merges:
 
 | ID | Decision | Answer | Blocks increment |
 |---|---|---|---|
 | PD1 | How far parity reaches | Phases 0 to 4; phase 5 after phase 3 ships (Jason, 2026-12-01) | — |
-| PD2 | Issue BIR invoices; VAT registration; what registration county needs | No (Claude, 2026-12-03, ADR 0021): ADR 0019 stands; every document that shows money is supplementary and carries "THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX"; increment 18 starts when a named wholesaler asks and its accountant confirms the registration | 18 |
-| PD3 | Payment provider, merchant account, fees | PayMongo (Claude, 2026-12-03, ADR 0021): each wholesaler is PayMongo's own merchant, county never receives or holds money, the wholesaler pays the fee, QR Ph is offered first; needs PayMongo's terms for a platform before it ships | 17 |
-| PD4 | Pay before delivery (loosens mark-paid) | Yes (Claude, 2026-12-03, ADR 0021): a payment on any order that is not cancelled; a cancelled order's payments stay as the reseller's credit until a refund is recorded | 16 |
+| PD2 | Issue BIR invoices; VAT registration; what registration county needs | No (Claude, 2026-12-03, ADR 0021): ADR 0019 stands; county generates no invoice or receipt, and every document that shows money is supplementary and carries "THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX"; increment 18 is parked, because issuing invoices needs BIR accreditation of county as an electronic invoicing provider, which only Jason reopens | 18 (parked) |
+| PD3 | Payment provider, merchant account, fees | PayMongo (Claude, 2026-12-03, ADR 0021): each wholesaler opens its own PayMongo account and enters its own key and webhook secret in county; county never receives or holds money, adds no charge, and does not use PayMongo's platform product; the wholesaler pays PayMongo's fee; QR Ph is offered first; the stored key is a per-tenant secret | 17 |
+| PD4 | Pay before delivery (loosens mark-paid) | Allowed, never required (Claude, 2026-12-03, ADR 0021; no paywall is Jason's, 2026-12-03): a payment can be recorded on any order that is not cancelled, and placing, confirming and delivering never wait on one; a cancelled order's payments stay as the reseller's credit until a refund is recorded | 16 |
 | PD5 | Roles; Google-only sign-in for staff | Owner and staff, Google only (Claude, 2026-12-03, ADR 0021): staff do orders, quotes, the production run, delivery reports and reseller links; only the owner changes prices, tiers, settings and staff, and reads the audit log | 5 |
 | PD6 | Stock taken at confirm or delivery; oversell; restore on cancel | Committed at placement, on hand lowered at delivery (Claude, 2026-12-03, ADR 0021): tracking is switched on per product; an order line above what is available is refused at placement; cancel releases; confirm changes no stock | 11 |
 | PD7 | Per-branch cut-off, delivery days, stock; reseller in one branch | Yes to all (Claude, 2026-12-03, ADR 0021): every business starts with one branch and sees no branch screens until it has two | 15 |
-| PD8 | SMS gateway, who pays, consent | The wholesaler's own Semaphore account, paid by the wholesaler (Claude, 2026-12-03, ADR 0021): no link, token or shortened URL in any text, because Philippine telcos block them; consent recorded per reseller; 07:00 to 21:00 Manila time only | 19 (SMS part) |
+| PD8 | SMS gateway, who pays, consent | The wholesaler's own Semaphore account, paid by the wholesaler (Claude, 2026-12-03, ADR 0021): no link, token or shortened URL in any text, because Philippine telcos block them; order facts only, never promotion, so no consent is needed; an on/off switch per reseller, off by default, with who changed it and when; 07:00 to 21:00 Manila time only | 19 (SMS part) |
 | PD9 | Minimum order per order or per reseller per delivery date | Per reseller per delivery date: a reseller meets a product's minimum with the total of all their non-cancelled orders for that delivery date (Itemcount's `moqTallyTotalOfSameDeliveryDate`), not per single order (Jason, 2026-12-02). No peso minimum per reseller per delivery date for now (Jason, "Not now", 2026-12-02) | — |
 | PD10 | Server-sent live updates instead of polling | Yes (Claude, 2026-12-03, ADR 0021): a refresh signal only, dashboard only; the 30 second poll stays as the fallback; a comment line about every 15 seconds; nothing beyond Postgres | 20 |
 | PD11 | Keep account-free reseller links (ADR 0003) | Keep them (Claude, 2026-12-03, ADR 0021): increment 5 adds accounts for a wholesaler's staff only | 5 |

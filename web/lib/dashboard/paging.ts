@@ -1,3 +1,5 @@
+// Lists come as pages: `{items, nextCursor}` (plan PI4). A bare array is an older API's whole list,
+// which ignored `limit`, `after` and `q`, so it reads as a list that cannot be searched or paged.
 import type { Page } from "../api-types";
 
 export type Get = <T>(path: string) => Promise<T>;
@@ -12,18 +14,51 @@ export interface Rows<T> {
   paged: boolean;
 }
 
+const MAX_LIMIT = 200;
+const MAX_SEARCH = 80;
+
+/** A page, or a bare array as the whole list with no cursor. Anything else is not a list. */
 export function readPage<T>(body: unknown): Page<T> & { paged: boolean } {
-  throw new Error("not implemented");
+  if (Array.isArray(body)) return { items: body as T[], nextCursor: null, paged: false };
+  if (typeof body === "object" && body !== null) {
+    const { items, nextCursor } = body as Record<string, unknown>;
+    if (Array.isArray(items) && (typeof nextCursor === "string" || nextCursor === null)) {
+      return { items: items as T[], nextCursor, paged: true };
+    }
+  }
+  throw new Error("The list is neither a page nor an array");
 }
 
+/** The path with its query string, built by URLSearchParams so a value can never add a parameter. */
 export function listPath(path: string, query: Record<string, QueryValue>): string {
-  throw new Error("not implemented");
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") params.set(name, String(value));
+  }
+  const text = params.toString();
+  return text === "" ? path : `${path}?${text}`;
 }
 
-export function loadRows<T>(get: Get, path: string, query: Record<string, QueryValue>, want: number): Promise<Rows<T>> {
-  throw new Error("not implemented");
+/**
+ * Reads pages from the first row until `want` rows are held, the cursor is null, a page is empty
+ * or the API answers a bare array. `want` of `Infinity` reads the whole list.
+ */
+export async function loadRows<T>(get: Get, path: string, query: Record<string, QueryValue>, want: number): Promise<Rows<T>> {
+  const items: T[] = [];
+  let after: string | null = null;
+  for (;;) {
+    const limit = Math.min(MAX_LIMIT, want - items.length);
+    const page: Page<T> & { paged: boolean } = readPage<T>(await get(listPath(path, { ...query, limit, after })));
+    items.push(...page.items);
+    if (!page.paged) return { items, more: false, paged: false };
+    if (page.items.length === 0 || page.nextCursor === null) return { items, more: false, paged: true };
+    if (items.length >= want) return { items, more: true, paged: true };
+    after = page.nextCursor;
+  }
 }
 
+/** What the search box sends: trimmed, at most 80 characters, and null when nothing is left. */
 export function searchText(input: string): string | null {
-  throw new Error("not implemented");
+  const text = input.trim().slice(0, MAX_SEARCH).trim();
+  return text === "" ? null : text;
 }

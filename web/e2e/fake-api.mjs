@@ -295,7 +295,7 @@ function readCursor(text, list) {
 /** Answers the page itself and returns, whether it is a page or a refusal. */
 function pageOf(res, url, rows, list) {
   // An API from before paging: the whole list, in its old order, and limit, after and q ignored.
-  if (db.legacy) return send(res, 200, [...rows].sort(list.legacy));
+  if (db.legacy) return send(res, 200, [...rows].sort(list.legacy).map(list.view ?? ((r) => r)));
   const limitText = url.searchParams.get("limit");
   const afterText = url.searchParams.get("after");
   const q = url.searchParams.get("q");
@@ -308,12 +308,14 @@ function pageOf(res, url, rows, list) {
   if (afterText !== null && after === null) return field(res, "after", "Use the nextCursor of the previous page");
   const text = q?.trim();
   if (q !== null && (!text || [...text].length > 80 || q.includes("\0"))) return field(res, "q", "Use 1 to 80 characters");
-  let found = rows.filter((r) => !text || r.name.toLowerCase().includes(text.toLowerCase()));
+  const matches = list.matches ?? ((r, t) => r.name.toLowerCase().includes(t));
+  let found = rows.filter((r) => !text || matches(r, text.toLowerCase()));
   found = [...found].sort((a, b) => list.compare(list.key(a), list.key(b)));
   if (after) found = found.filter((r) => list.compare(list.key(r), after) > 0);
   const items = found.slice(0, limit);
   const more = found.length > limit;
-  return send(res, 200, { items, nextCursor: more ? cursorOf(list.tag, list.key(items.at(-1))) : null });
+  const view = list.view ?? ((r) => r);
+  return send(res, 200, { items: items.map(view), nextCursor: more ? cursorOf(list.tag, list.key(items.at(-1))) : null });
 }
 /** Resellers: by lower-cased name, then as created. */
 const RESELLER_LIST = {
@@ -333,6 +335,36 @@ const PRODUCT_LIST = {
   compare: (a, b) => Number(b[0]) - Number(a[0]) || a[1] - b[1],
   legacy: (a, b) => Number(b.active) - Number(a.active) || a.id - b.id,
 };
+
+/** The number a search names, as the API reads it: `12`, `#12`, or with the quote prefix `Q12` or `#Q12`. */
+const numberIn = (text, prefix) => {
+  const lead = [prefix, prefix.slice(1), ""].find((p) => text.startsWith(p.toLowerCase()) && /^\d{1,18}$/.test(text.slice(p.length)));
+  return lead === undefined ? null : Number(text.slice(lead.length));
+};
+const STATUS_RANK = ["placed", "confirmed", "delivered", "cancelled"];
+/** Orders: placed, confirmed, delivered, cancelled, then newest number first. q is the reseller's name or the order number. */
+const ORDER_LIST = {
+  tag: "o",
+  parts: 2,
+  key: (o) => [o.status, o.number],
+  fromParts: ([status, number]) => (STATUS_RANK.includes(status) && Number.isInteger(number) && number >= 1 ? [status, number] : null),
+  compare: (a, b) => STATUS_RANK.indexOf(a[0]) - STATUS_RANK.indexOf(b[0]) || b[1] - a[1],
+  matches: (o, text) => resellerName(o).toLowerCase().includes(text) || o.number === numberIn(text, "#"),
+  view: summary,
+  legacy: (a, b) => a.id - b.id,
+};
+/** Quotes: newest number first. q is the reseller's name or the quote number. */
+const QUOTE_LIST = {
+  tag: "q",
+  parts: 1,
+  key: (q) => [q.number],
+  fromParts: ([number]) => (Number.isInteger(number) && number >= 1 ? [number] : null),
+  compare: (a, b) => b[0] - a[0],
+  matches: (q, text) => resellerName(q).toLowerCase().includes(text) || q.number === numberIn(text, "#Q"),
+  view: quoteSummary,
+  legacy: (a, b) => b.id - a.id,
+};
+const pesos = (n) => Math.round(n * 100) / 100;
 
 async function body(req) {
   let text = "";
@@ -640,11 +672,19 @@ createServer(async (req, res) => {
       const date = url.searchParams.get("date");
       const status = url.searchParams.get("status");
       if (status !== null && !["placed", "confirmed", "delivered", "cancelled"].includes(status)) return field(res, "status", "Use placed, confirmed, delivered or cancelled");
-      return send(
-        res,
-        200,
-        db.orders.filter((o) => (!date || o.deliveryDate === date) && (!status || o.status === status)).map(summary),
-      );
+      return pageOf(res, url, db.orders.filter((o) => (!date || o.deliveryDate === date) && (!status || o.status === status)), ORDER_LIST);
+    }
+    // The orders of one delivery date, or of every date, by status. The API from before paging has no such endpoint.
+    if (path === "/orders/counts") {
+      if (db.legacy) return problem(res, 404, "Not found");
+      const date = url.searchParams.get("date");
+      const of = db.orders.filter((o) => !date || o.deliveryDate === date);
+      const count = (status) => {
+        const rows = of.filter((o) => o.status === status);
+        return { count: rows.length, total: pesos(rows.reduce((sum, o) => sum + o.total, 0)) };
+      };
+      const open = of.filter((o) => o.status === "placed" || o.status === "confirmed").map((o) => o.deliveryDate).sort();
+      return send(res, 200, { placed: count("placed"), confirmed: count("confirmed"), delivered: count("delivered"), cancelled: count("cancelled"), earliestOpenDeliveryDate: open[0] ?? null });
     }
     if ((x = m(/^\/orders\/(\d+)(?:\/(confirm|cancel|deliver|mark-paid))?$/))) {
       const o = db.orders.find((q) => q.id === Number(x[1]));
@@ -695,7 +735,12 @@ createServer(async (req, res) => {
       if (status !== null && !["draft", "sent", "accepted", "declined", "expired", "cancelled"].includes(status)) return field(res, "status", "Use draft, sent, accepted, declined, expired or cancelled");
       const reseller = url.searchParams.get("resellerId");
       const found = db.quotes.filter((q) => (!status || quoteStatus(q) === status) && (!reseller || q.resellerId === Number(reseller)));
-      return send(res, 200, [...found].reverse().map(quoteSummary));
+      return pageOf(res, url, found, QUOTE_LIST);
+    }
+    if (path === "/quotes/counts") {
+      if (db.legacy) return problem(res, 404, "Not found");
+      const count = (status) => db.quotes.filter((q) => quoteStatus(q) === status).length;
+      return send(res, 200, { draft: count("draft"), sent: count("sent"), accepted: count("accepted"), declined: count("declined"), expired: count("expired"), cancelled: count("cancelled") });
     }
     if ((x = m(/^\/quotes\/(\d+)(?:\/(send|cancel))?$/))) {
       const q = db.quotes.find((y) => y.id === Number(x[1]));

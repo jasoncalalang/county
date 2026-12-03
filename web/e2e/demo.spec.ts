@@ -352,7 +352,7 @@ test("fractional quantities: kg takes 1.5, a pack does not, and the total rounds
 /** The fake API numbers products, resellers and orders from one counter, so id and number differ. */
 async function orderIdOf(request: APIRequestContext, number: number): Promise<number> {
   const response = await request.get(`${API}/orders`, { headers: { authorization: "Bearer e2e" } });
-  const found = ((await response.json()) as { id: number; number: number }[]).find((o) => o.number === number);
+  const found = ((await response.json()).items as { id: number; number: number }[]).find((o) => o.number === number);
   expect(found).toBeDefined();
   return found!.id;
 }
@@ -1325,7 +1325,7 @@ test("minimum order: the owner sets one on Products, the reseller sees it, an or
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("alert")).toContainText(/Tocino has a minimum of 5 kg per delivery date; this order brings you to 3 kg for 2026-12-03\./);
   await expect(page.getByLabel("Quantity of Tocino")).toHaveValue("3");
-  expect(await (await request.get(`${API}/orders`, { headers: OWNER })).json()).toEqual([]);
+  expect((await (await request.get(`${API}/orders`, { headers: OWNER })).json()).items).toEqual([]);
 
   // At the minimum: placed. Then the price list says what is ordered, and a small top-up goes through.
   await page.getByLabel("Quantity of Tocino").fill("5");
@@ -1424,7 +1424,7 @@ test("ordering hours: the owner sets hours and closed days on Settings, and the 
   await expect(page.getByRole("alert")).toContainText("Ordering is closed. Your order was not placed.");
   await expect(page.getByText("Ordering is closed. It opens Thu, 3 Dec at 8:00 AM.")).toBeVisible();
   await expect(page.getByLabel("Quantity of Longganisa Hamonado")).toHaveValue("2");
-  expect(await (await request.get(`${API}/orders`, { headers: OWNER })).json()).toEqual([]);
+  expect((await (await request.get(`${API}/orders`, { headers: OWNER })).json()).items).toEqual([]);
 
   // Reopened fully, the same page takes the order.
   await owner.getByLabel("Opens at").fill("");

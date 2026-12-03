@@ -3,16 +3,21 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
-import type { OrderSummaryView, OrderView, ResellerView } from "@/lib/api-types";
+import type { OrderCountsView, OrderSummaryView, OrderView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { countByStatus, itemsSummary, ORDER_FILTERS, orderFilter, sortOrders, summarize } from "@/lib/dashboard/orders";
+import { loadCounts } from "@/lib/dashboard/counts";
+import { orderChips, summarize } from "@/lib/dashboard/order-counts";
+import { itemsSummary, orderFilter } from "@/lib/dashboard/orders";
 import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
+import { useRows } from "@/lib/dashboard/use-rows";
 import { formatClock, formatMoney, formatPlaced, formatShortDate, STATUS_LABEL, type Status } from "@/lib/format";
 import { PaidBadge, StatusBadge } from "../_components/badges";
 import { DatePicker } from "../_components/date-picker";
 import { Freshness } from "../_components/freshness";
+import { LoadMore } from "../_components/load-more";
 import { useOrderActions } from "../_components/order-actions";
+import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
 import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
@@ -27,36 +32,50 @@ export default function OrdersPage() {
   const params = useSearchParams();
   const [date, setDate] = useDeliveryDate();
   const filter = orderFilter(params.get("status"));
+  const ready = Boolean(date) && api.ready;
 
-  const fetchOrders = useCallback(async () => {
-    const { items: list } = await loadRows<OrderSummaryView>(api.get, "/orders", { date }, Infinity);
-    // Only an empty list needs the resellers: it tells a new business from a quiet day.
-    const hasResellers = list.length > 0 || (await loadRows<ResellerView>(api.get, "/resellers", {}, 1)).items.length > 0;
-    return { date, list, hasResellers };
-  }, [api, date]);
-  // A fetch never clears the table; rows are swapped when the response arrives.
+  // The rows are the API's page, in its order; a fetch never clears the table (UI design 6.3).
   const {
-    data: loaded,
+    rows: orders,
+    more,
+    searchable,
+    q,
+    search,
+    loading,
     edit,
     reload,
+    loadMore,
     loadedAt: updatedAt,
     failures,
-  } = useLoad(fetchOrders, { enabled: Boolean(date) && api.ready, pollMs: POLL_MS });
-  const orders = loaded && loaded.date === date ? loaded.list : null;
-  const hasResellers = loaded?.hasResellers ?? true;
+  } = useRows<OrderSummaryView>(api.get, "/orders", { date, status: filter === "all" ? null : filter }, { enabled: ready, pollMs: POLL_MS });
+
+  // The chips and the summary line come from the counts of the date, whatever the rows show.
+  const fetchCounts = useCallback(
+    async () => ({ date, counts: await loadCounts<OrderCountsView>(api.get, "/orders/counts", { date }) }),
+    [api, date],
+  );
+  const { data: loadedCounts, reload: reloadCounts } = useLoad(fetchCounts, { enabled: ready, pollMs: POLL_MS });
+  const counts = loadedCounts && loadedCounts.date === date ? loadedCounts.counts : null;
+  const chips = useMemo(() => orderChips(counts), [counts]);
+  const summary = useMemo(() => summarize(counts), [counts]);
+  const ordersOnDate = chips[0].count;
+
+  // A date with nothing on it, said only of rows read with no filter and no search. Under a status
+  // chip the counts say it, and an older API gives no counts, so the chips stay.
+  const dateIsEmpty = orders !== null && orders.length === 0 && q === null && (filter === "all" || ordersOnDate === 0);
+
+  // Only an empty date needs the resellers: it tells a new business from a quiet day.
+  const fetchAnyReseller = useCallback(async () => (await loadRows<ResellerView>(api.get, "/resellers", {}, 1)).items.length > 0, [api]);
+  const { data: anyReseller } = useLoad(fetchAnyReseller, { enabled: api.ready && dateIsEmpty });
+  const hasResellers = anyReseller ?? true;
 
   const onUpdated = useCallback(
     (updated: OrderView) => {
-      edit(
-        (all) =>
-          all && {
-            ...all,
-            list: all.list.map((o) => (o.id === updated.id ? { ...o, ...updated, items: o.items } : o)),
-          },
-      );
+      edit((all) => all.map((o) => (o.id === updated.id ? { ...o, ...updated, items: o.items } : o)));
       reload();
+      reloadCounts();
     },
-    [edit, reload],
+    [edit, reload, reloadCounts],
   );
   const { buttons, dialogs } = useOrderActions(onUpdated);
 
@@ -67,12 +86,7 @@ export default function OrdersPage() {
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
-  const counts = useMemo(() => countByStatus(orders ?? []), [orders]);
-  const summary = useMemo(() => summarize(orders ?? []), [orders]);
-  const shown = useMemo(
-    () => sortOrders((orders ?? []).filter((o) => filter === "all" || o.status === filter)),
-    [orders, filter],
-  );
+  const showSearch = searchable || (ordersOnDate !== null && ordersOnDate > 0);
 
   return (
     <>
@@ -80,10 +94,11 @@ export default function OrdersPage() {
       <div className={ui.controls}>
         {date && <DatePicker date={date} deliveryDays={business.deliveryDays} onChange={setDate} />}
       </div>
+      {showSearch && <SearchBox label="Search orders" hint="Reseller or order number" onSearch={search} />}
 
       {orders === null ? (
         <Placeholder />
-      ) : orders.length === 0 ? (
+      ) : dateIsEmpty ? (
         !hasResellers ? (
           <div className={ui.empty}>
             <h2 className={ui.heading}>No orders yet</h2>
@@ -101,86 +116,98 @@ export default function OrdersPage() {
       ) : (
         <>
           <div className={ui.chips} role="group" aria-label="Filter by status">
-            {ORDER_FILTERS.map((s) => (
+            {chips.map(({ filter: s, count }) => (
               <button key={s} type="button" className={ui.chip} aria-pressed={filter === s} onClick={() => setFilter(s)}>
-                {s === "all" ? "All" : STATUS_LABEL[s]} <span className={ui.num}>{counts[s]}</span>
+                {s === "all" ? "All" : STATUS_LABEL[s]} {count !== null && <span className={ui.num}>{count}</span>}
               </button>
             ))}
           </div>
-          <p className={`${ui.small} ${ui.summary}`}>
-            {summary.main}
-            {summary.warning && (
-              <>
-                {" · "}
-                <span className={ui.warnText}>{summary.warning}</span>
-              </>
-            )}
-          </p>
+          {summary && (
+            <p className={`${ui.small} ${ui.summary}`}>
+              {summary.main}
+              {summary.warning && (
+                <>
+                  {" · "}
+                  <span className={ui.warnText}>{summary.warning}</span>
+                </>
+              )}
+            </p>
+          )}
 
-          <div className={ui.tableWrap}>
-            <table className={ui.table}>
-              <thead>
-                <tr>
-                  <th scope="col">#</th>
-                  <th scope="col">Reseller</th>
-                  <th scope="col">Placed</th>
-                  <th scope="col">Items</th>
-                  <th scope="col" className={ui.right}>
-                    Total
-                  </th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Paid</th>
-                  <th scope="col">
-                    <span className="visually-hidden">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((o) => (
-                  <tr key={o.id}>
-                    <td>
-                      <Link href={`/orders/${o.id}`}>#{o.number}</Link>
-                    </td>
-                    <td>{o.resellerName}</td>
-                    <td className={ui.small}>{formatPlaced(o.placedAt)}</td>
-                    <td className={`${ui.small} ${ui.items}`} title={itemsSummary(o.items)}>
-                      {itemsSummary(o.items)}
-                    </td>
-                    <td className={ui.right}>{formatMoney(o.total)}</td>
-                    <td>
-                      <StatusBadge status={o.status} />
-                    </td>
-                    <td>
-                      <PaidBadge status={o.status} paid={o.paid} />
-                    </td>
-                    <td>{buttons(o)}</td>
-                  </tr>
+          {orders.length > 0 && (
+            <>
+              <div className={ui.tableWrap}>
+                <table className={ui.table}>
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">Reseller</th>
+                      <th scope="col">Placed</th>
+                      <th scope="col">Items</th>
+                      <th scope="col" className={ui.right}>
+                        Total
+                      </th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Paid</th>
+                      <th scope="col">
+                        <span className="visually-hidden">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orders.map((o) => (
+                      <tr key={o.id}>
+                        <td>
+                          <Link href={`/orders/${o.id}`}>#{o.number}</Link>
+                        </td>
+                        <td>{o.resellerName}</td>
+                        <td className={ui.small}>{formatPlaced(o.placedAt)}</td>
+                        <td className={`${ui.small} ${ui.items}`} title={itemsSummary(o.items)}>
+                          {itemsSummary(o.items)}
+                        </td>
+                        <td className={ui.right}>{formatMoney(o.total)}</td>
+                        <td>
+                          <StatusBadge status={o.status} />
+                        </td>
+                        <td>
+                          <PaidBadge status={o.status} paid={o.paid} />
+                        </td>
+                        <td>{buttons(o)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <ul className={ui.cards}>
+                {orders.map((o) => (
+                  <li key={o.id}>
+                    <div className={ui.cardLine}>
+                      <strong>
+                        <Link href={`/orders/${o.id}`}>#{o.number}</Link> · {o.resellerName}
+                      </strong>
+                      <strong className={ui.num}>{formatMoney(o.total)}</strong>
+                    </div>
+                    <div className={`${ui.small} ${ui.items}`}>{itemsSummary(o.items)}</div>
+                    <div className={ui.cardLine}>
+                      <span className={ui.badges}>
+                        <StatusBadge status={o.status} />
+                        <PaidBadge status={o.status} paid={o.paid} />
+                      </span>
+                      {buttons(o)}
+                    </div>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-
-          <ul className={ui.cards}>
-            {shown.map((o) => (
-              <li key={o.id}>
-                <div className={ui.cardLine}>
-                  <strong>
-                    <Link href={`/orders/${o.id}`}>#{o.number}</Link> · {o.resellerName}
-                  </strong>
-                  <strong className={ui.num}>{formatMoney(o.total)}</strong>
-                </div>
-                <div className={`${ui.small} ${ui.items}`}>{itemsSummary(o.items)}</div>
-                <div className={ui.cardLine}>
-                  <span className={ui.badges}>
-                    <StatusBadge status={o.status} />
-                    <PaidBadge status={o.status} paid={o.paid} />
-                  </span>
-                  {buttons(o)}
-                </div>
-              </li>
-            ))}
-          </ul>
-          {shown.length === 0 && <p className={ui.small}>No {filter} orders for this date.</p>}
+              </ul>
+              <LoadMore more={more} loading={loading} onClick={loadMore} />
+            </>
+          )}
+          {orders.length === 0 && q !== null && (
+            <div className={ui.empty}>
+              <p>No orders match “{q}”.</p>
+            </div>
+          )}
+          {orders.length === 0 && q === null && <p className={ui.small}>No {filter} orders for this date.</p>}
         </>
       )}
       <Freshness updatedAt={updatedAt} failures={failures} />

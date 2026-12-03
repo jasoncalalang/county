@@ -1,10 +1,11 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import type { OrderSummaryView, SettingsPreviewView } from "@/lib/api-types";
+import type { OrderCountsView, SettingsPreviewView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { defaultDeliveryDate, previewQuery } from "@/lib/dashboard/orders";
-import { loadRows } from "@/lib/dashboard/paging";
+import { loadCounts } from "@/lib/dashboard/counts";
+import { defaultDeliveryDate } from "@/lib/dashboard/order-counts";
+import { previewQuery } from "@/lib/dashboard/orders";
 import { useShell } from "./shell";
 
 /** The page's delivery date: `?date=` when given, else the default of functional spec 3.4. */
@@ -23,15 +24,12 @@ export function useDeliveryDate(): [string | null, (date: string) => void] {
       .get<SettingsPreviewView>(`/settings/preview?${previewQuery(business.cutoff, business.deliveryDays)}`)
       .then((p) => p.deliveryDate)
       .catch(() => undefined);
-    Promise.all([
-      loadRows<OrderSummaryView>(api.get, "/orders", { status: "placed" }, Infinity),
-      loadRows<OrderSummaryView>(api.get, "/orders", { status: "confirmed" }, Infinity),
-      next,
-    ])
-      .then(([placed, confirmed, nextDate]) =>
-        setFallback(defaultDeliveryDate([...placed.items, ...confirmed.items], business.deliveryDays, nextDate)),
+    // An older API has no counts: null, and the settings preview's date stands in.
+    Promise.all([loadCounts<OrderCountsView>(api.get, "/orders/counts"), next])
+      .then(([counts, nextDate]) =>
+        setFallback(defaultDeliveryDate(counts?.earliestOpenDeliveryDate ?? null, business.deliveryDays, nextDate)),
       )
-      .catch(async () => setFallback(defaultDeliveryDate([], business.deliveryDays, await next)));
+      .catch(async () => setFallback(defaultDeliveryDate(null, business.deliveryDays, await next)));
   }, [api, business.cutoff, business.deliveryDays, fallback, fromUrl]);
 
   const setDate = useCallback(

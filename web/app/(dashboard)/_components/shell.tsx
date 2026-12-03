@@ -5,9 +5,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import type { BusinessView, MeView, OrderSummaryView } from "@/lib/api-types";
+import type { BusinessView, MeView, OrderCountsView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { loadRows } from "@/lib/dashboard/paging";
+import { loadCounts } from "@/lib/dashboard/counts";
 import ui from "../../ui.module.css";
 
 const POLL_MS = 30_000;
@@ -67,8 +67,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const refreshPlaced = useCallback(() => {
     if (!api.ready) return;
-    loadRows<OrderSummaryView>(api.get, "/orders", { status: "placed" }, Infinity)
-      .then(({ items }) => setPlaced(items.length))
+    loadCounts<OrderCountsView>(api.get, "/orders/counts")
+      .then((counts) => setPlaced(counts?.placed.count ?? 0))
       .catch(() => undefined);
   }, [api]);
 

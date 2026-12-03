@@ -1533,12 +1533,12 @@ test("products: search by name keeps the address, shows markup as text, and Clea
 // A list answer that is slow or lost. The page must describe the rows it holds under the search
 // they were read for, never under the one just typed (UI design 6.6 and 6.7: "No products yet" is
 // for a list with nothing in it).
-function listRequests(path: "products" | "resellers") {
+function listRequests(path: "products" | "resellers" | "orders" | "quotes") {
   return new RegExp(`/api/${path}\\?`);
 }
 
 /** Holds each list request for `path` until `release` is called. */
-async function holdList(page: Page, path: "products" | "resellers") {
+async function holdList(page: Page, path: "products" | "resellers" | "orders" | "quotes") {
   let arrive!: () => void;
   let open!: () => void;
   const arrived = new Promise<void>((resolve) => (arrive = resolve));
@@ -1552,7 +1552,7 @@ async function holdList(page: Page, path: "products" | "resellers") {
 }
 
 /** Fails each list request for `path` until `stopFailing` is called. */
-async function failList(page: Page, path: "products" | "resellers") {
+async function failList(page: Page, path: "products" | "resellers" | "orders" | "quotes") {
   await page.route(listRequests(path), (route) => route.abort());
   return () => page.unroute(listRequests(path));
 }
@@ -2025,4 +2025,74 @@ test("an API that turns older while a search is on: the box goes with its text, 
   await expect(page.getByRole("search").getByLabel("Search orders")).toHaveValue("");
   await expect(table.getByRole("row")).toHaveCount(51); // the header and a page of 50, not the one row of "tomas"
   await expect(page.getByRole("button", { name: "Load more" })).toBeVisible();
+});
+
+// A status chip asks the API for its rows. The chips and the summary line come from the counts, so
+// they stay on screen and usable while those rows load, and when the request fails (UI design 6.3:
+// a fetch never clears what is on screen).
+test("orders: a status chip keeps the chips and the summary on screen while its rows load, and when they fail", async ({ browser, baseURL, request }) => {
+  const [rosa] = await freshBusiness(request, { products: [["Longganisa Hamonado", "pack", 120]], resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const first = await placeOrder(request, rosa, ONE_LINE);
+  await placeOrder(request, rosa, ONE_LINE);
+  await placeOrder(request, rosa, ONE_LINE);
+  await confirmOrder(request, first);
+  const date = (await (await request.get(`${API}/orders/${first}`, { headers: OWNER })).json()).deliveryDate;
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders?date=${date}`);
+  const table = page.getByRole("table");
+  const all = page.getByRole("button", { name: "All 3" });
+  const summary = page.getByText("3 orders · ₱360.00");
+  await expect(all).toBeVisible();
+  await expect(page.getByRole("button", { name: "Placed 2" })).toBeVisible();
+  await expect(summary).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(4);
+
+  const held = await holdList(page, "orders");
+  await page.getByRole("button", { name: "Confirmed 1" }).click();
+  await held.arrived;
+  await expect(page.getByRole("button", { name: "Confirmed 1" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toBeVisible();
+  await expect(summary).toBeVisible();
+  held.release();
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  const stopFailing = await failList(page, "orders");
+  await page.getByRole("button", { name: "Placed 2" }).click();
+  await expect(page.getByRole("button", { name: "Placed 2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toBeVisible();
+  await expect(summary).toBeVisible();
+  await stopFailing();
+  await all.click();
+  await expect(table.getByRole("row")).toHaveCount(4);
+});
+
+test("quotes: a status chip keeps the chips on screen while its rows load, and when they fail", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await draftQuote(request);
+  const sent = await draftQuote(request);
+  await draftQuote(request);
+  expect((await request.post(`${API}/quotes/${sent}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/quotes");
+  const table = page.getByRole("table");
+  const all = page.getByRole("button", { name: "All 3" });
+  await expect(all).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sent 1" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(4);
+
+  const held = await holdList(page, "quotes");
+  await page.getByRole("button", { name: "Sent 1" }).click();
+  await held.arrived;
+  await expect(page.getByRole("button", { name: "Sent 1" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toBeVisible();
+  held.release();
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  const stopFailing = await failList(page, "quotes");
+  await page.getByRole("button", { name: "Draft 2" }).click();
+  await expect(page.getByRole("button", { name: "Draft 2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toBeVisible();
+  await stopFailing();
+  await all.click();
+  await expect(table.getByRole("row")).toHaveCount(4);
 });

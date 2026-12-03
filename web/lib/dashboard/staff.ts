@@ -1,24 +1,42 @@
 import type { InvitationInput, StaffInvitationView } from "../api-types";
+import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 
 export type InviteErrors = { email?: string; form?: string };
 
-export const INVITE_ADDRESS_MESSAGE = "";
-export const removeWarning = "";
+/** Said for every address that does not check, and never repeats what was typed. */
+export const INVITE_ADDRESS_MESSAGE = "Enter an email address such as maria@gmail.com";
 
-export function readInviteForm(_data: FormData): { ok: true; input: InvitationInput } | { ok: false; errors: InviteErrors } {
-  throw new Error("not built");
+/** What the owner is told before removing someone: the member's links are bearer credentials (ADR 0022). */
+export const removeWarning = "Their access ends now. Links they saw still work until you reissue them.";
+
+// The API's own form: plain ASCII, 1 to 64 characters before one @, a dotted domain, 254 in all.
+const ADDRESS = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+const ADDRESS_MAX = 254;
+
+/** Reads the invite form into a request, or the message for the address. The API folds the case. */
+export function readInviteForm(data: FormData): { ok: true; input: InvitationInput } | { ok: false; errors: InviteErrors } {
+  const email = String(data.get("email") ?? "").trim();
+  if (email.length > ADDRESS_MAX || !ADDRESS.test(email)) return { ok: false, errors: { email: INVITE_ADDRESS_MESSAGE } };
+  return { ok: true, input: { email } };
 }
 
 export type InvitationState = "pending" | "expired";
 
-export function invitationState(_invitation: Pick<StaffInvitationView, "expiresAt">, _now: Date): InvitationState {
-  throw new Error("not built");
+/** An invitation is expired at its instant, as the API counts it. */
+export function invitationState(invitation: Pick<StaffInvitationView, "expiresAt">, now: Date): InvitationState {
+  return Date.parse(invitation.expiresAt) <= now.getTime() ? "expired" : "pending";
 }
 
-export function inviteHint(_origin: string, _email: string): string {
-  throw new Error("not built");
+/** The line the owner sends to the person they invited. */
+export function inviteHint(origin: string, email: string): string {
+  return `Ask them to open ${origin} and sign in with Google as ${email}. The invitation lasts 7 days.`;
 }
 
-export function inviteFailure(_error: unknown): InviteErrors {
-  throw new Error("not built");
+/** The messages for a refused invitation: under the address if the API named it, else for the form. */
+export function inviteFailure(error: unknown): InviteErrors {
+  const fields = fieldErrors(error);
+  if (fields) return { email: fields.email, form: fields.body };
+  // The limit of 50 is a 409 whose message says so.
+  if (hasStatus(error, 409)) return { form: error.message };
+  return { form: unexpectedFailure(error) ?? undefined };
 }

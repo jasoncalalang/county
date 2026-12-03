@@ -125,7 +125,7 @@ export function orderHistory(order: HistorySource): HistoryEntry[] {
       ...order.events.map((event) => ({
         label: eventLabel(event),
         at: event.at,
-        by: event.actorName ?? (event.actorType === "owner" ? "Owner" : null),
+        by: event.actorName ?? (event.actorType === "owner" ? (event.actorRole === "staff" ? "Staff" : "Owner") : null),
       })),
     ];
   }

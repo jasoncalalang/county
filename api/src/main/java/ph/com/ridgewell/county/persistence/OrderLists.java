@@ -4,7 +4,10 @@ import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +41,9 @@ public class OrderLists {
   private static final String AFTER =
       " and (" + RANK + " > :keyRank or " + RANK + " = :keyRank and o.number < :keyNumber)";
   private static final String ORDER = " order by " + RANK + ", o.number desc";
+
+  private static final Results.StatusCount NONE =
+      new Results.StatusCount(0, BigDecimal.ZERO.setScale(2));
 
   private static String rank() {
     var rank = new StringBuilder("case o.status");
@@ -87,6 +93,39 @@ public class OrderLists {
         request.limit(),
         page -> summaries(tenant, page),
         last -> new Paging.OrderKey(last.currentStatus(), last.number));
+  }
+
+  /**
+   * How many orders each status has, and what they come to, for one delivery date or for all, in
+   * one grouped query; and the earliest delivery date among the placed and confirmed ones.
+   */
+  @Transactional
+  public Results.OrderCounts counts(String subject, String date) {
+    var query =
+        SalesOrder.getEntityManager()
+            .createQuery(
+                "select o.status, count(o), sum(o.total), min(o.deliveryDate) from SalesOrder o"
+                    + " where o.tenantId = :tenant"
+                    + (date != null ? ON_DATE : "")
+                    + " group by o.status",
+                Object[].class)
+            .setParameter("tenant", tenants.of(subject).id);
+    if (date != null) query.setParameter("date", Orders.date(date));
+    Map<OrderRules.Status, Results.StatusCount> counts = new EnumMap<>(OrderRules.Status.class);
+    LocalDate earliest = null;
+    for (Object[] row : query.getResultList()) {
+      var status = Wire.parse(OrderRules.Status.class, (String) row[0]);
+      counts.put(status, new Results.StatusCount((Long) row[1], (BigDecimal) row[2]));
+      var firstDay = (LocalDate) row[3];
+      boolean open = status == OrderRules.Status.PLACED || status == OrderRules.Status.CONFIRMED;
+      if (open && (earliest == null || firstDay.isBefore(earliest))) earliest = firstDay;
+    }
+    return new Results.OrderCounts(
+        counts.getOrDefault(OrderRules.Status.PLACED, NONE),
+        counts.getOrDefault(OrderRules.Status.CONFIRMED, NONE),
+        counts.getOrDefault(OrderRules.Status.DELIVERED, NONE),
+        counts.getOrDefault(OrderRules.Status.CANCELLED, NONE),
+        earliest);
   }
 
   private List<Results.OrderSummary> summaries(long tenant, List<SalesOrder> found) {

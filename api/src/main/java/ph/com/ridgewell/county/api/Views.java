@@ -117,6 +117,27 @@ public final class Views {
       String note,
       @Schema(description = "Lines in the order they were entered") List<OrderItem> items) {}
 
+  @Schema(name = "StatusCountView", description = "The orders that have one status")
+  public record StatusCount(
+      @Schema(description = "How many orders have the status") long count,
+      @Schema(description = "What they come to, in pesos") BigDecimal total) {}
+
+  @Schema(
+      name = "OrderCountsView",
+      description = "The orders of one delivery date, or of every date, by status")
+  public record OrderCounts(
+      StatusCount placed,
+      StatusCount confirmed,
+      StatusCount delivered,
+      StatusCount cancelled,
+      @Schema(
+              format = "date",
+              nullable = true,
+              description =
+                  "The earliest delivery date of a placed or confirmed order among those counted;"
+                      + " null when there is none")
+          String earliestOpenDeliveryDate) {}
+
   @Schema(name = "RecentOrderView")
   public record RecentOrder(
       long id,

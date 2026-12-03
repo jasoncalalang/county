@@ -65,6 +65,19 @@ final class OrderViews {
             .toList());
   }
 
+  static Views.OrderCounts counts(Results.OrderCounts c) {
+    return new Views.OrderCounts(
+        statusCount(c.placed()),
+        statusCount(c.confirmed()),
+        statusCount(c.delivered()),
+        statusCount(c.cancelled()),
+        c.earliestOpenDeliveryDate() == null ? null : c.earliestOpenDeliveryDate().toString());
+  }
+
+  private static Views.StatusCount statusCount(Results.StatusCount count) {
+    return new Views.StatusCount(count.count(), count.total());
+  }
+
   static Views.Catalog catalog(Results.Catalog c) {
     return new Views.Catalog(
         c.businessName(),

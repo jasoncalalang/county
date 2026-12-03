@@ -55,6 +55,14 @@ public class OwnerOrderResource {
   }
 
   @GET
+  @Path("orders/counts")
+  public Views.OrderCounts counts(@QueryParam("date") String date) {
+    if (date == null && uri.getQueryParameters().containsKey("date"))
+      throw Problem.field("date", "Enter a date such as 2026-11-05");
+    return OrderViews.counts(lists.counts(subject(), date));
+  }
+
+  @GET
   @Path("orders/{id}")
   public Views.Order order(@PathParam("id") long id) {
     return OrderViews.order(orders.get(subject(), id));

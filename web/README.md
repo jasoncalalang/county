@@ -27,6 +27,7 @@ cover the wiring. Code that reads time takes a `now` argument.
 | `auth.ts`, `app/auth/`, `proxy.ts` | Google sign-in with Auth.js at `/auth` (ADR 0002, ADR 0010). The session carries the Google ID token and refreshes it. |
 | `app/(dashboard)/` | The wholesaler dashboard, client-rendered, calling `/api` with the ID token. Pages only wire and render. |
 | `lib/dashboard/` | The dashboard's testable logic: the API call and its 401 retry (`api.ts`), the load state (`load.ts`, wired by the `useLoad` hook in `use-load.ts`), form reading and validation (`price.ts`, `product-form.ts`, `reseller-form.ts`, `business-form.ts`, `quotes.ts`), mapping an API refusal to field messages and toasts (`errors.ts`), and paged lists (`paging.ts`: reading a page or an older API's bare array, the query string, `loadRows`, the search text; `use-rows.ts`: the hook that holds how many rows a screen wants and reloads them from the first row, and owns the search text, which it drops when the API answers a bare array; `rows-wanted.ts`: the rule for how many, one page of 50, 50 more for each Load more, and one page again when the query changes; `rows-held.ts`: rows are kept with the query they were read under, so a screen describes them only under that query, and only `q` makes a query a search; `counts.ts`: `loadCounts`, which reads `GET /orders/counts` and `GET /quotes/counts` and answers null on a 404, an older API, so a screen shows no numbers rather than zeros (`orders.ts` and `quotes.ts` turn the counts into the status chips, the summary line, the Production run footer and the default delivery date); `resellers.ts`: `findReseller`, which Order detail and Quote detail use to show a reseller's mobile without reading every reseller). `structure.test.ts` keeps the pages under a line limit and free of input parsing. |
+| `lib/dashboard/roles.ts`, `app/(dashboard)/_components/owner-only.tsx` | What the API refuses staff (PI5, ADR 0022): `roleOf` reads `role` from `GET /me`, `navFor` drops Price tiers and Settings for staff, and `OwnerOnly` shows a staff member who opens an owner-only screen a plain message. The shell re-reads `/me` with its 30 second poll, so a business taken away sends the tab to set-up. Products and Resellers show staff no add, edit, switch, Block, Unblock or Price tier controls. The API stays the authority: a 403 shows "Only the owner can do this". |
 | `lib/auth/` | The token refresh decision (`refresh.ts`), from a `now` argument and an injected refresh call; `auth.ts` only wires it. |
 | `app/setup/`, `app/page.tsx` | Set-up after the first sign-in, and the sign-in page. |
 | `app/tokens.css` | Design tokens (UI design, section 3). The order page repeats them; a test keeps them equal. |
@@ -43,7 +44,8 @@ makes Next.js forward the browser's `/api` calls to the API; leave it unset in t
 `npm run e2e` starts `e2e/fake-api.mjs`, an in-memory stand-in for the API, and the production
 build of this checkout, then runs the demo script of the functional spec (section 10). Google
 sign-in cannot run in a test, so the tests mint an Auth.js session cookie with a test-only
-secret. Set `E2E_SCREENSHOTS=<dir>` to save a screenshot of each screen.
+secret. The fake API answers as an owner unless a test posts `staff` to its `/__role` hook, and then it refuses the
+owner-only operations with 403 as the real API does. Set `E2E_SCREENSHOTS=<dir>` to save a screenshot of each screen.
 
 To run the end-to-end tests against a deployed environment instead of a
 local build:

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { hold, rowsUnder, searchable } from "./rows-held";
+import { hold, rowsUnder, searchable, searchKept } from "./rows-held";
 
 // A list screen holds the rows of its last answer and the query they were read under. It shows
 // them only for that query, so a new search never describes old rows in its own words, and
@@ -74,5 +74,24 @@ describe("searchable", () => {
   test("an older API's bare array has no box, with rows or without", () => {
     expect(searchable(hold(rows([1], { paged: false }), { q: null }))).toBe(false);
     expect(searchable(hold(rows([], { paged: false }), { q: "zzz" }))).toBe(false);
+  });
+});
+
+// An older API ignores q and answers a bare array, and the page then hides its search box. The text
+// must not stay behind: the box would come back empty over rows still filtered by it.
+describe("searchKept", () => {
+  test("a search stays while the API pages, and before the first answer", () => {
+    expect(searchKept(hold(rows([1]), { q: "toc" }), "toc")).toBe("toc");
+    expect(searchKept(null, "toc")).toBe("toc");
+  });
+
+  test("no search stays when there is none", () => {
+    expect(searchKept(hold(rows([1]), { q: null }), null)).toBeNull();
+    expect(searchKept(null, null)).toBeNull();
+  });
+
+  test("a bare array drops the search, so its text is not kept while the box is hidden", () => {
+    expect(searchKept(hold(rows([1, 2], { paged: false }), { q: "toc" }), "toc")).toBeNull();
+    expect(searchKept(hold(rows([], { paged: false }), { q: null }), null)).toBeNull();
   });
 });

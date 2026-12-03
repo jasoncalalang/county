@@ -30,3 +30,7 @@ export function rowsUnder<T>(held: Held<T> | null, key: string): Held<T> | null 
 export function searchable<T>(held: Held<T> | null): boolean {
   return held !== null && held.paged && (held.items.length > 0 || held.searching);
 }
+
+export function searchKept<T>(_held: Held<T> | null, _q: string | null): string | null {
+  throw new Error("not implemented");
+}

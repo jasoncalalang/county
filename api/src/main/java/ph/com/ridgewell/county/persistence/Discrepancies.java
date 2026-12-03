@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.DiscrepancyRules;
 import ph.com.ridgewell.county.domain.DiscrepancyRules.Status;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.OrderRules.Actor;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -47,9 +48,20 @@ public class Discrepancies {
 
   public record Filing(boolean replay, Results.Discrepancy report) {}
 
-  /** The owner's order, write-locked. */
-  private SalesOrder ownersOrder(String subject, long orderId) {
-    return orders.order(tenants.of(subject).id, orderId, null, PESSIMISTIC_WRITE);
+  /** Who acts: the business's side, with the user behind the credential, or a reseller. */
+  private record Side(Actor actor, Long userId) {
+    static Side business(long userId) {
+      return new Side(OWNER, userId);
+    }
+
+    static Side reseller() {
+      return new Side(RESELLER, null);
+    }
+  }
+
+  /** The business's order, write-locked, for the caller. */
+  private SalesOrder membersOrder(Caller caller, long orderId) {
+    return orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
   }
 
   /** The link's reseller, write-locked, then the reseller's order, write-locked (ADR 0013). */
@@ -65,8 +77,9 @@ public class Discrepancies {
       List<Requests.ReceivedLine> received,
       String note,
       UUID idempotencyKey) {
-    var order = ownersOrder(subject, orderId);
-    return file(order, received, note, idempotencyKey, OWNER);
+    var caller = tenants.caller(subject);
+    var order = membersOrder(caller, orderId);
+    return file(order, received, note, idempotencyKey, Side.business(caller.userId()));
   }
 
   @Transactional
@@ -77,7 +90,7 @@ public class Discrepancies {
       String note,
       UUID idempotencyKey) {
     var order = resellersOrder(token, orderId);
-    return file(order, received, note, idempotencyKey, RESELLER);
+    return file(order, received, note, idempotencyKey, Side.reseller());
   }
 
   @Transactional
@@ -95,26 +108,28 @@ public class Discrepancies {
 
   @Transactional
   public Results.Discrepancy approveByOwner(String subject, long orderId, String note) {
-    var order = ownersOrder(subject, orderId);
-    return resolve(order, note, OWNER, APPROVED);
+    var caller = tenants.caller(subject);
+    var order = membersOrder(caller, orderId);
+    return resolve(order, note, Side.business(caller.userId()), APPROVED);
   }
 
   @Transactional
   public Results.Discrepancy declineByOwner(String subject, long orderId, String note) {
-    var order = ownersOrder(subject, orderId);
-    return resolve(order, note, OWNER, DECLINED);
+    var caller = tenants.caller(subject);
+    var order = membersOrder(caller, orderId);
+    return resolve(order, note, Side.business(caller.userId()), DECLINED);
   }
 
   @Transactional
   public Results.Discrepancy approveByReseller(String token, long orderId, String note) {
     var order = resellersOrder(token, orderId);
-    return resolve(order, note, RESELLER, APPROVED);
+    return resolve(order, note, Side.reseller(), APPROVED);
   }
 
   @Transactional
   public Results.Discrepancy declineByReseller(String token, long orderId, String note) {
     var order = resellersOrder(token, orderId);
-    return resolve(order, note, RESELLER, DECLINED);
+    return resolve(order, note, Side.reseller(), DECLINED);
   }
 
   private static final String SUMMARIES =
@@ -170,17 +185,18 @@ public class Discrepancies {
 
   /** Resolves the report of a locked order, if the rule lets this party do it. */
   private Results.Discrepancy resolve(
-      SalesOrder order, String note, Actor resolver, Status target) {
+      SalesOrder order, String note, Side resolver, Status target) {
     var report =
         DiscrepancyReport.forOrder(order.tenantId, order.id)
             .orElseThrow(Refusal::notFound);
     try {
-      DiscrepancyRules.resolve(report.currentStatus(), report.filer(), resolver, target);
+      DiscrepancyRules.resolve(report.currentStatus(), report.filer(), resolver.actor(), target);
     } catch (IllegalArgumentException e) {
       throw Refusal.conflict(e.getMessage());
     }
     report.status = target.wire();
-    report.resolvedBy = resolver.wire();
+    report.resolvedBy = resolver.actor().wire();
+    report.resolvedByUserId = resolver.userId();
     report.resolvedAt = Times.now(clock);
     report.resolutionNote = note == null ? "" : note;
     DiscrepancyReport.flush();
@@ -200,12 +216,12 @@ public class Discrepancies {
       List<Requests.ReceivedLine> received,
       String note,
       UUID idempotencyKey,
-      Actor filer) {
+      Side filer) {
     var keyed = DiscrepancyReport.byKey(order.tenantId, idempotencyKey);
     if (keyed.isPresent()) {
       var known = keyed.get();
       // A key spent on another order or by the other party must not reveal that report.
-      if (known.orderId != order.id || !known.filedBy.equals(filer.wire()))
+      if (known.orderId != order.id || !known.filedBy.equals(filer.actor().wire()))
         throw Refusal.conflict("Idempotency key already used");
       return new Filing(true, view(known, order.number, lines(known)));
     }
@@ -218,7 +234,8 @@ public class Discrepancies {
     var report = new DiscrepancyReport();
     report.tenantId = order.tenantId;
     report.orderId = order.id;
-    report.filedBy = filer.wire();
+    report.filedBy = filer.actor().wire();
+    report.filedByUserId = filer.userId();
     report.filedAt = Times.now(clock);
     report.note = note == null ? "" : note;
     report.shortfallTotal = total(captured);

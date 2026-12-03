@@ -19,7 +19,7 @@ final class AccessTable {
   private static Map<String, Access> levels() {
     Map<String, Access> levels = new LinkedHashMap<>();
     for (String operation :
-        new String[] {"GET me", "POST tenants", "GET settings/preview", "GET invitations"})
+        new String[] {"GET me", "POST tenants", "GET settings/preview", "GET invitations", "POST invitations/{id}/accept"})
       levels.put(operation, Access.SIGNED_IN);
     for (String operation :
         new String[] {

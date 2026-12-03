@@ -241,7 +241,8 @@ class ResourceStructureTest {
 
   @Test
   void theInvitedPersonsInvitationsAreOnlyInTheInvitationResource() {
-    assertEquals(Set.of("GET invitations"), operations("InvitationResource"));
+    assertEquals(
+        Set.of("GET invitations", "POST invitations/{id}/accept"), operations("InvitationResource"));
     Class<?> resource = load(API + "InvitationResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }

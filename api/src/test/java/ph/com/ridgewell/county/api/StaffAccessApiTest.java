@@ -85,6 +85,12 @@ class StaffAccessApiTest {
     given().basePath("").get("/api/invitations").then().statusCode(200).body("$", hasSize(0));
     given()
         .basePath("")
+        .post("/api/invitations/1/accept")
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+    given()
+        .basePath("")
         .queryParam("cutoff", "16:00")
         .queryParam("deliveryDays", "1")
         .get("/api/settings/preview")

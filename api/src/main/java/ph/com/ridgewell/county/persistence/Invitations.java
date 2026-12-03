@@ -46,4 +46,12 @@ public class Invitations {
                     (Long) row[0], (String) row[1], (Instant) row[2], (Instant) row[3]))
         .toList();
   }
+
+  /**
+   * Joins the signed-in user to the business that invited the token's address, and deletes the
+   * invitation.
+   */
+  public void accept(String subject, Requests.TokenEmail token, long id) {
+    throw new UnsupportedOperationException();
+  }
 }

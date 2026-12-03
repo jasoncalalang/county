@@ -7,6 +7,7 @@ import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.ClaimType;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
@@ -109,6 +110,195 @@ class InvitationConcurrencyTest {
                           tenant)
                       .get("n"))
               .longValue());
+    }
+  }
+
+  /** Holds the per-identity advisory lock that a first sign-in, a join and a create all take. */
+  private static BlockedRequest.Held holdingTheIdentityLock(String subject) {
+    return holder ->
+        TestSql.rows(
+            holder,
+            "SELECT count(*) FROM pg_advisory_xact_lock(hashtextextended(?, 0))",
+            "google:" + subject);
+  }
+
+  private static Response accept(long id) {
+    return given().basePath("").post("/api/invitations/" + id + "/accept");
+  }
+
+  private long staffRows(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ((Number)
+              TestSql.one(c, "SELECT count(*) AS n FROM staff_member WHERE tenant_id = ?", tenant)
+                  .get("n"))
+          .longValue();
+    }
+  }
+
+  private long invitationRows(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return InvitationFixtures.invitations(c, tenant);
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "join-twice",
+      roles = {"user"})
+  @OidcSecurity(
+      claims = {
+        @Claim(key = "sub", value = "join-twice"),
+        @Claim(key = "email", value = "join.twice@gmail.com"),
+        @Claim(key = "email_verified", value = "true", type = ClaimType.BOOLEAN)
+      })
+  void twoAcceptsByOneSubjectWaitForTheIdentityLockAndMakeOneStaffRow() throws Exception {
+    long tenant;
+    long id;
+    try (Connection c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "join-twice-owner");
+      id = InvitationFixtures.inviteForAWeek(c, tenant, "join.twice@gmail.com");
+    }
+    given().basePath("").get("/api/me").then().statusCode(200);
+
+    var responses =
+        BlockedRequest.whileHeldByAll(
+            source,
+            holdingTheIdentityLock("join-twice"),
+            true,
+            List.of(() -> accept(id), () -> accept(id)));
+
+    assertEquals(
+        List.of(204, 409),
+        responses.stream().map(Response::statusCode).sorted().toList());
+    assertEquals(1, staffRows(tenant));
+    assertEquals(0, invitationRows(tenant));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "join-vs-cancel",
+      roles = {"user"})
+  @OidcSecurity(
+      claims = {
+        @Claim(key = "sub", value = "join-vs-cancel"),
+        @Claim(key = "email", value = "join.cancel@gmail.com"),
+        @Claim(key = "email_verified", value = "true", type = ClaimType.BOOLEAN)
+      })
+  void aJoinThatWaitedForTheInvitationFindsItCancelledAndIsNotFound() throws Exception {
+    long tenant;
+    long id;
+    try (Connection c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "join-vs-cancel-owner");
+      id = InvitationFixtures.inviteForAWeek(c, tenant, "join.cancel@gmail.com");
+    }
+    given().basePath("").get("/api/me").then().statusCode(200);
+
+    // The owner's cancel holds the invitation, the join arrives, the cancel commits.
+    var response =
+        BlockedRequest.whileHeld(
+            source,
+            holder -> {
+              TestSql.rows(holder, "SELECT id FROM staff_invitation WHERE id = ? FOR UPDATE", id);
+              TestSql.execute(holder, "DELETE FROM staff_invitation WHERE id = ?", id);
+            },
+            true,
+            () -> accept(id));
+
+    response.then().statusCode(404).body("detail", org.hamcrest.Matchers.is("Not found"));
+    assertEquals(0, staffRows(tenant));
+    assertEquals(0, invitationRows(tenant));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "join-vs-held",
+      roles = {"user"})
+  @OidcSecurity(
+      claims = {
+        @Claim(key = "sub", value = "join-vs-held"),
+        @Claim(key = "email", value = "join.held@gmail.com"),
+        @Claim(key = "email_verified", value = "true", type = ClaimType.BOOLEAN)
+      })
+  void aJoinThatWaitedForTheInvitationJoinsWhenTheHolderLetsGo() throws Exception {
+    long tenant;
+    long id;
+    try (Connection c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "join-vs-held-owner");
+      id = InvitationFixtures.inviteForAWeek(c, tenant, "join.held@gmail.com");
+    }
+    given().basePath("").get("/api/me").then().statusCode(200);
+
+    var response =
+        BlockedRequest.whileHeld(
+            source,
+            holder ->
+                TestSql.rows(holder, "SELECT id FROM staff_invitation WHERE id = ? FOR UPDATE", id),
+            false,
+            () -> accept(id));
+
+    response.then().statusCode(204);
+    assertEquals(1, staffRows(tenant));
+    assertEquals(0, invitationRows(tenant));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "join-vs-create",
+      roles = {"user"})
+  @OidcSecurity(
+      claims = {
+        @Claim(key = "sub", value = "join-vs-create"),
+        @Claim(key = "email", value = "join.create@gmail.com"),
+        @Claim(key = "email_verified", value = "true", type = ClaimType.BOOLEAN)
+      })
+  void aJoinRacingACreateBySameSubjectLetsExactlyOneSucceed() throws Exception {
+    long tenant;
+    long id;
+    try (Connection c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "join-vs-create-owner");
+      id = InvitationFixtures.inviteForAWeek(c, tenant, "join.create@gmail.com");
+    }
+    given().basePath("").get("/api/me").then().statusCode(200);
+
+    var responses =
+        BlockedRequest.whileHeldByAll(
+            source,
+            holdingTheIdentityLock("join-vs-create"),
+            true,
+            List.of(
+                () -> accept(id),
+                () ->
+                    given()
+                        .basePath("")
+                        .contentType("application/json")
+                        .body("{\"name\":\"Own Shop\",\"cutoff\":\"16:00\",\"deliveryDays\":[1,2]}")
+                        .post("/api/tenants")));
+
+    int accepted = responses.get(0).statusCode();
+    int created = responses.get(1).statusCode();
+    assertTrue(
+        (accepted == 204 && created == 409) || (accepted == 409 && created == 201),
+        "accept " + accepted + ", create " + created);
+    try (Connection c = source.getConnection()) {
+      long staff =
+          ((Number)
+                  TestSql.one(
+                          c,
+                          "SELECT count(*) AS n FROM staff_member s JOIN external_identity e"
+                              + " ON e.user_id = s.user_id WHERE e.subject = ?",
+                          "join-vs-create")
+                      .get("n"))
+              .longValue();
+      long owned =
+          ((Number)
+                  TestSql.one(
+                          c,
+                          "SELECT count(*) AS n FROM business b JOIN external_identity e"
+                              + " ON e.user_id = b.owner_user_id WHERE e.subject = ?",
+                          "join-vs-create")
+                      .get("n"))
+              .longValue();
+      assertEquals(1, staff + owned);
     }
   }
 }

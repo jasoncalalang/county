@@ -53,7 +53,9 @@ public class Invitations {
   /**
    * Joins the signed-in user to the business that invited the token's address, and deletes the
    * invitation, in one transaction. The membership is the user behind {@code subject}: the address
-   * is read once, here, and never again.
+   * is read once, here, and never again. The token's name and email are recorded on the user as
+   * {@code GET /me} records them, so the owner sees who joined even if they never open the
+   * dashboard; a refusal rolls that back with everything else.
    *
    * <p>Locks follow ADR 0015. The first lock is the per-identity advisory lock a first sign-in
    * and {@code POST /tenants} also take, so a user cannot join and create at once and two joins by
@@ -64,7 +66,7 @@ public class Invitations {
    */
   @Transactional
   public void accept(String subject, Requests.TokenEmail token, long id) {
-    var user = identities.user(subject, null, null);
+    var user = identities.user(subject, token.name(), token.email());
     if (tenants.memberOf(user.id).isPresent())
       throw Refusal.conflict("You already belong to a business");
     String address = InvitationRules.claimable(token).orElseThrow(Refusal::notFound);

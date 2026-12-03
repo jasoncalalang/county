@@ -747,7 +747,7 @@ test("price tier retire: resellers keep its prices, nobody new can be given it, 
   const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items;
   const tocino = products.find((p: { name: string }) => p.name === "Tocino");
   await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
-  const resellers = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items;
   const rosa = resellers.find((r: { name: string }) => r.name === "Aling Rosa");
   await request.put(`${API}/resellers/${rosa.id}/price-tier`, { headers: OWNER, data: { priceTierId: suki.id } });
 
@@ -889,7 +889,7 @@ test("price tier assignment: a tier retired behind the dialog's back is refused,
   await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"]] });
   const wholesale = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } })).json();
   const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
-  const [rosa] = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  const [rosa] = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items;
   await request.put(`${API}/resellers/${rosa.id}/price-tier`, { headers: OWNER, data: { priceTierId: wholesale.id } });
 
   const page = await signedIn(browser, baseURL!);
@@ -1106,7 +1106,7 @@ async function fileReport(request: APIRequestContext, orderId: number, received:
 
 /** A draft quote for the first reseller. */
 async function draftQuote(request: APIRequestContext, lines: Lines = ORDINARY_LINES): Promise<number> {
-  const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()) as { id: number }[];
+  const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items as { id: number }[];
   const made = await request.post(`${API}/quotes`, {
     headers: OWNER,
     data: { resellerId: resellers[0].id, expiresOn: "2099-12-31", lines: await lineBodies(request, lines) },
@@ -1207,7 +1207,7 @@ test("phone: names of 80 characters without a space and the largest price do not
   await confirmOrder(request, reported);
   await deliverOrder(request, reported);
   await fileReport(request, reported, [[product, 0]], "Nothing arrived");
-  const resellerId = ((await (await request.get(`${API}/resellers`, { headers: OWNER })).json()) as { id: number }[])[0].id;
+  const resellerId = ((await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items as { id: number }[])[0].id;
   expect((await request.put(`${API}/resellers/${resellerId}/price-tier`, { headers: OWNER, data: { priceTierId: tierId } })).status()).toBe(200);
   const quoteId = await draftQuote(request, [[product, 1]]);
   const page = await signedIn(browser, baseURL!, PHONE);
@@ -1504,4 +1504,81 @@ test("products: search by name keeps the address, shows markup as text, and Clea
   await expect(table.getByRole("row")).toHaveCount(4);
   await expect(search.getByLabel("Search products")).toHaveValue("");
   await expect(page).toHaveURL(/\/products$/);
+});
+
+const pad = (n: number, width = 2) => String(n).padStart(width, "0");
+const RESELLERS: [string, string][] = Array.from({ length: 51 }, (_, i) => [`Reseller ${pad(i + 1)}`, `0917 000 0${pad(i + 1, 3)}`]);
+const ITEMS: [name: string, unit: "pack", price: number][] = NAMES.map((name, i) => [name, "pack", 10 + i]);
+
+test("resellers: a page is 50 rows, Load more reads the 51st, a search finds by name, and adding one reveals its link", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"], ...RESELLERS.slice(0, 50)] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50 resellers, by name
+  await expect(table.getByRole("cell", { name: "Aling Rosa" })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "Reseller 50" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("cell", { name: "Reseller 50" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  const search = page.getByRole("search");
+  await search.getByLabel("Search resellers").fill("ROSA");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("cell", { name: "Aling Rosa" })).toBeVisible();
+  // A mobile number is not searched, so it finds nobody.
+  await search.getByLabel("Search resellers").fill("0917 123 4567");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByText("No resellers match “0917 123 4567”.")).toBeVisible();
+  await search.getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row")).toHaveCount(51);
+  await expect(page).toHaveURL(/\/resellers$/);
+
+  await page.getByRole("button", { name: "Add reseller" }).first().click();
+  const add = page.getByRole("dialog", { name: "Add reseller" });
+  await add.getByLabel("Name").fill("Zeny");
+  await add.getByLabel("Mobile number").fill("0918 765 4321");
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  const reveal = page.getByRole("dialog", { name: "Send this link to Zeny" });
+  await expect(reveal.getByText("Anyone with the link can order as Zeny.")).toBeVisible();
+  await expect(reveal.locator("div", { hasText: "/order/" }).last()).toHaveText(/\/order\/[A-Za-z0-9_-]{22}$/);
+});
+
+test("the other readers see past the first page: New quote, Order detail, Quote detail and Price tiers", async ({ browser, baseURL, request }) => {
+  const links = await freshBusiness(request, { products: ITEMS, resellers: RESELLERS });
+  expect((await request.post(`${API}/__now`, { data: { at: "2026-12-02T02:00:00Z" } })).status()).toBe(204);
+  const last = RESELLERS[50];
+  const found = await (await request.get(`${API}/resellers?q=${encodeURIComponent(last[0])}`, { headers: OWNER })).json();
+  const reseller = found.items[0];
+  const products = (await (await request.get(`${API}/products?limit=200`, { headers: OWNER })).json()).items as { id: number }[];
+  const token = links[50].split("/").pop();
+  const placed = await request.post(`${API}/order/${token}/orders`, {
+    data: { lines: [{ productId: products[0].id, quantity: 2 }], note: "", idempotencyKey: randomUUID() },
+  });
+  expect(placed.status()).toBe(201);
+  const order = await placed.json();
+  const quote = await (
+    await request.post(`${API}/quotes`, {
+      headers: OWNER,
+      data: { resellerId: reseller.id, expiresOn: "2026-12-20", lines: [{ productId: products[1].id, quantity: 3 }] },
+    })
+  ).json();
+  const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  expect((await request.put(`${API}/resellers/${reseller.id}/price-tier`, { headers: OWNER, data: { priceTierId: tier.id } })).status()).toBe(200);
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/quotes/new");
+  await expect(page.getByLabel("Quantity of Item 51")).toBeVisible();
+  await expect(page.getByLabel("Reseller", { exact: true }).locator("option")).toHaveCount(52); // choose, and 51 resellers
+  await expect(page.getByLabel("Reseller", { exact: true }).locator("option", { hasText: "Reseller 51" })).toHaveCount(1);
+
+  await page.goto(`/orders/${order.id}`);
+  await expect(page.getByText("0917 000 0051")).toBeVisible();
+  await page.goto(`/quotes/${quote.id}`);
+  await expect(page.getByText("0917 000 0051")).toBeVisible();
+
+  await page.goto("/price-tiers");
+  await expect(page.getByRole("row", { name: /Suki/ }).getByText("1 reseller", { exact: true })).toBeVisible();
 });

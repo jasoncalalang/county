@@ -313,6 +313,14 @@ function pageOf(res, url, rows, list) {
   const more = found.length > limit;
   return send(res, 200, { items, nextCursor: more ? cursorOf(list.tag, list.key(items.at(-1))) : null });
 }
+/** Resellers: by lower-cased name, then as created. */
+const RESELLER_LIST = {
+  tag: "r",
+  parts: 2,
+  key: (r) => [r.name.toLowerCase(), r.id],
+  fromParts: ([name, id]) => (typeof name === "string" && !name.includes("\0") && Number.isInteger(id) && id >= 1 ? [name, id] : null),
+  compare: (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]),
+};
 /** Products: active first, then as created. */
 const PRODUCT_LIST = {
   tag: "p",
@@ -544,7 +552,7 @@ createServer(async (req, res) => {
         db.resellers.push(r);
         return send(res, 201, r);
       }
-      return send(res, 200, db.resellers);
+      return pageOf(res, url, db.resellers, RESELLER_LIST);
     }
     if (path === "/price-tiers") {
       if (req.method === "POST") {

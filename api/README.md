@@ -80,8 +80,8 @@ Owner: `/me`, `POST /tenants`, `GET/PUT /settings`,
 `GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`,
 `GET /products?limit=&after=&q=`, `POST /products`, `PUT /products/{id}`, `GET /resellers?limit=&after=&q=`,
 `POST /resellers`, `PUT /resellers/{id}`,
-`POST /resellers/{id}/{block|unblock|reissue-link}`, `GET /orders?date=&status=`,
-`GET /orders/{id}`, `POST /orders/{id}/{confirm|cancel|deliver|mark-paid}`,
+`POST /resellers/{id}/{block|unblock|reissue-link}`, `GET /orders?limit=&after=&q=&date=&status=`,
+`GET /orders/counts?date=`, `GET /orders/{id}`, `POST /orders/{id}/{confirm|cancel|deliver|mark-paid}`,
 `GET /production-run?date=YYYY-MM-DD`.
 
 Owner, price tiers (Beyond v1, dashboard screens are web item PI1; see the build plan in
@@ -91,7 +91,7 @@ county-architecture): `GET/POST /price-tiers`, `PUT /price-tiers/{id}`,
 tier price where one is set, else the product's base price.
 
 Owner, quotes (Beyond v1; build plan §3 in county-architecture):
-`GET /quotes?status=&resellerId=`, `POST /quotes`, `GET /quotes/{id}`,
+`GET /quotes?limit=&after=&q=&status=&resellerId=`, `GET /quotes/counts`, `POST /quotes`, `GET /quotes/{id}`,
 `POST /quotes/{id}/{send|cancel}`. A quote prices its lines for one reseller as an order
 placed now would be (tier price, else base price) and captures them. Only a sent quote
 shows on the reseller's link.
@@ -129,8 +129,8 @@ reseller's link leaves them blocked, and unblocking does not renew an expired li
 days from the migration. The owner's reseller operations are one method each in `OwnerResellerResource`
 (`GET/POST /resellers`, `PUT /resellers/{id}`, `POST /resellers/{id}/block`, `/unblock`, `/reissue-link`).
 
-Search and paging (PI4 PR A; plan `docs/superpowers/plans/2026-12-03-search-and-pagination.md`): `GET /products` and
-`GET /resellers` answer one page, `{"items": [...], "nextCursor": "..." | null}`, where null is the end of the list;
+Search and paging (PI4; plan `docs/superpowers/plans/2026-12-03-search-and-pagination.md`): `GET /products`,
+`GET /resellers`, `GET /orders` and `GET /quotes` answer one page, `{"items": [...], "nextCursor": "..." | null}`, where null is the end of the list;
 the rows keep their shape. `limit` is a whole number from 1 to 200 (default 50), `after` is the `nextCursor` of the
 previous page, and `q` is 1 to 80 characters after trimming. Each is refused, never clamped, as a 422 keyed by its name
 (`Use a number from 1 to 200`, `Use the nextCursor of the previous page`, `Use 1 to 80 characters`), also when it is
@@ -144,9 +144,24 @@ the caller within their own rows; `api/Cursors` checks its shape, types and boun
 sort key changes between two pages (a product switched off, a reseller renamed) can appear on both or on neither; a row
 inserted between pages never repeats or drops another. A page costs one query of at most `limit + 1` rows (plus one
 grouped query for the page's last orders on resellers), no `count(*)` and no new index. Nothing under `/order/{token}`
-takes the three parameters. Deploying this changes the shape of two lists: a dashboard tab opened before the release
+takes the three parameters. Deploying this changes the shape of four lists: a dashboard tab opened before the release
 must be reloaded, and the new dashboard reads an older API's bare arrays as whole lists with no search and no "Load
-more". `GET /orders` and `GET /quotes` still answer arrays; PR B (`pi4-order-lists`) pages them.
+more", and a 404 from the two count endpoints as no numbers.
+
+Orders and quotes (PI4 PR B): both take `limit`, `after` and `q` beside their own filters (`date` and `status` on
+orders; `status` and `resellerId` on quotes) and are checked the same way. Orders come placed, confirmed, delivered,
+cancelled (the declaration order of `OrderRules.Status`, never a string compared in SQL), then newest number first, with
+cursors like `["o", "placed", 51]`; quotes come newest number first, `["q", 51]`. `q` is a case-insensitive substring of
+the reseller's name, or the exact number: `12` or `#12` on orders, `12`, `Q12` or `#Q12` on quotes (1 to 18 digits,
+at least 1; anything else is only a name). A mobile number, a link token and an item name are not searched.
+`GET /orders/counts?date=YYYY-MM-DD` answers `{placed, confirmed, delivered, cancelled, earliestOpenDeliveryDate}`, each
+status `{count, total}` with the total in pesos, for one delivery date or, with no `date`, for all; the earliest open date
+is the earliest delivery date of a placed or confirmed order, null when there is none. It is one grouped query.
+`GET /quotes/counts` answers `{draft, sent, accepted, declined, expired, cancelled}`, a sent quote past its last day
+counting as expired at the injected clock's date in Manila, as the quote rows do. Both counts are owner-only, read the
+tenant from the credential, and answer an owner with no rows zeros (and a null date). The dashboard
+reads its chips, summary line, navigation count, default delivery date and Production run footer from them, not from
+a list.
 
 Order history (W3): every successful order action (confirm, cancel by the owner, cancel by the
 reseller, deliver, mark paid) writes one `order_event` row in the transaction that changes the

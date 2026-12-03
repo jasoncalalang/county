@@ -119,6 +119,14 @@ describe("loadRows", () => {
     expect(result).toMatchObject({ more: false, paged: false });
   });
 
+  test("a page and then a bare array in one walk (old and new API behind one address) shows the bare array's rows once", async () => {
+    const { get, asked } = fakeGet([{ items: rows(1, 200), nextCursor: "c1" }, rows(1, 250)]);
+    const result = await loadRows<{ id: number }>(get, "/products", {}, Infinity);
+    expect(asked).toHaveLength(2);
+    expect(result.items.map((r) => r.id)).toEqual(rows(1, 250).map((r) => r.id));
+    expect(result).toMatchObject({ more: false, paged: false });
+  });
+
   test("stops at a page with no rows, even one that has a cursor", async () => {
     const { get, asked } = fakeGet([
       { items: rows(1, 2), nextCursor: "c1" },

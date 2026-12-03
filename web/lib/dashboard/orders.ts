@@ -1,35 +1,12 @@
 // Pure helpers for the dashboard's order screens, kept apart so they can be tested.
-import type { OrderEventView, OrderItemView, OrderSummaryView, OrderView } from "../api-types";
-import { formatMoney, manilaDate, type Status } from "../format";
+import type { OrderEventView, OrderItemView, OrderView } from "../api-types";
+import type { Status } from "../format";
 
 export const ORDER_FILTERS: (Status | "all")[] = ["all", "placed", "confirmed", "delivered", "cancelled"];
 
 /** The status chip the address asks for; anything the page does not list is "all". */
 export function orderFilter(wanted: string | null): Status | "all" {
   return (ORDER_FILTERS as string[]).includes(wanted ?? "") ? (wanted as Status) : "all";
-}
-
-const RANK: Record<Status, number> = { placed: 0, confirmed: 1, delivered: 2, cancelled: 3 };
-
-/** Placed first, then confirmed, delivered, cancelled; newest first within a status (UI 6.3). */
-export function sortOrders<T extends Pick<OrderSummaryView, "status" | "placedAt">>(orders: T[]): T[] {
-  return [...orders].sort((a, b) => RANK[a.status] - RANK[b.status] || b.placedAt.localeCompare(a.placedAt));
-}
-
-export function countByStatus(orders: Pick<OrderSummaryView, "status">[]): Record<Status | "all", number> {
-  const counts = { all: orders.length, placed: 0, confirmed: 0, delivered: 0, cancelled: 0 };
-  for (const o of orders) counts[o.status] += 1;
-  return counts;
-}
-
-/** "3 orders · ₱5,280.00" and, apart, "1 needs confirmation". The total leaves out cancelled. */
-export function summarize(orders: Pick<OrderSummaryView, "status" | "total">[]): { main: string; warning: string | null } {
-  const total = orders.filter((o) => o.status !== "cancelled").reduce((sum, o) => sum + Math.round(o.total * 100), 0);
-  const placed = orders.filter((o) => o.status === "placed").length;
-  return {
-    main: `${orders.length} ${orders.length === 1 ? "order" : "orders"} · ${formatMoney(total / 100)}`,
-    warning: placed ? `${placed} ${placed === 1 ? "needs" : "need"} confirmation` : null,
-  };
 }
 
 /** "10 pack Longganisa Hamonado, 5 kg Tocino", one line per row (UI design 6.3). */
@@ -58,22 +35,6 @@ export function stepDeliveryDay(iso: string, deliveryDays: number[], direction: 
     if (days.includes(isoWeekday(date))) return date;
   }
   return addDays(iso, direction);
-}
-
-/**
- * The date the Orders and Production run pages open on: the earliest delivery date with an
- * order not yet delivered or cancelled, else the next delivery date, which the API's settings
- * preview gives. `next` is only absent when that call failed; then the next configured
- * delivery day after today stands in.
- */
-export function defaultDeliveryDate(
-  open: Pick<OrderSummaryView, "deliveryDate">[],
-  deliveryDays: number[],
-  next?: string,
-  now: Date = new Date(),
-): string {
-  const earliest = open.map((o) => o.deliveryDate).sort()[0];
-  return earliest ?? next ?? stepDeliveryDay(manilaDate(now), deliveryDays, 1);
 }
 
 /** The settings preview's query string: `cutoff=16:00&deliveryDays=1&deliveryDays=4`. */

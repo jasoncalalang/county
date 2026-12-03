@@ -99,6 +99,14 @@ Staff screens.
 | A20 | No credential, or a reseller's link token as the bearer, on any operation here | `@Authenticated`: 401 | `OwnerAuthApiTest` walk (B adds the six paths to `NAMED`), I3 |
 | A21 | Version skew shows staff an owner-only control that works, or hides the owner's | The API refuses whatever the page shows; a missing `role` reads as owner only on an API that has no staff | W1, W2, E3, E6 |
 
+Residual risks found in review of PR A, with their controls:
+
+| # | Residual risk | Control |
+|---|---|---|
+| X1 | A removed staff member keeps every reseller link they saw: a link is a bearer credential until it expires or is reissued | The owner reissues links after a removal. PR B's Remove dialog says so ("Their access ends now. Links they saw still work until you reissue them."), pinned by a wording test (W11) |
+| X2 | A staff member can reissue every reseller's link, locking resellers out until the links are resent | Accepted: it follows from PD5 (staff keep Reissue link). The audit log of increment 6 will show who |
+| X3 | `GET /price-tiers/{id}/prices` is owner only, but staff can read any tier's price by drafting a quote for a reseller on that tier | Accepted: the owner-only rule hides the editor and the tier tables, not the prices. Staff see prices on orders and quotes anyway |
+
 ## 3. Design
 
 ### Data model
@@ -226,6 +234,12 @@ and shows them set-up.
 
 Renumber if another PR merges first.
 
+Deploy note for PR B: a rollback from B to A is not safe while staff exist. A's release still honours
+`staff_member` rows, records the owner's user id on a staff member's confirm, cancel, deliver and
+mark paid in the append-only `order_event` table (`OrderActions.java:112`), and has no removal
+endpoint. Roll back past A, or delete the staff rows first. A rollback past A fails closed (the
+version-skew table).
+
 ### OpenAPI
 
 `./gradlew updateOpenApi`, the diff committed in the `feat:` that causes it.
@@ -260,8 +274,14 @@ PR B:
   invitations, an invite form, Remove and Cancel invitation behind the existing dialog. After an
   invite it shows a line to copy: "Ask them to open {origin} and sign in with Google as {email}.
   The invitation lasts 7 days." `navFor` adds the Staff link only when the API said `role: "owner"`.
+  The Remove dialog says that links the member saw still work until the owner reissues them (X1);
+  `lib/dashboard/staff.ts` holds the sentence as `removeWarning` so a unit test can pin it.
+- `app/(dashboard)/_components/shell.tsx`: PR A stores the defaulted role (an `/me` with a tenant and
+  no role reads as `owner`, lines 54 and 55) and, on a poll, never replaces the business it already
+  holds. B must keep the raw API role beside it for the Staff link, so an older API (no role) shows
+  no Staff link, and must replace the business when `/me` names a different one.
 - `lib/dashboard/staff.ts` (new): `readInviteForm` (the bounds above), `invitationState(invitation,
-  now)`, `inviteHint(origin, email)`.
+  now)`, `inviteHint(origin, email)`, `removeWarning`.
 - `app/setup/page.tsx`: "Signed in as {email}" and Sign out; above the form, one card per
   invitation, "{business} invited you to join as staff" with Join; a 409 from Join goes to Orders.
   `lib/dashboard/invitations.ts` (new): `loadInvitations(get)`, empty on a 404.
@@ -276,7 +296,8 @@ PR B:
 |---|---|---|
 | New web, older API | `/me` has no `role`: read as owner, with no Staff link; `GET /invitations` is 404: no cards | The older API has no staff, so every member is the owner. Less is shown, nothing wrong. W1, W2, W8, E3, E6 |
 | Older web (open tab), new API | The owner's tab works as before. A person who joins from a new tab and still has an old one sees every link there; each owner-only call is 403 and the old tab shows its usual failure text. A staff event with no name reads "Owner" in an old tab | The API refuses whatever the page shows. A reload fixes the label |
-| Rollback while staff exist | Staff get `tenant: null` and the set-up screen from the older API | Fails closed. Deploy note: staff must not create a business then; if one does, ownership wins and the owner removes the stale row |
+| Rollback past A while staff exist (to the release before PR A) | Staff get `tenant: null` and the set-up screen from the older API | Fails closed. Deploy note: staff must not create a business then; if one does, ownership wins and the owner removes the stale row |
+| Rollback from B to A while staff exist | PR A's release honours `staff_member` rows, so staff keep working. It records the owner's user id on a staff member's confirm, cancel, deliver and mark paid (`OrderActions.java:112`, `history.byOwner(... owner.ownerUserId ...)`) in the append-only `order_event` table, and has no endpoint to remove staff | Not fail-closed: access stays and the record of who acted is wrong for as long as A runs. Deploy note for PR B: roll back past A, or delete the `staff_member` rows first |
 | Between A and B | `role` is `owner` for everyone with a business; nothing is hidden | No staff row can exist |
 
 ### Docs, in each PR
@@ -366,6 +387,7 @@ cannot pass before the operation exists.
 | W8 | `loadInvitations`: the list; empty on a 404; throws on anything else | `web/lib/dashboard/invitations.test.ts` (new) | stub |
 | W9 | `orderHistory`: a nameless event reads "Staff" with `actorRole: "staff"`, "Owner" for the owner, and "Owner" when an older API sends no `actorRole` | `web/lib/dashboard/orders.test.ts` | "Owner" for staff |
 | W10 | `navFor`: the Staff link only when the API said `role: "owner"`; `proxy.ts` guards `/staff` | `roles.test.ts`, `structure.test.ts` | no link; no folder |
+| W11 | `removeWarning` is the sentence that says links the member saw work until the owner reissues them; the Remove dialog shows it | `web/lib/dashboard/staff.test.ts`, `web/e2e/demo.spec.ts` (E4) | stub |
 | E4 | Fake API: the owner invites, sees the line to copy and the pending row, cancels it, and removes a member through the dialog; staff have no Staff link and `/staff` shows the owner-only notice | `web/e2e/demo.spec.ts` | no page |
 | E5 | Fake API: a signed-in user with no business and one invitation sees the card, "Signed in as", and the set-up form; a business named `<img src=x onerror=alert(1)>` is text; Join lands on Orders with the staff navigation | same | no card |
 | E6 | Fake API in `/__legacy`: no Staff link; set-up shows no card and no error | same | guard for A21: passes when written; say so |

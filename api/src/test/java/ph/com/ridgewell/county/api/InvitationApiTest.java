@@ -281,4 +281,75 @@ class InvitationApiTest {
         List.of(id),
         invitations.open(rightful("  INV.Alike@Gmail.COM ")).stream().map(r -> r.id()).toList());
   }
+
+  /**
+   * The caller's token cannot claim the invitation: it is not listed, accepting it is the plain 404,
+   * nothing is written, and then the rightful claimant, whose token Google vouches for, joins it.
+   */
+  private void assertNotListedNotJoinableThenTheRightfulOneJoins(
+      String invited, String subject, Requests.TokenEmail rightful) throws SQLException {
+    clock.pin(NOW);
+    long tenant = business(subject + "-owner", "Casa Rosa");
+    long id = inviteForAWeek(tenant, invited);
+
+    var listed = list();
+    listed.then().statusCode(200);
+    assertEquals("[]", listed.asString().replaceAll("\\s", ""));
+    given()
+        .basePath("")
+        .post("/api/invitations/" + id + "/accept")
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(1L, InvitationFixtures.invitations(c, tenant));
+      assertEquals(
+          0L,
+          ((Number)
+                  TestSql.one(c, "SELECT count(*) AS n FROM staff_member WHERE tenant_id = ?", tenant)
+                      .get("n"))
+              .longValue());
+    }
+
+    invitations.accept(subject + "-rightful", rightful, id);
+    try (Connection c = source.getConnection()) {
+      assertEquals(0L, InvitationFixtures.invitations(c, tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "inv-hd-boolean",
+      roles = {"user"})
+  @OidcSecurity(
+      claims = {
+        @Claim(key = "sub", value = "inv-hd-boolean"),
+        @Claim(key = "email", value = "inv.hd.boolean@acme.example"),
+        @Claim(key = "email_verified", value = "true", type = ClaimType.BOOLEAN),
+        @Claim(key = "hd", value = "true", type = ClaimType.BOOLEAN)
+      })
+  void anHdClaimThatIsNotTextIsNoWorkspaceDomain() throws SQLException {
+    assertNotListedNotJoinableThenTheRightfulOneJoins(
+        "inv.hd.boolean@acme.example",
+        "inv-hd-boolean",
+        new Requests.TokenEmail("inv.hd.boolean@acme.example", Boolean.TRUE, "acme.example"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "inv-email-number",
+      roles = {"user"})
+  @OidcSecurity(
+      claims = {
+        @Claim(key = "sub", value = "inv-email-number"),
+        @Claim(key = "email", value = "12345", type = ClaimType.INTEGER),
+        @Claim(key = "email_verified", value = "true", type = ClaimType.BOOLEAN),
+        @Claim(key = "hd", value = "acme.example")
+      })
+  void anEmailClaimThatIsNotTextIsNoAddress() throws SQLException {
+    assertNotListedNotJoinableThenTheRightfulOneJoins(
+        "inv.email.number@acme.example",
+        "inv-email-number",
+        new Requests.TokenEmail("inv.email.number@acme.example", Boolean.TRUE, "acme.example"));
+  }
 }

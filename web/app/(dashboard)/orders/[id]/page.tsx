@@ -61,40 +61,42 @@ export default function OrderDetailPage() {
 
       <div className={ui.detail}>
         <section>
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th scope="col">Product</th>
-                <th scope="col" className={ui.right}>
-                  Qty
-                </th>
-                <th scope="col" className={ui.right}>
-                  Unit price
-                </th>
-                <th scope="col" className={ui.right}>
-                  Line total
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {order.lines.map((line) => (
-                <tr key={line.productId}>
-                  <td>{line.productName}</td>
-                  <td className={ui.right}>
-                    {line.quantity} {line.unit}
-                  </td>
-                  <td className={ui.right}>{formatMoney(line.price)}</td>
-                  <td className={ui.right}>{formatMoney(line.total)}</td>
+          <div className={ui.tableScroll}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Product</th>
+                  <th scope="col" className={ui.right}>
+                    Qty
+                  </th>
+                  <th scope="col" className={ui.right}>
+                    Unit price
+                  </th>
+                  <th scope="col" className={ui.right}>
+                    Line total
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={3}>Total</td>
-                <td className={ui.right}>{formatMoney(order.total)}</td>
-              </tr>
-            </tfoot>
-          </table>
+              </thead>
+              <tbody>
+                {order.lines.map((line) => (
+                  <tr key={line.productId}>
+                    <td>{line.productName}</td>
+                    <td className={ui.right}>
+                      {line.quantity} {line.unit}
+                    </td>
+                    <td className={ui.right}>{formatMoney(line.price)}</td>
+                    <td className={ui.right}>{formatMoney(line.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={3}>Total</td>
+                  <td className={ui.right}>{formatMoney(order.total)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
           {order.note && <blockquote className={ui.quote}>{order.note}</blockquote>}
           <DiscrepancySection order={order} />
         </section>

@@ -44,6 +44,7 @@ test("J3.1 sees the order as a card", async ({ browser }) => {
     await expect(card(phone).getByText("₱1,200.00")).toBeVisible();
     await expect(card(phone).getByText("Placed")).toBeVisible();
     await expect(phone.getByRole("table")).toHaveCount(0);
+    expect(await fitsWidth(phone)).toBe(true);
   });
 });
 
@@ -51,27 +52,32 @@ test("J3.2 confirms, delivers and marks paid", async () => {
   await journey.step("Order 1 confirmed from its card", phone, async () => {
     await card(phone).getByRole("button", { name: "Confirm" }).click();
     await expect(card(phone).getByText("Confirmed")).toBeVisible();
+    expect(await fitsWidth(phone)).toBe(true);
   });
 
   await journey.step("The production run lists what to make", phone, async () => {
     await nav(phone).getByRole("link", { name: "Production run" }).click();
     await expect(phone.getByRole("row", { name: /Longganisa Hamonado pack 10 1/ })).toBeVisible();
+    expect(await fitsWidth(phone)).toBe(true);
   });
 
   await journey.step("Was order 1 paid? No", phone, async () => {
     await nav(phone).getByRole("link", { name: "Orders" }).click();
     await card(phone).getByRole("button", { name: "Deliver" }).click();
     await expect(phone.getByRole("dialog", { name: "Was order #1 paid?" })).toBeVisible();
+    expect(await fitsWidth(phone)).toBe(true);
   });
 
   await journey.step("Order 1 delivered, unpaid", phone, async () => {
     await phone.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
     await expect(card(phone).getByText("Unpaid")).toBeVisible();
+    expect(await fitsWidth(phone)).toBe(true);
   });
 
   await journey.step("Order 1 marked paid", phone, async () => {
     await card(phone).getByRole("button", { name: "Mark paid" }).click();
     await expect(card(phone).getByText("Paid", { exact: true })).toBeVisible();
+    expect(await fitsWidth(phone)).toBe(true);
   });
 });
 

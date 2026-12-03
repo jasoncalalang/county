@@ -70,30 +70,32 @@ export default function ProductionRunPage() {
             </div>
           ) : (
             <>
-              <table className={ui.table}>
-                <thead>
-                  <tr>
-                    <th scope="col">Product</th>
-                    <th scope="col">Unit</th>
-                    <th scope="col" className={ui.right}>
-                      Quantity
-                    </th>
-                    <th scope="col" className={ui.right}>
-                      Orders
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {run.lines.map((line) => (
-                    <tr key={line.productId}>
-                      <td>{line.productName}</td>
-                      <td>{line.unit}</td>
-                      <td className={ui.right}>{line.quantity}</td>
-                      <td className={ui.right}>{line.orderCount}</td>
+              <div className={ui.tableScroll}>
+                <table className={ui.table}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Product</th>
+                      <th scope="col">Unit</th>
+                      <th scope="col" className={ui.right}>
+                        Quantity
+                      </th>
+                      <th scope="col" className={ui.right}>
+                        Orders
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {run.lines.map((line) => (
+                      <tr key={line.productId}>
+                        <td>{line.productName}</td>
+                        <td>{line.unit}</td>
+                        <td className={ui.right}>{line.quantity}</td>
+                        <td className={ui.right}>{line.orderCount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <p className={`${ui.small} ${ui.freshness}`}>
                 {confirmed.length} confirmed {confirmed.length === 1 ? "order" : "orders"} · {formatMoney(total)}
               </p>

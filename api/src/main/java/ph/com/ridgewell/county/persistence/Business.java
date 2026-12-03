@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.persistence;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 import java.time.LocalTime;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 
 /** The tenant. Every other row carries its id. */
 @Entity
@@ -51,5 +53,21 @@ public class Business extends PanacheEntityBase {
         .getResultStream()
         .findFirst()
         .orElse(null);
+  }
+
+  /** Sets the name, cut-off and delivery days a settings form carries, or throws its field errors. */
+  public void applySettings(Requests.Settings input) {
+    name = input.name().trim();
+    cutoff = cutoff(input.cutoff());
+    deliveryDays = input.deliveryDays().toArray(Integer[]::new);
+  }
+
+  /** A cut-off time such as {@code 16:00}, or a field error. */
+  public static LocalTime cutoff(String value) {
+    try {
+      return LocalTime.parse(value);
+    } catch (java.time.DateTimeException | NullPointerException e) {
+      throw Refusal.field("cutoff", "Enter a time such as 16:00");
+    }
   }
 }

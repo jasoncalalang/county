@@ -64,7 +64,7 @@ public class Accounts {
     var user = user(subject, null, null);
     var business = new Business();
     business.ownerUserId = user.id;
-    Owners.apply(business, input);
+    business.applySettings(input);
     if (tenants.memberOf(user.id).isPresent())
       throw Refusal.conflict("You already belong to a business");
     business.persist();

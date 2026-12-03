@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { invitationState, inviteFailure, inviteHint, readInviteForm, removeWarning } from "./staff";
+import { invitationState, inviteFailure, inviteHint, memberName, readInviteForm, removeWarning } from "./staff";
 
 // The Staff screen's logic (ADR 0022): what the invite form accepts, how an invitation reads at a
 // given time, the line the owner copies to the invited person, and what a refusal says.
@@ -110,5 +110,21 @@ describe("inviteFailure", () => {
     expect(inviteFailure(new ApiError({ status: 403 }))).toEqual({ form: "Only the owner can do this" });
     expect(inviteFailure(new ApiError({ status: 500 }))).toEqual({ form: "Could not save, try again" });
     expect(inviteFailure(new TypeError("network"))).toEqual({ form: "Could not save, try again" });
+  });
+});
+
+describe("memberName", () => {
+  it("is the display name", () => {
+    expect(memberName({ displayName: "Ramon Cruz", email: "ramon.cruz@gmail.com" })).toBe("Ramon Cruz");
+  });
+
+  it("is the address when there is no display name, or it is blank", () => {
+    expect(memberName({ displayName: null, email: "ramon.cruz@gmail.com" })).toBe("ramon.cruz@gmail.com");
+    expect(memberName({ displayName: "  ", email: "ramon.cruz@gmail.com" })).toBe("ramon.cruz@gmail.com");
+  });
+
+  it("is a plain word when there is neither", () => {
+    expect(memberName({ displayName: null, email: null })).toBe("Staff member");
+    expect(memberName({ displayName: "", email: " " })).toBe("Staff member");
   });
 });

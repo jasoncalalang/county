@@ -1,4 +1,4 @@
-import type { InvitationInput, StaffInvitationView } from "../api-types";
+import type { InvitationInput, StaffInvitationView, StaffMemberView } from "../api-types";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 
 export type InviteErrors = { email?: string; form?: string };
@@ -39,4 +39,9 @@ export function inviteFailure(error: unknown): InviteErrors {
   // The limit of 50 is a 409 whose message says so.
   if (hasStatus(error, 409)) return { form: error.message };
   return { form: unexpectedFailure(error) ?? undefined };
+}
+
+/** What to call a member on the screen: their display name, else their address, else a plain word. */
+export function memberName(_member: Pick<StaffMemberView, "displayName" | "email">): string {
+  throw new Error("not built");
 }

@@ -51,17 +51,33 @@ final class ListFixtures {
       String status,
       LocalDate delivery)
       throws SQLException {
+    return order(c, tenant, reseller, product, number, status, delivery, "20.00");
+  }
+
+  /** The same, with the order's total as the stored text of a money amount. */
+  static long order(
+      Connection c,
+      long tenant,
+      long reseller,
+      long product,
+      long number,
+      String status,
+      LocalDate delivery,
+      String total)
+      throws SQLException {
     long id =
         TestSql.id(
             TestSql.one(
                 c,
                 "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,"
-                    + "status,total,idempotency_key) VALUES (?,?,?,now(),?,?,20,?) RETURNING id",
+                    + "status,total,idempotency_key) VALUES (?,?,?,now(),?,?,?::numeric,?)"
+                    + " RETURNING id",
                 tenant,
                 reseller,
                 number,
                 delivery,
                 status,
+                total,
                 UUID.randomUUID()));
     TestSql.execute(
         c,

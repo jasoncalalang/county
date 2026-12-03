@@ -1298,4 +1298,76 @@ class IsolationApiTest {
         .body("items.id", contains((int) own))
         .body("nextCursor", nullValue());
   }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-order-counts",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-order-counts")})
+  void anotherTenantsOrdersNeverCountInMyCountsOrMyEarliestOpenDate() throws SQLException {
+    long mine = business("isolation-order-counts");
+    long theirs = business("counts-foreign-" + UUID.randomUUID());
+    var day = java.time.LocalDate.of(2026, 12, 4);
+    var later = day.plusDays(3);
+    try (Connection c = dataSource.getConnection()) {
+      long theirProduct = ListFixtures.product(c, theirs, "Theirs");
+      long theirReseller = ListFixtures.reseller(c, theirs, "Secret Rosa").id();
+      ListFixtures.order(c, theirs, theirReseller, theirProduct, 1, "placed", day, "500.00");
+      ListFixtures.order(c, theirs, theirReseller, theirProduct, 2, "confirmed", day, "700.00");
+      ListFixtures.order(c, theirs, theirReseller, theirProduct, 3, "delivered", day, "900.00");
+    }
+
+    // The caller has no orders yet: every count is zero and there is no open date.
+    for (String query : new String[] {"", "?date=" + day}) {
+      var counts =
+          given()
+              .basePath("")
+              .get("/api/orders/counts" + query)
+              .then()
+              .statusCode(200)
+              .body("earliestOpenDeliveryDate", nullValue());
+      for (String status : new String[] {"placed", "confirmed", "delivered", "cancelled"})
+        counts.body(status + ".count", is(0)).body(status + ".total", is(0.0f));
+      assertFalse(counts.extract().asString().contains("Secret"));
+    }
+
+    // One order of the caller's own, on a later date, is all the counts show.
+    try (Connection c = dataSource.getConnection()) {
+      long myProduct = ListFixtures.product(c, mine, "Mine");
+      long myReseller = ListFixtures.reseller(c, mine, "Rosa").id();
+      ListFixtures.order(c, mine, myReseller, myProduct, 1, "placed", later, "40.00");
+    }
+    given()
+        .basePath("")
+        .get("/api/orders/counts")
+        .then()
+        .statusCode(200)
+        .body("placed.count", is(1))
+        .body("placed.total", is(40.0f))
+        .body("confirmed.count", is(0))
+        .body("delivered.count", is(0))
+        .body("earliestOpenDeliveryDate", is(later.toString()));
+    given()
+        .basePath("")
+        .queryParam("date", day.toString())
+        .get("/api/orders/counts")
+        .then()
+        .statusCode(200)
+        .body("placed.count", is(0))
+        .body("earliestOpenDeliveryDate", nullValue());
+  }
+
+  @Test
+  void countingOrdersWithoutACredentialOrWithALinkTokenIsUnauthorized() throws SQLException {
+    Fixture f = fixture("counts-link-" + UUID.randomUUID());
+    for (String query : new String[] {"", "?date=2026-12-04", "?date=tomorrow"}) {
+      given().basePath("").get("/api/orders/counts" + query).then().statusCode(401);
+      given()
+          .basePath("")
+          .header("Authorization", "Bearer " + f.token)
+          .get("/api/orders/counts" + query)
+          .then()
+          .statusCode(401);
+    }
+  }
 }

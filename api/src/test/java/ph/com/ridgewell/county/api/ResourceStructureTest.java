@@ -207,6 +207,16 @@ class ResourceStructureTest {
   }
 
   @Test
+  void theOrderCountsAreDeclaredOnlyByTheOrderResource() throws IOException {
+    List<String> declaring = new ArrayList<>();
+    for (Class<?> resource : resources())
+      for (Method m : resource.getDeclaredMethods())
+        if ("GET".equals(verb(m)) && fullPath(resource, m).equals("orders/counts"))
+          declaring.add(resource.getSimpleName());
+    assertEquals(List.of("OwnerOrderResource"), declaring);
+  }
+
+  @Test
   void theOrderWindowIsOnlyInItsOwnAuthenticatedResource() {
     assertEquals(Set.of("PUT settings/order-window"), operations("OwnerOrderWindowResource"));
     Class<?> resource = load(API + "OwnerOrderWindowResource");

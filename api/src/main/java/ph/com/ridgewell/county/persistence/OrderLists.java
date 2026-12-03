@@ -75,7 +75,7 @@ public class OrderLists {
       query.setParameter("rank" + each.ordinal(), each.wire());
     if (date != null) query.setParameter("date", Orders.date(date));
     if (status != null) query.setParameter("status", statusValue(status).wire());
-    search.ifPresent(text -> query.setParameter("pattern", Search.pattern(text)));
+    Search.bind(query, search);
     number.ifPresent(n -> query.setParameter("number", n));
     after.ifPresent(
         key ->

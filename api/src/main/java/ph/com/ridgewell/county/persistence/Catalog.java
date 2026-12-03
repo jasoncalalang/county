@@ -38,7 +38,7 @@ public class Catalog {
                 Product.class)
             .setParameter("tenant", tenants.of(subject).id)
             .setMaxResults(request.limit() + 1);
-    search.ifPresent(text -> query.setParameter("pattern", Search.pattern(text)));
+    Search.bind(query, search);
     after.ifPresent(
         key -> query.setParameter("keyActive", key.active()).setParameter("keyId", key.id()));
     return Paging.page(

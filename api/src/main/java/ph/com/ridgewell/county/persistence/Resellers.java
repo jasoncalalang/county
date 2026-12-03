@@ -52,7 +52,7 @@ public class Resellers {
                 Object[].class)
             .setParameter("tenant", tenant)
             .setMaxResults(request.limit() + 1);
-    search.ifPresent(text -> query.setParameter("pattern", Search.pattern(text)));
+    Search.bind(query, search);
     after.ifPresent(
         key -> query.setParameter("keyName", key.lowerName()).setParameter("keyId", key.id()));
     return Paging.page(

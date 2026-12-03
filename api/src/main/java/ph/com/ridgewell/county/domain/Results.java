@@ -21,6 +21,13 @@ public final class Results {
 
   public record Me(String subject, User user, Business tenant, Role role) {}
 
+  /** A staff member as the owner sees them; the name and address are the user's own, as stored. */
+  public record StaffMember(long id, String displayName, String email, Instant joinedAt) {}
+
+  public record StaffInvitation(long id, String email, Instant invitedAt, Instant expiresAt) {}
+
+  public record Staff(List<StaffMember> staff, List<StaffInvitation> invitations) {}
+
   public record Business(
       long id,
       String name,

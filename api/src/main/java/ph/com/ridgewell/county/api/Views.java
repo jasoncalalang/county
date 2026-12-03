@@ -33,6 +33,23 @@ public final class Views {
               description = "What the caller is in that business; null with no business")
           String role) {}
 
+  @Schema(name = "StaffMemberView")
+  public record StaffMember(
+      long id,
+      @Schema(nullable = true) String displayName,
+      @Schema(nullable = true) String email,
+      @Schema(format = "date-time") String joinedAt) {}
+
+  @Schema(name = "StaffInvitationView")
+  public record StaffInvitation(
+      long id,
+      String email,
+      @Schema(format = "date-time") String invitedAt,
+      @Schema(format = "date-time") String expiresAt) {}
+
+  @Schema(name = "StaffView")
+  public record Staff(List<StaffMember> staff, List<StaffInvitation> invitations) {}
+
   @Schema(name = "BusinessView")
   public record Business(
       long id,

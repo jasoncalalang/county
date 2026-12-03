@@ -13,6 +13,9 @@ import java.util.regex.Pattern;
 public final class InvitationRules {
   public static final Duration LIFETIME = Duration.ofDays(7);
 
+  /** The most staff and open invitations, together, one business can have. */
+  public static final int MAX_PEOPLE = 50;
+
   private static final int MAX_LENGTH = 254;
   private static final Pattern FORM =
       Pattern.compile("[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+");

@@ -62,11 +62,11 @@ public class Accounts {
   @Transactional
   public Results.Business create(String subject, Requests.Settings input) {
     var user = user(subject, null, null);
-    if (tenants.memberOf(user.id).isPresent())
-      throw Refusal.conflict("You already belong to a business");
     var business = new Business();
     business.ownerUserId = user.id;
     Owners.apply(business, input);
+    if (tenants.memberOf(user.id).isPresent())
+      throw Refusal.conflict("You already belong to a business");
     business.persist();
     return BusinessResults.of(business);
   }

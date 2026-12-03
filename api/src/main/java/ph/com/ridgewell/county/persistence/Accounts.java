@@ -1,7 +1,9 @@
 package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -10,6 +12,8 @@ import ph.com.ridgewell.county.domain.Role;
 /** Who the caller is: their user, their business and their role in it. */
 @ApplicationScoped
 public class Accounts {
+  @Inject Tenants tenants;
+
   // Authentication has already verified the Google token. Profile fields are
   // descriptive only: email is never an account-linking or authorization key.
   private static AppUser user(String subject, String name, String email) {
@@ -42,12 +46,12 @@ public class Accounts {
   @Transactional
   public Results.Me me(String subject, String displayName, String email) {
     var user = user(subject, displayName, email);
-    var business = Business.ownedBy(user.id);
+    var member = tenants.memberOf(user.id);
     return new Results.Me(
         subject,
         new Results.User(user.id, user.displayName, user.email),
-        business == null ? null : BusinessResults.of(business),
-        business == null ? null : Role.OWNER);
+        member.map(m -> BusinessResults.of(Business.<Business>findById(m.tenantId()))).orElse(null),
+        member.map(Caller::role).orElse(null));
   }
 
   @Transactional

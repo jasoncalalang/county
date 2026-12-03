@@ -28,7 +28,9 @@ import ph.com.ridgewell.county.domain.Wire;
  * declines it.
  *
  * <p>Locks follow ADR 0013 and ADR 0015. Create: reseller (share), business, products by
- * ascending id; the quote it inserts is not a lock target. Accept: reseller, business, then the
+ * ascending id; the quote it inserts is not a lock target. Create resolves the tenant by id
+ * ({@link Tenants#idOf}), so the business is first read under its lock and the quote number and
+ * the counters written back are the committed ones. Accept: reseller, business, then the
  * quote; the order it inserts is not a lock target, and it reads no product, because the quote's
  * captured prices are the order's prices. Send, cancel and decline lock only the quote.
  */
@@ -85,7 +87,7 @@ public class Quotes {
       List<Requests.Line> submitted,
       String note,
       LocalDate expiresOn) {
-    long tenant = tenants.of(subject).id;
+    long tenant = tenants.idOf(subject);
     // The share lock keeps the reseller's tier fixed while the lines are priced.
     var reseller =
         Reseller.inTenant(tenant, resellerId, PESSIMISTIC_READ)

@@ -249,7 +249,8 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   to 401, 404, 409 or 422, the `*Views` classes (`BusinessViews`, `CatalogViews`,
   `ResellerViews`, `OrderViews`, `QuoteViews`, `DiscrepancyViews`) turn `Results`
   into `Views`, and `WireTimes` holds the time formats. A tenant is looked up with the
-  injected `persistence/Tenants.of(subject)`. `PackageDependencyTest` fails the build if
+  injected `persistence/Tenants.of(subject)`, or `Tenants.idOf(subject)` when only the id is
+  needed and the business must not be loaded yet. `PackageDependencyTest` fails the build if
   `persistence` or `domain` import `api`, if `domain` imports a framework, or if
   `Results` stops mirroring `Views`.
 - Persistence is Hibernate ORM with Panache entities (`persistence/`), per ADR 0013
@@ -269,7 +270,10 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      since the order copies the quote's captured prices); the order it inserts is not a
      lock target. Send, cancel and decline lock only the quote. Creating a quote takes no
      quote lock: it share-locks the reseller, locks the business for the quote number,
-     then share-locks products by ascending id.
+     then share-locks products by ascending id. It resolves the tenant by id
+     (`Tenants.idOf`), so the locked read is the first read of the business: a workflow that
+     numbers from the business row never loads it unlocked first, because the lock would then
+     return that earlier copy and the flush would write its stale counters back.
 
   `discrepancy_report` and its lines are not a lock target: filing and resolving lock the order for
   writing (the reseller first, on a reseller's request) and nothing locks a report on its own; the

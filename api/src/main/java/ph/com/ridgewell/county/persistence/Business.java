@@ -48,4 +48,17 @@ public class Business extends PanacheEntityBase {
   public static Business ownedBy(long userId, LockModeType lock) {
     return find("ownerUserId", userId).withLock(lock).firstResult();
   }
+
+  /**
+   * The id of the business a user owns, or null. It selects the id only, so no Business is loaded
+   * into the session: a request that locks the row afterwards reads it as committed.
+   */
+  public static Long idOwnedBy(long userId) {
+    return getEntityManager()
+        .createQuery("select b.id from Business b where b.ownerUserId = :user", Long.class)
+        .setParameter("user", userId)
+        .getResultStream()
+        .findFirst()
+        .orElse(null);
+  }
 }

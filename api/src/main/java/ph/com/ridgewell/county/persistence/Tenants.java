@@ -7,7 +7,11 @@ import ph.com.ridgewell.county.domain.Refusal;
 /** The one place a verified Google subject becomes a tenant. */
 @ApplicationScoped
 public class Tenants {
-  /** The business owned by the signed-in Google subject, or 404. */
+  /**
+   * The business owned by the signed-in Google subject, or 404. It is read without a lock: a
+   * request that rewrites the business uses {@link #lockedOf}, and one that numbers from the
+   * business row uses {@link #idOf} and locks the row itself.
+   */
   public Business of(String subject) {
     return owned(subject, LockModeType.NONE);
   }
@@ -22,10 +26,27 @@ public class Tenants {
     return owned(subject, LockModeType.PESSIMISTIC_WRITE);
   }
 
+  /**
+   * The id of the signed-in subject's business, or 404, without loading the business. A request
+   * that numbers from the business row takes its lock before it first reads it, so it needs the
+   * id and not the entity.
+   */
+  public long idOf(String subject) {
+    var id = Business.idOwnedBy(userOf(subject));
+    if (id == null) throw Refusal.notFound();
+    return id;
+  }
+
   private static Business owned(String subject, LockModeType lock) {
-    var identity = ExternalIdentity.google(subject);
-    var business = identity == null ? null : Business.ownedBy(identity.userId, lock);
+    var business = Business.ownedBy(userOf(subject), lock);
     if (business == null) throw Refusal.notFound();
     return business;
+  }
+
+  /** The user a verified Google subject belongs to, or 404: an unknown subject owns nothing. */
+  private static long userOf(String subject) {
+    var identity = ExternalIdentity.google(subject);
+    if (identity == null) throw Refusal.notFound();
+    return identity.userId;
   }
 }

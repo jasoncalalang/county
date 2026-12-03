@@ -134,4 +134,27 @@ class IdentityApiTest {
         .body("$", hasKey("role"))
         .body("role", nullValue());
   }
+
+  @Test
+  @TestSecurity(
+      user = "identity-role-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "identity-role-staff")})
+  void meGivesAStaffMemberTheBusinessTheyBelongToAndTheRoleStaff() throws Exception {
+    long tenant;
+    long staff;
+    try (var c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "identity-role-staff-owner");
+      staff = TestOwners.addStaff(c, tenant, "identity-role-staff");
+    }
+    given()
+        .basePath("")
+        .get("/api/me")
+        .then()
+        .statusCode(200)
+        .body("user.id", equalTo((int) staff))
+        .body("tenant.id", equalTo((int) tenant))
+        .body("tenant.name", equalTo("Fixture business"))
+        .body("role", equalTo("staff"));
+  }
 }

@@ -37,6 +37,12 @@ public class OwnerOrderResource {
           @QueryParam("limit")
           String limit,
       @Parameter(description = "The nextCursor of the previous page") @QueryParam("after") String after,
+      @Parameter(
+              description =
+                  "Find the orders of resellers whose name has this text, ignoring case, or the order"
+                      + " with this number (12 or #12); 1 to 80 characters")
+          @QueryParam("q")
+          String q,
       @QueryParam("date") String date,
       @QueryParam("status") String status) {
     if (date == null && uri.getQueryParameters().containsKey("date"))

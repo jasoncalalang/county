@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -29,6 +30,11 @@ public class OrderLists {
   private static final String ORDERS = "select o from SalesOrder o where o.tenantId = :tenant";
   private static final String ON_DATE = " and o.deliveryDate = :date";
   private static final String WITH_STATUS = " and o.status = :status";
+  private static final String SEARCH =
+      " and (o.resellerId in (select r.id from Reseller r where r.tenantId = :tenant and "
+          + Search.matches("r.name")
+          + ")";
+  private static final String OR_NUMBER = " or o.number = :number";
   private static final String AFTER =
       " and (" + RANK + " > :keyRank or " + RANK + " = :keyRank and o.number < :keyNumber)";
   private static final String ORDER = " order by " + RANK + ", o.number desc";
@@ -42,19 +48,24 @@ public class OrderLists {
 
   /**
    * Placed orders first, then confirmed, delivered and cancelled, the highest number first within
-   * a status: a page of those of one delivery date and one status, if given.
+   * a status: a page of those of one delivery date and one status, if given, and of the resellers
+   * whose name has the search text or the order whose number it is, if there is a search.
    */
   @Transactional
   public Results.Page<Results.OrderSummary, Paging.OrderKey> page(
       String subject, String date, String status, Paging.Request<Paging.OrderKey> request) {
     long tenant = tenants.of(subject).id;
     var after = request.after();
+    var search = request.search();
+    // Written as the screen writes it: 12 or #12.
+    OptionalLong number = search.map(text -> Paging.number(text, "#")).orElse(OptionalLong.empty());
     var query =
         SalesOrder.getEntityManager()
             .createQuery(
                 ORDERS
                     + (date != null ? ON_DATE : "")
                     + (status != null ? WITH_STATUS : "")
+                    + (search.isPresent() ? SEARCH + (number.isPresent() ? OR_NUMBER : "") + ")" : "")
                     + (after.isPresent() ? AFTER : "")
                     + ORDER,
                 SalesOrder.class)
@@ -64,6 +75,8 @@ public class OrderLists {
       query.setParameter("rank" + each.ordinal(), each.wire());
     if (date != null) query.setParameter("date", Orders.date(date));
     if (status != null) query.setParameter("status", statusValue(status).wire());
+    search.ifPresent(text -> query.setParameter("pattern", Search.pattern(text)));
+    number.ifPresent(n -> query.setParameter("number", n));
     after.ifPresent(
         key ->
             query

@@ -8,6 +8,7 @@ import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
@@ -115,12 +116,41 @@ public class Staff {
   /**
    * Removes one of the caller's business's staff members, or is a 404: another business's staff
    * row, the owner's user id (the owner is not a staff row) and an unknown id are the same answer.
-   * The member's access ends with this transaction, because every call reads membership again.
+   * The member's access ends with this transaction, because every call reads membership again. The
+   * same transaction withdraws the business's invitations for the address county last saw for
+   * them, so one sent after they joined cannot bring them back.
+   *
+   * <p>Locks follow ADR 0015: the staff row, then at most one invitation row (an address has one
+   * invitation per business), the last target in the order, and nothing is requested while an
+   * invitation is held. A join holds the invitation first and inserts a staff row of its own user,
+   * which this does not wait for, so the two cannot deadlock; invite and cancel hold the business
+   * and the invitation, or the invitation alone, in the same order.
    */
   @Transactional
   public void remove(String subject, long id) {
     long tenant = tenants.caller(subject).tenantId();
+    var address = lastSeenAddress(tenant, id).orElseThrow(Refusal::notFound);
     if (StaffMember.delete("tenantId = ?1 and id = ?2", tenant, id) == 0) throw Refusal.notFound();
+    address.ifPresent(a -> StaffInvitation.delete("tenantId = ?1 and email = ?2", tenant, a));
+  }
+
+  /**
+   * The canonical address county last saw for a member of the business: empty inside when none is
+   * known or it is not a plain ASCII address, which then matches no invitation; empty outside when
+   * the member does not exist.
+   */
+  private static Optional<Optional<String>> lastSeenAddress(long tenant, long id) {
+    List<String> found =
+        StaffMember.getEntityManager()
+            .createQuery(
+                "select u.email from StaffMember m join AppUser u on u.id = m.userId"
+                    + " where m.tenantId = ?1 and m.id = ?2",
+                String.class)
+            .setParameter(1, tenant)
+            .setParameter(2, id)
+            .getResultList();
+    if (found.isEmpty()) return Optional.empty();
+    return Optional.of(InvitationRules.canonical(found.getFirst()));
   }
 
   private static Results.StaffInvitation renew(StaffInvitation invitation, long userId, Instant at) {

@@ -489,4 +489,43 @@ class StaffApiTest {
         .body("events.actorName", contains("Ramon Cruz"))
         .body("events.actorRole", contains("staff"));
   }
+
+  @Test
+  @TestSecurity(
+      user = "staff-list-fields",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "staff-list-fields")})
+  void theStaffListShowsEachMembersIdNameAddressAndWhenTheyJoinedOldestFirst() throws SQLException {
+    long tenant = business("staff-list-fields");
+    long later;
+    long earlier;
+    try (Connection c = source.getConnection()) {
+      long first = TestOwners.addStaff(c, tenant, "staff-list-fields-later");
+      long second = TestOwners.addStaff(c, tenant, "staff-list-fields-earlier");
+      TestSql.execute(
+          c,
+          "UPDATE app_user SET display_name = 'Ramon Cruz', email = 'ramon.cruz@gmail.com'"
+              + " WHERE id = ?",
+          second);
+      TestSql.execute(c, "UPDATE staff_member SET joined_at = '2026-12-02T03:04:05Z' WHERE user_id = ?", first);
+      TestSql.execute(c, "UPDATE staff_member SET joined_at = '2026-12-01T06:07:08Z' WHERE user_id = ?", second);
+      later = staffRow(tenant, first);
+      earlier = staffRow(tenant, second);
+    }
+
+    given()
+        .basePath("")
+        .get("/api/staff")
+        .then()
+        .statusCode(200)
+        .body("staff", hasSize(2))
+        .body("staff[0].id", is((int) earlier))
+        .body("staff[0].displayName", is("Ramon Cruz"))
+        .body("staff[0].email", is("ramon.cruz@gmail.com"))
+        .body("staff[0].joinedAt", is("2026-12-01T06:07:08Z"))
+        .body("staff[1].id", is((int) later))
+        .body("staff[1].displayName", nullValue())
+        .body("staff[1].email", nullValue())
+        .body("staff[1].joinedAt", is("2026-12-02T03:04:05Z"));
+  }
 }

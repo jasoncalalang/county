@@ -61,7 +61,9 @@ class StaffAccessApiTest {
   void aSignedInCallerWithNoBusinessIsNotFoundOnEveryMemberAndOwnerOperation() {
     List<String> wrong = new ArrayList<>();
     var operations = operationsAbove(Access.SIGNED_IN);
-    assertEquals(38, operations.size());
+    assertEquals(
+        AccessTable.at(Access.MEMBER).size() + AccessTable.at(Access.OWNER).size(),
+        operations.size());
     for (Operation operation : operations)
       for (boolean valid : List.of(false, true)) {
         var response = call(operation, valid);
@@ -393,5 +395,49 @@ class StaffAccessApiTest {
         .put("/api/settings")
         .then()
         .statusCode(200);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-staffops",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-staffops")})
+  void staffCannotListStaffOrInviteAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-staffops-owner", "access-staff-staffops");
+    refusedAsOwnerOnly(given().basePath("").get("/api/staff"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"email\":\"staff.invites@gmail.com\"}")
+            .post("/api/staff/invitations"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          0L,
+          ((Number)
+                  TestSql.one(
+                          c,
+                          "SELECT count(*) AS n FROM staff_invitation WHERE tenant_id = ?",
+                          w.tenant)
+                      .get("n"))
+              .longValue());
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-staffops",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-staffops")})
+  void theOwnerListsStaffAndInvites() throws SQLException {
+    world("access-owner-staffops", "access-owner-staffops-staff");
+    given().basePath("").get("/api/staff").then().statusCode(200);
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"email\":\"owner.invites@gmail.com\"}")
+        .post("/api/staff/invitations")
+        .then()
+        .statusCode(201);
   }
 }

@@ -1,22 +1,126 @@
 package ph.com.ridgewell.county.api;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CodingErrorAction;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 import ph.com.ridgewell.county.domain.Paging;
 
-/** The cursor of each list: a position in the list's order, as base64url text. */
+/**
+ * The cursor of each list: a position in the list's order, as unpadded base64url of a JSON array
+ * (the list's tag, then the sort key of the last row sent). It holds no tenant, token or number
+ * of the caller's, so a forged one can only move the caller within their own rows. A cursor is
+ * checked on the way in: its length, its shape, its types and its bounds.
+ */
 final class Cursors {
   private Cursors() {}
 
+  static final int MAX_LENGTH = 1024;
+
+  private static final Pattern BASE64URL = Pattern.compile("[A-Za-z0-9_-]+");
+  private static final JsonMapper JSON =
+      JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+
+  /** One list's cursor: its tag, how many key parts follow it, and how a key becomes parts. */
   static final class Codec<K> {
-    String encode(K key) {
-      throw new UnsupportedOperationException();
+    private final String tag;
+    private final int parts;
+    private final Function<K, List<Object>> write;
+    private final Function<List<JsonNode>, Optional<K>> read;
+
+    private Codec(
+        String tag,
+        int parts,
+        Function<K, List<Object>> write,
+        Function<List<JsonNode>, Optional<K>> read) {
+      this.tag = tag;
+      this.parts = parts;
+      this.write = write;
+      this.read = read;
     }
 
+    String encode(K key) {
+      List<Object> array = new ArrayList<>();
+      array.add(tag);
+      array.addAll(write.apply(key));
+      try {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(JSON.writeValueAsBytes(array));
+      } catch (IOException e) {
+        throw new IllegalStateException(e);
+      }
+    }
+
+    /** The key, or empty for anything this list's cursor cannot be. */
     Optional<K> decode(String text) {
-      throw new UnsupportedOperationException();
+      if (text.length() > MAX_LENGTH || !BASE64URL.matcher(text).matches()) return Optional.empty();
+      try {
+        var bytes = Base64.getUrlDecoder().decode(text);
+        var json =
+            UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+                .toString();
+        var node = JSON.readTree(json);
+        if (node == null
+            || !node.isArray()
+            || node.size() != parts + 1
+            || !node.get(0).isTextual()
+            || !node.get(0).textValue().equals(tag)) return Optional.empty();
+        List<JsonNode> keyParts = new ArrayList<>();
+        for (int i = 1; i < node.size(); i++) keyParts.add(node.get(i));
+        return read.apply(keyParts);
+      } catch (IllegalArgumentException | IOException e) {
+        return Optional.empty();
+      }
     }
   }
 
-  static final Codec<Paging.ProductKey> PRODUCTS = new Codec<>();
-  static final Codec<Paging.ResellerKey> RESELLERS = new Codec<>();
+  private static Optional<Boolean> flag(JsonNode node) {
+    return node.isBoolean() ? Optional.of(node.booleanValue()) : Optional.empty();
+  }
+
+  /** An id: a whole number from 1 to the largest long. */
+  private static Optional<Long> id(JsonNode node) {
+    return node.isIntegralNumber() && node.canConvertToLong() && node.longValue() >= 1
+        ? Optional.of(node.longValue())
+        : Optional.empty();
+  }
+
+  /** Text without a NUL, which PostgreSQL refuses. */
+  private static Optional<String> text(JsonNode node) {
+    return node.isTextual() && node.textValue().indexOf('\0') < 0
+        ? Optional.of(node.textValue())
+        : Optional.empty();
+  }
+
+  static final Codec<Paging.ProductKey> PRODUCTS =
+      new Codec<>(
+          "p",
+          2,
+          key -> List.of(key.active(), key.id()),
+          parts ->
+              flag(parts.get(0))
+                  .flatMap(active -> id(parts.get(1)).map(id -> new Paging.ProductKey(active, id))));
+
+  static final Codec<Paging.ResellerKey> RESELLERS =
+      new Codec<>(
+          "r",
+          2,
+          key -> List.of(key.lowerName(), key.id()),
+          parts ->
+              text(parts.get(0))
+                  .flatMap(
+                      name -> id(parts.get(1)).map(id -> new Paging.ResellerKey(name, id))));
 }

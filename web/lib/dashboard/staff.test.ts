@@ -90,8 +90,8 @@ describe("inviteHint", () => {
 });
 
 describe("removeWarning", () => {
-  it("says access ends now and that links they saw work until the owner reissues them", () => {
-    expect(removeWarning).toBe("Their access ends now. Links they saw still work until you reissue them.");
+  it("says access ends now, that links they saw work until the owner reissues them, and to cancel any invitation still open", () => {
+    expect(removeWarning).toBe("Their access ends now. Links they saw still work until you reissue them. Cancel any invitation still open for them.");
   });
 });
 

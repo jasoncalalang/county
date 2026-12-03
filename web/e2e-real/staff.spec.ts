@@ -100,7 +100,7 @@ test("the owner removes them: their next call is 404 and their tab lands on set-
   await nav(owner).getByRole("link", { name: "Staff", exact: true }).click();
   await owner.getByRole("row", { name: new RegExp(MEMBER_NAME) }).getByRole("button", { name: "Remove" }).click();
   const dialog = owner.getByRole("dialog", { name: `Remove ${MEMBER_NAME}?` });
-  await expect(dialog.getByText("Their access ends now. Links they saw still work until you reissue them.")).toBeVisible();
+  await expect(dialog.getByText("Their access ends now. Links they saw still work until you reissue them. Cancel any invitation still open for them.")).toBeVisible();
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(owner.getByText("No staff yet.")).toBeVisible();
 

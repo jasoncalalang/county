@@ -2279,7 +2279,7 @@ test("the Staff screen: the owner invites an address, copies the line to send, c
   // Remove the member behind the dialog, which says their links keep working until reissued.
   await member.getByRole("button", { name: "Remove" }).click();
   const remove = page.getByRole("dialog", { name: "Remove Ramon Cruz?" });
-  await expect(remove.getByText("Their access ends now. Links they saw still work until you reissue them.")).toBeVisible();
+  await expect(remove.getByText("Their access ends now. Links they saw still work until you reissue them. Cancel any invitation still open for them.")).toBeVisible();
   await remove.getByRole("button", { name: "Keep" }).click();
   await expect(member).toBeVisible();
   await member.getByRole("button", { name: "Remove" }).click();

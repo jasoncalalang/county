@@ -51,7 +51,7 @@ export default function ProductsPage() {
   const {
     rows: products,
     more,
-    paged,
+    searchable,
     loading,
     edit: editProducts,
     reload,
@@ -60,6 +60,12 @@ export default function ProductsPage() {
     enabled: api.ready,
     onError: () => toast("Could not load products, try again", "error"),
   });
+
+  // The same text again reloads, so a search that failed can be tried again from the box.
+  const search = (text: string | null) => {
+    if (text === q) reload();
+    else setQ(text);
+  };
 
   async function save(product: ProductView, change: Partial<ProductInput>): Promise<boolean> {
     try {
@@ -132,8 +138,8 @@ export default function ProductsPage() {
         </button>
       </div>
 
-      {products !== null && paged && (products.length > 0 || q !== null) && (
-        <SearchBox label="Search products" onSearch={setQ} />
+      {searchable && (
+        <SearchBox label="Search products" onSearch={search} />
       )}
 
       {products === null ? (
@@ -191,7 +197,7 @@ export default function ProductsPage() {
               </li>
             ))}
           </ul>
-          <LoadMore more={paged && more} loading={loading} onClick={loadMore} />
+          <LoadMore more={more} loading={loading} onClick={loadMore} />
         </>
       )}
 

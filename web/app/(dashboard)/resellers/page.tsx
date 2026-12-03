@@ -43,7 +43,7 @@ export default function ResellersPage() {
   const {
     rows: resellers,
     more,
-    paged,
+    searchable,
     loading,
     edit: editResellers,
     reload,
@@ -52,6 +52,12 @@ export default function ResellersPage() {
     enabled: api.ready,
     onError: () => toast("Could not load resellers, try again", "error"),
   });
+
+  // The same text again reloads, so a search that failed can be tried again from the box.
+  const search = (text: string | null) => {
+    if (text === q) reload();
+    else setQ(text);
+  };
 
   const fetchTiers = useCallback(() => api.get<PriceTierView[]>("/price-tiers"), [api]);
   const { data: tiers, reload: reloadTiers } = useLoad(fetchTiers, {
@@ -142,8 +148,8 @@ export default function ResellersPage() {
         </button>
       </div>
 
-      {resellers !== null && paged && (resellers.length > 0 || q !== null) && (
-        <SearchBox label="Search resellers" onSearch={setQ} />
+      {searchable && (
+        <SearchBox label="Search resellers" onSearch={search} />
       )}
 
       {resellers === null ? (
@@ -210,7 +216,7 @@ export default function ResellersPage() {
               </li>
             ))}
           </ul>
-          <LoadMore more={paged && more} loading={loading} onClick={loadMore} />
+          <LoadMore more={more} loading={loading} onClick={loadMore} />
         </>
       )}
 

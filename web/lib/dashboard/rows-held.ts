@@ -1,20 +1,32 @@
 import type { QueryValue, Rows } from "./paging";
 
-// The rows a paged screen holds, and the query they were read under.
+// The rows a paged screen holds, and the query they were read under. A screen shows them only
+// for that query: a new search never describes the rows of the last one in its own words, and
+// "No products yet" is only said of a list with nothing in it (UI design 6.6 and 6.7). A reload
+// under the same query keeps its rows on screen (ADR 0004; UI design 6.3).
 
 export interface Held<T> extends Rows<T> {
+  /** `JSON.stringify` of the query the rows were read under. */
   key: string;
+  /** The query asked for something, so an empty answer means "no match", not "nothing here". */
   searching: boolean;
 }
 
 export function hold<T>(rows: Rows<T>, query: Record<string, QueryValue>): Held<T> {
-  throw new Error("not implemented");
+  const searching = Object.values(query).some((value) => value !== null && value !== undefined && value !== "");
+  return { ...rows, key: JSON.stringify(query), searching };
 }
 
+/** The held rows if they were read under `key`; null before the first answer or under another query. */
 export function rowsUnder<T>(held: Held<T> | null, key: string): Held<T> | null {
-  throw new Error("not implemented");
+  return held !== null && held.key === key ? held : null;
 }
 
+/**
+ * Whether the screen shows its search box: the API pages, and the last answer had rows or was a
+ * search. It does not depend on the query being read now, so the box stays while a new search or
+ * a Clear is on its way, or fails, and the owner can try again from it.
+ */
 export function searchable<T>(held: Held<T> | null): boolean {
-  throw new Error("not implemented");
+  return held !== null && held.paged && (held.items.length > 0 || held.searching);
 }

@@ -4,7 +4,8 @@
 // load, so the table never mixes rows read at different times and never falls back to the first
 // page when something reloads it (ADR 0004; UI design 6.3: a fetch never clears the table).
 import { useCallback, useState } from "react";
-import { loadRows, type Get, type QueryValue, type Rows } from "./paging";
+import { loadRows, type Get, type QueryValue } from "./paging";
+import { hold, rowsUnder, searchable, type Held } from "./rows-held";
 import { firstPage, wantedFor, withMore } from "./rows-wanted";
 import { useLoad } from "./use-load";
 
@@ -24,19 +25,24 @@ export function useRows<T>(get: Get, path: string, query: Record<string, QueryVa
   const asked = wantedFor(stored, key);
   if (asked !== stored) setAsked(asked);
   const { want } = asked;
-  const fetchRows = useCallback((): Promise<Rows<T>> => loadRows<T>(get, path, JSON.parse(key), want), [get, path, key, want]);
-  const { data, loading, reload, edit: editData, loadedAt, failures } = useLoad(fetchRows, options);
+  const fetchRows = useCallback(async (): Promise<Held<T>> => {
+    const asked: Record<string, QueryValue> = JSON.parse(key);
+    return hold(await loadRows<T>(get, path, asked, want), asked);
+  }, [get, path, key, want]);
+  const { data: held, loading, reload, edit: editData, loadedAt, failures } = useLoad(fetchRows, options);
+  // Rows read under another query are not this query's rows: the page shows its placeholder.
+  const current = rowsUnder(held, key);
 
   const loadMore = useCallback(() => setAsked(withMore(asked)), [asked]);
   /** Change the rows the page holds, e.g. after the owner saves one. */
   const edit = useCallback((change: (rows: T[]) => T[]) => editData((all) => all && { ...all, items: change(all.items) }), [editData]);
 
   return {
-    /** The rows, or null until the first answer. */
-    rows: data?.items ?? null,
-    more: data?.more ?? false,
-    /** False when the API answered a bare array: there is no search and no "Load more". */
-    paged: data?.paged ?? true,
+    /** The rows read under this query, or null until they arrive (also after a search or Clear). */
+    rows: current?.items ?? null,
+    more: current?.more ?? false,
+    /** Whether to show the search box: false for an older API's bare array and for an empty list. */
+    searchable: searchable(held),
     loading,
     reload,
     edit,

@@ -5,13 +5,17 @@
 // missing from it, a cancelled order missing from the production run.
 import { expect, test, type Page } from "@playwright/test";
 import { API_URL } from "./env";
-import { addProduct, addResellerDialog, createBusiness, createBusinessApi, ownerApi, readLink, signedIn } from "./support";
+import { addProduct, addResellerDialog, createBusiness, createBusinessApi, ownerApi, readLink, signedIn, type TokenClaims } from "./support";
 import { createJourney, orderLinkText } from "./journey";
 
 test.describe.configure({ mode: "serial" });
 
 const OWNER = "journey-owner";
 const OTHER_OWNER = "journey-other-owner";
+const STAFF = "journey-staff";
+const STAFF_NAME = "Ramon Cruz";
+const STAFF_ADDRESS = "journey.staff@gmail.com";
+const STAFF_CLAIMS: TokenClaims = { name: STAFF_NAME, email: STAFF_ADDRESS, email_verified: true };
 const journey = createJourney("owner");
 
 let owner: Page;
@@ -394,7 +398,57 @@ test("J1.10 gives a reseller her own prices", async () => {
   });
 });
 
-test("J1.11 signs out, and nobody else gets in", async ({ browser }) => {
+test("J1.11 invites a staff member, who joins and is removed", async ({ browser }) => {
+  await journey.step("Staff starts with nobody", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Staff", exact: true }).click();
+    await expect(owner.getByRole("heading", { name: "Staff", level: 1 })).toBeVisible();
+    await expect(owner.getByText("No staff yet.")).toBeVisible();
+    await expect(owner.getByText("No open invitations.")).toBeVisible();
+  });
+
+  await journey.step("An address invited, with the line to send", owner, async () => {
+    await owner.getByLabel("Email address").fill(STAFF_ADDRESS);
+    await owner.getByRole("button", { name: "Invite", exact: true }).click();
+    await expect(owner.getByText(`sign in with Google as ${STAFF_ADDRESS}. The invitation lasts 7 days.`)).toBeVisible();
+    await expect(owner.getByRole("row", { name: STAFF_ADDRESS })).toBeVisible();
+  });
+
+  const staff = await signedIn(browser, STAFF, 1280, STAFF_CLAIMS);
+  await journey.step("The invited person's set-up screen offers the invitation", staff, async () => {
+    await staff.goto("/");
+    await expect(staff).toHaveURL(/\/setup$/);
+    await expect(staff.getByText(`Signed in as ${STAFF_ADDRESS}`)).toBeVisible();
+    await expect(staff.getByText("Nena's Longganisa invited you to join as staff")).toBeVisible();
+  });
+
+  await journey.step("Joined: Orders, with no Price tiers, Settings or Staff", staff, async () => {
+    await staff.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(staff).toHaveURL(/\/orders/);
+    for (const name of ["Price tiers", "Settings", "Staff"]) await expect(nav(staff).getByRole("link", { name })).toHaveCount(0);
+  });
+
+  await journey.step("The owner's Staff screen lists the member", owner, async () => {
+    await owner.reload();
+    await expect(owner.getByRole("row", { name: new RegExp(STAFF_NAME) })).toBeVisible();
+    await expect(owner.getByText("No open invitations.")).toBeVisible();
+  });
+
+  await journey.step("Removing asks first, and says what the member keeps", owner, async () => {
+    await owner.getByRole("row", { name: new RegExp(STAFF_NAME) }).getByRole("button", { name: "Remove" }).click();
+    await expect(owner.getByRole("dialog", { name: `Remove ${STAFF_NAME}?` }).getByText("Links they saw still work until you reissue them.")).toBeVisible();
+  });
+
+  await journey.step("Removed: nobody on the Staff screen, and the member is back at set-up", owner, async () => {
+    await owner.getByRole("dialog", { name: `Remove ${STAFF_NAME}?` }).getByRole("button", { name: "Remove" }).click();
+    await expect(owner.getByText("No staff yet.")).toBeVisible();
+    await staff.goto("/orders");
+    await expect(staff).toHaveURL(/\/setup$/);
+    expect((await ownerApi(STAFF, "/orders", { claims: STAFF_CLAIMS })).status).toBe(404);
+  });
+  await staff.context().close();
+});
+
+test("J1.12 signs out, and nobody else gets in", async ({ browser }) => {
   await journey.step("Signed out, back at the sign-in screen", owner, async () => {
     await owner.getByRole("button", { name: "Sign out" }).click();
     await expect(owner).toHaveURL(/\/$/);

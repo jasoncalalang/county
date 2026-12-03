@@ -294,6 +294,8 @@ function readCursor(text, list) {
 }
 /** Answers the page itself and returns, whether it is a page or a refusal. */
 function pageOf(res, url, rows, list) {
+  // An API from before paging: the whole list, in its old order, and limit, after and q ignored.
+  if (db.legacy) return send(res, 200, [...rows].sort(list.legacy));
   const limitText = url.searchParams.get("limit");
   const afterText = url.searchParams.get("after");
   const q = url.searchParams.get("q");
@@ -320,6 +322,7 @@ const RESELLER_LIST = {
   key: (r) => [r.name.toLowerCase(), r.id],
   fromParts: ([name, id]) => (typeof name === "string" && !name.includes("\0") && Number.isInteger(id) && id >= 1 ? [name, id] : null),
   compare: (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]),
+  legacy: (a, b) => a.id - b.id,
 };
 /** Products: active first, then as created. */
 const PRODUCT_LIST = {
@@ -328,6 +331,7 @@ const PRODUCT_LIST = {
   key: (p) => [p.active, p.id],
   fromParts: ([active, id]) => (typeof active === "boolean" && Number.isInteger(id) && id >= 1 ? [active, id] : null),
   compare: (a, b) => Number(b[0]) - Number(a[0]) || a[1] - b[1],
+  legacy: (a, b) => Number(b.active) - Number(a.active) || a.id - b.id,
 };
 
 async function body(req) {
@@ -343,6 +347,9 @@ createServer(async (req, res) => {
   let x;
   try {
     if (req.method === "POST" && path === "/__reset") return reset(), send(res, 204);
+    // Test hook: this is the API from before search and paging, until the next reset. Lists answer
+    // bare arrays and ignore limit, after and q; the count endpoints do not exist.
+    if (req.method === "POST" && path === "/__legacy") return db.legacy = true, send(res, 204);
     // Test hook: the delivery date is worked out as if it were this instant, until the next reset.
     if (req.method === "POST" && path === "/__now") {
       const at = Date.parse((await body(req))?.at);

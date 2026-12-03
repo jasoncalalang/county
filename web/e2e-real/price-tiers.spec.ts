@@ -143,7 +143,7 @@ test("R2: after Retire the reseller keeps the tier's prices, and nobody new can 
   const refused = await ownerApi(OWNER, `/resellers/${bert.id}/price-tier`, { method: "PUT", body: { priceTierId: suki } });
   expect(refused.status).toBe(422);
   expect(refused.body.errors.priceTierId).toBeTruthy();
-  const after = (await ownerApi(OWNER, "/resellers")).body.find((r: { id: number }) => r.id === bert.id);
+  const after = (await ownerApi(OWNER, "/resellers")).body.items.find((r: { id: number }) => r.id === bert.id);
   expect(after.priceTierId).toBeNull();
 });
 
@@ -192,11 +192,11 @@ test("R3: another owner cannot see or reach a tier, its prices, or an assignment
   expect((await ownerApi(A, "/price-tiers")).body).toEqual([{ id: aTier, name: "A Suki", active: true }]);
   const prices = (await ownerApi(A, `/price-tiers/${aTier}/prices`)).body;
   expect(prices.products).toEqual([{ productId: aProduct, productName: "A Tocino", unit: "kg", basePrice: 320, tierPrice: 300 }]);
-  const resellers = (await ownerApi(A, "/resellers")).body;
+  const resellers = (await ownerApi(A, "/resellers")).body.items;
   expect(resellers.find((r: { id: number }) => r.id === aReseller.id).priceTierId).toBe(aTier);
   // B's own data is untouched too.
   expect((await ownerApi(B, `/price-tiers/${bTier}/prices`)).body.products[0].tierPrice).toBeNull();
-  expect((await ownerApi(B, "/resellers")).body[0].priceTierId).toBeNull();
+  expect((await ownerApi(B, "/resellers")).body.items[0].priceTierId).toBeNull();
 
   // No token, no answer.
   expect((await fetch(`${API_URL}/price-tiers`)).status).toBe(401);

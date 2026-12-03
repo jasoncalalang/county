@@ -1582,3 +1582,34 @@ test("the other readers see past the first page: New quote, Order detail, Quote 
   await page.goto("/price-tiers");
   await expect(page.getByRole("row", { name: /Suki/ }).getByText("1 reseller", { exact: true })).toBeVisible();
 });
+
+test("an API from before paging: Products and Resellers show every row with no search and no Load more, and Order detail shows the mobile", async ({ browser, baseURL, request }) => {
+  const links = await freshBusiness(request, { products: ITEMS, resellers: RESELLERS });
+  expect((await request.post(`${API}/__now`, { data: { at: "2026-12-02T02:00:00Z" } })).status()).toBe(204);
+  const products = (await (await request.get(`${API}/products?limit=200`, { headers: OWNER })).json()).items as { id: number }[];
+  const placed = await request.post(`${API}/order/${links[50].split("/").pop()}/orders`, {
+    data: { lines: [{ productId: products[0].id, quantity: 2 }], note: "", idempotencyKey: randomUUID() },
+  });
+  expect(placed.status()).toBe(201);
+  const order = await placed.json();
+  // From here the fake answers as the older API does: a bare array whatever is asked.
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  expect(Array.isArray(await (await request.get(`${API}/products?limit=1&q=zzz`, { headers: OWNER })).json())).toBe(true);
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(52); // the header and all 51
+  await expect(table.getByRole("cell", { name: "Item 51" })).toBeVisible();
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  await page.goto("/resellers");
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(table.getByRole("cell", { name: "Reseller 51" })).toBeVisible();
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  await page.goto(`/orders/${order.id}`);
+  await expect(page.getByText("0917 000 0051")).toBeVisible();
+});

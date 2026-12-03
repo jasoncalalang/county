@@ -8,12 +8,14 @@ import { formatMobile, formatShortDate, manilaDate } from "@/lib/format";
 import { resellerActionMessage } from "@/lib/dashboard/reseller-form";
 import { tierAssignedMessage, tierLabel } from "@/lib/dashboard/reseller-tier";
 import { linkStatus } from "@/lib/dashboard/resellers";
-import { loadRows } from "@/lib/dashboard/paging";
 import { shareMessage } from "@/lib/dashboard/share";
 import { useLoad } from "@/lib/dashboard/use-load";
+import { useRows } from "@/lib/dashboard/use-rows";
 import { AddReseller } from "../_components/add-reseller";
 import { Dialog, DialogActions } from "../_components/dialog";
+import { LoadMore } from "../_components/load-more";
 import { ResellerTierDialog } from "../_components/reseller-tier-dialog";
+import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
 
@@ -37,8 +39,16 @@ export default function ResellersPage() {
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => new Date());
 
-  const fetchResellers = useCallback(async () => (await loadRows<ResellerView>(api.get, "/resellers", {}, Infinity)).items, [api]);
-  const { data: resellers, edit: setResellers } = useLoad(fetchResellers, {
+  const [q, setQ] = useState<string | null>(null);
+  const {
+    rows: resellers,
+    more,
+    paged,
+    loading,
+    edit: editResellers,
+    reload,
+    loadMore,
+  } = useRows<ResellerView>(api.get, "/resellers", { q }, {
     enabled: api.ready,
     onError: () => toast("Could not load resellers, try again", "error"),
   });
@@ -54,8 +64,7 @@ export default function ResellersPage() {
     if (params.get("add")) router.replace(pathname);
   };
 
-  const replace = (updated: ResellerView) =>
-    setResellers((all) => all?.map((r) => (r.id === updated.id ? updated : r)) ?? all);
+  const replace = (updated: ResellerView) => editResellers((all) => all.map((r) => (r.id === updated.id ? updated : r)));
 
   async function action(reseller: ResellerView, name: "block" | "unblock" | "reissue-link") {
     setBusy(true);
@@ -133,8 +142,16 @@ export default function ResellersPage() {
         </button>
       </div>
 
+      {resellers !== null && paged && (resellers.length > 0 || q !== null) && (
+        <SearchBox label="Search resellers" onSearch={setQ} />
+      )}
+
       {resellers === null ? (
         <Placeholder />
+      ) : resellers.length === 0 && q !== null ? (
+        <div className={ui.empty}>
+          <p>No resellers match “{q}”.</p>
+        </div>
       ) : resellers.length === 0 ? (
         <div className={ui.empty}>
           <h2 className={ui.heading}>No resellers yet</h2>
@@ -193,6 +210,7 @@ export default function ResellersPage() {
               </li>
             ))}
           </ul>
+          <LoadMore more={paged && more} loading={loading} onClick={loadMore} />
         </>
       )}
 
@@ -200,7 +218,7 @@ export default function ResellersPage() {
         open={modal?.kind === "add"}
         onClose={close}
         onAdded={(r) => {
-          setResellers((all) => [...(all ?? []), r]);
+          reload();
           setModal({ kind: "reveal", reseller: r });
         }}
       />

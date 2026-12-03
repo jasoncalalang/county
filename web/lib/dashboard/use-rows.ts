@@ -20,9 +20,13 @@ interface Options {
 /** `get` must keep its identity between renders. The query is compared by value. */
 export function useRows<T>(get: Get, path: string, query: Record<string, QueryValue>, options: Options = {}) {
   const key = JSON.stringify(query);
-  // A different query starts again from one page.
   const [asked, setAsked] = useState({ key, want: PAGE_SIZE });
-  const want = asked.key === key ? asked.want : PAGE_SIZE;
+  // A different query starts again from one page, and forgets the rows asked for under the last one.
+  let want = asked.want;
+  if (asked.key !== key) {
+    want = PAGE_SIZE;
+    setAsked({ key, want });
+  }
   const fetchRows = useCallback((): Promise<Rows<T>> => loadRows<T>(get, path, JSON.parse(key), want), [get, path, key, want]);
   const { data, loading, reload, edit: editData, loadedAt, failures } = useLoad(fetchRows, options);
 

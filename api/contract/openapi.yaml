@@ -356,6 +356,15 @@ components:
           type:
           - string
           - "null"
+        actorRole:
+          type:
+          - string
+          - "null"
+          description: The role of the person who acted; null for a reseller and on
+            a link
+          enum:
+          - owner
+          - staff
     OrderItemView:
       description: "One line of an order, as the order list shows it"
       type: object

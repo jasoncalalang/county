@@ -162,7 +162,12 @@ public final class Views {
       @Schema(enumeration = {"placed", "confirmed", "delivered", "cancelled"}) String toStatus,
       boolean paid,
       @Schema(enumeration = {"owner", "reseller"}) String actorType,
-      @Schema(nullable = true) String actorName) {}
+      @Schema(nullable = true) String actorName,
+      @Schema(
+              enumeration = {"owner", "staff"},
+              nullable = true,
+              description = "The role of the person who acted; null for a reseller and on a link")
+          String actorRole) {}
 
   @Schema(name = "OrderView")
   public record Order(

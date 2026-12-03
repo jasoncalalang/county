@@ -12,6 +12,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
@@ -19,8 +20,9 @@ import ph.com.ridgewell.county.domain.Results;
 /**
  * What an owner or a reseller does to an order. One method per action, each one transaction that
  * locks the order, checks the rule, changes the order and records the event. Lock order is
- * unchanged (ADR 0013): the reseller for a reseller's cancel, then the order. The owner's user id
- * is read without a lock.
+ * unchanged (ADR 0013): the reseller for a reseller's cancel, then the order. The acting member's
+ * user id, the owner's or a staff member's, comes from their verified subject and is read without
+ * a lock.
  */
 @ApplicationScoped
 public class OrderActions {
@@ -32,22 +34,22 @@ public class OrderActions {
 
   @Transactional
   public Results.Order confirm(String subject, long orderId) {
-    var owner = tenants.of(subject);
-    var order = orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
+    var caller = tenants.caller(subject);
+    var order = orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, CONFIRMED, OWNER);
     order.confirmedAt = at;
-    return recordedByOwner(owner, order, from, CONFIRMED, at);
+    return recordedBy(caller, order, from, CONFIRMED, at);
   }
 
   @Transactional
   public Results.Order cancelByOwner(String subject, long orderId) {
-    var owner = tenants.of(subject);
-    var order = orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
+    var caller = tenants.caller(subject);
+    var order = orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, CANCELLED, OWNER);
     order.cancelledAt = at;
-    return recordedByOwner(owner, order, from, CANCELLED, at);
+    return recordedBy(caller, order, from, CANCELLED, at);
   }
 
   @Transactional
@@ -64,26 +66,26 @@ public class OrderActions {
 
   @Transactional
   public Results.Order deliver(String subject, long orderId, boolean paid) {
-    var owner = tenants.of(subject);
-    var order = orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
+    var caller = tenants.caller(subject);
+    var order = orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var from = move(order, DELIVERED, OWNER);
     order.deliveredAt = at;
     order.paid = paid;
     order.paidAt = paid ? at : null;
-    return recordedByOwner(owner, order, from, DELIVERED, at);
+    return recordedBy(caller, order, from, DELIVERED, at);
   }
 
   @Transactional
   public Results.Order markPaid(String subject, long orderId) {
-    var owner = tenants.of(subject);
-    var order = orders.order(owner.id, orderId, null, PESSIMISTIC_WRITE);
+    var caller = tenants.caller(subject);
+    var order = orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
     var status = order.currentStatus();
     if (status != DELIVERED || order.paid) throw changed(status);
     order.paid = true;
     order.paidAt = at;
-    return recordedByOwner(owner, order, DELIVERED, DELIVERED, at);
+    return recordedBy(caller, order, DELIVERED, DELIVERED, at);
   }
 
   /** Applies the status rule and returns the status the order had. */
@@ -103,13 +105,13 @@ public class OrderActions {
     return Refusal.conflict("Order is now " + status.wire());
   }
 
-  private Results.Order recordedByOwner(
-      Business owner,
+  private Results.Order recordedBy(
+      Caller caller,
       SalesOrder order,
       OrderRules.Status from,
       OrderRules.Status to,
       Instant at) {
-    history.byOwner(order, from, to, owner.ownerUserId, at);
+    history.byMember(order, from, to, caller.userId(), at);
     SalesOrder.flush();
     return orders.ownerView(order);
   }

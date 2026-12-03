@@ -44,7 +44,8 @@ final class OrderViews {
                         e.toStatus().wire(),
                         e.paid(),
                         e.actorType().wire(),
-                        e.actorName()))
+                        e.actorName(),
+                        e.actorRole() == null ? null : e.actorRole().wire()))
             .toList());
   }
 

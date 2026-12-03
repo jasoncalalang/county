@@ -120,7 +120,8 @@ public final class Results {
       OrderRules.Status toStatus,
       boolean paid,
       OrderRules.Actor actorType,
-      String actorName) {}
+      String actorName,
+      Role actorRole) {}
 
   public record Order(
       long id,

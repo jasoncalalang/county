@@ -12,16 +12,19 @@ import ph.com.ridgewell.county.domain.Role;
 @ApplicationScoped
 public class Tenants {
   /**
-   * The business the signed-in subject belongs to and their role in it, or nothing. It reads ids
-   * only and takes no lock, so it can run before a service's own transaction.
+   * The business the signed-in subject belongs to and their role in it, or nothing: the one they
+   * own, else the one they are staff of. A user who somehow is both is the owner. It reads ids only
+   * and takes no lock, so it can run before a service's own transaction.
    */
   @Transactional
   public Optional<Caller> member(String subject) {
     var identity = ExternalIdentity.google(subject);
     if (identity == null) return Optional.empty();
     var owned = Business.idOwnedBy(identity.userId);
-    if (owned == null) return Optional.empty();
-    return Optional.of(new Caller(identity.userId, owned, Role.OWNER));
+    if (owned != null) return Optional.of(new Caller(identity.userId, owned, Role.OWNER));
+    var staffOf = StaffMember.tenantIdOf(identity.userId);
+    if (staffOf == null) return Optional.empty();
+    return Optional.of(new Caller(identity.userId, staffOf, Role.STAFF));
   }
 
   /**

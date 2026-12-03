@@ -16,4 +16,14 @@ public class StaffMember extends PanacheEntityBase {
 
   @Column(name = "user_id")
   public long userId;
+
+  /** The id of the business a user is staff of, or null. It selects the id only. */
+  public static Long tenantIdOf(long userId) {
+    return getEntityManager()
+        .createQuery("select s.tenantId from StaffMember s where s.userId = :user", Long.class)
+        .setParameter("user", userId)
+        .getResultStream()
+        .findFirst()
+        .orElse(null);
+  }
 }

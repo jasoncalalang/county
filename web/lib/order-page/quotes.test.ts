@@ -10,7 +10,7 @@ const catalog: CatalogView = {
   resellerName: "Aling Rosa",
   deliveryDate: "2026-12-01",
   cutoff: "16:00:00",
-  products: [{ id: 1, name: "Longganisa Hamonado", unit: "pack", price: 120 }],
+  products: [{ id: 1, name: "Longganisa Hamonado", unit: "pack", price: 120, minOrderQuantity: 0, orderedQuantity: 0 }],
   recentOrders: [],
 };
 

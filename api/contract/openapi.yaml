@@ -63,6 +63,13 @@ components:
           - pc
         price:
           type: number
+        minOrderQuantity:
+          type: number
+          description: Least the reseller must order per delivery date; 0 means none
+        orderedQuantity:
+          type: number
+          description: "What the reseller has already ordered of this product for\
+            \ the delivery date, without cancelled orders"
     CatalogView:
       type: object
       properties:
@@ -478,6 +485,11 @@ components:
           multipleOf: 0.01
         active:
           type: boolean
+        minOrderQuantity:
+          type: number
+          maximum: 9999
+          minimum: 0
+          multipleOf: 0.001
     ProductView:
       type: object
       properties:
@@ -496,6 +508,9 @@ components:
           type: number
         active:
           type: boolean
+        minOrderQuantity:
+          type: number
+          description: Least a reseller must order per delivery date; 0 means none
     ProductionLineView:
       type: object
       properties:

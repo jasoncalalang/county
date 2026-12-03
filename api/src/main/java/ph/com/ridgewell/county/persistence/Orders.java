@@ -24,6 +24,7 @@ public class Orders {
 
   @Inject Clock clock;
   @Inject OrderHistory history;
+  @Inject OrderMinimums minimums;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
@@ -47,55 +48,6 @@ public class Orders {
     } catch (DateTimeException | NullPointerException e) {
       throw Refusal.field("date", "Enter a date such as 2026-11-05");
     }
-  }
-
-  /** Per-product tier prices for a reseller, empty when the reseller has no tier. */
-  private static Map<Long, BigDecimal> tierPrices(Reseller reseller) {
-    if (reseller.priceTierId == null) return Map.of();
-    Map<Long, BigDecimal> prices = new HashMap<>();
-    for (ProductTierPrice p :
-        ProductTierPrice.<ProductTierPrice>list(
-            "tenantId = ?1 and priceTierId = ?2", reseller.tenantId, reseller.priceTierId))
-      prices.put(p.productId, p.price);
-    return prices;
-  }
-
-  @Transactional
-  public Results.Catalog catalog(String token) {
-    var reseller = links.resolve(token, NONE);
-    Business business = Business.findById(reseller.tenantId);
-    Map<Long, BigDecimal> tierPrices = tierPrices(reseller);
-    return new Results.Catalog(
-        business.name,
-        reseller.name,
-        delivery(business, Times.now(clock)),
-        business.cutoff,
-        Product.<Product>list(
-                "tenantId = ?1 and active = true", Sort.by("id"), reseller.tenantId)
-            .stream()
-            .map(
-                p ->
-                    new Results.CatalogProduct(
-                        p.id, p.name, p.unit, tierPrices.getOrDefault(p.id, p.price)))
-            .toList(),
-        SalesOrder.<SalesOrder>find(
-                "tenantId = ?1 and resellerId = ?2",
-                Sort.descending("placedAt", "id"),
-                reseller.tenantId,
-                reseller.id)
-            .range(0, 9)
-            .list()
-            .stream()
-            .map(
-                o ->
-                    new Results.RecentOrder(
-                        o.id,
-                        o.number,
-                        o.deliveryDate,
-                        o.total,
-                        o.currentStatus(),
-                        o.placedAt))
-            .toList());
   }
 
   @Transactional
@@ -123,6 +75,9 @@ public class Orders {
       return new Placement(true, resellerView(existing.get()));
     }
     var priced = pricing.price(reseller, submitted);
+    Instant now = Times.now(clock);
+    LocalDate deliveryDate = delivery(business, now);
+    minimums.check(reseller, deliveryDate, priced);
     List<OrderLine> lines = new ArrayList<>();
     for (var p : priced.lines()) {
       var saved = new OrderLine();
@@ -139,9 +94,8 @@ public class Orders {
     order.tenantId = reseller.tenantId;
     order.resellerId = reseller.id;
     order.number = business.nextOrderNumber++;
-    Instant now = Times.now(clock);
     order.placedAt = now;
-    order.deliveryDate = delivery(business, now);
+    order.deliveryDate = deliveryDate;
     order.total = priced.total();
     order.note = note == null ? "" : note;
     order.idempotencyKey = idempotencyKey;

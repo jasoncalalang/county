@@ -28,6 +28,8 @@ export interface ProductView {
   unit: Unit;
   price: number;
   active: boolean;
+  /** Least a reseller must order per delivery date; 0 means none. */
+  minOrderQuantity: number;
 }
 
 export interface ProductInput {
@@ -35,6 +37,8 @@ export interface ProductInput {
   unit: Unit;
   price: number;
   active?: boolean;
+  /** Left out, the stored minimum is kept. */
+  minOrderQuantity?: number;
 }
 
 export interface ResellerView {
@@ -132,6 +136,10 @@ export interface CatalogProductView {
   name: string;
   unit: Unit;
   price: number;
+  /** Least the reseller must order per delivery date; 0 means none. */
+  minOrderQuantity: number;
+  /** What the reseller has already ordered of it for the delivery date shown. */
+  orderedQuantity: number;
 }
 
 export interface RecentOrderView {

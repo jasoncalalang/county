@@ -45,6 +45,7 @@ const product = (id: number, active: boolean, unit: ProductView["unit"] = "pack"
   unit,
   price: 10,
   active,
+  minOrderQuantity: 0,
 });
 
 describe("quoteChoices", () => {

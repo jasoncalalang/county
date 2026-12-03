@@ -156,6 +156,26 @@ as `numeric(7,3)` with a `quantity > 0 AND quantity <= 9999` check on `order_lin
 the release that reads decimals: the previous release would read a fractional row truncated (1.5 kg as
 1), so do not serve it beside this one once fractional orders exist.
 
+Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
+means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction of a `pack` or `pc` product is a 422 on
+`minOrderQuantity`, also when a save changes only the unit of a product whose stored minimum the new unit does not allow. A
+create or update that leaves it out, or sends `null`, keeps the stored minimum (0 on create), so an older dashboard's save
+never clears one; `0` clears it. A reseller meets a product's minimum with all their non-cancelled orders for the order's
+delivery date: placing an order is refused when, for a product on it, what the reseller already has of that product for
+that date plus the new line is below the minimum, compared exactly with no rounding. The minimum applies only to the products on
+the order being placed, so the first order of a product for a date must reach it and later ones for that date can be any
+size. The refusal is `422` with `errors` keyed `lines[i].quantity`, `i` being the line as submitted, one entry for every short
+line, such as `Tocino has a minimum of 5 kg per delivery date; this order brings you to 3 kg for 2026-12-05`; it shows only
+the caller's own total. Nothing is written by a refusal and no order number is used. The tally counts a reseller's own orders
+only, in the token's business, and an order placed after the cut-off is tallied against the later delivery date. Cancel is
+never refused by a minimum: an order that a cancel leaves under a minimum stays as placed (ADR 0012) for the owner to confirm
+or cancel, the cancelled order leaves the tally, and the next order for that date has to bring the total back up. Changing a
+minimum affects new orders only. Accepting a quote is not gated, as for a deactivated product or a changed price, and the order
+it places counts in the tally; creating a quote is not gated either. A replayed key returns the original order whatever
+the minimum is now. `GET /order/{token}` gives each product's `minOrderQuantity` and the reseller's `orderedQuantity`
+for the delivery date shown, without cancelled orders. V10 is expand-first (a column with a default and an index): the previous
+release ignores the minimum and its inserts still work, so a rollback does not break, it only stops enforcing minimums.
+
 Short-delivery reports (ADR 0012): a delivered order takes one report, filed by its reseller or by the
 owner, listing only the products whose received quantity differs from what was ordered (`lines`, 1 to
 50, each `{productId, receivedQuantity}`; products left out arrived as ordered), an optional `note` of
@@ -234,6 +254,13 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   writing (the reseller first, on a reseller's request) and nothing locks a report on its own; the
   report's key is checked and its row written under that order lock, and `UNIQUE (tenant_id, order_id)`
   backs it up. Lines copy from the order's lines, so no product is locked.
+
+  The minimum-order tally is not a lock target: placement reads it, with no lock, after it holds the reseller and the
+  business for writing and each product for sharing, so it sees every committed order of that reseller and no other (the only
+  writers of a non-cancelled order, placement and quote acceptance, hold the same two rows until commit). A cancel takes the
+  order lock only (and the reseller, for a reseller's cancel) and may commit on either side of a placement; either way the
+  result is one the cancel rule allows. A product's minimum is read from the row placement share-locks, and an edit of it
+  holds the write lock.
 
   `order_event` is not a lock target: an action inserts its event after it has locked the
   order (and the reseller, for a reseller's cancel) and never locks an event. The row's foreign

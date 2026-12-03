@@ -78,12 +78,13 @@ export async function createBusiness(page: Page, name: string) {
   await expect(page).toHaveURL(/\/orders/);
 }
 
-export async function addProduct(page: Page, name: string, unit: string, price: string) {
+export async function addProduct(page: Page, name: string, unit: string, price: string, minimum?: string) {
   await page.getByRole("button", { name: "Add product" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Add product" });
   await dialog.getByLabel("Name").fill(name);
   await dialog.getByLabel("Unit").selectOption(unit);
   await dialog.getByLabel("Price").fill(price);
+  if (minimum !== undefined) await dialog.getByLabel("Minimum per delivery date").fill(minimum);
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("cell", { name })).toBeVisible();
 }

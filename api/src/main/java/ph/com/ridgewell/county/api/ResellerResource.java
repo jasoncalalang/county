@@ -11,17 +11,19 @@ import java.util.List;
 import ph.com.ridgewell.county.persistence.OrderActions;
 import ph.com.ridgewell.county.persistence.Orders;
 import ph.com.ridgewell.county.persistence.Quotes;
+import ph.com.ridgewell.county.persistence.ResellerCatalog;
 
 @Path("/order/{token}")
 @Produces("application/json")
 public class ResellerResource {
   @Inject Orders orders;
+  @Inject ResellerCatalog catalog;
   @Inject OrderActions actions;
   @Inject Quotes quotes;
 
   @GET
   public Views.Catalog catalog(@PathParam("token") String token) {
-    return OrderViews.catalog(orders.catalog(token));
+    return OrderViews.catalog(catalog.catalog(token));
   }
 
   @POST

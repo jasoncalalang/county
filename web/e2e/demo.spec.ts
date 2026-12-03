@@ -1896,3 +1896,66 @@ test("orders: the navigation count, the date Orders opens on and the Production 
   expect(lists.length).toBeGreaterThan(0);
   expect(lists.every((p) => p.get("date") === date)).toBe(true);
 });
+
+/** 51 quotes by number: #Q1 to #Q50 for Aling Rosa, #Q51 for Mang Tomas; the last two are sent, the rest drafts. */
+async function fiftyOneQuotes(request: APIRequestContext) {
+  await freshBusiness(request, {
+    products: [["Longganisa Hamonado", "pack", 120]],
+    resellers: [
+      ["Aling Rosa", "0917 123 4567"],
+      ["Mang Tomas", "0917 765 4321"],
+    ],
+  });
+  const [rosa, tomas] = ((await (await request.get(`${API}/resellers?q=a`, { headers: OWNER })).json()).items as { id: number; name: string }[]).sort((a, b) => a.name.localeCompare(b.name));
+  const lines = await lineBodies(request, ONE_LINE);
+  const ids: number[] = [];
+  for (let i = 0; i < 51; i += 1) {
+    const made = await request.post(`${API}/quotes`, { headers: OWNER, data: { resellerId: (i === 50 ? tomas : rosa).id, expiresOn: "2099-12-31", lines } });
+    expect(made.status()).toBe(201);
+    ids.push((await made.json()).id);
+  }
+  for (const id of ids.slice(-2)) expect((await request.post(`${API}/quotes/${id}/send`, { headers: OWNER })).status()).toBe(200);
+}
+
+const quoteRow = (page: Page, number: number) =>
+  page.getByRole("table").getByRole("row").filter({ has: page.getByRole("link", { name: `#Q${number}`, exact: true }) });
+
+test("quotes: a page is 50 rows under All 51, a chip asks the API, a search finds by reseller or number, and Load more reads the 51st", async ({ browser, baseURL, request }) => {
+  await fiftyOneQuotes(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/quotes");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50 quotes, newest first
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Draft 49" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sent 2" })).toBeVisible();
+  await expect(quoteRow(page, 51)).toHaveCount(1);
+  await expect(quoteRow(page, 1)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(quoteRow(page, 1)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  const asked = page.waitForRequest((r) => r.url().includes("/api/quotes?") && new URL(r.url()).searchParams.get("status") === "sent");
+  await page.getByRole("button", { name: "Sent 2" }).click();
+  await asked;
+  await expect(page).toHaveURL(/status=sent/);
+  await expect(table.getByRole("row")).toHaveCount(3);
+
+  await page.getByRole("button", { name: "All 51" }).click();
+  await search(page, "Search quotes", "TOMAS");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(quoteRow(page, 51)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible(); // a search does not change the chips
+
+  await search(page, "Search quotes", "#Q7");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(quoteRow(page, 7)).toHaveCount(1);
+
+  await search(page, "Search quotes", "zzz");
+  await expect(page.getByText("No quotes match “zzz”.")).toBeVisible();
+  await expect(page.getByRole("search")).toBeVisible();
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row")).toHaveCount(51);
+});

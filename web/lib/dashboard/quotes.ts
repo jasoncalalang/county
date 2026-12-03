@@ -1,5 +1,5 @@
 // Pure helpers for the dashboard's quote screens, kept apart so they can be tested.
-import type { ProductView, QuoteStatus, QuoteSummaryView, QuoteView, ResellerView, Unit } from "../api-types";
+import type { ProductView, QuoteCountsView, QuoteStatus, QuoteSummaryView, QuoteView, ResellerView, Unit } from "../api-types";
 import { manilaDate, quoteNumber } from "../format";
 import { parseQuantity } from "../quantity";
 import { fieldErrors, hasStatus } from "./errors";
@@ -9,6 +9,16 @@ export const QUOTE_FILTERS: (QuoteStatus | "all")[] = ["all", "draft", "sent", "
 /** The status chip the address asks for; anything the page does not list is "all". */
 export function quoteFilter(wanted: string | null): QuoteStatus | "all" {
   return (QUOTE_FILTERS as string[]).includes(wanted ?? "") ? (wanted as QuoteStatus) : "all";
+}
+
+/** One status chip: the number is null when the API gave no counts. */
+export interface QuoteChip {
+  filter: QuoteStatus | "all";
+  count: number | null;
+}
+
+export function quoteChips(_counts: QuoteCountsView | null): QuoteChip[] {
+  throw new Error("not implemented");
 }
 
 /** Days a new quote stays open unless the owner picks another last day. */

@@ -7,6 +7,7 @@ public final class Paging {
   private Paging() {}
 
   public static final int DEFAULT_LIMIT = 50;
+  public static final int MAX_LIMIT = 200;
 
   /** The page after {@code after}, or the first page when it is empty, of at most {@code limit} rows. */
   public record Request<K>(int limit, Optional<K> after) {}

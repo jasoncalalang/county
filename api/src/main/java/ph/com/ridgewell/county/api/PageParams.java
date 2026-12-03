@@ -1,19 +1,47 @@
 package ph.com.ridgewell.county.api;
 
+import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import ph.com.ridgewell.county.domain.Paging;
 
-/** The paging parameters of a list request, read from the raw query. */
+/**
+ * The paging parameters of a list request, read from the raw query so that a parameter that is
+ * present but empty is seen and refused, like a bad one. A refusal is a 422 on the parameter's
+ * name and never repeats what was sent.
+ */
 final class PageParams {
   private PageParams() {}
 
+  private static final String LIMIT = "Use a number from 1 to 200";
+  private static final String AFTER = "Use the nextCursor of the previous page";
+
+  /** Digits only and at most three of them, so nothing reaches parseInt that could overflow it. */
+  private static final Pattern WHOLE_NUMBER = Pattern.compile("[0-9]{1,3}");
+
   static <K> Paging.Request<K> read(UriInfo uri, Cursors.Codec<K> codec) {
     var query = uri.getQueryParameters();
-    int limit =
-        Optional.ofNullable(query.getFirst("limit")).map(Integer::parseInt).orElse(Paging.DEFAULT_LIMIT);
-    Optional<K> after =
-        Optional.ofNullable(query.getFirst("after")).map(text -> codec.decode(text).orElseThrow());
-    return new Paging.Request<>(limit, after);
+    return new Paging.Request<>(limit(raw(query, "limit")), after(raw(query, "after"), codec));
+  }
+
+  /** The first value of a parameter, empty text for `name=`, and null when it is absent. */
+  private static String raw(MultivaluedMap<String, String> query, String name) {
+    if (!query.containsKey(name)) return null;
+    String value = query.getFirst(name);
+    return value == null ? "" : value;
+  }
+
+  private static int limit(String text) {
+    if (text == null) return Paging.DEFAULT_LIMIT;
+    if (!WHOLE_NUMBER.matcher(text).matches()) throw Problem.field("limit", LIMIT);
+    int limit = Integer.parseInt(text);
+    if (limit < 1 || limit > Paging.MAX_LIMIT) throw Problem.field("limit", LIMIT);
+    return limit;
+  }
+
+  private static <K> Optional<K> after(String text, Cursors.Codec<K> codec) {
+    if (text == null) return Optional.empty();
+    return Optional.of(codec.decode(text).orElseThrow(() -> Problem.field("after", AFTER)));
   }
 }

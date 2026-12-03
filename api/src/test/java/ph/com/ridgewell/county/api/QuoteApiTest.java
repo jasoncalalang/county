@@ -230,7 +230,7 @@ class QuoteApiTest {
         .basePath("")
         .get("/api/resellers")
         .then()
-        .body("find { it.id == " + s.reseller() + " }.status", is("active"));
+        .body("items.find { it.id == " + s.reseller() + " }.status", is("active"));
   }
 
   @Test

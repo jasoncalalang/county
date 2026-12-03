@@ -61,7 +61,7 @@ class DuplicateRecordsApiTest {
         .get("/api/resellers")
         .then()
         .statusCode(200)
-        .body("find { it.id == " + ben + " }.mobile", equalTo("+639181234567"));
+        .body("items.find { it.id == " + ben + " }.mobile", equalTo("+639181234567"));
 
     String product = "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120}";
     api()

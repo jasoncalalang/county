@@ -491,7 +491,7 @@ class OrderWindowApiTest {
   void whileClosedAnAcceptedQuoteIsPlacedAndAnOrderCanBeCancelled() {
     Shop s = shop();
     long reseller =
-        given().basePath("").get("/api/resellers").then().extract().jsonPath().getLong("[0].id");
+        given().basePath("").get("/api/resellers").then().extract().jsonPath().getLong("items[0].id");
     clock.pin(manila("2026-12-02T10:00:00"));
     long order = place(s).then().statusCode(201).extract().jsonPath().getLong("id");
     long quote =

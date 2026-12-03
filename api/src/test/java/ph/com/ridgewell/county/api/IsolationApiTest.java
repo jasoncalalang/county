@@ -165,8 +165,8 @@ class IsolationApiTest {
             .get("/api/resellers")
             .then()
             .statusCode(200)
-            .body("id", hasItem((int) own.reseller))
-            .body("id", not(hasItem((int) other.reseller)))
+            .body("items.id", hasItem((int) own.reseller))
+            .body("items.id", not(hasItem((int) other.reseller)))
             .extract()
             .asString();
     assertFalse(list.contains(other.token));
@@ -976,5 +976,121 @@ class IsolationApiTest {
         .statusCode(200)
         .body("items.id", contains((int) own))
         .body("nextCursor", nullValue());
+  }
+
+  private long reseller(long tenant, String name, String mobile, String token)
+      throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return insert(
+          c,
+          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
+          tenant,
+          name,
+          mobile,
+          token);
+    }
+  }
+
+  private static String resellerCursor(String lowerName, long id) {
+    return java.util.Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString(
+            ("[\"r\",\"" + lowerName + "\"," + id + "]")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-reseller-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-reseller-pages")})
+  void aResellerPageAndAnyCursorStayInsideTheCallersOwnResellers() throws SQLException {
+    long mine = business("isolation-reseller-pages");
+    long theirs = business("reseller-pages-foreign-" + UUID.randomUUID());
+    String secretToken = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
+    long alma = reseller(mine, "Alma", "+639170000001", UUID.randomUUID().toString().substring(0, 22));
+    long a1 = reseller(theirs, "Theirs Maria", "+639179990001", secretToken);
+    reseller(theirs, "Theirs Zora", "+639179990002", UUID.randomUUID().toString().substring(0, 22));
+    long zeny = reseller(mine, "Zeny", "+639170000002", UUID.randomUUID().toString().substring(0, 22));
+
+    String own =
+        given()
+            .basePath("")
+            .get("/api/resellers")
+            .then()
+            .statusCode(200)
+            .body("items.id", contains((int) alma, (int) zeny))
+            .body("nextCursor", nullValue())
+            .extract()
+            .asString();
+    // Nothing of the other tenant's reaches the answer, not its names, mobiles, tokens or links.
+    for (String theirsOnly : new String[] {"Theirs", "639179990", secretToken})
+      assertFalse(own.contains(theirsOnly), theirsOnly);
+
+    // A cursor made from the other tenant's reseller: B reads its own rows after that position.
+    String afterMaria =
+        given()
+            .basePath("")
+            .queryParam("after", resellerCursor("theirs maria", a1))
+            .get("/api/resellers")
+            .then()
+            .statusCode(200)
+            .body("items.id", contains((int) zeny))
+            .body("nextCursor", nullValue())
+            .extract()
+            .asString();
+    assertFalse(afterMaria.contains("Theirs"));
+    assertFalse(afterMaria.contains(secretToken));
+    // The same name and a later id, then an earlier one: only the position counts.
+    given()
+        .basePath("")
+        .queryParam("after", resellerCursor("alma", alma))
+        .get("/api/resellers")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) zeny));
+    given()
+        .basePath("")
+        .queryParam("after", resellerCursor("alma", alma - 1))
+        .queryParam("limit", 1)
+        .get("/api/resellers")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) alma))
+        .body("nextCursor", notNullValue());
+    given()
+        .basePath("")
+        .queryParam("after", resellerCursor("\u00ff", Long.MAX_VALUE))
+        .get("/api/resellers")
+        .then()
+        .statusCode(200)
+        .body("items", empty());
+  }
+
+  @Test
+  void aLinkTokenIsNotAnOwnerCredentialOnTheListsAndTheLinkIgnoresPagingParameters()
+      throws SQLException {
+    Fixture f = fixture("link-bearer-" + UUID.randomUUID());
+    product(f.tenant, "Tocino", true);
+    product(f.tenant, "Sleeping", false);
+    for (String path : new String[] {"/api/products", "/api/resellers"})
+      for (String query : new String[] {"", "?limit=1", "?q=rosa"})
+        given()
+            .basePath("")
+            .header("Authorization", "Bearer " + f.token)
+            .get(path + query)
+            .then()
+            .statusCode(401);
+
+    // The reseller's price list is one form of every active product, whatever it is asked for.
+    given()
+        .basePath("")
+        .queryParam("limit", 1)
+        .queryParam("q", "x")
+        .queryParam("after", "!!!")
+        .get("/api/order/" + f.token)
+        .then()
+        .statusCode(200)
+        .body("products.name", containsInAnyOrder("Hamonado", "Tocino"));
   }
 }

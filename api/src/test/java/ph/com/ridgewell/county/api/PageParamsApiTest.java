@@ -47,7 +47,22 @@ class PageParamsApiTest {
               b64("[\"p\",true,1,2]"),
               b64("[\"p\",\"true\",1]")));
 
-  private static final List<Listing> LISTS = List.of(PRODUCTS);
+  private static final Listing RESELLERS =
+      new Listing(
+          "/api/resellers",
+          b64("[\"p\",true,1]"),
+          List.of(
+              b64("[\"r\",\"rosa\",0]"),
+              b64("[\"r\",\"rosa\",\"1\"]"),
+              b64("[\"r\",\"rosa\",1,2]"),
+              b64("[\"r\",5,1]"),
+              b64("[\"r\",\"ro\\u0000sa\",1]")));
+
+  /** The lists that take a limit and a cursor. */
+  private static final List<Listing> LISTS = List.of(PRODUCTS, RESELLERS);
+
+  /** The lists that also take a search. */
+  private static final List<Listing> SEARCHED = List.of(PRODUCTS);
 
   private void shop(String subject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -126,7 +141,7 @@ class PageParamsApiTest {
   void aSearchOfNoTextOrOverEightyCharactersOrWithANulIsRefusedOnTheQField()
       throws SQLException {
     shop("params-search");
-    for (Listing list : LISTS)
+    for (Listing list : SEARCHED)
       for (String q : new String[] {"", " ", "   \t ", "a".repeat(81), "ab\u0000cd", "\u0000"})
         refused(get(list, "q", q), "q", SEARCH, q);
   }
@@ -138,7 +153,7 @@ class PageParamsApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "params-search-ok")})
   void aSearchOfEightyCharactersIsAcceptedAndPaddingDoesNotCount() throws SQLException {
     shop("params-search-ok");
-    for (Listing list : LISTS)
+    for (Listing list : SEARCHED)
       for (String q : new String[] {"a", "a".repeat(80), " " + "a".repeat(80) + " "})
         get(list, "q", q).then().statusCode(200);
   }

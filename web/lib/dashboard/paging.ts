@@ -57,8 +57,8 @@ export async function loadRows<T>(get: Get, path: string, query: Record<string, 
   }
 }
 
-/** What the search box sends: trimmed, at most 80 characters, and null when nothing is left. */
+/** What the search box sends: trimmed, at most 80 characters (code points, as the API counts them), and null when nothing is left. */
 export function searchText(input: string): string | null {
-  const text = input.trim().slice(0, MAX_SEARCH).trim();
+  const text = Array.from(input.trim()).slice(0, MAX_SEARCH).join("").trim();
   return text === "" ? null : text;
 }

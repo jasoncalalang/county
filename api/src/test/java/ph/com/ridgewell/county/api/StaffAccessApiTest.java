@@ -410,6 +410,25 @@ class StaffAccessApiTest {
     }
   }
 
+  /** Adds a staff member to the business and answers the id of their staff row. */
+  private long staffMember(long tenant, String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long user = TestOwners.addStaff(c, tenant, subject);
+      return TestSql.id(
+          TestSql.one(
+              c, "SELECT id FROM staff_member WHERE tenant_id = ? AND user_id = ?", tenant, user));
+    }
+  }
+
+  private long staffRows(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ((Number)
+              TestSql.one(c, "SELECT count(*) AS n FROM staff_member WHERE tenant_id = ?", tenant)
+                  .get("n"))
+          .longValue();
+    }
+  }
+
   private long invitationRows(long tenant) throws SQLException {
     try (Connection c = source.getConnection()) {
       return InvitationFixtures.invitations(c, tenant);
@@ -432,7 +451,10 @@ class StaffAccessApiTest {
             .body("{\"email\":\"staff.invites@gmail.com\"}")
             .post("/api/staff/invitations"));
     refusedAsOwnerOnly(given().basePath("").delete("/api/staff/invitations/" + invitation));
+    long colleague = staffMember(w.tenant, "access-staff-staffops-colleague");
+    refusedAsOwnerOnly(given().basePath("").delete("/api/staff/" + colleague));
     assertEquals(1, invitationRows(w.tenant));
+    assertEquals(2, staffRows(w.tenant));
   }
 
   @Test
@@ -452,6 +474,9 @@ class StaffAccessApiTest {
         .then()
         .statusCode(201);
     given().basePath("").delete("/api/staff/invitations/" + invitation).then().statusCode(204);
+    long colleague = staffMember(w.tenant, "access-owner-staffops-colleague");
+    given().basePath("").delete("/api/staff/" + colleague).then().statusCode(204);
     assertEquals(1, invitationRows(w.tenant));
+    assertEquals(1, staffRows(w.tenant));
   }
 }

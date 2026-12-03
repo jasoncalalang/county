@@ -47,6 +47,7 @@ class OwnerAuthApiTest {
           "get /api/staff",
           "post /api/staff/invitations",
           "delete /api/staff/invitations/{id}",
+          "delete /api/staff/{id}",
           "get /api/invitations",
           "post /api/invitations/{id}/accept");
 

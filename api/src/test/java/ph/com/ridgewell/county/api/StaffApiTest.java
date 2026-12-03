@@ -22,12 +22,17 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.persistence.OrderActions;
+import ph.com.ridgewell.county.persistence.Staff;
 
 /** The owner's side of staff: listing them and inviting an address (ADR 0022). */
 @QuarkusTest
 class StaffApiTest {
   @Inject AgroalDataSource source;
   @Inject TestClock clock;
+  @Inject Staff staff;
+  @Inject OrderActions actions;
 
   private static final String JSON = "application/json";
   private static final String BAD_FORM = "Enter an email address such as maria@gmail.com";
@@ -360,5 +365,128 @@ class StaffApiTest {
 
     given().basePath("").delete("/api/staff/invitations/" + id).then().statusCode(204);
     assertEquals(0, invitations(tenant));
+  }
+
+  /** The id of the staff row of a user who is staff of the business. */
+  private long staffRow(long tenant, long user) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestSql.id(
+          TestSql.one(
+              c, "SELECT id FROM staff_member WHERE tenant_id = ? AND user_id = ?", tenant, user));
+    }
+  }
+
+  /**
+   * A staff member of the business whose staff row has a chosen id, far above any user id, so no
+   * staff row can share an id with the owner's user.
+   */
+  private long staffRowNumbered(long tenant, String subject, long id) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long user = TestOwners.addStaff(c, tenant, subject);
+      TestSql.execute(
+          c, "UPDATE staff_member SET id = ? WHERE tenant_id = ? AND user_id = ?", id, tenant, user);
+      return id;
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "staff-remove",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "staff-remove")})
+  void removingAStaffMemberDeletesTheirRowAndRemovingThemAgainOrAnythingElseIsNotFound()
+      throws SQLException {
+    long tenant = business("staff-remove");
+    long owner = ownerOf(tenant);
+    long first = staffRowNumbered(tenant, "staff-remove-first", owner + 1_000_000);
+    long second = staffRowNumbered(tenant, "staff-remove-second", owner + 1_000_001);
+    given().basePath("").get("/api/staff").then().body("staff", hasSize(2));
+
+    var gone = given().basePath("").delete("/api/staff/" + first);
+    gone.then().statusCode(204);
+    assertEquals("", gone.asString());
+    assertEquals(0, count("SELECT count(*) AS n FROM staff_member WHERE id = ?", first));
+    given()
+        .basePath("")
+        .get("/api/staff")
+        .then()
+        .body("staff", hasSize(1))
+        .body("staff[0].id", is((int) second));
+
+    // Again, an unknown id, and the owner's own user id (the owner is not a staff row) are one 404.
+    for (long id : new long[] {first, Long.MAX_VALUE, owner})
+      given()
+          .basePath("")
+          .delete("/api/staff/" + id)
+          .then()
+          .statusCode(404)
+          .contentType("application/problem+json")
+          .body("detail", is("Not found"));
+    assertEquals(1, count("SELECT count(*) AS n FROM staff_member WHERE tenant_id = ?", tenant));
+    assertEquals(owner, ownerOf(tenant));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "staff-removed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "staff-removed")})
+  void aRemovedMembersNextCallIsNotFoundAndTheyHaveNoBusiness() throws SQLException {
+    long tenant = business("staff-removed-owner");
+    long member;
+    try (Connection c = source.getConnection()) {
+      member = TestOwners.addStaff(c, tenant, "staff-removed");
+    }
+    long row = staffRow(tenant, member);
+    given().basePath("").get("/api/orders").then().statusCode(200);
+    given().basePath("").get("/api/me").then().body("role", is("staff"));
+
+    staff.remove("staff-removed-owner", row);
+
+    given()
+        .basePath("")
+        .get("/api/orders")
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+    given()
+        .basePath("")
+        .get("/api/me")
+        .then()
+        .statusCode(200)
+        .body("tenant", nullValue())
+        .body("role", nullValue());
+    var again = assertThrows(Refusal.class, () -> staff.remove("staff-removed-owner", row));
+    assertEquals(Refusal.Kind.NOT_FOUND, again.kind());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "staff-remove-events",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "staff-remove-events")})
+  void aRemovedMembersOrderEventsStillShowTheirName() throws SQLException {
+    long order;
+    long row;
+    try (Connection c = source.getConnection()) {
+      var shop = DiscrepancyFixtures.shop(c, "staff-remove-events");
+      long member = TestOwners.addStaff(c, shop.tenant(), "staff-remove-events-member");
+      TestSql.execute(c, "UPDATE app_user SET display_name = 'Ramon Cruz' WHERE id = ?", member);
+      order =
+          DiscrepancyFixtures.order(c, shop, shop.rosa(), "placed", DiscrepancyFixtures.ham(shop, "2"))
+              .id();
+      row = staffRow(shop.tenant(), member);
+    }
+    actions.confirm("staff-remove-events-member", order);
+
+    given().basePath("").delete("/api/staff/" + row).then().statusCode(204);
+
+    given()
+        .basePath("")
+        .get("/api/orders/" + order)
+        .then()
+        .statusCode(200)
+        .body("events.actorName", contains("Ramon Cruz"))
+        .body("events.actorRole", contains("staff"));
   }
 }

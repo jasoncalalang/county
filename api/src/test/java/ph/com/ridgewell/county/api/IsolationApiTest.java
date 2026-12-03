@@ -16,12 +16,15 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
+import ph.com.ridgewell.county.domain.Requests;
+import ph.com.ridgewell.county.persistence.Invitations;
 
 /** Real PostgreSQL fixtures let each test use distinct owners without relying on test order. */
 @QuarkusTest
 class IsolationApiTest {
   @Inject AgroalDataSource dataSource;
   @Inject TestClock clock;
+  @Inject Invitations invitations;
 
   @AfterEach
   void releaseClock() {
@@ -1564,5 +1567,131 @@ class IsolationApiTest {
         .then()
         .body("invitations", hasSize(1))
         .body("invitations[0].id", is((int) mine));
+  }
+
+  private long staffRowsOf(long tenant) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return ((Number)
+              TestSql.one(c, "SELECT count(*) AS n FROM staff_member WHERE tenant_id = ?", tenant)
+                  .get("n"))
+          .longValue();
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-staff-remove-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-staff-remove-b")})
+  void anotherBusinessOwnerSeesAndRemovesNoneOfAnothersStaff() throws SQLException {
+    long a;
+    long b;
+    long aStaffRow;
+    try (Connection c = dataSource.getConnection()) {
+      a = TestOwners.createBusiness(c, "iso-staff-remove-a");
+      b = TestOwners.createBusiness(c, "iso-staff-remove-b");
+      long member = TestOwners.addStaff(c, a, "iso-staff-remove-a-member");
+      aStaffRow =
+          TestSql.id(
+              TestSql.one(
+                  c, "SELECT id FROM staff_member WHERE tenant_id = ? AND user_id = ?", a, member));
+    }
+
+    given()
+        .basePath("")
+        .get("/api/staff")
+        .then()
+        .statusCode(200)
+        .body("staff", hasSize(0))
+        .body("invitations", hasSize(0));
+    String known = null;
+    String unknown = null;
+    for (long id : new long[] {aStaffRow, Long.MAX_VALUE}) {
+      var response = given().basePath("").delete("/api/staff/" + id);
+      response.then().statusCode(404).body("detail", is("Not found"));
+      if (id == aStaffRow) known = response.asString();
+      else unknown = response.asString();
+    }
+    assertEquals(unknown, known);
+    assertEquals(1, staffRowsOf(a));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-join-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-join-b")})
+  void joiningOneBusinessesInvitationLeavesAnotherBusinessesInvitationOfTheAddressUnclaimed()
+      throws SQLException {
+    long a;
+    long b;
+    try (Connection c = dataSource.getConnection()) {
+      a = TestOwners.createBusiness(c, "iso-join-a");
+      b = TestOwners.createBusiness(c, "iso-join-b");
+    }
+    long theirs = invitationOf(a, "both.invited@gmail.com");
+    long mine =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"email\":\"both.invited@gmail.com\"}")
+            .post("/api/staff/invitations")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    assertNotEquals(theirs, mine);
+
+    invitations.accept(
+        "iso-join-person",
+        new Requests.TokenEmail("both.invited@gmail.com", Boolean.TRUE, null),
+        mine);
+
+    assertEquals(1, staffRowsOf(b));
+    assertEquals(0, staffRowsOf(a));
+    assertEquals(0, invitationRowsOf(b));
+    assertEquals(1, invitationRowsOf(a));
+  }
+
+  @Test
+  void aLinkTokenAsTheBearerIsUnauthorizedOnTheSixStaffAndInvitationOperations()
+      throws SQLException {
+    Fixture f = fixture("staff-link-" + UUID.randomUUID());
+    String json = "application/json";
+    for (String[] call :
+        new String[][] {
+          {"GET", "/api/staff", null},
+          {"POST", "/api/staff/invitations", "{\"email\":\"link.token@gmail.com\"}"},
+          {"DELETE", "/api/staff/invitations/1", null},
+          {"DELETE", "/api/staff/1", null},
+          {"GET", "/api/invitations", null},
+          {"POST", "/api/invitations/1/accept", null}
+        }) {
+      var request = given().basePath("").contentType(json).header("Authorization", "Bearer " + f.token);
+      int status = (call[2] == null ? request : request.body(call[2])).request(call[0], call[1]).statusCode();
+      assertEquals(401, status, call[0] + " " + call[1]);
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-staff-ops-nobody",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-staff-ops-nobody")})
+  void aSignedInUserWithNoBusinessIsNotFoundOnTheFourStaffOperationsAndSeesNoInvitations() {
+    String json = "application/json";
+    for (String[] call :
+        new String[][] {
+          {"GET", "/api/staff", null},
+          {"POST", "/api/staff/invitations", "{\"email\":\"nobody.invites@gmail.com\"}"},
+          {"DELETE", "/api/staff/invitations/1", null},
+          {"DELETE", "/api/staff/1", null}
+        }) {
+      var request = given().basePath("").contentType(json);
+      var response = (call[2] == null ? request : request.body(call[2])).request(call[0], call[1]);
+      response.then().statusCode(404).body("detail", is("Not found"));
+    }
+    given().basePath("").get("/api/invitations").then().statusCode(200).body("$", hasSize(0));
   }
 }

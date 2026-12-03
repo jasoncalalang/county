@@ -149,7 +149,10 @@ class OpenApiContractTest {
 
   /** The operations that answer 204 with no body, as {@code "verb path"}. */
   private static final java.util.List<String> NO_CONTENT =
-      java.util.List.of("delete /api/staff/invitations/{id}", "post /api/invitations/{id}/accept");
+      java.util.List.of(
+          "delete /api/staff/invitations/{id}",
+          "delete /api/staff/{id}",
+          "post /api/invitations/{id}/accept");
 
   @Test
   @SuppressWarnings("unchecked")

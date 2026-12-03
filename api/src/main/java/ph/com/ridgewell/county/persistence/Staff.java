@@ -97,6 +97,12 @@ public class Staff {
       throw Refusal.notFound();
   }
 
+  /** Removes one of the caller's business's staff members. */
+  @Transactional
+  public void remove(String subject, long id) {
+    throw new UnsupportedOperationException();
+  }
+
   private static Results.StaffInvitation renew(StaffInvitation invitation, long userId, Instant at) {
     invitation.invitedByUserId = userId;
     invitation.invitedAt = at;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BusinessView } from "../api-types";
-import { navFor, roleOf } from "./roles";
+import { isOwner, navFor, roleOf } from "./roles";
 
 const tenant: BusinessView = {
   id: 7,
@@ -29,6 +29,14 @@ describe("roleOf", () => {
     expect(roleOf({ tenant: null, role: null })).toBeNull();
     expect(roleOf({ tenant: null })).toBeNull();
     expect(roleOf({ tenant: null, role: "owner" })).toBeNull();
+  });
+});
+
+describe("isOwner", () => {
+  it("is true for the owner only", () => {
+    expect(isOwner("owner")).toBe(true);
+    expect(isOwner("staff")).toBe(false);
+    expect(isOwner(null)).toBe(false);
   });
 });
 

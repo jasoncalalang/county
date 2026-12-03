@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.domain;
 
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.regex.Pattern;
 
 /** What a list page asks for: how many rows, and where it starts. */
 public final class Paging {
@@ -36,6 +37,16 @@ public final class Paging {
    * not, in any case), or none.
    */
   public static OptionalLong number(String text, String prefix) {
-    throw new UnsupportedOperationException();
+    for (String lead : new String[] {prefix, prefix.substring(1), ""}) {
+      if (!text.regionMatches(true, 0, lead, 0, lead.length())) continue;
+      String digits = text.substring(lead.length());
+      if (!DIGITS.matcher(digits).matches()) continue;
+      long number = Long.parseLong(digits);
+      return number >= 1 ? OptionalLong.of(number) : OptionalLong.empty();
+    }
+    return OptionalLong.empty();
   }
+
+  /** At most eighteen digits, so the number is always a long. */
+  private static final Pattern DIGITS = Pattern.compile("[0-9]{1,18}");
 }

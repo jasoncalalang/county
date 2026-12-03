@@ -1058,9 +1058,11 @@ class IsolationApiTest {
         .statusCode(200)
         .body("items.id", contains((int) alma))
         .body("nextCursor", notNullValue());
+    // Past the end in any collation: the caller's own last name with the largest id. A character
+    // such as y-diaeresis sorts after "zeny" only in a C-like collation, so none is used here.
     given()
         .basePath("")
-        .queryParam("after", resellerCursor("\u00ff", Long.MAX_VALUE))
+        .queryParam("after", resellerCursor("zeny", Long.MAX_VALUE))
         .get("/api/resellers")
         .then()
         .statusCode(200)

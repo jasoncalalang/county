@@ -409,7 +409,7 @@ class OrderListApiTest {
     assertEquals(List.of(10, 7, 5, 1, 6), first.numbers());
 
     // Order 5 is confirmed after page one was read. A status only moves a row later in the list, so
-    // it now sorts after the cursor and comes again; order 2, ahead of the cursor, is cancelled and
+    // it now sorts after the cursor and comes again; order 2, after the cursor, is cancelled and
     // moves further on, and is read once.
     int five = first.json().getInt("items[2].id");
     given().basePath("").post("/api/orders/" + five + "/confirm").then().statusCode(200);

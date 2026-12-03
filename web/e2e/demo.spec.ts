@@ -1820,7 +1820,7 @@ test("orders: the Placed chip asks the API for placed orders; a search by resell
   await expect(page.getByRole("button", { name: "All 51" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Placed 49" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirmed 2" })).toBeVisible();
-  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50: confirmed first, then placed
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50: placed first, then confirmed
 
   const asked = page.waitForRequest((r) => r.url().includes("/api/orders?") && new URL(r.url()).searchParams.get("status") === "placed");
   await page.getByRole("button", { name: "Placed 49" }).click();

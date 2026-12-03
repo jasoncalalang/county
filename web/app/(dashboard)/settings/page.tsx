@@ -9,12 +9,21 @@ import { previewQuery } from "@/lib/dashboard/orders";
 import { formatShortDate } from "@/lib/format";
 import { BusinessFields } from "../_components/business-fields";
 import { OrderWindowForm } from "../_components/order-window-form";
+import { OwnerOnly } from "../_components/owner-only";
 import { useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
 
 const PREVIEW_DELAY_MS = 300;
 
 export default function SettingsPage() {
+  return (
+    <OwnerOnly>
+      <Settings />
+    </OwnerOnly>
+  );
+}
+
+function Settings() {
   const api = useApi();
   const { business, setBusiness, toast } = useShell();
   const form = useRef<HTMLFormElement>(null);

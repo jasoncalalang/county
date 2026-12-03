@@ -31,7 +31,8 @@ type Modal =
 
 export default function ResellersPage() {
   const api = useApi();
-  const { business, toast } = useShell();
+  const { business, role, toast } = useShell();
+  const owner = role === "owner";
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -106,23 +107,26 @@ export default function ResellersPage() {
             Link
           </button>
         )}
-        {r.status === "blocked" ? (
-          <button type="button" className={ui.textButton} disabled={busy} onClick={() => action(r, "unblock")}>
-            Unblock
-          </button>
-        ) : (
-          <button type="button" className={ui.dangerButton} onClick={() => setModal({ kind: "block", reseller: r })}>
-            Block
-          </button>
-        )}
+        {owner &&
+          (r.status === "blocked" ? (
+            <button type="button" className={ui.textButton} disabled={busy} onClick={() => action(r, "unblock")}>
+              Unblock
+            </button>
+          ) : (
+            <button type="button" className={ui.dangerButton} onClick={() => setModal({ kind: "block", reseller: r })}>
+              Block
+            </button>
+          ))}
         {!expired && (
           <button type="button" className={ui.textButton} onClick={() => setModal({ kind: "reissue", reseller: r })}>
             Reissue
           </button>
         )}
-        <button type="button" className={ui.textButton} disabled={!tiers} onClick={() => setModal({ kind: "tier", reseller: r })}>
-          Price tier
-        </button>
+        {owner && (
+          <button type="button" className={ui.textButton} disabled={!tiers} onClick={() => setModal({ kind: "tier", reseller: r })}>
+            Price tier
+          </button>
+        )}
       </div>
     );
   };

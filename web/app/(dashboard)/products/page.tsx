@@ -43,7 +43,8 @@ const FIELDS: Record<EditableField, { label: string; initial: (p: ProductView) =
 
 export default function ProductsPage() {
   const api = useApi();
-  const { toast } = useShell();
+  const { toast, role } = useShell();
+  const owner = role === "owner";
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
 
@@ -77,7 +78,9 @@ export default function ProductsPage() {
   }
 
   const cell = (p: ProductView, field: EditableField, shown: React.ReactNode) =>
-    editing?.id === p.id && editing.field === field ? (
+    !owner ? (
+      shown
+    ) : editing?.id === p.id && editing.field === field ? (
       <InlineEdit
         label={`${FIELDS[field].label} of ${p.name}`}
         initial={FIELDS[field].initial(p)}
@@ -96,7 +99,9 @@ export default function ProductsPage() {
     );
 
   const unitCell = (p: ProductView) =>
-    editing?.id === p.id && editing.field === "unit" ? (
+    !owner ? (
+      p.unit
+    ) : editing?.id === p.id && editing.field === "unit" ? (
       <select
         aria-label={`Unit of ${p.name}`}
         defaultValue={p.unit}
@@ -117,20 +122,25 @@ export default function ProductsPage() {
       </button>
     );
 
-  const toggle = (p: ProductView) => (
-    <label className={ui.toggle}>
-      <input type="checkbox" role="switch" checked={p.active} onChange={() => save(p, { active: !p.active })} />
-      {p.active ? "Active" : "Inactive"}
-    </label>
-  );
+  const toggle = (p: ProductView) =>
+    !owner ? (
+      <span>{p.active ? "Active" : "Inactive"}</span>
+    ) : (
+      <label className={ui.toggle}>
+        <input type="checkbox" role="switch" checked={p.active} onChange={() => save(p, { active: !p.active })} />
+        {p.active ? "Active" : "Inactive"}
+      </label>
+    );
 
   return (
     <>
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>Products</h1>
-        <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
-          Add product
-        </button>
+        {owner && (
+          <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
+            Add product
+          </button>
+        )}
       </div>
 
       {searchable && (
@@ -146,10 +156,12 @@ export default function ProductsPage() {
       ) : products.length === 0 ? (
         <div className={ui.empty}>
           <h2 className={ui.heading}>No products yet</h2>
-          <p>Add what you sell and its price.</p>
-          <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
-            Add product
-          </button>
+          <p>{owner ? "Add what you sell and its price." : "The owner adds what is sold and its price."}</p>
+          {owner && (
+            <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
+              Add product
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -196,15 +208,17 @@ export default function ProductsPage() {
         </>
       )}
 
-      <AddProduct
-        open={adding}
-        onClose={() => setAdding(false)}
-        onAdded={(p) => {
-          reload();
-          setAdding(false);
-          toast(`${p.name} added`);
-        }}
-      />
+      {owner && (
+        <AddProduct
+          open={adding}
+          onClose={() => setAdding(false)}
+          onAdded={(p) => {
+            reload();
+            setAdding(false);
+            toast(`${p.name} added`);
+          }}
+        />
+      )}
     </>
   );
 }

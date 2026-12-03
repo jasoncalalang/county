@@ -418,7 +418,7 @@ test("J1.11 invites a staff member, who joins and is removed", async ({ browser 
     await staff.goto("/");
     await expect(staff).toHaveURL(/\/setup$/);
     await expect(staff.getByText(`Signed in as ${STAFF_ADDRESS}`)).toBeVisible();
-    await expect(staff.getByText("Nena's Longganisa invited you to join as staff")).toBeVisible();
+    await expect(staff.getByText("Nena's Longganisa House invited you to join as staff")).toBeVisible();
   });
 
   await journey.step("Joined: Orders, with no Price tiers, Settings or Staff", staff, async () => {

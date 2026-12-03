@@ -396,6 +396,37 @@ class OrderListApiTest {
     assertEquals(List.of(2, 9, 3, 8, 4), rest);
   }
 
+  @Test
+  @TestSecurity(
+      user = "order-page-status",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-page-status")})
+  void aStatusChangeBetweenTwoPagesMayRepeatARowAndNeverSkipsOne() throws SQLException {
+    Shop s = shop("order-page-status");
+    tenOrders(s);
+    // Page one is placed 10, 7, 5, 1 and confirmed 6; the cursor sits after confirmed 6.
+    Page first = page(null, null, 5, null);
+    assertEquals(List.of(10, 7, 5, 1, 6), first.numbers());
+
+    // Order 5 is confirmed after page one was read. A status only moves a row later in the list, so
+    // it now sorts after the cursor and comes again; order 2, ahead of the cursor, is cancelled and
+    // moves further on, and is read once.
+    int five = first.json().getInt("items[2].id");
+    given().basePath("").post("/api/orders/" + five + "/confirm").then().statusCode(200);
+    int two = given().basePath("").queryParam("status", "confirmed").get("/api/orders").then().extract().path("items.find { it.number == 2 }.id");
+    given().basePath("").post("/api/orders/" + two + "/cancel").then().statusCode(200);
+
+    List<Integer> rest = new ArrayList<>();
+    String after = first.next();
+    do {
+      Page page = page(null, null, 5, after);
+      rest.addAll(page.numbers());
+      after = page.next();
+    } while (after != null);
+    // Every row that was after the cursor is read once, in the new order; 5 repeats, none is skipped.
+    assertEquals(List.of(5, 9, 3, 8, 4, 2), rest);
+  }
+
   private static Page search(String q, String date, String status, int limit, String after) {
     var request = given().basePath("").queryParam("q", q).queryParam("limit", limit);
     if (date != null) request = request.queryParam("date", date);

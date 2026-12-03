@@ -382,6 +382,8 @@ createServer(async (req, res) => {
     // Test hook: this is the API from before search and paging, until the next reset. Lists answer
     // bare arrays and ignore limit, after and q; the count endpoints do not exist.
     if (req.method === "POST" && path === "/__legacy") return db.legacy = true, send(res, 204);
+    // Test hook: the deploy finished, and the API pages again.
+    if (req.method === "POST" && path === "/__paged") return db.legacy = false, send(res, 204);
     // Test hook: the delivery date is worked out as if it were this instant, until the next reset.
     if (req.method === "POST" && path === "/__now") {
       const at = Date.parse((await body(req))?.at);

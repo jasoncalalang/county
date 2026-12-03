@@ -2003,3 +2003,26 @@ test("an API from before paging: Orders and Quotes show every row and no numbers
   await expect(page.getByText(/confirmed orders? ·/)).toHaveCount(0);
   await expect(page.getByText(/Could not/)).toHaveCount(0);
 });
+
+test("an API that turns older while a search is on: the box goes with its text, and does not come back over rows it still filters", async ({ browser, baseURL, request }) => {
+  const date = await fiftyOneOrders(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders?date=${date}`);
+  const table = page.getByRole("table");
+  await search(page, "Search orders", "tomas");
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  // The deploy reaches the API: the same search again is answered with every order.
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  await page.getByRole("search").getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByText(/No orders match/)).toHaveCount(0);
+
+  // The API pages again. A chip reads the rows again; the box returns empty, over rows nothing filters.
+  expect((await request.post(`${API}/__paged`)).status()).toBe(204);
+  await page.getByRole("button", { name: "Placed" }).click();
+  await expect(page.getByRole("search").getByLabel("Search orders")).toHaveValue("");
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and a page of 50, not the one row of "tomas"
+  await expect(page.getByRole("button", { name: "Load more" })).toBeVisible();
+});

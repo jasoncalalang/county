@@ -98,8 +98,12 @@ class InvitationAcceptApiTest {
     return response.asString();
   }
 
+  /** A verified address Google is authoritative for: a Gmail address, or one with an hd claim. */
   private static Requests.TokenEmail rightful(String email) {
-    return new Requests.TokenEmail(email, Boolean.TRUE, null);
+    String address = email.strip().toLowerCase(java.util.Locale.ROOT);
+    String hostedDomain =
+        address.endsWith("@gmail.com") ? null : address.substring(address.indexOf('@') + 1);
+    return new Requests.TokenEmail(email, Boolean.TRUE, hostedDomain);
   }
 
   /**

@@ -106,20 +106,21 @@ class InvitationApiTest {
     var response = list();
     response.then().statusCode(200).contentType("application/json");
     var body = response.jsonPath();
+    // Oldest invitation first, whatever order the rows were written in.
     assertEquals(
-        List.of((int) first, (int) second, (int) edge), body.getList("id"), response.asString());
-    assertEquals(List.of("Casa Rosa", "Tindahan Ben", "Just In Time"), body.getList("businessName"));
+        List.of((int) edge, (int) first, (int) second), body.getList("id"), response.asString());
+    assertEquals(List.of("Just In Time", "Casa Rosa", "Tindahan Ben"), body.getList("businessName"));
     assertEquals(
         List.of(
+            NOW.minus(Duration.ofDays(7)).toString(),
             NOW.minus(Duration.ofDays(2)).toString(),
-            NOW.minus(Duration.ofDays(1)).toString(),
-            NOW.minus(Duration.ofDays(7)).toString()),
+            NOW.minus(Duration.ofDays(1)).toString()),
         body.getList("invitedAt"));
     assertEquals(
         List.of(
+            NOW.plus(1, ChronoUnit.MICROS).toString(),
             NOW.plus(Duration.ofDays(5)).toString(),
-            NOW.plus(Duration.ofDays(6)).toString(),
-            NOW.plus(1, ChronoUnit.MICROS).toString()),
+            NOW.plus(Duration.ofDays(6)).toString()),
         body.getList("expiresAt"));
     Set<String> keys = new TreeSet<>();
     for (Object each : body.getList("$")) keys.addAll(((Map<?, ?>) each).keySet().stream().map(Object::toString).toList());
@@ -209,7 +210,7 @@ class InvitationApiTest {
       claims = {
         @Claim(key = "sub", value = "inv-verified-text"),
         @Claim(key = "email", value = "inv.text@gmail.com"),
-        @Claim(key = "email_verified", value = "true")
+        @Claim(key = "email_verified", value = "true", type = ClaimType.STRING)
       })
   void theTextTrueIsNotTheJsonValueTrue() throws SQLException {
     assertSeesNothingThenTheRightfulTokenSeesIt("inv.text@gmail.com", "inv-verified-text");

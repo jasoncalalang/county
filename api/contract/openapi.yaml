@@ -315,6 +315,20 @@ components:
           enum:
           - owner
           - staff
+    OpenInvitationView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        businessName:
+          type: string
+        invitedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
     OrderCountsView:
       description: "The orders of one delivery date, or of every date, by status"
       type: object
@@ -1098,6 +1112,26 @@ paths:
         "403":
           description: Not Allowed
       summary: List
+      security:
+      - SecurityScheme: []
+  /api/invitations:
+    get:
+      tags:
+      - Owner Resource
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OpenInvitationView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Open
       security:
       - SecurityScheme: []
   /api/me:

@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import java.util.List;
 import ph.com.ridgewell.county.domain.Results;
 
 /** The wire form of the owner's staff and their invitations. */
@@ -18,6 +19,18 @@ final class StaffViews {
         invitation.email(),
         WireTimes.instant(invitation.invitedAt()),
         WireTimes.instant(invitation.expiresAt()));
+  }
+
+  static List<Views.OpenInvitation> open(List<Results.OpenInvitation> invitations) {
+    return invitations.stream()
+        .map(
+            i ->
+                new Views.OpenInvitation(
+                    i.id(),
+                    i.businessName(),
+                    WireTimes.instant(i.invitedAt()),
+                    WireTimes.instant(i.expiresAt())))
+        .toList();
   }
 
   private static Views.StaffMember member(Results.StaffMember member) {

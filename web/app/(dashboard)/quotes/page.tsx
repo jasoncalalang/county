@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import type { QuoteStatus, QuoteSummaryView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { countQuotes, QUOTE_FILTERS, quoteFilter } from "@/lib/dashboard/quotes";
 import { formatMoney, formatShortDate, manilaDate, QUOTE_STATUS_LABEL, quoteNumber } from "@/lib/format";
@@ -19,7 +20,7 @@ export default function QuotesPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const filter = quoteFilter(params.get("status"));
-  const fetchQuotes = useCallback(() => api.get<QuoteSummaryView[]>("/quotes"), [api]);
+  const fetchQuotes = useCallback(async () => (await loadRows<QuoteSummaryView>(api.get, "/quotes", {}, Infinity)).items, [api]);
   const { data: quotes } = useLoad(fetchQuotes, {
     enabled: api.ready,
     onError: () => toast("Could not load quotes, try again", "error"),

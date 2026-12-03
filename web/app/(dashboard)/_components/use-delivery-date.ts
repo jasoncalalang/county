@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { OrderSummaryView, SettingsPreviewView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { defaultDeliveryDate, previewQuery } from "@/lib/dashboard/orders";
+import { loadRows } from "@/lib/dashboard/paging";
 import { useShell } from "./shell";
 
 /** The page's delivery date: `?date=` when given, else the default of functional spec 3.4. */
@@ -23,12 +24,12 @@ export function useDeliveryDate(): [string | null, (date: string) => void] {
       .then((p) => p.deliveryDate)
       .catch(() => undefined);
     Promise.all([
-      api.get<OrderSummaryView[]>("/orders?status=placed"),
-      api.get<OrderSummaryView[]>("/orders?status=confirmed"),
+      loadRows<OrderSummaryView>(api.get, "/orders", { status: "placed" }, Infinity),
+      loadRows<OrderSummaryView>(api.get, "/orders", { status: "confirmed" }, Infinity),
       next,
     ])
       .then(([placed, confirmed, nextDate]) =>
-        setFallback(defaultDeliveryDate([...placed, ...confirmed], business.deliveryDays, nextDate)),
+        setFallback(defaultDeliveryDate([...placed.items, ...confirmed.items], business.deliveryDays, nextDate)),
       )
       .catch(async () => setFallback(defaultDeliveryDate([], business.deliveryDays, await next)));
   }, [api, business.cutoff, business.deliveryDays, fallback, fromUrl]);

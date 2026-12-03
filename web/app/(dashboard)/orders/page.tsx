@@ -29,7 +29,7 @@ export default function OrdersPage() {
   const filter = orderFilter(params.get("status"));
 
   const fetchOrders = useCallback(async () => {
-    const list = await api.get<OrderSummaryView[]>(`/orders?date=${date}`);
+    const { items: list } = await loadRows<OrderSummaryView>(api.get, "/orders", { date }, Infinity);
     // Only an empty list needs the resellers: it tells a new business from a quiet day.
     const hasResellers = list.length > 0 || (await loadRows<ResellerView>(api.get, "/resellers", {}, 1)).items.length > 0;
     return { date, list, hasResellers };

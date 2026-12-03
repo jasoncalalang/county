@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback } from "react";
 import type { OrderSummaryView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatLongDate, formatMoney, formatShortDate } from "@/lib/format";
 import { DatePicker } from "../_components/date-picker";
@@ -19,9 +20,9 @@ export default function ProductionRunPage() {
   const fetchRun = useCallback(async () => {
     const [run, confirmed] = await Promise.all([
       api.get<ProductionRunView>(`/production-run?date=${date}`),
-      api.get<OrderSummaryView[]>(`/orders?date=${date}&status=confirmed`),
+      loadRows<OrderSummaryView>(api.get, "/orders", { date, status: "confirmed" }, Infinity),
     ]);
-    return { run, confirmed };
+    return { run, confirmed: confirmed.items };
   }, [api, date]);
   const { data: loaded } = useLoad(fetchRun, {
     enabled: Boolean(date) && api.ready,

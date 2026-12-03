@@ -1530,6 +1530,132 @@ test("products: search by name keeps the address, shows markup as text, and Clea
   await expect(page).toHaveURL(/\/products$/);
 });
 
+// A list answer that is slow or lost. The page must describe the rows it holds under the search
+// they were read for, never under the one just typed (UI design 6.6 and 6.7: "No products yet" is
+// for a list with nothing in it).
+function listRequests(path: "products" | "resellers") {
+  return new RegExp(`/api/${path}\\?`);
+}
+
+/** Holds each list request for `path` until `release` is called. */
+async function holdList(page: Page, path: "products" | "resellers") {
+  let arrive!: () => void;
+  let open!: () => void;
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  await page.route(listRequests(path), async (route) => {
+    arrive();
+    await gate;
+    await route.continue();
+  });
+  return { arrived, release: open };
+}
+
+/** Fails each list request for `path` until `stopFailing` is called. */
+async function failList(page: Page, path: "products" | "resellers") {
+  await page.route(listRequests(path), (route) => route.abort());
+  return () => page.unroute(listRequests(path));
+}
+
+async function search(page: Page, label: string, text: string) {
+  const box = page.getByRole("search");
+  await box.getByLabel(label).fill(text);
+  await box.getByRole("button", { name: "Search" }).click();
+}
+
+test("products: Clear after a search with no match, while the list reloads or fails, never says there are no products", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320], ["Ham", "kg", 400]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  await search(page, "Search products", "zzz");
+  await expect(page.getByText("No products match “zzz”.")).toBeVisible();
+
+  const held = await holdList(page, "products");
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await held.arrived;
+  await expect(page.getByText("No products yet")).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  held.release();
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await page.unroute(listRequests("products"));
+
+  await search(page, "Search products", "zzz");
+  await expect(page.getByText("No products match “zzz”.")).toBeVisible();
+  const stopFailing = await failList(page, "products");
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByText("Could not load products, try again")).toBeVisible();
+  await expect(page.getByText("No products yet")).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  await stopFailing();
+  await search(page, "Search products", "toc");
+  await expect(table.getByRole("cell", { name: "Tocino" })).toBeVisible();
+});
+
+test("products: from a search with no match, a new search is not answered in the old words", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320], ["Ham", "kg", 400]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await search(page, "Search products", "zzz");
+  await expect(page.getByText("No products match “zzz”.")).toBeVisible();
+
+  const held = await holdList(page, "products");
+  await search(page, "Search products", "toc");
+  await held.arrived;
+  await expect(page.getByText(/No products match/)).toHaveCount(0);
+  held.release();
+  await expect(page.getByRole("table").getByRole("cell", { name: "Tocino" })).toBeVisible();
+  await expect(page.getByText(/No products match/)).toHaveCount(0);
+});
+
+test("products: a search that fails does not leave the rows of the last search on screen", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320], ["Ham", "kg", 400]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("cell", { name: "Ham" })).toBeVisible();
+
+  const stopFailing = await failList(page, "products");
+  await search(page, "Search products", "toc");
+  await expect(page.getByText("Could not load products, try again")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Ham" })).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  await stopFailing();
+  await search(page, "Search products", "toc");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("cell", { name: "Tocino" })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "Ham" })).toHaveCount(0);
+});
+
+test("resellers: Clear after a search with no match, while the list reloads or fails, never says there are no resellers", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"], ["Mila", "0917 123 4568"]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const table = page.getByRole("table");
+  await search(page, "Search resellers", "zzz");
+  await expect(page.getByText("No resellers match “zzz”.")).toBeVisible();
+
+  const held = await holdList(page, "resellers");
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await held.arrived;
+  await expect(page.getByText("No resellers yet")).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  held.release();
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await page.unroute(listRequests("resellers"));
+
+  await search(page, "Search resellers", "zzz");
+  await expect(page.getByText("No resellers match “zzz”.")).toBeVisible();
+  const stopFailing = await failList(page, "resellers");
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByText("Could not load resellers, try again")).toBeVisible();
+  await expect(page.getByText("No resellers yet")).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  await stopFailing();
+  await search(page, "Search resellers", "rosa");
+  await expect(table.getByRole("cell", { name: "Aling Rosa" })).toBeVisible();
+});
+
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 const RESELLERS: [string, string][] = Array.from({ length: 51 }, (_, i) => [`Reseller ${pad(i + 1)}`, `0917 000 0${pad(i + 1, 3)}`]);
 const ITEMS: [name: string, unit: "pack", price: number][] = NAMES.map((name, i) => [name, "pack", 10 + i]);

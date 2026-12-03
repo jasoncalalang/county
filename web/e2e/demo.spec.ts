@@ -1959,3 +1959,47 @@ test("quotes: a page is 50 rows under All 51, a chip asks the API, a search find
   await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
   await expect(table.getByRole("row")).toHaveCount(51);
 });
+
+// Guards for version skew (plan A13): a web build newer than the API it meets, for as long as a
+// deploy takes. They pass as written; they fix the behaviour in place. "Less is shown, nothing wrong."
+test("an API from before paging: Orders and Quotes show every row and no numbers, no summary, navigation count or footer, and no error", async ({ browser, baseURL, request }) => {
+  const date = await fiftyOneOrders(request);
+  await confirmOrder(request, await orderIdOf(request, 51));
+  await confirmOrder(request, await orderIdOf(request, 50));
+  const rosa = ((await (await request.get(`${API}/resellers?q=rosa`, { headers: OWNER })).json()).items as { id: number }[])[0];
+  const lines = await lineBodies(request, ONE_LINE);
+  for (let i = 0; i < 51; i += 1) {
+    expect((await request.post(`${API}/quotes`, { headers: OWNER, data: { resellerId: rosa.id, expiresOn: "2099-12-31", lines } })).status()).toBe(201);
+  }
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  expect((await request.get(`${API}/orders/counts`, { headers: OWNER })).status()).toBe(404);
+
+  const page = await signedIn(browser, baseURL!);
+  const table = page.getByRole("table");
+  const noNumbers = async (names: string[]) => {
+    for (const name of names) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Filter by status" }).locator("span")).toHaveCount(0);
+  };
+
+  // With no date in the address the page opens on the settings preview's date, as it does when the counts fail.
+  await page.goto("/orders");
+  await expect(table.getByRole("row")).toHaveCount(52); // the header and all 51, in the older API's order
+  await noNumbers(["All", "Placed", "Confirmed", "Delivered", "Cancelled"]);
+  await expect(page.getByText(/orders? · ₱/)).toHaveCount(0);
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Orders", exact: true })).toBeVisible(); // no "to confirm" count
+  await expect(page.getByText(/Could not/)).toHaveCount(0);
+
+  await page.goto("/quotes");
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await noNumbers(["All", "Draft", "Sent", "Accepted", "Declined", "Expired", "Cancelled"]);
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await expect(page.getByText(/Could not/)).toHaveCount(0);
+
+  await page.goto(`/production-run?date=${date}`);
+  await expect(page.getByRole("row", { name: /Longganisa Hamonado pack 2 2/ })).toBeVisible();
+  await expect(page.getByText(/confirmed orders? ·/)).toHaveCount(0);
+  await expect(page.getByText(/Could not/)).toHaveCount(0);
+});

@@ -5,14 +5,31 @@ export type Role = "owner" | "staff";
 export interface NavItem {
   href: string;
   label: string;
+  /** Only the owner may open this page: the API answers staff 403. */
+  ownerOnly?: boolean;
 }
 
-/** What the caller is in their business, or null when they have none. */
+const NAV: NavItem[] = [
+  { href: "/orders", label: "Orders" },
+  { href: "/quotes", label: "Quotes" },
+  { href: "/discrepancies", label: "Delivery reports" },
+  { href: "/production-run", label: "Production run" },
+  { href: "/resellers", label: "Resellers" },
+  { href: "/products", label: "Products" },
+  { href: "/price-tiers", label: "Price tiers", ownerOnly: true },
+  { href: "/settings", label: "Settings", ownerOnly: true },
+];
+
+/**
+ * What the caller is in their business, or null when they have none. An API that has no staff
+ * sends a business with no role, and every member of that business is its owner.
+ */
 export function roleOf(me: Pick<MeView, "tenant" | "role">): Role | null {
-  throw new Error(`roleOf is not written yet (${typeof me})`);
+  if (!me.tenant) return null;
+  return me.role ?? "owner";
 }
 
-/** The dashboard's navigation for this caller. */
+/** The dashboard's navigation for this caller: without what the API refuses to anyone but the owner. */
 export function navFor(me: Pick<MeView, "tenant" | "role">): NavItem[] {
-  throw new Error(`navFor is not written yet (${typeof me})`);
+  return roleOf(me) === "owner" ? NAV : NAV.filter((item) => !item.ownerOnly);
 }

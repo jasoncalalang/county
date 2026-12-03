@@ -1244,4 +1244,58 @@ class IsolationApiTest {
         new String[] {"", "?limit=1", "?limit=abc&after=!!!", "?date=2026-12-04&status=placed&q=1"})
       given().basePath("").get("/api/orders" + query).then().statusCode(401);
   }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-order-search",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-order-search")})
+  void anOrderSearchNeverFindsAnotherTenantsResellerNamesOrOrderNumbers() throws SQLException {
+    long mine = business("isolation-order-search");
+    long theirs = business("order-search-foreign-" + UUID.randomUUID());
+    var day = java.time.LocalDate.of(2026, 12, 4);
+    long own;
+    try (Connection c = dataSource.getConnection()) {
+      long myProduct = ListFixtures.product(c, mine, "Mine");
+      long theirProduct = ListFixtures.product(c, theirs, "Theirs");
+      long myReseller = ListFixtures.reseller(c, mine, "Shared Rosa").id();
+      long theirShared = ListFixtures.reseller(c, theirs, "Shared Rosa").id();
+      long theirSecret = ListFixtures.reseller(c, theirs, "Secret Mila").id();
+      own = ListFixtures.order(c, mine, myReseller, myProduct, 5, "placed", day);
+      ListFixtures.order(c, theirs, theirShared, theirProduct, 5, "placed", day);
+      ListFixtures.order(c, theirs, theirSecret, theirProduct, 777, "placed", day);
+      ListFixtures.order(c, theirs, theirSecret, theirProduct, 778, "confirmed", day);
+    }
+
+    for (String q : new String[] {"secret", "mila", "777", "#777", "#778"})
+      given()
+          .basePath("")
+          .queryParam("q", q)
+          .get("/api/orders")
+          .then()
+          .statusCode(200)
+          .body("items", empty())
+          .body("nextCursor", nullValue());
+    // A name and a number both businesses have finds the caller's own order once.
+    for (String q : new String[] {"shared", "5", "#5"})
+      given()
+          .basePath("")
+          .queryParam("q", q)
+          .get("/api/orders")
+          .then()
+          .statusCode(200)
+          .body("items.id", contains((int) own))
+          .body("items.resellerName", contains("Shared Rosa"))
+          .body("nextCursor", nullValue());
+    // A search broad enough for everything the other tenant has, one row at a time.
+    given()
+        .basePath("")
+        .queryParam("q", "s")
+        .queryParam("limit", 1)
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) own))
+        .body("nextCursor", nullValue());
+  }
 }

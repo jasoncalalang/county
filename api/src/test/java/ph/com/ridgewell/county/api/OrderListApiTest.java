@@ -395,4 +395,106 @@ class OrderListApiTest {
     // row after that position is read once, in order.
     assertEquals(List.of(2, 9, 3, 8, 4), rest);
   }
+
+  private static Page search(String q, String date, String status, int limit, String after) {
+    var request = given().basePath("").queryParam("q", q).queryParam("limit", limit);
+    if (date != null) request = request.queryParam("date", date);
+    if (status != null) request = request.queryParam("status", status);
+    if (after != null) request = request.queryParam("after", after);
+    return Page.of(request.get("/api/orders"));
+  }
+
+  private static List<Integer> found(String q) {
+    return search(q, null, null, 50, null).numbers();
+  }
+
+  /** Orders of resellers named so that a search has something to tell apart. */
+  private void searchShop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, subject);
+      long product = ListFixtures.product(c, tenant, "Hamonado");
+      long rosa = ListFixtures.reseller(c, tenant, "Aling Rosa").id();
+      long ben = ListFixtures.reseller(c, tenant, "Mang Ben").id();
+      long pure = ListFixtures.reseller(c, tenant, "100% Pure").id();
+      long underscore = ListFixtures.reseller(c, tenant, "Sari_Sari").id();
+      long space = ListFixtures.reseller(c, tenant, "Sari Sari").id();
+      long stall = ListFixtures.reseller(c, tenant, "Stall 4").id();
+      ListFixtures.order(c, tenant, ben, product, 12, "placed", D1);
+      ListFixtures.order(c, tenant, rosa, product, 112, "placed", D1);
+      ListFixtures.order(c, tenant, rosa, product, 120, "confirmed", D2);
+      ListFixtures.order(c, tenant, rosa, product, 3, "placed", D2);
+      ListFixtures.order(c, tenant, ben, product, 4, "delivered", D1);
+      ListFixtures.order(c, tenant, pure, product, 5, "placed", D1);
+      ListFixtures.order(c, tenant, underscore, product, 6, "placed", D1);
+      ListFixtures.order(c, tenant, space, product, 7, "placed", D1);
+      ListFixtures.order(c, tenant, stall, product, 8, "placed", D1);
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "order-search-name",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-search-name")})
+  void aSearchFindsTheOrdersOfResellersWhoseNameHasTheTextIgnoringCase() throws SQLException {
+    searchShop("order-search-name");
+    assertEquals(List.of(112, 3, 120), found("rosa"));
+    assertEquals(List.of(112, 3, 120), found("ROSA"));
+    assertEquals(List.of(112, 3, 120), found("  g Ro "));
+    assertEquals(List.of(), found("nobody"));
+    // The search is one more filter: within the date and the status, and a walk over the
+    // matches gives the matches only.
+    assertEquals(List.of(112), search("rosa", D1.toString(), null, 50, null).numbers());
+    assertEquals(List.of(3, 120), search("rosa", D2.toString(), null, 50, null).numbers());
+    assertEquals(List.of(112, 3), search("rosa", null, "placed", 50, null).numbers());
+    assertEquals(List.of(3), search("rosa", D2.toString(), "placed", 50, null).numbers());
+    assertEquals(List.of(), search("rosa", D1.toString(), "confirmed", 50, null).numbers());
+    Page first = search("rosa", null, null, 1, null);
+    assertEquals(List.of(112), first.numbers());
+    Page second = search("rosa", null, null, 1, first.next());
+    assertEquals(List.of(3), second.numbers());
+    Page third = search("rosa", null, null, 1, second.next());
+    assertEquals(List.of(120), third.numbers());
+    assertNull(third.next());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "order-search-number",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-search-number")})
+  void aSearchForANumberFindsThatOrderAndNotOthersThatHaveItsDigits() throws SQLException {
+    searchShop("order-search-number");
+    assertEquals(List.of(12), found("12"));
+    assertEquals(List.of(12), found("#12"));
+    assertEquals(List.of(), found("#13"));
+    // A name with the digits is found too, besides the order of that number.
+    assertEquals(List.of(8, 4), found("4"));
+    // With the hash it is a number only: no name has "#4".
+    assertEquals(List.of(4), found("#4"));
+    // Digits that are no order's number only find the names that have them.
+    assertEquals(List.of(5), found("1"));
+    assertEquals(List.of(), search("12", D2.toString(), null, 50, null).numbers());
+    assertEquals(List.of(), search("#12", null, "confirmed", 50, null).numbers());
+    assertEquals(List.of(12), search("#12", D1.toString(), "placed", 50, null).numbers());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "order-search-literal",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-search-literal")})
+  void percentUnderscoreAndBackslashAreSearchedAsThemselvesAndInjectionFindsNothing()
+      throws SQLException {
+    searchShop("order-search-literal");
+    assertEquals(List.of(5), found("%"));
+    assertEquals(List.of(6), found("_"));
+    assertEquals(List.of(6), found("sari_"));
+    assertEquals(List.of(7), found("sari s"));
+    assertEquals(List.of(), found("\\"));
+    assertEquals(List.of(), found("' or '1'='1"));
+    assertEquals(List.of(), found("'; drop table sales_order; --"));
+    // The table is still there.
+    assertEquals(9, page(null, null, 50, null).numbers().size());
+  }
 }

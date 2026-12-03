@@ -1498,27 +1498,15 @@ class IsolationApiTest {
     return responses.stream().map(r -> r.jsonPath().getString("detail")).toList();
   }
 
-  /** An invitation written straight into the table; returns its id. */
   private long invitationOf(long tenant, String email) throws SQLException {
     try (Connection c = dataSource.getConnection()) {
-      return TestSql.id(
-          TestSql.one(
-              c,
-              "INSERT INTO staff_invitation(tenant_id, email, invited_by_user_id, invited_at,"
-                  + " expires_at) SELECT id, ?, owner_user_id, now(), now() + interval '7 days'"
-                  + " FROM business WHERE id = ? RETURNING id",
-              email,
-              tenant));
+      return InvitationFixtures.inviteForAWeek(c, tenant, email);
     }
   }
 
   private long invitationRowsOf(long tenant) throws SQLException {
     try (Connection c = dataSource.getConnection()) {
-      return ((Number)
-              TestSql.one(
-                      c, "SELECT count(*) AS n FROM staff_invitation WHERE tenant_id = ?", tenant)
-                  .get("n"))
-          .longValue();
+      return InvitationFixtures.invitations(c, tenant);
     }
   }
 

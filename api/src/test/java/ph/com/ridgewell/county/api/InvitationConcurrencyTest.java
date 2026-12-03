@@ -78,13 +78,7 @@ class InvitationConcurrencyTest {
       tenant = TestOwners.createBusiness(c, "invite-race-limit");
       TestSql.requireTable(c, "staff_invitation");
       for (int i = 0; i < 49; i++)
-        TestSql.execute(
-            c,
-            "INSERT INTO staff_invitation(tenant_id, email, invited_by_user_id, invited_at,"
-                + " expires_at) SELECT id, ?, owner_user_id, now(), now() + interval '7 days'"
-                + " FROM business WHERE id = ?",
-            "race" + i + "@gmail.com",
-            tenant);
+        InvitationFixtures.inviteForAWeek(c, tenant, "race" + i + "@gmail.com");
     }
 
     ExecutorService pool = Executors.newFixedThreadPool(2);

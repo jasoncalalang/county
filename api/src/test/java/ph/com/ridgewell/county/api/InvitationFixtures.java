@@ -34,6 +34,18 @@ final class InvitationFixtures {
             tenant));
   }
 
+  /** An invitation that expired a day ago. */
+  static long inviteExpired(Connection c, long tenant, String email) throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "INSERT INTO staff_invitation(tenant_id, email, invited_by_user_id, invited_at,"
+                + " expires_at) SELECT id, ?, owner_user_id, now() - interval '8 days',"
+                + " now() - interval '1 day' FROM business WHERE id = ? RETURNING id",
+            email,
+            tenant));
+  }
+
   static void nameBusiness(Connection c, long tenant, String name) throws SQLException {
     TestSql.execute(c, "UPDATE business SET name = ? WHERE id = ?", name, tenant);
   }

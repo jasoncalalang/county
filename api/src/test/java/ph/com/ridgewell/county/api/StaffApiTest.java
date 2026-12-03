@@ -59,7 +59,9 @@ class StaffApiTest {
   }
 
   private long invitations(long tenant) throws SQLException {
-    return count("SELECT count(*) AS n FROM staff_invitation WHERE tenant_id = ?", tenant);
+    try (Connection c = source.getConnection()) {
+      return InvitationFixtures.invitations(c, tenant);
+    }
   }
 
   private long ownerOf(long tenant) throws SQLException {
@@ -223,17 +225,6 @@ class StaffApiTest {
     }
   }
 
-  private void seedInvitation(Connection c, long tenant, String email, String expires)
-      throws SQLException {
-    TestSql.execute(
-        c,
-        "INSERT INTO staff_invitation(tenant_id, email, invited_by_user_id, invited_at, expires_at)"
-            + " SELECT id, ?, owner_user_id, now(), now() + ?::interval FROM business WHERE id = ?",
-        email,
-        expires,
-        tenant);
-  }
-
   @Test
   @TestSecurity(
       user = "staff-limit",
@@ -245,9 +236,9 @@ class StaffApiTest {
       TestSql.requireTable(c, "staff_invitation");
       for (int i = 0; i < 19; i++) TestOwners.addStaff(c, tenant, "staff-limit-member-" + i);
       for (int i = 0; i < 29; i++)
-        seedInvitation(c, tenant, "seed" + i + "@gmail.com", "7 days");
+        InvitationFixtures.inviteForAWeek(c, tenant, "seed" + i + "@gmail.com");
       // An expired invitation still counts until the owner cancels it.
-      seedInvitation(c, tenant, "expired.seed@gmail.com", "-1 day");
+      InvitationFixtures.inviteExpired(c, tenant, "expired.seed@gmail.com");
     }
     assertEquals(49, count("SELECT (SELECT count(*) FROM staff_member WHERE tenant_id = ?)"
         + " + (SELECT count(*) FROM staff_invitation WHERE tenant_id = ?) AS n", tenant, tenant));
@@ -357,7 +348,7 @@ class StaffApiTest {
     long id;
     try (Connection c = source.getConnection()) {
       TestSql.requireTable(c, "staff_invitation");
-      seedInvitation(c, tenant, "long.expired@gmail.com", "-30 days");
+      InvitationFixtures.inviteExpired(c, tenant, "long.expired@gmail.com");
       id = TestSql.id(TestSql.one(c, "SELECT id FROM staff_invitation WHERE tenant_id = ?", tenant));
     }
     given()

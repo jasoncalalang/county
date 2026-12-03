@@ -701,7 +701,7 @@ test("price tier assignment: choose a tier, the reseller's price list follows, a
 
   const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
   await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } });
-  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items;
   const tocino = products.find((p: { name: string }) => p.name === "Tocino");
   await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
 
@@ -744,10 +744,10 @@ test("price tier retire: resellers keep its prices, nobody new can be given it, 
   });
   const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
   await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } });
-  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items;
   const tocino = products.find((p: { name: string }) => p.name === "Tocino");
   await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
-  const resellers = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items;
   const rosa = resellers.find((r: { name: string }) => r.name === "Aling Rosa");
   await request.put(`${API}/resellers/${rosa.id}/price-tier`, { headers: OWNER, data: { priceTierId: suki.id } });
 
@@ -839,7 +839,7 @@ test("price tiers on a 390 px phone: cards, no table, no sideways scroll, a pric
 test("tier prices: the API's 422 on a price shows under the field", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, { products: [["Tocino", "kg", 320]] });
   const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
-  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items;
   await request.put(`${API}/products/${products[0].id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
   const page = await signedIn(browser, baseURL!);
   await page.goto(`/price-tiers/${suki.id}`);
@@ -870,7 +870,7 @@ test("tier prices: an edit starts from the price that is set, and from nothing w
     ],
   });
   const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
-  const products = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items;
   const tocino = products.find((p: { name: string }) => p.name === "Tocino");
   await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300.5 } });
   const page = await signedIn(browser, baseURL!);
@@ -889,7 +889,7 @@ test("price tier assignment: a tier retired behind the dialog's back is refused,
   await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"]] });
   const wholesale = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } })).json();
   const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
-  const [rosa] = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  const [rosa] = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items;
   await request.put(`${API}/resellers/${rosa.id}/price-tier`, { headers: OWNER, data: { priceTierId: wholesale.id } });
 
   const page = await signedIn(browser, baseURL!);
@@ -976,7 +976,7 @@ test("tier prices: pressing Enter twice while a save is running sends one reques
 const PHONE = 390;
 
 async function productIdOf(request: APIRequestContext, name: string): Promise<number> {
-  const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()) as { id: number; name: string }[];
+  const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items as { id: number; name: string }[];
   return products.find((p) => p.name === name)!.id;
 }
 
@@ -1106,7 +1106,7 @@ async function fileReport(request: APIRequestContext, orderId: number, received:
 
 /** A draft quote for the first reseller. */
 async function draftQuote(request: APIRequestContext, lines: Lines = ORDINARY_LINES): Promise<number> {
-  const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()) as { id: number }[];
+  const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items as { id: number }[];
   const made = await request.post(`${API}/quotes`, {
     headers: OWNER,
     data: { resellerId: resellers[0].id, expiresOn: "2099-12-31", lines: await lineBodies(request, lines) },
@@ -1207,7 +1207,7 @@ test("phone: names of 80 characters without a space and the largest price do not
   await confirmOrder(request, reported);
   await deliverOrder(request, reported);
   await fileReport(request, reported, [[product, 0]], "Nothing arrived");
-  const resellerId = ((await (await request.get(`${API}/resellers`, { headers: OWNER })).json()) as { id: number }[])[0].id;
+  const resellerId = ((await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items as { id: number }[])[0].id;
   expect((await request.put(`${API}/resellers/${resellerId}/price-tier`, { headers: OWNER, data: { priceTierId: tierId } })).status()).toBe(200);
   const quoteId = await draftQuote(request, [[product, 1]]);
   const page = await signedIn(browser, baseURL!, PHONE);
@@ -1437,4 +1437,329 @@ test("ordering hours: the owner sets hours and closed days on Settings, and the 
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
   await context.close();
+});
+
+// Search and paging (PI4). The fake API answers pages as the real one does: 50 rows unless asked for
+// fewer, a cursor while rows remain, and q as a case-insensitive substring of the name.
+const NAMES = Array.from({ length: 51 }, (_, i) => `Item ${String(i + 1).padStart(2, "0")}`);
+
+test("products: a page is 50 rows, Load more reads the 51st, and an inline save keeps all 51", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: NAMES.map((name, i) => [name, "pack", 10 + i]) });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  // The cards hold the same rows (hidden at this width), so the table scopes the locators.
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50 products
+  await expect(table.getByRole("cell", { name: "Item 50" })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "Item 51" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("cell", { name: "Item 51" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  await table.getByRole("row", { name: /Item 51/ }).getByRole("button", { name: "₱60.00" }).click();
+  await table.getByLabel("Price of Item 51").fill("65");
+  await table.getByLabel("Price of Item 51").press("Enter");
+  await expect(table.getByRole("row", { name: /Item 51/ }).getByRole("button", { name: "₱65.00" })).toBeVisible();
+  // The save reloads the rows the page holds, and does not fall back to the first 50.
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+});
+
+test("products: after Load more, a search and Clear start again from one page of 50", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: NAMES.map((name, i) => [name, "pack", 10 + i]) });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  const search = page.getByRole("search");
+  await search.getByLabel("Search products").fill("Item 5");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(3); // Item 50 and Item 51
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  // The 100 rows asked for before the search are forgotten: the full list is 50 rows and Load more.
+  await search.getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row")).toHaveCount(51);
+  await expect(table.getByRole("cell", { name: "Item 51" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toBeVisible();
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+});
+
+test("products: search by name keeps the address, shows markup as text, and Clear brings the list back", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, {
+    products: [
+      ["Tocino", "kg", 320],
+      ["Pork TOCINO", "kg", 340],
+      ["Longganisa Hamonado", "pack", 120],
+    ],
+  });
+  const page = await signedIn(browser, baseURL!);
+  page.on("dialog", () => {
+    throw new Error("the search text ran as script");
+  });
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(4);
+
+  const search = page.getByRole("search");
+  const asked = page.waitForRequest((r) => r.url().includes("/api/products?") && new URL(r.url()).searchParams.get("q") === "toc");
+  await search.getByLabel("Search products").fill("toc");
+  await search.getByRole("button", { name: "Search" }).click();
+  await asked;
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table.getByRole("cell", { name: "Pork TOCINO" })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "Longganisa Hamonado" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/products$/);
+
+  const markup = "<img src=x onerror=alert(1)>";
+  await search.getByLabel("Search products").fill(markup);
+  await search.getByLabel("Search products").press("Enter");
+  await expect(page.getByText(`No products match “${markup}”.`)).toBeVisible();
+  await expect(page.locator("img[src='x']")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/products$/);
+
+  await search.getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(search.getByLabel("Search products")).toHaveValue("");
+  await expect(page).toHaveURL(/\/products$/);
+});
+
+// A list answer that is slow or lost. The page must describe the rows it holds under the search
+// they were read for, never under the one just typed (UI design 6.6 and 6.7: "No products yet" is
+// for a list with nothing in it).
+function listRequests(path: "products" | "resellers") {
+  return new RegExp(`/api/${path}\\?`);
+}
+
+/** Holds each list request for `path` until `release` is called. */
+async function holdList(page: Page, path: "products" | "resellers") {
+  let arrive!: () => void;
+  let open!: () => void;
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  await page.route(listRequests(path), async (route) => {
+    arrive();
+    await gate;
+    await route.continue();
+  });
+  return { arrived, release: open };
+}
+
+/** Fails each list request for `path` until `stopFailing` is called. */
+async function failList(page: Page, path: "products" | "resellers") {
+  await page.route(listRequests(path), (route) => route.abort());
+  return () => page.unroute(listRequests(path));
+}
+
+async function search(page: Page, label: string, text: string) {
+  const box = page.getByRole("search");
+  await box.getByLabel(label).fill(text);
+  await box.getByRole("button", { name: "Search" }).click();
+}
+
+test("products: Clear after a search with no match, while the list reloads or fails, never says there are no products", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320], ["Ham", "kg", 400]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  await search(page, "Search products", "zzz");
+  await expect(page.getByText("No products match “zzz”.")).toBeVisible();
+
+  const held = await holdList(page, "products");
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await held.arrived;
+  await expect(page.getByText("No products yet")).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  held.release();
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await page.unroute(listRequests("products"));
+
+  await search(page, "Search products", "zzz");
+  await expect(page.getByText("No products match “zzz”.")).toBeVisible();
+  const stopFailing = await failList(page, "products");
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByText("Could not load products, try again")).toBeVisible();
+  await expect(page.getByText("No products yet")).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  await stopFailing();
+  await search(page, "Search products", "toc");
+  await expect(table.getByRole("cell", { name: "Tocino" })).toBeVisible();
+});
+
+test("products: from a search with no match, a new search is not answered in the old words", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320], ["Ham", "kg", 400]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await search(page, "Search products", "zzz");
+  await expect(page.getByText("No products match “zzz”.")).toBeVisible();
+
+  const held = await holdList(page, "products");
+  await search(page, "Search products", "toc");
+  await held.arrived;
+  await expect(page.getByText(/No products match/)).toHaveCount(0);
+  held.release();
+  await expect(page.getByRole("table").getByRole("cell", { name: "Tocino" })).toBeVisible();
+  await expect(page.getByText(/No products match/)).toHaveCount(0);
+});
+
+test("products: a search that fails does not leave the rows of the last search on screen", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320], ["Ham", "kg", 400]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("cell", { name: "Ham" })).toBeVisible();
+
+  const stopFailing = await failList(page, "products");
+  await search(page, "Search products", "toc");
+  await expect(page.getByText("Could not load products, try again")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Ham" })).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  await stopFailing();
+  await search(page, "Search products", "toc");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("cell", { name: "Tocino" })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "Ham" })).toHaveCount(0);
+});
+
+test("resellers: Clear after a search with no match, while the list reloads or fails, never says there are no resellers", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"], ["Mila", "0917 123 4568"]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const table = page.getByRole("table");
+  await search(page, "Search resellers", "zzz");
+  await expect(page.getByText("No resellers match “zzz”.")).toBeVisible();
+
+  const held = await holdList(page, "resellers");
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await held.arrived;
+  await expect(page.getByText("No resellers yet")).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  held.release();
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await page.unroute(listRequests("resellers"));
+
+  await search(page, "Search resellers", "zzz");
+  await expect(page.getByText("No resellers match “zzz”.")).toBeVisible();
+  const stopFailing = await failList(page, "resellers");
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByText("Could not load resellers, try again")).toBeVisible();
+  await expect(page.getByText("No resellers yet")).toHaveCount(0);
+  await expect(page.getByRole("search")).toBeVisible();
+  await stopFailing();
+  await search(page, "Search resellers", "rosa");
+  await expect(table.getByRole("cell", { name: "Aling Rosa" })).toBeVisible();
+});
+
+const pad = (n: number, width = 2) => String(n).padStart(width, "0");
+const RESELLERS: [string, string][] = Array.from({ length: 51 }, (_, i) => [`Reseller ${pad(i + 1)}`, `0917 000 0${pad(i + 1, 3)}`]);
+const ITEMS: [name: string, unit: "pack", price: number][] = NAMES.map((name, i) => [name, "pack", 10 + i]);
+
+test("resellers: a page is 50 rows, Load more reads the 51st, a search finds by name, and adding one reveals its link", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"], ...RESELLERS.slice(0, 50)] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50 resellers, by name
+  await expect(table.getByRole("cell", { name: "Aling Rosa" })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "Reseller 50" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("cell", { name: "Reseller 50" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  const search = page.getByRole("search");
+  await search.getByLabel("Search resellers").fill("ROSA");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("cell", { name: "Aling Rosa" })).toBeVisible();
+  // A mobile number is not searched, so it finds nobody.
+  await search.getByLabel("Search resellers").fill("0917 123 4567");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByText("No resellers match “0917 123 4567”.")).toBeVisible();
+  await search.getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row")).toHaveCount(51);
+  await expect(page).toHaveURL(/\/resellers$/);
+
+  await page.getByRole("button", { name: "Add reseller" }).first().click();
+  const add = page.getByRole("dialog", { name: "Add reseller" });
+  await add.getByLabel("Name").fill("Zeny");
+  await add.getByLabel("Mobile number").fill("0918 765 4321");
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  const reveal = page.getByRole("dialog", { name: "Send this link to Zeny" });
+  await expect(reveal.getByText("Anyone with the link can order as Zeny.")).toBeVisible();
+  await expect(reveal.locator("div", { hasText: "/order/" }).last()).toHaveText(/\/order\/[A-Za-z0-9_-]{22}$/);
+});
+
+test("the other readers see past the first page: New quote, Order detail, Quote detail and Price tiers", async ({ browser, baseURL, request }) => {
+  const links = await freshBusiness(request, { products: ITEMS, resellers: RESELLERS });
+  expect((await request.post(`${API}/__now`, { data: { at: "2026-12-02T02:00:00Z" } })).status()).toBe(204);
+  const last = RESELLERS[50];
+  const found = await (await request.get(`${API}/resellers?q=${encodeURIComponent(last[0])}`, { headers: OWNER })).json();
+  const reseller = found.items[0];
+  const products = (await (await request.get(`${API}/products?limit=200`, { headers: OWNER })).json()).items as { id: number }[];
+  const token = links[50].split("/").pop();
+  const placed = await request.post(`${API}/order/${token}/orders`, {
+    data: { lines: [{ productId: products[0].id, quantity: 2 }], note: "", idempotencyKey: randomUUID() },
+  });
+  expect(placed.status()).toBe(201);
+  const order = await placed.json();
+  const quote = await (
+    await request.post(`${API}/quotes`, {
+      headers: OWNER,
+      data: { resellerId: reseller.id, expiresOn: "2026-12-20", lines: [{ productId: products[1].id, quantity: 3 }] },
+    })
+  ).json();
+  const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
+  expect((await request.put(`${API}/resellers/${reseller.id}/price-tier`, { headers: OWNER, data: { priceTierId: tier.id } })).status()).toBe(200);
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/quotes/new");
+  await expect(page.getByLabel("Quantity of Item 51")).toBeVisible();
+  await expect(page.getByLabel("Reseller", { exact: true }).locator("option")).toHaveCount(52); // choose, and 51 resellers
+  await expect(page.getByLabel("Reseller", { exact: true }).locator("option", { hasText: "Reseller 51" })).toHaveCount(1);
+
+  await page.goto(`/orders/${order.id}`);
+  await expect(page.getByText("0917 000 0051")).toBeVisible();
+  await page.goto(`/quotes/${quote.id}`);
+  await expect(page.getByText("0917 000 0051")).toBeVisible();
+
+  await page.goto("/price-tiers");
+  await expect(page.getByRole("row", { name: /Suki/ }).getByText("1 reseller", { exact: true })).toBeVisible();
+});
+
+test("an API from before paging: Products and Resellers show every row with no search and no Load more, and Order detail shows the mobile", async ({ browser, baseURL, request }) => {
+  const links = await freshBusiness(request, { products: ITEMS, resellers: RESELLERS });
+  expect((await request.post(`${API}/__now`, { data: { at: "2026-12-02T02:00:00Z" } })).status()).toBe(204);
+  const products = (await (await request.get(`${API}/products?limit=200`, { headers: OWNER })).json()).items as { id: number }[];
+  const placed = await request.post(`${API}/order/${links[50].split("/").pop()}/orders`, {
+    data: { lines: [{ productId: products[0].id, quantity: 2 }], note: "", idempotencyKey: randomUUID() },
+  });
+  expect(placed.status()).toBe(201);
+  const order = await placed.json();
+  // From here the fake answers as the older API does: a bare array whatever is asked.
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  expect(Array.isArray(await (await request.get(`${API}/products?limit=1&q=zzz`, { headers: OWNER })).json())).toBe(true);
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(52); // the header and all 51
+  await expect(table.getByRole("cell", { name: "Item 51" })).toBeVisible();
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  await page.goto("/resellers");
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(table.getByRole("cell", { name: "Reseller 51" })).toBeVisible();
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  await page.goto(`/orders/${order.id}`);
+  await expect(page.getByText("0917 000 0051")).toBeVisible();
 });

@@ -14,6 +14,9 @@ import java.util.List;
 public final class Results {
   private Results() {}
 
+  /** One page of a list; {@code nextCursor} is the key of the last row, or null at the end. */
+  public record Page<T, K>(List<T> items, K nextCursor) {}
+
   public record User(long id, String displayName, String email) {}
 
   public record Me(String subject, User user, Business tenant) {}

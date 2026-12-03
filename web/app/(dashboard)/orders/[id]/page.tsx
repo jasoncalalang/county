@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import type { OrderView, ResellerView } from "@/lib/api-types";
+import type { OrderView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { orderHistory } from "@/lib/dashboard/orders";
+import { findReseller } from "@/lib/dashboard/resellers";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatDayTime, formatLongDate, formatMobile, formatMoney } from "@/lib/format";
 import { PaidBadge, StatusBadge } from "../../_components/badges";
@@ -25,9 +26,13 @@ export default function OrderDetailPage() {
 
   const fetchOrder = useCallback(() => api.get<OrderView>(`/orders/${encodeURIComponent(id)}`), [api, id]);
   const { data: order, replace: setOrder } = useLoad(fetchOrder, { enabled: api.ready, onError });
-  const fetchResellers = useCallback(() => api.get<ResellerView[]>("/resellers"), [api]);
-  const { data: people } = useLoad(fetchResellers, { enabled: api.ready && order !== null, onError });
-  const reseller = people?.find((r) => r.id === order?.resellerId) ?? null;
+  const resellerId = order?.resellerId;
+  const resellerName = order?.resellerName;
+  const fetchReseller = useCallback(
+    async () => (resellerId === undefined || resellerName === undefined ? null : findReseller(api.get, resellerId, resellerName)),
+    [api, resellerId, resellerName],
+  );
+  const { data: reseller } = useLoad(fetchReseller, { enabled: api.ready && order !== null });
 
   const { buttons, dialogs } = useOrderActions(setOrder);
 

@@ -284,7 +284,7 @@ class PriceTierApiTest {
         .statusCode(200)
         .extract()
         .jsonPath()
-        .getInt("find{it.token=='" + token + "'}.id");
+        .getInt("items.find{it.token=='" + token + "'}.id");
   }
 
   @Test

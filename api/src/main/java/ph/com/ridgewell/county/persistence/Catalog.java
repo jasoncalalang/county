@@ -2,13 +2,13 @@ package ph.com.ridgewell.county.persistence;
 
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
-import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -19,13 +19,36 @@ import ph.com.ridgewell.county.domain.Unit;
 public class Catalog {
   @Inject Tenants tenants;
 
+  private static final String PRODUCTS = "from Product p where p.tenantId = :tenant";
+  private static final String SEARCH = " and " + Search.matches("p.name");
+  private static final String AFTER =
+      " and (p.active = :keyActive and p.id > :keyId or p.active < :keyActive)";
+  private static final String ORDER = " order by p.active desc, p.id";
+
+  /** Active products first, then by id: a page of those whose name has the search text, if any. */
   @Transactional
-  public List<Results.Product> products(String subject) {
-    return Product.<Product>list(
-            "tenantId", Sort.descending("active").and("id"), tenants.of(subject).id)
-        .stream()
-        .map(Catalog::view)
-        .toList();
+  public Results.Page<Results.Product, Paging.ProductKey> products(
+      String subject, Paging.Request<Paging.ProductKey> request) {
+    var after = request.after();
+    var search = request.search();
+    var query =
+        Product.getEntityManager()
+            .createQuery(
+                PRODUCTS + (search.isPresent() ? SEARCH : "") + (after.isPresent() ? AFTER : "") + ORDER,
+                Product.class)
+            .setParameter("tenant", tenants.of(subject).id)
+            .setMaxResults(request.limit() + 1);
+    search.ifPresent(text -> query.setParameter("pattern", Search.pattern(text)));
+    after.ifPresent(
+        key -> query.setParameter("keyActive", key.active()).setParameter("keyId", key.id()));
+    List<Product> rows = query.getResultList();
+    // The extra row says only that there is a next page; it is not returned.
+    boolean more = rows.size() > request.limit();
+    List<Product> page = more ? rows.subList(0, request.limit()) : rows;
+    Product last = page.isEmpty() ? null : page.getLast();
+    return new Results.Page<>(
+        page.stream().map(Catalog::view).toList(),
+        more ? new Paging.ProductKey(last.active, last.id) : null);
   }
 
   @Transactional

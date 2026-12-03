@@ -77,8 +77,9 @@ under `build/openapi` during build; the versioned contract is `contract/openapi.
 intentional API change, run `./gradlew updateOpenApi`, inspect and commit its diff.
 
 Owner: `/me`, `POST /tenants`, `GET/PUT /settings`,
-`GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`, `GET/POST /products`,
-`PUT /products/{id}`, `GET/POST /resellers`, `PUT /resellers/{id}`,
+`GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`,
+`GET /products?limit=&after=&q=`, `POST /products`, `PUT /products/{id}`, `GET /resellers?limit=&after=&q=`,
+`POST /resellers`, `PUT /resellers/{id}`,
 `POST /resellers/{id}/{block|unblock|reissue-link}`, `GET /orders?date=&status=`,
 `GET /orders/{id}`, `POST /orders/{id}/{confirm|cancel|deliver|mark-paid}`,
 `GET /production-run?date=YYYY-MM-DD`.
@@ -127,6 +128,25 @@ before an idempotency key is looked up, so a replay through an expired link is a
 reseller's link leaves them blocked, and unblocking does not renew an expired link. V9 gives existing links 90
 days from the migration. The owner's reseller operations are one method each in `OwnerResellerResource`
 (`GET/POST /resellers`, `PUT /resellers/{id}`, `POST /resellers/{id}/block`, `/unblock`, `/reissue-link`).
+
+Search and paging (PI4 PR A; plan `docs/superpowers/plans/2026-12-03-search-and-pagination.md`): `GET /products` and
+`GET /resellers` answer one page, `{"items": [...], "nextCursor": "..." | null}`, where null is the end of the list;
+the rows keep their shape. `limit` is a whole number from 1 to 200 (default 50), `after` is the `nextCursor` of the
+previous page, and `q` is 1 to 80 characters after trimming. Each is refused, never clamped, as a 422 keyed by its name
+(`Use a number from 1 to 200`, `Use the nextCursor of the previous page`, `Use 1 to 80 characters`), also when it is
+present but empty, and the answer never repeats what was sent. Products come active first, then by id; resellers by
+name ignoring case, then by id. `q` is a case-insensitive substring of the name, with `%`, `_` and `\` taken literally;
+mobile numbers and link tokens are not searched, so a search never puts them in a request address. Paging is by keyset,
+not offset: a cursor is unpadded base64url of a JSON array, the list's tag and the sort key of the last row sent
+(`["p", true, 12]`, `["r", "aling rosa", 5]`), at most 1 024 characters. It holds no tenant, so a forged one only moves
+the caller within their own rows; `api/Cursors` checks its shape, types and bounds, and anything else is a 422 on
+`after`. The reseller key is the database's own `lower(name)`, never Java's, so it sorts as the column does. A row whose
+sort key changes between two pages (a product switched off, a reseller renamed) can appear on both or on neither; a row
+inserted between pages never repeats or drops another. A page costs one query of at most `limit + 1` rows (plus one
+grouped query for the page's last orders on resellers), no `count(*)` and no new index. Nothing under `/order/{token}`
+takes the three parameters. Deploying this changes the shape of two lists: a dashboard tab opened before the release
+must be reloaded, and the new dashboard reads an older API's bare arrays as whole lists with no search and no "Load
+more". `GET /orders` and `GET /quotes` still answer arrays; PR B (`pi4-order-lists`) pages them.
 
 Order history (W3): every successful order action (confirm, cancel by the owner, cancel by the
 reseller, deliver, mark paid) writes one `order_event` row in the transaction that changes the

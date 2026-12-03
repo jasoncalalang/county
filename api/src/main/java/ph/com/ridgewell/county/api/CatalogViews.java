@@ -13,10 +13,6 @@ final class CatalogViews {
         p.id(), p.name(), p.unit(), p.price(), p.active(), Quantity.wire(p.minOrderQuantity()));
   }
 
-  static List<Views.Product> products(List<Results.Product> products) {
-    return products.stream().map(CatalogViews::product).toList();
-  }
-
   static Views.PriceTier priceTier(Results.PriceTier t) {
     return new Views.PriceTier(t.id(), t.name(), t.active());
   }

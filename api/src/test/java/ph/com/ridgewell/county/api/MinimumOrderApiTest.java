@@ -163,11 +163,11 @@ class MinimumOrderApiTest {
     var products =
         given().basePath("").get("/api/products").then().statusCode(200).extract().jsonPath();
     org.junit.jupiter.api.Assertions.assertEquals(
-        5, products.getInt("find { it.name == 'Tocino' }.minOrderQuantity"));
+        5, products.getInt("items.find { it.name == 'Tocino' }.minOrderQuantity"));
     org.junit.jupiter.api.Assertions.assertEquals(
-        12, products.getInt("find { it.name == 'Rice' }.minOrderQuantity"));
+        12, products.getInt("items.find { it.name == 'Rice' }.minOrderQuantity"));
     org.junit.jupiter.api.Assertions.assertEquals(
-        0.001f, products.getFloat("find { it.name == 'Ham' }.minOrderQuantity"));
+        0.001f, products.getFloat("items.find { it.name == 'Ham' }.minOrderQuantity"));
   }
 
   @Test
@@ -182,7 +182,8 @@ class MinimumOrderApiTest {
         .get("/api/products")
         .then()
         .statusCode(200)
-        .body("minOrderQuantity", everyItem(is(0)));
+        .body("items", hasSize(2))
+        .body("items.minOrderQuantity", contains(0, 0));
   }
 
   @Test
@@ -197,8 +198,8 @@ class MinimumOrderApiTest {
         .basePath("")
         .get("/api/products")
         .then()
-        .body("find { it.name == 'Salt' }.minOrderQuantity", is(3))
-        .body("size()", is(1));
+        .body("items.find { it.name == 'Salt' }.minOrderQuantity", is(3))
+        .body("items.size()", is(1));
   }
 
   @Test
@@ -229,8 +230,8 @@ class MinimumOrderApiTest {
         .basePath("")
         .get("/api/products")
         .then()
-        .body("find { it.name == 'Rice' }.unit", is("kg"))
-        .body("find { it.name == 'Rice' }.minOrderQuantity", is(2.5f));
+        .body("items.find { it.name == 'Rice' }.unit", is("kg"))
+        .body("items.find { it.name == 'Rice' }.minOrderQuantity", is(2.5f));
   }
 
   @Test
@@ -260,7 +261,7 @@ class MinimumOrderApiTest {
         .basePath("")
         .get("/api/products")
         .then()
-        .body("[0].minOrderQuantity", is(0));
+        .body("items[0].minOrderQuantity", is(0));
   }
 
   @Test

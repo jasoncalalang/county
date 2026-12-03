@@ -122,6 +122,30 @@
   gap: 12px;
   margin-bottom: 12px;
 }
+/* The search box above a list, and the "Load more" under it. */
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.search input {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 44px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 0 12px;
+}
+.loadMore {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0;
+}
 .small {
   font-size: 14px;
   line-height: 20px;

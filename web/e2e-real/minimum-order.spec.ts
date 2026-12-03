@@ -39,7 +39,7 @@ test("the owner sets a minimum when adding a product and from its row", async ({
   await expect(hamonado.getByRole("button", { name: "12 pack" })).toBeVisible();
 
   await page.reload();
-  const saved = (await ownerApi(OWNER, "/products")).body as { name: string; minOrderQuantity: number }[];
+  const saved = (await ownerApi(OWNER, "/products")).body.items as { name: string; minOrderQuantity: number }[];
   expect(saved.map((p) => [p.name, p.minOrderQuantity]).sort()).toEqual([
     ["Longganisa Hamonado", 12],
     ["Tocino", 5],

@@ -8,11 +8,6 @@ export type ProductErrors = { name?: string; price?: string; minOrderQuantity?: 
 const NAME_MESSAGE = "Use 1 to 80 characters.";
 const PRICE_MESSAGE = "Enter a price above ₱0.00.";
 
-/** Active products first, the order within each group kept. */
-export function sortProducts(products: ProductView[]): ProductView[] {
-  return [...products].sort((a, b) => Number(b.active) - Number(a.active));
-}
-
 export function validateProductName(value: string): string | null {
   const name = value.trim();
   return name && name.length <= 80 ? null : NAME_MESSAGE;

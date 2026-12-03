@@ -202,9 +202,9 @@ class ReviewRegressionTest {
           .get("/api/resellers")
           .then()
           .statusCode(200)
-          .body("size()", is(1))
-          .body("[0].id", is((int) f.reseller))
-          .body("[0].orderLink", endsWith("/order/" + f.token));
+          .body("items.size()", is(1))
+          .body("items[0].id", is((int) f.reseller))
+          .body("items[0].orderLink", endsWith("/order/" + f.token));
     given()
         .basePath("")
         .get("/api/order/" + f.token)

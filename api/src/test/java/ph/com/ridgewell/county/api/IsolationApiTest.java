@@ -165,8 +165,8 @@ class IsolationApiTest {
             .get("/api/resellers")
             .then()
             .statusCode(200)
-            .body("id", hasItem((int) own.reseller))
-            .body("id", not(hasItem((int) other.reseller)))
+            .body("items.id", hasItem((int) own.reseller))
+            .body("items.id", not(hasItem((int) other.reseller)))
             .extract()
             .asString();
     assertFalse(list.contains(other.token));
@@ -560,8 +560,8 @@ class IsolationApiTest {
         .get("/api/products")
         .then()
         .statusCode(200)
-        .body("id", hasItem((int) own.product))
-        .body("id", not(hasItem((int) other.product)));
+        .body("items.id", hasItem((int) own.product))
+        .body("items.id", not(hasItem((int) other.product)));
     // Neither an owner credential nor a foreign product ID can cross the token's tenant.
     given()
         .basePath("")
@@ -842,5 +842,304 @@ class IsolationApiTest {
         .put("/api/products/1")
         .then()
         .statusCode(401);
+  }
+
+  private long business(String subject) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return TestOwners.createBusiness(c, subject);
+    }
+  }
+
+  private long product(long tenant, String name, boolean active) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return insert(
+          c,
+          "INSERT INTO product(tenant_id,name,unit,price,active) VALUES (?,?,'pack',10,?)"
+              + " RETURNING id",
+          tenant,
+          name,
+          active);
+    }
+  }
+
+  /** What a cursor of the product list is: its tag and the key of the last row, nothing else. */
+  private static String productCursor(boolean active, long id) {
+    return java.util.Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString(
+            ("[\"p\"," + active + "," + id + "]").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-product-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-product-pages")})
+  void aProductPageAndAnyCursorStayInsideTheCallersOwnProducts() throws SQLException {
+    long mine = business("isolation-product-pages");
+    long theirs = business("pages-foreign-" + UUID.randomUUID());
+    // Creation order puts the caller's rows on each side of the other tenant's.
+    long before = product(mine, "Mine before", true);
+    long sleepyBefore = product(mine, "Mine before, inactive", false);
+    long a1 = product(theirs, "Theirs one", true);
+    long a2 = product(theirs, "Theirs two", true);
+    product(theirs, "Theirs asleep", false);
+    long after = product(mine, "Mine after", true);
+    long sleepyAfter = product(mine, "Mine after, inactive", false);
+
+    given()
+        .basePath("")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) before, (int) after, (int) sleepyBefore, (int) sleepyAfter))
+        .body("nextCursor", nullValue());
+
+    // The cursor tenant A's owner gets for limit=1 is the tag and the key of A's first row, so
+    // this is the one A's owner would hand over. B reads only B's own rows after that position.
+    given()
+        .basePath("")
+        .queryParam("after", productCursor(true, a1))
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) after, (int) sleepyBefore, (int) sleepyAfter))
+        .body("nextCursor", nullValue());
+    given()
+        .basePath("")
+        .queryParam("after", productCursor(true, a2))
+        .queryParam("limit", 1)
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) after))
+        .body("nextCursor", notNullValue());
+    given()
+        .basePath("")
+        .queryParam("after", productCursor(false, a1))
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) sleepyAfter));
+    // A position that no row has is only a position.
+    given()
+        .basePath("")
+        .queryParam("after", productCursor(true, Long.MAX_VALUE))
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) sleepyBefore, (int) sleepyAfter));
+  }
+
+  @Test
+  void listingProductsWithoutACredentialIsUnauthorizedWhateverIsAsked() {
+    for (String query : new String[] {"", "?limit=1", "?limit=abc&after=!!!", "?q=toc&limit=0"})
+      given().basePath("").get("/api/products" + query).then().statusCode(401);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-product-search",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-product-search")})
+  void aProductSearchNeverFindsAnotherTenantsProductNames() throws SQLException {
+    long mine = business("isolation-product-search");
+    long theirs = business("search-foreign-" + UUID.randomUUID());
+    long own = product(mine, "Shared tocino", true);
+    product(theirs, "Shared tocino", true);
+    product(theirs, "Secret longganisa", true);
+    product(theirs, "Secret ham", false);
+
+    given()
+        .basePath("")
+        .queryParam("q", "secret")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items", empty())
+        .body("nextCursor", nullValue());
+    given()
+        .basePath("")
+        .queryParam("q", "tocino")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) own))
+        .body("nextCursor", nullValue());
+    // A search for everything the other tenant has, one row at a time, still gives only mine.
+    given()
+        .basePath("")
+        .queryParam("q", "s")
+        .queryParam("limit", 1)
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) own))
+        .body("nextCursor", nullValue());
+  }
+
+  private long reseller(long tenant, String name, String mobile, String token)
+      throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return insert(
+          c,
+          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
+          tenant,
+          name,
+          mobile,
+          token);
+    }
+  }
+
+  private static String resellerCursor(String lowerName, long id) {
+    return java.util.Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString(
+            ("[\"r\",\"" + lowerName + "\"," + id + "]")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-reseller-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-reseller-pages")})
+  void aResellerPageAndAnyCursorStayInsideTheCallersOwnResellers() throws SQLException {
+    long mine = business("isolation-reseller-pages");
+    long theirs = business("reseller-pages-foreign-" + UUID.randomUUID());
+    String secretToken = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
+    long alma = reseller(mine, "Alma", "+639170000001", UUID.randomUUID().toString().substring(0, 22));
+    long a1 = reseller(theirs, "Theirs Maria", "+639179990001", secretToken);
+    reseller(theirs, "Theirs Zora", "+639179990002", UUID.randomUUID().toString().substring(0, 22));
+    long zeny = reseller(mine, "Zeny", "+639170000002", UUID.randomUUID().toString().substring(0, 22));
+
+    String own =
+        given()
+            .basePath("")
+            .get("/api/resellers")
+            .then()
+            .statusCode(200)
+            .body("items.id", contains((int) alma, (int) zeny))
+            .body("nextCursor", nullValue())
+            .extract()
+            .asString();
+    // Nothing of the other tenant's reaches the answer, not its names, mobiles, tokens or links.
+    for (String theirsOnly : new String[] {"Theirs", "639179990", secretToken})
+      assertFalse(own.contains(theirsOnly), theirsOnly);
+
+    // A cursor made from the other tenant's reseller: B reads its own rows after that position.
+    String afterMaria =
+        given()
+            .basePath("")
+            .queryParam("after", resellerCursor("theirs maria", a1))
+            .get("/api/resellers")
+            .then()
+            .statusCode(200)
+            .body("items.id", contains((int) zeny))
+            .body("nextCursor", nullValue())
+            .extract()
+            .asString();
+    assertFalse(afterMaria.contains("Theirs"));
+    assertFalse(afterMaria.contains(secretToken));
+    // The same name and a later id, then an earlier one: only the position counts.
+    given()
+        .basePath("")
+        .queryParam("after", resellerCursor("alma", alma))
+        .get("/api/resellers")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) zeny));
+    given()
+        .basePath("")
+        .queryParam("after", resellerCursor("alma", alma - 1))
+        .queryParam("limit", 1)
+        .get("/api/resellers")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) alma))
+        .body("nextCursor", notNullValue());
+    // Past the end in any collation: the caller's own last name with the largest id. A character
+    // such as y-diaeresis sorts after "zeny" only in a C-like collation, so none is used here.
+    given()
+        .basePath("")
+        .queryParam("after", resellerCursor("zeny", Long.MAX_VALUE))
+        .get("/api/resellers")
+        .then()
+        .statusCode(200)
+        .body("items", empty());
+  }
+
+  @Test
+  void aLinkTokenIsNotAnOwnerCredentialOnTheListsAndTheLinkIgnoresPagingParameters()
+      throws SQLException {
+    Fixture f = fixture("link-bearer-" + UUID.randomUUID());
+    product(f.tenant, "Tocino", true);
+    product(f.tenant, "Sleeping", false);
+    for (String path : new String[] {"/api/products", "/api/resellers"})
+      for (String query : new String[] {"", "?limit=1", "?q=rosa"})
+        given()
+            .basePath("")
+            .header("Authorization", "Bearer " + f.token)
+            .get(path + query)
+            .then()
+            .statusCode(401);
+
+    // The reseller's price list is one form of every active product, whatever it is asked for.
+    given()
+        .basePath("")
+        .queryParam("limit", 1)
+        .queryParam("q", "x")
+        .queryParam("after", "!!!")
+        .get("/api/order/" + f.token)
+        .then()
+        .statusCode(200)
+        .body("products.name", containsInAnyOrder("Hamonado", "Tocino"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-reseller-search",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-reseller-search")})
+  void aResellerSearchNeverFindsAnotherTenantsNamesMobilesOrTokens() throws SQLException {
+    long mine = business("isolation-reseller-search");
+    long theirs = business("reseller-search-foreign-" + UUID.randomUUID());
+    String secretToken = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
+    long own = reseller(mine, "Shared Rosa", "+639170000001", UUID.randomUUID().toString().substring(0, 22));
+    reseller(theirs, "Shared Rosa", "+639179990001", secretToken);
+    reseller(theirs, "Secret Mila", "+639179990002", UUID.randomUUID().toString().substring(0, 22));
+
+    for (String q : new String[] {"secret", "mila", "639179990", "9990001", secretToken})
+      given()
+          .basePath("")
+          .queryParam("q", q)
+          .get("/api/resellers")
+          .then()
+          .statusCode(200)
+          .body("items", empty())
+          .body("nextCursor", nullValue());
+    String shared =
+        given()
+            .basePath("")
+            .queryParam("q", "shared")
+            .get("/api/resellers")
+            .then()
+            .statusCode(200)
+            .body("items.id", contains((int) own))
+            .body("nextCursor", nullValue())
+            .extract()
+            .asString();
+    assertFalse(shared.contains("639179990"));
+    assertFalse(shared.contains(secretToken));
+    // A search for a letter both have, one row at a time, still ends with the caller's row.
+    given()
+        .basePath("")
+        .queryParam("q", "e")
+        .queryParam("limit", 1)
+        .get("/api/resellers")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) own))
+        .body("nextCursor", nullValue());
   }
 }

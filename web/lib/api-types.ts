@@ -3,6 +3,12 @@ import type { Status } from "./format";
 
 export type Unit = "pack" | "kg" | "pc";
 
+/** One page of a list: the rows, and the cursor to ask for the next page with, or null at the end. */
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
 export interface BusinessView {
   id: number;
   name: string;

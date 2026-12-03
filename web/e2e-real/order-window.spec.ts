@@ -61,7 +61,7 @@ test("the owner sets ordering hours on Settings, and the reseller's page is clos
 
   // Straight to the API, as a cached page or a script would: refused, and no order is made.
   const token = link.split("/order/")[1];
-  const [product] = (await ownerApi(OWNER, "/products")).body as { id: number }[];
+  const [product] = (await ownerApi(OWNER, "/products")).body.items as { id: number }[];
   const direct = await fetch(`${API_URL}/order/${token}/orders`, {
     method: "POST",
     headers: { "content-type": "application/json" },

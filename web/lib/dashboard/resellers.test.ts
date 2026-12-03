@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { linkStatus } from "./resellers";
+import type { ResellerView } from "../api-types";
+import type { Get } from "./paging";
+import { findReseller, linkStatus } from "./resellers";
 
 // 17:30 in Manila on 26 Feb 2027.
 const EXPIRES = "2027-02-26T09:30:00Z";
@@ -29,5 +31,60 @@ describe("linkStatus", () => {
     // 23:30 on 26 Feb in Manila is 15:30 in UTC the same day.
     const late = { linkExpiresAt: "2027-02-26T15:30:00Z" };
     expect(linkStatus(late, new Date("2027-02-01T00:00:00Z")).label).toBe("Link expires 26 Feb 2027");
+  });
+});
+
+describe("findReseller", () => {
+  const person = (id: number, name: string) => ({ id, name, mobile: "+639171234567" }) as ResellerView;
+
+  /** A `get` that answers every request with `answer`, or fails, and records the paths it was asked for. */
+  function fakeGet(answer: unknown | Error) {
+    const asked: string[] = [];
+    const get: Get = async <T,>(path: string) => {
+      asked.push(path);
+      if (answer instanceof Error) throw answer;
+      return answer as T;
+    };
+    return { get, asked };
+  }
+
+  test("searches /resellers for the name the order carries and returns the row with that id", async () => {
+    const { get, asked } = fakeGet({ items: [person(4, "Aling Rosa"), person(9, "Aling Rosa")], nextCursor: null });
+    expect(await findReseller(get, 9, "Aling Rosa")).toEqual(person(9, "Aling Rosa"));
+    expect(asked).toHaveLength(1);
+    const query = new URL(`http://x${asked[0]}`).searchParams;
+    expect(asked[0].startsWith("/resellers?")).toBe(true);
+    expect(query.get("q")).toBe("Aling Rosa");
+  });
+
+  test("sends a name of 80 characters that ends in an emoji whole, so the API finds it", async () => {
+    const name = `${"a".repeat(79)}\u{1F600}`;
+    const { get, asked } = fakeGet({ items: [person(3, name)], nextCursor: null });
+    expect(await findReseller(get, 3, name)).toMatchObject({ id: 3 });
+    expect(new URL(`http://x${asked[0]}`).searchParams.get("q")).toBe(name);
+  });
+
+  test("keeps a name with & and # as one q", async () => {
+    const { get, asked } = fakeGet({ items: [person(3, "Tita & Co #1")], nextCursor: null });
+    expect(await findReseller(get, 3, "Tita & Co #1")).toMatchObject({ id: 3 });
+    const query = new URL(`http://x${asked[0]}`).searchParams;
+    expect(query.getAll("q")).toEqual(["Tita & Co #1"]);
+    expect([...query.keys()].sort()).toEqual(["limit", "q"]);
+  });
+
+  test("finds the row in a bare array, which an older API answers whatever q says", async () => {
+    const { get } = fakeGet([person(1, "Mila"), person(2, "Aling Rosa")]);
+    expect(await findReseller(get, 2, "Aling Rosa")).toEqual(person(2, "Aling Rosa"));
+  });
+
+  test("gives null when no match has the id", async () => {
+    const { get } = fakeGet({ items: [person(4, "Aling Rosa")], nextCursor: null });
+    expect(await findReseller(get, 9, "Aling Rosa")).toBeNull();
+    expect(await findReseller(fakeGet([]).get, 9, "Aling Rosa")).toBeNull();
+  });
+
+  test("gives null, not a throw, when the request fails or the answer is not a list", async () => {
+    expect(await findReseller(fakeGet(new Error("network")).get, 1, "Mila")).toBeNull();
+    expect(await findReseller(fakeGet({ detail: "boom" }).get, 1, "Mila")).toBeNull();
   });
 });

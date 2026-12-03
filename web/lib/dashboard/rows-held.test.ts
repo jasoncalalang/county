@@ -1,0 +1,65 @@
+import { describe, expect, test } from "vitest";
+import { hold, rowsUnder, searchable } from "./rows-held";
+
+// A list screen holds the rows of its last answer and the query they were read under. It shows
+// them only for that query, so a new search never describes old rows in its own words, and
+// "No products yet" is only ever said of a list that is empty (UI design 6.6 and 6.7).
+
+const rows = (ids: number[], extra = {}) => ({ items: ids.map((id) => ({ id })), more: false, paged: true, ...extra });
+const ALL = JSON.stringify({ q: null });
+const TOC = JSON.stringify({ q: "toc" });
+
+describe("hold", () => {
+  test("keeps the rows with the query they were read under", () => {
+    const held = hold(rows([1, 2]), { q: "toc" });
+    expect(held).toEqual({ ...rows([1, 2]), key: TOC, searching: true });
+  });
+
+  test("a query with nothing to search for is not a search", () => {
+    for (const query of [{ q: null }, { q: undefined }, { q: "" }, {}]) {
+      expect(hold(rows([1]), query).searching).toBe(false);
+    }
+  });
+});
+
+describe("rowsUnder", () => {
+  test("nothing is held before the first answer", () => {
+    expect(rowsUnder(null, ALL)).toBeNull();
+  });
+
+  test("rows read under this query are shown, and a reload under it keeps them (same object)", () => {
+    const held = hold(rows([1, 2]), { q: null });
+    expect(rowsUnder(held, ALL)).toBe(held);
+  });
+
+  test("rows read under another query are not shown, whether the search was added or taken away", () => {
+    const all = hold(rows([1, 2]), { q: null });
+    const none = hold(rows([]), { q: "zzz" });
+    expect(rowsUnder(all, TOC)).toBeNull();
+    expect(rowsUnder(none, ALL)).toBeNull();
+    expect(rowsUnder(none, TOC)).toBeNull();
+  });
+});
+
+describe("searchable", () => {
+  test("nothing is held, so no search box yet", () => {
+    expect(searchable(null)).toBe(false);
+  });
+
+  test("a list with rows has a search box, under whatever query is being read now", () => {
+    expect(searchable(hold(rows([1]), { q: null }))).toBe(true);
+  });
+
+  test("a list with no rows and no search has none: there is nothing to search", () => {
+    expect(searchable(hold(rows([]), { q: null }))).toBe(false);
+  });
+
+  test("a search with no match keeps its box, so it can be cleared or changed", () => {
+    expect(searchable(hold(rows([]), { q: "zzz" }))).toBe(true);
+  });
+
+  test("an older API's bare array has no box, with rows or without", () => {
+    expect(searchable(hold(rows([1], { paged: false }), { q: null }))).toBe(false);
+    expect(searchable(hold(rows([], { paged: false }), { q: "zzz" }))).toBe(false);
+  });
+});

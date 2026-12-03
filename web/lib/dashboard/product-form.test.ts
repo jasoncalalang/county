@@ -9,7 +9,6 @@ import {
   productChange,
   readProductForm,
   saveProductFailure,
-  sortProducts,
   validateProductMinimum,
   validateProductName,
   validateProductPrice,
@@ -38,24 +37,6 @@ function form(fields: Record<string, string>): FormData {
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
 }
-
-describe("sortProducts", () => {
-  it("lists active products first and keeps the order within each group", () => {
-    const sorted = sortProducts([
-      product({ id: 1, active: false }),
-      product({ id: 2, active: true }),
-      product({ id: 3, active: false }),
-      product({ id: 4, active: true }),
-    ]);
-    expect(sorted.map((p) => p.id)).toEqual([2, 4, 1, 3]);
-  });
-
-  it("does not change the list it was given", () => {
-    const list = [product({ id: 1, active: false }), product({ id: 2 })];
-    sortProducts(list);
-    expect(list.map((p) => p.id)).toEqual([1, 2]);
-  });
-});
 
 describe("validateProductName", () => {
   it("accepts 1 to 80 characters once trimmed", () => {

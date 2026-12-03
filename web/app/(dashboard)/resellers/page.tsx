@@ -10,9 +10,12 @@ import { tierAssignedMessage, tierLabel } from "@/lib/dashboard/reseller-tier";
 import { linkStatus } from "@/lib/dashboard/resellers";
 import { shareMessage } from "@/lib/dashboard/share";
 import { useLoad } from "@/lib/dashboard/use-load";
+import { useRows } from "@/lib/dashboard/use-rows";
 import { AddReseller } from "../_components/add-reseller";
 import { Dialog, DialogActions } from "../_components/dialog";
+import { LoadMore } from "../_components/load-more";
 import { ResellerTierDialog } from "../_components/reseller-tier-dialog";
+import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
 
@@ -36,11 +39,25 @@ export default function ResellersPage() {
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => new Date());
 
-  const fetchResellers = useCallback(() => api.get<ResellerView[]>("/resellers"), [api]);
-  const { data: resellers, edit: setResellers } = useLoad(fetchResellers, {
+  const [q, setQ] = useState<string | null>(null);
+  const {
+    rows: resellers,
+    more,
+    searchable,
+    loading,
+    edit: editResellers,
+    reload,
+    loadMore,
+  } = useRows<ResellerView>(api.get, "/resellers", { q }, {
     enabled: api.ready,
     onError: () => toast("Could not load resellers, try again", "error"),
   });
+
+  // The same text again reloads, so a search that failed can be tried again from the box.
+  const search = (text: string | null) => {
+    if (text === q) reload();
+    else setQ(text);
+  };
 
   const fetchTiers = useCallback(() => api.get<PriceTierView[]>("/price-tiers"), [api]);
   const { data: tiers, reload: reloadTiers } = useLoad(fetchTiers, {
@@ -53,8 +70,7 @@ export default function ResellersPage() {
     if (params.get("add")) router.replace(pathname);
   };
 
-  const replace = (updated: ResellerView) =>
-    setResellers((all) => all?.map((r) => (r.id === updated.id ? updated : r)) ?? all);
+  const replace = (updated: ResellerView) => editResellers((all) => all.map((r) => (r.id === updated.id ? updated : r)));
 
   async function action(reseller: ResellerView, name: "block" | "unblock" | "reissue-link") {
     setBusy(true);
@@ -132,8 +148,16 @@ export default function ResellersPage() {
         </button>
       </div>
 
+      {searchable && (
+        <SearchBox label="Search resellers" onSearch={search} />
+      )}
+
       {resellers === null ? (
         <Placeholder />
+      ) : resellers.length === 0 && q !== null ? (
+        <div className={ui.empty}>
+          <p>No resellers match “{q}”.</p>
+        </div>
       ) : resellers.length === 0 ? (
         <div className={ui.empty}>
           <h2 className={ui.heading}>No resellers yet</h2>
@@ -192,6 +216,7 @@ export default function ResellersPage() {
               </li>
             ))}
           </ul>
+          <LoadMore more={more} loading={loading} onClick={loadMore} />
         </>
       )}
 
@@ -199,7 +224,7 @@ export default function ResellersPage() {
         open={modal?.kind === "add"}
         onClose={close}
         onAdded={(r) => {
-          setResellers((all) => [...(all ?? []), r]);
+          reload();
           setModal({ kind: "reveal", reseller: r });
         }}
       />

@@ -1,0 +1,53 @@
+"use client";
+// The rows of a paged list: the page wants 50 and 50 more for each "Load more", and reads them from
+// the first row with loadRows. A poll, a reload after an action and "Load more" are all the same
+// load, so the table never mixes rows read at different times and never falls back to the first
+// page when something reloads it (ADR 0004; UI design 6.3: a fetch never clears the table).
+import { useCallback, useState } from "react";
+import { loadRows, type Get, type QueryValue } from "./paging";
+import { hold, rowsUnder, searchable, type Held } from "./rows-held";
+import { firstPage, wantedFor, withMore } from "./rows-wanted";
+import { useLoad } from "./use-load";
+
+interface Options {
+  /** False until the page can call the API (the session has a token). */
+  enabled?: boolean;
+  onError?: (error: unknown) => void;
+  /** Reload every this many milliseconds while the page is open. */
+  pollMs?: number;
+}
+
+/** `get` must keep its identity between renders. The query is compared by value. */
+export function useRows<T>(get: Get, path: string, query: Record<string, QueryValue>, options: Options = {}) {
+  const key = JSON.stringify(query);
+  const [stored, setAsked] = useState(() => firstPage(key));
+  // A different query starts again from one page, and forgets the rows asked for under the last one.
+  const asked = wantedFor(stored, key);
+  if (asked !== stored) setAsked(asked);
+  const { want } = asked;
+  const fetchRows = useCallback(async (): Promise<Held<T>> => {
+    const asked: Record<string, QueryValue> = JSON.parse(key);
+    return hold(await loadRows<T>(get, path, asked, want), asked);
+  }, [get, path, key, want]);
+  const { data: held, loading, reload, edit: editData, loadedAt, failures } = useLoad(fetchRows, options);
+  // Rows read under another query are not this query's rows: the page shows its placeholder.
+  const current = rowsUnder(held, key);
+
+  const loadMore = useCallback(() => setAsked(withMore(asked)), [asked]);
+  /** Change the rows the page holds, e.g. after the owner saves one. */
+  const edit = useCallback((change: (rows: T[]) => T[]) => editData((all) => all && { ...all, items: change(all.items) }), [editData]);
+
+  return {
+    /** The rows read under this query, or null until they arrive (also after a search or Clear). */
+    rows: current?.items ?? null,
+    more: current?.more ?? false,
+    /** Whether to show the search box: false for an older API's bare array and for an empty list. */
+    searchable: searchable(held),
+    loading,
+    reload,
+    edit,
+    loadMore,
+    loadedAt,
+    failures,
+  };
+}

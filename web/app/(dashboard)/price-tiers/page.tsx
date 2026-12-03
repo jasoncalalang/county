@@ -13,6 +13,7 @@ import {
   saveTierFailure,
   validateTierName,
 } from "@/lib/dashboard/price-tiers";
+import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { AddPriceTier } from "../_components/add-price-tier";
 import { Dialog, DialogActions } from "../_components/dialog";
@@ -33,7 +34,7 @@ export default function PriceTiersPage() {
     enabled: api.ready,
     onError: () => toast("Could not load price tiers, try again", "error"),
   });
-  const fetchResellers = useCallback(() => api.get<ResellerView[]>("/resellers"), [api]);
+  const fetchResellers = useCallback(async () => (await loadRows<ResellerView>(api.get, "/resellers", {}, Infinity)).items, [api]);
   const { data: resellers } = useLoad(fetchResellers, {
     enabled: api.ready,
     onError: () => toast("Could not load resellers, try again", "error"),

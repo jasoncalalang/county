@@ -1,5 +1,6 @@
 import type { ResellerView } from "../api-types";
 import { TIME_ZONE } from "../format";
+import { loadRows, searchText, type Get } from "./paging";
 
 export type LinkStatus = { expired: boolean; label: string };
 
@@ -18,4 +19,18 @@ export function linkStatus(reseller: Pick<ResellerView, "linkExpiresAt">, now: D
   // The API refuses a link at its expiry, not only after it.
   const expired = now.getTime() >= expiresAt.getTime();
   return { expired, label: `Link ${expired ? "expired" : "expires"} ${expiryDay(expiresAt)}` };
+}
+
+/**
+ * The reseller an order or quote names, found by searching for the name it carries, which spares
+ * the page reading every reseller. Null when no match has the id or the lookup fails: the page
+ * then shows without the mobile number, never as "not found".
+ */
+export async function findReseller(get: Get, id: number, name: string): Promise<ResellerView | null> {
+  try {
+    const { items } = await loadRows<ResellerView>(get, "/resellers", { q: searchText(name) }, Infinity);
+    return items.find((r) => r.id === id) ?? null;
+  } catch {
+    return null;
+  }
 }

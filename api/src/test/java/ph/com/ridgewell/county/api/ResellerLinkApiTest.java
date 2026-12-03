@@ -108,7 +108,7 @@ class ResellerLinkApiTest {
         .get("/api/resellers")
         .then()
         .statusCode(200)
-        .body("find { it.id == " + reseller.getLong("id") + " }.linkExpiresAt", is(expiresAt));
+        .body("items.find { it.id == " + reseller.getLong("id") + " }.linkExpiresAt", is(expiresAt));
     given().basePath("").get("/api/order/" + token).then().statusCode(200);
 
     expire(token);

@@ -1,6 +1,6 @@
 "use client";
 // 6.7 Products: the price list resellers see (functional spec 3.2).
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import type { ProductInput, ProductView, Unit } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
@@ -11,16 +11,17 @@ import {
   productChange,
   readProductForm,
   saveProductFailure,
-  sortProducts,
   validateProductMinimum,
   validateProductName,
   validateProductPrice,
   type ProductErrors,
 } from "@/lib/dashboard/product-form";
-import { useLoad } from "@/lib/dashboard/use-load";
+import { useRows } from "@/lib/dashboard/use-rows";
 import { formatMoney } from "@/lib/format";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { InlineEdit } from "../_components/inline-edit";
+import { LoadMore } from "../_components/load-more";
+import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
 
@@ -46,16 +47,32 @@ export default function ProductsPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
 
-  const fetchProducts = useCallback(() => api.get<ProductView[]>("/products"), [api]);
-  const { data: products, edit: setProducts } = useLoad(fetchProducts, {
+  const [q, setQ] = useState<string | null>(null);
+  const {
+    rows: products,
+    more,
+    searchable,
+    loading,
+    edit: editProducts,
+    reload,
+    loadMore,
+  } = useRows<ProductView>(api.get, "/products", { q }, {
     enabled: api.ready,
     onError: () => toast("Could not load products, try again", "error"),
   });
 
+  // The same text again reloads, so a search that failed can be tried again from the box.
+  const search = (text: string | null) => {
+    if (text === q) reload();
+    else setQ(text);
+  };
+
   async function save(product: ProductView, change: Partial<ProductInput>): Promise<boolean> {
     try {
       const updated = await api.put<ProductView>(`/products/${product.id}`, productBody(product, change));
-      setProducts((all) => all?.map((p) => (p.id === updated.id ? updated : p)) ?? all);
+      editProducts((all) => all.map((p) => (p.id === updated.id ? updated : p)));
+      // Reload, so the order is the API's: a product switched off moves below the active ones.
+      reload();
       return true;
     } catch (error) {
       const message = saveProductFailure(error, change);
@@ -112,8 +129,6 @@ export default function ProductsPage() {
     </label>
   );
 
-  const sorted = products ? sortProducts(products) : null;
-
   return (
     <>
       <div className={ui.pageHeader}>
@@ -123,9 +138,17 @@ export default function ProductsPage() {
         </button>
       </div>
 
-      {sorted === null ? (
+      {searchable && (
+        <SearchBox label="Search products" onSearch={search} />
+      )}
+
+      {products === null ? (
         <Placeholder />
-      ) : sorted.length === 0 ? (
+      ) : products.length === 0 && q !== null ? (
+        <div className={ui.empty}>
+          <p>No products match “{q}”.</p>
+        </div>
+      ) : products.length === 0 ? (
         <div className={ui.empty}>
           <h2 className={ui.heading}>No products yet</h2>
           <p>Add what you sell and its price.</p>
@@ -149,7 +172,7 @@ export default function ProductsPage() {
                 </tr>
               </thead>
               <tbody>
-                {sorted.map((p) => (
+                {products.map((p) => (
                   <tr key={p.id} className={p.active ? undefined : ui.inactiveRow}>
                     <td>{cell(p, "name", p.name)}</td>
                     <td>{unitCell(p)}</td>
@@ -162,7 +185,7 @@ export default function ProductsPage() {
             </table>
           </div>
           <ul className={ui.cards}>
-            {sorted.map((p) => (
+            {products.map((p) => (
               <li key={p.id}>
                 <div className={ui.cardLine}>
                   <strong className={p.active ? undefined : ui.inactiveName}>{cell(p, "name", p.name)}</strong>
@@ -174,6 +197,7 @@ export default function ProductsPage() {
               </li>
             ))}
           </ul>
+          <LoadMore more={more} loading={loading} onClick={loadMore} />
         </>
       )}
 
@@ -181,7 +205,7 @@ export default function ProductsPage() {
         open={adding}
         onClose={() => setAdding(false)}
         onAdded={(p) => {
-          setProducts((all) => [...(all ?? []), p]);
+          reload();
           setAdding(false);
           toast(`${p.name} added`);
         }}

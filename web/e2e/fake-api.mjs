@@ -280,6 +280,60 @@ const tierPricesView = (tier) => ({
     .map((p) => ({ productId: p.id, productName: p.name, unit: p.unit, basePrice: p.price, tierPrice: db.tierPrices.get(`${p.id}:${tier.id}`) ?? null })),
 });
 
+// Lists answer one page, {items, nextCursor}, as the API does (plan PI4): ordered by the list's own
+// order, narrowed by q (a case-insensitive substring of the name), cut at limit rows after the cursor.
+// A cursor is base64url of the JSON array [tag, ...key] and means a position in that order only.
+const cursorOf = (tag, key) => Buffer.from(JSON.stringify([tag, ...key])).toString("base64url");
+function readCursor(text, list) {
+  try {
+    const parts = JSON.parse(Buffer.from(text, "base64url").toString("utf8"));
+    return Array.isArray(parts) && parts[0] === list.tag && parts.length === list.parts + 1 ? list.fromParts(parts.slice(1)) : null;
+  } catch {
+    return null;
+  }
+}
+/** Answers the page itself and returns, whether it is a page or a refusal. */
+function pageOf(res, url, rows, list) {
+  // An API from before paging: the whole list, in its old order, and limit, after and q ignored.
+  if (db.legacy) return send(res, 200, [...rows].sort(list.legacy));
+  const limitText = url.searchParams.get("limit");
+  const afterText = url.searchParams.get("after");
+  const q = url.searchParams.get("q");
+  let limit = 50;
+  if (limitText !== null) {
+    limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
+    if (limit < 1 || limit > 200) return field(res, "limit", "Use a number from 1 to 200");
+  }
+  const after = afterText === null ? null : readCursor(afterText, list);
+  if (afterText !== null && after === null) return field(res, "after", "Use the nextCursor of the previous page");
+  const text = q?.trim();
+  if (q !== null && (!text || [...text].length > 80 || q.includes("\0"))) return field(res, "q", "Use 1 to 80 characters");
+  let found = rows.filter((r) => !text || r.name.toLowerCase().includes(text.toLowerCase()));
+  found = [...found].sort((a, b) => list.compare(list.key(a), list.key(b)));
+  if (after) found = found.filter((r) => list.compare(list.key(r), after) > 0);
+  const items = found.slice(0, limit);
+  const more = found.length > limit;
+  return send(res, 200, { items, nextCursor: more ? cursorOf(list.tag, list.key(items.at(-1))) : null });
+}
+/** Resellers: by lower-cased name, then as created. */
+const RESELLER_LIST = {
+  tag: "r",
+  parts: 2,
+  key: (r) => [r.name.toLowerCase(), r.id],
+  fromParts: ([name, id]) => (typeof name === "string" && !name.includes("\0") && Number.isInteger(id) && id >= 1 ? [name, id] : null),
+  compare: (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]),
+  legacy: (a, b) => a.id - b.id,
+};
+/** Products: active first, then as created. */
+const PRODUCT_LIST = {
+  tag: "p",
+  parts: 2,
+  key: (p) => [p.active, p.id],
+  fromParts: ([active, id]) => (typeof active === "boolean" && Number.isInteger(id) && id >= 1 ? [active, id] : null),
+  compare: (a, b) => Number(b[0]) - Number(a[0]) || a[1] - b[1],
+  legacy: (a, b) => Number(b.active) - Number(a.active) || a.id - b.id,
+};
+
 async function body(req) {
   let text = "";
   for await (const chunk of req) text += chunk;
@@ -293,6 +347,9 @@ createServer(async (req, res) => {
   let x;
   try {
     if (req.method === "POST" && path === "/__reset") return reset(), send(res, 204);
+    // Test hook: this is the API from before search and paging, until the next reset. Lists answer
+    // bare arrays and ignore limit, after and q; the count endpoints do not exist.
+    if (req.method === "POST" && path === "/__legacy") return db.legacy = true, send(res, 204);
     // Test hook: the delivery date is worked out as if it were this instant, until the next reset.
     if (req.method === "POST" && path === "/__now") {
       const at = Date.parse((await body(req))?.at);
@@ -480,7 +537,7 @@ createServer(async (req, res) => {
         db.products.push(p);
         return send(res, 201, p);
       }
-      return send(res, 200, db.products);
+      return pageOf(res, url, db.products, PRODUCT_LIST);
     }
     if ((x = m(/^\/products\/(\d+)$/)) && req.method === "PUT") {
       const p = db.products.find((q) => q.id === Number(x[1]));
@@ -502,7 +559,7 @@ createServer(async (req, res) => {
         db.resellers.push(r);
         return send(res, 201, r);
       }
-      return send(res, 200, db.resellers);
+      return pageOf(res, url, db.resellers, RESELLER_LIST);
     }
     if (path === "/price-tiers") {
       if (req.method === "POST") {

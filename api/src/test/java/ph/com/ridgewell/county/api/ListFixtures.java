@@ -94,4 +94,47 @@ final class ListFixtures {
         tenant);
     return id;
   }
+
+  /** A quote of the given number and stored status, valid through {@code expiresOn}. */
+  static long quote(
+      Connection c,
+      long tenant,
+      long reseller,
+      long number,
+      String status,
+      LocalDate expiresOn)
+      throws SQLException {
+    return quote(c, tenant, reseller, number, status, expiresOn, null);
+  }
+
+  /** The same, accepted into the order whose id is given (a quote is accepted into one). */
+  static long quote(
+      Connection c,
+      long tenant,
+      long reseller,
+      long number,
+      String status,
+      LocalDate expiresOn,
+      Long acceptedOrder)
+      throws SQLException {
+    long id =
+        TestSql.id(
+            TestSql.one(
+                c,
+                "INSERT INTO quote(tenant_id,reseller_id,number,created_at,expires_on,delivery_date,"
+                    + "status,total,accepted_order_id) VALUES (?,?,?,now(),?,?,?,20,?) RETURNING id",
+                tenant,
+                reseller,
+                number,
+                expiresOn,
+                expiresOn,
+                status,
+                acceptedOrder));
+    TestSql.execute(
+        c,
+        "UPDATE business SET next_quote_number = greatest(next_quote_number, ?) WHERE id = ?",
+        number + 1,
+        tenant);
+    return id;
+  }
 }

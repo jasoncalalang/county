@@ -205,8 +205,8 @@ class StatusFilterApiTest {
     given().basePath("").get("/api/orders").then().body("items", hasSize(1));
 
     for (String status : new String[] {"draft", "expired", "cancelled", "declined", "accepted"})
-      list("/api/quotes", status).then().statusCode(200).body("$", empty());
-    list("/api/quotes", "sent").then().statusCode(200).body("$", hasSize(1));
-    given().basePath("").get("/api/quotes").then().body("$", hasSize(1));
+      list("/api/quotes", status).then().statusCode(200).body("items", empty());
+    list("/api/quotes", "sent").then().statusCode(200).body("items", hasSize(1));
+    given().basePath("").get("/api/quotes").then().body("items", hasSize(1));
   }
 }

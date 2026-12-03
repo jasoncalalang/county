@@ -98,13 +98,13 @@ class QuoteIsolationTest {
     given().basePath("").get("/api/quotes/" + quote).then().statusCode(404);
     given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(404);
     given().basePath("").post("/api/quotes/" + quote + "/cancel").then().statusCode(404);
-    given().basePath("").get("/api/quotes").then().statusCode(200).body("$", empty());
+    given().basePath("").get("/api/quotes").then().statusCode(200).body("items", empty());
     given()
         .basePath("")
         .get("/api/quotes?resellerId=" + a.reseller())
         .then()
         .statusCode(200)
-        .body("$", empty());
+        .body("items", empty());
     // The body's reseller id is looked up in the owner's tenant only.
     given()
         .basePath("")
@@ -178,5 +178,110 @@ class QuoteIsolationTest {
   void unknownAndMalformedLinksAreNotFound() {
     given().basePath("").get("/api/order/" + token() + "/quotes").then().statusCode(404);
     given().basePath("").get("/api/order/short/quotes/1").then().statusCode(404);
+  }
+
+  /** What a cursor of the quote list is: its tag and a number, nothing else. */
+  private static String quoteCursor(long number) {
+    return java.util.Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString(
+            ("[\"q\"," + number + "]").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  @Test
+  @TestSecurity(user = "quote-iso-pages", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-iso-pages")})
+  void aQuotePageAndAnyCursorStayInsideTheCallersOwnQuotes() throws SQLException {
+    long mine;
+    long theirs;
+    long theirReseller;
+    long myReseller;
+    var week = LocalDate.now().plusDays(7);
+    try (Connection c = source.getConnection()) {
+      mine = TestOwners.createBusiness(c, "quote-iso-pages");
+      theirs = TestOwners.createBusiness(c, "quote-pages-foreign-" + UUID.randomUUID());
+      myReseller = ListFixtures.reseller(c, mine, "Rosa").id();
+      theirReseller = ListFixtures.reseller(c, theirs, "Secret Rosa").id();
+      // Numbers are a business's own, so the two use the same ones and others.
+      ListFixtures.quote(c, mine, myReseller, 90, "draft", week);
+      ListFixtures.quote(c, theirs, theirReseller, 52, "draft", week);
+      ListFixtures.quote(c, theirs, theirReseller, 51, "draft", week);
+      ListFixtures.quote(c, mine, myReseller, 70, "draft", week);
+      ListFixtures.quote(c, theirs, theirReseller, 60, "draft", week);
+      ListFixtures.quote(c, mine, myReseller, 20, "draft", week);
+      ListFixtures.quote(c, mine, myReseller, 10, "draft", week);
+      ListFixtures.quote(c, theirs, theirReseller, 5, "draft", week);
+    }
+
+    String all =
+        given()
+            .basePath("")
+            .get("/api/quotes")
+            .then()
+            .statusCode(200)
+            .body("items.number", contains(90, 70, 20, 10))
+            .body("nextCursor", nullValue())
+            .extract()
+            .asString();
+    org.junit.jupiter.api.Assertions.assertFalse(all.contains("Secret"));
+    // The other tenant's reseller id selects nothing of theirs.
+    given()
+        .basePath("")
+        .queryParam("resellerId", theirReseller)
+        .get("/api/quotes")
+        .then()
+        .statusCode(200)
+        .body("items", empty());
+
+    // A cursor made from the other tenant's numbers is only a position among the caller's own.
+    given()
+        .basePath("")
+        .queryParam("after", quoteCursor(51))
+        .get("/api/quotes")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(20, 10))
+        .body("nextCursor", nullValue());
+    given()
+        .basePath("")
+        .queryParam("after", quoteCursor(52))
+        .queryParam("limit", 1)
+        .get("/api/quotes")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(20))
+        .body("nextCursor", notNullValue());
+    given()
+        .basePath("")
+        .queryParam("after", quoteCursor(Long.MAX_VALUE))
+        .get("/api/quotes")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(90, 70, 20, 10));
+    given()
+        .basePath("")
+        .queryParam("after", quoteCursor(5))
+        .get("/api/quotes")
+        .then()
+        .statusCode(200)
+        .body("items", empty());
+  }
+
+  @Test
+  void listingQuotesWithoutACredentialOrWithALinkTokenIsUnauthorizedWhateverIsAsked()
+      throws SQLException {
+    Tenant t;
+    try (Connection c = source.getConnection()) {
+      t = tenant(c, "quote-list-link-" + UUID.randomUUID());
+    }
+    for (String query : new String[] {"", "?limit=1", "?limit=abc&after=!!!", "?status=sent&q=1"}) {
+      given().basePath("").get("/api/quotes" + query).then().statusCode(401);
+      given()
+          .basePath("")
+          .header("Authorization", "Bearer " + t.token())
+          .get("/api/quotes" + query)
+          .then()
+          .statusCode(401);
+    }
   }
 }

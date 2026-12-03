@@ -207,6 +207,17 @@ class ResourceStructureTest {
   }
 
   @Test
+  void theQuoteListIsInQuoteListsAndQuotesHasNoListOfItsOwn() {
+    assertTrue(load(PERSISTENCE + "QuoteLists") != null, "QuoteLists does not exist");
+    List<String> lists =
+        publicMethods(load(PERSISTENCE + "Quotes")).stream()
+            .map(Method::getName)
+            .filter(n -> n.equals("list"))
+            .toList();
+    assertEquals(List.of(), lists);
+  }
+
+  @Test
   void theOrderCountsAreDeclaredOnlyByTheOrderResource() throws IOException {
     List<String> declaring = new ArrayList<>();
     for (Class<?> resource : resources())

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { fieldErrors, hasStatus } from "./errors";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 
 // Reading what the API refused with, in one place, so a page does not repeat
 // `error instanceof ApiError && error.status === ...`.
@@ -44,5 +44,21 @@ describe("fieldErrors", () => {
     expect(fieldErrors(new Error("boom"))).toBeNull();
     expect(fieldErrors({ fields: { name: "x" } })).toBeNull();
     expect(fieldErrors(undefined)).toBeNull();
+  });
+});
+
+describe("unexpectedFailure", () => {
+  it("says only the owner can do it for a 403", () => {
+    expect(unexpectedFailure(new ApiError({ status: 403, detail: "Only the owner can do this" }))).toBe("Only the owner can do this");
+    expect(unexpectedFailure(new ApiError({ status: 403 }))).toBe("Only the owner can do this");
+  });
+
+  it("says nothing for a 401, which is already on its way to sign-in", () => {
+    expect(unexpectedFailure(new ApiError({ status: 401 }))).toBeNull();
+  });
+
+  it("says to try again for anything else", () => {
+    expect(unexpectedFailure(new ApiError({ status: 500 }))).toBe(TRY_AGAIN);
+    expect(unexpectedFailure(new TypeError("fetch failed"))).toBe(TRY_AGAIN);
   });
 });

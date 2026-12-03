@@ -44,6 +44,12 @@ public final class TestOwners {
    */
   public static long addStaff(Connection c, long tenant, String subject) throws SQLException {
     long user = createUser(c, subject);
+    addStaffRow(c, tenant, user);
+    return user;
+  }
+
+  /** Makes an existing user a staff member of the business, invited by its owner. */
+  public static void addStaffRow(Connection c, long tenant, long user) throws SQLException {
     try (var s =
         c.prepareStatement(
             "INSERT INTO staff_member(tenant_id,user_id,invited_by_user_id) SELECT id, ?,"
@@ -52,6 +58,5 @@ public final class TestOwners {
       s.setLong(2, tenant);
       s.executeUpdate();
     }
-    return user;
   }
 }

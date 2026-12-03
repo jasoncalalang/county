@@ -2221,3 +2221,92 @@ test("an API from before staff sends no role: every owner screen and control is 
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
   await expect(page.getByText("Only the owner can open this page")).toHaveCount(0);
 });
+
+// The Staff screen (PI5 PR B, E4). The fake API holds the people who joined and the invitations sent.
+test("the Staff screen: the owner invites an address, copies the line to send, cancels it, and removes a member through the dialog", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const seeded = await request.post(`${API}/__staff`, {
+    data: {
+      members: [{ displayName: "Ramon Cruz", email: "ramon.cruz@gmail.com" }],
+      invitations: [{ email: "old.invite@gmail.com", expiresAt: "2026-01-01T00:00:00Z" }],
+    },
+  });
+  expect(seeded.status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Staff", exact: true }).click();
+  await expect(page).toHaveURL(/\/staff$/);
+  await expect(page.getByRole("heading", { name: "Staff", level: 1 })).toBeVisible();
+
+  // Who joined, and an invitation that ran out, which stays until the owner cancels it.
+  const member = page.getByRole("row", { name: /Ramon Cruz/ });
+  await expect(member.getByRole("cell", { name: "ramon.cruz@gmail.com" })).toBeVisible();
+  const old = page.getByRole("row", { name: /old\.invite@gmail\.com/ });
+  await expect(old.getByText("Expired")).toBeVisible();
+
+  // An address that does not check is refused on the page, with one message and no call.
+  const calls: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && calls.push(new URL(r.url()).pathname));
+  await page.getByLabel("Email address").fill("maria");
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(page.getByText("Enter an email address such as maria@gmail.com")).toBeVisible();
+  expect(calls).toEqual([]);
+
+  // A good one: the line to send, with the address as the API folded it, and a pending row.
+  await page.getByLabel("Email address").fill("  Maria.Cruz@Gmail.com ");
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(page.getByText(`Ask them to open ${baseURL} and sign in with Google as maria.cruz@gmail.com. The invitation lasts 7 days.`)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy" })).toBeVisible();
+  const pending = page.getByRole("row", { name: /maria\.cruz@gmail\.com/ });
+  await expect(pending.getByText("Expires")).toBeVisible();
+  await expect(page.getByText("Enter an email address such as maria@gmail.com")).toHaveCount(0);
+
+  // The same address again renews the one invitation.
+  await page.getByLabel("Email address").fill("maria.cruz@gmail.com");
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(page.getByRole("row", { name: /maria\.cruz@gmail\.com/ })).toHaveCount(1);
+
+  // Cancel it behind the dialog: Keep leaves it, Cancel invitation removes it.
+  await pending.getByRole("button", { name: "Cancel invitation" }).click();
+  const cancel = page.getByRole("dialog", { name: "Cancel the invitation for maria.cruz@gmail.com?" });
+  await cancel.getByRole("button", { name: "Keep" }).click();
+  await expect(pending).toBeVisible();
+  await pending.getByRole("button", { name: "Cancel invitation" }).click();
+  await cancel.getByRole("button", { name: "Cancel invitation" }).click();
+  await expect(page.getByRole("row", { name: /maria\.cruz@gmail\.com/ })).toHaveCount(0);
+  await expect(page.getByText("Invitation cancelled")).toBeVisible();
+
+  // Remove the member behind the dialog, which says their links keep working until reissued.
+  await member.getByRole("button", { name: "Remove" }).click();
+  const remove = page.getByRole("dialog", { name: "Remove Ramon Cruz?" });
+  await expect(remove.getByText("Their access ends now. Links they saw still work until you reissue them.")).toBeVisible();
+  await remove.getByRole("button", { name: "Keep" }).click();
+  await expect(member).toBeVisible();
+  await member.getByRole("button", { name: "Remove" }).click();
+  await remove.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("row", { name: /Ramon Cruz/ })).toHaveCount(0);
+  await expect(page.getByText("Ramon Cruz removed")).toBeVisible();
+  await expect(page.getByText("No staff yet")).toBeVisible();
+});
+
+test("the Staff screen: staff have no Staff link, and /staff says only the owner can open it and asks the API for nothing", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const asked: string[] = [];
+  page.on("request", (r) => /^\/api\/(staff|invitations)/.test(new URL(r.url()).pathname) && asked.push(r.url()));
+
+  await page.goto("/orders");
+  await expect(page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Orders", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Staff" })).toHaveCount(0);
+  await page.goto("/staff");
+  await expect(page.getByText("Only the owner can open this page")).toBeVisible();
+  await expect(page.getByLabel("Email address")).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
+test("the Staff screen: signed out, /staff sends you to sign in", async ({ page }) => {
+  await page.goto("/staff");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});

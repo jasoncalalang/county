@@ -8,7 +8,7 @@ const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
 
 function reset() {
-  db = { tenant: null, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
+  db = { tenant: null, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
 }
 reset();
 
@@ -39,6 +39,12 @@ function send(res, status, body) {
 const problem = (res, status, detail, errors = {}) => send(res, status, { type: "about:blank", status, detail, errors });
 const field = (res, path, message) => problem(res, 422, "Check the submitted fields", { [path]: message });
 const OWNER_NAME = "E2E";
+const STAFF_NAME = "Ramon Cruz";
+/** The API's form for an invitation's address (InvitationRules): plain ASCII, a dotted domain, 254 in all. */
+const ADDRESS = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+const MAX_PEOPLE = 50;
+const INVITATION_DAYS = 7;
+const invitationExpiry = () => new Date(Date.now() + INVITATION_DAYS * 86_400_000).toISOString();
 
 /** The operations the API answers a staff member with 403 (ADR 0022). */
 const OWNER_ONLY = [
@@ -54,6 +60,10 @@ const OWNER_ONLY = [
   ["POST", /^\/resellers\/\d+\/(block|unblock)$/],
   ["PUT", /^\/settings$/],
   ["PUT", /^\/settings\/order-window$/],
+  ["GET", /^\/staff$/],
+  ["POST", /^\/staff\/invitations$/],
+  ["DELETE", /^\/staff\/invitations\/\d+$/],
+  ["DELETE", /^\/staff\/\d+$/],
 ];
 
 /** Price times quantity in centavos, rounded half up, from integers so floats cannot drift. */
@@ -133,10 +143,12 @@ const resellerName = (o) => db.resellers.find((r) => r.id === o.resellerId)?.nam
  * returns); a reseller's link sees the business name instead, as the API does.
  */
 function events(o, viewer) {
-  return (o.events ?? []).map(({ actor, ...event }) => ({
+  return (o.events ?? []).map(({ actor, role, ...event }) => ({
     ...event,
     actorType: actor,
-    actorName: actor === "reseller" ? resellerName(o) : viewer === "owner" ? OWNER_NAME : db.tenant.name,
+    actorName: actor === "reseller" ? resellerName(o) : viewer !== "owner" ? db.tenant.name : role === "staff" ? STAFF_NAME : OWNER_NAME,
+    // An API from before staff sends no role; a link never sees one.
+    ...(db.legacy ? {} : { actorRole: viewer === "owner" ? role : null }),
   }));
 }
 function orderView(o, viewer = "owner") {
@@ -154,7 +166,8 @@ function transition(o, target, actor, paid) {
     confirmed: actor === "owner" ? ["delivered", "cancelled"] : [],
   };
   const from = o.status;
-  const record = () => (o.events ??= []).push({ at: now(), fromStatus: from, toStatus: o.status, paid: o.paid, actor });
+  const role = actor === "owner" ? (db.role === "staff" ? "staff" : "owner") : null;
+  const record = () => (o.events ??= []).push({ at: now(), fromStatus: from, toStatus: o.status, paid: o.paid, actor, role });
   if (target === "paid") {
     if (o.status !== "delivered" || o.paid) return false;
     o.paid = true;
@@ -416,6 +429,19 @@ createServer(async (req, res) => {
       db.role = role;
       return send(res, 204);
     }
+    // Test hook: people who joined the business, and invitations it has sent, until the next reset.
+    // An invitation may name its own expiry, to show an expired one.
+    if (req.method === "POST" && path === "/__staff") {
+      const input = await body(req);
+      for (const member of input?.members ?? []) db.staff.push({ id: db.nextId++, displayName: member.displayName ?? null, email: member.email ?? null, joinedAt: now() });
+      for (const i of input?.invitations ?? []) db.invitations.push({ id: db.nextId++, email: i.email, invitedAt: now(), expiresAt: i.expiresAt ?? invitationExpiry() });
+      return send(res, 204);
+    }
+    // Test hook: businesses that have invited the signed-in person's address, until the next reset.
+    if (req.method === "POST" && path === "/__invitations") {
+      for (const i of (await body(req))?.invitations ?? []) db.open.push({ id: db.nextId++, businessName: i.businessName, invitedAt: now(), expiresAt: invitationExpiry() });
+      return send(res, 204);
+    }
     // Test hook: ninety days have passed for this link.
     if (req.method === "POST" && (x = m(/^\/__expire\/([^/]+)$/))) {
       const r = db.resellers.find((q) => q.token === x[1]);
@@ -565,6 +591,20 @@ createServer(async (req, res) => {
     // An API from before staff sends no role: every member of a business is its owner.
     const role = db.legacy ? {} : { role: member ? (db.role ?? "owner") : null };
     if (path === "/me") return send(res, 200, { subject: "e2e", user: { id: 1, displayName: "E2E", email: null }, tenant: member ? db.tenant : null, ...role });
+    // An API from before staff has neither the staff operations nor invitations.
+    if (db.legacy && /^\/(staff|invitations)(\/|$)/.test(path)) return problem(res, 404, "Not found");
+    if (path === "/invitations" && req.method === "GET") {
+      return send(res, 200, db.open.map(({ id, businessName, invitedAt, expiresAt }) => ({ id, businessName, invitedAt, expiresAt })));
+    }
+    if ((x = m(/^\/invitations\/(\d+)\/accept$/)) && req.method === "POST") {
+      if (member) return problem(res, 409, "You already belong to a business");
+      const open = db.open.find((i) => i.id === Number(x[1]));
+      if (!open) return problem(res, 404, "Not found");
+      db.tenant = { id: 1, name: open.businessName, cutoff: "16:00:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7], orderWindowStart: null, orderWindowEnd: null, restrictedDays: [] };
+      db.role = "staff";
+      db.open = db.open.filter((i) => i !== open);
+      return send(res, 204);
+    }
     if (db.role === "none" && path !== "/tenants" && path !== "/settings/preview") return problem(res, 404, "Not found");
     if (db.role === "staff" && OWNER_ONLY.some(([verb, pattern]) => req.method === verb && pattern.test(path))) {
       return problem(res, 403, "Only the owner can do this");
@@ -595,6 +635,33 @@ createServer(async (req, res) => {
         Object.assign(db.tenant, { name: input.name, cutoff: `${input.cutoff.slice(0, 5)}:00`, deliveryDays: input.deliveryDays });
       }
       return send(res, 200, db.tenant);
+    }
+    if (path === "/staff" && req.method === "GET") {
+      return send(res, 200, { staff: db.staff, invitations: db.invitations });
+    }
+    if (path === "/staff/invitations" && req.method === "POST") {
+      const email = String((await body(req))?.email ?? "").trim();
+      if (email.length > 254 || !ADDRESS.test(email)) return field(res, "email", "Enter an email address such as maria@gmail.com");
+      const address = email.toLowerCase();
+      const existing = db.invitations.find((i) => i.email === address);
+      if (existing) {
+        Object.assign(existing, { invitedAt: now(), expiresAt: invitationExpiry() });
+        return send(res, 200, existing);
+      }
+      if (db.staff.length + db.invitations.length >= MAX_PEOPLE) return problem(res, 409, `A business can have at most ${MAX_PEOPLE} staff and open invitations`);
+      const invitation = { id: db.nextId++, email: address, invitedAt: now(), expiresAt: invitationExpiry() };
+      db.invitations.push(invitation);
+      return send(res, 201, invitation);
+    }
+    if ((x = m(/^\/staff\/invitations\/(\d+)$/)) && req.method === "DELETE") {
+      if (!db.invitations.some((i) => i.id === Number(x[1]))) return problem(res, 404, "Not found");
+      db.invitations = db.invitations.filter((i) => i.id !== Number(x[1]));
+      return send(res, 204);
+    }
+    if ((x = m(/^\/staff\/(\d+)$/)) && req.method === "DELETE") {
+      if (!db.staff.some((s) => s.id === Number(x[1]))) return problem(res, 404, "Not found");
+      db.staff = db.staff.filter((s) => s.id !== Number(x[1]));
+      return send(res, 204);
     }
     if (path === "/products") {
       if (req.method === "POST") {

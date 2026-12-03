@@ -4,11 +4,11 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import type { QuoteView, ResellerView } from "@/lib/api-types";
+import type { QuoteView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { quoteActionMessage, quoteConflictMessage, quoteHistory, quoteLink, quoteShareMessage } from "@/lib/dashboard/quotes";
-import { loadRows } from "@/lib/dashboard/paging";
+import { findReseller } from "@/lib/dashboard/resellers";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatDayTime, formatLongDate, formatMobile, formatMoney, quoteNumber } from "@/lib/format";
 import { QuoteBadge } from "../../_components/badges";
@@ -33,9 +33,13 @@ export default function QuoteDetailPage() {
 
   const fetchQuote = useCallback(() => api.get<QuoteView>(`/quotes/${encodeURIComponent(id)}`), [api, id]);
   const { data: quote, replace: setQuote } = useLoad(fetchQuote, { enabled: api.ready, onError });
-  const fetchResellers = useCallback(async () => (await loadRows<ResellerView>(api.get, "/resellers", {}, Infinity)).items, [api]);
-  const { data: people } = useLoad(fetchResellers, { enabled: api.ready && quote !== null, onError });
-  const reseller = people?.find((r) => r.id === quote?.resellerId) ?? null;
+  const resellerId = quote?.resellerId;
+  const resellerName = quote?.resellerName;
+  const fetchReseller = useCallback(
+    async () => (resellerId === undefined || resellerName === undefined ? null : findReseller(api.get, resellerId, resellerName)),
+    [api, resellerId, resellerName],
+  );
+  const { data: reseller } = useLoad(fetchReseller, { enabled: api.ready && quote !== null });
 
   async function run(action: "send" | "cancel") {
     if (!quote) return;

@@ -59,6 +59,10 @@ Each file is a story on its own owner, so tenants never share data.
   no order, an order at it is placed, and a small top-up for the same delivery date is placed too. It places orders in real
   time, so its first test sets the cut-off 12 hours from the current Manila time, which keeps a run from crossing the
   cut-off between two orders.
+- `order-window.spec.ts`: ordering hours. The owner sets hours on Settings, the reseller's price list (JavaScript off) says
+  ordering is closed and when it opens with the form disabled, a direct post to the API is 422 "Ordering is closed" and makes no
+  order, and once the owner reopens ordering the same page places the order. It runs in real time, so it sets hours from the
+  current Manila hour that stay closed for the whole run (20:00 to 21:00 from the morning, 01:00 to 02:00 from the afternoon).
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 

@@ -77,7 +77,7 @@ under `build/openapi` during build; the versioned contract is `contract/openapi.
 intentional API change, run `./gradlew updateOpenApi`, inspect and commit its diff.
 
 Owner: `/me`, `POST /tenants`, `GET/PUT /settings`,
-`GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `GET/POST /products`,
+`GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`, `GET/POST /products`,
 `PUT /products/{id}`, `GET/POST /resellers`, `PUT /resellers/{id}`,
 `POST /resellers/{id}/{block|unblock|reissue-link}`, `GET /orders?date=&status=`,
 `GET /orders/{id}`, `POST /orders/{id}/{confirm|cancel|deliver|mark-paid}`,
@@ -176,6 +176,27 @@ the minimum is now. `GET /order/{token}` gives each product's `minOrderQuantity`
 for the delivery date shown, without cancelled orders. V10 is expand-first (a column with a default and an index): the previous
 release ignores the minimum and its inserts still work, so a rollback does not break, it only stops enforcing minimums.
 
+Order window (PI2 PR B, V11): the owner sets ordering hours and closed weekdays with `PUT /settings/order-window`, a body of
+`start` and `end` (`HH:mm`, hours and minutes only, both or neither, `null` for none) and `restrictedDays` (weekdays 1 Monday to 7 Sunday on which orders
+are not taken, `[]` for none). It replaces all three and answers the business, whose `BusinessView` (so `GET /me`,
+`POST /tenants` and `GET`/`PUT /settings` too) gains `orderWindowStart`, `orderWindowEnd` and `restrictedDays`; the defaults mean
+always open. The rules, in Asia/Manila: the end must be after the start (hours do not cross midnight, so `22:00` to `04:00` is a
+422 on `end`); one time without the other is a 422 on the missing field; a time that is not one is a 422 on that field; a day
+outside 1 to 7, a missing or null `restrictedDays`, or all seven days is a 422 on `restrictedDays` (at least one day stays
+open); the checks on the table back them up. `PUT /settings` and `POST /tenants` take no window from their bodies (window fields in them are ignored): a create
+starts always open, and a `PUT /settings` keeps the stored window, so an older dashboard's save never clears it. Ordering is open when today (Manila) is not a
+closed day and, with hours, from the start up to but not including the end, as the cut-off is. Placing an order outside it is a
+`422` with the detail `Ordering is closed` and an empty `errors` map; the gate runs in `Orders.place` after the lines are priced
+(a line error is reported before a closed window) and before the minimums, on the one clock read taken after the last row lock,
+so a placement that waited for the business lock is judged at the time it got it. Nothing is written by a refusal and no order
+number is used; the client sends no time, flag or date that the gate reads. A replayed key returns the original order whatever
+the window is now, accepting a quote is not gated (the quote is the owner's own offer, and its order counts in the minimum's
+tally), and cancel is never refused. Closed days are about placing orders only: delivery days and the cut-off are unchanged.
+`GET /order/{token}` gives `orderingOpen`, `opensAt` (the next instant ordering is open, UTC, null while open) and `closesAt`
+(today's end, null while closed or with no hours), from the same `OrderWindows.state` the gate uses. Changing the window affects new
+orders only. V11 is expand-first (nullable and defaulted columns): the previous release ignores the window and its inserts still
+work, so a rollback does not break, it only stops enforcing hours.
+
 Short-delivery reports (ADR 0012): a delivered order takes one report, filed by its reseller or by the
 owner, listing only the products whose received quantity differs from what was ordered (`lines`, 1 to
 50, each `{productId, receivedQuantity}`; products left out arrived as ordered), an optional `note` of
@@ -261,6 +282,13 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   order lock only (and the reseller, for a reseller's cancel) and may commit on either side of a placement; either way the
   result is one the cancel rule allows. A product's minimum is read from the row placement share-locks, and an edit of it
   holds the write lock.
+
+  An owner's save of the business, `PUT /settings` and `PUT /settings/order-window`, takes the business row for writing
+  before it reads it (`Tenants.lockedOf`, one `SELECT ... FOR UPDATE`; it locks nothing else, so ADR 0013's order holds). It
+  waits for a placement or quote that holds the row and then reads what that one committed. Without the lock the save read
+  the row first, waited on its `UPDATE`, and wrote back every column as read, undoing the order and quote numbers (the next
+  placement then collided on `UNIQUE (tenant_id, number)`), and a window or setting saved in between. Placement reads the window
+  from the row it holds for writing, so a window saved during a placement applies to the next one.
 
   `order_event` is not a lock target: an action inserts its event after it has locked the
   order (and the reseller, for a reseller's cancel) and never locks an event. The row's foreign

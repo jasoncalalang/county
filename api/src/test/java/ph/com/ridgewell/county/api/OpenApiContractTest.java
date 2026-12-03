@@ -55,6 +55,30 @@ class OpenApiContractTest {
   }
 
   @Test
+  void theOrderWindowInputTakesHoursAndMinutesAndNotATimeWithSeconds() {
+    var contract =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath();
+    for (String field : new String[] {"start", "end"}) {
+      Map<String, Object> schema =
+          contract.getMap("components.schemas.OrderWindow.properties." + field);
+      assertAll(
+          field,
+          () ->
+              assertEquals(
+                  "^([01]\\d|2[0-3]):[0-5]\\d$", schema.get("pattern"), "the HH:mm pattern"),
+          () -> assertFalse(schema.containsKey("format"), "format: time means hh:mm:ss"),
+          () -> assertTrue(allowsNull(schema), "an unset time stays null"));
+    }
+  }
+
+  @Test
   void successResponsesExposeTypedSchemasIncludingCreationAndReplay() {
     var contract =
         given()

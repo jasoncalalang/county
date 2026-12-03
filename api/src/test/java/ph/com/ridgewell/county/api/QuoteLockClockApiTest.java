@@ -229,6 +229,58 @@ class QuoteLockClockApiTest {
     assertEquals(after.toString(), order.getString("placedAt"));
   }
 
+  /** Hours of 08:00 to 17:00 on the shop's business; 2026-11-16 is a Monday. */
+  private void ordersOnlyFromEightToFive(DiscrepancyFixtures.Shop s) throws SQLException {
+    try (var c = source.getConnection()) {
+      org.junit.jupiter.api.Assertions.assertEquals(
+          1,
+          TestSql.execute(
+              c,
+              "UPDATE business SET order_window_start = '08:00', order_window_end = '17:00'"
+                  + " WHERE id = ?",
+              s.tenant()));
+    }
+  }
+
+  private Supplier<Response> placement(DiscrepancyFixtures.Shop s) {
+    return () ->
+        ClockFixtures.json()
+            .body(ClockFixtures.placeBody(s, ""))
+            .post("/api/order/" + s.rosaToken() + "/orders");
+  }
+
+  @Test
+  void aPlacementThatWaitsPastTheEndOfTheHoursIsRefused() throws Exception {
+    var s = shop("order-lock-closes");
+    ordersOnlyFromEightToFive(s);
+
+    waiting(
+            BUSINESS,
+            s.tenant(),
+            manila("2026-11-16T16:59:59.9"),
+            manila("2026-11-16T17:00:00.1"),
+            placement(s))
+        .then()
+        .statusCode(422)
+        .body("detail", is("Ordering is closed"));
+  }
+
+  @Test
+  void aPlacementThatWaitsUntilTheStartOfTheHoursIsAccepted() throws Exception {
+    var s = shop("order-lock-opens");
+    ordersOnlyFromEightToFive(s);
+    Instant after = manila("2026-11-16T08:00:00.1");
+
+    var order =
+        waiting(BUSINESS, s.tenant(), manila("2026-11-16T07:59:59.9"), after, placement(s))
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath();
+
+    assertEquals(after.toString(), order.getString("placedAt"));
+  }
+
   @Test
   @TestSecurity(
       user = "order-lock-confirm",

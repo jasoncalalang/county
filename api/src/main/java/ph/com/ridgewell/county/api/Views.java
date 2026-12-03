@@ -19,7 +19,16 @@ public final class Views {
 
   @Schema(name = "BusinessView")
   public record Business(
-      long id, String name, @Schema(format = "time") String cutoff, List<Integer> deliveryDays) {}
+      long id,
+      String name,
+      @Schema(format = "time") String cutoff,
+      List<Integer> deliveryDays,
+      @Schema(format = "time", nullable = true, description = "When ordering opens each day")
+          String orderWindowStart,
+      @Schema(format = "time", nullable = true, description = "When ordering closes each day")
+          String orderWindowEnd,
+      @Schema(description = "Weekdays, 1 Monday to 7 Sunday, on which orders are not taken")
+          List<Integer> restrictedDays) {}
 
   @Schema(name = "ProductView")
   public record Product(
@@ -143,6 +152,17 @@ public final class Views {
       String resellerName,
       @Schema(format = "date") String deliveryDate,
       @Schema(format = "time") String cutoff,
+      @Schema(description = "Whether an order placed now is accepted") boolean orderingOpen,
+      @Schema(
+              format = "date-time",
+              nullable = true,
+              description = "When ordering next opens; null while it is open")
+          String opensAt,
+      @Schema(
+              format = "date-time",
+              nullable = true,
+              description = "When ordering closes today; null while closed or with no hours")
+          String closesAt,
       List<CatalogProduct> products,
       List<RecentOrder> recentOrders) {}
 

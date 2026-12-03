@@ -8,6 +8,7 @@ import { fieldErrors, hasStatus } from "@/lib/dashboard/errors";
 import { previewQuery } from "@/lib/dashboard/orders";
 import { formatShortDate } from "@/lib/format";
 import { BusinessFields } from "../_components/business-fields";
+import { OrderWindowForm } from "../_components/order-window-form";
 import { useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
 
@@ -88,6 +89,7 @@ export default function SettingsPage() {
           )}
         </div>
       </form>
+      <OrderWindowForm />
     </div>
   );
 }

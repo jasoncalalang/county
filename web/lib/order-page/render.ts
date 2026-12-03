@@ -2,7 +2,7 @@
 // the stylesheet and the optional script inlined; every action is a link or a form post.
 import type { CatalogProductView, CatalogView, DiscrepancyView, OrderView, QuoteStatus, QuoteSummaryView, QuoteView } from "../api-types";
 import { DISCREPANCY_STATUS_LABEL } from "../discrepancy";
-import { formatClock, formatMoney, formatShortDate, QUOTE_STATUS_LABEL, quoteNumber, STATUS_LABEL, type Status } from "../format";
+import { formatClock, formatMoney, formatShortDate, manilaClock, manilaDate, QUOTE_STATUS_LABEL, quoteNumber, STATUS_LABEL, type Status } from "../format";
 import { quantityAttrs } from "../quantity";
 import { html, raw, type Html } from "./html";
 import { ORDER_PAGE_SCRIPT } from "./script";
@@ -40,6 +40,26 @@ function productNotes(p: CatalogProductView): Html {
   return html`<span class="small num">${p.unit} · ${formatMoney(p.price)}${minimum}</span>${ordered}`;
 }
 
+/** `Tue, 8 Dec at 8:00 AM`, in Manila time. */
+function formatOpensAt(iso: string): string {
+  return `${formatShortDate(manilaDate(new Date(iso)))} at ${formatClock(manilaClock(iso))}`;
+}
+
+/** Only an explicit `false` is closed: an API release that sends no flag has no hours to enforce. */
+export function orderingClosed(catalog: Pick<CatalogView, "orderingOpen">): boolean {
+  return catalog.orderingOpen === false;
+}
+
+/** The notice above the form: when ordering opens while it is closed, when it closes while open. */
+function orderingNotices(catalog: CatalogView): { closed: Html | ""; closesToday: Html | "" } {
+  const closed = orderingClosed(catalog)
+    ? html`<div class="banner closed" role="status">Ordering is closed.${catalog.opensAt ? ` It opens ${formatOpensAt(catalog.opensAt)}.` : ""}</div>`
+    : "";
+  const closesToday =
+    !orderingClosed(catalog) && catalog.closesAt ? html`<span class="small">Order by ${formatClock(manilaClock(catalog.closesAt))} today.</span>` : "";
+  return { closed, closesToday };
+}
+
 export interface FormState {
   /** Quantities as typed, by product id. */
   quantities: Record<string, string>;
@@ -68,18 +88,20 @@ export function priceListPage(
       )}</div>`
     : "";
 
+  const { closed, closesToday } = orderingNotices(catalog);
+  const off = orderingClosed(catalog) ? raw(" disabled") : "";
   const form = catalog.products.length
     ? html`<form method="post" action="${orderPath(token)}" id="order">
 <input type="hidden" name="idempotencyKey" value="${idempotencyKey}">
 <div class="rows">${catalog.products.map(
         (p) => {
           const attrs = quantityAttrs(p.unit);
-          return html`<label class="row${bad.has(p.id) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b>${productNotes(p)}</span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"></label>`;
+          return html`<label class="row${bad.has(p.id) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b>${productNotes(p)}</span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"${off}></label>`;
         },
       )}</div>
 <label class="block" for="note">Note for your supplier (optional)</label>
-<textarea id="note" name="note" maxlength="500" rows="3">${state.note}</textarea>
-<div class="bar"><p class="total num" id="total" aria-live="polite" hidden></p><button class="primary" type="submit">Place order</button></div>
+<textarea id="note" name="note" maxlength="500" rows="3"${off}>${state.note}</textarea>
+<div class="bar"><p class="total num" id="total" aria-live="polite" hidden></p><button class="primary" type="submit"${off}>Place order</button></div>
 </form>`
     : html`<p class="card">No products available yet. Please contact your supplier.</p>`;
 
@@ -100,7 +122,7 @@ export function priceListPage(
   return page(
     catalog.businessName,
     html`<header><h1>${catalog.businessName}</h1><p class="small">Ordering as ${catalog.resellerName}</p></header>
-<div class="banner"><strong>Delivery on ${formatShortDate(catalog.deliveryDate)}</strong><span class="small">Orders placed after ${formatClock(catalog.cutoff)} go to the next delivery day.</span></div>
+<div class="banner"><strong>Delivery on ${formatShortDate(catalog.deliveryDate)}</strong><span class="small">Orders placed after ${formatClock(catalog.cutoff)} go to the next delivery day.</span>${closesToday}</div>${closed}
 ${offers}${errors}${form}${recent}`,
   );
 }

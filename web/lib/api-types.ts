@@ -8,6 +8,21 @@ export interface BusinessView {
   name: string;
   cutoff: string;
   deliveryDays: number[];
+  /**
+   * When ordering opens each day, `08:00:00`; null with no hours. The three window fields are
+   * absent from an API release before V11, which the web can meet for a while after a deploy:
+   * absent means always open.
+   */
+  orderWindowStart?: string | null;
+  orderWindowEnd?: string | null;
+  /** Weekdays, 1 Monday to 7 Sunday, on which orders are not taken. */
+  restrictedDays?: number[];
+}
+
+export interface OrderWindowInput {
+  start: string | null;
+  end: string | null;
+  restrictedDays: number[];
 }
 
 export interface BusinessInput {
@@ -156,6 +171,15 @@ export interface CatalogView {
   resellerName: string;
   deliveryDate: string;
   cutoff: string;
+  /**
+   * Whether an order placed now is accepted. Absent from an API release before V11, which the
+   * web can meet for a while after a deploy: only `false` means closed.
+   */
+  orderingOpen?: boolean;
+  /** When ordering next opens; null while it is open. */
+  opensAt?: string | null;
+  /** When ordering closes today; null while closed or with no hours. */
+  closesAt?: string | null;
   products: CatalogProductView[];
   recentOrders: RecentOrderView[];
 }

@@ -71,6 +71,16 @@ class RefusalMappingTest {
   }
 
   @Test
+  void anInvalidRefusalWithNoFieldIsA422WithItsDetailAndNoErrors() {
+    assertProblem(
+        problems.toResponse(Refusal.invalid("Ordering is closed")),
+        422,
+        "Unprocessable Content",
+        "Ordering is closed",
+        Map.of());
+  }
+
+  @Test
   void anUnrelatedRuntimeExceptionIsStillTheGeneric500WithoutItsMessage() {
     Response response =
         problems.toResponse(new IllegalStateException("select * from app_user where id = 7"));

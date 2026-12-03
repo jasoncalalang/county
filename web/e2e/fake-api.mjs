@@ -19,9 +19,12 @@ const linkExpiry = () => new Date(Date.now() + 90 * 86_400_000).toISOString();
 // The reseller behind a usable link: a blocked or expired link is the same 404 as an unknown one.
 const liveReseller = (t) => db.resellers.find((r) => r.token === t && r.status !== "blocked" && Date.parse(r.linkExpiresAt) > Date.now());
 
+/** The instant the fake reads as now: a test can pin it until the next reset. */
+const clockNow = () => db.pinnedNow ?? Date.now();
+
 /** Tomorrow in Manila, then the next configured delivery day. Good enough for a fake. A test can pin the clock it reads. */
 function deliveryDate(days = db.tenant.deliveryDays) {
-  const manila = new Date((db.pinnedNow ?? Date.now()) + 8 * 3600_000);
+  const manila = new Date(clockNow() + 8 * 3600_000);
   for (let i = 1; i <= 8; i += 1) {
     const d = new Date(Date.UTC(manila.getUTCFullYear(), manila.getUTCMonth(), manila.getUTCDate() + i));
     const iso = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
@@ -48,6 +51,52 @@ function quantityProblem(product, quantity) {
   if (lineTotal(product.price, quantity) < 0.01) return "A line must come to at least 0.01";
   return null;
 }
+const minutesOf = (clock) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+
+/**
+ * Whether ordering is open at the fake's now, in Manila time, and when it next opens or closes
+ * today: the API's OrderWindow rule. Closed on a restricted weekday; with hours, open from the
+ * start up to but not including the end.
+ */
+function orderWindow() {
+  const { orderWindowStart: from, orderWindowEnd: to, restrictedDays } = db.tenant;
+  const start = from === null ? null : minutesOf(from);
+  const end = to === null ? null : minutesOf(to);
+  const manila = new Date(clockNow() + 8 * 3600_000);
+  const day = manila.getUTCDay() === 0 ? 7 : manila.getUTCDay();
+  const minutes = manila.getUTCHours() * 60 + manila.getUTCMinutes() + manila.getUTCSeconds() / 60;
+  const midnight = Date.UTC(manila.getUTCFullYear(), manila.getUTCMonth(), manila.getUTCDate()) - 8 * 3600_000;
+  const at = (days, mins) => new Date(midnight + days * 86_400_000 + mins * 60_000).toISOString().replace(".000Z", "Z");
+  if (!restrictedDays.includes(day)) {
+    if (start === null) return { open: true, opensAt: null, closesAt: null };
+    if (minutes < start) return { open: false, opensAt: at(0, start), closesAt: null };
+    if (minutes < end) return { open: true, opensAt: null, closesAt: at(0, end) };
+  }
+  let ahead = 1;
+  while (restrictedDays.includes(((day - 1 + ahead) % 7) + 1)) ahead += 1;
+  return { open: false, opensAt: at(ahead, start ?? 0), closesAt: null };
+}
+
+/** The API's rules for the ordering hours and closed days. Answers the refusal itself and returns null, or returns the checked window. */
+function checkedWindow(res, input) {
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  for (const key of ["start", "end"]) {
+    if (input?.[key] != null && !time.test(input[key])) return field(res, key, "Enter a time such as 08:00"), null;
+  }
+  if ((input?.start == null) !== (input?.end == null)) {
+    return field(res, input.start == null ? "start" : "end", "Enter both a start and an end time, or neither"), null;
+  }
+  if (input.start != null && input.end.slice(0, 5) <= input.start.slice(0, 5)) return field(res, "end", "Use an end time after the start time"), null;
+  const days = input.restrictedDays;
+  if (!Array.isArray(days) || days.some((d) => !Number.isInteger(d) || d < 1 || d > 7)) return field(res, "restrictedDays", "Enter days from 1 to 7"), null;
+  if (new Set(days).size >= 7) return field(res, "restrictedDays", "Leave at least one day open"), null;
+  return {
+    orderWindowStart: input.start == null ? null : `${input.start.slice(0, 5)}:00`,
+    orderWindowEnd: input.end == null ? null : `${input.end.slice(0, 5)}:00`,
+    restrictedDays: [...new Set(days)].sort((a, b) => a - b),
+  };
+}
+
 /**
  * What a reseller has ordered of a product for a delivery date, without cancelled orders: the
  * tally the API's minimum-order gate and the price list read (PD9). Rounded to three decimals.
@@ -318,11 +367,15 @@ createServer(async (req, res) => {
       const reseller = liveReseller(x[1]);
       if (!reseller) return problem(res, 404, "Not found");
       if (!x[2] && req.method === "GET") {
+        const window = orderWindow();
         return send(res, 200, {
           businessName: db.tenant.name,
           resellerName: reseller.name,
           deliveryDate: deliveryDate(),
           cutoff: db.tenant.cutoff,
+          orderingOpen: window.open,
+          opensAt: window.opensAt,
+          closesAt: window.closesAt,
           products: db.products
             .filter((p) => p.active)
             .map((p) => ({ id: p.id, name: p.name, unit: p.unit, price: priceFor(reseller, p), minOrderQuantity: p.minOrderQuantity, orderedQuantity: orderedFor(reseller, deliveryDate(), p.id) })),
@@ -347,6 +400,8 @@ createServer(async (req, res) => {
           const price = priceFor(reseller, p);
           lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
         }
+        // After the lines are checked and before the minimums, as the API does; a replay returned above.
+        if (!orderWindow().open) return problem(res, 422, "Ordering is closed");
         // Every line under its product's minimum for the date is named at once, as the API does.
         const short = {};
         for (const [i, l] of lines.entries()) {
@@ -394,7 +449,7 @@ createServer(async (req, res) => {
     if (path === "/tenants" && req.method === "POST") {
       if (db.tenant) return problem(res, 409, "A record with those details already exists");
       const input = await body(req);
-      db.tenant = { id: 1, name: input.name, cutoff: `${input.cutoff.slice(0, 5)}:00`, deliveryDays: input.deliveryDays };
+      db.tenant = { id: 1, name: input.name, cutoff: `${input.cutoff.slice(0, 5)}:00`, deliveryDays: input.deliveryDays, orderWindowStart: null, orderWindowEnd: null, restrictedDays: [] };
       return send(res, 201, db.tenant);
     }
     if (path === "/settings/preview") {
@@ -405,6 +460,12 @@ createServer(async (req, res) => {
       return send(res, 200, { deliveryDate: deliveryDate(days), timeZone: "Asia/Manila" });
     }
     if (!db.tenant) return problem(res, 404, "Not found");
+    if (path === "/settings/order-window" && req.method === "PUT") {
+      const window = checkedWindow(res, await body(req));
+      if (!window) return;
+      Object.assign(db.tenant, window);
+      return send(res, 200, db.tenant);
+    }
     if (path === "/settings") {
       if (req.method === "PUT") {
         const input = await body(req);

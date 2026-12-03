@@ -694,6 +694,95 @@ class IsolationApiTest {
         .body("products.id", not(hasItem((int) a.product)));
   }
 
+  private static String window(String extra) {
+    return "{\"start\":\"08:00\",\"end\":\"17:00\",\"restrictedDays\":[7]" + extra + "}";
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-window",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-window")})
+  void anotherTenantsWindowNeverChangesMineAndABodyCannotNameATenant() throws SQLException {
+    // The signed-in owner is the other tenant; tenant A is a fixture with its own owner.
+    Fixture other = fixture("isolation-window");
+    Fixture a = fixture("window-owner-" + UUID.randomUUID());
+
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(window(",\"tenantId\":" + a.tenant + ",\"id\":" + a.tenant))
+        .put("/api/settings/order-window")
+        .then()
+        .statusCode(200)
+        .body("id", is((int) other.tenant))
+        .body("orderWindowStart", is("08:00:00"))
+        .body("restrictedDays", contains(7));
+    given()
+        .basePath("")
+        .get("/api/settings")
+        .then()
+        .statusCode(200)
+        .body("id", is((int) other.tenant))
+        .body("orderWindowEnd", is("17:00:00"));
+
+    // On a Sunday, which B closed, B's reseller is closed and tenant A's is not.
+    clock.pin(TestClock.manila("2026-12-06T12:00:00"));
+    given()
+        .basePath("")
+        .get("/api/order/" + other.token)
+        .then()
+        .statusCode(200)
+        .body("orderingOpen", is(false));
+    given()
+        .basePath("")
+        .get("/api/order/" + a.token)
+        .then()
+        .statusCode(200)
+        .body("orderingOpen", is(true))
+        .body("opensAt", nullValue())
+        .body("closesAt", nullValue());
+
+    try (Connection c = dataSource.getConnection()) {
+      var untouched =
+          TestSql.one(
+              c,
+              "SELECT order_window_start AS s, order_window_end AS e,"
+                  + " cardinality(restricted_days) AS days FROM business WHERE id=?",
+              a.tenant);
+      assertNull(untouched.get("s"));
+      assertNull(untouched.get("e"));
+      assertEquals(0, untouched.get("days"));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-window-nobody",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-window-nobody")})
+  void anOwnerWithNoBusinessCannotSaveAWindow() {
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(window(""))
+        .put("/api/settings/order-window")
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+  }
+
+  @Test
+  void savingAWindowWithoutACredentialIsUnauthorized() {
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(window(""))
+        .put("/api/settings/order-window")
+        .then()
+        .statusCode(401);
+  }
+
   @Test
   void settingAMinimumWithoutACredentialIsUnauthorized() {
     String body =

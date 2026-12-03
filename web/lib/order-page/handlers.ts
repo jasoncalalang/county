@@ -1,5 +1,6 @@
 // Request handling for the reseller routes under app/order. Kept apart from the route files so
 // the tests can pass a fake fetch.
+import type { CatalogView } from "../api-types";
 import { parseQuantity } from "../quantity";
 import { resellerApi, type Fetch } from "./api";
 import { base, htmlResponse, inactive, orderId, PRICE_LIST_CACHE, redirect } from "./response";
@@ -7,18 +8,25 @@ import {
   confirmCancelPage,
   confirmDeclinePage,
   confirmationPage,
+  orderingClosed,
   priceListPage,
   quotePage,
   unavailablePage,
   type FormState,
 } from "./render";
 
-export async function showPriceList(token: string, fetchImpl?: Fetch, state?: FormState): Promise<Response> {
+const CLOSED_MESSAGE = "Ordering is closed. Your order was not placed.";
+
+/** Messages that depend on the fresh price list, which the page reads anyway. */
+type LateErrors = (catalog: CatalogView) => FormState["errors"];
+
+export async function showPriceList(token: string, fetchImpl?: Fetch, state?: FormState, late?: LateErrors): Promise<Response> {
   const api = resellerApi(fetchImpl);
   const [catalog, quotes] = await Promise.all([api.catalog(token), api.quotes(token)]);
   if (!catalog.ok) return catalog.status === 404 ? inactive() : htmlResponse(unavailablePage(token), 503);
   // The price list still works when the quotes cannot be read; they are left out.
   const offers = quotes.ok ? quotes.body : [];
+  if (state && late) state = { ...state, errors: [...state.errors, ...late(catalog.body)] };
   if (state) {
     // Only rows still on the price list can carry a link to themselves.
     const listed = new Set(catalog.body.products.map((p) => p.id));
@@ -49,8 +57,8 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
     if ("error" in parsed) errors.push({ productId, message: `${parsed.error}.` });
     else if (parsed.quantity !== null) lines.push({ productId, quantity: parsed.quantity });
   }
-  const again = (more: FormState["errors"]) =>
-    showPriceList(token, fetchImpl, { quantities, note, errors: [...errors, ...more] });
+  const again = (more: FormState["errors"], late?: LateErrors) =>
+    showPriceList(token, fetchImpl, { quantities, note, errors: [...errors, ...more] }, late);
 
   if (errors.length) return again([]);
   if (lines.length === 0) return again([{ message: "Add at least one product." }]);
@@ -69,14 +77,16 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
     // "Tocino is no longer available". A deactivated product is gone from the fresh price
     // list, so its message stands in the error block with a link only when the row remains.
     const fields = Object.entries(placed.problem.errors ?? {});
-    const more = fields.length
-      ? fields.map(([path, message]) => {
-          const index = /^lines\[(\d+)\]/.exec(path);
-          const productId = index ? lines[Number(index[1])]?.productId : undefined;
-          return { message: message.endsWith(".") ? message : `${message}.`, productId };
-        })
-      : [{ message: "Please check your order and place it again." }];
-    return again(more);
+    if (!fields.length)
+      // No field to blame: say it is closed when the fresh price list, read for the page, is.
+      return again([], (fresh) => [{ message: orderingClosed(fresh) ? CLOSED_MESSAGE : "Please check your order and place it again." }]);
+    return again(
+      fields.map(([path, message]) => {
+        const index = /^lines\[(\d+)\]/.exec(path);
+        const productId = index ? lines[Number(index[1])]?.productId : undefined;
+        return { message: message.endsWith(".") ? message : `${message}.`, productId };
+      }),
+    );
   }
   if (placed.status === 409) return again([{ message: "Please check your order and place it again." }]);
   return htmlResponse(unavailablePage(token), 503);

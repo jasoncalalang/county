@@ -6,8 +6,9 @@ export type InviteErrors = { email?: string; form?: string };
 /** Said for every address that does not check, and never repeats what was typed. */
 export const INVITE_ADDRESS_MESSAGE = "Enter an email address such as maria@gmail.com";
 
-/** What the owner is told before removing someone: the member's links are bearer credentials (ADR 0022). */
-export const removeWarning = "Their access ends now. Links they saw still work until you reissue them.";
+/** What the owner is told before removing someone: their links are bearer credentials, and an invitation to another address of theirs stays open (ADR 0022). */
+export const removeWarning =
+  "Their access ends now. Links they saw still work until you reissue them. Cancel any invitation still open for them.";
 
 // The API's own form: plain ASCII, 1 to 64 characters before one @, a dotted domain, 254 in all.
 const ADDRESS = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;

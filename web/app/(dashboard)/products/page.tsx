@@ -16,6 +16,7 @@ import {
   validateProductPrice,
   type ProductErrors,
 } from "@/lib/dashboard/product-form";
+import { isOwner } from "@/lib/dashboard/roles";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { formatMoney } from "@/lib/format";
 import { Dialog, DialogActions } from "../_components/dialog";
@@ -44,7 +45,7 @@ const FIELDS: Record<EditableField, { label: string; initial: (p: ProductView) =
 export default function ProductsPage() {
   const api = useApi();
   const { toast, role } = useShell();
-  const owner = role === "owner";
+  const owner = isOwner(role);
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
 

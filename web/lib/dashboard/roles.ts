@@ -31,11 +31,10 @@ export function roleOf(me: Pick<MeView, "tenant" | "role">): Role | null {
 
 /** Whether the caller may do what only the owner may. Not for a caller with no business. */
 export function isOwner(role: Role | null): boolean {
-  void role;
-  throw new Error("not implemented");
+  return role === "owner";
 }
 
 /** The dashboard's navigation for this caller: without what the API refuses to anyone but the owner. */
 export function navFor(me: Pick<MeView, "tenant" | "role">): NavItem[] {
-  return roleOf(me) === "owner" ? NAV : NAV.filter((item) => !item.ownerOnly);
+  return isOwner(roleOf(me)) ? NAV : NAV.filter((item) => !item.ownerOnly);
 }

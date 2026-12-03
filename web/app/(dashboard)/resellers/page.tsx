@@ -7,6 +7,7 @@ import { useApi } from "@/lib/dashboard/api";
 import { formatMobile, formatShortDate, manilaDate } from "@/lib/format";
 import { resellerActionMessage } from "@/lib/dashboard/reseller-form";
 import { tierAssignedMessage, tierLabel } from "@/lib/dashboard/reseller-tier";
+import { isOwner } from "@/lib/dashboard/roles";
 import { linkStatus } from "@/lib/dashboard/resellers";
 import { shareMessage } from "@/lib/dashboard/share";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -32,7 +33,7 @@ type Modal =
 export default function ResellersPage() {
   const api = useApi();
   const { business, role, toast } = useShell();
-  const owner = role === "owner";
+  const owner = isOwner(role);
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();

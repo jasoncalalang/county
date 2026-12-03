@@ -129,28 +129,22 @@ public class Staff {
   @Transactional
   public void remove(String subject, long id) {
     long tenant = tenants.caller(subject).tenantId();
-    var address = lastSeenAddress(tenant, id).orElseThrow(Refusal::notFound);
-    if (StaffMember.delete("tenantId = ?1 and id = ?2", tenant, id) == 0) throw Refusal.notFound();
-    address.ifPresent(a -> StaffInvitation.delete("tenantId = ?1 and email = ?2", tenant, a));
+    long user = deleteMember(tenant, id).orElseThrow(Refusal::notFound);
+    InvitationRules.canonical(AppUser.<AppUser>findById(user).email)
+        .ifPresent(
+            address -> StaffInvitation.delete("tenantId = ?1 and email = ?2", tenant, address));
   }
 
-  /**
-   * The canonical address county last saw for a member of the business: empty inside when none is
-   * known or it is not a plain ASCII address, which then matches no invitation; empty outside when
-   * the member does not exist.
-   */
-  private static Optional<Optional<String>> lastSeenAddress(long tenant, long id) {
-    List<String> found =
-        StaffMember.getEntityManager()
-            .createQuery(
-                "select u.email from StaffMember m join AppUser u on u.id = m.userId"
-                    + " where m.tenantId = ?1 and m.id = ?2",
-                String.class)
-            .setParameter(1, tenant)
-            .setParameter(2, id)
-            .getResultList();
-    if (found.isEmpty()) return Optional.empty();
-    return Optional.of(InvitationRules.canonical(found.getFirst()));
+  /** Deletes the business's staff row, if there is one, and says whose it was. */
+  private static Optional<Long> deleteMember(long tenant, long id) {
+    return StaffMember.getEntityManager()
+        .createNativeQuery(
+            "DELETE FROM staff_member WHERE tenant_id = ?1 AND id = ?2 RETURNING user_id")
+        .setParameter(1, tenant)
+        .setParameter(2, id)
+        .getResultStream()
+        .map(user -> ((Number) user).longValue())
+        .findFirst();
   }
 
   private static Results.StaffInvitation renew(StaffInvitation invitation, long userId, Instant at) {

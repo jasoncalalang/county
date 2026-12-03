@@ -97,10 +97,15 @@ public class Staff {
       throw Refusal.notFound();
   }
 
-  /** Removes one of the caller's business's staff members. */
+  /**
+   * Removes one of the caller's business's staff members, or is a 404: another business's staff
+   * row, the owner's user id (the owner is not a staff row) and an unknown id are the same answer.
+   * The member's access ends with this transaction, because every call reads membership again.
+   */
   @Transactional
   public void remove(String subject, long id) {
-    throw new UnsupportedOperationException();
+    long tenant = tenants.caller(subject).tenantId();
+    if (StaffMember.delete("tenantId = ?1 and id = ?2", tenant, id) == 0) throw Refusal.notFound();
   }
 
   private static Results.StaffInvitation renew(StaffInvitation invitation, long userId, Instant at) {

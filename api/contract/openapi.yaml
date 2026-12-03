@@ -2653,6 +2653,27 @@ paths:
       summary: Cancel
       security:
       - SecurityScheme: []
+  /api/staff/{id}:
+    delete:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: Removed
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Remove
+      security:
+      - SecurityScheme: []
   /api/tenants:
     post:
       tags:

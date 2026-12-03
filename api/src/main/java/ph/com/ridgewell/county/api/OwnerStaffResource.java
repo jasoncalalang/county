@@ -56,4 +56,13 @@ public class OwnerStaffResource {
     staff.cancel(Subjects.of(identity), id);
     return Response.noContent().build();
   }
+
+  @Requires(Access.OWNER)
+  @DELETE
+  @Path("staff/{id}")
+  @APIResponse(responseCode = "204", description = "Removed")
+  public Response remove(@PathParam("id") long id) {
+    staff.remove(Subjects.of(identity), id);
+    return Response.noContent().build();
+  }
 }

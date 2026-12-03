@@ -9,7 +9,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.OrderRules.Status;
+import ph.com.ridgewell.county.domain.Paging.OrderKey;
 import ph.com.ridgewell.county.domain.Paging.ProductKey;
+import ph.com.ridgewell.county.domain.Paging.QuoteKey;
 import ph.com.ridgewell.county.domain.Paging.ResellerKey;
 
 /**
@@ -157,5 +160,111 @@ class CursorsTest {
   void aNestedCursorWithinTheLimitIsRefusedNotACrash() {
     assertEquals(Optional.empty(), Cursors.PRODUCTS.decode(b64("[".repeat(300) + "]".repeat(300))));
     assertEquals(Optional.empty(), Cursors.RESELLERS.decode(b64("[\"r\"," + "[".repeat(300))));
+  }
+
+  @Test
+  void theOrderAndQuoteCodecsGiveBackTheKeyTheyEncoded() {
+    for (Status status : Status.values())
+      for (long number : List.of(1L, 12L, Long.MAX_VALUE)) {
+        var key = new OrderKey(status, number);
+        assertEquals(Optional.of(key), Cursors.ORDERS.decode(Cursors.ORDERS.encode(key)));
+      }
+    for (long number : List.of(1L, 7L, Long.MAX_VALUE)) {
+      var key = new QuoteKey(number);
+      assertEquals(Optional.of(key), Cursors.QUOTES.decode(Cursors.QUOTES.encode(key)));
+    }
+  }
+
+  @Test
+  void anOrderOrQuoteCursorIsTheListTagAndTheKeyOnly() {
+    String order = Cursors.ORDERS.encode(new OrderKey(Status.CONFIRMED, 12));
+    String quote = Cursors.QUOTES.encode(new QuoteKey(7));
+    for (String cursor : List.of(order, quote))
+      assertTrue(Pattern.matches("[A-Za-z0-9_-]+", cursor), cursor);
+    assertEquals("[\"o\",\"confirmed\",12]", unb64(order));
+    assertEquals("[\"q\",7]", unb64(quote));
+  }
+
+  private static List<String> notAnOrderCursor() {
+    return List.of(
+        "",
+        "!!!",
+        b64("hello"),
+        b64("[\"o\",\"placed\",12] x"),
+        // another list's cursor
+        b64("[\"q\",12]"),
+        b64("[\"p\",true,12]"),
+        b64("[\"r\",\"rosa\",12]"),
+        // the wrong length
+        b64("[\"o\"]"),
+        b64("[\"o\",\"placed\"]"),
+        b64("[\"o\",\"placed\",12,13]"),
+        // a status that is not the exact text of one
+        b64("[\"o\",\"Placed\",12]"),
+        b64("[\"o\",\"PLACED\",12]"),
+        b64("[\"o\",\" placed\",12]"),
+        b64("[\"o\",\"placed \",12]"),
+        b64("[\"o\",\"shipped\",12]"),
+        b64("[\"o\",\"sent\",12]"),
+        b64("[\"o\",\"\",12]"),
+        b64("[\"o\",\"plac\\u0000ed\",12]"),
+        b64("[\"o\",0,12]"),
+        b64("[\"o\",null,12]"),
+        b64("[\"o\",true,12]"),
+        // a number under 1, and the wrong types
+        b64("[\"o\",\"placed\",0]"),
+        b64("[\"o\",\"placed\",-1]"),
+        b64("[\"o\",\"placed\",99999999999999999999]"),
+        b64("[\"o\",\"placed\",\"12\"]"),
+        b64("[\"o\",\"placed\",1.5]"),
+        b64("[\"o\",\"placed\",null]"),
+        b64("[\"o\",\"placed\",[12]]"));
+  }
+
+  private static List<String> notAQuoteCursor() {
+    return List.of(
+        "",
+        "!!!",
+        b64("hello"),
+        b64("[\"q\",7] x"),
+        b64("[\"o\",\"placed\",7]"),
+        b64("[\"p\",7]"),
+        b64("[\"q\"]"),
+        b64("[\"q\",7,8]"),
+        b64("[\"q\",0]"),
+        b64("[\"q\",-7]"),
+        b64("[\"q\",99999999999999999999]"),
+        b64("[\"q\",\"7\"]"),
+        b64("[\"q\",7.5]"),
+        b64("[\"q\",null]"),
+        b64("[\"q\",true]"));
+  }
+
+  @Test
+  void decodingRefusesWhatIsNotAnOrderCursor() {
+    for (String text : notAnOrderCursor())
+      assertEquals(Optional.empty(), Cursors.ORDERS.decode(text), text);
+    // Another list's own cursor, made by its codec, is refused too.
+    assertEquals(Optional.empty(), Cursors.ORDERS.decode(Cursors.QUOTES.encode(new QuoteKey(12))));
+    assertEquals(Optional.empty(), Cursors.ORDERS.decode(Cursors.PRODUCTS.encode(new ProductKey(true, 12))));
+  }
+
+  @Test
+  void decodingRefusesWhatIsNotAQuoteCursor() {
+    for (String text : notAQuoteCursor())
+      assertEquals(Optional.empty(), Cursors.QUOTES.decode(text), text);
+    assertEquals(
+        Optional.empty(), Cursors.QUOTES.decode(Cursors.ORDERS.encode(new OrderKey(Status.PLACED, 7))));
+    assertEquals(Optional.empty(), Cursors.QUOTES.decode(Cursors.RESELLERS.encode(new ResellerKey("rosa", 7))));
+  }
+
+  @Test
+  void theOtherListsRefuseAnOrderOrQuoteCursor() {
+    String order = Cursors.ORDERS.encode(new OrderKey(Status.PLACED, 7));
+    String quote = Cursors.QUOTES.encode(new QuoteKey(7));
+    for (String cursor : List.of(order, quote)) {
+      assertEquals(Optional.empty(), Cursors.PRODUCTS.decode(cursor));
+      assertEquals(Optional.empty(), Cursors.RESELLERS.decode(cursor));
+    }
   }
 }

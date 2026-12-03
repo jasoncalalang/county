@@ -131,4 +131,26 @@ final class Cursors {
               text(parts.get(0))
                   .flatMap(
                       name -> id(parts.get(1)).map(id -> new Paging.ResellerKey(name, id))));
+
+  static final Codec<Paging.OrderKey> ORDERS =
+      new Codec<>(
+          "o",
+          2,
+          key -> {
+            throw new UnsupportedOperationException();
+          },
+          parts -> {
+            throw new UnsupportedOperationException();
+          });
+
+  static final Codec<Paging.QuoteKey> QUOTES =
+      new Codec<>(
+          "q",
+          1,
+          key -> {
+            throw new UnsupportedOperationException();
+          },
+          parts -> {
+            throw new UnsupportedOperationException();
+          });
 }

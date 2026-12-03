@@ -266,6 +266,23 @@ class ResellerListApiTest {
 
   @Test
   @TestSecurity(
+      user = "reseller-page-dotted-capital-i",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "reseller-page-dotted-capital-i")})
+  void namesWhoseLowerCaseDiffersInJavaAndInTheDatabaseAreEachReturnedOnce() throws SQLException {
+    long tenant = shop("reseller-page-dotted-capital-i");
+    // Capital I with a dot above: PostgreSQL's lower() gives "istanbul" where Java gives a longer
+    // string, so a key lower-cased in Java would sort apart from the column and skip rows.
+    for (String name : List.of("\u0130stanbul", "Istanbul", "istanbul", "Ana", "Zeny"))
+      reseller(tenant, name);
+    List<Long> expected = inOrder(tenant);
+    for (int limit = 1; limit <= 4; limit++) {
+      assertEquals(expected, ids(walk(limit)), "limit " + limit);
+    }
+  }
+
+  @Test
+  @TestSecurity(
       user = "reseller-page-last-order",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "reseller-page-last-order")})

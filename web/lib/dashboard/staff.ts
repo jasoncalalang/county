@@ -42,6 +42,6 @@ export function inviteFailure(error: unknown): InviteErrors {
 }
 
 /** What to call a member on the screen: their display name, else their address, else a plain word. */
-export function memberName(_member: Pick<StaffMemberView, "displayName" | "email">): string {
-  throw new Error("not built");
+export function memberName(member: Pick<StaffMemberView, "displayName" | "email">): string {
+  return member.displayName?.trim() || member.email?.trim() || "Staff member";
 }

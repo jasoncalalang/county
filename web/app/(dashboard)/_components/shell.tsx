@@ -39,6 +39,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [business, setBusiness] = useState<BusinessView | null>(null);
   const [role, setRole] = useState<Role | null>(null);
+  // What the API said, beside the role read from it: an older API names none, and has no staff screen.
+  const [apiRole, setApiRole] = useState<MeView["role"]>(null);
   const [placed, setPlaced] = useState(0);
   const [toasts, setToasts] = useState<{ id: number; message: string; kind: ToastKind }[]>([]);
   const nextToast = useRef(0);
@@ -47,12 +49,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const readMe = useCallback(
     (me: MeView) => {
       const mine = roleOf(me);
-      if (!me.tenant || !mine) {
+      const tenant = me.tenant;
+      if (!tenant || !mine) {
         router.replace("/setup");
         return;
       }
       setRole(mine);
-      setBusiness((current) => current ?? me.tenant);
+      setApiRole(me.role ?? null);
+      // The business this person belongs to now: a different one replaces the one held.
+      setBusiness((current) => (current?.id === tenant.id ? current : tenant));
     },
     [router],
   );
@@ -106,7 +111,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className={ui.appBarInner}>
           <span className={ui.business}>{business?.name ?? "county"}</span>
           <nav className={ui.nav} aria-label="Dashboard">
-            {(business && role ? navFor({ tenant: business, role }) : []).map((item) => {
+            {(business && role ? navFor({ tenant: business, role: apiRole }) : []).map((item) => {
               const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const showCount = item.href === "/orders" && placed > 0;
               return (

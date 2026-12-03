@@ -8,12 +8,12 @@ import type { QueryValue, Rows } from "./paging";
 export interface Held<T> extends Rows<T> {
   /** `JSON.stringify` of the query the rows were read under. */
   key: string;
-  /** The query asked for something, so an empty answer means "no match", not "nothing here". */
+  /** `q` asked for something, so an empty answer means "no match", not "nothing here". A date or a status is a filter, not a search. */
   searching: boolean;
 }
 
 export function hold<T>(rows: Rows<T>, query: Record<string, QueryValue>): Held<T> {
-  const searching = Object.values(query).some((value) => value !== null && value !== undefined && value !== "");
+  const searching = query.q !== null && query.q !== undefined && query.q !== "";
   return { ...rows, key: JSON.stringify(query), searching };
 }
 

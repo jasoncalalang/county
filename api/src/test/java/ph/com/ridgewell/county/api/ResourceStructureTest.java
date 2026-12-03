@@ -189,6 +189,7 @@ class ResourceStructureTest {
         Set.of(
             "GET quotes",
             "POST quotes",
+            "GET quotes/counts",
             "GET quotes/{id}",
             "POST quotes/{id}/send",
             "POST quotes/{id}/cancel"),
@@ -215,6 +216,16 @@ class ResourceStructureTest {
             .filter(n -> n.equals("list"))
             .toList();
     assertEquals(List.of(), lists);
+  }
+
+  @Test
+  void theQuoteCountsAreDeclaredOnlyByTheQuoteResource() throws IOException {
+    List<String> declaring = new ArrayList<>();
+    for (Class<?> resource : resources())
+      for (Method m : resource.getDeclaredMethods())
+        if ("GET".equals(verb(m)) && fullPath(resource, m).equals("quotes/counts"))
+          declaring.add(resource.getSimpleName());
+    assertEquals(List.of("OwnerQuoteResource"), declaring);
   }
 
   @Test

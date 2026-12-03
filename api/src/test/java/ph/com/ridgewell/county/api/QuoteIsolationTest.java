@@ -333,4 +333,53 @@ class QuoteIsolationTest {
         .body("items.id", contains((int) own))
         .body("nextCursor", nullValue());
   }
+
+  @Test
+  @TestSecurity(user = "quote-iso-counts", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-iso-counts")})
+  void anotherTenantsQuotesNeverCountInMyCounts() throws SQLException {
+    var week = LocalDate.now().plusDays(7);
+    long mine;
+    try (Connection c = source.getConnection()) {
+      mine = TestOwners.createBusiness(c, "quote-iso-counts");
+      long theirs = TestOwners.createBusiness(c, "quote-counts-foreign-" + UUID.randomUUID());
+      long theirReseller = ListFixtures.reseller(c, theirs, "Secret Rosa").id();
+      ListFixtures.quote(c, theirs, theirReseller, 1, "draft", week);
+      ListFixtures.quote(c, theirs, theirReseller, 2, "sent", week);
+      ListFixtures.quote(c, theirs, theirReseller, 3, "sent", week.minusDays(30));
+      ListFixtures.quote(c, theirs, theirReseller, 4, "cancelled", week);
+    }
+    var response = given().basePath("").get("/api/quotes/counts").then().statusCode(200);
+    for (String status : new String[] {"draft", "sent", "accepted", "declined", "expired", "cancelled"})
+      response.body(status, is(0));
+
+    try (Connection c = source.getConnection()) {
+      long reseller = ListFixtures.reseller(c, mine, "Rosa").id();
+      ListFixtures.quote(c, mine, reseller, 1, "draft", week);
+    }
+    given()
+        .basePath("")
+        .get("/api/quotes/counts")
+        .then()
+        .statusCode(200)
+        .body("draft", is(1))
+        .body("sent", is(0))
+        .body("expired", is(0))
+        .body("cancelled", is(0));
+  }
+
+  @Test
+  void countingQuotesWithoutACredentialOrWithALinkTokenIsUnauthorized() throws SQLException {
+    Tenant t;
+    try (Connection c = source.getConnection()) {
+      t = tenant(c, "quote-counts-link-" + UUID.randomUUID());
+    }
+    given().basePath("").get("/api/quotes/counts").then().statusCode(401);
+    given()
+        .basePath("")
+        .header("Authorization", "Bearer " + t.token())
+        .get("/api/quotes/counts")
+        .then()
+        .statusCode(401);
+  }
 }

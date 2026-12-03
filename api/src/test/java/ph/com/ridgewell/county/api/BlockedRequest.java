@@ -46,6 +46,32 @@ final class BlockedRequest {
     }
   }
 
+  /** Work a test does on the holder's connection, inside its open transaction. */
+  interface Held {
+    void work(Connection holder) throws SQLException;
+  }
+
+  /**
+   * Runs {@code work} in a transaction that stays open, starts the request, waits until PostgreSQL
+   * shows the request blocked by that transaction, then commits it or rolls it back and returns
+   * the response. It does not move the clock: the test pins it first.
+   */
+  static Response whileHeld(
+      DataSource source, Held work, boolean commit, Supplier<Response> request) throws Exception {
+    ExecutorService pool = Executors.newSingleThreadExecutor();
+    try (Connection holder = source.getConnection()) {
+      holder.setAutoCommit(false);
+      work.work(holder);
+      Future<Response> response = pool.submit(request::get);
+      awaitBlockedBy(source, holderPid(holder));
+      if (commit) holder.commit();
+      else holder.rollback();
+      return response.get(30, TimeUnit.SECONDS);
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
   private static int holderPid(Connection holder) throws SQLException {
     return ((Number) TestSql.one(holder, "SELECT pg_backend_pid() AS pid").get("pid")).intValue();
   }

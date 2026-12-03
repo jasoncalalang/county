@@ -13,12 +13,20 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** Real PostgreSQL fixtures let each test use distinct owners without relying on test order. */
 @QuarkusTest
 class IsolationApiTest {
   @Inject AgroalDataSource dataSource;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   record Fixture(long tenant, long product, long reseller, String token) {}
 
@@ -589,5 +597,120 @@ class IsolationApiTest {
         }
       }
     }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-minimum",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-minimum")})
+  void anotherTenantsMinimumNeitherChangesNorGatesMine() throws SQLException {
+    // The signed-in owner is the other tenant; tenant A is a fixture with its own owner.
+    Fixture other = fixture("isolation-minimum");
+    Fixture a = fixture("minimum-owner-" + UUID.randomUUID());
+    String setMinimum =
+        "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120,\"minOrderQuantity\":5}";
+
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(setMinimum)
+        .put("/api/products/" + a.product)
+        .then()
+        .statusCode(404);
+    try (Connection c = dataSource.getConnection()) {
+      assertEquals(
+          0,
+          ((java.math.BigDecimal)
+                  TestSql.one(
+                          c,
+                          "SELECT min_order_quantity AS minimum FROM product WHERE id=?",
+                          a.product)
+                      .get("minimum"))
+              .signum());
+    }
+
+    // The other tenant sets the minimum on its own product of the same name.
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(setMinimum)
+        .put("/api/products/" + other.product)
+        .then()
+        .statusCode(200)
+        .body("minOrderQuantity", is(5));
+    // It does not reach tenant A's reseller, whose product has none.
+    place(a, UUID.randomUUID().toString());
+
+    // Tenant A's own minimum still refuses A's reseller.
+    long gated;
+    try (Connection c = dataSource.getConnection()) {
+      gated =
+          insert(
+              c,
+              "INSERT INTO product(tenant_id,name,unit,price,min_order_quantity)"
+                  + " VALUES (?,'Longganisa','pack',50,5) RETURNING id",
+              a.tenant);
+    }
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(order(gated, 1, UUID.randomUUID().toString()))
+        .post("/api/order/" + a.token + "/orders")
+        .then()
+        .statusCode(422)
+        .body("errors", hasKey("lines[0].quantity"));
+  }
+
+  @Test
+  void anotherTenantsOrdersNeverCountInMyResellersOrderedQuantity() throws SQLException {
+    // Both resellers order on the same delivery date, so only the tenant could keep them apart.
+    clock.pin(TestClock.manila("2026-12-02T10:00:00"));
+    Fixture a = fixture("ordered-owner-a-" + UUID.randomUUID());
+    Fixture b = fixture("ordered-owner-b-" + UUID.randomUUID());
+
+    place(a, UUID.randomUUID().toString());
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(order(b.product, 3, UUID.randomUUID().toString()))
+        .post("/api/order/" + b.token + "/orders")
+        .then()
+        .statusCode(201);
+
+    given()
+        .basePath("")
+        .get("/api/order/" + a.token)
+        .then()
+        .statusCode(200)
+        .body("deliveryDate", is("2026-12-03"))
+        .body("products.find { it.id == " + a.product + " }.orderedQuantity", is(1));
+    given()
+        .basePath("")
+        .get("/api/order/" + b.token)
+        .then()
+        .statusCode(200)
+        .body("products.find { it.id == " + b.product + " }.orderedQuantity", is(3))
+        .body("products.id", not(hasItem((int) a.product)));
+  }
+
+  @Test
+  void settingAMinimumWithoutACredentialIsUnauthorized() {
+    String body =
+        "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120,\"minOrderQuantity\":5}";
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .post("/api/products")
+        .then()
+        .statusCode(401);
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .put("/api/products/1")
+        .then()
+        .statusCode(401);
   }
 }

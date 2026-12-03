@@ -79,7 +79,15 @@ final class OrderViews {
         c.deliveryDate().toString(),
         WireTimes.clock(c.cutoff()),
         c.products().stream()
-            .map(p -> new Views.CatalogProduct(p.id(), p.name(), p.unit(), p.price()))
+            .map(
+                p ->
+                    new Views.CatalogProduct(
+                        p.id(),
+                        p.name(),
+                        p.unit(),
+                        p.price(),
+                        Quantity.wire(p.minOrderQuantity()),
+                        Quantity.wire(p.orderedQuantity())))
             .toList(),
         c.recentOrders().stream()
             .map(

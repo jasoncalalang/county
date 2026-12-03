@@ -44,6 +44,11 @@ public final class Refusal extends RuntimeException {
     return new Refusal(Kind.INVALID, "Check the submitted fields", Map.of(name, message));
   }
 
+  /** Several fields are invalid at once, each with the message shown beside it. */
+  public static Refusal fields(Map<String, String> errors) {
+    return new Refusal(Kind.INVALID, "Check the submitted fields", errors);
+  }
+
   public Kind kind() {
     return kind;
   }

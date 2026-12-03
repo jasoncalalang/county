@@ -18,7 +18,8 @@ import ph.com.ridgewell.county.domain.Unit;
 @ApplicationScoped
 public class Pricing {
   /** A submitted line priced for a reseller: the product as read under its lock. */
-  record PricedLine(Product product, BigDecimal quantity, BigDecimal price, BigDecimal total) {}
+  record PricedLine(
+      int index, Product product, BigDecimal quantity, BigDecimal price, BigDecimal total) {}
 
   record Priced(List<PricedLine> lines, BigDecimal total) {}
 
@@ -41,7 +42,8 @@ public class Pricing {
     // Ascending product ids: a stable lock order avoids deadlocks with product edits.
     for (var line :
         submitted.stream().sorted(Comparator.comparing(Requests.Line::productId)).toList()) {
-      String field = "lines[" + firstIndex.get(line.productId()) + "]";
+      int index = firstIndex.get(line.productId());
+      String field = "lines[" + index + "]";
       var product =
           Product.inTenant(reseller.tenantId, line.productId(), PESSIMISTIC_READ)
               .orElseThrow(Refusal::notFound);
@@ -67,7 +69,7 @@ public class Pricing {
       total = total.add(lineTotal);
       if (total.compareTo(Money.MAXIMUM) > 0)
         throw Refusal.field("lines", "Order total is too large");
-      lines.add(new PricedLine(product, line.quantity(), unitPrice, lineTotal));
+      lines.add(new PricedLine(index, product, line.quantity(), unitPrice, lineTotal));
     }
     return new Priced(lines, total);
   }

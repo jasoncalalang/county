@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.TestClock.manila;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -14,7 +15,9 @@ import java.sql.Connection;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** Quotes (build plan §3): create, send, accept into an order, decline, cancel and expiry. */
 @QuarkusTest
@@ -22,6 +25,12 @@ class QuoteApiTest {
   private static final ZoneId MANILA = ZoneId.of("Asia/Manila");
 
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   record Shop(long product, long other, long reseller, String token) {}
 
@@ -780,5 +789,46 @@ class QuoteApiTest {
   void quoteEndpointsRequireAuthentication() {
     given().basePath("").get("/api/quotes").then().statusCode(401);
     given().basePath("").contentType("application/json").body("{}").post("/api/quotes").then().statusCode(401);
+  }
+
+  private static io.restassured.response.Response place(String token, long product, int quantity) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(
+            "{\"lines\":["
+                + line(product, quantity)
+                + "],\"idempotencyKey\":\""
+                + UUID.randomUUID()
+                + "\"}")
+        .post("/api/order/" + token + "/orders");
+  }
+
+  @Test
+  @TestSecurity(user = "quote-minimum", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-minimum")})
+  void aQuoteIsNotGatedByAMinimumAndItsOrderCountsTowardTheDay() {
+    // Open question 2: the quote is the owner's own offer, so the minimum does not gate it.
+    clock.pin(manila(today() + "T10:00:00"));
+    var s = shop("09171230031");
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120,\"minOrderQuantity\":5}")
+        .put("/api/products/" + s.product())
+        .then()
+        .statusCode(200)
+        .body("minOrderQuantity", is(5));
+
+    long id = draft(s, "[" + line(s.product(), 2) + "]");
+    given().basePath("").post("/api/quotes/" + id + "/send").then().statusCode(200);
+    accept(s.token(), id, UUID.randomUUID()).then().statusCode(201).body("total", is(240.0f));
+
+    // The quote's 2 are in the day's total: another 2 is short, another 3 reaches 5.
+    place(s.token(), s.product(), 2)
+        .then()
+        .statusCode(422)
+        .body("errors", hasKey("lines[0].quantity"));
+    place(s.token(), s.product(), 3).then().statusCode(201);
   }
 }

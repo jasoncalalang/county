@@ -19,6 +19,8 @@ public class Product extends PanacheEntityBase {
   public String unit;
   public BigDecimal price;
   public boolean active = true;
+  @Column(name = "min_order_quantity")
+  public BigDecimal minOrderQuantity = BigDecimal.ZERO;
 
   public static Optional<Product> inTenant(long tenant, long id, LockModeType lock) {
     return find("tenantId = ?1 and id = ?2", tenant, id).withLock(lock).singleResultOptional();

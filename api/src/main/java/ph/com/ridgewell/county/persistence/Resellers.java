@@ -2,7 +2,6 @@ package ph.com.ridgewell.county.persistence;
 
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
-import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -11,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.ResellerStatus;
@@ -29,21 +29,55 @@ public class Resellers {
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
 
+  // The name is lower-cased by the database, here and in the key, and never in Java: PostgreSQL and
+  // Java disagree on some letters, and a key that sorts differently from the column skips rows.
+  private static final String RESELLERS =
+      "select r, lower(r.name) from Reseller r where r.tenantId = :tenant";
+  private static final String AFTER =
+      " and (lower(r.name) > :keyName or lower(r.name) = :keyName and r.id > :keyId)";
+  private static final String ORDER = " order by lower(r.name), r.id";
+
+  /** By name ignoring case, then by id: {@code request.limit()} rows from {@code request.after()}. */
   @Transactional
-  public List<Results.Reseller> list(String subject) {
+  public Results.Page<Results.Reseller, Paging.ResellerKey> list(
+      String subject, Paging.Request<Paging.ResellerKey> request) {
     long tenant = tenants.of(subject).id;
+    var after = request.after();
+    var query =
+        Reseller.getEntityManager()
+            .createQuery(RESELLERS + (after.isPresent() ? AFTER : "") + ORDER, Object[].class)
+            .setParameter("tenant", tenant)
+            .setMaxResults(request.limit() + 1);
+    after.ifPresent(
+        key -> query.setParameter("keyName", key.lowerName()).setParameter("keyId", key.id()));
+    List<Object[]> rows = query.getResultList();
+    // The extra row says only that there is a next page; it is not returned.
+    boolean more = rows.size() > request.limit();
+    List<Object[]> page = more ? rows.subList(0, request.limit()) : rows;
+    Map<Long, Instant> lastOrders =
+        lastOrders(tenant, page.stream().map(row -> ((Reseller) row[0]).id).toList());
+    Object[] last = page.isEmpty() ? null : page.getLast();
+    return new Results.Page<>(
+        page.stream()
+            .map(row -> view((Reseller) row[0], lastOrders.get(((Reseller) row[0]).id)))
+            .toList(),
+        more ? new Paging.ResellerKey((String) last[1], ((Reseller) last[0]).id) : null);
+  }
+
+  /** When each of these resellers last ordered; one that has not ordered is not in the map. */
+  private static Map<Long, Instant> lastOrders(long tenant, List<Long> resellers) {
     Map<Long, Instant> lastOrders = new HashMap<>();
+    if (resellers.isEmpty()) return lastOrders;
     for (Object[] row :
         SalesOrder.getEntityManager()
             .createQuery(
                 "select o.resellerId, max(o.placedAt) from SalesOrder o"
-                    + " where o.tenantId = ?1 group by o.resellerId",
+                    + " where o.tenantId = ?1 and o.resellerId in ?2 group by o.resellerId",
                 Object[].class)
             .setParameter(1, tenant)
+            .setParameter(2, resellers)
             .getResultList()) lastOrders.put((Long) row[0], (Instant) row[1]);
-    return Reseller.<Reseller>list("tenantId", Sort.by("id"), tenant).stream()
-        .map(r -> view(r, lastOrders.get(r.id)))
-        .toList();
+    return lastOrders;
   }
 
   @Transactional

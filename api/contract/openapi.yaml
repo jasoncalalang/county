@@ -496,6 +496,18 @@ components:
           - string
           - "null"
           description: The after value that asks for the next page; null at the end
+    PageReseller:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResellerView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
     Place:
       type: object
       required:
@@ -1998,15 +2010,27 @@ paths:
     get:
       tags:
       - Owner Resource
+      parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ResellerView"
+                $ref: "#/components/schemas/PageReseller"
         "401":
           description: Not Authorized
         "403":

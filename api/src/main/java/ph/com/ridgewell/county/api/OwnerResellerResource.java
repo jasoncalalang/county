@@ -4,10 +4,13 @@ import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
-import java.util.List;
+import jakarta.ws.rs.core.UriInfo;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.persistence.Resellers;
@@ -19,6 +22,7 @@ import ph.com.ridgewell.county.persistence.Resellers;
 @Tag(name = "Owner Resource")
 public class OwnerResellerResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
+  @Context UriInfo uri;
   @Inject Resellers resellers;
 
   private String subject() {
@@ -27,8 +31,15 @@ public class OwnerResellerResource {
 
   @GET
   @Path("resellers")
-  public List<Views.Reseller> resellers() {
-    return ResellerViews.resellers(resellers.list(subject()));
+  public Views.Page<Views.Reseller> resellers(
+      @Parameter(
+              description = "Rows in the page, 1 to 200",
+              schema = @Schema(type = SchemaType.INTEGER, minimum = "1", maximum = "200", defaultValue = "50"))
+          @QueryParam("limit")
+          String limit,
+      @Parameter(description = "The nextCursor of the previous page") @QueryParam("after") String after) {
+    return Cursors.RESELLERS.view(
+        resellers.list(subject(), PageParams.read(uri, Cursors.RESELLERS)), ResellerViews::reseller);
   }
 
   @POST

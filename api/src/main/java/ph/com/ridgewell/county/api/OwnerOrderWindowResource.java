@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.*;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.OrderWindows;
 
 /** The owner's ordering hours and closed days. The tenant comes from the verified subject. */
@@ -18,6 +19,7 @@ public class OwnerOrderWindowResource {
   @Inject SecurityIdentity identity;
   @Inject OrderWindows orderWindows;
 
+  @Requires(Access.OWNER)
   @PUT
   @Path("settings/order-window")
   public Views.Business save(@NotNull @Valid Inputs.OrderWindow input) {

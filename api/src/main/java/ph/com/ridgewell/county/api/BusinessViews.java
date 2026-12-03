@@ -10,7 +10,8 @@ final class BusinessViews {
     return new Views.Me(
         me.subject(),
         new Views.User(me.user().id(), me.user().displayName(), me.user().email()),
-        me.tenant() == null ? null : business(me.tenant()));
+        me.tenant() == null ? null : business(me.tenant()),
+        me.role() == null ? null : me.role().wire());
   }
 
   static Views.Business business(Results.Business business) {

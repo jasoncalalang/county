@@ -18,13 +18,14 @@ import {
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatMoney } from "@/lib/format";
 import { InlineEdit } from "../../_components/inline-edit";
+import { OwnerOnly } from "../../_components/owner-only";
 import { Placeholder, useShell } from "../../_components/shell";
 import ui from "../../../ui.module.css";
 
 export default function PriceTierPage() {
   const { id } = useParams<{ id: string }>();
   const tierId = tierIdFromParam(id);
-  return tierId === null ? <NotFound /> : <TierEditor tierId={tierId} />;
+  return <OwnerOnly>{tierId === null ? <NotFound /> : <TierEditor tierId={tierId} />}</OwnerOnly>;
 }
 
 function NotFound() {

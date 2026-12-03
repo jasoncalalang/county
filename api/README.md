@@ -76,7 +76,16 @@ under `build/openapi` during build; the versioned contract is `contract/openapi.
 `./gradlew verifyOpenApi` checks drift and runs as part of `check`/`build`. After an
 intentional API change, run `./gradlew updateOpenApi`, inspect and commit its diff.
 
-Owner: `/me`, `POST /tenants`, `GET/PUT /settings`,
+Who may call what (PI5, ADR 0022): every operation of a signed-in resource carries `@Requires` with one of three levels
+(`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
+An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
+`POST /tenants` and `GET /settings/preview` are `SIGNED_IN` and need only a verified token; 25 operations are `MEMBER` (the owner or
+a staff member of the business); 13 are `OWNER` only. A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
+staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
+carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
+as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
+
+Operations below are named by the area that carries them: `/me`, `POST /tenants`, `GET/PUT /settings`,
 `GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`,
 `GET /products?limit=&after=&q=`, `POST /products`, `PUT /products/{id}`, `GET /resellers?limit=&after=&q=`,
 `POST /resellers`, `PUT /resellers/{id}`,

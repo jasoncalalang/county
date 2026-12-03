@@ -6,10 +6,15 @@ export function hasStatus(error: unknown, ...statuses: number[]): error is ApiEr
 }
 
 export const TRY_AGAIN = "Could not save, try again";
+export const OWNER_ONLY = "Only the owner can do this";
 
-/** What to say about a refusal the screen has no words for: nothing for a 401 (already on its way to sign-in), else try again. */
+/**
+ * What to say about a refusal the screen has no words for: nothing for a 401 (already on its way
+ * to sign-in), that only the owner may for a 403, else try again.
+ */
 export function unexpectedFailure(error: unknown): string | null {
-  return hasStatus(error, 401) ? null : TRY_AGAIN;
+  if (hasStatus(error, 401)) return null;
+  return hasStatus(error, 403) ? OWNER_ONLY : TRY_AGAIN;
 }
 
 /** The API's field messages, when it named at least one field. */

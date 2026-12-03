@@ -7,6 +7,7 @@ import { useApi } from "@/lib/dashboard/api";
 import { formatMobile, formatShortDate, manilaDate } from "@/lib/format";
 import { resellerActionMessage } from "@/lib/dashboard/reseller-form";
 import { tierAssignedMessage, tierLabel } from "@/lib/dashboard/reseller-tier";
+import { isOwner } from "@/lib/dashboard/roles";
 import { linkStatus } from "@/lib/dashboard/resellers";
 import { shareMessage } from "@/lib/dashboard/share";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -31,7 +32,8 @@ type Modal =
 
 export default function ResellersPage() {
   const api = useApi();
-  const { business, toast } = useShell();
+  const { business, role, toast } = useShell();
+  const owner = isOwner(role);
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -106,23 +108,26 @@ export default function ResellersPage() {
             Link
           </button>
         )}
-        {r.status === "blocked" ? (
-          <button type="button" className={ui.textButton} disabled={busy} onClick={() => action(r, "unblock")}>
-            Unblock
-          </button>
-        ) : (
-          <button type="button" className={ui.dangerButton} onClick={() => setModal({ kind: "block", reseller: r })}>
-            Block
-          </button>
-        )}
+        {owner &&
+          (r.status === "blocked" ? (
+            <button type="button" className={ui.textButton} disabled={busy} onClick={() => action(r, "unblock")}>
+              Unblock
+            </button>
+          ) : (
+            <button type="button" className={ui.dangerButton} onClick={() => setModal({ kind: "block", reseller: r })}>
+              Block
+            </button>
+          ))}
         {!expired && (
           <button type="button" className={ui.textButton} onClick={() => setModal({ kind: "reissue", reseller: r })}>
             Reissue
           </button>
         )}
-        <button type="button" className={ui.textButton} disabled={!tiers} onClick={() => setModal({ kind: "tier", reseller: r })}>
-          Price tier
-        </button>
+        {owner && (
+          <button type="button" className={ui.textButton} disabled={!tiers} onClick={() => setModal({ kind: "tier", reseller: r })}>
+            Price tier
+          </button>
+        )}
       </div>
     );
   };

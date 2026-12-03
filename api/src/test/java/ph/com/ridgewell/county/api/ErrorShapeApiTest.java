@@ -87,7 +87,8 @@ class ErrorShapeApiTest {
       user = SUBJECT,
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = SUBJECT)})
-  void malformedJsonIsABadRequestProblem() {
+  void malformedJsonIsABadRequestProblem() throws SQLException {
+    fixture();
     problem(post("/api/products", "{\"name\":"), 400).body("errors.size()", is(0));
     problem(post("/api/products", "[1,2]"), 400).body("errors.size()", is(0));
   }

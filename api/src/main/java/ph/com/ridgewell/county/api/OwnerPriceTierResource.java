@@ -10,6 +10,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.PriceTiers;
 
 /**
@@ -28,12 +29,14 @@ public class OwnerPriceTierResource {
     return Subjects.of(identity);
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("price-tiers")
   public List<Views.PriceTier> priceTiers() {
     return CatalogViews.priceTiers(priceTiers.priceTiers(subject()));
   }
 
+  @Requires(Access.OWNER)
   @POST
   @Path("price-tiers")
   @APIResponse(
@@ -48,6 +51,7 @@ public class OwnerPriceTierResource {
         .build();
   }
 
+  @Requires(Access.OWNER)
   @PUT
   @Path("price-tiers/{id}")
   public Views.PriceTier priceTier(
@@ -57,12 +61,14 @@ public class OwnerPriceTierResource {
         priceTiers.updatePriceTier(subject(), id, input.name(), input.active()));
   }
 
+  @Requires(Access.OWNER)
   @GET
   @Path("price-tiers/{id}/prices")
   public Views.TierPrices tierPrices(@PathParam("id") long id) {
     return CatalogViews.tierPrices(priceTiers.tierPrices(subject(), id));
   }
 
+  @Requires(Access.OWNER)
   @PUT
   @Path("products/{id}/tier-prices/{tierId}")
   public Views.TierPrices setTierPrice(
@@ -72,6 +78,7 @@ public class OwnerPriceTierResource {
     return CatalogViews.tierPrices(priceTiers.setTierPrice(subject(), id, tierId, input.price()));
   }
 
+  @Requires(Access.OWNER)
   @DELETE
   @Path("products/{id}/tier-prices/{tierId}")
   @APIResponse(responseCode = "204", description = "No Content")
@@ -80,6 +87,7 @@ public class OwnerPriceTierResource {
     return Response.noContent().build();
   }
 
+  @Requires(Access.OWNER)
   @PUT
   @Path("resellers/{id}/price-tier")
   public Views.Reseller resellerTier(

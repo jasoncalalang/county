@@ -11,6 +11,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.QuoteLists;
 import ph.com.ridgewell.county.persistence.Quotes;
 
@@ -29,6 +30,7 @@ public class OwnerQuoteResource {
     return Subjects.of(identity);
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("quotes")
   public Views.Page<Views.QuoteSummary> quotes(
@@ -53,12 +55,14 @@ public class OwnerQuoteResource {
         QuoteViews::summary);
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("quotes/counts")
   public Views.QuoteCounts counts() {
     return QuoteViews.counts(lists.counts(subject()));
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("quotes")
   @APIResponse(
@@ -77,18 +81,21 @@ public class OwnerQuoteResource {
         .build();
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("quotes/{id}")
   public Views.Quote quote(@PathParam("id") long id) {
     return QuoteViews.quote(quotes.get(subject(), id));
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("quotes/{id}/send")
   public Views.Quote sendQuote(@PathParam("id") long id) {
     return QuoteViews.quote(quotes.send(subject(), id));
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("quotes/{id}/cancel")
   public Views.Quote cancelQuote(@PathParam("id") long id) {

@@ -12,6 +12,7 @@ import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.domain.DiscrepancyRules;
 import ph.com.ridgewell.county.domain.Wire;
 import ph.com.ridgewell.county.persistence.Discrepancies;
@@ -30,6 +31,7 @@ public class OwnerDiscrepancyResource {
     return Subjects.of(identity);
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/discrepancy")
   @APIResponse(
@@ -50,12 +52,14 @@ public class OwnerDiscrepancyResource {
         .build();
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("orders/{id}/discrepancy")
   public Views.Discrepancy get(@PathParam("id") long id) {
     return DiscrepancyViews.discrepancy(discrepancies.forOwner(subject(), id));
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/discrepancy/approve")
   public Views.Discrepancy approve(@PathParam("id") long id, @RequestBody(required = false) @Valid Inputs.Resolve input) {
@@ -63,6 +67,7 @@ public class OwnerDiscrepancyResource {
         discrepancies.approveByOwner(subject(), id, Inputs.Resolve.noteOf(input)));
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/discrepancy/decline")
   public Views.Discrepancy decline(@PathParam("id") long id, @RequestBody(required = false) @Valid Inputs.Resolve input) {
@@ -70,6 +75,7 @@ public class OwnerDiscrepancyResource {
         discrepancies.declineByOwner(subject(), id, Inputs.Resolve.noteOf(input)));
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("discrepancies")
   public List<Views.DiscrepancySummary> list(@QueryParam("status") String status) {

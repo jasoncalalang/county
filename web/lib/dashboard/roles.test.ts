@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import type { BusinessView } from "../api-types";
+import { isOwner, navFor, roleOf } from "./roles";
+
+const tenant: BusinessView = {
+  id: 7,
+  name: "Nena's",
+  cutoff: "16:00",
+  deliveryDays: [1, 2, 3],
+  orderWindowStart: null,
+  orderWindowEnd: null,
+  restrictedDays: [],
+};
+
+const OWNER_ONLY = ["/price-tiers", "/settings"];
+
+describe("roleOf", () => {
+  it("is the role the API named", () => {
+    expect(roleOf({ tenant, role: "owner" })).toBe("owner");
+    expect(roleOf({ tenant, role: "staff" })).toBe("staff");
+  });
+
+  it("is owner for a business with no role: an older API serves only owners", () => {
+    expect(roleOf({ tenant })).toBe("owner");
+    expect(roleOf({ tenant, role: null })).toBe("owner");
+  });
+
+  it("is null with no business, whatever else is there", () => {
+    expect(roleOf({ tenant: null, role: null })).toBeNull();
+    expect(roleOf({ tenant: null })).toBeNull();
+    expect(roleOf({ tenant: null, role: "owner" })).toBeNull();
+  });
+});
+
+describe("isOwner", () => {
+  it("is true for the owner only", () => {
+    expect(isOwner("owner")).toBe(true);
+    expect(isOwner("staff")).toBe(false);
+    expect(isOwner(null)).toBe(false);
+  });
+});
+
+describe("navFor", () => {
+  const hrefs = (me: Parameters<typeof navFor>[0]) => navFor(me).map((item) => item.href);
+
+  it("gives an owner every link, in the dashboard's order", () => {
+    expect(hrefs({ tenant, role: "owner" })).toEqual([
+      "/orders",
+      "/quotes",
+      "/discrepancies",
+      "/production-run",
+      "/resellers",
+      "/products",
+      "/price-tiers",
+      "/settings",
+    ]);
+  });
+
+  it("gives staff every link but Price tiers and Settings", () => {
+    const staff = hrefs({ tenant, role: "staff" });
+    expect(staff).toEqual(["/orders", "/quotes", "/discrepancies", "/production-run", "/resellers", "/products"]);
+    for (const href of OWNER_ONLY) expect(staff).not.toContain(href);
+  });
+
+  it("gives an owner of an API with no roles every link", () => {
+    expect(hrefs({ tenant })).toEqual(hrefs({ tenant, role: "owner" }));
+  });
+
+  it("shows nothing owner-only to a caller with no business", () => {
+    for (const href of OWNER_ONLY) expect(hrefs({ tenant: null })).not.toContain(href);
+  });
+
+  it("names each link", () => {
+    const labels = Object.fromEntries(navFor({ tenant, role: "owner" }).map((item) => [item.href, item.label]));
+    expect(labels["/price-tiers"]).toBe("Price tiers");
+    expect(labels["/settings"]).toBe("Settings");
+    expect(labels["/discrepancies"]).toBe("Delivery reports");
+  });
+});

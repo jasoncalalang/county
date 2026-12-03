@@ -16,7 +16,7 @@ public class SettingsPreviews {
 
   /** What the settings page shows for unsaved values: no business is required. */
   public Results.SettingsPreview preview(String cutoff, List<String> deliveryDays) {
-    LocalTime time = Owners.cutoff(cutoff);
+    LocalTime time = Business.cutoff(cutoff);
     Set<Integer> days = new HashSet<>();
     for (String day : deliveryDays == null ? List.<String>of() : deliveryDays) {
       try {

@@ -1,6 +1,7 @@
 "use client";
 // The dashboard frame: app bar, navigation with the placed-order count, toasts, and the
-// business every page works on. A signed-in user without a business is sent to /setup.
+// business and role every page works on. A signed-in user without a business is sent to /setup,
+// when they sign in and on every poll, so a removed staff member leaves within 30 seconds.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -8,6 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { BusinessView, MeView, OrderCountsView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
+import { navFor, roleOf, type Role } from "@/lib/dashboard/roles";
 import ui from "../../ui.module.css";
 
 const POLL_MS = 30_000;
@@ -16,6 +18,8 @@ type ToastKind = "info" | "error";
 
 interface ShellValue {
   business: BusinessView;
+  /** What the caller is in this business; the API refuses staff whatever the page shows. */
+  role: Role;
   setBusiness: (business: BusinessView) => void;
   refreshPlaced: () => void;
   toast: (message: string, kind?: ToastKind) => void;
@@ -29,41 +33,49 @@ export function useShell(): ShellValue {
   return value;
 }
 
-const NAV = [
-  { href: "/orders", label: "Orders" },
-  { href: "/quotes", label: "Quotes" },
-  { href: "/discrepancies", label: "Delivery reports" },
-  { href: "/production-run", label: "Production run" },
-  { href: "/resellers", label: "Resellers" },
-  { href: "/products", label: "Products" },
-  { href: "/price-tiers", label: "Price tiers" },
-  { href: "/settings", label: "Settings" },
-];
-
 export function Shell({ children }: { children: React.ReactNode }) {
   const api = useApi();
   const router = useRouter();
   const pathname = usePathname();
   const [business, setBusiness] = useState<BusinessView | null>(null);
+  const [role, setRole] = useState<Role | null>(null);
   const [placed, setPlaced] = useState(0);
   const [toasts, setToasts] = useState<{ id: number; message: string; kind: ToastKind }[]>([]);
   const nextToast = useRef(0);
+
+  // Membership is read from the API, never kept: no business, or no longer one, is the set-up screen.
+  const readMe = useCallback(
+    (me: MeView) => {
+      const mine = roleOf(me);
+      if (!me.tenant || !mine) {
+        router.replace("/setup");
+        return;
+      }
+      setRole(mine);
+      setBusiness((current) => current ?? me.tenant);
+    },
+    [router],
+  );
 
   useEffect(() => {
     if (!api.ready) return;
     let live = true;
     api
       .get<MeView>("/me")
-      .then((me) => {
-        if (!live) return;
-        if (me.tenant) setBusiness(me.tenant);
-        else router.replace("/setup");
-      })
+      .then((me) => live && readMe(me))
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [api, router]);
+  }, [api, readMe]);
+
+  const checkMe = useCallback(() => {
+    if (!api.ready) return;
+    api
+      .get<MeView>("/me")
+      .then(readMe)
+      .catch(() => undefined);
+  }, [api, readMe]);
 
   const refreshPlaced = useCallback(() => {
     if (!api.ready) return;
@@ -75,9 +87,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!business) return;
     refreshPlaced();
-    const timer = setInterval(refreshPlaced, POLL_MS);
+    const timer = setInterval(() => {
+      refreshPlaced();
+      checkMe();
+    }, POLL_MS);
     return () => clearInterval(timer);
-  }, [business, refreshPlaced]);
+  }, [business, refreshPlaced, checkMe]);
 
   const toast = useCallback((message: string, kind: ToastKind = "info") => {
     const id = (nextToast.current += 1);
@@ -91,7 +106,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className={ui.appBarInner}>
           <span className={ui.business}>{business?.name ?? "county"}</span>
           <nav className={ui.nav} aria-label="Dashboard">
-            {NAV.map((item) => {
+            {(business && role ? navFor({ tenant: business, role }) : []).map((item) => {
               const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const showCount = item.href === "/orders" && placed > 0;
               return (
@@ -114,8 +129,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <main className={ui.main}>
-        {business ? (
-          <ShellContext.Provider value={{ business, setBusiness, refreshPlaced, toast }}>{children}</ShellContext.Provider>
+        {business && role ? (
+          <ShellContext.Provider value={{ business, role, setBusiness, refreshPlaced, toast }}>{children}</ShellContext.Provider>
         ) : (
           <Placeholder />
         )}

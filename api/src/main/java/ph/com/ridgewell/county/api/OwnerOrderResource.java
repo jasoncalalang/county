@@ -8,6 +8,7 @@ import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.OrderActions;
 import ph.com.ridgewell.county.persistence.OrderLists;
 import ph.com.ridgewell.county.persistence.Orders;
@@ -28,6 +29,7 @@ public class OwnerOrderResource {
     return Subjects.of(identity);
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("orders")
   public Views.Page<Views.OrderSummary> orders(
@@ -54,6 +56,7 @@ public class OwnerOrderResource {
         OrderViews::summary);
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("orders/counts")
   public Views.OrderCounts counts(@QueryParam("date") String date) {
@@ -62,24 +65,28 @@ public class OwnerOrderResource {
     return OrderViews.counts(lists.counts(subject(), date));
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("orders/{id}")
   public Views.Order order(@PathParam("id") long id) {
     return OrderViews.order(orders.get(subject(), id));
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/confirm")
   public Views.Order confirm(@PathParam("id") long id) {
     return OrderViews.order(actions.confirm(subject(), id));
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/cancel")
   public Views.Order cancel(@PathParam("id") long id) {
     return OrderViews.order(actions.cancelByOwner(subject(), id));
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/deliver")
   public Views.Order deliver(
@@ -88,6 +95,7 @@ public class OwnerOrderResource {
     return OrderViews.order(actions.deliver(subject(), id, input.paid()));
   }
 
+  @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/mark-paid")
   public Views.Order paid(@PathParam("id") long id) {

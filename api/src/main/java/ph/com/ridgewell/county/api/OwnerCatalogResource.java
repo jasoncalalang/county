@@ -13,6 +13,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.Catalog;
 import ph.com.ridgewell.county.persistence.Orders;
 
@@ -31,6 +32,7 @@ public class OwnerCatalogResource {
     return Subjects.of(identity);
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("products")
   public Views.Page<Views.Product> products(
@@ -47,6 +49,7 @@ public class OwnerCatalogResource {
         catalog.products(subject(), PageParams.read(uri, Cursors.PRODUCTS)), CatalogViews::product);
   }
 
+  @Requires(Access.OWNER)
   @POST
   @Path("products")
   @APIResponse(
@@ -58,6 +61,7 @@ public class OwnerCatalogResource {
         .build();
   }
 
+  @Requires(Access.OWNER)
   @PUT
   @Path("products/{id}")
   public Views.Product product(
@@ -66,6 +70,7 @@ public class OwnerCatalogResource {
     return CatalogViews.product(catalog.updateProduct(subject(), id, input.toRequest()));
   }
 
+  @Requires(Access.MEMBER)
   @GET
   @Path("production-run")
   public Views.ProductionRun production(@QueryParam("date") String date) {

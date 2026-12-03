@@ -19,9 +19,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.Access;
 
 /**
  * Keeps the owner resources and services split by area, and every owner resource behind
@@ -116,6 +118,54 @@ class ResourceStructureTest {
     assertEquals(List.of(), unauthenticated, "Operations outside order/{token} without @Authenticated");
   }
 
+  @Test
+  void everyOperationOutsideAResellersOrderTokenPathDeclaresItsAccessLevelAndNoOtherDoes()
+      throws IOException {
+    List<String> undeclared = new ArrayList<>();
+    List<String> declaredOnAReseller = new ArrayList<>();
+    List<String> declaredOnAClass = new ArrayList<>();
+    for (Class<?> resource : resources()) {
+      if (resource.isAnnotationPresent(Requires.class))
+        declaredOnAClass.add(resource.getSimpleName());
+      for (Method m : resource.getDeclaredMethods()) {
+        if (verb(m) == null) continue;
+        String operation = resource.getSimpleName() + " " + verb(m) + " " + fullPath(resource, m);
+        boolean declared = m.isAnnotationPresent(Requires.class);
+        if (under(fullPath(resource, m), TOKEN_PATH)) {
+          if (declared) declaredOnAReseller.add(operation);
+        } else if (!declared) undeclared.add(operation);
+      }
+    }
+    assertEquals(List.of(), undeclared, "Operations with no @Requires");
+    assertEquals(List.of(), declaredOnAReseller, "A link's operations take no level");
+    assertEquals(List.of(), declaredOnAClass, "@Requires goes on a method, never a class");
+  }
+
+  /** The declared level of every operation outside a reseller's link, as "VERB path". */
+  private static Map<String, Access> declaredLevels() throws IOException {
+    Map<String, Access> levels = new TreeMap<>();
+    for (Class<?> resource : resources())
+      for (Method m : resource.getDeclaredMethods()) {
+        if (verb(m) == null || under(fullPath(resource, m), TOKEN_PATH)) continue;
+        Requires requires = m.getAnnotation(Requires.class);
+        levels.put(verb(m) + " " + fullPath(resource, m), requires == null ? null : requires.value());
+      }
+    return levels;
+  }
+
+  @Test
+  void eachDeclaredLevelIsTheOneInAdr0022sTableAndEveryOperationHasARow() throws IOException {
+    assertEquals(new TreeMap<>(AccessTable.LEVELS), declaredLevels());
+  }
+
+  @Test
+  void ofTodays41OperationsThreeAreSignedInTwentyFiveMemberAndThirteenOwnerOnly() {
+    assertEquals(41, AccessTable.LEVELS.size());
+    assertEquals(3, AccessTable.at(Access.SIGNED_IN).size());
+    assertEquals(25, AccessTable.at(Access.MEMBER).size());
+    assertEquals(13, AccessTable.at(Access.OWNER).size());
+  }
+
   /** Where each owner area lives. The most specific prefix wins, so list those first. */
   private static final Map<String, String> AREAS = areas();
 
@@ -129,6 +179,8 @@ class ResourceStructureTest {
     areas.put("quotes", "OwnerQuoteResource");
     areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings", "OwnerResource");
+    areas.put("me", "AccountResource");
+    areas.put("tenants", "AccountResource");
     return areas;
   }
 
@@ -151,15 +203,33 @@ class ResourceStructureTest {
   }
 
   @Test
-  void identityAndSettingsResourceDeclaresOnlyMeTenantsAndSettings() {
+  void whoTheCallerIsLivesOnlyInTheAccountResource() {
+    assertEquals(Set.of("GET me", "POST tenants"), operations("AccountResource"));
+    Class<?> resource = load(API + "AccountResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  @Test
+  void theOwnerResourceDeclaresOnlyTheSettingsOperations() {
     assertEquals(
-        Set.of(
-            "GET me",
-            "POST tenants",
-            "GET settings",
-            "PUT settings",
-            "GET settings/preview"),
+        Set.of("GET settings", "PUT settings", "GET settings/preview"),
         operations("OwnerResource"));
+  }
+
+  @Test
+  void accountsAnswersWhoTheCallerIsAndOwnersHasNoPartOfIt() {
+    Class<?> accounts = load(PERSISTENCE + "Accounts");
+    assertTrue(accounts != null, "Accounts does not exist");
+    assertEquals(
+        List.of("create", "me"),
+        publicMethods(accounts).stream().map(Method::getName).sorted().toList());
+    List<String> inOwners =
+        publicMethods(load(PERSISTENCE + "Owners")).stream()
+            .map(Method::getName)
+            .filter(n -> n.equals("me") || n.equals("create") || n.equals("user"))
+            .sorted()
+            .toList();
+    assertEquals(List.of(), inOwners);
   }
 
   @Test
@@ -259,7 +329,7 @@ class ResourceStructureTest {
   @Test
   void servicesHaveNoNullableIdParameterStandingForCreate() {
     List<String> offenders = new ArrayList<>();
-    for (String name : new String[] {"Owners", "Catalog", "PriceTiers"}) {
+    for (String name : new String[] {"Owners", "Accounts", "Catalog", "PriceTiers"}) {
       Class<?> service = load(PERSISTENCE + name);
       assertTrue(service != null, name + " does not exist");
       for (Method m : publicMethods(service))
@@ -280,9 +350,9 @@ class ResourceStructureTest {
   }
 
   @Test
-  void theOwnersServiceHasNoOneArgumentMe() {
+  void theAccountsServiceHasNoOneArgumentMe() {
     List<String> overloads =
-        publicMethods(load(PERSISTENCE + "Owners")).stream()
+        publicMethods(load(PERSISTENCE + "Accounts")).stream()
             .filter(m -> m.getName().equals("me") && m.getParameterCount() == 1)
             .map(Method::toGenericString)
             .toList();

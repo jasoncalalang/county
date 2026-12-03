@@ -298,6 +298,25 @@ components:
           anyOf:
           - $ref: "#/components/schemas/BusinessView"
           - type: "null"
+    OrderCountsView:
+      description: "The orders of one delivery date, or of every date, by status"
+      type: object
+      properties:
+        placed:
+          $ref: "#/components/schemas/StatusCountView"
+        confirmed:
+          $ref: "#/components/schemas/StatusCountView"
+        delivered:
+          $ref: "#/components/schemas/StatusCountView"
+        cancelled:
+          $ref: "#/components/schemas/StatusCountView"
+        earliestOpenDeliveryDate:
+          type:
+          - string
+          - "null"
+          description: The earliest delivery date of a placed or confirmed order among
+            those counted; null when there is none
+          format: date
     OrderEventView:
       type: object
       properties:
@@ -484,6 +503,18 @@ components:
           maxItems: 6
       required:
       - restrictedDays
+    PageOrderSummary:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderSummaryView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
     PageProduct:
       type: object
       properties:
@@ -491,6 +522,18 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProductView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
+    PageQuoteSummary:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteSummaryView"
         nextCursor:
           type:
           - string
@@ -645,6 +688,29 @@ components:
           description: "Last day the reseller can accept, in the business timezone"
           type: string
           $ref: "#/components/schemas/LocalDate"
+    QuoteCountsView:
+      description: How many quotes have each status; a sent quote past its last day
+        counts as expired
+      type: object
+      properties:
+        draft:
+          type: integer
+          format: int64
+        sent:
+          type: integer
+          format: int64
+        accepted:
+          type: integer
+          format: int64
+        declined:
+          type: integer
+          format: int64
+        expired:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
     QuoteLineView:
       type: object
       properties:
@@ -862,6 +928,17 @@ components:
         timeZone:
           type: string
           description: IANA timezone the cut-off is compared in
+    StatusCountView:
+      type: object
+      description: The orders that have one status
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: How many orders have the status
+        total:
+          type: number
+          description: "What they come to, in pesos"
     TierPrice:
       type: object
       required:
@@ -1307,7 +1384,26 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
       - name: date
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      - description: "Find the orders of resellers whose name has this text, ignoring\
+          \ case, or the order with this number (12 or #12); 1 to 80 characters"
+        name: q
         in: query
         schema:
           type: string
@@ -1321,14 +1417,35 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/OrderSummaryView"
+                $ref: "#/components/schemas/PageOrderSummary"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
       summary: Orders
+      security:
+      - SecurityScheme: []
+  /api/orders/counts:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: date
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderCountsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Counts
       security:
       - SecurityScheme: []
   /api/orders/{id}:
@@ -1883,6 +2000,25 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      - description: "Find the quotes of resellers whose name has this text, ignoring\
+          \ case, or the quote with this number (7, Q7 or #Q7); 1 to 80 characters"
+        name: q
+        in: query
+        schema:
+          type: string
       - name: resellerId
         in: query
         schema:
@@ -1897,9 +2033,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/QuoteSummaryView"
+                $ref: "#/components/schemas/PageQuoteSummary"
         "401":
           description: Not Authorized
         "403":
@@ -1929,6 +2063,24 @@ paths:
         "400":
           description: Bad Request
       summary: Quote
+      security:
+      - SecurityScheme: []
+  /api/quotes/counts:
+    get:
+      tags:
+      - Owner Resource
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteCountsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Counts
       security:
       - SecurityScheme: []
   /api/quotes/{id}:

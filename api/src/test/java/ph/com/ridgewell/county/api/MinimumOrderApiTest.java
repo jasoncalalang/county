@@ -303,7 +303,7 @@ class MinimumOrderApiTest {
 
     // The refusals left no order and used no number.
     place(rosa, line(first, "5"), line(second, "3")).then().statusCode(201).body("number", is(1));
-    given().basePath("").get("/api/orders").then().statusCode(200).body("number", contains(1));
+    given().basePath("").get("/api/orders").then().statusCode(200).body("items.number", contains(1));
   }
 
   @Test

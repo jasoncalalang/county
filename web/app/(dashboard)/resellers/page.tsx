@@ -39,25 +39,20 @@ export default function ResellersPage() {
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => new Date());
 
-  const [q, setQ] = useState<string | null>(null);
   const {
     rows: resellers,
     more,
     searchable,
+    q,
+    search,
     loading,
     edit: editResellers,
     reload,
     loadMore,
-  } = useRows<ResellerView>(api.get, "/resellers", { q }, {
+  } = useRows<ResellerView>(api.get, "/resellers", {}, {
     enabled: api.ready,
     onError: () => toast("Could not load resellers, try again", "error"),
   });
-
-  // The same text again reloads, so a search that failed can be tried again from the box.
-  const search = (text: string | null) => {
-    if (text === q) reload();
-    else setQ(text);
-  };
 
   const fetchTiers = useCallback(() => api.get<PriceTierView[]>("/price-tiers"), [api]);
   const { data: tiers, reload: reloadTiers } = useLoad(fetchTiers, {

@@ -189,10 +189,53 @@ class ResourceStructureTest {
         Set.of(
             "GET quotes",
             "POST quotes",
+            "GET quotes/counts",
             "GET quotes/{id}",
             "POST quotes/{id}/send",
             "POST quotes/{id}/cancel"),
         operations("OwnerQuoteResource"));
+  }
+
+  @Test
+  void theOrderListIsInOrderListsAndOrdersHasNoListOfItsOwn() {
+    assertTrue(load(PERSISTENCE + "OrderLists") != null, "OrderLists does not exist");
+    List<String> lists =
+        publicMethods(load(PERSISTENCE + "Orders")).stream()
+            .map(Method::getName)
+            .filter(n -> n.equals("list"))
+            .toList();
+    assertEquals(List.of(), lists);
+  }
+
+  @Test
+  void theQuoteListIsInQuoteListsAndQuotesHasNoListOfItsOwn() {
+    assertTrue(load(PERSISTENCE + "QuoteLists") != null, "QuoteLists does not exist");
+    List<String> lists =
+        publicMethods(load(PERSISTENCE + "Quotes")).stream()
+            .map(Method::getName)
+            .filter(n -> n.equals("list"))
+            .toList();
+    assertEquals(List.of(), lists);
+  }
+
+  @Test
+  void theQuoteCountsAreDeclaredOnlyByTheQuoteResource() throws IOException {
+    List<String> declaring = new ArrayList<>();
+    for (Class<?> resource : resources())
+      for (Method m : resource.getDeclaredMethods())
+        if ("GET".equals(verb(m)) && fullPath(resource, m).equals("quotes/counts"))
+          declaring.add(resource.getSimpleName());
+    assertEquals(List.of("OwnerQuoteResource"), declaring);
+  }
+
+  @Test
+  void theOrderCountsAreDeclaredOnlyByTheOrderResource() throws IOException {
+    List<String> declaring = new ArrayList<>();
+    for (Class<?> resource : resources())
+      for (Method m : resource.getDeclaredMethods())
+        if ("GET".equals(verb(m)) && fullPath(resource, m).equals("orders/counts"))
+          declaring.add(resource.getSimpleName());
+    assertEquals(List.of("OwnerOrderResource"), declaring);
   }
 
   @Test

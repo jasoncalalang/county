@@ -63,9 +63,12 @@ Each file is a story on its own owner, so tenants never share data.
   ordering is closed and when it opens with the form disabled, a direct post to the API is 422 "Ordering is closed" and makes no
   order, and once the owner reopens ordering the same page places the order. It runs in real time, so it sets hours from the
   current Manila hour that stay closed for the whole run (20:00 to 21:00 from the morning, 01:00 to 02:00 from the afternoon).
-- `paging.spec.ts`: search and paging on Products and Resellers. An owner with 51 products sees 50 and "Load more", searches
+- `paging.spec.ts`: search and paging on Products and Resellers, then Orders and Quotes. An owner with 51 products sees 50 and "Load more", searches
   products and resellers by name (a mobile number finds nobody), and a second owner's searches find nothing of the first's,
   in the screens and through the API, where the first owner's `nextCursor` only moves the second within their own rows.
+  A second story places 51 orders through two resellers' links: Orders shows "All 51" and "Placed 51" over 50 rows with
+  the summary line and the navigation count, searches by reseller name and by `#7` narrow the rows and not the chips, and
+  Quotes finds by name and by `#Q3`.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 

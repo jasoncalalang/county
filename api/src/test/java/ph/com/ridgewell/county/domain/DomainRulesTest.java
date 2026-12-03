@@ -233,4 +233,12 @@ class DomainRulesTest {
         () -> Money.line(new BigDecimal("0.01"), new BigDecimal("0.001")));
     assertEquals(new BigDecimal("0.01"), Money.line(new BigDecimal("1.00"), new BigDecimal("0.005")));
   }
+
+  /** The order list's order and its cursor depend on this order: the list ranks by it (PI4). */
+  @Test
+  void orderStatusesAreDeclaredInTheOrderTheOrderListShowsThem() {
+    assertEquals(
+        List.of("placed", "confirmed", "delivered", "cancelled"),
+        Arrays.stream(OrderRules.Status.values()).map(Wire::wire).toList());
+  }
 }

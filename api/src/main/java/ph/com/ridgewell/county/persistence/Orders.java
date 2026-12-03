@@ -43,7 +43,7 @@ public class Orders {
     return DeliveryDates.compute(now, ZONE, cutoff, weekdays);
   }
 
-  private static LocalDate date(String value) {
+  static LocalDate date(String value) {
     try {
       return LocalDate.parse(value);
     } catch (DateTimeException | NullPointerException e) {
@@ -117,62 +117,12 @@ public class Orders {
     return ownerView(order(tenants.of(subject).id, id, null, NONE));
   }
 
-  @Transactional
-  public List<Results.OrderSummary> list(String subject, String date, String status) {
-    StringBuilder query = new StringBuilder("tenantId = :tenant");
-    Map<String, Object> params = new HashMap<>();
-    params.put("tenant", tenants.of(subject).id);
-    if (date != null) {
-      query.append(" and deliveryDate = :date");
-      params.put("date", date(date));
-    }
-    if (status != null) {
-      query.append(" and status = :status");
-      params.put("status", statusValue(status).wire());
-    }
-    long tenant = (Long) params.get("tenant");
-    List<SalesOrder> found =
-        SalesOrder.<SalesOrder>list(query.toString(), Sort.by("number"), params);
-    if (found.isEmpty()) return List.of();
-    List<Long> ids = found.stream().map(o -> o.id).toList();
-    Map<Long, List<Results.OrderItem>> items = new HashMap<>();
-    for (OrderLine l :
-        OrderLine.<OrderLine>list(
-            "tenantId = ?1 and orderId in ?2", Sort.by("orderId").and("id"), tenant, ids))
-      items
-          .computeIfAbsent(l.orderId, k -> new ArrayList<>())
-          .add(new Results.OrderItem(l.productName, l.unit, l.quantity));
-    Map<Long, String> names = resellerNames(tenant, found.stream().map(o -> o.resellerId).toList());
-    return found.stream()
-        .map(
-            o ->
-                new Results.OrderSummary(
-                    o.id,
-                    o.number,
-                    o.resellerId,
-                    names.get(o.resellerId),
-                    o.placedAt,
-                    o.deliveryDate,
-                    o.currentStatus(),
-                    o.total,
-                    o.paid,
-                    o.note,
-                    items.getOrDefault(o.id, List.of())))
-        .toList();
-  }
-
   Map<Long, String> resellerNames(long tenant, Collection<Long> ids) {
     Map<Long, String> names = new HashMap<>();
     for (Reseller r :
         Reseller.<Reseller>list("tenantId = ?1 and id in ?2", tenant, new HashSet<>(ids)))
       names.put(r.id, r.name);
     return names;
-  }
-
-  private static OrderRules.Status statusValue(String value) {
-    return Wire.exact(OrderRules.Status.class, value)
-        .orElseThrow(
-            () -> Refusal.field("status", "Use placed, confirmed, delivered or cancelled"));
   }
 
   @Transactional

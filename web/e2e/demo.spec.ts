@@ -352,7 +352,7 @@ test("fractional quantities: kg takes 1.5, a pack does not, and the total rounds
 /** The fake API numbers products, resellers and orders from one counter, so id and number differ. */
 async function orderIdOf(request: APIRequestContext, number: number): Promise<number> {
   const response = await request.get(`${API}/orders`, { headers: { authorization: "Bearer e2e" } });
-  const found = ((await response.json()) as { id: number; number: number }[]).find((o) => o.number === number);
+  const found = ((await response.json()).items as { id: number; number: number }[]).find((o) => o.number === number);
   expect(found).toBeDefined();
   return found!.id;
 }
@@ -1325,7 +1325,7 @@ test("minimum order: the owner sets one on Products, the reseller sees it, an or
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("alert")).toContainText(/Tocino has a minimum of 5 kg per delivery date; this order brings you to 3 kg for 2026-12-03\./);
   await expect(page.getByLabel("Quantity of Tocino")).toHaveValue("3");
-  expect(await (await request.get(`${API}/orders`, { headers: OWNER })).json()).toEqual([]);
+  expect((await (await request.get(`${API}/orders`, { headers: OWNER })).json()).items).toEqual([]);
 
   // At the minimum: placed. Then the price list says what is ordered, and a small top-up goes through.
   await page.getByLabel("Quantity of Tocino").fill("5");
@@ -1424,7 +1424,7 @@ test("ordering hours: the owner sets hours and closed days on Settings, and the 
   await expect(page.getByRole("alert")).toContainText("Ordering is closed. Your order was not placed.");
   await expect(page.getByText("Ordering is closed. It opens Thu, 3 Dec at 8:00 AM.")).toBeVisible();
   await expect(page.getByLabel("Quantity of Longganisa Hamonado")).toHaveValue("2");
-  expect(await (await request.get(`${API}/orders`, { headers: OWNER })).json()).toEqual([]);
+  expect((await (await request.get(`${API}/orders`, { headers: OWNER })).json()).items).toEqual([]);
 
   // Reopened fully, the same page takes the order.
   await owner.getByLabel("Opens at").fill("");
@@ -1533,12 +1533,12 @@ test("products: search by name keeps the address, shows markup as text, and Clea
 // A list answer that is slow or lost. The page must describe the rows it holds under the search
 // they were read for, never under the one just typed (UI design 6.6 and 6.7: "No products yet" is
 // for a list with nothing in it).
-function listRequests(path: "products" | "resellers") {
+function listRequests(path: "products" | "resellers" | "orders" | "quotes") {
   return new RegExp(`/api/${path}\\?`);
 }
 
 /** Holds each list request for `path` until `release` is called. */
-async function holdList(page: Page, path: "products" | "resellers") {
+async function holdList(page: Page, path: "products" | "resellers" | "orders" | "quotes") {
   let arrive!: () => void;
   let open!: () => void;
   const arrived = new Promise<void>((resolve) => (arrive = resolve));
@@ -1552,7 +1552,7 @@ async function holdList(page: Page, path: "products" | "resellers") {
 }
 
 /** Fails each list request for `path` until `stopFailing` is called. */
-async function failList(page: Page, path: "products" | "resellers") {
+async function failList(page: Page, path: "products" | "resellers" | "orders" | "quotes") {
   await page.route(listRequests(path), (route) => route.abort());
   return () => page.unroute(listRequests(path));
 }
@@ -1762,4 +1762,337 @@ test("an API from before paging: Products and Resellers show every row with no s
 
   await page.goto(`/orders/${order.id}`);
   await expect(page.getByText("0917 000 0051")).toBeVisible();
+});
+
+// Orders, paged and searched (PI4). The chips, the summary line, the navigation count, the date
+// Orders opens on and the Production run footer come from GET /orders/counts, not from the rows.
+const ONE_LINE: Lines = [["Longganisa Hamonado", 1]];
+/** 51 placed orders for one delivery date: #1 to #50 by Aling Rosa, #51 by Mang Tomas. Answers the date. */
+async function fiftyOneOrders(request: APIRequestContext): Promise<string> {
+  const [rosa, tomas] = await freshBusiness(request, {
+    products: [["Longganisa Hamonado", "pack", 120]],
+    resellers: [
+      ["Aling Rosa", "0917 123 4567"],
+      ["Mang Tomas", "0917 765 4321"],
+    ],
+  });
+  for (let i = 0; i < 50; i += 1) await placeOrder(request, rosa, ONE_LINE);
+  const last = await placeOrder(request, tomas, ONE_LINE);
+  return (await (await request.get(`${API}/orders/${last}`, { headers: OWNER })).json()).deliveryDate;
+}
+
+/** The table row of one order, by its number's link. */
+const orderRow = (page: Page, number: number) =>
+  page.getByRole("table").getByRole("row").filter({ has: page.getByRole("link", { name: `#${number}`, exact: true }) });
+
+test("orders: a page is 50 rows under All 51, Load more reads the 51st, and a Confirm keeps all 51", async ({ browser, baseURL, request }) => {
+  const date = await fiftyOneOrders(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders?date=${date}`);
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50 orders, placed ones newest first
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Placed 51" })).toBeVisible();
+  await expect(orderRow(page, 51)).toHaveCount(1);
+  await expect(orderRow(page, 1)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  await orderRow(page, 1).getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("status").getByText("Order #1 confirmed")).toBeVisible();
+  // The save reloads the rows the page holds, and does not fall back to the first 50.
+  await expect(page.getByRole("button", { name: "Confirmed 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Placed 50" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await expect(page.getByText("51 orders · ₱6,120.00")).toBeVisible();
+});
+
+test("orders: the Placed chip asks the API for placed orders; a search by reseller or number narrows the rows and not the chips", async ({ browser, baseURL, request }) => {
+  const date = await fiftyOneOrders(request);
+  await confirmOrder(request, await orderIdOf(request, 51));
+  await confirmOrder(request, await orderIdOf(request, 50));
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders?date=${date}`);
+  const table = page.getByRole("table");
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Placed 49" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirmed 2" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50: placed first, then confirmed
+
+  const asked = page.waitForRequest((r) => r.url().includes("/api/orders?") && new URL(r.url()).searchParams.get("status") === "placed");
+  await page.getByRole("button", { name: "Placed 49" }).click();
+  await asked;
+  await expect(page).toHaveURL(/status=placed/);
+  await expect(table.getByRole("row")).toHaveCount(50); // the header and 49 placed
+  await expect(orderRow(page, 51)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "All 51" }).click();
+  await expect(orderRow(page, 51)).toHaveCount(1);
+  await search(page, "Search orders", "TOMAS");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(orderRow(page, 51)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible(); // a search does not change the chips
+  await expect(page.getByRole("button", { name: "Placed 49" })).toBeVisible();
+
+  await search(page, "Search orders", "#7");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(orderRow(page, 7)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible();
+
+  await search(page, "Search orders", "zzz");
+  await expect(page.getByText("No orders match “zzz”.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible();
+  await expect(page.getByRole("search")).toBeVisible();
+
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row")).toHaveCount(51);
+});
+
+test("orders: the navigation count, the date Orders opens on and the Production run footer come from the counts, not from lists", async ({ browser, baseURL, request }) => {
+  const [rosa] = await freshBusiness(request, {
+    products: [["Longganisa Hamonado", "pack", 120]],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const pin = (at: string) => request.post(`${API}/__now`, { data: { at } });
+  const dateOf = async (id: number) => (await (await request.get(`${API}/orders/${id}`, { headers: OWNER })).json()).deliveryDate as string;
+  // An earlier order, delivered: its date is the earliest, but it is not open.
+  await pin("2026-11-30T02:00:00Z");
+  const early = await placeOrder(request, rosa, ONE_LINE);
+  await confirmOrder(request, early);
+  await deliverOrder(request, early);
+  const earlyDate = await dateOf(early);
+  await pin("2026-12-02T02:00:00Z");
+  let last = 0;
+  for (let i = 0; i < 51; i += 1) last = await placeOrder(request, rosa, ONE_LINE);
+  const date = await dateOf(last);
+  expect(date).not.toBe(earlyDate);
+  await confirmOrder(request, last);
+  await confirmOrder(request, last - 1);
+
+  const page = await signedIn(browser, baseURL!);
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/orders")) requests.push(r.url());
+  });
+  await page.goto(`/production-run?date=${date}`);
+  await expect(page.getByRole("link", { name: "Orders, 49 to confirm" })).toBeVisible();
+  await expect(page.getByText("49 orders are not yet confirmed and are not included.")).toBeVisible();
+  await expect(page.getByText("2 confirmed orders · ₱240.00")).toBeVisible();
+  // Counts, for every date and for this one; no list of orders at all.
+  expect(requests.some((u) => /\/api\/orders\/counts$/.test(u))).toBe(true);
+  expect(requests.some((u) => new URL(u).pathname === "/api/orders/counts" && new URL(u).searchParams.get("date") === date)).toBe(true);
+  expect(requests.filter((u) => new URL(u).pathname === "/api/orders")).toEqual([]);
+
+  requests.length = 0;
+  await page.goto("/orders");
+  // It opens on the earliest date with an open order, which is not the earliest date there is.
+  await expect(page.getByText("51 orders · ₱6,120.00")).toBeVisible();
+  await expect(page.getByRole("table").getByRole("row")).toHaveCount(51);
+  expect(requests.some((u) => /\/api\/orders\/counts$/.test(u))).toBe(true);
+  const lists = requests.filter((u) => new URL(u).pathname === "/api/orders").map((u) => new URL(u).searchParams);
+  expect(lists.length).toBeGreaterThan(0);
+  expect(lists.every((p) => p.get("date") === date)).toBe(true);
+});
+
+/** 51 quotes by number: #Q1 to #Q50 for Aling Rosa, #Q51 for Mang Tomas; the last two are sent, the rest drafts. */
+async function fiftyOneQuotes(request: APIRequestContext) {
+  await freshBusiness(request, {
+    products: [["Longganisa Hamonado", "pack", 120]],
+    resellers: [
+      ["Aling Rosa", "0917 123 4567"],
+      ["Mang Tomas", "0917 765 4321"],
+    ],
+  });
+  const [rosa, tomas] = ((await (await request.get(`${API}/resellers?q=a`, { headers: OWNER })).json()).items as { id: number; name: string }[]).sort((a, b) => a.name.localeCompare(b.name));
+  const lines = await lineBodies(request, ONE_LINE);
+  const ids: number[] = [];
+  for (let i = 0; i < 51; i += 1) {
+    const made = await request.post(`${API}/quotes`, { headers: OWNER, data: { resellerId: (i === 50 ? tomas : rosa).id, expiresOn: "2099-12-31", lines } });
+    expect(made.status()).toBe(201);
+    ids.push((await made.json()).id);
+  }
+  for (const id of ids.slice(-2)) expect((await request.post(`${API}/quotes/${id}/send`, { headers: OWNER })).status()).toBe(200);
+}
+
+const quoteRow = (page: Page, number: number) =>
+  page.getByRole("table").getByRole("row").filter({ has: page.getByRole("link", { name: `#Q${number}`, exact: true }) });
+
+test("quotes: a page is 50 rows under All 51, a chip asks the API, a search finds by reseller or number, and Load more reads the 51st", async ({ browser, baseURL, request }) => {
+  await fiftyOneQuotes(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/quotes");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50 quotes, newest first
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Draft 49" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sent 2" })).toBeVisible();
+  await expect(quoteRow(page, 51)).toHaveCount(1);
+  await expect(quoteRow(page, 1)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(quoteRow(page, 1)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  const asked = page.waitForRequest((r) => r.url().includes("/api/quotes?") && new URL(r.url()).searchParams.get("status") === "sent");
+  await page.getByRole("button", { name: "Sent 2" }).click();
+  await asked;
+  await expect(page).toHaveURL(/status=sent/);
+  await expect(table.getByRole("row")).toHaveCount(3);
+
+  await page.getByRole("button", { name: "All 51" }).click();
+  await search(page, "Search quotes", "TOMAS");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(quoteRow(page, 51)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible(); // a search does not change the chips
+
+  await search(page, "Search quotes", "#Q7");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(quoteRow(page, 7)).toHaveCount(1);
+
+  await search(page, "Search quotes", "zzz");
+  await expect(page.getByText("No quotes match “zzz”.")).toBeVisible();
+  await expect(page.getByRole("search")).toBeVisible();
+  await page.getByRole("search").getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row")).toHaveCount(51);
+});
+
+// Guards for version skew (plan A13): a web build newer than the API it meets, for as long as a
+// deploy takes. They pass as written; they fix the behaviour in place. "Less is shown, nothing wrong."
+test("an API from before paging: Orders and Quotes show every row and no numbers, no summary, navigation count or footer, and no error", async ({ browser, baseURL, request }) => {
+  const date = await fiftyOneOrders(request);
+  await confirmOrder(request, await orderIdOf(request, 51));
+  await confirmOrder(request, await orderIdOf(request, 50));
+  const rosa = ((await (await request.get(`${API}/resellers?q=rosa`, { headers: OWNER })).json()).items as { id: number }[])[0];
+  const lines = await lineBodies(request, ONE_LINE);
+  for (let i = 0; i < 51; i += 1) {
+    expect((await request.post(`${API}/quotes`, { headers: OWNER, data: { resellerId: rosa.id, expiresOn: "2099-12-31", lines } })).status()).toBe(201);
+  }
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  expect((await request.get(`${API}/orders/counts`, { headers: OWNER })).status()).toBe(404);
+
+  const page = await signedIn(browser, baseURL!);
+  const table = page.getByRole("table");
+  const noNumbers = async (names: string[]) => {
+    for (const name of names) await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Filter by status" }).locator("span")).toHaveCount(0);
+  };
+
+  // With no date in the address the page opens on the settings preview's date, as it does when the counts fail.
+  await page.goto("/orders");
+  await expect(table.getByRole("row")).toHaveCount(52); // the header and all 51, in the older API's order
+  await noNumbers(["All", "Placed", "Confirmed", "Delivered", "Cancelled"]);
+  await expect(page.getByText(/orders? · ₱/)).toHaveCount(0);
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Orders", exact: true })).toBeVisible(); // no "to confirm" count
+  await expect(page.getByText(/Could not/)).toHaveCount(0);
+
+  await page.goto("/quotes");
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await noNumbers(["All", "Draft", "Sent", "Accepted", "Declined", "Expired", "Cancelled"]);
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await expect(page.getByText(/Could not/)).toHaveCount(0);
+
+  await page.goto(`/production-run?date=${date}`);
+  await expect(page.getByRole("row", { name: /Longganisa Hamonado pack 2 2/ })).toBeVisible();
+  await expect(page.getByText(/confirmed orders? ·/)).toHaveCount(0);
+  await expect(page.getByText(/Could not/)).toHaveCount(0);
+});
+
+test("an API that turns older while a search is on: the box goes with its text, and does not come back over rows it still filters", async ({ browser, baseURL, request }) => {
+  const date = await fiftyOneOrders(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders?date=${date}`);
+  const table = page.getByRole("table");
+  await search(page, "Search orders", "tomas");
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  // The deploy reaches the API: the same search again is answered with every order.
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  await page.getByRole("search").getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("search")).toHaveCount(0);
+  await expect(page.getByText(/No orders match/)).toHaveCount(0);
+
+  // The API pages again. A chip reads the rows again; the box returns empty, over rows nothing filters.
+  expect((await request.post(`${API}/__paged`)).status()).toBe(204);
+  await page.getByRole("button", { name: "Placed" }).click();
+  await expect(page.getByRole("search").getByLabel("Search orders")).toHaveValue("");
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and a page of 50, not the one row of "tomas"
+  await expect(page.getByRole("button", { name: "Load more" })).toBeVisible();
+});
+
+// A status chip asks the API for its rows. The chips and the summary line come from the counts, so
+// they stay on screen and usable while those rows load, and when the request fails (UI design 6.3:
+// a fetch never clears what is on screen).
+test("orders: a status chip keeps the chips and the summary on screen while its rows load, and when they fail", async ({ browser, baseURL, request }) => {
+  const [rosa] = await freshBusiness(request, { products: [["Longganisa Hamonado", "pack", 120]], resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const first = await placeOrder(request, rosa, ONE_LINE);
+  await placeOrder(request, rosa, ONE_LINE);
+  await placeOrder(request, rosa, ONE_LINE);
+  await confirmOrder(request, first);
+  const date = (await (await request.get(`${API}/orders/${first}`, { headers: OWNER })).json()).deliveryDate;
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders?date=${date}`);
+  const table = page.getByRole("table");
+  const all = page.getByRole("button", { name: "All 3" });
+  const summary = page.getByText("3 orders · ₱360.00");
+  await expect(all).toBeVisible();
+  await expect(page.getByRole("button", { name: "Placed 2" })).toBeVisible();
+  await expect(summary).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(4);
+
+  const held = await holdList(page, "orders");
+  await page.getByRole("button", { name: "Confirmed 1" }).click();
+  await held.arrived;
+  await expect(page.getByRole("button", { name: "Confirmed 1" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toBeVisible();
+  await expect(summary).toBeVisible();
+  held.release();
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  const stopFailing = await failList(page, "orders");
+  await page.getByRole("button", { name: "Placed 2" }).click();
+  await expect(page.getByRole("button", { name: "Placed 2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toBeVisible();
+  await expect(summary).toBeVisible();
+  await stopFailing();
+  await all.click();
+  await expect(table.getByRole("row")).toHaveCount(4);
+});
+
+test("quotes: a status chip keeps the chips on screen while its rows load, and when they fail", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await draftQuote(request);
+  const sent = await draftQuote(request);
+  await draftQuote(request);
+  expect((await request.post(`${API}/quotes/${sent}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/quotes");
+  const table = page.getByRole("table");
+  const all = page.getByRole("button", { name: "All 3" });
+  await expect(all).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sent 1" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(4);
+
+  const held = await holdList(page, "quotes");
+  await page.getByRole("button", { name: "Sent 1" }).click();
+  await held.arrived;
+  await expect(page.getByRole("button", { name: "Sent 1" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toBeVisible();
+  held.release();
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  const stopFailing = await failList(page, "quotes");
+  await page.getByRole("button", { name: "Draft 2" }).click();
+  await expect(page.getByRole("button", { name: "Draft 2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toBeVisible();
+  await stopFailing();
+  await all.click();
+  await expect(table.getByRole("row")).toHaveCount(4);
 });

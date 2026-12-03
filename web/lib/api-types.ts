@@ -122,6 +122,22 @@ export interface OrderSummaryView {
   items: OrderItemView[];
 }
 
+/** The orders that have one status, and what they come to in pesos. */
+export interface StatusCountView {
+  count: number;
+  total: number;
+}
+
+/** `GET /orders/counts`: by status, for one delivery date or all. Absent from an API release before paging. */
+export interface OrderCountsView {
+  placed: StatusCountView;
+  confirmed: StatusCountView;
+  delivered: StatusCountView;
+  cancelled: StatusCountView;
+  /** Earliest delivery date among the placed and confirmed orders counted; null when there is none. */
+  earliestOpenDeliveryDate: string | null;
+}
+
 export interface OrderLineView {
   productId: number;
   productName: string;
@@ -244,6 +260,9 @@ export interface QuoteSummaryView {
   status: QuoteStatus;
   total: number;
 }
+
+/** `GET /quotes/counts`: a sent quote past its last day counts as expired. */
+export type QuoteCountsView = Record<QuoteStatus, number>;
 
 export interface QuoteView extends QuoteSummaryView {
   note: string;

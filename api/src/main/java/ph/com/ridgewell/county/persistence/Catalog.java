@@ -38,17 +38,14 @@ public class Catalog {
                 Product.class)
             .setParameter("tenant", tenants.of(subject).id)
             .setMaxResults(request.limit() + 1);
-    search.ifPresent(text -> query.setParameter("pattern", Search.pattern(text)));
+    Search.bind(query, search);
     after.ifPresent(
         key -> query.setParameter("keyActive", key.active()).setParameter("keyId", key.id()));
-    List<Product> rows = query.getResultList();
-    // The extra row says only that there is a next page; it is not returned.
-    boolean more = rows.size() > request.limit();
-    List<Product> page = more ? rows.subList(0, request.limit()) : rows;
-    Product last = page.isEmpty() ? null : page.getLast();
-    return new Results.Page<>(
-        page.stream().map(Catalog::view).toList(),
-        more ? new Paging.ProductKey(last.active, last.id) : null);
+    return Paging.page(
+        query.getResultList(),
+        request.limit(),
+        page -> page.stream().map(Catalog::view).toList(),
+        last -> new Paging.ProductKey(last.active, last.id));
   }
 
   @Transactional

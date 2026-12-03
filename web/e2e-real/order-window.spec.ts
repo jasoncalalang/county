@@ -69,7 +69,7 @@ test("the owner sets ordering hours on Settings, and the reseller's page is clos
   });
   expect(direct.status).toBe(422);
   expect(((await direct.json()) as { detail: string }).detail).toBe("Ordering is closed");
-  expect((await ownerApi(OWNER, "/orders")).body).toEqual([]);
+  expect((await ownerApi(OWNER, "/orders")).body.items).toEqual([]);
   await page.context().close();
 });
 

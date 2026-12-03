@@ -1,35 +1,46 @@
 // Pure helpers for the dashboard's order screens, kept apart so they can be tested.
-import type { OrderEventView, OrderItemView, OrderSummaryView, OrderView } from "../api-types";
+import type { OrderCountsView, OrderEventView, OrderItemView, OrderView } from "../api-types";
 import { formatMoney, manilaDate, type Status } from "../format";
 
-export const ORDER_FILTERS: (Status | "all")[] = ["all", "placed", "confirmed", "delivered", "cancelled"];
+const ORDER_STATUSES: Status[] = ["placed", "confirmed", "delivered", "cancelled"];
+
+export const ORDER_FILTERS: (Status | "all")[] = ["all", ...ORDER_STATUSES];
 
 /** The status chip the address asks for; anything the page does not list is "all". */
 export function orderFilter(wanted: string | null): Status | "all" {
   return (ORDER_FILTERS as string[]).includes(wanted ?? "") ? (wanted as Status) : "all";
 }
 
-const RANK: Record<Status, number> = { placed: 0, confirmed: 1, delivered: 2, cancelled: 3 };
-
-/** Placed first, then confirmed, delivered, cancelled; newest first within a status (UI 6.3). */
-export function sortOrders<T extends Pick<OrderSummaryView, "status" | "placedAt">>(orders: T[]): T[] {
-  return [...orders].sort((a, b) => RANK[a.status] - RANK[b.status] || b.placedAt.localeCompare(a.placedAt));
+/** One status chip: the number is null when the API gave no counts. */
+export interface OrderChip {
+  filter: Status | "all";
+  count: number | null;
 }
 
-export function countByStatus(orders: Pick<OrderSummaryView, "status">[]): Record<Status | "all", number> {
-  const counts = { all: orders.length, placed: 0, confirmed: 0, delivered: 0, cancelled: 0 };
-  for (const o of orders) counts[o.status] += 1;
-  return counts;
+export function orderChips(counts: OrderCountsView | null): OrderChip[] {
+  return ORDER_FILTERS.map((filter) => ({
+    filter,
+    count: !counts ? null : filter === "all" ? ORDER_STATUSES.reduce((sum, s) => sum + counts[s].count, 0) : counts[filter].count,
+  }));
 }
 
 /** "3 orders · ₱5,280.00" and, apart, "1 needs confirmation". The total leaves out cancelled. */
-export function summarize(orders: Pick<OrderSummaryView, "status" | "total">[]): { main: string; warning: string | null } {
-  const total = orders.filter((o) => o.status !== "cancelled").reduce((sum, o) => sum + Math.round(o.total * 100), 0);
-  const placed = orders.filter((o) => o.status === "placed").length;
+export function summarize(counts: OrderCountsView | null): { main: string; warning: string | null } | null {
+  if (!counts) return null;
+  const orders = ORDER_STATUSES.reduce((sum, s) => sum + counts[s].count, 0);
+  const total = ORDER_STATUSES.filter((s) => s !== "cancelled").reduce((sum, s) => sum + Math.round(counts[s].total * 100), 0);
+  const placed = counts.placed.count;
   return {
-    main: `${orders.length} ${orders.length === 1 ? "order" : "orders"} · ${formatMoney(total / 100)}`,
+    main: `${orders} ${orders === 1 ? "order" : "orders"} · ${formatMoney(total / 100)}`,
     warning: placed ? `${placed} ${placed === 1 ? "needs" : "need"} confirmation` : null,
   };
+}
+
+/** "2 confirmed orders · ₱3,080.00" under the Production run; null without counts. */
+export function confirmedFooter(counts: OrderCountsView | null): string | null {
+  if (!counts) return null;
+  const { count, total } = counts.confirmed;
+  return `${count} confirmed ${count === 1 ? "order" : "orders"} · ${formatMoney(total)}`;
 }
 
 /** "10 pack Longganisa Hamonado, 5 kg Tocino", one line per row (UI design 6.3). */
@@ -67,12 +78,11 @@ export function stepDeliveryDay(iso: string, deliveryDays: number[], direction: 
  * delivery day after today stands in.
  */
 export function defaultDeliveryDate(
-  open: Pick<OrderSummaryView, "deliveryDate">[],
+  earliest: string | null,
   deliveryDays: number[],
   next?: string,
   now: Date = new Date(),
 ): string {
-  const earliest = open.map((o) => o.deliveryDate).sort()[0];
   return earliest ?? next ?? stepDeliveryDay(manilaDate(now), deliveryDays, 1);
 }
 

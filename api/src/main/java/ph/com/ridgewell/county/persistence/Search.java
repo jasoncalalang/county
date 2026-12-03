@@ -1,5 +1,8 @@
 package ph.com.ridgewell.county.persistence;
 
+import jakarta.persistence.Query;
+import java.util.Optional;
+
 /**
  * Searching a name: a case-insensitive substring, with the search text taken literally. The
  * database lower-cases both sides, so it and not Java decides what a letter's lower case is.
@@ -22,5 +25,10 @@ final class Search {
   /** The JPQL condition that {@code expression} contains the text bound to {@code :pattern}. */
   static String matches(String expression) {
     return "lower(" + expression + ") like lower(:pattern) escape '" + ESCAPE + "'";
+  }
+
+  /** Binds the search text, if there is one, as the pattern the {@link #matches} condition uses. */
+  static void bind(Query query, Optional<String> search) {
+    search.ifPresent(text -> query.setParameter("pattern", pattern(text)));
   }
 }

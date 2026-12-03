@@ -2,10 +2,12 @@
 // 6.5 Production run: what the kitchen makes for one delivery date, from confirmed orders.
 import Link from "next/link";
 import { useCallback } from "react";
-import type { OrderSummaryView, ProductionRunView } from "@/lib/api-types";
+import type { OrderCountsView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { loadCounts } from "@/lib/dashboard/counts";
+import { confirmedFooter } from "@/lib/dashboard/orders";
 import { useLoad } from "@/lib/dashboard/use-load";
-import { formatLongDate, formatMoney, formatShortDate } from "@/lib/format";
+import { formatLongDate, formatShortDate } from "@/lib/format";
 import { DatePicker } from "../_components/date-picker";
 import { Placeholder, useShell } from "../_components/shell";
 import { useDeliveryDate } from "../_components/use-delivery-date";
@@ -17,20 +19,18 @@ export default function ProductionRunPage() {
   const [date, setDate] = useDeliveryDate();
 
   const fetchRun = useCallback(async () => {
-    const [run, confirmed] = await Promise.all([
+    const [run, counts] = await Promise.all([
       api.get<ProductionRunView>(`/production-run?date=${date}`),
-      api.get<OrderSummaryView[]>(`/orders?date=${date}&status=confirmed`),
+      loadCounts<OrderCountsView>(api.get, "/orders/counts", { date }),
     ]);
-    return { run, confirmed };
+    return { run, counts };
   }, [api, date]);
   const { data: loaded } = useLoad(fetchRun, {
     enabled: Boolean(date) && api.ready,
     onError: () => toast("Could not load the production run, try again", "error"),
   });
   const run = loaded?.run ?? null;
-  const confirmed = loaded?.confirmed ?? [];
-
-  const total = confirmed.reduce((sum, o) => sum + Math.round(o.total * 100), 0) / 100;
+  const footer = confirmedFooter(loaded?.counts ?? null);
   const unconfirmed = run?.unconfirmedCount ?? 0;
 
   return (
@@ -96,9 +96,7 @@ export default function ProductionRunPage() {
                   </tbody>
                 </table>
               </div>
-              <p className={`${ui.small} ${ui.freshness}`}>
-                {confirmed.length} confirmed {confirmed.length === 1 ? "order" : "orders"} · {formatMoney(total)}
-              </p>
+              {footer && <p className={`${ui.small} ${ui.freshness}`}>{footer}</p>}
             </>
           )}
         </>

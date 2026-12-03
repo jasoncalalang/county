@@ -193,7 +193,7 @@ class FractionalQuantityApiTest {
         .get("/api/orders?date=" + date)
         .then()
         .statusCode(200)
-        .body("find { it.id == " + id + " }.items.quantity", contains(1.5f, 0.333f));
+        .body("items.find { it.id == " + id + " }.items.quantity", contains(1.5f, 0.333f));
     given()
         .basePath("")
         .post("/api/orders/" + id + "/confirm")
@@ -244,7 +244,7 @@ class FractionalQuantityApiTest {
         .basePath("")
         .get("/api/orders?date=" + order.getString("deliveryDate"))
         .then()
-        .body("find { it.id == " + id + " }.items.quantity", contains(10, 2));
+        .body("items.find { it.id == " + id + " }.items.quantity", contains(10, 2));
     given().basePath("").post("/api/orders/" + id + "/confirm").then().statusCode(200);
     given()
         .basePath("")

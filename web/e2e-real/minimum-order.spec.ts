@@ -64,7 +64,7 @@ test("the price list shows the minimums, and an order under one is refused and m
   await expect(alert).toContainText(/Longganisa Hamonado has a minimum of 12 pack per delivery date; this order brings you to 2 pack for \d{4}-\d{2}-\d{2}\./);
   await expect(page.getByLabel("Quantity of Tocino")).toHaveValue("3");
   await expect(page.getByLabel("Quantity of Longganisa Hamonado")).toHaveValue("2");
-  expect((await ownerApi(OWNER, "/orders")).body).toEqual([]);
+  expect((await ownerApi(OWNER, "/orders")).body.items).toEqual([]);
   await page.context().close();
 });
 
@@ -85,9 +85,10 @@ test("an order at the minimum is placed, and a small top-up for the same date is
   await expect(page.getByText("5.5 kg already ordered")).toBeVisible();
   await page.context().close();
 
-  const orders = (await ownerApi(OWNER, "/orders")).body as { number: number; items: { productName: string; quantity: number }[] }[];
+  const orders = (await ownerApi(OWNER, "/orders")).body.items as { number: number; items: { productName: string; quantity: number }[] }[];
+  // Both are placed, and the API lists a status newest first.
   expect(orders.map((o) => [o.number, o.items.map((i) => i.quantity)])).toEqual([
-    [1, [5]],
     [2, [0.5]],
+    [1, [5]],
   ]);
 });

@@ -31,8 +31,8 @@ test("one owner's data is invisible to another owner", async ({ browser }) => {
 
   // A guessed id answers like a missing one, never with Alice's order.
   const aliceOrders = await ownerApi(ALICE, "/orders");
-  expect(aliceOrders.body).toHaveLength(1);
-  const aliceOrderId = aliceOrders.body[0].id;
+  expect(aliceOrders.body.items).toHaveLength(1);
+  const aliceOrderId = aliceOrders.body.items[0].id;
   expect((await ownerApi(ALICE, `/orders/${aliceOrderId}`)).status).toBe(200);
   expect((await ownerApi(BOB, `/orders/${aliceOrderId}`)).status).toBe(404);
   expect((await ownerApi(BOB, `/orders/${aliceOrderId}/confirm`, { method: "POST" })).status).toBe(404);

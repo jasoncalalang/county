@@ -47,25 +47,20 @@ export default function ProductsPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
 
-  const [q, setQ] = useState<string | null>(null);
   const {
     rows: products,
     more,
     searchable,
+    q,
+    search,
     loading,
     edit: editProducts,
     reload,
     loadMore,
-  } = useRows<ProductView>(api.get, "/products", { q }, {
+  } = useRows<ProductView>(api.get, "/products", {}, {
     enabled: api.ready,
     onError: () => toast("Could not load products, try again", "error"),
   });
-
-  // The same text again reloads, so a search that failed can be tried again from the box.
-  const search = (text: string | null) => {
-    if (text === q) reload();
-    else setQ(text);
-  };
 
   async function save(product: ProductView, change: Partial<ProductInput>): Promise<boolean> {
     try {

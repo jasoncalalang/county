@@ -14,8 +14,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Wire;
 
 /**
  * The cursor of each list: a position in the list's order, as unpadded base64url of a JSON array
@@ -99,7 +101,7 @@ final class Cursors {
     return node.isBoolean() ? Optional.of(node.booleanValue()) : Optional.empty();
   }
 
-  /** An id: a whole number from 1 to the largest long. */
+  /** An id or a number: a whole number from 1 to the largest long. */
   private static Optional<Long> id(JsonNode node) {
     return node.isIntegralNumber() && node.canConvertToLong() && node.longValue() >= 1
         ? Optional.of(node.longValue())
@@ -131,4 +133,25 @@ final class Cursors {
               text(parts.get(0))
                   .flatMap(
                       name -> id(parts.get(1)).map(id -> new Paging.ResellerKey(name, id))));
+
+  /** An order status: exactly the text the API writes for one. */
+  private static Optional<OrderRules.Status> orderStatus(JsonNode node) {
+    return node.isTextual()
+        ? Wire.exact(OrderRules.Status.class, node.textValue())
+        : Optional.empty();
+  }
+
+  static final Codec<Paging.OrderKey> ORDERS =
+      new Codec<>(
+          "o",
+          2,
+          key -> List.of(key.status().wire(), key.number()),
+          parts ->
+              orderStatus(parts.get(0))
+                  .flatMap(
+                      status -> id(parts.get(1)).map(number -> new Paging.OrderKey(status, number))));
+
+  static final Codec<Paging.QuoteKey> QUOTES =
+      new Codec<>(
+          "q", 1, key -> List.of(key.number()), parts -> id(parts.get(0)).map(Paging.QuoteKey::new));
 }

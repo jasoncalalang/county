@@ -58,11 +58,36 @@ class PageParamsApiTest {
               b64("[\"r\",5,1]"),
               b64("[\"r\",\"ro\\u0000sa\",1]")));
 
+  private static final Listing ORDERS =
+      new Listing(
+          "/api/orders",
+          b64("[\"p\",true,1]"),
+          List.of(
+              b64("[\"o\",\"Placed\",1]"),
+              b64("[\"o\",\"shipped\",1]"),
+              b64("[\"o\",\"placed\",0]"),
+              b64("[\"o\",\"placed\",\"1\"]"),
+              b64("[\"o\",\"placed\",1,2]"),
+              b64("[\"o\",1,1]"),
+              b64("[\"o\",\"pla\\u0000ced\",1]")));
+
+  private static final Listing QUOTES =
+      new Listing(
+          "/api/quotes",
+          b64("[\"o\",\"placed\",1]"),
+          List.of(
+              b64("[\"q\",0]"),
+              b64("[\"q\",-1]"),
+              b64("[\"q\",\"1\"]"),
+              b64("[\"q\",1,2]"),
+              b64("[\"q\"]"),
+              b64("[\"q\",null]")));
+
   /** The lists that take a limit and a cursor. */
-  private static final List<Listing> LISTS = List.of(PRODUCTS, RESELLERS);
+  private static final List<Listing> LISTS = List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES);
 
   /** The lists that also take a search. */
-  private static final List<Listing> SEARCHED = List.of(PRODUCTS, RESELLERS);
+  private static final List<Listing> SEARCHED = List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES);
 
   private void shop(String subject) throws SQLException {
     try (Connection c = source.getConnection()) {

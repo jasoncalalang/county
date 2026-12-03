@@ -95,6 +95,17 @@ public final class Results {
       String note,
       List<OrderItem> items) {}
 
+  /** How many orders have a status, and what they come to. */
+  public record StatusCount(long count, BigDecimal total) {}
+
+  /** The orders of one delivery date, or of all, by status; the earliest date still to do or null. */
+  public record OrderCounts(
+      StatusCount placed,
+      StatusCount confirmed,
+      StatusCount delivered,
+      StatusCount cancelled,
+      LocalDate earliestOpenDeliveryDate) {}
+
   public record RecentOrder(
       long id,
       long number,
@@ -147,6 +158,10 @@ public final class Results {
       BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
+
+  /** The quotes of a business by status, as read on a day: a sent quote past its day is expired. */
+  public record QuoteCounts(
+      long draft, long sent, long accepted, long declined, long expired, long cancelled) {}
 
   public record QuoteSummary(
       long id,

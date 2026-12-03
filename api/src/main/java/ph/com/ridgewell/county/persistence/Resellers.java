@@ -52,21 +52,20 @@ public class Resellers {
                 Object[].class)
             .setParameter("tenant", tenant)
             .setMaxResults(request.limit() + 1);
-    search.ifPresent(text -> query.setParameter("pattern", Search.pattern(text)));
+    Search.bind(query, search);
     after.ifPresent(
         key -> query.setParameter("keyName", key.lowerName()).setParameter("keyId", key.id()));
-    List<Object[]> rows = query.getResultList();
-    // The extra row says only that there is a next page; it is not returned.
-    boolean more = rows.size() > request.limit();
-    List<Object[]> page = more ? rows.subList(0, request.limit()) : rows;
-    Map<Long, Instant> lastOrders =
-        lastOrders(tenant, page.stream().map(row -> ((Reseller) row[0]).id).toList());
-    Object[] last = page.isEmpty() ? null : page.getLast();
-    return new Results.Page<>(
-        page.stream()
-            .map(row -> view((Reseller) row[0], lastOrders.get(((Reseller) row[0]).id)))
-            .toList(),
-        more ? new Paging.ResellerKey((String) last[1], ((Reseller) last[0]).id) : null);
+    return Paging.page(
+        query.<Object[]>getResultList(),
+        request.limit(),
+        page -> {
+          Map<Long, Instant> lastOrders =
+              lastOrders(tenant, page.stream().map(row -> ((Reseller) row[0]).id).toList());
+          return page.stream()
+              .map(row -> view((Reseller) row[0], lastOrders.get(((Reseller) row[0]).id)))
+              .toList();
+        },
+        last -> new Paging.ResellerKey((String) last[1], ((Reseller) last[0]).id));
   }
 
   /** When each of these resellers last ordered; one that has not ordered is not in the map. */

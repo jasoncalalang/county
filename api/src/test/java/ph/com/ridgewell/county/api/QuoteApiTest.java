@@ -249,7 +249,7 @@ class QuoteApiTest {
         .get("/api/orders")
         .then()
         .statusCode(200)
-        .body("$", hasSize(1));
+        .body("items", hasSize(1));
   }
 
   @Test
@@ -366,17 +366,17 @@ class QuoteApiTest {
         .basePath("")
         .get("/api/quotes?status=expired")
         .then()
-        .body("id", contains((int) expired));
+        .body("items.id", contains((int) expired));
     given()
         .basePath("")
         .get("/api/quotes?status=sent")
         .then()
-        .body("$", empty());
+        .body("items", empty());
     given()
         .basePath("")
         .get("/api/orders")
         .then()
-        .body("$", empty());
+        .body("items", empty());
   }
 
   @Test
@@ -550,23 +550,23 @@ class QuoteApiTest {
         .basePath("")
         .get("/api/quotes")
         .then()
-        .body("number", contains(2, 1))
-        .body("status", contains("draft", "cancelled"));
+        .body("items.number", contains(2, 1))
+        .body("items.status", contains("draft", "cancelled"));
     given()
         .basePath("")
         .get("/api/quotes?status=cancelled")
         .then()
-        .body("id", contains((int) first));
+        .body("items.id", contains((int) first));
     given()
         .basePath("")
         .get("/api/quotes?resellerId=" + s.reseller())
         .then()
-        .body("$", hasSize(2));
+        .body("items", hasSize(2));
     given()
         .basePath("")
         .get("/api/quotes?resellerId=" + (s.reseller() + 100000))
         .then()
-        .body("$", empty());
+        .body("items", empty());
     given().basePath("").get("/api/quotes?status=open").then().statusCode(422);
     given().basePath("").get("/api/quotes?resellerId=x").then().statusCode(422);
     // The first order is #1, whatever the quote count.
@@ -782,7 +782,7 @@ class QuoteApiTest {
           .then()
           .statusCode(422)
           .body("errors", hasKey("lines[0].quantity"));
-    given().basePath("").get("/api/quotes").then().body("$", empty());
+    given().basePath("").get("/api/quotes").then().body("items", empty());
   }
 
   @Test

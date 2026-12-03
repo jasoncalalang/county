@@ -109,8 +109,8 @@ class QuoteClockApiTest {
     long id = sentQuote(s, 1, "2026-11-17");
     clock.pin(manila("2026-11-17T23:59:59"));
 
-    ownerList("sent").then().statusCode(200).body("id", contains((int) id));
-    ownerList("expired").then().statusCode(200).body("$", empty());
+    ownerList("sent").then().statusCode(200).body("items.id", contains((int) id));
+    ownerList("expired").then().statusCode(200).body("items", empty());
     openForReseller(s).then().statusCode(200).body("id", contains((int) id));
   }
 
@@ -124,9 +124,9 @@ class QuoteClockApiTest {
     long id = sentQuote(s, 1, "2026-11-17");
     clock.pin(manila("2026-11-18T00:00:00"));
 
-    ownerList("sent").then().statusCode(200).body("$", empty());
-    ownerList("expired").then().statusCode(200).body("id", contains((int) id));
-    ownerList("expired").then().body("[0].status", is("expired"));
+    ownerList("sent").then().statusCode(200).body("items", empty());
+    ownerList("expired").then().statusCode(200).body("items.id", contains((int) id));
+    ownerList("expired").then().body("items[0].status", is("expired"));
     openForReseller(s).then().statusCode(200).body("$", empty());
   }
 

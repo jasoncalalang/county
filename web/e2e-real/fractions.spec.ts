@@ -33,7 +33,7 @@ test("with JavaScript on, the running total rounds half up", async ({ browser })
 });
 
 test("a half pack is refused with 422 by the order page and by the API, and no order is made", async ({ browser }) => {
-  const ordersBefore = (await ownerApi(OWNER, "/orders")).body.length;
+  const ordersBefore = (await ownerApi(OWNER, "/orders")).body.items.length;
   const page = await resellerPage(browser);
   await page.goto(link);
   // The browser stops a half pack before it is sent, so the server's answer is read by posting
@@ -57,7 +57,7 @@ test("a half pack is refused with 422 by the order page and by the API, and no o
   expect(((await direct.json()) as { errors: Record<string, string> }).errors).toEqual({
     "lines[0].quantity": "Longganisa Hamonado is sold by the pack, so enter a whole number",
   });
-  expect((await ownerApi(OWNER, "/orders")).body).toHaveLength(ordersBefore);
+  expect((await ownerApi(OWNER, "/orders")).body.items).toHaveLength(ordersBefore);
 });
 
 test("the reseller's order shows the fractions, and the owner sees the same quantities", async ({ browser }) => {

@@ -48,28 +48,34 @@ final class OrderViews {
             .toList());
   }
 
-  static List<Views.OrderSummary> summaries(List<Results.OrderSummary> orders) {
-    return orders.stream()
-        .map(
-            o ->
-                new Views.OrderSummary(
-                    o.id(),
-                    o.number(),
-                    o.resellerId(),
-                    o.resellerName(),
-                    WireTimes.instant(o.placedAt()),
-                    o.deliveryDate().toString(),
-                    o.status().wire(),
-                    o.total(),
-                    o.paid(),
-                    o.note(),
-                    o.items().stream()
-                        .map(
-                            i ->
-                                new Views.OrderItem(
-                                    i.productName(), i.unit(), Quantity.wire(i.quantity())))
-                        .toList()))
-        .toList();
+  static Views.OrderSummary summary(Results.OrderSummary o) {
+    return new Views.OrderSummary(
+        o.id(),
+        o.number(),
+        o.resellerId(),
+        o.resellerName(),
+        WireTimes.instant(o.placedAt()),
+        o.deliveryDate().toString(),
+        o.status().wire(),
+        o.total(),
+        o.paid(),
+        o.note(),
+        o.items().stream()
+            .map(i -> new Views.OrderItem(i.productName(), i.unit(), Quantity.wire(i.quantity())))
+            .toList());
+  }
+
+  static Views.OrderCounts counts(Results.OrderCounts c) {
+    return new Views.OrderCounts(
+        statusCount(c.placed()),
+        statusCount(c.confirmed()),
+        statusCount(c.delivered()),
+        statusCount(c.cancelled()),
+        c.earliestOpenDeliveryDate() == null ? null : c.earliestOpenDeliveryDate().toString());
+  }
+
+  private static Views.StatusCount statusCount(Results.StatusCount count) {
+    return new Views.StatusCount(count.count(), count.total());
   }
 
   static Views.Catalog catalog(Results.Catalog c) {

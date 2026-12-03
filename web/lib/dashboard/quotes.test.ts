@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { apiErrors, countQuotes, defaultExpiry, quoteHistory, quoteInput, quoteLink, quoteShareMessage } from "./quotes";
+import { apiErrors, defaultExpiry, quoteChips, quoteHistory, quoteInput, quoteLink, quoteShareMessage } from "./quotes";
 
 const draft = { resellerId: "7", quantities: { "1": "10", "3": "", "4": "0" }, expiresOn: "2026-12-05", note: "" };
 
@@ -70,9 +70,22 @@ test("apiErrors puts a line's message on its product", () => {
   });
 });
 
-test("countQuotes counts each status", () => {
-  const counts = countQuotes([{ status: "sent" }, { status: "sent" }, { status: "draft" }]);
-  expect(counts).toMatchObject({ all: 3, sent: 2, draft: 1, accepted: 0 });
+test("the quote chips carry each status's count and All is their sum", () => {
+  expect(quoteChips({ draft: 1, sent: 2, accepted: 3, declined: 4, expired: 5, cancelled: 6 })).toEqual([
+    { filter: "all", count: 21 },
+    { filter: "draft", count: 1 },
+    { filter: "sent", count: 2 },
+    { filter: "accepted", count: 3 },
+    { filter: "declined", count: 4 },
+    { filter: "expired", count: 5 },
+    { filter: "cancelled", count: 6 },
+  ]);
+});
+
+test("without counts the quote chips show no numbers, never zeros", () => {
+  const chips = quoteChips(null);
+  expect(chips.map((c) => c.filter)).toEqual(["all", "draft", "sent", "accepted", "declined", "expired", "cancelled"]);
+  expect(chips.map((c) => c.count)).toEqual([null, null, null, null, null, null, null]);
 });
 
 test("defaultExpiry is seven days from today in Manila", () => {

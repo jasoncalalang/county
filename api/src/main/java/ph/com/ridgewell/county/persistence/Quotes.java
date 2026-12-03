@@ -45,7 +45,7 @@ public class Quotes {
   public record Acceptance(boolean replay, Results.Order order) {}
 
   /** The business day of an instant: expiry is judged on Manila calendar days. */
-  private static LocalDate today(Instant now) {
+  static LocalDate today(Instant now) {
     return now.atZone(Orders.ZONE).toLocalDate();
   }
 
@@ -134,55 +134,6 @@ public class Quotes {
   @Transactional
   public Results.Quote get(String subject, long id) {
     return view(quote(tenants.of(subject).id, id, null, NONE), today());
-  }
-
-  @Transactional
-  public List<Results.QuoteSummary> list(String subject, String status, String resellerId) {
-    LocalDate today = today();
-    long tenant = tenants.of(subject).id;
-    StringBuilder query = new StringBuilder("tenantId = :tenant");
-    Map<String, Object> params = new HashMap<>();
-    params.put("tenant", tenant);
-    if (resellerId != null) {
-      long reseller;
-      try {
-        reseller = Long.parseLong(resellerId);
-      } catch (NumberFormatException e) {
-        throw Refusal.field("resellerId", "Enter a reseller id");
-      }
-      query.append(" and resellerId = :reseller");
-      params.put("reseller", reseller);
-    }
-    if (status != null) {
-      Status wanted = statusValue(status);
-      // Expiry is read, not stored: a sent quote past its last day is expired.
-      params.put("status", wanted.wire());
-      switch (wanted) {
-        case SENT -> {
-          query.append(" and status = :status and expiresOn >= :today");
-          params.put("today", today);
-        }
-        case EXPIRED -> {
-          query.append(" and (status = :status or status = :sentStatus and expiresOn < :today)");
-          params.put("sentStatus", Status.SENT.wire());
-          params.put("today", today);
-        }
-        default -> query.append(" and status = :status");
-      }
-    }
-    List<Quote> found =
-        Quote.<Quote>list(query.toString(), Sort.descending("number"), params);
-    Map<Long, String> names =
-        orders.resellerNames(tenant, found.stream().map(q -> q.resellerId).toList());
-    return found.stream().map(q -> summary(q, names.get(q.resellerId), today)).toList();
-  }
-
-  private static Status statusValue(String value) {
-    return Wire.exact(Status.class, value)
-        .orElseThrow(
-            () ->
-                Refusal.field(
-                    "status", "Use draft, sent, accepted, declined, expired or cancelled"));
   }
 
   @Transactional
@@ -316,7 +267,7 @@ public class Quotes {
     return new Acceptance(false, orders.view(order, lines));
   }
 
-  private static Results.QuoteSummary summary(Quote q, String resellerName, LocalDate today) {
+  static Results.QuoteSummary summary(Quote q, String resellerName, LocalDate today) {
     return new Results.QuoteSummary(
         q.id,
         q.number,

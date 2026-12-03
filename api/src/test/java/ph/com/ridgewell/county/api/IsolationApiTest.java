@@ -560,8 +560,8 @@ class IsolationApiTest {
         .get("/api/products")
         .then()
         .statusCode(200)
-        .body("id", hasItem((int) own.product))
-        .body("id", not(hasItem((int) other.product)));
+        .body("items.id", hasItem((int) own.product))
+        .body("items.id", not(hasItem((int) other.product)));
     // Neither an owner credential nor a foreign product ID can cross the token's tenant.
     given()
         .basePath("")
@@ -842,5 +842,98 @@ class IsolationApiTest {
         .put("/api/products/1")
         .then()
         .statusCode(401);
+  }
+
+  private long business(String subject) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return TestOwners.createBusiness(c, subject);
+    }
+  }
+
+  private long product(long tenant, String name, boolean active) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return insert(
+          c,
+          "INSERT INTO product(tenant_id,name,unit,price,active) VALUES (?,?,'pack',10,?)"
+              + " RETURNING id",
+          tenant,
+          name,
+          active);
+    }
+  }
+
+  /** What a cursor of the product list is: its tag and the key of the last row, nothing else. */
+  private static String productCursor(boolean active, long id) {
+    return java.util.Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString(
+            ("[\"p\"," + active + "," + id + "]").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-product-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-product-pages")})
+  void aProductPageAndAnyCursorStayInsideTheCallersOwnProducts() throws SQLException {
+    long mine = business("isolation-product-pages");
+    long theirs = business("pages-foreign-" + UUID.randomUUID());
+    // Creation order puts the caller's rows on each side of the other tenant's.
+    long before = product(mine, "Mine before", true);
+    long sleepyBefore = product(mine, "Mine before, inactive", false);
+    long a1 = product(theirs, "Theirs one", true);
+    long a2 = product(theirs, "Theirs two", true);
+    product(theirs, "Theirs asleep", false);
+    long after = product(mine, "Mine after", true);
+    long sleepyAfter = product(mine, "Mine after, inactive", false);
+
+    given()
+        .basePath("")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) before, (int) after, (int) sleepyBefore, (int) sleepyAfter))
+        .body("nextCursor", nullValue());
+
+    // The cursor tenant A's owner gets for limit=1 is the tag and the key of A's first row, so
+    // this is the one A's owner would hand over. B reads only B's own rows after that position.
+    given()
+        .basePath("")
+        .queryParam("after", productCursor(true, a1))
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) after, (int) sleepyBefore, (int) sleepyAfter))
+        .body("nextCursor", nullValue());
+    given()
+        .basePath("")
+        .queryParam("after", productCursor(true, a2))
+        .queryParam("limit", 1)
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) after))
+        .body("nextCursor", notNullValue());
+    given()
+        .basePath("")
+        .queryParam("after", productCursor(false, a1))
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) sleepyAfter));
+    // A position that no row has is only a position.
+    given()
+        .basePath("")
+        .queryParam("after", productCursor(true, Long.MAX_VALUE))
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) sleepyBefore, (int) sleepyAfter));
+  }
+
+  @Test
+  void listingProductsWithoutACredentialIsUnauthorizedWhateverIsAsked() {
+    for (String query : new String[] {"", "?limit=1", "?limit=abc&after=!!!", "?q=toc&limit=0"})
+      given().basePath("").get("/api/products" + query).then().statusCode(401);
   }
 }

@@ -5,9 +5,8 @@
 // page when something reloads it (ADR 0004; UI design 6.3: a fetch never clears the table).
 import { useCallback, useState } from "react";
 import { loadRows, type Get, type QueryValue, type Rows } from "./paging";
+import { firstPage, wantedFor, withMore } from "./rows-wanted";
 import { useLoad } from "./use-load";
-
-export const PAGE_SIZE = 50;
 
 interface Options {
   /** False until the page can call the API (the session has a token). */
@@ -20,17 +19,15 @@ interface Options {
 /** `get` must keep its identity between renders. The query is compared by value. */
 export function useRows<T>(get: Get, path: string, query: Record<string, QueryValue>, options: Options = {}) {
   const key = JSON.stringify(query);
-  const [asked, setAsked] = useState({ key, want: PAGE_SIZE });
+  const [stored, setAsked] = useState(() => firstPage(key));
   // A different query starts again from one page, and forgets the rows asked for under the last one.
-  let want = asked.want;
-  if (asked.key !== key) {
-    want = PAGE_SIZE;
-    setAsked({ key, want });
-  }
+  const asked = wantedFor(stored, key);
+  if (asked !== stored) setAsked(asked);
+  const { want } = asked;
   const fetchRows = useCallback((): Promise<Rows<T>> => loadRows<T>(get, path, JSON.parse(key), want), [get, path, key, want]);
   const { data, loading, reload, edit: editData, loadedAt, failures } = useLoad(fetchRows, options);
 
-  const loadMore = useCallback(() => setAsked({ key, want: want + PAGE_SIZE }), [key, want]);
+  const loadMore = useCallback(() => setAsked(withMore(asked)), [asked]);
   /** Change the rows the page holds, e.g. after the owner saves one. */
   const edit = useCallback((change: (rows: T[]) => T[]) => editData((all) => all && { ...all, items: change(all.items) }), [editData]);
 

@@ -154,6 +154,7 @@ cancelled (the declaration order of `OrderRules.Status`, never a string compared
 cursors like `["o", "placed", 51]`; quotes come newest number first, `["q", 51]`. `q` is a case-insensitive substring of
 the reseller's name, or the exact number: `12` or `#12` on orders, `12`, `Q12` or `#Q12` on quotes (1 to 18 digits,
 at least 1; anything else is only a name). A mobile number, a link token and an item name are not searched.
+A status only moves an order later in the list, so a status change between two pages can make an order come again but never skips one; the dashboard holds a repeated row once, as its later read.
 `GET /orders/counts?date=YYYY-MM-DD` answers `{placed, confirmed, delivered, cancelled, earliestOpenDeliveryDate}`, each
 status `{count, total}` with the total in pesos, for one delivery date or, with no `date`, for all; the earliest open date
 is the earliest delivery date of a placed or confirmed order, null when there is none. It is one grouped query.

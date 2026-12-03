@@ -1,5 +1,6 @@
 import type { ResellerView } from "../api-types";
 import { TIME_ZONE } from "../format";
+import type { Get } from "./paging";
 
 export type LinkStatus = { expired: boolean; label: string };
 
@@ -18,4 +19,8 @@ export function linkStatus(reseller: Pick<ResellerView, "linkExpiresAt">, now: D
   // The API refuses a link at its expiry, not only after it.
   const expired = now.getTime() >= expiresAt.getTime();
   return { expired, label: `Link ${expired ? "expired" : "expires"} ${expiryDay(expiresAt)}` };
+}
+
+export function findReseller(get: Get, id: number, name: string): Promise<ResellerView | null> {
+  throw new Error("not implemented");
 }

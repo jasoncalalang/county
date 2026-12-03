@@ -11,7 +11,7 @@ eight other places in the dashboard read those lists: about 23 cycles together.
 
 | PR | Branch | Contents | Migration |
 |---|---|---|---|
-| A | `pi4-search-pagination` (this one; stacked on `fix-quote-create-stale-counters`, #36) | The paging and search machinery; products and resellers, API and screens | none |
+| A | `pi4-search-pagination` (this one; on `main`, which has `fix-quote-create-stale-counters`, #36, merged) | The paging and search machinery; products and resellers, API and screens | none |
 | B | `pi4-order-lists`, stacked on A | Orders and quotes, API and screens; the two count endpoints the screens need | none |
 
 Each PR runs the build and review loop on its own. `web.yml` runs the real-stack tier on every
@@ -264,7 +264,7 @@ happen: for seconds during a rollout, and for as long as a tab stays open after 
 | Mix | What happens | Why it is safe |
 |---|---|---|
 | New web, older API | Lists come back as bare arrays; `limit`, `after` and `q` are ignored; `/orders/counts` and `/quotes/counts` are 404 | `paged: false`: every row is shown in the older API's order with no search box and no "Load more"; chips have no numbers, there is no summary line, navigation count or Production run footer; the default date falls back to the settings preview, as it does today when the orders call fails. Less is shown, nothing wrong. G2, G6, E5, E11 |
-| Older web (an open tab), new API | The tab reads `{items, nextCursor}` as an array: list pages stop with the framework's error screen at the next load or poll, and the navigation count goes blank. Saves and actions still work | Nothing wrong is shown, and a reload fixes it. Nothing is deployed yet (board row D5), so no such tab exists for this release. Decision 2 |
+| Older web (an open tab), new API | The tab reads `{items, nextCursor}` where it expects an array. Checked in the code of `main` before this work, for the two lists PR A changes (`/products`, `/resellers`): **Products** and **Resellers** stop on the framework's error screen (`sortProducts` spreads the object, `resellers.map` is not a function); **Order detail** and **Quote detail** stop on it too once the order or quote has loaded (`people?.find` is not a function); **Price tiers** stops on it as soon as a tier is listed (`resellersOn` calls `.filter`); **New quote** never finishes loading: its fetch throws in `quoteChoices`, so the tab shows the placeholder and the toast "Could not load resellers and products, try again"; **Orders** on a date that has orders is fine, but on a date with none it reads `(await get("/resellers")).length > 0` as `undefined > 0` and tells a business that has resellers "No orders yet. Add a reseller and send them their link.", which is wrong, not just broken. Saves and actions on a page that did load still work. PR B's lists (`/orders`, `/quotes`, the navigation count) are expected to fail the same way and are to be checked when B is built | A reload fixes every one of them. Most stop loudly, but the Orders text is wrong information on screen, so "nothing wrong is shown" does not hold for an old tab, and the plan's answer is the deploy note: reload open dashboards. Nothing is deployed yet (board row D5), so no such tab exists for this release. Decision 2 |
 | Between the two PRs | After A, `/orders` and `/quotes` still answer arrays and their screens are as today | Each PR changes an endpoint and its readers together |
 
 Each PR starts by making the web read both shapes for its lists, before any endpoint changes,
@@ -442,7 +442,7 @@ different answer is a follow-up cycle before the PR merges.
 2. **The answer becomes `{items, nextCursor}` on the same paths**, as W6 says, not a bare array
    with the cursor in a header. Why: a header cannot tell "last page" from "older API", so an
    ignored `q` would show every row as a match; and an older tab given 50 rows as an array
-   would show wrong totals silently, where the envelope stops it loudly. Cost: an open tab from
+   would show wrong totals silently, where the envelope stops it loudly (Orders on a date with no orders is the one page that shows wrong text, see the skew table). Cost: an open tab from
    before this release must be reloaded. Alternative if that is not acceptable: new paths and
    the old ones kept for a release.
 3. **Page size 50, 1 to 200, refused outside it** rather than clamped. Why: W6's numbers; the
@@ -485,13 +485,20 @@ New quote; `resellerCount` on a price tier; finding an order by number across ev
 
 ### Open for Jason
 
-Nothing here blocks the build. Two things only he can settle, neither needed to start:
+Nothing here blocks the build. Three things only he can settle, none needed to start:
 
 1. `county-architecture`: the functional spec's section 9 line and section 12 row on search and
    paging, and the roadmap's increment 4, need to say this is built. Not part of these PRs; say
    who updates them.
 2. Decision 2's cost, before the first deployment that has real users: whether a forced reload
    of open dashboards is acceptable for a release that changes a list's shape.
+3. Names now travel in `GET` query strings, which edge logs keep: a product or reseller search
+   puts the text in `q`, and `findReseller` sends a reseller's full name on every Order detail and
+   Quote detail view. Before, no name was in an address. The alternative is a `GET
+   /resellers/{id}` endpoint, which decision 10 left out; it is not built. Jason decides whether a
+   name in a logged address is acceptable for the first deployment with real users, or whether
+   that endpoint comes first (CLAUDE.md: never log tokens, order links or mobile numbers; names
+   are not on that list, and mobile numbers are never searched or sent in `q`).
 
 ## 7. Playbook row
 

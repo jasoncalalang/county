@@ -1134,6 +1134,27 @@ paths:
       summary: Open
       security:
       - SecurityScheme: []
+  /api/invitations/{id}/accept:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: Joined
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Accept
+      security:
+      - SecurityScheme: []
   /api/me:
     get:
       tags:

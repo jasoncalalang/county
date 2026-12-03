@@ -320,6 +320,14 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      numbers from the business row never loads it unlocked first, because the lock would then
      return that earlier copy and the flush would write its stale counters back.
 
+  3. `staff_invitation` (PI5, ADR 0022): inviting locks the business for writing, then the address's invitation
+     if one exists, so two invites cannot both take the last of the 50 places; cancelling locks only the invitation
+     (the `DELETE` that removes it); joining takes the per-identity advisory lock (the one a first sign-in and
+     `POST /tenants` take, always a transaction's first lock), then the invitation, and none of the canonical four. A
+     cancel that commits while a join waits leaves the join a 404; two joins by one user, or a join and a create,
+     run one after the other and the second is a 409. `staff_member` is not a lock target: rows are inserted and
+     deleted, and nothing waits on one. A request running when a removal commits finishes; the next is refused.
+
   `discrepancy_report` and its lines are not a lock target: filing and resolving lock the order for
   writing (the reseller first, on a reseller's request) and nothing locks a report on its own; the
   report's key is checked and its row written under that order lock, and `UNIQUE (tenant_id, order_id)`

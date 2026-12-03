@@ -40,6 +40,11 @@ public class StaffInvitation extends PanacheEntityBase {
         .firstResultOptional();
   }
 
+  /** The invitation with this id, whatever business it is in, locked for writing, if it exists. */
+  public static Optional<StaffInvitation> lockedById(long id) {
+    return Optional.ofNullable(findById(id, PESSIMISTIC_WRITE));
+  }
+
   /** How many invitations the business holds, expired ones included. */
   public static long countIn(long tenant) {
     return count("tenantId", tenant);

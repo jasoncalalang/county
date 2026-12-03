@@ -18,6 +18,9 @@ public class StaffMember extends PanacheEntityBase {
   @Column(name = "user_id")
   public long userId;
 
+  @Column(name = "invited_by_user_id")
+  public long invitedByUserId;
+
   @Column(name = "joined_at")
   public Instant joinedAt;
 

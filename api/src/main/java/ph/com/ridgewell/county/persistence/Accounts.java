@@ -16,7 +16,7 @@ public class Accounts {
 
   // Authentication has already verified the Google token. Profile fields are
   // descriptive only: email is never an account-linking or authorization key.
-  private static AppUser user(String subject, String name, String email) {
+  static AppUser user(String subject, String name, String email) {
     if (subject == null || subject.isBlank()) throw Refusal.unauthenticated();
     // Serialize first-sign-in provisioning for this identity. Hash collisions merely
     // serialize unrelated identities; the composite primary key is authoritative.

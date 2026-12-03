@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import ph.com.ridgewell.county.domain.InvitationRules;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
@@ -18,6 +19,7 @@ import ph.com.ridgewell.county.domain.Results;
 @ApplicationScoped
 public class Invitations {
   @Inject Clock clock;
+  @Inject Tenants tenants;
 
   /**
    * The unexpired invitations the token can claim, oldest first, each with the inviting
@@ -49,9 +51,33 @@ public class Invitations {
 
   /**
    * Joins the signed-in user to the business that invited the token's address, and deletes the
-   * invitation.
+   * invitation, in one transaction. The membership is the user behind {@code subject}: the address
+   * is read once, here, and never again.
+   *
+   * <p>Locks follow ADR 0015. The first lock is the per-identity advisory lock a first sign-in
+   * and {@code POST /tenants} also take, so a user cannot join and create at once and two joins by
+   * one user run one after the other. Then the invitation, locked for writing: a cancel that
+   * committed while this waited leaves nothing, and this is a 404. None of the canonical four is
+   * locked. A caller who owns or belongs to a business is a 409 whatever the id; an unclaimable
+   * token, an unknown, expired, cancelled or another person's invitation is one 404.
    */
+  @Transactional
   public void accept(String subject, Requests.TokenEmail token, long id) {
-    throw new UnsupportedOperationException();
+    var user = Accounts.user(subject, null, null);
+    if (tenants.memberOf(user.id).isPresent())
+      throw Refusal.conflict("You already belong to a business");
+    String address = InvitationRules.claimable(token).orElseThrow(Refusal::notFound);
+    var invitation = StaffInvitation.lockedById(id).orElseThrow(Refusal::notFound);
+    Instant at = Times.now(clock);
+    if (!invitation.email.equals(address) || InvitationRules.expired(invitation.expiresAt, at))
+      throw Refusal.notFound();
+    var member = new StaffMember();
+    member.tenantId = invitation.tenantId;
+    member.userId = user.id;
+    member.invitedByUserId = invitation.invitedByUserId;
+    member.joinedAt = at;
+    member.persist();
+    invitation.delete();
+    StaffMember.flush();
   }
 }

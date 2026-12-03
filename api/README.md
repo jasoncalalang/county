@@ -97,13 +97,17 @@ An address is plain ASCII, trimmed and lower-cased and nothing else: dots and pl
 most 50 staff and open invitations together (409; renewing still works), and an expired invitation counts until it is cancelled.
 An invitation can be claimed only by a token whose `email_verified` is the JSON value true and whose address is `@gmail.com` or
 whose token names a Workspace domain (`hd`): Google is authoritative for those. Accepting joins the user behind the token's
-`sub`, deletes the invitation, and is 409 ("You already belong to a business") for an owner or staff member whatever the id; an
+`sub`, records the token's name and email on the user as `GET /me` does (so the owner's list names them even if they never open
+the dashboard), deletes the invitation, and is 409 ("You already belong to a business") for an owner or staff member whatever the id; an
 unclaimable token and an unknown, expired, cancelled or another person's invitation are one 404. The address is read from the token
 once, to match; no stored email is ever used to match, and nothing is logged or answered with an address. Removing a staff member
-ends their access at their next call (404) and keeps their name on the events they caused; links they saw keep working until the
-owner reissues them. Deploy note: rolling back from this release to the previous one while staff exist is not safe (that release
+ends their access at their next call (404), deletes in the same transaction the business's invitations for the address county last
+saw for them (`app_user.email`, trimmed and lower-cased; an invitation to another address of theirs stays open), and keeps their
+name on the events they caused; links they saw keep working until the owner reissues them. Deploy note: rolling back from this release to the previous one while staff exist is not safe (that release
 honours `staff_member` rows, records the owner's user id on a staff member's actions and has no way to remove staff); roll back past
-it, or delete the `staff_member` rows first.
+it, or delete the `staff_member` rows first. Neither rollback starts as configured: an older release does not start on a newer schema
+(Flyway refuses the migrations it does not have), so both wait for the playbook's H3 row; the chart's `maxUnavailable: 0` keeps the
+newer pod serving meanwhile.
 
 Operations below are named by the area that carries them: `/me`, `POST /tenants`, `GET/PUT /settings`,
 `GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`,
@@ -345,7 +349,8 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
 
   3. `staff_invitation` (PI5, ADR 0022): inviting locks the business for writing, then the address's invitation
      if one exists, so two invites cannot both take the last of the 50 places; cancelling locks only the invitation
-     (the `DELETE` that removes it); joining takes the per-identity advisory lock (the one a first sign-in and
+     (the `DELETE` that removes it); removing a staff member deletes the staff row, then at most one invitation row (the one for
+     the address county last saw for them), and takes no business lock; joining takes the per-identity advisory lock (the one a first sign-in and
      `POST /tenants` take, always a transaction's first lock), then the invitation, and none of the canonical four. A
      cancel that commits while a join waits leaves the join a 404; two joins by one user, or a join and a create,
      run one after the other and the second is a 409. `staff_member` is not a lock target: rows are inserted and

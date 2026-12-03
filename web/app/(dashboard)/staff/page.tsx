@@ -1,5 +1,5 @@
 "use client";
-// 6.10 Staff (ADR 0022): who works in the business, who is invited, and the owner's two ways to take
+// Staff (ADR 0022; the UI design has no section for it): who works in the business, who is invited, and the owner's two ways to take
 // someone out. The owner's page: staff see why not, and the page asks the API for nothing.
 import { useCallback, useState } from "react";
 import type { StaffInvitationView, StaffMemberView, StaffView } from "@/lib/api-types";

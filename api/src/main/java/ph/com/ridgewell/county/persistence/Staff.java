@@ -65,15 +65,24 @@ public class Staff {
   @Transactional
   public Invited invite(String subject, String address) {
     var caller = tenants.caller(subject);
-    Business.findById(caller.tenantId(), PESSIMISTIC_WRITE);
+    lockBusiness(caller.tenantId());
     var existing = StaffInvitation.lockedByAddress(caller.tenantId(), address);
     Instant at = Times.now(clock);
     if (existing.isPresent()) return new Invited(true, renew(existing.get(), caller.userId(), at));
-    long people = StaffMember.countIn(caller.tenantId()) + StaffInvitation.countIn(caller.tenantId());
+    requireRoomFor(caller.tenantId());
+    return new Invited(false, add(caller.tenantId(), caller.userId(), address, at));
+  }
+
+  /** The first read of the business row, so concurrent invites count one after the other. */
+  private static void lockBusiness(long tenant) {
+    Business.findById(tenant, PESSIMISTIC_WRITE);
+  }
+
+  private static void requireRoomFor(long tenant) {
+    long people = StaffMember.countIn(tenant) + StaffInvitation.countIn(tenant);
     if (people >= InvitationRules.MAX_PEOPLE)
       throw Refusal.conflict(
           "A business can have at most " + InvitationRules.MAX_PEOPLE + " staff and open invitations");
-    return new Invited(false, add(caller.tenantId(), caller.userId(), address, at));
   }
 
   private static Results.StaffInvitation renew(StaffInvitation invitation, long userId, Instant at) {

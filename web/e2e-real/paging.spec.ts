@@ -1,7 +1,9 @@
 // Paging and search on the real stack (PI4): the real API's pages, cursors and search, read by the
 // production web build. The fake API's version of these screens is in e2e/demo.spec.ts; this one
 // catches drift between the two, and checks that a second owner never reads the first owner's rows.
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { API_URL } from "./env";
 import { addProductApi, addResellerApi, createBusinessApi, ownerApi, signedIn } from "./support";
 
 const ALICE = "paging-alice";
@@ -70,4 +72,80 @@ test("50 products and Load more, a search of products and of resellers, and a se
   expect((await ownerApi(BOB, "/products?q=tocino")).body).toEqual({ items: [], nextCursor: null });
   expect((await ownerApi(BOB, "/resellers?q=rosa")).body).toEqual({ items: [], nextCursor: null });
   expect((await ownerApi(BOB, "/products?limit=0")).status).toBe(422);
+});
+
+const CARLA = "paging-carla";
+
+/** Straight to the API under a reseller's link, as the order page does. */
+async function orderThroughLink(link: string, productId: number) {
+  const token = link.split("/order/")[1];
+  const placed = await fetch(`${API_URL}/order/${token}/orders`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ lines: [{ productId, quantity: 1 }], note: "", idempotencyKey: randomUUID() }),
+  });
+  expect(placed.status).toBe(201);
+}
+
+test("51 orders for one date: the chips say 51 over 50 rows, a search finds by reseller and by number, and so does a quote search", async ({ browser }) => {
+  await createBusinessApi(CARLA, "Carla Foods");
+  // Orders are placed in real time and belong to a delivery date that changes at the cut-off, so the cut-off is put 12 hours away.
+  const manila = new Date(Date.now() + (8 + 12) * 3_600_000);
+  const cutoff = `${String(manila.getUTCHours()).padStart(2, "0")}:${String(manila.getUTCMinutes()).padStart(2, "0")}`;
+  const settings = (await ownerApi(CARLA, "/settings")).body as { name: string; deliveryDays: number[] };
+  expect((await ownerApi(CARLA, "/settings", { method: "PUT", body: { name: settings.name, cutoff, deliveryDays: settings.deliveryDays } })).status).toBe(200);
+  const productId = await addProductApi(CARLA, "Longganisa Hamonado", "pack", 120);
+  const rosa = await addResellerApi(CARLA, "Carla Rosa", "0917 000 4444");
+  const tomas = await addResellerApi(CARLA, "Carla Tomas", "0917 000 5555");
+  for (let i = 0; i < 50; i += 1) await orderThroughLink(rosa.orderLink, productId);
+  await orderThroughLink(tomas.orderLink, productId);
+  // Quotes #Q1 and #Q3 for Rosa, #Q2 for Tomas.
+  const expiresOn = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date(Date.now() + 7 * 86_400_000));
+  for (const reseller of [rosa, tomas, rosa]) {
+    const made = await ownerApi(CARLA, "/quotes", { method: "POST", body: { resellerId: reseller.id, lines: [{ productId, quantity: 1 }], expiresOn } });
+    expect(made.status).toBe(201);
+  }
+
+  const page = await signedIn(browser, CARLA);
+  await page.goto("/orders");
+  const table = page.getByRole("table");
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Placed 51" })).toBeVisible();
+  await expect(page.getByText("51 orders · ₱6,120.00")).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(51); // the header and 50 orders, newest first: #51 down to #2
+  await expect(table.getByRole("link", { name: "#51", exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "#1", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Orders, 51 to confirm" })).toBeVisible();
+
+  const search = page.getByRole("search");
+  await search.getByLabel("Search orders").fill("TOMAS");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("link", { name: "#51", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All 51" })).toBeVisible(); // a search does not change the chips
+  await search.getByLabel("Search orders").fill("#7");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("link", { name: "#7", exact: true })).toBeVisible();
+  await search.getByLabel("Search orders").fill("zzz");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByText("No orders match “zzz”.")).toBeVisible();
+  await search.getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row")).toHaveCount(51);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+
+  await page.goto("/quotes");
+  await expect(page.getByRole("button", { name: "All 3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Draft 3" })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await search.getByLabel("Search quotes").fill("tomas");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("link", { name: "#Q2", exact: true })).toBeVisible();
+  await search.getByLabel("Search quotes").fill("#Q3");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("link", { name: "#Q3", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All 3" })).toBeVisible();
 });

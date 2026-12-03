@@ -5,6 +5,7 @@ import jakarta.transaction.Transactional;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Role;
 
 /** Who the caller is: their user, their business and their role in it. */
 @ApplicationScoped
@@ -45,7 +46,8 @@ public class Accounts {
     return new Results.Me(
         subject,
         new Results.User(user.id, user.displayName, user.email),
-        business == null ? null : BusinessResults.of(business));
+        business == null ? null : BusinessResults.of(business),
+        business == null ? null : Role.OWNER);
   }
 
   @Transactional

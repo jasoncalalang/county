@@ -23,7 +23,15 @@ public final class Views {
       @Schema(nullable = true) String email) {}
 
   @Schema(name = "MeView")
-  public record Me(String subject, User user, @Schema(nullable = true) Business tenant) {}
+  public record Me(
+      String subject,
+      User user,
+      @Schema(nullable = true) Business tenant,
+      @Schema(
+              enumeration = {"owner", "staff"},
+              nullable = true,
+              description = "What the caller is in that business; null with no business")
+          String role) {}
 
   @Schema(name = "BusinessView")
   public record Business(

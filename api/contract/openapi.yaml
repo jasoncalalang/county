@@ -298,6 +298,14 @@ components:
           anyOf:
           - $ref: "#/components/schemas/BusinessView"
           - type: "null"
+        role:
+          type:
+          - string
+          - "null"
+          description: What the caller is in that business; null with no business
+          enum:
+          - owner
+          - staff
     OrderCountsView:
       description: "The orders of one delivery date, or of every date, by status"
       type: object

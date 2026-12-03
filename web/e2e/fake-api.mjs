@@ -437,9 +437,12 @@ createServer(async (req, res) => {
       for (const i of input?.invitations ?? []) db.invitations.push({ id: db.nextId++, email: i.email, invitedAt: now(), expiresAt: i.expiresAt ?? invitationExpiry() });
       return send(res, 204);
     }
-    // Test hook: businesses that have invited the signed-in person's address, until the next reset.
+    // Test hook: the signed-in person's address, and the businesses that have invited it, until the
+    // next reset.
     if (req.method === "POST" && path === "/__invitations") {
-      for (const i of (await body(req))?.invitations ?? []) db.open.push({ id: db.nextId++, businessName: i.businessName, invitedAt: now(), expiresAt: invitationExpiry() });
+      const input = await body(req);
+      db.userEmail = input?.email ?? null;
+      for (const i of input?.invitations ?? []) db.open.push({ id: db.nextId++, businessName: i.businessName, invitedAt: now(), expiresAt: invitationExpiry() });
       return send(res, 204);
     }
     // Test hook: ninety days have passed for this link.
@@ -590,7 +593,7 @@ createServer(async (req, res) => {
     const member = db.role !== "none" && db.tenant;
     // An API from before staff sends no role: every member of a business is its owner.
     const role = db.legacy ? {} : { role: member ? (db.role ?? "owner") : null };
-    if (path === "/me") return send(res, 200, { subject: "e2e", user: { id: 1, displayName: "E2E", email: null }, tenant: member ? db.tenant : null, ...role });
+    if (path === "/me") return send(res, 200, { subject: "e2e", user: { id: 1, displayName: "E2E", email: db.userEmail ?? null }, tenant: member ? db.tenant : null, ...role });
     // An API from before staff has neither the staff operations nor invitations.
     if (db.legacy && /^\/(staff|invitations)(\/|$)/.test(path)) return problem(res, 404, "Not found");
     if (path === "/invitations" && req.method === "GET") {

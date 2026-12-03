@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OpenInvitationView } from "../api-types";
 import { ApiError } from "./api";
-import { loadInvitations } from "./invitations";
+import { joinFailure, loadInvitations } from "./invitations";
 
 // The invitations a signed-in person can accept. An API from before staff has no such list and
 // answers 404: the set-up screen then shows no cards and no error.
@@ -31,5 +31,33 @@ describe("loadInvitations", () => {
   it("throws on any other failure, so the screen can tell it from none", async () => {
     await expect(loadInvitations(vi.fn().mockRejectedValue(new ApiError({ status: 500 })))).rejects.toBeInstanceOf(ApiError);
     await expect(loadInvitations(vi.fn().mockRejectedValue(new TypeError("network")))).rejects.toThrow("network");
+  });
+});
+
+describe("joinFailure", () => {
+  it("sends a person who already has a business to Orders, with nothing to say", () => {
+    expect(joinFailure(new ApiError({ status: 409, detail: "You already belong to a business" }))).toEqual({
+      goToOrders: true,
+      message: null,
+      gone: false,
+    });
+  });
+
+  it("says the invitation is no longer open on a 404, and drops its card", () => {
+    expect(joinFailure(new ApiError({ status: 404, detail: "Not found" }))).toEqual({
+      goToOrders: false,
+      message: "This invitation is no longer open",
+      gone: true,
+    });
+  });
+
+  it("says nothing on a 401, which is already on its way to sign-in", () => {
+    expect(joinFailure(new ApiError({ status: 401 }))).toEqual({ goToOrders: false, message: null, gone: false });
+  });
+
+  it("says to try again for anything else, and keeps the card", () => {
+    const again = { goToOrders: false, message: "Could not join, try again", gone: false };
+    expect(joinFailure(new ApiError({ status: 500 }))).toEqual(again);
+    expect(joinFailure(new TypeError("network"))).toEqual(again);
   });
 });

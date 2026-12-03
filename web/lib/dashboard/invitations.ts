@@ -13,3 +13,17 @@ export async function loadInvitations(get: Get): Promise<OpenInvitationView[]> {
     throw error;
   }
 }
+
+/** What the set-up screen does after a refused Join. */
+export interface JoinFailure {
+  /** The person already belongs to a business: Orders is where they go. */
+  goToOrders: boolean;
+  /** What to say, or null for nothing (a 401 is already on its way to sign-in). */
+  message: string | null;
+  /** The invitation is not open any more: its card goes. */
+  gone: boolean;
+}
+
+export function joinFailure(_error: unknown): JoinFailure {
+  throw new Error("not built");
+}

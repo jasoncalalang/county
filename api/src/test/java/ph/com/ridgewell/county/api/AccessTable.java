@@ -1,0 +1,115 @@
+package ph.com.ridgewell.county.api;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import ph.com.ridgewell.county.domain.Access;
+
+/**
+ * ADR 0022's table of who may call what, pinned: one row for every operation outside a reseller's
+ * {@code /api/order/{token}}, as {@code "VERB path"} with no leading slash. A new operation has to
+ * be added here, with the level its plan states, before the build passes.
+ */
+final class AccessTable {
+  private AccessTable() {}
+
+  static final Map<String, Access> LEVELS = levels();
+
+  private static Map<String, Access> levels() {
+    Map<String, Access> levels = new LinkedHashMap<>();
+    for (String operation :
+        new String[] {"GET me", "POST tenants", "GET settings/preview"})
+      levels.put(operation, Access.SIGNED_IN);
+    for (String operation :
+        new String[] {
+          "GET orders",
+          "GET orders/counts",
+          "GET orders/{id}",
+          "POST orders/{id}/confirm",
+          "POST orders/{id}/cancel",
+          "POST orders/{id}/deliver",
+          "POST orders/{id}/mark-paid",
+          "GET discrepancies",
+          "GET orders/{id}/discrepancy",
+          "POST orders/{id}/discrepancy",
+          "POST orders/{id}/discrepancy/approve",
+          "POST orders/{id}/discrepancy/decline",
+          "GET quotes",
+          "GET quotes/counts",
+          "POST quotes",
+          "GET quotes/{id}",
+          "POST quotes/{id}/send",
+          "POST quotes/{id}/cancel",
+          "GET production-run",
+          "GET products",
+          "GET price-tiers",
+          "GET resellers",
+          "POST resellers",
+          "POST resellers/{id}/reissue-link",
+          "GET settings"
+        }) levels.put(operation, Access.MEMBER);
+    for (String operation :
+        new String[] {
+          "POST products",
+          "PUT products/{id}",
+          "POST price-tiers",
+          "PUT price-tiers/{id}",
+          "GET price-tiers/{id}/prices",
+          "PUT products/{id}/tier-prices/{tierId}",
+          "DELETE products/{id}/tier-prices/{tierId}",
+          "PUT resellers/{id}/price-tier",
+          "PUT resellers/{id}",
+          "POST resellers/{id}/block",
+          "POST resellers/{id}/unblock",
+          "PUT settings",
+          "PUT settings/order-window"
+        }) levels.put(operation, Access.OWNER);
+    return Map.copyOf(levels);
+  }
+
+  /** The operations at one level. */
+  static Set<String> at(Access level) {
+    return LEVELS.entrySet().stream()
+        .filter(e -> e.getValue() == level)
+        .map(Map.Entry::getKey)
+        .collect(java.util.stream.Collectors.toUnmodifiableSet());
+  }
+
+  /** The table's row for an operation of the contract: {@code get /api/orders/{id}} is {@code GET orders/{id}}. */
+  static String keyOf(String verb, String contractPath) {
+    return verb.toUpperCase() + " " + contractPath.replaceFirst("^/api/", "");
+  }
+
+  /** The query string a read needs to be a valid request, or none. */
+  static String validQuery(String operation) {
+    return operation.equals("GET production-run") ? "?date=2026-12-03" : "";
+  }
+
+  /** A body the operation accepts, for a caller who is allowed to send it. */
+  static String validBody(String operation) {
+    String business = "{\"name\":\"Walk\",\"cutoff\":\"16:00\",\"deliveryDays\":[1,2,3]}";
+    String product = "{\"name\":\"Walk product\",\"unit\":\"pack\",\"price\":120}";
+    String tier = "{\"name\":\"Walk tier\"}";
+    String reseller = "{\"name\":\"Walk reseller\",\"mobile\":\"+639171234567\"}";
+    return switch (operation) {
+      case "POST tenants", "PUT settings" -> business;
+      case "PUT settings/order-window" -> "{\"restrictedDays\":[]}";
+      case "POST products", "PUT products/{id}" -> product;
+      case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
+      case "PUT products/{id}/tier-prices/{tierId}" -> "{\"price\":100}";
+      case "PUT resellers/{id}/price-tier" -> "{\"priceTierId\":1}";
+      case "POST resellers", "PUT resellers/{id}" -> reseller;
+      case "POST orders/{id}/deliver" -> "{\"paid\":true}";
+      case "POST quotes" ->
+          "{\"resellerId\":1,\"lines\":[{\"productId\":1,\"quantity\":1}],\"note\":\"\","
+              + "\"expiresOn\":\"2030-01-01\"}";
+      case "POST orders/{id}/discrepancy" ->
+          "{\"lines\":[{\"productId\":1,\"receivedQuantity\":1}],\"note\":\"\","
+              + "\"idempotencyKey\":\""
+              + UUID.randomUUID()
+              + "\"}";
+      default -> "{}";
+    };
+  }
+}

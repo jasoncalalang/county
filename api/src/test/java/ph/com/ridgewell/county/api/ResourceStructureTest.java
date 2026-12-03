@@ -19,9 +19,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.Access;
 
 /**
  * Keeps the owner resources and services split by area, and every owner resource behind
@@ -114,6 +116,54 @@ class ResourceStructureTest {
     assertTrue(owners >= 4, "Found only " + owners + " owner resources");
     assertTrue(tokenOperations >= 12, "Found only " + tokenOperations + " reseller operations");
     assertEquals(List.of(), unauthenticated, "Operations outside order/{token} without @Authenticated");
+  }
+
+  @Test
+  void everyOperationOutsideAResellersOrderTokenPathDeclaresItsAccessLevelAndNoOtherDoes()
+      throws IOException {
+    List<String> undeclared = new ArrayList<>();
+    List<String> declaredOnAReseller = new ArrayList<>();
+    List<String> declaredOnAClass = new ArrayList<>();
+    for (Class<?> resource : resources()) {
+      if (resource.isAnnotationPresent(Requires.class))
+        declaredOnAClass.add(resource.getSimpleName());
+      for (Method m : resource.getDeclaredMethods()) {
+        if (verb(m) == null) continue;
+        String operation = resource.getSimpleName() + " " + verb(m) + " " + fullPath(resource, m);
+        boolean declared = m.isAnnotationPresent(Requires.class);
+        if (under(fullPath(resource, m), TOKEN_PATH)) {
+          if (declared) declaredOnAReseller.add(operation);
+        } else if (!declared) undeclared.add(operation);
+      }
+    }
+    assertEquals(List.of(), undeclared, "Operations with no @Requires");
+    assertEquals(List.of(), declaredOnAReseller, "A link's operations take no level");
+    assertEquals(List.of(), declaredOnAClass, "@Requires goes on a method, never a class");
+  }
+
+  /** The declared level of every operation outside a reseller's link, as "VERB path". */
+  private static Map<String, Access> declaredLevels() throws IOException {
+    Map<String, Access> levels = new TreeMap<>();
+    for (Class<?> resource : resources())
+      for (Method m : resource.getDeclaredMethods()) {
+        if (verb(m) == null || under(fullPath(resource, m), TOKEN_PATH)) continue;
+        Requires requires = m.getAnnotation(Requires.class);
+        levels.put(verb(m) + " " + fullPath(resource, m), requires == null ? null : requires.value());
+      }
+    return levels;
+  }
+
+  @Test
+  void eachDeclaredLevelIsTheOneInAdr0022sTableAndEveryOperationHasARow() throws IOException {
+    assertEquals(new TreeMap<>(AccessTable.LEVELS), declaredLevels());
+  }
+
+  @Test
+  void ofTodays41OperationsThreeAreSignedInTwentyFiveMemberAndThirteenOwnerOnly() {
+    assertEquals(41, AccessTable.LEVELS.size());
+    assertEquals(3, AccessTable.at(Access.SIGNED_IN).size());
+    assertEquals(25, AccessTable.at(Access.MEMBER).size());
+    assertEquals(13, AccessTable.at(Access.OWNER).size());
   }
 
   /** Where each owner area lives. The most specific prefix wins, so list those first. */

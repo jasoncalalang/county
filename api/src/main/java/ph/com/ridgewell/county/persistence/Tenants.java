@@ -2,11 +2,28 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
+import jakarta.transaction.Transactional;
+import java.util.Optional;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Role;
 
 /** The one place a verified Google subject becomes a tenant. */
 @ApplicationScoped
 public class Tenants {
+  /**
+   * The business the signed-in subject belongs to and their role in it, or nothing. It reads ids
+   * only and takes no lock, so it can run before a service's own transaction.
+   */
+  @Transactional
+  public Optional<Caller> member(String subject) {
+    var identity = ExternalIdentity.google(subject);
+    if (identity == null) return Optional.empty();
+    var owned = Business.idOwnedBy(identity.userId);
+    if (owned == null) return Optional.empty();
+    return Optional.of(new Caller(identity.userId, owned, Role.OWNER));
+  }
+
   /**
    * The business owned by the signed-in Google subject, or 404. It is read without a lock: a
    * request that rewrites the business uses {@link #lockedOf}, and one that numbers from the

@@ -10,6 +10,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.Accounts;
 
 @Path("/")
@@ -24,6 +25,7 @@ public class AccountResource {
     return Subjects.of(identity);
   }
 
+  @Requires(Access.SIGNED_IN)
   @GET
   @Path("me")
   public Views.Me me() {
@@ -32,6 +34,7 @@ public class AccountResource {
     return BusinessViews.me(accounts.me(subject, jwt.getClaim("name"), jwt.getClaim("email")));
   }
 
+  @Requires(Access.SIGNED_IN)
   @POST
   @Path("tenants")
   @APIResponse(

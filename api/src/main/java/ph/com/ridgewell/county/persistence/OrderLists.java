@@ -69,13 +69,11 @@ public class OrderLists {
             query
                 .setParameter("keyRank", key.status().ordinal())
                 .setParameter("keyNumber", key.number()));
-    List<SalesOrder> rows = query.getResultList();
-    // The extra row says only that there is a next page; it is not returned.
-    boolean more = rows.size() > request.limit();
-    List<SalesOrder> page = more ? rows.subList(0, request.limit()) : rows;
-    SalesOrder last = page.isEmpty() ? null : page.getLast();
-    return new Results.Page<>(
-        summaries(tenant, page), more ? new Paging.OrderKey(last.currentStatus(), last.number) : null);
+    return Paging.page(
+        query.getResultList(),
+        request.limit(),
+        page -> summaries(tenant, page),
+        last -> new Paging.OrderKey(last.currentStatus(), last.number));
   }
 
   private List<Results.OrderSummary> summaries(long tenant, List<SalesOrder> found) {

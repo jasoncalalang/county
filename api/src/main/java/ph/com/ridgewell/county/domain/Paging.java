@@ -1,7 +1,9 @@
 package ph.com.ridgewell.county.domain;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /** What a list page asks for: how many rows, and where it starts. */
@@ -30,6 +32,18 @@ public final class Paging {
 
   /** Quotes come by number, newest first. */
   public record QuoteKey(long number) {}
+
+  /**
+   * A page from the rows a query read with {@code limit + 1} as its limit. The extra row only says
+   * that there is a next page: it is not returned, and the key of the last row returned is the
+   * cursor. {@code items} turns the rows of the page into what the page holds.
+   */
+  public static <R, T, K> Results.Page<T, K> page(
+      List<R> read, int limit, Function<List<R>, List<T>> items, Function<R, K> key) {
+    boolean more = read.size() > limit;
+    List<R> page = more ? read.subList(0, limit) : read;
+    return new Results.Page<>(items.apply(page), more ? key.apply(page.getLast()) : null);
+  }
 
   /**
    * The number a search text names: digits, written as the screen writes it ({@code prefix} is

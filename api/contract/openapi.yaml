@@ -1034,6 +1034,8 @@ paths:
       - SecurityScheme: []
   /api/me:
     get:
+      tags:
+      - Owner Resource
       responses:
         "200":
           description: OK
@@ -1046,8 +1048,6 @@ paths:
         "403":
           description: Not Allowed
       summary: Me
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/order/{token}:
@@ -2461,6 +2461,8 @@ paths:
       - SecurityScheme: []
   /api/tenants:
     post:
+      tags:
+      - Owner Resource
       requestBody:
         content:
           application/json:
@@ -2480,8 +2482,6 @@ paths:
         "400":
           description: Bad Request
       summary: Create
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
 info:

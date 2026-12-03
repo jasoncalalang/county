@@ -6,7 +6,6 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -22,25 +21,6 @@ public class OwnerResource {
 
   private String subject() {
     return Subjects.of(identity);
-  }
-
-  @GET
-  @Path("me")
-  public Views.Me me() {
-    String subject = subject();
-    var jwt = (JsonWebToken) identity.getPrincipal();
-    return BusinessViews.me(owners.me(subject, jwt.getClaim("name"), jwt.getClaim("email")));
-  }
-
-  @POST
-  @Path("tenants")
-  @APIResponse(
-      responseCode = "201",
-      content = @Content(schema = @Schema(implementation = Views.Business.class)))
-  public Response create(@jakarta.validation.constraints.NotNull @Valid Inputs.Business input) {
-    return Response.status(201)
-        .entity(BusinessViews.business(owners.create(subject(), input.toSettings())))
-        .build();
   }
 
   @GET

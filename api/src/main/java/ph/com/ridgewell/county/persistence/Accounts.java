@@ -1,17 +1,59 @@
 package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.transaction.Transactional;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
 /** Who the caller is: their user, their business and their role in it. */
 @ApplicationScoped
 public class Accounts {
-  public Results.Me me(String subject, String displayName, String email) {
-    throw new UnsupportedOperationException();
+  // Authentication has already verified the Google token. Profile fields are
+  // descriptive only: email is never an account-linking or authorization key.
+  private static AppUser user(String subject, String name, String email) {
+    if (subject == null || subject.isBlank()) throw Refusal.unauthenticated();
+    // Serialize first-sign-in provisioning for this identity. Hash collisions merely
+    // serialize unrelated identities; the composite primary key is authoritative.
+    AppUser.getEntityManager()
+        .createNativeQuery("SELECT count(*) FROM pg_advisory_xact_lock(hashtextextended(?1,0))")
+        .setParameter(1, ExternalIdentity.GOOGLE + ":" + subject)
+        .getSingleResult();
+    var identity = ExternalIdentity.google(subject);
+    if (identity == null) {
+      var created = new AppUser();
+      created.displayName = name;
+      created.email = email;
+      created.persist();
+      identity = new ExternalIdentity();
+      identity.provider = ExternalIdentity.GOOGLE;
+      identity.subject = subject;
+      identity.userId = created.id;
+      identity.persist();
+      return created;
+    }
+    AppUser existing = AppUser.findById(identity.userId);
+    if (name != null) existing.displayName = name;
+    if (email != null) existing.email = email;
+    return existing;
   }
 
+  @Transactional
+  public Results.Me me(String subject, String displayName, String email) {
+    var user = user(subject, displayName, email);
+    var business = Business.ownedBy(user.id);
+    return new Results.Me(
+        subject,
+        new Results.User(user.id, user.displayName, user.email),
+        business == null ? null : BusinessResults.of(business));
+  }
+
+  @Transactional
   public Results.Business create(String subject, Requests.Settings input) {
-    throw new UnsupportedOperationException();
+    var business = new Business();
+    business.ownerUserId = user(subject, null, null).id;
+    Owners.apply(business, input);
+    business.persist();
+    return BusinessResults.of(business);
   }
 }

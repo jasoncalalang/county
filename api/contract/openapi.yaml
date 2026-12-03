@@ -688,6 +688,29 @@ components:
           description: "Last day the reseller can accept, in the business timezone"
           type: string
           $ref: "#/components/schemas/LocalDate"
+    QuoteCountsView:
+      description: How many quotes have each status; a sent quote past its last day
+        counts as expired
+      type: object
+      properties:
+        draft:
+          type: integer
+          format: int64
+        sent:
+          type: integer
+          format: int64
+        accepted:
+          type: integer
+          format: int64
+        declined:
+          type: integer
+          format: int64
+        expired:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
     QuoteLineView:
       type: object
       properties:
@@ -2040,6 +2063,24 @@ paths:
         "400":
           description: Bad Request
       summary: Quote
+      security:
+      - SecurityScheme: []
+  /api/quotes/counts:
+    get:
+      tags:
+      - Owner Resource
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteCountsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Counts
       security:
       - SecurityScheme: []
   /api/quotes/{id}:

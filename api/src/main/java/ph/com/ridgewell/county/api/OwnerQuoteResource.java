@@ -53,6 +53,12 @@ public class OwnerQuoteResource {
         QuoteViews::summary);
   }
 
+  @GET
+  @Path("quotes/counts")
+  public Views.QuoteCounts counts() {
+    return QuoteViews.counts(lists.counts(subject()));
+  }
+
   @POST
   @Path("quotes")
   @APIResponse(

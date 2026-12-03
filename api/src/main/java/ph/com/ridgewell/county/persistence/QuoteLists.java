@@ -5,6 +5,8 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.OptionalLong;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.QuoteRules.Status;
@@ -84,6 +86,41 @@ public class QuoteLists {
           return page.stream().map(q -> Quotes.summary(q, names.get(q.resellerId), today)).toList();
         },
         last -> new Paging.QuoteKey(last.number));
+  }
+
+  /**
+   * How many quotes each status has, as read today, in one grouped query: the sent quotes past
+   * their last day are counted as expired.
+   */
+  @Transactional
+  public Results.QuoteCounts counts(String subject) {
+    LocalDate today = Quotes.today(Times.now(clock));
+    var rows =
+        Quote.getEntityManager()
+            .createQuery(
+                "select q.status, count(q), sum(case when q.expiresOn < :today then 1 else 0 end)"
+                    + " from Quote q where q.tenantId = :tenant group by q.status",
+                Object[].class)
+            .setParameter("today", today)
+            .setParameter("tenant", tenants.of(subject).id)
+            .getResultList();
+    Map<Status, Long> counts = new EnumMap<>(Status.class);
+    for (Object[] row : rows) {
+      var status = Wire.parse(Status.class, (String) row[0]);
+      long all = (Long) row[1];
+      long pastTheirDay = (Long) row[2];
+      if (status == Status.SENT) {
+        counts.merge(Status.SENT, all - pastTheirDay, Long::sum);
+        counts.merge(Status.EXPIRED, pastTheirDay, Long::sum);
+      } else counts.merge(status, all, Long::sum);
+    }
+    return new Results.QuoteCounts(
+        counts.getOrDefault(Status.DRAFT, 0L),
+        counts.getOrDefault(Status.SENT, 0L),
+        counts.getOrDefault(Status.ACCEPTED, 0L),
+        counts.getOrDefault(Status.DECLINED, 0L),
+        counts.getOrDefault(Status.EXPIRED, 0L),
+        counts.getOrDefault(Status.CANCELLED, 0L));
   }
 
   private static String statusCondition(Status wanted) {

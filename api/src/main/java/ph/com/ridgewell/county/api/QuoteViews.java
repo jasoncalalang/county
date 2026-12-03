@@ -54,4 +54,9 @@ final class QuoteViews {
   static List<Views.QuoteSummary> summaries(List<Results.QuoteSummary> quotes) {
     return quotes.stream().map(QuoteViews::summary).toList();
   }
+
+  static Views.QuoteCounts counts(Results.QuoteCounts c) {
+    return new Views.QuoteCounts(
+        c.draft(), c.sent(), c.accepted(), c.declined(), c.expired(), c.cancelled());
+  }
 }

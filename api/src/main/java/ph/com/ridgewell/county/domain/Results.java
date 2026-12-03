@@ -159,6 +159,10 @@ public final class Results {
       BigDecimal price,
       BigDecimal total) {}
 
+  /** The quotes of a business by status, as read on a day: a sent quote past its day is expired. */
+  public record QuoteCounts(
+      long draft, long sent, long accepted, long declined, long expired, long cancelled) {}
+
   public record QuoteSummary(
       long id,
       long number,

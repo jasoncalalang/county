@@ -224,6 +224,13 @@ public final class Views {
       BigDecimal price,
       BigDecimal total) {}
 
+  @Schema(
+      name = "QuoteCountsView",
+      description =
+          "How many quotes have each status; a sent quote past its last day counts as expired")
+  public record QuoteCounts(
+      long draft, long sent, long accepted, long declined, long expired, long cancelled) {}
+
   @Schema(name = "QuoteSummaryView")
   public record QuoteSummary(
       long id,

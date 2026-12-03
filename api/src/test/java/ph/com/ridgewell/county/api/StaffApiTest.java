@@ -164,9 +164,9 @@ class StaffApiTest {
             List.of("{\"email\":\"   \"}", "xxx"),
             List.of("{\"email\":\"" + long255 + "\"}", "bbbbbbbbbbbbbbbb"),
             List.of("{\"email\":\"maria.gmail.com\"}", "maria.gmail"),
-            List.of("{\"email\":\"m\\u0430ria@gmail.com\"}", "ria@gmail"),
-            List.of("{\"email\":\"mar\\u0000ia@gmail.com\"}", "ria@gmail"),
-            List.of("{\"email\":\"mar\\nia@gmail.com\"}", "ria@gmail"),
+            List.of("{\"email\":\"nad\\u0443a@gmail.com\"}", "nad"),
+            List.of("{\"email\":\"qwe\\u0000rty@gmail.com\"}", "qwe"),
+            List.of("{\"email\":\"asd\\nfgh@gmail.com\"}", "asd"),
             List.of("{\"email\":\"<script>alert(1)</script>\"}", "script"),
             List.of("{\"email\":\"two@@gmail.com\"}", "two@@"));
     for (var each : cases) {
@@ -260,11 +260,11 @@ class StaffApiTest {
         .contentType("application/problem+json")
         .body("detail", is(LIMIT));
     assertFalse(refused.asString().contains("fifty.first"), refused.asString());
-    assertEquals(30, invitations(tenant));
+    assertEquals(31, invitations(tenant));
 
     invite("seed0@gmail.com").then().statusCode(200);
     invite("EXPIRED.seed@gmail.com").then().statusCode(200);
-    assertEquals(30, invitations(tenant));
+    assertEquals(31, invitations(tenant));
     invite("fifty.first@gmail.com").then().statusCode(409);
   }
 

@@ -1,5 +1,5 @@
 // Pure helpers for the dashboard's quote screens, kept apart so they can be tested.
-import type { ProductView, QuoteCountsView, QuoteStatus, QuoteSummaryView, QuoteView, ResellerView, Unit } from "../api-types";
+import type { ProductView, QuoteCountsView, QuoteStatus, QuoteView, ResellerView, Unit } from "../api-types";
 import { manilaDate, quoteNumber } from "../format";
 import { parseQuantity } from "../quantity";
 import { fieldErrors, hasStatus } from "./errors";
@@ -17,18 +17,15 @@ export interface QuoteChip {
   count: number | null;
 }
 
-export function quoteChips(_counts: QuoteCountsView | null): QuoteChip[] {
-  throw new Error("not implemented");
+export function quoteChips(counts: QuoteCountsView | null): QuoteChip[] {
+  return QUOTE_FILTERS.map((filter) => ({
+    filter,
+    count: !counts ? null : filter === "all" ? QUOTE_FILTERS.slice(1).reduce((sum, s) => sum + counts[s as QuoteStatus], 0) : counts[filter],
+  }));
 }
 
 /** Days a new quote stays open unless the owner picks another last day. */
 export const DEFAULT_QUOTE_DAYS = 7;
-
-export function countQuotes(quotes: Pick<QuoteSummaryView, "status">[]): Record<QuoteStatus | "all", number> {
-  const counts = { all: quotes.length, draft: 0, sent: 0, accepted: 0, declined: 0, expired: 0, cancelled: 0 };
-  for (const q of quotes) counts[q.status] += 1;
-  return counts;
-}
 
 /** Today in Manila plus `days`, as `YYYY-MM-DD`: the default last day to accept. */
 export function defaultExpiry(now: Date = new Date(), days = DEFAULT_QUOTE_DAYS): string {

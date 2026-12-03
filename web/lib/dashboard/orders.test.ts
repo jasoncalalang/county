@@ -108,7 +108,8 @@ const event = (
   paid: boolean,
   actorType: OrderEventView["actorType"] = "owner",
   actorName: string | null = "Nena Santos",
-): OrderEventView => ({ at, fromStatus, toStatus, paid, actorType, actorName });
+  actorRole?: OrderEventView["actorRole"],
+): OrderEventView => ({ at, fromStatus, toStatus, paid, actorType, actorName, ...(actorRole === undefined ? {} : { actorRole }) });
 
 describe("order history", () => {
   test("lists the placement, then each event with its label and who did it", () => {
@@ -155,6 +156,34 @@ describe("order history", () => {
     const events = [event("2026-11-26T03:00:00Z", "placed", "confirmed", false, "owner", null)];
 
     expect(orderHistory({ ...placed, events }).at(-1)?.by).toBe("Owner");
+  });
+
+  test("a nameless event reads Staff for staff and Owner for the owner", () => {
+    const events = [
+      event("2026-11-26T03:00:00Z", "placed", "confirmed", false, "owner", null, "staff"),
+      event("2026-11-27T03:00:00Z", "confirmed", "delivered", false, "owner", null, "owner"),
+    ];
+
+    expect(orderHistory({ ...placed, events }).map((e) => e.by)).toEqual(["Aling Rosa", "Staff", "Owner"]);
+  });
+
+  test("an event with a name keeps the name whatever the role", () => {
+    const events = [event("2026-11-26T03:00:00Z", "placed", "confirmed", false, "owner", "Ramon Cruz", "staff")];
+
+    expect(orderHistory({ ...placed, events }).at(-1)?.by).toBe("Ramon Cruz");
+  });
+
+  test("an older API sends no role, and a nameless owner's event still reads Owner", () => {
+    const events = [event("2026-11-26T03:00:00Z", "placed", "confirmed", false, "owner", null)];
+
+    expect("actorRole" in events[0]).toBe(false);
+    expect(orderHistory({ ...placed, events }).at(-1)?.by).toBe("Owner");
+  });
+
+  test("a reseller's nameless event has no name, with or without a role", () => {
+    const events = [event("2026-11-26T03:00:00Z", "placed", "cancelled", false, "reseller", null, null)];
+
+    expect(orderHistory({ ...placed, events }).at(-1)?.by).toBeNull();
   });
 
   test("without events, it falls back to the order's timestamps; only the placement names the reseller", () => {

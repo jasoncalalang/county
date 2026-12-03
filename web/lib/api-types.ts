@@ -45,6 +45,37 @@ export interface MeView {
   role?: "owner" | "staff" | null;
 }
 
+export interface StaffMemberView {
+  id: number;
+  displayName: string | null;
+  email: string | null;
+  joinedAt: string;
+}
+
+export interface StaffInvitationView {
+  id: number;
+  email: string;
+  invitedAt: string;
+  expiresAt: string;
+}
+
+export interface StaffView {
+  staff: StaffMemberView[];
+  invitations: StaffInvitationView[];
+}
+
+/** An invitation the signed-in person can accept: the business's name and nothing else of it. */
+export interface OpenInvitationView {
+  id: number;
+  businessName: string;
+  invitedAt: string;
+  expiresAt: string;
+}
+
+export interface InvitationInput {
+  email: string;
+}
+
 export interface ProductView {
   id: number;
   name: string;
@@ -158,6 +189,11 @@ export interface OrderEventView {
   actorType: "owner" | "reseller";
   /** The owner's display name, a reseller's name, or the business name on a reseller's link. */
   actorName: string | null;
+  /**
+   * What the person who acted is in the business; null for a reseller and on a link. Absent from an
+   * API that has no staff: the owner was the only one who could act.
+   */
+  actorRole?: "owner" | "staff" | null;
 }
 
 export interface OrderView extends Omit<OrderSummaryView, "items"> {

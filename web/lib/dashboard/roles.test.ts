@@ -12,7 +12,7 @@ const tenant: BusinessView = {
   restrictedDays: [],
 };
 
-const OWNER_ONLY = ["/price-tiers", "/settings"];
+const OWNER_ONLY = ["/price-tiers", "/settings", "/staff"];
 
 describe("roleOf", () => {
   it("is the role the API named", () => {
@@ -53,6 +53,7 @@ describe("navFor", () => {
       "/products",
       "/price-tiers",
       "/settings",
+      "/staff",
     ]);
   });
 
@@ -62,8 +63,16 @@ describe("navFor", () => {
     for (const href of OWNER_ONLY) expect(staff).not.toContain(href);
   });
 
-  it("gives an owner of an API with no roles every link", () => {
-    expect(hrefs({ tenant })).toEqual(hrefs({ tenant, role: "owner" }));
+  it("gives an owner of an API with no roles every link but Staff: it has no staff to show", () => {
+    expect(hrefs({ tenant })).toEqual(hrefs({ tenant, role: "owner" }).filter((href) => href !== "/staff"));
+    expect(hrefs({ tenant, role: null })).not.toContain("/staff");
+  });
+
+  it("shows Staff only when the API said the caller is the owner", () => {
+    expect(hrefs({ tenant, role: "owner" })).toContain("/staff");
+    expect(hrefs({ tenant, role: "staff" })).not.toContain("/staff");
+    expect(hrefs({ tenant })).not.toContain("/staff");
+    expect(hrefs({ tenant: null, role: "owner" })).not.toContain("/staff");
   });
 
   it("shows nothing owner-only to a caller with no business", () => {
@@ -74,6 +83,7 @@ describe("navFor", () => {
     const labels = Object.fromEntries(navFor({ tenant, role: "owner" }).map((item) => [item.href, item.label]));
     expect(labels["/price-tiers"]).toBe("Price tiers");
     expect(labels["/settings"]).toBe("Settings");
+    expect(labels["/staff"]).toBe("Staff");
     expect(labels["/discrepancies"]).toBe("Delivery reports");
   });
 });

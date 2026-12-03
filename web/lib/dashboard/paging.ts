@@ -49,8 +49,10 @@ export async function loadRows<T>(get: Get, path: string, query: Record<string, 
   for (;;) {
     const limit = Math.min(MAX_LIMIT, want - items.length);
     const page: Page<T> & { paged: boolean } = readPage<T>(await get(listPath(path, { ...query, limit, after })));
+    // A bare array is the whole list, so it replaces what earlier pages gave (an old API pod
+    // answering in the middle of a walk), and is never added to it.
+    if (!page.paged) return { items: page.items, more: false, paged: false };
     items.push(...page.items);
-    if (!page.paged) return { items, more: false, paged: false };
     if (page.items.length === 0 || page.nextCursor === null) return { items, more: false, paged: true };
     if (items.length >= want) return { items, more: true, paged: true };
     after = page.nextCursor;

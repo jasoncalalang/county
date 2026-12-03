@@ -38,6 +38,7 @@ export default function OrdersPage() {
     rows: orders,
     more,
     searchable,
+    paged,
     q,
     search,
     loading,
@@ -85,7 +86,7 @@ export default function OrdersPage() {
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
 
-  const showSearch = searchable || (ordersOnDate !== null && ordersOnDate > 0);
+  const showSearch = searchable || (paged && ordersOnDate !== null && ordersOnDate > 0);
 
   return (
     <>

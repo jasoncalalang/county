@@ -27,6 +27,7 @@ export default function QuotesPage() {
     rows: quotes,
     more,
     searchable,
+    paged,
     q,
     search,
     loading,
@@ -51,7 +52,7 @@ export default function QuotesPage() {
 
   // "No quotes yet" is said only of rows read under no filter and no search; under a chip the counts or the chip text say it.
   const noQuotes = quotes !== null && quotes.length === 0 && q === null && (filter === "all" || quotesInAll === 0);
-  const showSearch = searchable || (quotesInAll !== null && quotesInAll > 0);
+  const showSearch = searchable || (paged && quotesInAll !== null && quotesInAll > 0);
   const created = (quote: QuoteSummaryView) => formatShortDate(manilaDate(new Date(quote.createdAt)));
 
   return (

@@ -58,6 +58,8 @@ export function useRows<T>(get: Get, path: string, filters: Record<string, Query
     more: current?.more ?? false,
     /** Whether to show the search box: false for an older API's bare array and for an empty list. */
     searchable: searchable(held),
+    /** False once the API has answered a bare array (an older API): it ignores `limit`, `after` and `q`. */
+    paged: held === null || held.paged,
     /** The search the rows are read under, or null. */
     q,
     search,

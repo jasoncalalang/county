@@ -50,8 +50,13 @@ public class Accounts {
     return new Results.Me(
         subject,
         new Results.User(user.id, user.displayName, user.email),
-        member.map(m -> BusinessResults.of(Business.<Business>findById(m.tenantId()))).orElse(null),
+        member.map(m -> business(m.tenantId())).orElse(null),
         member.map(Caller::role).orElse(null));
+  }
+
+  private static Results.Business business(long id) {
+    Business business = Business.findById(id);
+    return BusinessResults.of(business);
   }
 
   @Transactional

@@ -40,15 +40,6 @@ public class Business extends PanacheEntityBase {
   @Column(name = "next_quote_number")
   public long nextQuoteNumber = 1;
 
-  public static Business ownedBy(long userId) {
-    return find("ownerUserId", userId).firstResult();
-  }
-
-  /** The owner's business read under {@code lock}: the row is as it is when the lock is granted. */
-  public static Business ownedBy(long userId, LockModeType lock) {
-    return find("ownerUserId", userId).withLock(lock).firstResult();
-  }
-
   /**
    * The id of the business a user owns, or null. It selects the id only, so no Business is loaded
    * into the session: a request that locks the row afterwards reads it as committed.

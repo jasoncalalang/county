@@ -42,14 +42,26 @@ class ResellerListApiTest {
       long next =
           ((Number) TestSql.one(c, "SELECT count(*) + 1 AS n FROM reseller WHERE tenant_id=?", tenant).get("n"))
               .longValue();
+      return reseller(tenant, name, String.format("+63917%07d", next));
+    }
+  }
+
+  private long reseller(long tenant, String name, String mobile) throws SQLException {
+    try (Connection c = source.getConnection()) {
       return TestSql.id(
           TestSql.one(
               c,
               "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
               tenant,
               name,
-              String.format("+63917%07d", next),
+              mobile,
               UUID.randomUUID().toString().replace("-", "").substring(0, 22)));
+    }
+  }
+
+  private String token(long id) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return (String) TestSql.one(c, "SELECT token FROM reseller WHERE id=?", id).get("token");
     }
   }
 
@@ -283,5 +295,77 @@ class ResellerListApiTest {
     assertEquals(late.toString(), second.json().getString("items[0].lastOrderAt"));
     assertEquals(early.toString(), second.json().getString("items[1].lastOrderAt"));
     assertNull(second.next());
+  }
+
+  /** The ids on every page of a search, {@code limit} rows each, following the cursor. */
+  private static List<Long> found(String q, int limit) {
+    List<Long> ids = new ArrayList<>();
+    String after = null;
+    for (int pages = 0; pages < 100; pages++) {
+      var request = given().basePath("").queryParam("q", q).queryParam("limit", limit);
+      if (after != null) request = request.queryParam("after", after);
+      Page page = Page.of(request.get("/api/resellers"));
+      ids.addAll(page.ids());
+      after = page.next();
+      if (after == null) return ids;
+    }
+    throw new AssertionError("the cursor never ended");
+  }
+
+  @Test
+  @TestSecurity(
+      user = "reseller-search",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "reseller-search")})
+  void qFindsResellersByNameIgnoringCaseAndNeverByMobileNumberOrLinkToken() throws SQLException {
+    long tenant = shop("reseller-search");
+    long rosa = reseller(tenant, "Aling Rosa", "+639171234567");
+    long bert = reseller(tenant, "Bert", "+639181111111");
+    long rosario = reseller(tenant, "Rosario's Store", "+639192222222");
+    long nandu = reseller(tenant, "Ñandu", "+639173333333");
+
+    assertEquals(List.of(rosa, rosario), found("rosa", 50));
+    assertEquals(List.of(rosa, rosario), found("ROSA", 50));
+    assertEquals(List.of(rosa, rosario), found("  rOsA ", 50));
+    assertEquals(List.of(rosa), found("aling r", 50));
+    assertEquals(List.of(nandu), found("ñandu", 50));
+    assertEquals(List.of(nandu), found("ÑANDU", 50));
+    assertEquals(List.of(rosa, rosario), found("rosa", 1), "the cursor walks the matches only");
+    assertEquals(List.of(bert), found("bert", 1));
+
+    // A mobile number, in any spelling, and a token find nobody: mobile numbers are not searched.
+    for (String mobile :
+        new String[] {
+          "09171234567", "+639171234567", "639171234567", "9171234567", "0917 123 4567", "917", "4567"
+        }) assertEquals(List.of(), found(mobile, 50), mobile);
+    assertEquals(List.of(), found(token(rosa), 50));
+    assertEquals(List.of(), found(token(rosa).substring(0, 8), 50));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "reseller-search-literal",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "reseller-search-literal")})
+  void percentUnderscoreAndBackslashInQAreLiteralAndSqlInQIsOnlyText() throws SQLException {
+    long tenant = shop("reseller-search-literal");
+    long percent = reseller(tenant, "50% Off Store");
+    long underscore = reseller(tenant, "Tita_Mila");
+    long backslash = reseller(tenant, "Back\\door");
+    long plain = reseller(tenant, "Aling Rosa");
+
+    assertEquals(List.of(percent), found("%", 50));
+    assertEquals(List.of(underscore), found("_", 50));
+    assertEquals(List.of(backslash), found("\\", 50));
+    assertEquals(List.of(percent), found("0% O", 50));
+    assertEquals(List.of(underscore), found("a_M", 50));
+    assertEquals(List.of(), found("a__M", 50));
+    assertEquals(List.of(), found("\\%", 50));
+
+    assertEquals(List.of(), found("' or '1'='1", 50));
+    assertEquals(List.of(), found("'; drop table reseller; --", 50));
+    assertEquals(inOrder(tenant), page("").ids());
+    assertEquals(4, inOrder(tenant).size());
+    assertEquals(List.of(plain), found("rosa", 50));
   }
 }

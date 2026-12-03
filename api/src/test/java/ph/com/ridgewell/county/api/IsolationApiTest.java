@@ -1093,4 +1093,51 @@ class IsolationApiTest {
         .statusCode(200)
         .body("products.name", containsInAnyOrder("Hamonado", "Tocino"));
   }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-reseller-search",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-reseller-search")})
+  void aResellerSearchNeverFindsAnotherTenantsNamesMobilesOrTokens() throws SQLException {
+    long mine = business("isolation-reseller-search");
+    long theirs = business("reseller-search-foreign-" + UUID.randomUUID());
+    String secretToken = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
+    long own = reseller(mine, "Shared Rosa", "+639170000001", UUID.randomUUID().toString().substring(0, 22));
+    reseller(theirs, "Shared Rosa", "+639179990001", secretToken);
+    reseller(theirs, "Secret Mila", "+639179990002", UUID.randomUUID().toString().substring(0, 22));
+
+    for (String q : new String[] {"secret", "mila", "639179990", "9990001", secretToken})
+      given()
+          .basePath("")
+          .queryParam("q", q)
+          .get("/api/resellers")
+          .then()
+          .statusCode(200)
+          .body("items", empty())
+          .body("nextCursor", nullValue());
+    String shared =
+        given()
+            .basePath("")
+            .queryParam("q", "shared")
+            .get("/api/resellers")
+            .then()
+            .statusCode(200)
+            .body("items.id", contains((int) own))
+            .body("nextCursor", nullValue())
+            .extract()
+            .asString();
+    assertFalse(shared.contains("639179990"));
+    assertFalse(shared.contains(secretToken));
+    // A search for a letter both have, one row at a time, still ends with the caller's row.
+    given()
+        .basePath("")
+        .queryParam("q", "e")
+        .queryParam("limit", 1)
+        .get("/api/resellers")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) own))
+        .body("nextCursor", nullValue());
+  }
 }

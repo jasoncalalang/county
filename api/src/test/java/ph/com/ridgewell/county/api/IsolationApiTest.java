@@ -1075,7 +1075,7 @@ class IsolationApiTest {
     Fixture f = fixture("link-bearer-" + UUID.randomUUID());
     product(f.tenant, "Tocino", true);
     product(f.tenant, "Sleeping", false);
-    for (String path : new String[] {"/api/products", "/api/resellers"})
+    for (String path : new String[] {"/api/products", "/api/resellers", "/api/orders"})
       for (String query : new String[] {"", "?limit=1", "?q=rosa"})
         given()
             .basePath("")
@@ -1141,5 +1141,107 @@ class IsolationApiTest {
         .statusCode(200)
         .body("items.id", contains((int) own))
         .body("nextCursor", nullValue());
+  }
+
+  /** What a cursor of the order list is: its tag, a status and a number, nothing else. */
+  private static String orderCursor(String status, long number) {
+    return java.util.Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString(
+            ("[\"o\",\"" + status + "\"," + number + "]")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "isolation-order-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "isolation-order-pages")})
+  void anOrderPageAndAnyCursorStayInsideTheCallersOwnOrders() throws SQLException {
+    long mine = business("isolation-order-pages");
+    long theirs = business("order-pages-foreign-" + UUID.randomUUID());
+    var day = java.time.LocalDate.of(2026, 12, 4);
+    try (Connection c = dataSource.getConnection()) {
+      // Numbers are a business's own, so the two businesses use the same ones and others.
+      long myProduct = ListFixtures.product(c, mine, "Mine");
+      long theirProduct = ListFixtures.product(c, theirs, "Theirs");
+      long myReseller = ListFixtures.reseller(c, mine, "Rosa").id();
+      long theirReseller = ListFixtures.reseller(c, theirs, "Secret Rosa").id();
+      ListFixtures.order(c, mine, myReseller, myProduct, 90, "placed", day);
+      ListFixtures.order(c, theirs, theirReseller, theirProduct, 52, "placed", day);
+      ListFixtures.order(c, theirs, theirReseller, theirProduct, 51, "placed", day);
+      ListFixtures.order(c, mine, myReseller, myProduct, 10, "placed", day);
+      ListFixtures.order(c, theirs, theirReseller, theirProduct, 60, "confirmed", day);
+      ListFixtures.order(c, mine, myReseller, myProduct, 70, "confirmed", day);
+      ListFixtures.order(c, theirs, theirReseller, theirProduct, 5, "cancelled", day);
+    }
+
+    String all =
+        given()
+            .basePath("")
+            .get("/api/orders")
+            .then()
+            .statusCode(200)
+            .body("items.number", contains(90, 10, 70))
+            .body("nextCursor", nullValue())
+            .extract()
+            .asString();
+    assertFalse(all.contains("Secret"));
+    given()
+        .basePath("")
+        .queryParam("date", day.toString())
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(90, 10, 70));
+
+    // The cursor tenant A's owner gets is the tag, the status and the number of A's last row, so
+    // this is what they would hand over. B reads only B's own rows after that position.
+    given()
+        .basePath("")
+        .queryParam("after", orderCursor("placed", 51))
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(10, 70))
+        .body("nextCursor", nullValue());
+    given()
+        .basePath("")
+        .queryParam("after", orderCursor("placed", 52))
+        .queryParam("limit", 1)
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(10))
+        .body("nextCursor", notNullValue());
+    given()
+        .basePath("")
+        .queryParam("after", orderCursor("confirmed", 60))
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.number", empty());
+    // A position that no row has is only a position.
+    given()
+        .basePath("")
+        .queryParam("after", orderCursor("placed", Long.MAX_VALUE))
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(90, 10, 70));
+    given()
+        .basePath("")
+        .queryParam("after", orderCursor("cancelled", 5))
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items", empty());
+  }
+
+  @Test
+  void listingOrdersWithoutACredentialIsUnauthorizedWhateverIsAsked() {
+    for (String query :
+        new String[] {"", "?limit=1", "?limit=abc&after=!!!", "?date=2026-12-04&status=placed&q=1"})
+      given().basePath("").get("/api/orders" + query).then().statusCode(401);
   }
 }

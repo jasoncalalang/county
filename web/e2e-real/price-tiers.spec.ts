@@ -82,8 +82,8 @@ test("R1: the owner gives a reseller her own prices, and a later change does not
   await expect(table.getByRole("button", { name: "₱310.00" })).toBeVisible();
 
   const orders = await ownerApi(OWNER, "/orders");
-  expect(orders.body).toHaveLength(1);
-  await page.goto(`/orders/${orders.body[0].id}`);
+  expect(orders.body.items).toHaveLength(1);
+  await page.goto(`/orders/${orders.body.items[0].id}`);
   await expect(page.getByText("₱600.00").first()).toBeVisible();
   await expect(page.getByText("₱300.00").first()).toBeVisible();
   await expect(page.getByText("₱310.00")).toHaveCount(0);

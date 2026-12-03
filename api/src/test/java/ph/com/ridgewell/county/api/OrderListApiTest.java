@@ -2,6 +2,9 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -9,11 +12,24 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
+import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
+import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.api.ListFixtures.Reseller;
 
-/** The order list carries what a dashboard row shows: reseller name and a summary of lines. */
+/**
+ * The order list carries what a dashboard row shows: reseller name and a summary of lines. It
+ * answers one page, {@code {items, nextCursor}}: placed orders first, then confirmed, delivered and
+ * cancelled, the highest number first within a status, {@code limit} rows at a time (plan PI4: O1
+ * to O4).
+ */
 @QuarkusTest
 class OrderListApiTest {
   @Inject AgroalDataSource source;
@@ -82,14 +98,14 @@ class OrderListApiTest {
         .get("/api/orders")
         .then()
         .statusCode(200)
-        .body("size()", is(2))
-        .body("[0].resellerName", is("Aling Rosa"))
-        .body("[0].items.productName", contains("Hamonado", "Tocino"))
-        .body("[0].items.unit", contains("pack", "kg"))
-        .body("[0].items.quantity", contains(10, 5))
-        .body("[1].resellerName", is("Mang Ben"))
-        .body("[1].items.productName", contains("Hamonado"))
-        .body("[1].items.quantity", contains(20));
+        .body("items.size()", is(2))
+        .body("items[0].resellerName", is("Mang Ben"))
+        .body("items[0].items.productName", contains("Hamonado"))
+        .body("items[0].items.quantity", contains(20))
+        .body("items[1].resellerName", is("Aling Rosa"))
+        .body("items[1].items.productName", contains("Hamonado", "Tocino"))
+        .body("items[1].items.unit", contains("pack", "kg"))
+        .body("items[1].items.quantity", contains(10, 5));
 
     int id =
         given()
@@ -98,7 +114,7 @@ class OrderListApiTest {
             .get("/api/orders")
             .then()
             .extract()
-            .path("[0].id");
+            .path("items[1].id");
     given()
         .basePath("")
         .get("/api/orders/" + id)
@@ -116,6 +132,267 @@ class OrderListApiTest {
     try (var c = source.getConnection()) {
       TestOwners.createBusiness(c, "order-list-empty");
     }
-    given().basePath("").get("/api/orders").then().statusCode(200).body("size()", is(0));
+    given()
+        .basePath("")
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items", empty())
+        .body("nextCursor", nullValue());
+  }
+
+
+  private static final LocalDate D1 = LocalDate.of(2026, 12, 4);
+  private static final LocalDate D2 = LocalDate.of(2026, 12, 5);
+
+  private record Shop(long tenant, long product, Reseller rosa, Reseller ben) {}
+
+  private Shop shop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, subject);
+      return new Shop(
+          tenant,
+          ListFixtures.product(c, tenant, "Hamonado"),
+          ListFixtures.reseller(c, tenant, "Aling Rosa"),
+          ListFixtures.reseller(c, tenant, "Mang Ben"));
+    }
+  }
+
+  private void order(Shop s, long number, String status, LocalDate date) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      Reseller who = number % 2 == 0 ? s.rosa() : s.ben();
+      ListFixtures.order(c, s.tenant(), who.id(), s.product(), number, status, date);
+    }
+  }
+
+  /**
+   * Ten orders written in an order that is neither their number's nor their status's: placed 10,
+   * 7, 5, 1; confirmed 6, 2; delivered 9, 3; cancelled 8, 4. Numbers 6 and 7 are for D2.
+   */
+  private void tenOrders(Shop s) throws SQLException {
+    order(s, 4, "cancelled", D1);
+    order(s, 10, "placed", D1);
+    order(s, 1, "placed", D1);
+    order(s, 7, "placed", D2);
+    order(s, 9, "delivered", D1);
+    order(s, 2, "confirmed", D1);
+    order(s, 6, "confirmed", D2);
+    order(s, 3, "delivered", D1);
+    order(s, 8, "cancelled", D1);
+    order(s, 5, "placed", D1);
+  }
+
+  private record Page(List<Integer> numbers, String next, JsonPath json) {
+    static Page of(Response response) {
+      JsonPath json = response.then().statusCode(200).extract().jsonPath();
+      return new Page(json.getList("items.number"), json.getString("nextCursor"), json);
+    }
+  }
+
+  private static Page page(String date, String status, int limit, String after) {
+    var request = given().basePath("").queryParam("limit", limit);
+    if (date != null) request = request.queryParam("date", date);
+    if (status != null) request = request.queryParam("status", status);
+    if (after != null) request = request.queryParam("after", after);
+    return Page.of(request.get("/api/orders"));
+  }
+
+  /** Every page from the first, with the same date and status on every request. */
+  private static List<Page> walk(String date, String status, int limit) {
+    List<Page> pages = new ArrayList<>();
+    String after = null;
+    do {
+      Page page = page(date, status, limit, after);
+      pages.add(page);
+      after = page.next();
+    } while (after != null && pages.size() < 100);
+    return pages;
+  }
+
+  @Test
+  @TestSecurity(
+      user = "order-page-shape",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-page-shape")})
+  void theListIsAnObjectWithItemsAndACursorThatIsNullAtTheEndAndRowsKeepTheirShape()
+      throws SQLException {
+    Shop s = shop("order-page-shape");
+    order(s, 1, "placed", D1);
+    var json =
+        given()
+            .basePath("")
+            .get("/api/orders")
+            .then()
+            .statusCode(200)
+            .body("$", hasKey("items"))
+            .body("$", hasKey("nextCursor"))
+            .extract()
+            .jsonPath();
+    assertEquals(Set.of("items", "nextCursor"), json.getMap("$").keySet());
+    assertNull(json.get("nextCursor"));
+    assertEquals(
+        Set.of(
+            "id",
+            "number",
+            "resellerId",
+            "resellerName",
+            "placedAt",
+            "deliveryDate",
+            "status",
+            "total",
+            "paid",
+            "note",
+            "items"),
+        json.getMap("items[0]").keySet());
+    assertEquals("Mang Ben", json.getString("items[0].resellerName"));
+    assertEquals(List.of("Line of order 1"), json.getList("items[0].items.productName"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "order-page-order",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-page-order")})
+  void placedComeFirstThenConfirmedDeliveredCancelledAndTheHighestNumberFirstWithinAStatus()
+      throws SQLException {
+    Shop s = shop("order-page-order");
+    tenOrders(s);
+    given()
+        .basePath("")
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(10, 7, 5, 1, 6, 2, 9, 3, 8, 4))
+        .body(
+            "items.status",
+            contains(
+                "placed",
+                "placed",
+                "placed",
+                "placed",
+                "confirmed",
+                "confirmed",
+                "delivered",
+                "delivered",
+                "cancelled",
+                "cancelled"));
+    given()
+        .basePath("")
+        .queryParam("date", D1.toString())
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(10, 5, 1, 2, 9, 3, 8, 4));
+    given()
+        .basePath("")
+        .queryParam("date", D2.toString())
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(7, 6));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "order-page-walk",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-page-walk")})
+  void aLimitWalkWithADateGivesEveryRowOnceInOrderAndTheSecondPageHasItsItems()
+      throws SQLException {
+    Shop s = shop("order-page-walk");
+    tenOrders(s);
+    var pages = walk(D1.toString(), null, 3);
+    assertEquals(
+        List.of(List.of(10, 5, 1), List.of(2, 9, 3), List.of(8, 4)),
+        pages.stream().map(Page::numbers).toList());
+    assertNotNull(pages.get(0).next());
+    assertNotNull(pages.get(1).next());
+    assertNull(pages.get(2).next());
+    // The rows of the later pages have their lines, each its own.
+    for (Page page : pages)
+      for (int i = 0; i < page.numbers().size(); i++)
+        assertEquals(
+            List.of("Line of order " + page.numbers().get(i)),
+            page.json().getList("items[" + i + "].items.productName"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "order-page-exact",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-page-exact")})
+  void exactlyLimitRowsLeftGivesNoCursorAndAStatusIsKeptOnEveryRequest() throws SQLException {
+    Shop s = shop("order-page-exact");
+    tenOrders(s);
+    var pages = walk(D1.toString(), null, 4);
+    assertEquals(
+        List.of(List.of(10, 5, 1, 2), List.of(9, 3, 8, 4)),
+        pages.stream().map(Page::numbers).toList());
+    assertNull(pages.get(1).next());
+
+    var placed = walk(D1.toString(), "placed", 1);
+    assertEquals(
+        List.of(List.of(10), List.of(5), List.of(1)), placed.stream().map(Page::numbers).toList());
+    assertNull(placed.get(2).next());
+
+    // A status and no date walks every date.
+    var confirmed = walk(null, "confirmed", 1);
+    assertEquals(
+        List.of(List.of(6), List.of(2)), confirmed.stream().map(Page::numbers).toList());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "order-page-fifty",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-page-fifty")})
+  void withoutALimitFiftyOrdersComeAndLimit200IsAccepted() throws SQLException {
+    Shop s = shop("order-page-fifty");
+    for (int number = 1; number <= 51; number++) order(s, number, "placed", D1);
+    var first = Page.of(given().basePath("").get("/api/orders"));
+    assertEquals(50, first.numbers().size());
+    assertEquals(51, first.numbers().get(0));
+    assertNotNull(first.next());
+    var all = page(null, null, 200, null);
+    assertEquals(51, all.numbers().size());
+    assertNull(all.next());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "order-page-between",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-page-between")})
+  void anOrderPlacedBetweenTwoPagesRepeatsNoRowAndDropsNone() throws SQLException {
+    Shop s = shop("order-page-between");
+    tenOrders(s);
+    // Page one is placed 10, 7, 5, 1 and confirmed 6.
+    Page first = page(null, null, 5, null);
+    assertEquals(List.of(10, 7, 5, 1, 6), first.numbers());
+
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(
+            "{\"lines\":[{\"productId\":"
+                + s.product()
+                + ",\"quantity\":1}],\"idempotencyKey\":\""
+                + UUID.randomUUID()
+                + "\"}")
+        .post("/api/order/" + s.rosa().token() + "/orders")
+        .then()
+        .statusCode(201)
+        .body("number", is(11));
+
+    List<Integer> rest = new ArrayList<>();
+    String after = first.next();
+    do {
+      Page page = page(null, null, 5, after);
+      rest.addAll(page.numbers());
+      after = page.next();
+    } while (after != null);
+    // The new order sorts before the position the cursor holds, so it repeats nothing, and every
+    // row after that position is read once, in order.
+    assertEquals(List.of(2, 9, 3, 8, 4), rest);
   }
 }

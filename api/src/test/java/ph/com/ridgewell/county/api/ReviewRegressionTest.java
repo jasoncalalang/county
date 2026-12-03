@@ -235,9 +235,9 @@ class ReviewRegressionTest {
         .get("/api/orders")
         .then()
         .statusCode(200)
-        .body("size()", is(1))
-        .body("[0].id", is((int) id))
-        .body("[0].status", is("placed"));
+        .body("items.size()", is(1))
+        .body("items[0].id", is((int) id))
+        .body("items[0].status", is("placed"));
     given()
         .basePath("")
         .queryParam("status", "PLACED")

@@ -348,7 +348,7 @@ class OrderWindowApiTest {
     clock.pin(manila("2026-12-06T12:00:00"));
     assertClosed(place(s));
 
-    given().basePath("").get("/api/orders").then().statusCode(200).body("$", empty());
+    given().basePath("").get("/api/orders").then().statusCode(200).body("items", empty());
 
     // At the start it is accepted, and no order number was spent by the refusals.
     clock.pin(manila("2026-12-02T08:00:00"));
@@ -467,7 +467,7 @@ class OrderWindowApiTest {
 
     clock.pin(manila("2026-12-02T18:00:00"));
     place(s, key, "").then().statusCode(200).body("id", is((int) id));
-    given().basePath("").get("/api/orders").then().body("size()", is(1));
+    given().basePath("").get("/api/orders").then().body("items.size()", is(1));
   }
 
   @Test

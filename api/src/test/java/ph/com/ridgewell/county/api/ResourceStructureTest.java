@@ -196,6 +196,17 @@ class ResourceStructureTest {
   }
 
   @Test
+  void theOrderListIsInOrderListsAndOrdersHasNoListOfItsOwn() {
+    assertTrue(load(PERSISTENCE + "OrderLists") != null, "OrderLists does not exist");
+    List<String> lists =
+        publicMethods(load(PERSISTENCE + "Orders")).stream()
+            .map(Method::getName)
+            .filter(n -> n.equals("list"))
+            .toList();
+    assertEquals(List.of(), lists);
+  }
+
+  @Test
   void theOrderWindowIsOnlyInItsOwnAuthenticatedResource() {
     assertEquals(Set.of("PUT settings/order-window"), operations("OwnerOrderWindowResource"));
     Class<?> resource = load(API + "OwnerOrderWindowResource");

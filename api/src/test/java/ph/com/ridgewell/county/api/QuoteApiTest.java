@@ -249,7 +249,7 @@ class QuoteApiTest {
         .get("/api/orders")
         .then()
         .statusCode(200)
-        .body("$", hasSize(1));
+        .body("items", hasSize(1));
   }
 
   @Test
@@ -376,7 +376,7 @@ class QuoteApiTest {
         .basePath("")
         .get("/api/orders")
         .then()
-        .body("$", empty());
+        .body("items", empty());
   }
 
   @Test

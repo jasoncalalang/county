@@ -2096,3 +2096,128 @@ test("quotes: a status chip keeps the chips on screen while its rows load, and w
   await all.click();
   await expect(table.getByRole("row")).toHaveCount(4);
 });
+
+// Staff and roles (PI5, ADR 0022). The fake API answers as a staff member of the business after
+// POST /__role, refusing the owner-only operations with 403 as the API does. The dashboard hides what
+// the API refuses, so a staff member is never shown a control that fails.
+const STAFF_SEED: Seed = {
+  products: [
+    ["Longganisa Hamonado", "pack", 120],
+    ["Tocino", "kg", 320],
+  ],
+  resellers: [["Aling Rosa", "0917 123 4567"]],
+};
+
+/** Every 403 the page's own requests meet, and every request to the owner-only reads. */
+function watch(page: Page) {
+  const refused: string[] = [];
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (/^\/api\/(settings|price-tiers)/.test(path)) asked.push(`${r.method()} ${path}`);
+  });
+  page.on("response", (r) => {
+    if (r.status() === 403) refused.push(`${r.request().method()} ${new URL(r.url()).pathname}`);
+  });
+  return { refused, asked };
+}
+
+test("staff: no Price tiers or Settings link, and Products and Resellers offer only what staff may do", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const { refused } = watch(page);
+
+  await page.goto("/orders");
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  for (const name of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products"]) {
+    await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+  }
+  await expect(nav.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
+
+  // Products: the price list is there, with no way to add or change a product.
+  await nav.getByRole("link", { name: "Products", exact: true }).click();
+  const table = page.getByRole("table");
+  await expect(table.getByRole("cell", { name: "Longganisa Hamonado" })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "₱120.00" })).toBeVisible();
+  await expect(table.getByRole("cell", { name: "₱320.00" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add product" })).toHaveCount(0);
+  await expect(table.getByRole("button")).toHaveCount(0);
+  await expect(table.getByRole("switch")).toHaveCount(0);
+
+  // Resellers: add, copy and reissue a link stay; block, unblock and a price tier do not.
+  await nav.getByRole("link", { name: "Resellers", exact: true }).click();
+  const row = table.getByRole("row", { name: /Aling Rosa/ });
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add reseller" }).first()).toBeVisible();
+  await expect(row.getByRole("button", { name: "Reissue", exact: true })).toBeVisible();
+  for (const name of ["Block", "Unblock", "Price tier"]) await expect(row.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await row.getByRole("button", { name: "Link", exact: true }).click();
+  const reveal = page.getByRole("dialog", { name: "Send this link to Aling Rosa" });
+  await expect(reveal.getByRole("button", { name: "Copy link" })).toBeVisible();
+  await reveal.getByRole("button", { name: "Done" }).click();
+  await row.getByRole("button", { name: "Reissue", exact: true }).click();
+  await page.getByRole("dialog", { name: "Reissue the link for Aling Rosa?" }).getByRole("button", { name: "Reissue" }).click();
+  await expect(page.getByRole("dialog", { name: "Send this link to Aling Rosa" })).toBeVisible();
+
+  expect(refused).toEqual([]);
+});
+
+test("staff: Settings, Price tiers and the tier editor say only the owner can open them, and ask the API for nothing", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const { refused, asked } = watch(page);
+
+  for (const path of ["/settings", "/price-tiers", "/price-tiers/1"]) {
+    await page.goto(path);
+    await expect(page.getByText("Only the owner can open this page")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Orders", exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  expect(asked).toEqual([]);
+  expect(refused).toEqual([]);
+});
+
+test("staff: when the business is taken away, the open tab is on the set-up screen within one poll", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  await page.goto("/orders");
+  await expect(page.getByText("Nena's Longganisa", { exact: true })).toBeVisible();
+
+  // The owner removes this person: the API now answers /me with no business.
+  expect((await request.post(`${API}/__role`, { data: { role: "none" } })).status()).toBe(204);
+  await page.clock.runFor(31_000);
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(page.getByRole("heading", { name: "Set up your business" })).toBeVisible();
+});
+
+// A guard for version skew (plan A21): a web build newer than the API it meets sees /me with no role,
+// and reads every member of a business as its owner. It passes as written.
+test("an API from before staff sends no role: every owner screen and control is there", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  expect(await (await request.get(`${API}/me`, { headers: OWNER })).json()).not.toHaveProperty("role");
+  const page = await signedIn(browser, baseURL!);
+
+  await page.goto("/orders");
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await expect(nav.getByRole("link", { name: "Price tiers" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
+
+  await page.goto("/products");
+  await expect(page.getByRole("button", { name: "Add product" })).toBeVisible();
+  await expect(page.getByRole("table").getByRole("switch").first()).toBeVisible();
+  await page.goto("/resellers");
+  const row = page.getByRole("table").getByRole("row", { name: /Aling Rosa/ });
+  for (const name of ["Block", "Price tier"]) await expect(row.getByRole("button", { name, exact: true })).toBeVisible();
+  await page.goto("/price-tiers");
+  await expect(page.getByRole("heading", { name: "Price tiers", level: 1 })).toBeVisible();
+  await expect(page.getByText("Only the owner can open this page")).toHaveCount(0);
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  await expect(page.getByText("Only the owner can open this page")).toHaveCount(0);
+});

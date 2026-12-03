@@ -127,6 +127,32 @@ describe("loadRows", () => {
     expect(result).toMatchObject({ more: false, paged: false });
   });
 
+  test("a row that comes back on a later page of one walk is held once, as the later, fresher read", async () => {
+    // Order 2 was placed on the first page and confirmed before the second was read: it is listed again, further on.
+    const { get } = fakeGet([
+      { items: [{ id: 1, status: "placed" }, { id: 2, status: "placed" }, { id: 3, status: "placed" }], nextCursor: "c1" },
+      { items: [{ id: 2, status: "confirmed" }, { id: 4, status: "placed" }], nextCursor: null },
+    ]);
+    const result = await loadRows<{ id: number; status: string }>(get, "/orders", {}, Infinity);
+    expect(result.items).toEqual([
+      { id: 1, status: "placed" },
+      { id: 3, status: "placed" },
+      { id: 2, status: "confirmed" },
+      { id: 4, status: "placed" },
+    ]);
+  });
+
+  test("rows held once are what is counted against the wanted rows, so a walk asks for what is still missing", async () => {
+    const { get, asked } = fakeGet([
+      { items: rows(1, 2), nextCursor: "c1" },
+      { items: rows(2, 3), nextCursor: "c2" },
+      { items: rows(4, 4), nextCursor: null },
+    ]);
+    const result = await loadRows<{ id: number }>(get, "/orders", {}, 4);
+    expect(asked).toEqual(["/orders?limit=4", "/orders?limit=2&after=c1", "/orders?limit=1&after=c2"]);
+    expect(result.items.map((r) => r.id)).toEqual([1, 2, 3, 4]);
+  });
+
   test("stops at a page with no rows, even one that has a cursor", async () => {
     const { get, asked } = fakeGet([
       { items: rows(1, 2), nextCursor: "c1" },

@@ -51,6 +51,7 @@ public class OwnerStaffResource {
   @Requires(Access.OWNER)
   @DELETE
   @Path("staff/invitations/{id}")
+  @APIResponse(responseCode = "204", description = "Cancelled")
   public Response cancel(@PathParam("id") long id) {
     staff.cancel(Subjects.of(identity), id);
     return Response.noContent().build();

@@ -1467,6 +1467,30 @@ test("products: a page is 50 rows, Load more reads the 51st, and an inline save 
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
 });
 
+test("products: after Load more, a search and Clear start again from one page of 50", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: NAMES.map((name, i) => [name, "pack", 10 + i]) });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  const search = page.getByRole("search");
+  await search.getByLabel("Search products").fill("Item 5");
+  await search.getByRole("button", { name: "Search" }).click();
+  await expect(table.getByRole("row")).toHaveCount(3); // Item 50 and Item 51
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  // The 100 rows asked for before the search are forgotten: the full list is 50 rows and Load more.
+  await search.getByRole("button", { name: "Clear" }).click();
+  await expect(table.getByRole("row")).toHaveCount(51);
+  await expect(table.getByRole("cell", { name: "Item 51" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toBeVisible();
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52);
+});
+
 test("products: search by name keeps the address, shows markup as text, and Clear brings the list back", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, {
     products: [

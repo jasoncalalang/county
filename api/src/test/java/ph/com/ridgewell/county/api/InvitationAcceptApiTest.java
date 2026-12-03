@@ -410,4 +410,34 @@ class InvitationAcceptApiTest {
     notFound(accept(id));
     assertEquals(1, staffRows(tenant));
   }
+
+  @Test
+  @TestSecurity(
+      user = "join-unseen",
+      roles = {"user"})
+  @OidcSecurity(
+      claims = {
+        @Claim(key = "sub", value = "join-unseen"),
+        @Claim(key = "name", value = "Marisol Reyes"),
+        @Claim(key = "email", value = "Marisol.Reyes@Gmail.com"),
+        @Claim(key = "email_verified", value = "true", type = ClaimType.BOOLEAN)
+      })
+  void aPersonCountyHasNeverSeenWhoJoinsWithoutAskingForMeIsNamedInTheOwnersList()
+      throws SQLException {
+    clock.pin(NOW);
+    long tenant = business("join-unseen-owner");
+    long id = inviteForAWeek(tenant, "marisol.reyes@gmail.com");
+    assertEquals(
+        0,
+        count(
+            "SELECT count(*) AS n FROM external_identity WHERE subject = ?", "join-unseen"));
+
+    accept(id).then().statusCode(204);
+
+    var roster = staff.list("join-unseen-owner");
+    assertEquals(1, roster.staff().size());
+    var member = roster.staff().getFirst();
+    assertEquals("Marisol Reyes", member.displayName());
+    assertEquals("Marisol.Reyes@Gmail.com", member.email());
+  }
 }

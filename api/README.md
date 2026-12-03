@@ -100,7 +100,7 @@ whose token names a Workspace domain (`hd`): Google is authoritative for those. 
 `sub`, records the token's name and email on the user as `GET /me` does (so the owner's list names them even if they never open
 the dashboard), deletes the invitation, and is 409 ("You already belong to a business") for an owner or staff member whatever the id; an
 unclaimable token and an unknown, expired, cancelled or another person's invitation are one 404. The address is read from the token
-once, to match; no stored email is ever used to match, and nothing is logged or answered with an address. Removing a staff member
+once, to match; no stored email ever decides who someone is or who may join, and nothing is logged or answered with an address. Removing a staff member
 ends their access at their next call (404), deletes in the same transaction the business's invitations for the address county last
 saw for them (`app_user.email`, trimmed and lower-cased; an invitation to another address of theirs stays open), and keeps their
 name on the events they caused; links they saw keep working until the owner reissues them. Deploy note: rolling back from this release to the previous one while staff exist is not safe (that release

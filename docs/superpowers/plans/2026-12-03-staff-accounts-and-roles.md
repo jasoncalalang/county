@@ -108,7 +108,7 @@ Residual risks found in review, with their controls:
 | X1 | A removed staff member keeps every reseller link they saw: a link is a bearer credential until it expires or is reissued | The owner reissues links after a removal. PR B's Remove dialog says so ("Their access ends now. Links they saw still work until you reissue them. Cancel any invitation still open for them."), pinned by a wording test (W11) |
 | X2 | A staff member can reissue every reseller's link, locking resellers out until the links are resent | Accepted: it follows from PD5 (staff keep Reissue link). The audit log of increment 6 will show who |
 | X3 | `GET /price-tiers/{id}/prices` is owner only, but staff can read any tier's price by drafting a quote for a reseller on that tier | Accepted: the owner-only rule hides the editor and the tier tables, not the prices. Staff see prices on orders and quotes anyway |
-| X4 | An invitation to a second address of the same person that the owner leaves open: removal withdraws only the invitations for the address county last saw, and county knows no other address of theirs. That person can claim it with a token verified for that address and be staff again | Accepted: no new column (the address is the one on `app_user`; H4 stays true). The Remove dialog says "Cancel any invitation still open for them", the owner's Staff list shows every open invitation, and the person reappears in the list by name and address (A23), so the owner sees it and can remove them again |
+| X4 | An invitation to a second address of the same person that the owner leaves open, or to the address they joined with when county has since seen a different one for them (the account's own address changed, such as a Workspace rename): removal withdraws only the invitations for the address county last saw, and county knows no other address of theirs. That person can claim it with a token verified for that address and be staff again | Accepted: no new column (the address is the one on `app_user`; H4 stays true). The Remove dialog says "Cancel any invitation still open for them", the owner's Staff list shows every open invitation, and the person reappears in the list by name and address (A23), so the owner sees it and can remove them again |
 
 ## 3. Design
 
@@ -169,7 +169,7 @@ owner-only staff operations and two signed-in invitation operations.
   `email_verified` is the JSON value true and the address ends in `@gmail.com` or `hd` is set;
   `expired(expiresAt, now)` is true at the instant.
 - `api/TokenEmails` reads `email`, `email_verified`, `hd` and `name` from the request's token into
-  `Requests.TokenEmail`, each only when it is text (`email_verified` as the JSON value). The stored `app_user.email` is never used to match.
+  `Requests.TokenEmail`, each only when it is text (`email_verified` as the JSON value). The stored `app_user.email` never decides who someone is or who may join; `Staff.remove` reads it only to withdraw that person's open invitations (A22).
 - `persistence/Staff` (the owner's side), one method per action:
   - `list(subject)`: staff by `joined_at`, invitations by `invited_at`.
   - `invite(subject, email)`: locks the business, then renews the address's invitation (200), or

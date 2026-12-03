@@ -7,7 +7,9 @@ import ph.com.ridgewell.county.domain.Requests;
 /**
  * The name and email claims of the request's verified ID token, as the token carries them. The
  * email is used to match a staff invitation, once (ADR 0022). The name and email that {@code GET
- * /me} and joining store on {@code app_user} are a description and are never used to match.
+ * /me} and joining store on {@code app_user} are a description: they never decide who someone is or
+ * who may join. Removing a staff member reads the stored email only to withdraw that person's open
+ * invitations.
  */
 final class TokenEmails {
   private TokenEmails() {}

@@ -12,11 +12,13 @@ import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.persistence.Accounts;
 import ph.com.ridgewell.county.persistence.Owners;
 
 @QuarkusTest
 class IdentityPersistenceTest {
   @Inject AgroalDataSource source;
+  @Inject Accounts accounts;
   @Inject Owners owners;
 
   private long userId(Results.Me me) {
@@ -36,12 +38,12 @@ class IdentityPersistenceTest {
           subject,
           other);
     }
-    long google = userId(owners.me(subject, "Google Owner", "shared@example.test"));
+    long google = userId(accounts.me(subject, "Google Owner", "shared@example.test"));
     long second =
-        userId(owners.me(UUID.randomUUID().toString(), "Second Owner", "shared@example.test"));
+        userId(accounts.me(UUID.randomUUID().toString(), "Second Owner", "shared@example.test"));
     assertNotEquals(other, google);
     assertNotEquals(google, second);
-    assertEquals(google, userId(owners.me(subject, "Renamed", "new@example.test")));
+    assertEquals(google, userId(accounts.me(subject, "Renamed", "new@example.test")));
     assertThrows(Refusal.class, () -> owners.settings(subject));
   }
 
@@ -56,7 +58,7 @@ class IdentityPersistenceTest {
             pool.submit(
                 () -> {
                   start.await();
-                  return userId(owners.me(subject, null, null));
+                  return userId(accounts.me(subject, null, null));
                 }));
       start.countDown();
       Set<Long> ids = new HashSet<>();

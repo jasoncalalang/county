@@ -129,6 +129,8 @@ class ResourceStructureTest {
     areas.put("quotes", "OwnerQuoteResource");
     areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings", "OwnerResource");
+    areas.put("me", "AccountResource");
+    areas.put("tenants", "AccountResource");
     return areas;
   }
 
@@ -151,15 +153,33 @@ class ResourceStructureTest {
   }
 
   @Test
-  void identityAndSettingsResourceDeclaresOnlyMeTenantsAndSettings() {
+  void whoTheCallerIsLivesOnlyInTheAccountResource() {
+    assertEquals(Set.of("GET me", "POST tenants"), operations("AccountResource"));
+    Class<?> resource = load(API + "AccountResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  @Test
+  void theOwnerResourceDeclaresOnlyTheSettingsOperations() {
     assertEquals(
-        Set.of(
-            "GET me",
-            "POST tenants",
-            "GET settings",
-            "PUT settings",
-            "GET settings/preview"),
+        Set.of("GET settings", "PUT settings", "GET settings/preview"),
         operations("OwnerResource"));
+  }
+
+  @Test
+  void accountsAnswersWhoTheCallerIsAndOwnersHasNoPartOfIt() {
+    Class<?> accounts = load(PERSISTENCE + "Accounts");
+    assertTrue(accounts != null, "Accounts does not exist");
+    assertEquals(
+        List.of("create", "me"),
+        publicMethods(accounts).stream().map(Method::getName).sorted().toList());
+    List<String> inOwners =
+        publicMethods(load(PERSISTENCE + "Owners")).stream()
+            .map(Method::getName)
+            .filter(n -> n.equals("me") || n.equals("create") || n.equals("user"))
+            .sorted()
+            .toList();
+    assertEquals(List.of(), inOwners);
   }
 
   @Test
@@ -259,7 +279,7 @@ class ResourceStructureTest {
   @Test
   void servicesHaveNoNullableIdParameterStandingForCreate() {
     List<String> offenders = new ArrayList<>();
-    for (String name : new String[] {"Owners", "Catalog", "PriceTiers"}) {
+    for (String name : new String[] {"Owners", "Accounts", "Catalog", "PriceTiers"}) {
       Class<?> service = load(PERSISTENCE + name);
       assertTrue(service != null, name + " does not exist");
       for (Method m : publicMethods(service))
@@ -280,9 +300,9 @@ class ResourceStructureTest {
   }
 
   @Test
-  void theOwnersServiceHasNoOneArgumentMe() {
+  void theAccountsServiceHasNoOneArgumentMe() {
     List<String> overloads =
-        publicMethods(load(PERSISTENCE + "Owners")).stream()
+        publicMethods(load(PERSISTENCE + "Accounts")).stream()
             .filter(m -> m.getName().equals("me") && m.getParameterCount() == 1)
             .map(Method::toGenericString)
             .toList();

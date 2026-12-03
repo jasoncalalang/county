@@ -9,6 +9,9 @@ const catalog: CatalogView = {
   resellerName: "Aling Rosa",
   deliveryDate: "2026-11-27",
   cutoff: "16:00:00",
+  orderingOpen: true,
+  opensAt: null,
+  closesAt: null,
   products: [
     { id: 1, name: "Longganisa Hamonado", unit: "pack", price: 120, minOrderQuantity: 0, orderedQuantity: 0 },
     { id: 3, name: "Tocino", unit: "kg", price: 320, minOrderQuantity: 0, orderedQuantity: 0 },
@@ -188,6 +191,130 @@ describe("price list", () => {
 
     expect(page).not.toContain("<script>x</script>");
     expect(page).toContain("&lt;script&gt;x&lt;/script&gt;");
+  });
+});
+
+describe("ordering hours", () => {
+  const CLOSED = "Ordering is closed. It opens Tue, 8 Dec at 8:00 AM.";
+  // Monday 7 Dec 2026, 8:00 in Manila, is 00:00 in UTC; the next day's opening is Tuesday.
+  const closed: CatalogView = { ...catalog, orderingOpen: false, opensAt: "2026-12-08T00:00:00Z", closesAt: null };
+
+  test("while closed the page says when it opens in Manila time and the form is disabled", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: closed });
+    const response = await showPriceList(TOKEN, fakeFetch);
+    const page = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(page).toContain(`<div class="banner closed" role="status">${CLOSED}</div>`);
+    expect(page.match(/<input type="number"[^>]*\sdisabled[^>]*>/g)).toHaveLength(2);
+    expect(page).toMatch(/<textarea id="note"[^>]*\sdisabled[^>]*>/);
+    expect(page).toContain('<button class="primary" type="submit" disabled>Place order</button>');
+    // The price list itself is still there.
+    expect(page).toContain("Longganisa Hamonado");
+    expect(page).toContain("₱320.00");
+    expect(page).toContain("Delivery on Fri, 27 Nov");
+  });
+
+  test("while open there is no closed banner and nothing is disabled", async () => {
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).not.toContain("Ordering is closed");
+    expect(page).not.toContain("banner closed");
+    expect(page).not.toMatch(/<(input|textarea|button)[^>]*\sdisabled/);
+    expect(page).not.toContain("Order by");
+  });
+
+  test("open with hours says when ordering closes today, in Manila time", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...catalog, closesAt: "2026-12-02T09:00:00Z" } });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).toContain("Order by 5:00 PM today.");
+    expect(page).not.toContain("Ordering is closed");
+    expect(page).not.toMatch(/<(input|textarea|button)[^>]*\sdisabled/);
+  });
+
+  test("a placement refused as closed shows the price list closed, with what was typed and 422", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: closed });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({
+      status: 422,
+      body: { status: 422, detail: "Ordering is closed", errors: {} },
+    });
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2", q3: "1.5", note: "before 7am" }), fakeFetch);
+    const page = await response.text();
+
+    expect(response.status).toBe(422);
+    expect(page).toContain("Ordering is closed. Your order was not placed.");
+    expect(page).not.toContain("Please check your order and place it again.");
+    expect(page).toContain(CLOSED);
+    expect(page).toContain('id="q1" name="q1" value="2"');
+    expect(page).toContain('id="q3" name="q3" value="1.5"');
+    expect(page).toContain("before 7am</textarea>");
+  });
+
+  test("a placement refused as closed reads the price list once for the page, after the one that gave the units", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: closed });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({
+      status: 422,
+      body: { status: 422, detail: "Ordering is closed", errors: {} },
+    });
+    await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2" }), fakeFetch);
+
+    expect(calls.filter((c) => c.key === `GET /order/${TOKEN}`)).toHaveLength(2);
+  });
+
+  test("a refusal with no field errors while the price list is open keeps the generic message", async () => {
+    routes[`POST /order/${TOKEN}/orders`] = () => ({
+      status: 422,
+      body: { status: 422, detail: "Invalid input", errors: {} },
+    });
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2" }), fakeFetch);
+    const page = await response.text();
+
+    expect(response.status).toBe(422);
+    expect(page).toContain("Please check your order and place it again.");
+    expect(page).not.toContain("Ordering is closed");
+  });
+
+  // A web release rolls out before the API is migrated: the previous API sends none of the
+  // ordering fields, and that must read as open, never as closed.
+  const previousRelease = Object.fromEntries(
+    Object.entries(catalog).filter(([key]) => !["orderingOpen", "opensAt", "closesAt"].includes(key)),
+  );
+
+  test("a price list from an API that sends no ordering fields is open and nothing is disabled", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: previousRelease });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).not.toContain("Ordering is closed");
+    expect(page).not.toContain("banner closed");
+    expect(page).not.toMatch(/<(input|textarea|button)[^>]*\sdisabled/);
+    expect(page).not.toContain("Order by");
+    expect(page).toContain("Longganisa Hamonado");
+  });
+
+  test("a refusal with no field errors, from an API that sends no ordering fields, is not read as closed", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: previousRelease });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({
+      status: 422,
+      body: { status: 422, detail: "Invalid input", errors: {} },
+    });
+    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2" }), fakeFetch)).text();
+
+    expect(page).toContain("Please check your order and place it again.");
+    expect(page).not.toContain("Ordering is closed");
+  });
+
+  // Passes when written: a guard for the escaping of the business name on the closed page.
+  test("a business name with markup on the closed page is escaped", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({
+      status: 200,
+      body: { ...closed, businessName: "<img src=x onerror=alert(1)>", resellerName: "<b>Rosa</b>" },
+    });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).not.toContain("<img");
+    expect(page).not.toContain("<b>Rosa</b>");
+    expect(page).toContain("&lt;img src=x onerror=alert(1)&gt;");
   });
 });
 

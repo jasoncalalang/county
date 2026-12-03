@@ -49,6 +49,11 @@ public final class Refusal extends RuntimeException {
     return new Refusal(Kind.INVALID, "Check the submitted fields", errors);
   }
 
+  /** The request is refused as a whole, with no field to blame. */
+  public static Refusal invalid(String detail) {
+    return new Refusal(Kind.INVALID, detail, Map.of());
+  }
+
   public Kind kind() {
     return kind;
   }

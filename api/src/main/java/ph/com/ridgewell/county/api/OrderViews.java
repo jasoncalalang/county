@@ -78,6 +78,9 @@ final class OrderViews {
         c.resellerName(),
         c.deliveryDate().toString(),
         WireTimes.clock(c.cutoff()),
+        c.orderingOpen(),
+        WireTimes.instant(c.opensAt()),
+        WireTimes.instant(c.closesAt()),
         c.products().stream()
             .map(
                 p ->

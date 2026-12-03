@@ -15,6 +15,7 @@ a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .banner,.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin:16px 0}
 .banner strong{display:block}
+.banner.closed{border-color:var(--danger);color:var(--danger)}
 .errors{color:var(--danger);margin:16px 0}
 .errors a{color:var(--danger)}
 .rows{background:var(--surface);border:1px solid var(--border);border-radius:10px;margin:16px 0;padding:0 16px}

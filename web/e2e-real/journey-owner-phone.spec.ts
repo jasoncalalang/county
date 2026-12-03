@@ -110,7 +110,7 @@ test("J3.3 looks through the rest", async () => {
     await nav(phone).getByRole("link", { name: "Settings" }).click();
     await expect(phone.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
     await expect(phone.getByLabel("Business name")).toHaveValue("Nena's Longganisa");
-    await expect(phone.getByRole("button", { name: "Save" })).toBeVisible();
+    await expect(phone.getByRole("button", { name: "Save", exact: true })).toBeVisible();
     expect(await fitsWidth(phone)).toBe(true);
   });
 

@@ -6,6 +6,7 @@ import {
   formatMoney,
   formatPlaced,
   formatShortDate,
+  manilaClock,
 } from "./format";
 
 describe("format", () => {
@@ -33,5 +34,12 @@ describe("format", () => {
 
   test("mobile numbers display in local form", () => {
     expect(formatMobile("+639171234567")).toBe("0917 123 4567");
+  });
+
+  test("an instant reads as the Manila clock time on the 24-hour clock", () => {
+    expect(manilaClock("2026-12-07T00:00:00Z")).toBe("08:00");
+    expect(manilaClock("2026-12-02T09:00:00Z")).toBe("17:00");
+    expect(manilaClock("2026-12-02T16:00:00Z")).toBe("00:00");
+    expect(manilaClock("2026-12-02T15:59:00Z")).toBe("23:59");
   });
 });

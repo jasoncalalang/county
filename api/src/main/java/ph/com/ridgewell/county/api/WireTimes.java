@@ -10,8 +10,9 @@ final class WireTimes {
 
   private WireTimes() {}
 
+  /** HH:mm:ss, or null for a time that was never set. */
   static String clock(LocalTime time) {
-    return time.format(CLOCK);
+    return time == null ? null : time.format(CLOCK);
   }
 
   /** ISO-8601 in UTC, or null for a time that was never set. */

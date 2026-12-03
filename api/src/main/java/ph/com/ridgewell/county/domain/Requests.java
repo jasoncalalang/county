@@ -17,6 +17,12 @@ public final class Requests {
   public record Settings(String name, String cutoff, Set<Integer> deliveryDays) {}
 
   /**
+   * A business's ordering hours and closed weekdays (1 Monday to 7 Sunday). The times are still
+   * text, read by the service after its tenant check; both null means no hours.
+   */
+  public record OrderWindow(String start, String end, Set<Integer> restrictedDays) {}
+
+  /**
    * A product's name, unit, price and minimum order per delivery date. {@code active} and {@code
    * minOrderQuantity} are null when the caller left them unset: the stored value is kept.
    */

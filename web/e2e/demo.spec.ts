@@ -184,9 +184,11 @@ test("settings preview the delivery date as the fields change", async ({ browser
   await page.goto("/settings");
   const preview = page.getByText(/^An order placed now would be delivered on \w{3}, \d{1,2} \w{3}\.$/);
   await expect(preview).toBeVisible();
-  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) await page.getByLabel(day).uncheck();
+  // The ordering hours below have a Closed days group with the same weekday labels.
+  const delivery = page.getByRole("group", { name: "Delivery days" });
+  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) await delivery.getByLabel(day).uncheck();
   await expect(preview).toHaveCount(0);
-  await page.getByLabel("Sun").check();
+  await delivery.getByLabel("Sun").check();
   await expect(page.getByText(/^An order placed now would be delivered on Sun, \d{1,2} \w{3}\.$/)).toBeVisible();
   await shot(page, "10-settings");
 });
@@ -1336,5 +1338,103 @@ test("minimum order: the owner sets one on Products, the reseller sees it, an or
   await expect(page.getByRole("heading", { name: "Order #2 placed" })).toBeVisible();
   await page.goto(link);
   await expect(page.getByText("5.5 kg already ordered")).toBeVisible();
+  await context.close();
+});
+
+test("ordering hours: the owner sets hours and closed days on Settings, and the reseller's page follows the clock", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [["Longganisa Hamonado", "pack", 120]],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  // Wednesday 2 Dec 2026, 10:00 in Manila. The fake reads this instant until the next reset.
+  const pin = async (at: string) => expect((await request.post(`${API}/__now`, { data: { at } })).status()).toBe(204);
+  await pin("2026-12-02T02:00:00Z");
+  const owner = await signedIn(browser, baseURL!);
+  await owner.goto("/settings");
+  const hours = owner.getByRole("region", { name: "Ordering hours" });
+  await expect(hours.getByText("Open all day, every day")).toBeVisible();
+
+  // A start without an end, and an end that is not after the start, are refused under the field.
+  await hours.getByLabel("Opens at").fill("08:00");
+  await hours.getByRole("button", { name: "Save hours" }).click();
+  await expect(hours.getByText("Enter both a start and an end time, or neither")).toBeVisible();
+  await hours.getByLabel("Closes at").fill("07:00");
+  await hours.getByRole("button", { name: "Save hours" }).click();
+  await expect(hours.getByText("Use an end time after the start time")).toBeVisible();
+  await expect(hours.getByText("Open all day, every day")).toBeVisible();
+
+  // Closing every day is refused; closing the weekend is saved and shown.
+  await hours.getByLabel("Closes at").fill("17:00");
+  const closed = hours.getByRole("group", { name: "Closed days" });
+  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) await closed.getByLabel(day).check();
+  await hours.getByRole("button", { name: "Save hours" }).click();
+  await expect(hours.getByText("Leave at least one day open")).toBeVisible();
+  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri"]) await closed.getByLabel(day).uncheck();
+  await hours.getByRole("button", { name: "Save hours" }).click();
+  await expect(hours.getByText("Open 8:00 AM to 5:00 PM, closed Sat, Sun")).toBeVisible();
+  await expect(hours.getByText("Saved")).toBeVisible();
+
+  // A reload shows what was saved, and saving the delivery settings keeps it.
+  await owner.reload();
+  await expect(owner.getByRole("region", { name: "Ordering hours" }).getByText("Open 8:00 AM to 5:00 PM, closed Sat, Sun")).toBeVisible();
+  await expect(owner.getByLabel("Opens at")).toHaveValue("08:00");
+  await expect(owner.getByLabel("Closes at")).toHaveValue("17:00");
+  await expect(owner.getByRole("group", { name: "Closed days" }).getByLabel("Sat")).toBeChecked();
+  await expect(owner.getByRole("group", { name: "Closed days" }).getByLabel("Mon")).not.toBeChecked();
+  await owner.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(owner.getByText("Saved", { exact: true }).first()).toBeVisible();
+  await owner.reload();
+  await expect(owner.getByText("Open 8:00 AM to 5:00 PM, closed Sat, Sun")).toBeVisible();
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  // Inside the hours: open, and it says when ordering closes today.
+  await page.goto(link);
+  await expect(page.getByText("Order by 5:00 PM today.")).toBeVisible();
+  await expect(page.getByText("Ordering is closed")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Place order" })).toBeEnabled();
+
+  // After the end: closed until tomorrow at the start, the form is disabled, and a direct post is refused.
+  await pin("2026-12-02T10:00:00Z");
+  await page.goto(link);
+  await expect(page.getByText("Ordering is closed. It opens Thu, 3 Dec at 8:00 AM.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Place order" })).toBeDisabled();
+  await expect(page.getByLabel("Quantity of Longganisa Hamonado")).toBeDisabled();
+  await expect(page.getByLabel("Note for your supplier (optional)")).toBeDisabled();
+  await expect(page.getByText("Longganisa Hamonado")).toBeVisible();
+  const token = link.split("/order/")[1];
+  const direct = await request.post(`${API}/order/${token}/orders`, {
+    data: { lines: [{ productId: 1, quantity: 1 }], idempotencyKey: randomUUID() },
+  });
+  expect(direct.status()).toBe(422);
+  expect((await direct.json()).detail).toBe("Ordering is closed");
+
+  // On a closed day: Saturday evening opens on Monday.
+  await pin("2026-12-05T10:00:00Z");
+  await page.goto(link);
+  await expect(page.getByText("Ordering is closed. It opens Mon, 7 Dec at 8:00 AM.")).toBeVisible();
+
+  // The page was open when the form was loaded; ordering closed before it was sent.
+  await pin("2026-12-02T08:59:00Z");
+  await page.goto(link);
+  await expect(page.getByRole("button", { name: "Place order" })).toBeEnabled();
+  await page.getByLabel("Quantity of Longganisa Hamonado").fill("2");
+  await pin("2026-12-02T10:00:00Z");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("alert")).toContainText("Ordering is closed. Your order was not placed.");
+  await expect(page.getByText("Ordering is closed. It opens Thu, 3 Dec at 8:00 AM.")).toBeVisible();
+  await expect(page.getByLabel("Quantity of Longganisa Hamonado")).toHaveValue("2");
+  expect(await (await request.get(`${API}/orders`, { headers: OWNER })).json()).toEqual([]);
+
+  // Reopened fully, the same page takes the order.
+  await owner.getByLabel("Opens at").fill("");
+  await owner.getByLabel("Closes at").fill("");
+  for (const day of ["Sat", "Sun"]) await owner.getByRole("group", { name: "Closed days" }).getByLabel(day).uncheck();
+  await owner.getByRole("button", { name: "Save hours" }).click();
+  await expect(owner.getByText("Open all day, every day")).toBeVisible();
+  await page.goto(link);
+  await page.getByLabel("Quantity of Longganisa Hamonado").fill("2");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
   await context.close();
 });

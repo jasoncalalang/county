@@ -124,7 +124,8 @@ test("J1.4 renames the business", async () => {
 
   await journey.step("Business renamed and saved", owner, async () => {
     await owner.getByLabel("Business name").fill("Nena's Longganisa House");
-    await owner.getByRole("button", { name: "Save" }).click();
+    // Settings also has a Save hours button.
+    await owner.getByRole("button", { name: "Save", exact: true }).click();
     await expect(owner.getByText("Saved", { exact: true })).toBeVisible();
     await expect(owner.getByRole("banner").getByText("Nena's Longganisa House")).toBeVisible();
   });

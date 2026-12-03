@@ -5,7 +5,7 @@
 // page when something reloads it (ADR 0004; UI design 6.3: a fetch never clears the table).
 import { useCallback, useState } from "react";
 import { loadRows, type Get, type QueryValue } from "./paging";
-import { hold, rowsUnder, searchable, type Held } from "./rows-held";
+import { hold, rowsUnder, searchable, searchKept, type Held } from "./rows-held";
 import { firstPage, wantedFor, withMore } from "./rows-wanted";
 import { useLoad } from "./use-load";
 
@@ -17,9 +17,13 @@ interface Options {
   pollMs?: number;
 }
 
-/** `get` must keep its identity between renders. The query is compared by value. */
-export function useRows<T>(get: Get, path: string, query: Record<string, QueryValue>, options: Options = {}) {
-  const key = JSON.stringify(query);
+/**
+ * `get` must keep its identity between renders. `filters` (a date, a status) are compared by
+ * value; the search text is the hook's own, so it can drop it when the API cannot search.
+ */
+export function useRows<T>(get: Get, path: string, filters: Record<string, QueryValue>, options: Options = {}) {
+  const [q, setQ] = useState<string | null>(null);
+  const key = JSON.stringify({ ...filters, q });
   const [stored, setAsked] = useState(() => firstPage(key));
   // A different query starts again from one page, and forgets the rows asked for under the last one.
   const asked = wantedFor(stored, key);
@@ -32,6 +36,17 @@ export function useRows<T>(get: Get, path: string, query: Record<string, QueryVa
   const { data: held, loading, reload, edit: editData, loadedAt, failures } = useLoad(fetchRows, options);
   // Rows read under another query are not this query's rows: the page shows its placeholder.
   const current = rowsUnder(held, key);
+  const kept = searchKept(held, q);
+  if (kept !== q) setQ(kept);
+
+  /** Search for `text`, or clear with null. The same text again reloads, so a failed search can be tried again. */
+  const search = useCallback(
+    (text: string | null) => {
+      if (text === q) reload();
+      else setQ(text);
+    },
+    [q, reload],
+  );
 
   const loadMore = useCallback(() => setAsked(withMore(asked)), [asked]);
   /** Change the rows the page holds, e.g. after the owner saves one. */
@@ -43,6 +58,9 @@ export function useRows<T>(get: Get, path: string, query: Record<string, QueryVa
     more: current?.more ?? false,
     /** Whether to show the search box: false for an older API's bare array and for an empty list. */
     searchable: searchable(held),
+    /** The search the rows are read under, or null. */
+    q,
+    search,
     loading,
     reload,
     edit,

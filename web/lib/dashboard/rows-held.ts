@@ -31,6 +31,10 @@ export function searchable<T>(held: Held<T> | null): boolean {
   return held !== null && held.paged && (held.items.length > 0 || held.searching);
 }
 
-export function searchKept<T>(_held: Held<T> | null, _q: string | null): string | null {
-  throw new Error("not implemented");
+/**
+ * The search text the screen keeps. A bare array means the API ignored `q` and the box is
+ * hidden, so the text goes with it: it must not come back later over rows it still filters.
+ */
+export function searchKept<T>(held: Held<T> | null, q: string | null): string | null {
+  return held !== null && !held.paged ? null : q;
 }

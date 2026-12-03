@@ -85,6 +85,18 @@ public class Staff {
           "A business can have at most " + InvitationRules.MAX_PEOPLE + " staff and open invitations");
   }
 
+  /**
+   * Deletes one of the caller's business's invitations, expired or not, or is a 404: another
+   * business's invitation and an unknown id are the same answer. The delete takes the invitation's
+   * row lock and no other.
+   */
+  @Transactional
+  public void cancel(String subject, long id) {
+    long tenant = tenants.caller(subject).tenantId();
+    if (StaffInvitation.delete("tenantId = ?1 and id = ?2", tenant, id) == 0)
+      throw Refusal.notFound();
+  }
+
   private static Results.StaffInvitation renew(StaffInvitation invitation, long userId, Instant at) {
     invitation.invitedByUserId = userId;
     invitation.invitedAt = at;

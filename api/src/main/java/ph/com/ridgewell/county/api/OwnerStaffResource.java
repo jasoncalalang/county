@@ -47,4 +47,12 @@ public class OwnerStaffResource {
         .entity(StaffViews.invitation(invited.invitation()))
         .build();
   }
+
+  @Requires(Access.OWNER)
+  @DELETE
+  @Path("staff/invitations/{id}")
+  public Response cancel(@PathParam("id") long id) {
+    staff.cancel(Subjects.of(identity), id);
+    return Response.noContent().build();
+  }
 }

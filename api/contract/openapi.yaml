@@ -2577,6 +2577,30 @@ paths:
       summary: Invite
       security:
       - SecurityScheme: []
+  /api/staff/invitations/{id}:
+    delete:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {}
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Cancel
+      security:
+      - SecurityScheme: []
   /api/tenants:
     post:
       tags:

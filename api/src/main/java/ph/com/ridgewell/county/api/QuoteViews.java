@@ -38,20 +38,20 @@ final class QuoteViews {
             .toList());
   }
 
+  static Views.QuoteSummary summary(Results.QuoteSummary q) {
+    return new Views.QuoteSummary(
+        q.id(),
+        q.number(),
+        q.resellerId(),
+        q.resellerName(),
+        WireTimes.instant(q.createdAt()),
+        q.deliveryDate().toString(),
+        q.expiresOn().toString(),
+        q.status().wire(),
+        q.total());
+  }
+
   static List<Views.QuoteSummary> summaries(List<Results.QuoteSummary> quotes) {
-    return quotes.stream()
-        .map(
-            q ->
-                new Views.QuoteSummary(
-                    q.id(),
-                    q.number(),
-                    q.resellerId(),
-                    q.resellerName(),
-                    WireTimes.instant(q.createdAt()),
-                    q.deliveryDate().toString(),
-                    q.expiresOn().toString(),
-                    q.status().wire(),
-                    q.total()))
-        .toList();
+    return quotes.stream().map(QuoteViews::summary).toList();
   }
 }

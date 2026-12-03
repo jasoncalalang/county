@@ -5,11 +5,13 @@ import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
-import java.util.List;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.persistence.QuoteLists;
 import ph.com.ridgewell.county.persistence.Quotes;
 
 /** The owner's quotes. Tenant comes from the verified subject. */
@@ -21,6 +23,7 @@ public class OwnerQuoteResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
   @jakarta.ws.rs.core.Context jakarta.ws.rs.core.UriInfo uri;
   @Inject Quotes quotes;
+  @Inject QuoteLists lists;
 
   private String subject() {
     return Subjects.of(identity);
@@ -28,11 +31,20 @@ public class OwnerQuoteResource {
 
   @GET
   @Path("quotes")
-  public List<Views.QuoteSummary> quotes(
-      @QueryParam("status") String status, @QueryParam("resellerId") String resellerId) {
+  public Views.Page<Views.QuoteSummary> quotes(
+      @Parameter(
+              description = "Rows in the page, 1 to 200",
+              schema = @Schema(type = SchemaType.INTEGER, minimum = "1", maximum = "200", defaultValue = "50"))
+          @QueryParam("limit")
+          String limit,
+      @Parameter(description = "The nextCursor of the previous page") @QueryParam("after") String after,
+      @QueryParam("status") String status,
+      @QueryParam("resellerId") String resellerId) {
     // An empty `status=` arrives as null: hand the service the empty text so it refuses it.
     if (status == null && uri.getQueryParameters().containsKey("status")) status = "";
-    return QuoteViews.summaries(quotes.list(subject(), status, resellerId));
+    return Cursors.QUOTES.view(
+        lists.page(subject(), status, resellerId, PageParams.read(uri, Cursors.QUOTES)),
+        QuoteViews::summary);
   }
 
   @POST

@@ -39,6 +39,7 @@ export default function OrdersPage() {
     more,
     searchable,
     paged,
+    loaded,
     q,
     search,
     loading,
@@ -96,24 +97,7 @@ export default function OrdersPage() {
       </div>
       {showSearch && <SearchBox label="Search orders" hint="Reseller or order number" onSearch={search} />}
 
-      {orders === null ? (
-        <Placeholder />
-      ) : dateIsEmpty ? (
-        !hasResellers ? (
-          <div className={ui.empty}>
-            <h2 className={ui.heading}>No orders yet</h2>
-            <p>Add a reseller and send them their link.</p>
-            <Link href="/resellers?add=1" className={ui.primary}>
-              Add reseller
-            </Link>
-          </div>
-        ) : (
-          <div className={ui.empty}>
-            <h2 className={ui.heading}>No orders for {date && formatShortDate(date)}</h2>
-            <p>Orders placed before {formatClock(business.cutoff)} today will show here.</p>
-          </div>
-        )
-      ) : (
+      {loaded && !dateIsEmpty && (
         <>
           <div className={ui.chips} role="group" aria-label="Filter by status">
             {chips.map(({ filter: s, count }) => (
@@ -133,7 +117,28 @@ export default function OrdersPage() {
               )}
             </p>
           )}
+        </>
+      )}
 
+      {orders === null ? (
+        <Placeholder />
+      ) : dateIsEmpty ? (
+        !hasResellers ? (
+          <div className={ui.empty}>
+            <h2 className={ui.heading}>No orders yet</h2>
+            <p>Add a reseller and send them their link.</p>
+            <Link href="/resellers?add=1" className={ui.primary}>
+              Add reseller
+            </Link>
+          </div>
+        ) : (
+          <div className={ui.empty}>
+            <h2 className={ui.heading}>No orders for {date && formatShortDate(date)}</h2>
+            <p>Orders placed before {formatClock(business.cutoff)} today will show here.</p>
+          </div>
+        )
+      ) : (
+        <>
           {orders.length > 0 && (
             <>
               <div className={ui.tableWrap}>

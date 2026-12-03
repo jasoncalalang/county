@@ -28,6 +28,7 @@ export default function QuotesPage() {
     more,
     searchable,
     paged,
+    loaded,
     q,
     search,
     loading,
@@ -66,6 +67,16 @@ export default function QuotesPage() {
 
       {showSearch && <SearchBox label="Search quotes" hint="Reseller or quote number" onSearch={search} />}
 
+      {loaded && !noQuotes && (
+        <div className={ui.chips} role="group" aria-label="Filter by status">
+          {chips.map(({ filter: s, count }) => (
+            <button key={s} type="button" className={ui.chip} aria-pressed={filter === s} onClick={() => setFilter(s)}>
+              {s === "all" ? "All" : QUOTE_STATUS_LABEL[s]} {count !== null && <span className={ui.num}>{count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
       {quotes === null ? (
         <Placeholder />
       ) : noQuotes ? (
@@ -78,14 +89,6 @@ export default function QuotesPage() {
         </div>
       ) : (
         <>
-          <div className={ui.chips} role="group" aria-label="Filter by status">
-            {chips.map(({ filter: s, count }) => (
-              <button key={s} type="button" className={ui.chip} aria-pressed={filter === s} onClick={() => setFilter(s)}>
-                {s === "all" ? "All" : QUOTE_STATUS_LABEL[s]} {count !== null && <span className={ui.num}>{count}</span>}
-              </button>
-            ))}
-          </div>
-
           {quotes.length > 0 && (
             <>
               <div className={ui.tableWrap}>

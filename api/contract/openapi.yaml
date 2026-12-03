@@ -1990,6 +1990,12 @@ paths:
           default: 50
         name: limit
         in: query
+      - description: "Find the quotes of resellers whose name has this text, ignoring\
+          \ case, or the quote with this number (7, Q7 or #Q7); 1 to 80 characters"
+        name: q
+        in: query
+        schema:
+          type: string
       - name: resellerId
         in: query
         schema:

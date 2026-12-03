@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.OptionalLong;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.QuoteRules.Status;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -29,12 +30,18 @@ public class QuoteLists {
   private static final String STILL_SENT = " and q.status = :status and q.expiresOn >= :today";
   private static final String EXPIRED =
       " and (q.status = :status or q.status = :sentStatus and q.expiresOn < :today)";
+  private static final String SEARCH =
+      " and (q.resellerId in (select r.id from Reseller r where r.tenantId = :tenant and "
+          + Search.matches("r.name")
+          + ")";
+  private static final String OR_NUMBER = " or q.number = :number";
   private static final String AFTER = " and q.number < :keyNumber";
   private static final String ORDER = " order by q.number desc";
 
   /**
    * Highest number first: a page of those of one status, as read today, and of one reseller, if
-   * given.
+   * given, and of the resellers whose name has the search text or the quote whose number it is,
+   * if there is a search.
    */
   @Transactional
   public Results.Page<Results.QuoteSummary, Paging.QuoteKey> page(
@@ -44,12 +51,16 @@ public class QuoteLists {
     Long reseller = resellerId == null ? null : reseller(resellerId);
     Status wanted = status == null ? null : statusValue(status);
     var after = request.after();
+    var search = request.search();
+    // Written as the screen writes it: 7, Q7 or #Q7.
+    OptionalLong number = search.map(text -> Paging.number(text, "#Q")).orElse(OptionalLong.empty());
     var query =
         Quote.getEntityManager()
             .createQuery(
                 QUOTES
                     + (reseller != null ? OF_RESELLER : "")
                     + (wanted == null ? "" : statusCondition(wanted))
+                    + (search.isPresent() ? SEARCH + (number.isPresent() ? OR_NUMBER : "") + ")" : "")
                     + (after.isPresent() ? AFTER : "")
                     + ORDER,
                 Quote.class)
@@ -61,6 +72,8 @@ public class QuoteLists {
       if (wanted == Status.EXPIRED) query.setParameter("sentStatus", Status.SENT.wire());
       if (wanted == Status.SENT || wanted == Status.EXPIRED) query.setParameter("today", today);
     }
+    Search.bind(query, search);
+    number.ifPresent(n -> query.setParameter("number", n));
     after.ifPresent(key -> query.setParameter("keyNumber", key.number()));
     return Paging.page(
         query.getResultList(),

@@ -38,6 +38,12 @@ public class OwnerQuoteResource {
           @QueryParam("limit")
           String limit,
       @Parameter(description = "The nextCursor of the previous page") @QueryParam("after") String after,
+      @Parameter(
+              description =
+                  "Find the quotes of resellers whose name has this text, ignoring case, or the quote"
+                      + " with this number (7, Q7 or #Q7); 1 to 80 characters")
+          @QueryParam("q")
+          String q,
       @QueryParam("status") String status,
       @QueryParam("resellerId") String resellerId) {
     // An empty `status=` arrives as null: hand the service the empty text so it refuses it.

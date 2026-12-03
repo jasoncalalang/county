@@ -2,7 +2,9 @@
 // verifies ID tokens against this issuer's discovery document and JWKS, exactly as it verifies
 // Google's, so signature, issuer, audience, expiry and subject-to-tenant resolution all run.
 // Keys are generated fresh on every start and never leave localhost.
-// POST /mint {sub, name?, email?} returns a signed ID token. It is a test-only endpoint.
+// POST /mint {sub, name?, email?, email_verified?, hd?} returns a signed ID token. It is a test-only
+// endpoint. email_verified and hd are passed through as given, so a test can mint what Google would
+// and what it would not: an unverified address, the text "true", a Workspace domain.
 import { createServer } from "node:http";
 import { createPrivateKey, createSign, generateKeyPairSync } from "node:crypto";
 
@@ -17,11 +19,11 @@ const signer = createPrivateKey(privateKey.export({ format: "pem", type: "pkcs8"
 
 const b64 = (value) => Buffer.from(value).toString("base64url");
 
-function mint({ sub, name, email }) {
+function mint({ sub, name, email, email_verified, hd }) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64(JSON.stringify({ alg: "RS256", typ: "JWT", kid }));
   const payload = b64(
-    JSON.stringify({ iss: issuer, aud: audience, sub, name, email, iat: now - 60, exp: now + 3600 }),
+    JSON.stringify({ iss: issuer, aud: audience, sub, name, email, email_verified, hd, iat: now - 60, exp: now + 3600 }),
   );
   const signature = createSign("SHA256").update(`${header}.${payload}`).sign(signer).toString("base64url");
   return `${header}.${payload}.${signature}`;

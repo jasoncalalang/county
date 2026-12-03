@@ -1,6 +1,7 @@
 // Staff through the real stack: the owner invites an address, a second person whose token is verified
 // for it joins, works an order and shows by name in its history, is refused what only the owner may do,
-// and is removed. A person whose token is not verified for the address sees no invitation.
+// and is removed, and an invitation sent to them after they joined goes with them. A person whose
+// token is not verified for the address sees no invitation.
 import { expect, test, type Page } from "@playwright/test";
 import { addProduct, addReseller, createBusiness, mintIdToken, ownerApi, resellerPage, signedIn, type TokenClaims } from "./support";
 import { API_URL } from "./env";
@@ -96,7 +97,18 @@ test("the staff member is refused what only the owner may do, and the owner is n
   expect((await ownerApi(MEMBER, "/invitations/1/accept", { method: "POST", claims: VERIFIED })).status).toBe(409);
 });
 
+test("the owner invites the same address again after they joined", async () => {
+  await owner.reload();
+  await owner.getByLabel("Email address").fill(ADDRESS);
+  await owner.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(owner.getByText(`sign in with Google as ${ADDRESS}. The invitation lasts 7 days.`)).toBeVisible();
+  await expect(owner.getByRole("row", { name: new RegExp(`${ADDRESS}.*Expires`) })).toBeVisible();
+  // The member is already on the team, so this is the invitation a removed person could claim.
+  expect((await ownerApi(OWNER, "/staff")).body.invitations).toHaveLength(1);
+});
+
 test("the owner removes them: their next call is 404 and their tab lands on set-up", async () => {
+  const [stale] = (await ownerApi(OWNER, "/staff")).body.invitations as { id: number }[];
   await nav(owner).getByRole("link", { name: "Staff", exact: true }).click();
   await owner.getByRole("row", { name: new RegExp(MEMBER_NAME) }).getByRole("button", { name: "Remove" }).click();
   const dialog = owner.getByRole("dialog", { name: `Remove ${MEMBER_NAME}?` });
@@ -110,6 +122,15 @@ test("the owner removes them: their next call is 404 and their tab lands on set-
   await member.goto("/orders");
   await expect(member).toHaveURL(/\/setup$/);
   await expect(member.getByRole("heading", { name: "Set up your business" })).toBeVisible();
+  // The invitation sent after they joined went with them: nothing to claim, so they cannot rejoin.
+  expect((await ownerApi(OWNER, "/staff")).body.invitations).toEqual([]);
+  expect((await ownerApi(MEMBER, "/invitations", { claims: VERIFIED })).body).toEqual([]);
+  const rejoin = await ownerApi(MEMBER, `/invitations/${stale.id}/accept`, { method: "POST", claims: VERIFIED });
+  expect(rejoin.status).toBe(404);
+  expect((await ownerApi(MEMBER, "/me", { claims: VERIFIED })).body.tenant).toBeNull();
+  await expect(member.getByText("invited you to join as staff")).toHaveCount(0);
+  // The owner's screen shows it gone without a reload.
+  await expect(owner.getByText("No open invitations.")).toBeVisible();
   // The removal cost the order nothing: the owner's history still names who confirmed it.
   await owner.goto("/orders");
   await owner.getByRole("link", { name: "#1" }).click();

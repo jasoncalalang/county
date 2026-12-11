@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.persistence;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 import java.time.LocalTime;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 
 /** The tenant. Every other row carries its id. */
 @Entity
@@ -40,15 +42,6 @@ public class Business extends PanacheEntityBase {
   @Column(name = "next_quote_number")
   public long nextQuoteNumber = 1;
 
-  public static Business ownedBy(long userId) {
-    return find("ownerUserId", userId).firstResult();
-  }
-
-  /** The owner's business read under {@code lock}: the row is as it is when the lock is granted. */
-  public static Business ownedBy(long userId, LockModeType lock) {
-    return find("ownerUserId", userId).withLock(lock).firstResult();
-  }
-
   /**
    * The id of the business a user owns, or null. It selects the id only, so no Business is loaded
    * into the session: a request that locks the row afterwards reads it as committed.
@@ -60,5 +53,21 @@ public class Business extends PanacheEntityBase {
         .getResultStream()
         .findFirst()
         .orElse(null);
+  }
+
+  /** Sets the name, cut-off and delivery days a settings form carries, or throws its field errors. */
+  public void applySettings(Requests.Settings input) {
+    name = input.name().trim();
+    cutoff = cutoff(input.cutoff());
+    deliveryDays = input.deliveryDays().toArray(Integer[]::new);
+  }
+
+  /** A cut-off time such as {@code 16:00}, or a field error. */
+  public static LocalTime cutoff(String value) {
+    try {
+      return LocalTime.parse(value);
+    } catch (java.time.DateTimeException | NullPointerException e) {
+      throw Refusal.field("cutoff", "Enter a time such as 16:00");
+    }
   }
 }

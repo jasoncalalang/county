@@ -18,10 +18,19 @@ import { useLoad } from "@/lib/dashboard/use-load";
 import { AddPriceTier } from "../_components/add-price-tier";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { InlineEdit } from "../_components/inline-edit";
+import { OwnerOnly } from "../_components/owner-only";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
 
 export default function PriceTiersPage() {
+  return (
+    <OwnerOnly>
+      <PriceTiers />
+    </OwnerOnly>
+  );
+}
+
+function PriceTiers() {
   const api = useApi();
   const { toast } = useShell();
   const [editing, setEditing] = useState<number | null>(null);

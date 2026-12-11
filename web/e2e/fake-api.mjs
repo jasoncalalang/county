@@ -40,6 +40,22 @@ const problem = (res, status, detail, errors = {}) => send(res, status, { type: 
 const field = (res, path, message) => problem(res, 422, "Check the submitted fields", { [path]: message });
 const OWNER_NAME = "E2E";
 
+/** The operations the API answers a staff member with 403 (ADR 0022). */
+const OWNER_ONLY = [
+  ["POST", /^\/products$/],
+  ["PUT", /^\/products\/\d+$/],
+  ["POST", /^\/price-tiers$/],
+  ["PUT", /^\/price-tiers\/\d+$/],
+  ["GET", /^\/price-tiers\/\d+\/prices$/],
+  ["PUT", /^\/products\/\d+\/tier-prices\/\d+$/],
+  ["DELETE", /^\/products\/\d+\/tier-prices\/\d+$/],
+  ["PUT", /^\/resellers\/\d+\/price-tier$/],
+  ["PUT", /^\/resellers\/\d+$/],
+  ["POST", /^\/resellers\/\d+\/(block|unblock)$/],
+  ["PUT", /^\/settings$/],
+  ["PUT", /^\/settings\/order-window$/],
+];
+
 /** Price times quantity in centavos, rounded half up, from integers so floats cannot drift. */
 const lineTotal = (price, quantity) => Math.floor((Math.round(price * 100) * Math.round(quantity * 1000) + 500) / 1000) / 100;
 const sumTotals = (lines) => lines.reduce((cents, l) => cents + Math.round(l.total * 100), 0) / 100;
@@ -391,6 +407,15 @@ createServer(async (req, res) => {
       db.pinnedNow = at;
       return send(res, 204);
     }
+    // Test hook: the caller is staff of the business, or "none" when they have been removed from it,
+    // until the next reset. "owner" is the default. Staff are refused the owner-only operations with a
+    // 403, as the API refuses them, and a removed member is a signed-in user with no business.
+    if (req.method === "POST" && path === "/__role") {
+      const role = (await body(req))?.role;
+      if (!["owner", "staff", "none"].includes(role)) return problem(res, 400, "role must be owner, staff or none");
+      db.role = role;
+      return send(res, 204);
+    }
     // Test hook: ninety days have passed for this link.
     if (req.method === "POST" && (x = m(/^\/__expire\/([^/]+)$/))) {
       const r = db.resellers.find((q) => q.token === x[1]);
@@ -536,7 +561,14 @@ createServer(async (req, res) => {
 
     // Owner routes
     if (!/^Bearer \S+/.test(req.headers.authorization ?? "")) return problem(res, 401, "Sign in required");
-    if (path === "/me") return send(res, 200, { subject: "e2e", user: { id: 1, displayName: "E2E", email: null }, tenant: db.tenant });
+    const member = db.role !== "none" && db.tenant;
+    // An API from before staff sends no role: every member of a business is its owner.
+    const role = db.legacy ? {} : { role: member ? (db.role ?? "owner") : null };
+    if (path === "/me") return send(res, 200, { subject: "e2e", user: { id: 1, displayName: "E2E", email: null }, tenant: member ? db.tenant : null, ...role });
+    if (db.role === "none" && path !== "/tenants" && path !== "/settings/preview") return problem(res, 404, "Not found");
+    if (db.role === "staff" && OWNER_ONLY.some(([verb, pattern]) => req.method === verb && pattern.test(path))) {
+      return problem(res, 403, "Only the owner can do this");
+    }
     if (path === "/tenants" && req.method === "POST") {
       if (db.tenant) return problem(res, 409, "A record with those details already exists");
       const input = await body(req);

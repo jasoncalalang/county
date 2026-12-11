@@ -1370,4 +1370,131 @@ class IsolationApiTest {
           .statusCode(401);
     }
   }
+
+  /** A staff member of A with something of A's, and a business B with one of everything. */
+  record Pair(
+      DiscrepancyFixtures.Shop a,
+      long aOrder,
+      DiscrepancyFixtures.Shop b,
+      long bPlaced,
+      long bDelivered,
+      long bQuote) {}
+
+  private Pair pair(String aOwner, String aStaff, String bOwner) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      var a = DiscrepancyFixtures.shop(c, aOwner);
+      TestOwners.addStaff(c, a.tenant(), aStaff);
+      long aOrder =
+          DiscrepancyFixtures.order(c, a, a.rosa(), "confirmed", DiscrepancyFixtures.ham(a, "3"))
+              .id();
+      var b = DiscrepancyFixtures.shop(c, bOwner);
+      long bPlaced =
+          DiscrepancyFixtures.order(c, b, b.rosa(), "placed", DiscrepancyFixtures.ham(b, "100"))
+              .id();
+      var delivered =
+          DiscrepancyFixtures.delivered(c, b, b.rosa(), DiscrepancyFixtures.ham(b, "10"));
+      DiscrepancyFixtures.report(c, b, delivered, "reseller");
+      long quote =
+          QuoteIsolationTest.sentQuote(
+              c,
+              new QuoteIsolationTest.Tenant(
+                  b.tenant(), b.ham(), b.rosa(), b.rosaToken(), b.ben(), b.benToken()),
+              1);
+      return new Pair(a, aOrder, b, bPlaced, delivered.id(), quote);
+    }
+  }
+
+  private static String notFoundOrNot(String verb, String path, String body) {
+    var request = given().basePath("").contentType("application/json");
+    var response = (body == null ? request : request.body(body)).request(verb, path);
+    return response.statusCode() == 404 && "Not found".equals(response.jsonPath().getString("detail"))
+        ? ""
+        : verb + " " + path + " -> " + response.statusCode();
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-staff-a",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-staff-a")})
+  void aStaffMemberOfOneBusinessFindsNothingOfAnother() throws SQLException {
+    Pair p = pair("iso-staff-a-owner", "iso-staff-a", "iso-staff-b-owner");
+    given().basePath("").get("/api/orders/" + p.aOrder).then().statusCode(200);
+
+    String filing = DiscrepancyFixtures.body(DiscrepancyFixtures.line(p.b.ham(), "8"));
+    java.util.List<String> found = new java.util.ArrayList<>();
+    for (String[] call :
+        new String[][] {
+          {"GET", "/api/orders/" + p.bPlaced, null},
+          {"POST", "/api/orders/" + p.bPlaced + "/confirm", null},
+          {"POST", "/api/orders/" + p.bPlaced + "/cancel", null},
+          {"POST", "/api/orders/" + p.bPlaced + "/deliver", "{\"paid\":true}"},
+          {"POST", "/api/orders/" + p.bPlaced + "/mark-paid", null},
+          {"GET", "/api/orders/" + p.bDelivered + "/discrepancy", null},
+          {"POST", "/api/orders/" + p.bDelivered + "/discrepancy", filing},
+          {"POST", "/api/orders/" + p.bDelivered + "/discrepancy/approve", "{}"},
+          {"POST", "/api/orders/" + p.bDelivered + "/discrepancy/decline", "{}"},
+          {"GET", "/api/quotes/" + p.bQuote, null},
+          {"POST", "/api/quotes/" + p.bQuote + "/send", null},
+          {"POST", "/api/quotes/" + p.bQuote + "/cancel", null},
+          {"POST", "/api/resellers/" + p.b.rosa() + "/reissue-link", null}
+        }) {
+      String wrong = notFoundOrNot(call[0], call[1], call[2]);
+      if (!wrong.isEmpty()) found.add(wrong);
+    }
+    assertEquals(java.util.List.of(), found);
+
+    given().basePath("").get("/api/orders").then().statusCode(200)
+        .body("items.id", contains((int) p.aOrder));
+    given().basePath("").get("/api/orders/counts").then().statusCode(200)
+        .body("confirmed.count", is(1))
+        .body("placed.count", is(0))
+        .body("delivered.count", is(0));
+    given().basePath("").get("/api/products").then().statusCode(200)
+        .body("items.id", not(hasItem((int) p.b.ham())));
+    given().basePath("").get("/api/resellers").then().statusCode(200)
+        .body("items.id", not(hasItem((int) p.b.rosa())));
+    given().basePath("").get("/api/quotes").then().statusCode(200).body("items", hasSize(0));
+    given().basePath("").get("/api/quotes/counts").then().statusCode(200).body("sent", is(0));
+    given().basePath("").get("/api/discrepancies").then().statusCode(200).body("$", hasSize(0));
+    given()
+        .basePath("")
+        .get("/api/production-run?date=" + java.time.LocalDate.now())
+        .then()
+        .statusCode(200)
+        .body("lines[0].quantity", is(3))
+        .body("unconfirmedCount", is(0));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-staff-owner-only",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-staff-owner-only")})
+  void aStaffMembersOwnerOnlyRefusalIsTheSameForAnotherBusinessesIds() throws SQLException {
+    Pair p = pair("iso-staff-owner-only-owner", "iso-staff-owner-only", "iso-staff-owner-only-b");
+    var own = refusals(p.a.rosa(), p.a.ham());
+    var foreign = refusals(p.b.rosa(), p.b.ham());
+    var unknown = refusals(Long.MAX_VALUE, Long.MAX_VALUE);
+    assertEquals(4, own.size());
+    assertEquals(own, foreign);
+    assertEquals(own, unknown);
+    for (String refusal : own) assertEquals("Only the owner can do this", refusal);
+  }
+
+  /** The detail of the answer to four owner-only calls naming these ids, which must all be 403. */
+  private static java.util.List<String> refusals(long reseller, long product) {
+    String json = "application/json";
+    var responses =
+        java.util.List.of(
+            given().basePath("").contentType(json).body("{\"name\":\"X\",\"mobile\":\"+639170000001\"}")
+                .put("/api/resellers/" + reseller),
+            given().basePath("").post("/api/resellers/" + reseller + "/block"),
+            given().basePath("").contentType(json).body("{\"name\":\"X\",\"unit\":\"pack\",\"price\":1}")
+                .put("/api/products/" + product),
+            given().basePath("").contentType(json).body("{\"priceTierId\":null}")
+                .put("/api/resellers/" + reseller + "/price-tier"));
+    for (var response : responses) response.then().statusCode(403);
+    return responses.stream().map(r -> r.jsonPath().getString("detail")).toList();
+  }
 }

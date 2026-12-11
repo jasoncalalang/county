@@ -19,7 +19,7 @@ public final class Results {
 
   public record User(long id, String displayName, String email) {}
 
-  public record Me(String subject, User user, Business tenant) {}
+  public record Me(String subject, User user, Business tenant, Role role) {}
 
   public record Business(
       long id,

@@ -298,6 +298,14 @@ components:
           anyOf:
           - $ref: "#/components/schemas/BusinessView"
           - type: "null"
+        role:
+          type:
+          - string
+          - "null"
+          description: What the caller is in that business; null with no business
+          enum:
+          - owner
+          - staff
     OrderCountsView:
       description: "The orders of one delivery date, or of every date, by status"
       type: object
@@ -1034,6 +1042,8 @@ paths:
       - SecurityScheme: []
   /api/me:
     get:
+      tags:
+      - Owner Resource
       responses:
         "200":
           description: OK
@@ -1046,8 +1056,6 @@ paths:
         "403":
           description: Not Allowed
       summary: Me
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
   /api/order/{token}:
@@ -2461,6 +2469,8 @@ paths:
       - SecurityScheme: []
   /api/tenants:
     post:
+      tags:
+      - Owner Resource
       requestBody:
         content:
           application/json:
@@ -2480,8 +2490,6 @@ paths:
         "400":
           description: Bad Request
       summary: Create
-      tags:
-      - Owner Resource
       security:
       - SecurityScheme: []
 info:

@@ -71,3 +71,18 @@ describe("dashboard structure", () => {
     expect(file.text).not.toContain("dangerouslySetInnerHTML");
   });
 });
+
+// A removed staff member must lose access at the next request, so nothing about membership may be
+// kept in the sign-in session: the Auth.js files know a Google token and nothing of a role or a
+// business (ADR 0022, decision 3).
+describe("the sign-in session", () => {
+  const session = ["auth.ts", "types/next-auth.d.ts", ...readdirSync(join(WEB, "lib", "auth")).filter((name) => !/\.test\.ts$/.test(name)).map((name) => `lib/auth/${name}`)];
+
+  it("finds the session files", () => {
+    expect(session.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(session.map((name) => [name] as const))("%s names no role and no tenant", (name) => {
+    expect(readFileSync(join(WEB, name), "utf8")).not.toMatch(/\brole\b|\btenant|\bstaff\b/i);
+  });
+});

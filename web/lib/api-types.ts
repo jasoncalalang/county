@@ -41,6 +41,8 @@ export interface MeView {
   subject: string;
   user: { id: number; displayName: string | null; email: string | null };
   tenant: BusinessView | null;
+  /** What the caller is in that business. Absent from an API that has no staff: read as owner. */
+  role?: "owner" | "staff" | null;
 }
 
 export interface ProductView {

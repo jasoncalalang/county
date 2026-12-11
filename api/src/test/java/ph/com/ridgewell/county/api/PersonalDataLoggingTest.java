@@ -1,0 +1,98 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A rejected SQL statement must not put the offending key value into the log: a reseller's mobile
+ * number is personal data and the playbook forbids logging it. LOG1, plan
+ * {@code docs/superpowers/plans/2026-12-12-sql-error-logging.md}.
+ */
+@QuarkusTest
+class PersonalDataLoggingTest {
+  private static final String MOBILE = "09171234567";
+  private static final String NORMALISED = "639171234567";
+
+  @Inject AgroalDataSource dataSource;
+
+  private final List<String> captured = new ArrayList<>();
+  private Handler handler;
+
+  @BeforeEach
+  void captureTheLog() {
+    handler =
+        new Handler() {
+          @Override
+          public void publish(LogRecord record) {
+            String message = String.valueOf(record.getMessage());
+            if (record.getParameters() != null)
+              message += " " + Arrays.toString(record.getParameters());
+            synchronized (captured) {
+              captured.add(record.getLevel() + " [" + record.getLoggerName() + "] " + message);
+            }
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        };
+    Logger.getLogger("").addHandler(handler);
+  }
+
+  @AfterEach
+  void stopCapturing() {
+    Logger.getLogger("").removeHandler(handler);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "personal-data-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "personal-data-logs")})
+  void duplicateMobileNumberIsNotWrittenToTheLog() throws Exception {
+    try (Connection c = dataSource.getConnection()) {
+      TestOwners.createBusiness(c, "personal-data-logs");
+    }
+
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Rosa\",\"mobile\":\"" + MOBILE + "\"}")
+        .post("/api/resellers")
+        .then()
+        .statusCode(201);
+
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Rosa again\",\"mobile\":\"" + MOBILE + "\"}")
+        .post("/api/resellers")
+        .then()
+        .statusCode(409);
+
+    List<String> leaks;
+    synchronized (captured) {
+      leaks = captured.stream().filter(line -> line.contains(NORMALISED)).toList();
+    }
+    assertEquals(List.of(), leaks, "a mobile number reached the log");
+  }
+}

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -21,7 +21,9 @@ function sourceFiles(dir: string): string[] {
 }
 
 const files = sourceFiles(DASHBOARD).map((path) => ({
-  name: relative(WEB, path),
+  // Forward slashes on every platform: the prefixes below are compared as POSIX paths, and
+  // path.relative answers with backslashes on Windows.
+  name: relative(WEB, path).split(sep).join("/"),
   text: readFileSync(path, "utf8"),
 }));
 const pages = files.filter((file) => file.name.endsWith("page.tsx"));

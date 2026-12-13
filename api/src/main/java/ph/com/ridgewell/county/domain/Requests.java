@@ -34,4 +34,17 @@ public final class Requests {
 
   /** What was received of one product on a delivered order. */
   public record ReceivedLine(long productId, BigDecimal receivedQuantity) {}
+
+  /**
+   * The claims of the request's verified ID token that can claim a staff invitation: {@code email},
+   * {@code email_verified} exactly as the token carried it (the JSON value, so the text "true" is
+   * not true), {@code hd}, the Workspace domain, and {@code name}. Each is null when the token has
+   * none or it is not text.
+   */
+  public record TokenEmail(String email, Object emailVerified, String hostedDomain, String name) {
+    /** A token with no name claim. */
+    public TokenEmail(String email, Object emailVerified, String hostedDomain) {
+      this(email, emailVerified, hostedDomain, null);
+    }
+  }
 }

@@ -135,4 +135,110 @@ class StaffSchemaTest {
       assertEquals(NOT_NULL_VIOLATION, stateOf(e));
     }
   }
+
+  @Test
+  void theRecordOfWhoActedHoldsIdsAndNoEmailOrName() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var holding =
+          TestSql.rows(
+              c,
+              "SELECT table_name, column_name FROM information_schema.columns"
+                  + " WHERE table_schema = current_schema()"
+                  + " AND table_name IN ('order_event', 'discrepancy_report', 'staff_member')"
+                  + " AND column_name ~ '(email|name|mobile|phone|address)'"
+                  + " ORDER BY table_name, column_name");
+      assertEquals(List.of(), holding);
+      var checked =
+          TestSql.rows(
+              c,
+              "SELECT count(DISTINCT table_name) AS n FROM information_schema.columns"
+                  + " WHERE table_schema = current_schema()"
+                  + " AND table_name IN ('order_event', 'discrepancy_report', 'staff_member')");
+      assertEquals(3L, ((Number) checked.getFirst().get("n")).longValue());
+    }
+  }
+
+  private static final String CHECK_VIOLATION = "23514";
+  private static final String INSERT_INVITATION =
+      "INSERT INTO staff_invitation(tenant_id, email, invited_by_user_id, invited_at, expires_at)"
+          + " VALUES (?, ?, ?, now(), now() + interval '7 days')";
+
+  @Test
+  void anInvitationIsARowWithTheAddressWhoInvitedAndWhenItExpires() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestSql.requireTable(c, "staff_invitation");
+      var columns =
+          TestSql.rows(
+              c,
+              "SELECT column_name, is_nullable FROM information_schema.columns"
+                  + " WHERE table_schema = current_schema() AND table_name = 'staff_invitation'"
+                  + " ORDER BY column_name");
+      assertEquals(
+          List.of(
+              List.of("email", "NO"),
+              List.of("expires_at", "NO"),
+              List.of("id", "NO"),
+              List.of("invited_at", "NO"),
+              List.of("invited_by_user_id", "NO"),
+              List.of("tenant_id", "NO")),
+          columns.stream().map(r -> List.of(r.get("column_name"), r.get("is_nullable"))).toList());
+      long tenant = TestOwners.createBusiness(c, "staff-schema-" + UUID.randomUUID());
+      assertEquals(1, TestSql.execute(c, INSERT_INVITATION, tenant, "fixture.one@gmail.com", owner(c, tenant)));
+      assertEquals(
+          1L,
+          ((Number)
+                  TestSql.one(
+                          c,
+                          "SELECT count(*) AS n FROM pg_indexes WHERE schemaname = current_schema()"
+                              + " AND tablename = 'staff_invitation' AND indexdef LIKE '%(email)%'")
+                      .get("n"))
+              .longValue());
+    }
+  }
+
+  @Test
+  void anAddressIsInvitedOnceInABusinessAndOnlyInLowerCase() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestSql.requireTable(c, "staff_invitation");
+      long tenant = TestOwners.createBusiness(c, "staff-schema-" + UUID.randomUUID());
+      long owner = owner(c, tenant);
+      assertEquals(1, TestSql.execute(c, INSERT_INVITATION, tenant, "fixture.one@gmail.com", owner));
+
+      assertEquals(
+          UNIQUE_VIOLATION,
+          stateOf(
+              assertThrows(
+                  SQLException.class,
+                  () -> TestSql.execute(c, INSERT_INVITATION, tenant, "fixture.one@gmail.com", owner))));
+      assertEquals(
+          CHECK_VIOLATION,
+          stateOf(
+              assertThrows(
+                  SQLException.class,
+                  () -> TestSql.execute(c, INSERT_INVITATION, tenant, "Fixture.Two@gmail.com", owner))));
+      assertEquals(
+          FOREIGN_KEY_VIOLATION,
+          stateOf(
+              assertThrows(
+                  SQLException.class,
+                  () -> TestSql.execute(c, INSERT_INVITATION, Long.MAX_VALUE, "fixture.three@gmail.com", owner))));
+      assertEquals(
+          FOREIGN_KEY_VIOLATION,
+          stateOf(
+              assertThrows(
+                  SQLException.class,
+                  () -> TestSql.execute(c, INSERT_INVITATION, tenant, "fixture.four@gmail.com", Long.MAX_VALUE))));
+    }
+  }
+
+  @Test
+  void twoBusinessesMayInviteTheSameAddress() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestSql.requireTable(c, "staff_invitation");
+      long first = TestOwners.createBusiness(c, "staff-schema-" + UUID.randomUUID());
+      long second = TestOwners.createBusiness(c, "staff-schema-" + UUID.randomUUID());
+      assertEquals(1, TestSql.execute(c, INSERT_INVITATION, first, "fixture.shared@gmail.com", owner(c, first)));
+      assertEquals(1, TestSql.execute(c, INSERT_INVITATION, second, "fixture.shared@gmail.com", owner(c, second)));
+    }
+  }
 }

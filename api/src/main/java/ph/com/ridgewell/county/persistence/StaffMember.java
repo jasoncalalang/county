@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.persistence;
 
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
+import java.time.Instant;
 
 /** A user with access to a business they do not own. A row exists exactly while they have it. */
 @Entity
@@ -16,6 +17,12 @@ public class StaffMember extends PanacheEntityBase {
 
   @Column(name = "user_id")
   public long userId;
+
+  @Column(name = "invited_by_user_id")
+  public long invitedByUserId;
+
+  @Column(name = "joined_at")
+  public Instant joinedAt;
 
   /** The id of the business a user is staff of, or null. It selects the id only. */
   public static Long tenantIdOf(long userId) {

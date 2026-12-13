@@ -53,6 +53,11 @@ describe("dashboard structure", () => {
     expect(matched).toContain(folder.nested ? `${folder.path}/:path*` : folder.path);
   });
 
+  it("guards the Staff screen's path, whatever pages exist yet", () => {
+    expect(guarded).toContain("/staff");
+    expect(matched).toContain("/staff");
+  });
+
   it("finds the dashboard pages", () => {
     expect(pages.length).toBeGreaterThanOrEqual(12);
   });

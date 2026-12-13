@@ -72,6 +72,31 @@ final class BlockedRequest {
     }
   }
 
+  /**
+   * As {@link #whileHeld}, for several requests at once: starts them all, waits until PostgreSQL
+   * shows every one of them blocked by that transaction, then commits it or rolls it back and
+   * returns the responses in the order of the requests.
+   */
+  static java.util.List<Response> whileHeldByAll(
+      DataSource source, Held work, boolean commit, java.util.List<Supplier<Response>> requests)
+      throws Exception {
+    ExecutorService pool = Executors.newFixedThreadPool(requests.size());
+    try (Connection holder = source.getConnection()) {
+      holder.setAutoCommit(false);
+      work.work(holder);
+      java.util.List<Future<Response>> sent = new java.util.ArrayList<>();
+      for (Supplier<Response> request : requests) sent.add(pool.submit(request::get));
+      awaitBlockedBy(source, holderPid(holder), requests.size());
+      if (commit) holder.commit();
+      else holder.rollback();
+      java.util.List<Response> responses = new java.util.ArrayList<>();
+      for (Future<Response> each : sent) responses.add(each.get(30, TimeUnit.SECONDS));
+      return responses;
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
   private static int holderPid(Connection holder) throws SQLException {
     return ((Number) TestSql.one(holder, "SELECT pg_backend_pid() AS pid").get("pid")).intValue();
   }
@@ -82,6 +107,11 @@ final class BlockedRequest {
    * saw. Counting only what the holder blocks ignores lock waits elsewhere in a shared database.
    */
   private static void awaitBlockedBy(DataSource source, int holderPid)
+      throws SQLException, InterruptedException {
+    awaitBlockedBy(source, holderPid, 1);
+  }
+
+  private static void awaitBlockedBy(DataSource source, int holderPid, int expected)
       throws SQLException, InterruptedException {
     Instant giveUp = Instant.now().plus(Duration.ofSeconds(20));
     try (Connection watcher = source.getConnection()) {
@@ -96,10 +126,13 @@ final class BlockedRequest {
                             holderPid)
                         .get("n"))
                 .longValue();
-        if (waiting > 0) return;
+        if (waiting >= expected) return;
         Thread.sleep(20);
       }
     }
-    throw new AssertionError("The request never waited for the lock");
+    throw new AssertionError(
+        expected == 1
+            ? "The request never waited for the lock"
+            : "Fewer than " + expected + " requests waited for the lock");
   }
 }

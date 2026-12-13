@@ -98,14 +98,17 @@ Staff screens.
 | A19 | Markup in a business name or an address on a screen | React text | E5 |
 | A20 | No credential, or a reseller's link token as the bearer, on any operation here | `@Authenticated`: 401 | `OwnerAuthApiTest` walk (B adds the six paths to `NAMED`), I3 |
 | A21 | Version skew shows staff an owner-only control that works, or hides the owner's | The API refuses whatever the page shows; a missing `role` reads as owner only on an API that has no staff | W1, W2, E3, E6 |
+| A22 | A removed staff member rejoins through an invitation still open for them: the owner invites A, A joins, the owner invites A's address again, the owner removes A, and A's token lists and accepts the new invitation, so A is staff again and nothing tells the owner (found in the final review of PR B) | `Staff.remove` deletes, in the same transaction as the staff row, this business's invitations whose address equals the canonical form of the address county last saw for that user (`app_user.email`); another business's invitation, this business's invitation to another address, and a member with no known address are untouched; an address that is not plain ASCII matches nothing; the same 404 as any unknown invitation; remove takes the staff row then at most one invitation row, so it waits for a join that holds the invitation and cannot deadlock with invite, cancel or accept. Residual: X4 | T9 (six cases, `StaffRemovalApiTest`), C4 (`StaffRemovalConcurrencyTest`), E7 (rejoin steps), W11 and E4 (the dialog tells the owner to cancel the rest) |
+| A23 | A person joins and the owner cannot tell who: `accept` provisioned the user with no name and no address, and only `GET /me` wrote them (found in the final review of PR B) | `accept` passes the token's name and email to the same `Identities.user` call `GET /me` uses, read by the one `TokenEmails.of`, inside the joining transaction; a refused accept rolls it back | V6 (`InvitationAcceptApiTest`, a subject county had never seen, no `/me` first) |
 
-Residual risks found in review of PR A, with their controls:
+Residual risks found in review, with their controls:
 
 | # | Residual risk | Control |
 |---|---|---|
-| X1 | A removed staff member keeps every reseller link they saw: a link is a bearer credential until it expires or is reissued | The owner reissues links after a removal. PR B's Remove dialog says so ("Their access ends now. Links they saw still work until you reissue them."), pinned by a wording test (W11) |
+| X1 | A removed staff member keeps every reseller link they saw: a link is a bearer credential until it expires or is reissued | The owner reissues links after a removal. PR B's Remove dialog says so ("Their access ends now. Links they saw still work until you reissue them. Cancel any invitation still open for them."), pinned by a wording test (W11) |
 | X2 | A staff member can reissue every reseller's link, locking resellers out until the links are resent | Accepted: it follows from PD5 (staff keep Reissue link). The audit log of increment 6 will show who |
 | X3 | `GET /price-tiers/{id}/prices` is owner only, but staff can read any tier's price by drafting a quote for a reseller on that tier | Accepted: the owner-only rule hides the editor and the tier tables, not the prices. Staff see prices on orders and quotes anyway |
+| X4 | An invitation to a second address of the same person that the owner leaves open, or to the address they joined with when county has since seen a different one for them (the account's own address changed, such as a Workspace rename): removal withdraws only the invitations for the address county last saw, and county knows no other address of theirs. That person can claim it with a token verified for that address and be staff again | Accepted: no new column (the address is the one on `app_user`; H4 stays true). The Remove dialog says "Cancel any invitation still open for them", the owner's Staff list shows every open invitation, and the person reappears in the list by name and address (A23), so the owner sees it and can remove them again |
 
 ## 3. Design
 
@@ -165,21 +168,25 @@ owner-only staff operations and two signed-in invitation operations.
   least one dot; `claimable(Requests.TokenEmail)` gives the canonical address only when the token's
   `email_verified` is the JSON value true and the address ends in `@gmail.com` or `hd` is set;
   `expired(expiresAt, now)` is true at the instant.
-- `api/TokenEmails` reads `email`, `email_verified` and `hd` from the request's token into
-  `Requests.TokenEmail`. The stored `app_user.email` is never used to match.
+- `api/TokenEmails` reads `email`, `email_verified`, `hd` and `name` from the request's token into
+  `Requests.TokenEmail`, each only when it is text (`email_verified` as the JSON value). The stored `app_user.email` never decides who someone is or who may join; `Staff.remove` reads it only to withdraw that person's open invitations (A22).
 - `persistence/Staff` (the owner's side), one method per action:
   - `list(subject)`: staff by `joined_at`, invitations by `invited_at`.
   - `invite(subject, email)`: locks the business, then renews the address's invitation (200), or
     checks the limit and inserts one (201). An expired invitation counts toward the limit until
     it is cancelled. No user is created or looked up.
-  - `cancel(subject, id)` and `remove(subject, id)`: delete one row of the caller's tenant, else
-    404.
+  - `cancel(subject, id)`: deletes one invitation of the caller's tenant, else 404.
+  - `remove(subject, id)`: deletes one staff row of the caller's tenant, else 404, and in the same
+    transaction this tenant's invitations whose address equals `InvitationRules.canonical` of the
+    removed user's `app_user.email` (nothing when it is null or not plain ASCII).
 - `persistence/Invitations` (the invited person's side):
   - `open(subject, tokenEmail)`: unexpired invitations whose address equals the claimable one,
     with the business's name.
   - `accept(subject, tokenEmail, id)`: the identity advisory lock; 409 if the user owns or belongs
     to a business; the invitation locked for writing, 404 unless it is claimable and unexpired;
-    insert `staff_member`, delete the invitation.
+    insert `staff_member`, delete the invitation. The user is provisioned with the token's name
+    and email, as `GET /me` does (`TokenEmails.of` is the one reader of both), so the owner sees
+    who joined whether or not they open the dashboard.
 - `api/OwnerStaffResource`: `GET staff`, `POST staff/invitations`, `DELETE
   staff/invitations/{id}`, `DELETE staff/{id}` (204). `api/InvitationResource`: `GET invitations`,
   `POST invitations/{id}/accept` (204). `api/StaffViews`. `Inputs.Invitation(@NotBlank @Size(max =
@@ -210,8 +217,12 @@ owner-only staff operations and two signed-in invitation operations.
    one exists; cancelling locks only the invitation; joining takes the identity advisory lock, then
    the invitation, and none of the canonical four.
 
-`staff_member` is not a lock target: rows are inserted and deleted, and nothing waits on one. A
-request running when a removal commits finishes; the next is refused. The identity advisory lock
+`staff_member` is not a lock target: rows are inserted and deleted, and nothing waits on one.
+Removing deletes the staff row, then at most one invitation row (an address has one invitation per
+business): the invitation is the last target and nothing is requested while it is held, and it takes
+no business lock. A join holds the invitation first and inserts the staff row of its own user, which
+a removal never waits for; the removed person's own join reads their membership first (409 until the
+removal commits, 404 after). A request running when a removal commits finishes; the next is refused. The identity advisory lock
 is always a transaction's first lock, and no workflow that takes it takes a canonical lock after.
 
 ### Migrations
@@ -296,9 +307,10 @@ PR B:
 |---|---|---|
 | New web, older API | `/me` has no `role`: read as owner, with no Staff link; `GET /invitations` is 404: no cards | The older API has no staff, so every member is the owner. Less is shown, nothing wrong. W1, W2, W8, E3, E6 |
 | Older web (open tab), new API | The owner's tab works as before. A person who joins from a new tab and still has an old one sees every link there; each owner-only call is 403 and the old tab shows its usual failure text. A staff event with no name reads "Owner" in an old tab | The API refuses whatever the page shows. A reload fixes the label |
-| Rollback past A while staff exist (to the release before PR A) | Staff get `tenant: null` and the set-up screen from the older API | Fails closed. Deploy note: staff must not create a business then; if one does, ownership wins and the owner removes the stale row |
-| Rollback from B to A while staff exist | PR A's release honours `staff_member` rows, so staff keep working. It records the owner's user id on a staff member's confirm, cancel, deliver and mark paid (`OrderActions.java:112`, `history.byOwner(... owner.ownerUserId ...)`) in the append-only `order_event` table, and has no endpoint to remove staff | Not fail-closed: access stays and the record of who acted is wrong for as long as A runs. Deploy note for PR B: roll back past A, or delete the `staff_member` rows first |
+| Rollback past A while staff exist (to the release before PR A) | Staff get `tenant: null` and the set-up screen from the older API | Fails closed. Deploy note: staff must not create a business then; if one does, ownership wins and the owner removes the stale row. As configured, a rollback past A or from B to A does not start: Flyway refuses a schema with migrations the older release does not have ("Detected applied migration not resolved locally"), so these rows hold only once the playbook's H3 row is fixed; until then the older release's pod never becomes ready. `deploy/county/templates/api/deployment.yaml` is a `RollingUpdate` with `maxSurge: 1` and `maxUnavailable: 0`, so the running pod of the newer release keeps serving and nobody is locked out unless that pod is lost. This was read from the chart, not run on a cluster. |
+| Rollback from B to A while staff exist | PR A's release honours `staff_member` rows, so staff keep working. It records the owner's user id on a staff member's confirm, cancel, deliver and mark paid (`OrderActions.java:112`, `history.byOwner(... owner.ownerUserId ...)`) in the append-only `order_event` table, and has no endpoint to remove staff | Not fail-closed: access stays and the record of who acted is wrong for as long as A runs. Deploy note for PR B: roll back past A, or delete the `staff_member` rows first. As configured, a rollback past A or from B to A does not start: Flyway refuses a schema with migrations the older release does not have ("Detected applied migration not resolved locally"), so these rows hold only once the playbook's H3 row is fixed; until then the older release's pod never becomes ready. `deploy/county/templates/api/deployment.yaml` is a `RollingUpdate` with `maxSurge: 1` and `maxUnavailable: 0`, so the running pod of the newer release keeps serving and nobody is locked out unless that pod is lost. This was read from the chart, not run on a cluster. |
 | Between A and B | `role` is `owner` for everyone with a business; nothing is hidden | No staff row can exist |
+| New web (PR B), PR A's API | The Staff link shows, because A sends `role: "owner"` but has no `/staff`; the screen says "Could not load staff, try again" and the set-up screen shows no invitation card (`GET /invitations` is 404) | Nothing is granted and nothing is written: the owner's own calls are refused or absent, and a staff member never sees the link. Reachable only if A is deployed alone and web B is ready before API B, so ship API B first |
 
 ### Docs, in each PR
 
@@ -387,12 +399,16 @@ cannot pass before the operation exists.
 | W8 | `loadInvitations`: the list; empty on a 404; throws on anything else | `web/lib/dashboard/invitations.test.ts` (new) | stub |
 | W9 | `orderHistory`: a nameless event reads "Staff" with `actorRole: "staff"`, "Owner" for the owner, and "Owner" when an older API sends no `actorRole` | `web/lib/dashboard/orders.test.ts` | "Owner" for staff |
 | W10 | `navFor`: the Staff link only when the API said `role: "owner"`; `proxy.ts` guards `/staff` | `roles.test.ts`, `structure.test.ts` | no link; no folder |
-| W11 | `removeWarning` is the sentence that says links the member saw work until the owner reissues them; the Remove dialog shows it | `web/lib/dashboard/staff.test.ts`, `web/e2e/demo.spec.ts` (E4) | stub |
+| W11 | `removeWarning` is the sentence that says links the member saw work until the owner reissues them and to cancel any invitation still open for them; the Remove dialog shows it | `web/lib/dashboard/staff.test.ts`, `web/e2e/demo.spec.ts` (E4) | stub |
 | E4 | Fake API: the owner invites, sees the line to copy and the pending row, cancels it, and removes a member through the dialog; staff have no Staff link and `/staff` shows the owner-only notice | `web/e2e/demo.spec.ts` | no page |
 | E5 | Fake API: a signed-in user with no business and one invitation sees the card, "Signed in as", and the set-up form; a business named `<img src=x onerror=alert(1)>` is text; Join lands on Orders with the staff navigation | same | no card |
 | E6 | Fake API in `/__legacy`: no Staff link; set-up shows no card and no error | same | guard for A21: passes when written; say so |
 | E7 | Real stack: the owner invites an address; a second user whose token is verified for it joins, confirms an order, and the owner sees their name in the history; the staff member's `PUT /settings` is 403; the owner removes them, their next call is 404 and their tab lands on set-up; a user with the same address unverified sees no card | `web/e2e-real/staff.spec.ts` (new) | no page |
 | E8 | The owner journey gains a Staff chapter with its screens | `web/e2e-real/journey-owner.spec.ts` | no page |
+| V6 | A subject county has never seen accepts over HTTP with no `/me` first: the owner's `GET /staff` shows their name and address (the token's, as `/me` records them) | `api/InvitationAcceptApiTest` | `displayName` null |
+| T9 | Removal withdraws the invitations: the rejoin sequence ends with the invitation gone, the person's list empty and their accept the same 404 as an unknown id; another business's invitation to the address, this business's to another address, and a member with no known address are untouched; the stored address is canonicalised before it is compared and an address that is not plain ASCII (Kelvin sign) matches nothing | `api/StaffRemovalApiTest` | the invitation stays |
+| C4 | A removal waits for a join that holds the invitation, finishes with 204, and the join stands | `api/StaffRemovalConcurrencyTest` | the removal never waits |
+| E9 | Real stack: after the member joins the owner invites the address again; the removal ends with no invitation (API, the person's list, their accept 404, `/me` without a business) and the owner's screen says "No open invitations." without a reload | `web/e2e-real/staff.spec.ts` | the screen kept the row |
 
 `OwnerAuthApiTest`, R1 and R3 read the committed contract, so they cover a new path as soon as
 OpenAPI is updated and S5's rows are in; the builder confirms each ran against the six. Every
@@ -443,6 +459,10 @@ PR B, on `pi5-staff-invitations`. S4, S5 and T8 grow with each step that adds an
 11. Set-up screen: `test:` E5, E6 → `feat:`.
 12. Real stack: `test:` E7, E8, with the issuer's claims → `feat:` or guards.
 13. `docs:` READMEs, `AGENTS.md`, the playbook's PI5 row done.
+14. Findings of the final review, each `test:` with its failing reproduction, then `fix:`: V6, T9
+    and C4 (removal also withdraws the invitations for the address county last saw), W11 and E4
+    (the dialog wording), E9 with the Staff screen reading the list again after a removal; then one
+    `docs:` for this plan, the READMEs and the playbook.
 
 ## 6. Decisions
 

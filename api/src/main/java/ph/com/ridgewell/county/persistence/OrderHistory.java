@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Role;
 import ph.com.ridgewell.county.domain.Wire;
 
 /**
@@ -13,14 +14,11 @@ import ph.com.ridgewell.county.domain.Wire;
  */
 @ApplicationScoped
 public class OrderHistory {
-  public void byOwner(
-      SalesOrder order,
-      OrderRules.Status from,
-      OrderRules.Status to,
-      long ownerUserId,
-      Instant at) {
+  /** An action by the business's side: the owner or a staff member, recorded by user id. */
+  public void byMember(
+      SalesOrder order, OrderRules.Status from, OrderRules.Status to, long userId, Instant at) {
     var event = event(order, from, to, OrderRules.Actor.OWNER, at);
-    event.actorUserId = ownerUserId;
+    event.actorUserId = userId;
     event.persist();
   }
 
@@ -52,22 +50,33 @@ public class OrderHistory {
     return event;
   }
 
-  private static Results.OrderEvent view(Object[] row) {
+  private static Results.OrderEvent view(Object[] row, Role role) {
     return new Results.OrderEvent(
         (Instant) row[0],
         Wire.parse(OrderRules.Status.class, (String) row[1]),
         Wire.parse(OrderRules.Status.class, (String) row[2]),
         (Boolean) row[3],
         Wire.parse(OrderRules.Actor.class, (String) row[4]),
-        (String) row[5]);
+        (String) row[5],
+        role);
   }
 
-  /** The order's events, oldest first, as the owner sees them: with the actor's name. */
+  /** Whether the person who acted was the business's owner; null for a reseller's own action. */
+  private static Role roleOf(Long actorUserId, long ownerUserId) {
+    if (actorUserId == null) return null;
+    return actorUserId == ownerUserId ? Role.OWNER : Role.STAFF;
+  }
+
+  /**
+   * The order's events, oldest first, as the business sees them: with the actor's name and, for the
+   * business's own side, whether the owner or a staff member acted.
+   */
   public List<Results.OrderEvent> forOwner(SalesOrder order) {
+    long ownerUserId = Business.<Business>findById(order.tenantId).ownerUserId;
     return OrderEvent.getEntityManager()
         .createQuery(
             "select e.occurredAt, e.fromStatus, e.toStatus, e.paid, e.actorType,"
-                + " coalesce(u.displayName, r.name) from OrderEvent e"
+                + " coalesce(u.displayName, r.name), e.actorUserId from OrderEvent e"
                 + " left join AppUser u on u.id = e.actorUserId"
                 + " left join Reseller r on r.tenantId = e.tenantId and r.id = e.actorResellerId"
                 + " where e.tenantId = ?1 and e.orderId = ?2 order by e.occurredAt, e.id",
@@ -76,7 +85,7 @@ public class OrderHistory {
         .setParameter(2, order.id)
         .getResultList()
         .stream()
-        .map(OrderHistory::view)
+        .map(row -> view(row, roleOf((Long) row[6], ownerUserId)))
         .toList();
   }
 
@@ -98,7 +107,7 @@ public class OrderHistory {
         .setParameter(3, business)
         .getResultList()
         .stream()
-        .map(OrderHistory::view)
+        .map(row -> view(row, null))
         .toList();
   }
 }

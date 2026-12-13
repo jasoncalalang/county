@@ -61,7 +61,9 @@ class StaffAccessApiTest {
   void aSignedInCallerWithNoBusinessIsNotFoundOnEveryMemberAndOwnerOperation() {
     List<String> wrong = new ArrayList<>();
     var operations = operationsAbove(Access.SIGNED_IN);
-    assertEquals(38, operations.size());
+    assertEquals(
+        AccessTable.at(Access.MEMBER).size() + AccessTable.at(Access.OWNER).size(),
+        operations.size());
     for (Operation operation : operations)
       for (boolean valid : List.of(false, true)) {
         var response = call(operation, valid);
@@ -80,6 +82,13 @@ class StaffAccessApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-nobody-signed-in")})
   void theSignedInOperationsStillAnswerACallerWithNoBusiness() {
     given().basePath("").get("/api/me").then().statusCode(200).body("tenant", nullValue());
+    given().basePath("").get("/api/invitations").then().statusCode(200).body("$", hasSize(0));
+    given()
+        .basePath("")
+        .post("/api/invitations/1/accept")
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
     given()
         .basePath("")
         .queryParam("cutoff", "16:00")
@@ -393,5 +402,81 @@ class StaffAccessApiTest {
         .put("/api/settings")
         .then()
         .statusCode(200);
+  }
+
+  private long invitation(long tenant, String email) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return InvitationFixtures.inviteForAWeek(c, tenant, email);
+    }
+  }
+
+  /** Adds a staff member to the business and answers the id of their staff row. */
+  private long staffMember(long tenant, String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long user = TestOwners.addStaff(c, tenant, subject);
+      return TestSql.id(
+          TestSql.one(
+              c, "SELECT id FROM staff_member WHERE tenant_id = ? AND user_id = ?", tenant, user));
+    }
+  }
+
+  private long staffRows(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ((Number)
+              TestSql.one(c, "SELECT count(*) AS n FROM staff_member WHERE tenant_id = ?", tenant)
+                  .get("n"))
+          .longValue();
+    }
+  }
+
+  private long invitationRows(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return InvitationFixtures.invitations(c, tenant);
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-staffops",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-staffops")})
+  void staffAreRefusedTheStaffOperationsAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-staffops-owner", "access-staff-staffops");
+    long invitation = invitation(w.tenant, "kept.invitation@gmail.com");
+    refusedAsOwnerOnly(given().basePath("").get("/api/staff"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"email\":\"staff.invites@gmail.com\"}")
+            .post("/api/staff/invitations"));
+    refusedAsOwnerOnly(given().basePath("").delete("/api/staff/invitations/" + invitation));
+    long colleague = staffMember(w.tenant, "access-staff-staffops-colleague");
+    refusedAsOwnerOnly(given().basePath("").delete("/api/staff/" + colleague));
+    assertEquals(1, invitationRows(w.tenant));
+    assertEquals(2, staffRows(w.tenant));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-staffops",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-staffops")})
+  void theOwnerMakesTheStaffCalls() throws SQLException {
+    World w = world("access-owner-staffops", "access-owner-staffops-staff");
+    long invitation = invitation(w.tenant, "cancelled.by.owner@gmail.com");
+    given().basePath("").get("/api/staff").then().statusCode(200);
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"email\":\"owner.invites@gmail.com\"}")
+        .post("/api/staff/invitations")
+        .then()
+        .statusCode(201);
+    given().basePath("").delete("/api/staff/invitations/" + invitation).then().statusCode(204);
+    long colleague = staffMember(w.tenant, "access-owner-staffops-colleague");
+    given().basePath("").delete("/api/staff/" + colleague).then().statusCode(204);
+    assertEquals(1, invitationRows(w.tenant));
+    assertEquals(1, staffRows(w.tenant));
   }
 }

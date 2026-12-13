@@ -3,11 +3,23 @@ import { expect, type Browser, type Locator, type Page } from "@playwright/test"
 import { encode } from "next-auth/jwt";
 import { API_URL, AUTH_SECRET, DB, OIDC_URL, SCHEMA, WEB_URL } from "./env";
 
+/**
+ * What a token says of its holder beyond the subject. A token with no `email` carries a made-up
+ * `@example.test` address, which no invitation can name. `email_verified` and `hd` are Google's
+ * claims: an invitation can be claimed only by a verified address Google is authoritative for.
+ */
+export interface TokenClaims {
+  name?: string;
+  email?: string;
+  email_verified?: boolean | string;
+  hd?: string;
+}
+
 /** An ID token signed by the local issuer, which the real API verifies like one from Google. */
-export async function mintIdToken(sub: string, name = "E2E Owner"): Promise<string> {
+export async function mintIdToken(sub: string, claims: TokenClaims = {}): Promise<string> {
   const response = await fetch(`${OIDC_URL}/mint`, {
     method: "POST",
-    body: JSON.stringify({ sub, name, email: `${sub}@example.test` }),
+    body: JSON.stringify({ name: "E2E Owner", email: `${sub}@example.test`, ...claims, sub }),
   });
   return ((await response.json()) as { idToken: string }).idToken;
 }
@@ -17,12 +29,12 @@ export async function mintIdToken(sub: string, name = "E2E Owner"): Promise<stri
  * replaced: the Auth.js cookie carries a token the local issuer signed, so the API's
  * verification and subject-to-tenant resolution run for real.
  */
-export async function signedIn(browser: Browser, sub: string, width = 1280): Promise<Page> {
+export async function signedIn(browser: Browser, sub: string, width = 1280, claims: TokenClaims = {}): Promise<Page> {
   const salt = "authjs.session-token";
   const value = await encode({
     salt,
     secret: AUTH_SECRET,
-    token: { sub, name: "E2E Owner", idToken: await mintIdToken(sub), expiresAt: Math.floor(Date.now() / 1000) + 3000 },
+    token: { sub, name: claims.name ?? "E2E Owner", idToken: await mintIdToken(sub, claims), expiresAt: Math.floor(Date.now() / 1000) + 3000 },
   });
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   await context.addCookies([{ name: salt, value, url: WEB_URL, httpOnly: true, sameSite: "Lax" }]);
@@ -36,10 +48,10 @@ export async function resellerPage(browser: Browser): Promise<Page> {
 }
 
 /** Calls the owner API directly, for set-up a test is not about. */
-export async function ownerApi(sub: string, path: string, init: { method?: string; body?: unknown } = {}) {
+export async function ownerApi(sub: string, path: string, init: { method?: string; body?: unknown; claims?: TokenClaims } = {}) {
   const response = await fetch(`${API_URL}${path}`, {
     method: init.method ?? "GET",
-    headers: { authorization: `Bearer ${await mintIdToken(sub)}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${await mintIdToken(sub, init.claims)}`, "content-type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
   const text = await response.text();

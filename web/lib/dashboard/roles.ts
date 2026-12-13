@@ -7,6 +7,8 @@ export interface NavItem {
   label: string;
   /** Only the owner may open this page: the API answers staff 403. */
   ownerOnly?: boolean;
+  /** Shown only when the API itself said owner: an older API sends no role and has no staff. */
+  roleNamed?: boolean;
 }
 
 const NAV: NavItem[] = [
@@ -18,6 +20,7 @@ const NAV: NavItem[] = [
   { href: "/products", label: "Products" },
   { href: "/price-tiers", label: "Price tiers", ownerOnly: true },
   { href: "/settings", label: "Settings", ownerOnly: true },
+  { href: "/staff", label: "Staff", ownerOnly: true, roleNamed: true },
 ];
 
 /**
@@ -36,5 +39,6 @@ export function isOwner(role: Role | null): boolean {
 
 /** The dashboard's navigation for this caller: without what the API refuses to anyone but the owner. */
 export function navFor(me: Pick<MeView, "tenant" | "role">): NavItem[] {
-  return isOwner(roleOf(me)) ? NAV : NAV.filter((item) => !item.ownerOnly);
+  const owner = isOwner(roleOf(me));
+  return NAV.filter((item) => (owner || !item.ownerOnly) && (!item.roleNamed || me.role === "owner"));
 }

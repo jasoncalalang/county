@@ -39,6 +39,13 @@ public final class TestSql {
     }
   }
 
+  /** Fails the test, as an assertion, when the migrated schema has no such table. */
+  public static void requireTable(Connection c, String table) throws SQLException {
+    org.junit.jupiter.api.Assertions.assertNotNull(
+        one(c, "SELECT to_regclass(current_schema() || '.' || ?)::text AS t", table).get("t"),
+        "the " + table + " table does not exist");
+  }
+
   public static long id(Map<String, Object> row) {
     return ((Number) row.get("id")).longValue();
   }

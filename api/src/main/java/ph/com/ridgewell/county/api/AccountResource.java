@@ -5,7 +5,6 @@ import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
-import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -29,9 +28,8 @@ public class AccountResource {
   @GET
   @Path("me")
   public Views.Me me() {
-    String subject = subject();
-    var jwt = (JsonWebToken) identity.getPrincipal();
-    return BusinessViews.me(accounts.me(subject, jwt.getClaim("name"), jwt.getClaim("email")));
+    var token = TokenEmails.of(identity);
+    return BusinessViews.me(accounts.me(subject(), token.name(), token.email()));
   }
 
   @Requires(Access.SIGNED_IN)

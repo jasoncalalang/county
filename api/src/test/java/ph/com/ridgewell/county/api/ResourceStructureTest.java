@@ -158,12 +158,24 @@ class ResourceStructureTest {
     assertEquals(new TreeMap<>(AccessTable.LEVELS), declaredLevels());
   }
 
+  /** The table without the staff and invitation operations that PI5 added to the 41 before it. */
+  private static Map<String, Access> beforePi5() {
+    Map<String, Access> before = new TreeMap<>(AccessTable.LEVELS);
+    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ (staff|invitations)(/.*)?"));
+    return before;
+  }
+
+  private static long count(Map<String, Access> levels, Access level) {
+    return levels.values().stream().filter(l -> l == level).count();
+  }
+
   @Test
-  void ofTodays41OperationsThreeAreSignedInTwentyFiveMemberAndThirteenOwnerOnly() {
-    assertEquals(41, AccessTable.LEVELS.size());
-    assertEquals(3, AccessTable.at(Access.SIGNED_IN).size());
-    assertEquals(25, AccessTable.at(Access.MEMBER).size());
-    assertEquals(13, AccessTable.at(Access.OWNER).size());
+  void ofTheOperationsBeforePi5ThreeAreSignedInTwentyFiveMemberAndThirteenOwnerOnly() {
+    var before = beforePi5();
+    assertEquals(41, before.size());
+    assertEquals(3, count(before, Access.SIGNED_IN));
+    assertEquals(25, count(before, Access.MEMBER));
+    assertEquals(13, count(before, Access.OWNER));
   }
 
   /** Where each owner area lives. The most specific prefix wins, so list those first. */
@@ -179,6 +191,8 @@ class ResourceStructureTest {
     areas.put("quotes", "OwnerQuoteResource");
     areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings", "OwnerResource");
+    areas.put("staff", "OwnerStaffResource");
+    areas.put("invitations", "InvitationResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;
@@ -214,6 +228,27 @@ class ResourceStructureTest {
     assertEquals(
         Set.of("GET settings", "PUT settings", "GET settings/preview"),
         operations("OwnerResource"));
+  }
+
+  @Test
+  void staffAndTheirInvitationsAreOnlyInTheOwnerStaffResource() {
+    assertEquals(
+        Set.of(
+            "GET staff",
+            "POST staff/invitations",
+            "DELETE staff/invitations/{id}",
+            "DELETE staff/{id}"),
+        operations("OwnerStaffResource"));
+    Class<?> resource = load(API + "OwnerStaffResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  @Test
+  void theInvitedPersonsInvitationsAreOnlyInTheInvitationResource() {
+    assertEquals(
+        Set.of("GET invitations", "POST invitations/{id}/accept"), operations("InvitationResource"));
+    Class<?> resource = load(API + "InvitationResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
   @Test

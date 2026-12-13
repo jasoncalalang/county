@@ -21,6 +21,16 @@ public final class Results {
 
   public record Me(String subject, User user, Business tenant, Role role) {}
 
+  /** A staff member as the owner sees them; the name and address are the user's own, as stored. */
+  public record StaffMember(long id, String displayName, String email, Instant joinedAt) {}
+
+  public record StaffInvitation(long id, String email, Instant invitedAt, Instant expiresAt) {}
+
+  public record Staff(List<StaffMember> staff, List<StaffInvitation> invitations) {}
+
+  /** An invitation as the invited person sees it: the inviting business's name and nothing else. */
+  public record OpenInvitation(long id, String businessName, Instant invitedAt, Instant expiresAt) {}
+
   public record Business(
       long id,
       String name,
@@ -120,7 +130,8 @@ public final class Results {
       OrderRules.Status toStatus,
       boolean paid,
       OrderRules.Actor actorType,
-      String actorName) {}
+      String actorName,
+      Role actorRole) {}
 
   public record Order(
       long id,

@@ -32,6 +32,11 @@ public class Tenants {
     return Optional.of(new Caller(userId, staffOf, Role.STAFF));
   }
 
+  /** The signed-in subject's user, business and role, or 404. */
+  public Caller caller(String subject) {
+    return member(subject).orElseThrow(Refusal::notFound);
+  }
+
   /**
    * The signed-in subject's business, or 404. It is read without a lock: a request that rewrites
    * the business uses {@link #lockedOf}, and one that numbers from the business row uses {@link
@@ -57,7 +62,7 @@ public class Tenants {
    * id and not the entity.
    */
   public long idOf(String subject) {
-    return member(subject).orElseThrow(Refusal::notFound).tenantId();
+    return caller(subject).tenantId();
   }
 
   /** The business by the id its member resolved to; the first read of the row, under {@code lock}. */

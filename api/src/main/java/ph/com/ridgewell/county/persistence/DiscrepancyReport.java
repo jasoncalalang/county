@@ -31,6 +31,10 @@ public class DiscrepancyReport extends PanacheEntityBase {
   @Column(name = "filed_by")
   public String filedBy;
 
+  /** The user who filed it for the business, or null for a reseller's filing and an old row. */
+  @Column(name = "filed_by_user_id")
+  public Long filedByUserId;
+
   @Column(name = "filed_at")
   public Instant filedAt;
 
@@ -42,6 +46,10 @@ public class DiscrepancyReport extends PanacheEntityBase {
 
   @Column(name = "resolved_by")
   public String resolvedBy;
+
+  /** The user who resolved it for the business, or null for a reseller's resolution. */
+  @Column(name = "resolved_by_user_id")
+  public Long resolvedByUserId;
 
   @Column(name = "resolved_at")
   public Instant resolvedAt;

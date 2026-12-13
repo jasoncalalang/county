@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.persistence.OrderActions;
 
 /** W3: every successful order action leaves one event, with who did it and when. */
 @QuarkusTest
@@ -25,8 +26,10 @@ class OrderHistoryApiTest {
   private static final String OWNER_NAME = "Nena Santos";
   private static final String OWNER_EMAIL = "nena.santos@example.com";
   private static final String BUSINESS_NAME = "Fixture business";
+  private static final String STAFF_NAME = "Ramon Cruz";
 
   @Inject AgroalDataSource dataSource;
+  @Inject OrderActions actions;
 
   record Shop(long tenant, long ownerUser, long product, long reseller, String token) {}
 
@@ -346,6 +349,95 @@ class OrderHistoryApiTest {
     assertEquals(List.of(OWNER_NAME, OWNER_NAME), ownerView.jsonPath().getList("events.actorName"));
     assertFalse(ownerView.asString().contains("actorUserId"));
     assertFalse(ownerView.asString().contains("actorResellerId"));
+  }
+
+  /** A staff member of the shop's business, with a display name, known by the Google subject. */
+  private long staff(Shop s, String subject) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      long user = TestOwners.addStaff(c, s.tenant, subject);
+      TestSql.execute(c, "UPDATE app_user SET display_name=? WHERE id=?", STAFF_NAME, user);
+      return user;
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "history-staff-actions",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "history-staff-actions")})
+  void aStaffMembersActionsRecordTheirOwnUserIdAndShowTheirNameAndRole() throws SQLException {
+    Shop s = shop("history-staff-actions-owner");
+    long staffUser = staff(s, "history-staff-actions");
+    long id = place(s);
+    owner(id, "confirm");
+    deliver(id, "{\"paid\":false}");
+    var done = owner(id, "mark-paid");
+    long cancelled = place(s);
+    var cancel = owner(cancelled, "cancel");
+
+    for (var view : List.of(done, detail(id))) {
+      assertEquals(3, view.getList("events").size());
+      assertEquals(List.of("owner", "owner", "owner"), view.getList("events.actorType"));
+      assertEquals(List.of(STAFF_NAME, STAFF_NAME, STAFF_NAME), view.getList("events.actorName"));
+      assertEquals(List.of("staff", "staff", "staff"), view.getList("events.actorRole"));
+    }
+    assertEquals(List.of(STAFF_NAME), cancel.getList("events.actorName"));
+    assertEquals(List.of("staff"), cancel.getList("events.actorRole"));
+    for (long order : List.of(id, cancelled))
+      for (var row : rows(s.tenant, order)) {
+        assertEquals("owner", row.get("actor_type"));
+        assertEquals(staffUser, ((Number) row.get("actor_user_id")).longValue());
+        assertNotEquals(s.ownerUser, staffUser);
+      }
+    assertFalse(given().basePath("").get("/api/orders/" + id).asString().contains("actorUserId"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "history-owner-roles",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "history-owner-roles")})
+  void theOwnersViewLabelsTheOwnerStaffAndResellerEventsByRole() throws SQLException {
+    Shop s = shop("history-owner-roles");
+    staff(s, "history-owner-roles-staff");
+    long id = place(s);
+    owner(id, "confirm");
+    actions.deliver("history-owner-roles-staff", id, false);
+    long byReseller = place(s);
+    given()
+        .basePath("")
+        .post("/api/order/" + s.token + "/orders/" + byReseller + "/cancel")
+        .then()
+        .statusCode(200);
+
+    var view = detail(id);
+    assertEquals(List.of(OWNER_NAME, STAFF_NAME), view.getList("events.actorName"));
+    assertEquals(List.of("owner", "staff"), view.getList("events.actorRole"));
+    assertEquals(List.of("owner", "owner"), view.getList("events.actorType"));
+    var theirs = detail(byReseller);
+    assertEquals(List.of("reseller"), theirs.getList("events.actorType"));
+    assertNull(theirs.getString("events[0].actorRole"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "history-link-no-role",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "history-link-no-role")})
+  void aLinkShowsTheBusinessNameAndNoRoleForWhatStaffDid() throws SQLException {
+    Shop s = shop("history-link-no-role");
+    staff(s, "history-link-no-role-staff");
+    long id = place(s);
+    actions.confirm("history-link-no-role-staff", id);
+
+    var response = asReseller(s, id);
+    response.then().statusCode(200);
+    var view = response.jsonPath();
+    assertEquals(List.of(BUSINESS_NAME), view.getList("events.actorName"));
+    assertNull(view.getString("events[0].actorRole"));
+    assertFalse(response.asString().contains(STAFF_NAME), response.asString());
+    assertFalse(response.asString().contains("staff"), response.asString());
+    assertNoPersonalData(response.asString());
   }
 
   @Test

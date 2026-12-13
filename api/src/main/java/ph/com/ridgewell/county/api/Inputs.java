@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Requests;
 
 public final class Inputs {
@@ -51,6 +52,22 @@ public final class Inputs {
           BigDecimal minOrderQuantity) {
     Requests.Product toRequest() {
       return new Requests.Product(name, unit, price, active, minOrderQuantity);
+    }
+  }
+
+  /**
+   * The address of a staff invitation. Every constraint says the same thing, so the one message
+   * never depends on which fails first and never repeats the address.
+   */
+  public record Invitation(
+      @NotBlank(message = InvitationAddress.MESSAGE)
+          @Size(max = 254, message = InvitationAddress.MESSAGE)
+          @Storable(message = InvitationAddress.MESSAGE)
+          @InvitationAddress
+          String email) {
+    /** The address as stored and matched; the constraints have already accepted its form. */
+    String canonical() {
+      return InvitationRules.canonical(email).orElseThrow();
     }
   }
 

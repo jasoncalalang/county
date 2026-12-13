@@ -19,7 +19,7 @@ final class AccessTable {
   private static Map<String, Access> levels() {
     Map<String, Access> levels = new LinkedHashMap<>();
     for (String operation :
-        new String[] {"GET me", "POST tenants", "GET settings/preview"})
+        new String[] {"GET me", "POST tenants", "GET settings/preview", "GET invitations", "POST invitations/{id}/accept"})
       levels.put(operation, Access.SIGNED_IN);
     for (String operation :
         new String[] {
@@ -63,7 +63,11 @@ final class AccessTable {
           "POST resellers/{id}/block",
           "POST resellers/{id}/unblock",
           "PUT settings",
-          "PUT settings/order-window"
+          "PUT settings/order-window",
+          "GET staff",
+          "POST staff/invitations",
+          "DELETE staff/invitations/{id}",
+          "DELETE staff/{id}"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -100,6 +104,7 @@ final class AccessTable {
       case "PUT products/{id}/tier-prices/{tierId}" -> "{\"price\":100}";
       case "PUT resellers/{id}/price-tier" -> "{\"priceTierId\":1}";
       case "POST resellers", "PUT resellers/{id}" -> reseller;
+      case "POST staff/invitations" -> "{\"email\":\"walk.invite@gmail.com\"}";
       case "POST orders/{id}/deliver" -> "{\"paid\":true}";
       case "POST quotes" ->
           "{\"resellerId\":1,\"lines\":[{\"productId\":1,\"quantity\":1}],\"note\":\"\","

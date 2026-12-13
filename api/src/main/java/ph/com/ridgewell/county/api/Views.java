@@ -33,6 +33,30 @@ public final class Views {
               description = "What the caller is in that business; null with no business")
           String role) {}
 
+  @Schema(name = "StaffMemberView")
+  public record StaffMember(
+      long id,
+      @Schema(nullable = true) String displayName,
+      @Schema(nullable = true) String email,
+      @Schema(format = "date-time") String joinedAt) {}
+
+  @Schema(name = "StaffInvitationView")
+  public record StaffInvitation(
+      long id,
+      String email,
+      @Schema(format = "date-time") String invitedAt,
+      @Schema(format = "date-time") String expiresAt) {}
+
+  @Schema(name = "StaffView")
+  public record Staff(List<StaffMember> staff, List<StaffInvitation> invitations) {}
+
+  @Schema(name = "OpenInvitationView")
+  public record OpenInvitation(
+      long id,
+      String businessName,
+      @Schema(format = "date-time") String invitedAt,
+      @Schema(format = "date-time") String expiresAt) {}
+
   @Schema(name = "BusinessView")
   public record Business(
       long id,
@@ -162,7 +186,12 @@ public final class Views {
       @Schema(enumeration = {"placed", "confirmed", "delivered", "cancelled"}) String toStatus,
       boolean paid,
       @Schema(enumeration = {"owner", "reseller"}) String actorType,
-      @Schema(nullable = true) String actorName) {}
+      @Schema(nullable = true) String actorName,
+      @Schema(
+              enumeration = {"owner", "staff"},
+              nullable = true,
+              description = "The role of the person who acted; null for a reseller and on a link")
+          String actorRole) {}
 
   @Schema(name = "OrderView")
   public record Order(

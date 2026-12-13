@@ -146,4 +146,35 @@ class OpenApiContractTest {
         contract.getString(
             "paths.'/api/price-tiers'.post.responses.'201'.content.'application/json'.schema.'$ref'"));
   }
+
+  /** The operations that answer 204 with no body, as {@code "verb path"}. */
+  private static final java.util.List<String> NO_CONTENT =
+      java.util.List.of(
+          "delete /api/staff/invitations/{id}",
+          "delete /api/staff/{id}",
+          "post /api/invitations/{id}/accept");
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void anOperationThatAnswersNoContentSaysSoAndNotOK() {
+    Map<String, Map<String, Map<String, Object>>> paths =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getMap("paths");
+    for (String operation : NO_CONTENT) {
+      String[] pieces = operation.split(" ");
+      assertTrue(
+          paths.containsKey(pieces[1]) && paths.get(pieces[1]).containsKey(pieces[0]),
+          operation + " is not in the contract");
+      var responses = (Map<String, Object>) paths.get(pieces[1]).get(pieces[0]).get("responses");
+      assertTrue(responses.containsKey("204"), operation + " documents " + responses.keySet());
+      assertFalse(responses.containsKey("200"), operation + " documents " + responses.keySet());
+    }
+  }
 }

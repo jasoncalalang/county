@@ -438,6 +438,7 @@ class AuditLogApiTest {
   void anAreaThatIsNotOneOfTheFiveIsRefusedOnTheAreaFieldAndNotRepeated() throws SQLException {
     var shop = shop("audit-list-bad-area");
     entries(shop.tenant(), 1);
+    String message = "Use catalog, resellers, settings, staff or quotes";
     for (String area :
         List.of("", "Catalog", "CATALOG", " catalog", "prices", "\u0000", "catalog,staff", "x' or '1'='1")) {
       String body =
@@ -448,11 +449,13 @@ class AuditLogApiTest {
               .then()
               .statusCode(422)
               .contentType("application/problem+json")
-              .body("errors.area", is("Use catalog, resellers, settings, staff or quotes"))
+              .body("errors.area", is(message))
               .body("errors.size()", is(1))
               .extract()
               .asString();
-      if (area.length() > 3) assertFalse(body.contains(area), "the answer repeats " + area);
+      // As PageParamsApiTest reads it: what was sent is not echoed, unless the message holds it.
+      if (area.length() > 3 && !message.contains(area))
+        assertFalse(body.contains(area), "the answer repeats " + area);
     }
   }
 }

@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -16,7 +17,8 @@ import java.util.stream.Collectors;
  * a fixed order, and equal values give none, except a reseller's tier, which is decided by id
  * ({@link #resellerTier}) and so may record the same name before and after. Values are text as the
  * API writes them: money with two decimals, a quantity without trailing zeros,
- * {@code true}/{@code false}, {@code HH:mm}, weekdays as {@code 1,2,3} ascending; nothing is null.
+ * {@code true}/{@code false}, a time as {@code HH:mm} or, with seconds, {@code HH:mm:ss}, weekdays
+ * as {@code 1,2,3} ascending; nothing is null.
  */
 public final class AuditChanges {
   private AuditChanges() {}
@@ -138,8 +140,9 @@ public final class AuditChanges {
     return Boolean.toString(value);
   }
 
+  /** To the second, as the API answers a time; {@code HH:mm} when the seconds are zero. */
   private static String time(LocalTime time) {
-    return time == null ? null : String.format("%02d:%02d", time.getHour(), time.getMinute());
+    return time == null ? null : time.truncatedTo(ChronoUnit.SECONDS).toString();
   }
 
   /** Weekdays ascending, or nothing for none. */

@@ -84,12 +84,12 @@ public final class AuditChanges {
 
   /** A day without delivery added: its date, from nothing. */
   public static List<Audit.Change> blackoutSet(LocalDate date) {
-    throw new UnsupportedOperationException();
+    return diff(nothing(), one(Audit.Field.BLACKOUT_DATE, date.toString()));
   }
 
   /** A day without delivery removed: its date, to nothing. */
   public static List<Audit.Change> blackoutRemoved(LocalDate date) {
-    throw new UnsupportedOperationException();
+    return diff(one(Audit.Field.BLACKOUT_DATE, date.toString()), nothing());
   }
 
   private static Map<Audit.Field, String> values(Results.Product p) {

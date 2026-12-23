@@ -412,6 +412,12 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   placement then collided on `UNIQUE (tenant_id, number)`), and a window or setting saved in between. Placement reads the window
   from the row it holds for writing, so a window saved during a placement applies to the next one.
 
+  The delivery calendar's rows (`delivery_blackout`, `cutoff_override`) are not a lock target. Every save takes the business
+  row for writing first and locks nothing else; placing, creating a quote and accepting one read the rows after they hold that
+  row, on the clock read taken after the last row lock, so they see every committed save and no other. A reseller's delivery
+  days are on the reseller row: saving them locks only that row, the first lock of every workflow. The price list reads
+  without a lock; the submit dates the order again.
+
   `audit_entry` and `audit_change` are not lock targets: the writer inserts them after the change's last lock and nothing
   ever locks, updates or deletes them. Their foreign keys take only key-share locks on the business, the actor's and a removed
   member's `app_user` rows and the product, price tier, reseller or quote they name, which the changes' own updates

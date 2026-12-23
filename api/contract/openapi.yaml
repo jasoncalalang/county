@@ -29,6 +29,7 @@ components:
           - order_window_end
           - restricted_days
           - day_cutoffs
+          - blackout_date
           - reseller_name
           - reseller_mobile
         from:
@@ -68,6 +69,8 @@ components:
           - settings_changed
           - order_window_changed
           - day_cutoffs_changed
+          - delivery_blackout_set
+          - delivery_blackout_removed
           - staff_invited
           - staff_invitation_cancelled
           - staff_joined
@@ -114,6 +117,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AuditChangeView"
+    Blackout:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 80
     BlackoutView:
       description: A day without delivery
       type: object
@@ -2769,6 +2778,57 @@ paths:
         "403":
           description: Not Allowed
       summary: Calendar
+      security:
+      - SecurityScheme: []
+  /api/settings/delivery-calendar/blackouts/{date}:
+    delete:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: date
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: A delivery day again
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Open Day
+      security:
+      - SecurityScheme: []
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: date
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Blackout"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryCalendarView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Close Day
       security:
       - SecurityScheme: []
   /api/settings/delivery-calendar/cutoffs:

@@ -385,6 +385,8 @@ public final class Views {
                 "settings_changed",
                 "order_window_changed",
                 "day_cutoffs_changed",
+                "delivery_blackout_set",
+                "delivery_blackout_removed",
                 "staff_invited",
                 "staff_invitation_cancelled",
                 "staff_joined",
@@ -424,6 +426,7 @@ public final class Views {
                 "order_window_end",
                 "restricted_days",
                 "day_cutoffs",
+                "blackout_date",
                 "reseller_name",
                 "reseller_mobile"
               })

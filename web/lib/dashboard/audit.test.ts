@@ -40,8 +40,12 @@ describe("auditSentence", () => {
     ["reseller_blocked", "Blocked reseller Aling Rosa"],
     ["reseller_unblocked", "Unblocked reseller Aling Rosa"],
     ["reseller_link_reissued", "Reissued the order link of reseller Aling Rosa"],
+    ["reseller_delivery_days_changed", "Changed the delivery days of reseller Aling Rosa"],
     ["settings_changed", "Changed the business settings"],
     ["order_window_changed", "Changed the ordering hours"],
+    ["day_cutoffs_changed", "Changed the cut-off by day"],
+    ["delivery_blackout_set", "Added a day without delivery"],
+    ["delivery_blackout_removed", "Removed a day without delivery"],
     ["staff_invited", "Invited a staff member"],
     ["staff_invitation_cancelled", "Cancelled a staff invitation"],
     ["staff_joined", "Joined as staff"],
@@ -58,6 +62,7 @@ describe("auditSentence", () => {
     expect(auditSentence(entry({ action: "tier_price_set" }))).toBe("Set the price of a product for a price tier");
     expect(auditSentence(entry({ action: "price_tier_created" }))).toBe("Added a price tier");
     expect(auditSentence(entry({ action: "reseller_blocked" }))).toBe("Blocked a reseller");
+    expect(auditSentence(entry({ action: "reseller_delivery_days_changed" }))).toBe("Changed the delivery days of a reseller");
     expect(auditSentence(entry({ action: "staff_removed" }))).toBe("Removed a staff member");
     expect(auditSentence(entry({ action: "quote_sent" }))).toBe("Sent a quote");
   });
@@ -116,6 +121,24 @@ describe("auditChangeLines", () => {
       "Ordering opens at: none → 8:00 AM",
       "Ordering closes at: 8:00 PM → none",
       "Closed days: none → Sun",
+    ]);
+  });
+
+  it("reads the delivery calendar's fields (plan PI7, W10)", () => {
+    expect(
+      lines(
+        { field: "day_cutoffs", from: null, to: "5=12:00,6=12:00" },
+        { field: "day_cutoffs", from: "6=09:30", to: null },
+        { field: "blackout_date", from: null, to: "2026-11-17" },
+        { field: "blackout_date", from: "2026-12-25", to: null },
+        { field: "delivery_days", from: null, to: "2,5" },
+      ),
+    ).toEqual([
+      "Cut-off by day: none → Fri 12:00 PM, Sat 12:00 PM",
+      "Cut-off by day: Sat 9:30 AM → none",
+      "Day without delivery: none → Tue, 17 Nov",
+      "Day without delivery: Fri, 25 Dec → none",
+      "Delivery days: none → Tue, Fri",
     ]);
   });
 

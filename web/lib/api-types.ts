@@ -106,6 +106,11 @@ export interface ResellerView {
   linkExpiresAt: string;
   lastOrderAt: string | null;
   priceTierId: number | null;
+  /**
+   * The weekdays this reseller takes deliveries, ascending; empty follows the business's days.
+   * Absent from an API release before the delivery calendar: read as empty.
+   */
+  deliveryDays?: number[];
 }
 
 export interface PriceTierView {
@@ -259,7 +264,33 @@ export interface ProductionRunView {
 export interface SettingsPreviewView {
   /** Delivery date of an order placed now with these settings. */
   deliveryDate: string;
+  /** The cut-off that applies today, `12:00:00`. Absent from an API before the delivery calendar. */
+  cutoff?: string;
   timeZone: string;
+}
+
+/** A weekday's own cut-off, 1 Monday to 7 Sunday, `12:00:00`. */
+export interface DayCutoff {
+  day: number;
+  cutoff: string;
+}
+
+/** A day without delivery, its owner-only note, and the placed and confirmed orders still due on it. */
+export interface BlackoutView {
+  date: string;
+  label: string;
+  openOrders: number;
+}
+
+/** The owner's delivery calendar: weekdays with their own cut-off, and days without delivery from today on. */
+export interface DeliveryCalendarView {
+  cutoffs: DayCutoff[];
+  blackouts: BlackoutView[];
+}
+
+/** `PUT /settings/delivery-calendar/cutoffs`: every weekday's own cut-off as `HH:mm`; none clears them. */
+export interface DayCutoffsInput {
+  cutoffs: { day: number; cutoff: string }[];
 }
 
 /**

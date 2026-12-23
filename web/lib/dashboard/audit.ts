@@ -101,7 +101,12 @@ export function auditChangeLines(entry: Pick<AuditEntryView, "changes">): string
   });
 }
 
-/** Who made the change: their name, else what they are in the business. */
+/**
+ * Who made the change: their name beside what they are in the business, else what they are. The
+ * name is the person's own and can change after the fact; the role is computed by the API, so a
+ * staff member never reads as the owner.
+ */
 export function auditActor(entry: Pick<AuditEntryView, "actorName" | "actorRole">): string {
-  return entry.actorName || (entry.actorRole === "owner" ? "Owner" : "Staff");
+  if (!entry.actorName) return entry.actorRole === "owner" ? "Owner" : "Staff";
+  return `${entry.actorName} (${entry.actorRole})`;
 }

@@ -1081,6 +1081,10 @@ components:
           type: string
           description: Delivery date of an order placed now with these settings
           format: date
+        cutoff:
+          type: string
+          description: The cut-off that applies today with these settings
+          format: time
         timeZone:
           type: string
           description: IANA timezone the cut-off is compared in

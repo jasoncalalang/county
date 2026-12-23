@@ -40,7 +40,7 @@ public final class Results {
       LocalTime orderWindowEnd,
       List<Integer> restrictedDays) {}
 
-  public record SettingsPreview(LocalDate deliveryDate, String timeZone) {}
+  public record SettingsPreview(LocalDate deliveryDate, LocalTime cutoff, String timeZone) {}
 
   public record Product(
       long id,

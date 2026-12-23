@@ -2,20 +2,31 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import ph.com.ridgewell.county.domain.DeliveryCalendar;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
 
 @ApplicationScoped
 public class SettingsPreviews {
   @Inject Clock clock;
+  @Inject DeliverySchedule schedule;
+  @Inject Tenants tenants;
 
-  /** What the settings page shows for unsaved values: no business is required. */
-  public Results.SettingsPreview preview(String cutoff, List<String> deliveryDays) {
+  /**
+   * What the settings page shows for unsaved values: the delivery date of an order placed now and
+   * the cut-off that applies today. No business is required; a caller with one, owner or staff,
+   * gets its weekday cut-offs and days without delivery applied to the values.
+   */
+  @Transactional
+  public Results.SettingsPreview preview(
+      String subject, String cutoff, List<String> deliveryDays) {
     LocalTime time = Business.cutoff(cutoff);
     Set<Integer> days = new HashSet<>();
     for (String day : deliveryDays == null ? List.<String>of() : deliveryDays) {
@@ -28,9 +39,14 @@ public class SettingsPreviews {
       }
     }
     if (days.isEmpty()) throw Refusal.field("deliveryDays", "Choose at least one delivery day");
+    Integer[] weekdays = days.toArray(Integer[]::new);
+    Instant now = Times.now(clock);
+    DeliveryCalendar calendar =
+        tenants
+            .member(subject)
+            .map(caller -> schedule.of(caller.tenantId(), time, weekdays, now))
+            .orElseGet(() -> DeliverySchedule.plain(time, weekdays));
     return new Results.SettingsPreview(
-        DeliverySchedule.plain(time, days.toArray(Integer[]::new))
-            .dateFor(Times.now(clock), Orders.ZONE),
-        Orders.ZONE.getId());
+        calendar.dateFor(now, Orders.ZONE), calendar.cutoffAt(now, Orders.ZONE), Orders.ZONE.getId());
   }
 }

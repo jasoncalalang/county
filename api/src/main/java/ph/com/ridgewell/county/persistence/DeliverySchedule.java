@@ -26,12 +26,26 @@ class DeliverySchedule {
    * it.
    */
   DeliveryCalendar of(Business business, Reseller reseller, Instant now) {
-    return new DeliveryCalendar(
+    return calendar(
+        business.id,
         business.cutoff,
-        cutoffsOf(business.id),
         DeliveryCalendar.effectiveDays(
             weekdays(business.deliveryDays), weekdays(reseller.deliveryDays)),
-        blackoutsAfter(business.id, now.atZone(Orders.ZONE).toLocalDate()));
+        now);
+  }
+
+  /**
+   * The calendar of a business with another cut-off and other delivery days, such as the unsaved
+   * values of the settings form: its weekday cut-offs and days without delivery still apply.
+   */
+  DeliveryCalendar of(long tenantId, LocalTime cutoff, Integer[] deliveryDays, Instant now) {
+    return calendar(tenantId, cutoff, weekdays(deliveryDays), now);
+  }
+
+  private static DeliveryCalendar calendar(
+      long tenant, LocalTime cutoff, Set<DayOfWeek> days, Instant now) {
+    return new DeliveryCalendar(
+        cutoff, cutoffsOf(tenant), days, blackoutsAfter(tenant, now.atZone(Orders.ZONE).toLocalDate()));
   }
 
   private static Map<DayOfWeek, LocalTime> cutoffsOf(long tenant) {

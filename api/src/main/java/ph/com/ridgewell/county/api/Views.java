@@ -238,6 +238,8 @@ public final class Views {
               format = "date",
               description = "Delivery date of an order placed now with these settings")
           String deliveryDate,
+      @Schema(format = "time", description = "The cut-off that applies today with these settings")
+          String cutoff,
       @Schema(description = "IANA timezone the cut-off is compared in") String timeZone) {}
 
   @Schema(name = "ProductionLineView")

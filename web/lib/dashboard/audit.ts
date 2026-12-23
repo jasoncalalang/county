@@ -1,4 +1,9 @@
 import type { AuditArea, AuditEntryView } from "../api-types";
+import { formatClock, formatMoney, quoteNumber } from "../format";
+import { WEEKDAYS } from "./business-form";
+
+// The Audit log screen's words (plan PI6): what each entry did, the fields it changed, who made
+// it, and the area chips. Names are the API's text; the page renders them as text, never markup.
 
 /** One chip of the audit log: the area it sends, null for every area. */
 export interface AuditAreaChip {
@@ -6,28 +11,97 @@ export interface AuditAreaChip {
   label: string;
 }
 
-export const AUDIT_AREAS: AuditAreaChip[] = [];
+export const AUDIT_AREAS: AuditAreaChip[] = [
+  { area: null, label: "All" },
+  { area: "catalog", label: "Products and prices" },
+  { area: "resellers", label: "Resellers" },
+  { area: "settings", label: "Settings" },
+  { area: "staff", label: "Staff" },
+  { area: "quotes", label: "Quotes" },
+];
 
 /** The area the address asks for; anything the page does not list is every area. */
 export function auditArea(wanted: string | null): AuditArea | null {
-  void wanted;
-  throw new Error("not built");
+  return AUDIT_AREAS.find(({ area }) => area !== null && area === wanted)?.area ?? null;
 }
+
+/** A record by its kind and name, or by its kind alone when it has no name. */
+function called(kind: string, name: string | null): string {
+  return name ? `${kind} ${name}` : `a ${kind}`;
+}
+
+type Names = Pick<AuditEntryView, "productName" | "tierName" | "resellerName" | "quoteNumber" | "staffName">;
+
+const product = (e: Names) => called("product", e.productName);
+const tier = (e: Names) => called("price tier", e.tierName);
+const reseller = (e: Names) => called("reseller", e.resellerName);
+const quote = (e: Names) => (e.quoteNumber === null ? "a quote" : `quote ${quoteNumber(e.quoteNumber)}`);
+
+const SENTENCES: Record<string, (e: Names) => string> = {
+  product_created: (e) => `Added ${product(e)}`,
+  product_updated: (e) => `Changed ${product(e)}`,
+  price_tier_created: (e) => `Added ${tier(e)}`,
+  price_tier_updated: (e) => `Changed ${tier(e)}`,
+  tier_price_set: (e) => `Set the price of ${product(e)} for ${tier(e)}`,
+  tier_price_cleared: (e) => `Cleared the price of ${product(e)} for ${tier(e)}`,
+  reseller_tier_changed: (e) => `Changed the price tier of ${reseller(e)}`,
+  reseller_created: (e) => `Added ${reseller(e)}`,
+  reseller_updated: (e) => `Changed ${reseller(e)}`,
+  reseller_blocked: (e) => `Blocked ${reseller(e)}`,
+  reseller_unblocked: (e) => `Unblocked ${reseller(e)}`,
+  reseller_link_reissued: (e) => `Reissued the order link of ${reseller(e)}`,
+  settings_changed: () => "Changed the business settings",
+  order_window_changed: () => "Changed the ordering hours",
+  staff_invited: () => "Invited a staff member",
+  staff_invitation_cancelled: () => "Cancelled a staff invitation",
+  staff_joined: () => "Joined as staff",
+  staff_removed: (e) => `Removed ${called("staff member", e.staffName)}`,
+  quote_created: (e) => `Created ${quote(e)}`,
+  quote_sent: (e) => `Sent ${quote(e)}`,
+  quote_cancelled: (e) => `Cancelled ${quote(e)}`,
+};
 
 /** What the entry did, in one sentence with the names it refers to. */
 export function auditSentence(entry: AuditEntryView): string {
-  void entry;
-  throw new Error("not built");
+  const sentence = Object.hasOwn(SENTENCES, entry.action) ? SENTENCES[entry.action] : null;
+  return sentence ? sentence(entry) : "Made a change";
 }
 
-/** One line for each field the entry changed. */
+const text = (value: string) => value;
+const days = (value: string) =>
+  value
+    .split(",")
+    .map((day) => WEEKDAYS.find((weekday) => String(weekday.day) === day)?.label ?? day)
+    .join(", ");
+
+/** How each field the API records is called, and how its stored text reads. */
+const FIELDS: Record<string, { label: string; value: (stored: string) => string }> = {
+  name: { label: "Name", value: text },
+  unit: { label: "Unit", value: text },
+  price: { label: "Price", value: (stored) => formatMoney(Number(stored)) },
+  active: { label: "Active", value: (stored) => (stored === "true" ? "yes" : "no") },
+  min_order_quantity: { label: "Minimum per delivery date", value: text },
+  price_tier: { label: "Price tier", value: text },
+  cutoff: { label: "Cut-off time", value: formatClock },
+  delivery_days: { label: "Delivery days", value: days },
+  order_window_start: { label: "Ordering opens at", value: formatClock },
+  order_window_end: { label: "Ordering closes at", value: formatClock },
+  restricted_days: { label: "Closed days", value: days },
+  reseller_name: { label: "Name", value: text },
+  reseller_mobile: { label: "Mobile number", value: text },
+};
+
+/** One line for each field the entry changed: from and to, or "changed" for a field with no value. */
 export function auditChangeLines(entry: Pick<AuditEntryView, "changes">): string[] {
-  void entry;
-  throw new Error("not built");
+  return entry.changes.map(({ field, from, to }) => {
+    const known = Object.hasOwn(FIELDS, field) ? FIELDS[field] : { label: field, value: text };
+    if (from === null && to === null) return `${known.label} changed`;
+    const read = (value: string | null) => (value === null ? "none" : known.value(value));
+    return `${known.label}: ${read(from)} → ${read(to)}`;
+  });
 }
 
 /** Who made the change: their name, else what they are in the business. */
 export function auditActor(entry: Pick<AuditEntryView, "actorName" | "actorRole">): string {
-  void entry;
-  throw new Error("not built");
+  return entry.actorName || (entry.actorRole === "owner" ? "Owner" : "Staff");
 }

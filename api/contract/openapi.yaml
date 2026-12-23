@@ -203,6 +203,7 @@ components:
           format: date
         cutoff:
           type: string
+          description: The cut-off that applies today
           format: time
         orderingOpen:
           type: boolean

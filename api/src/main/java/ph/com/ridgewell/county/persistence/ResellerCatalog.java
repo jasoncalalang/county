@@ -33,13 +33,14 @@ public class ResellerCatalog {
     var reseller = links.resolve(token, NONE);
     Business business = Business.findById(reseller.tenantId);
     Instant now = Times.now(clock);
-    LocalDate deliveryDate = schedule.of(business, now).dateFor(now, Orders.ZONE);
+    var calendar = schedule.of(business, now);
+    LocalDate deliveryDate = calendar.dateFor(now, Orders.ZONE);
     var window = windows.state(business, now);
     return new Results.Catalog(
         business.name,
         reseller.name,
         deliveryDate,
-        business.cutoff,
+        calendar.cutoffAt(now, Orders.ZONE),
         window.open(),
         window.opensAt(),
         window.closesAt(),

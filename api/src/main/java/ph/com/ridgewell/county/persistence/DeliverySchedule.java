@@ -5,6 +5,7 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Map;
@@ -18,16 +19,24 @@ import ph.com.ridgewell.county.domain.DeliveryCalendar;
 @ApplicationScoped
 class DeliverySchedule {
   /**
-   * The calendar that dates an order of this business placed at {@code now}: its cut-off and
-   * delivery days, and its days without delivery after today. It takes no lock: a placement or
+   * The calendar that dates an order of this business placed at {@code now}: its cut-off, the
+   * cut-offs of weekdays that have their own, its delivery days, and its days without delivery
+   * after today. It takes no lock: a placement or
    * quote asks after it holds the business row, so it reads every save committed before it.
    */
   DeliveryCalendar of(Business business, Instant now) {
     return new DeliveryCalendar(
         business.cutoff,
-        Map.of(),
+        cutoffsOf(business.id),
         weekdays(business.deliveryDays),
         blackoutsAfter(business.id, now.atZone(Orders.ZONE).toLocalDate()));
+  }
+
+  private static Map<DayOfWeek, LocalTime> cutoffsOf(long tenant) {
+    Map<DayOfWeek, LocalTime> cutoffs = new EnumMap<>(DayOfWeek.class);
+    for (CutoffOverride row : CutoffOverride.<CutoffOverride>list("tenantId = ?1", tenant))
+      cutoffs.put(DayOfWeek.of(row.dayOfWeek), row.cutoff);
+    return cutoffs;
   }
 
   private static Set<LocalDate> blackoutsAfter(long tenant, LocalDate today) {

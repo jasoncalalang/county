@@ -217,7 +217,7 @@ public final class Views {
       String businessName,
       String resellerName,
       @Schema(format = "date") String deliveryDate,
-      @Schema(format = "time") String cutoff,
+      @Schema(format = "time", description = "The cut-off that applies today") String cutoff,
       @Schema(description = "Whether an order placed now is accepted") boolean orderingOpen,
       @Schema(
               format = "date-time",

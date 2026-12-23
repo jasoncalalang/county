@@ -66,8 +66,10 @@ one product and one reseller, and the owner headers.
 - **T1, red: a new quote's last day is judged by the pinned clock.** Pin
   `2099-06-14T16:00:00Z` (00:00 on 15 June 2099 in Manila). A quote with
   `expiresOn` `2099-06-14` is refused with 422 and the field message "Choose
-  today or a later day"; one with `2099-06-15` is created (201) and reads
-  `sent`. Red on the base by assertion: the first create answers 201.
+  today or a later day"; one with `2099-06-15` is created (201) and, once
+  sent, reads `sent` (corrected after the build: a new quote is a draft, in
+  the fake and in the API, so the test sends it first). Red on the base by
+  assertion: the first create answers 201.
 - **T2, red: a sent quote expires by the pinned clock.** Pin as in T1, create
   a quote with `expiresOn` `2099-06-15`, then pin `2099-06-15T16:00:00Z`
   (00:00 on 16 June in Manila): `GET /quotes/{id}` reads `expired`, and

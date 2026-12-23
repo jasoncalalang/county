@@ -70,7 +70,9 @@ final class AccessTable {
           "DELETE staff/{id}",
           "GET audit-log",
           "GET settings/delivery-calendar",
-          "PUT settings/delivery-calendar/cutoffs"
+          "PUT settings/delivery-calendar/cutoffs",
+          "PUT settings/delivery-calendar/blackouts/{date}",
+          "DELETE settings/delivery-calendar/blackouts/{date}"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }

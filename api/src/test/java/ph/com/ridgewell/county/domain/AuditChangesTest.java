@@ -287,4 +287,15 @@ class AuditChangesTest {
         "1=23:59,2=23:59,3=23:59,4=23:59,5=23:59,6=23:59,7=23:59",
         AuditChanges.dayCutoffs(cutoffs(), seven).getFirst().to());
   }
+
+  @Test
+  void aDayWithoutDeliveryIsRecordedByItsDateFromAndToNothing() {
+    var tuesday = LocalDate.of(2026, 11, 17);
+    assertEquals(
+        List.of(new Change(Field.BLACKOUT_DATE, null, "2026-11-17")),
+        AuditChanges.blackoutSet(tuesday));
+    assertEquals(
+        List.of(new Change(Field.BLACKOUT_DATE, "2026-11-17", null)),
+        AuditChanges.blackoutRemoved(tuesday));
+  }
 }

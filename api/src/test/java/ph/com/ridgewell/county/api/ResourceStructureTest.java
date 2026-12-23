@@ -269,7 +269,11 @@ class ResourceStructureTest {
   @Test
   void theDeliveryCalendarIsOnlyInItsOwnAuthenticatedResourceAndOnlyForTheOwner() {
     assertEquals(
-        Set.of("GET settings/delivery-calendar", "PUT settings/delivery-calendar/cutoffs"),
+        Set.of(
+            "GET settings/delivery-calendar",
+            "PUT settings/delivery-calendar/cutoffs",
+            "PUT settings/delivery-calendar/blackouts/{date}",
+            "DELETE settings/delivery-calendar/blackouts/{date}"),
         operations("OwnerDeliveryCalendarResource"));
     Class<?> resource = load(API + "OwnerDeliveryCalendarResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

@@ -129,4 +129,64 @@ class DeliveryCalendarAuditApiTest {
     byTheOwnerAboutTheBusiness(s.tenant(), entries.get(1), "day_cutoffs_changed");
     assertEquals(List.of("day_cutoffs 5=12:00,6=12:00 -> null"), changes(entries.get(1)));
   }
+
+  /** Every value either audit table holds for the business, to show no note reached them. */
+  private List<String> recordedText(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestSql.rows(
+              c,
+              "SELECT concat_ws(' ', e.action, ch.field, ch.from_value, ch.to_value) AS r"
+                  + " FROM audit_entry e LEFT JOIN audit_change ch ON ch.entry_id = e.id"
+                  + " WHERE e.tenant_id = ? ORDER BY e.id, ch.id",
+              tenant)
+          .stream()
+          .map(r -> (String) r.get("r"))
+          .toList();
+    }
+  }
+
+  // AU2
+  @Test
+  @TestSecurity(
+      user = "calendar-audit-days",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-audit-days")})
+  void addingAndRemovingADayRecordsItsDateAndNeverItsNote() throws SQLException {
+    var s = shop("calendar-audit-days");
+    clock.pin(AT);
+
+    DeliveryCalendarApiTest.closeDay("2026-11-15", "Too early").then().statusCode(422);
+    DeliveryCalendarApiTest.closeDay("not-a-date", "Bad").then().statusCode(422);
+    DeliveryCalendarApiTest.openDay("2026-11-17").then().statusCode(404);
+    DeliveryCalendarApiTest.openDay("not-a-date").then().statusCode(422);
+    assertEquals(List.of(), entries(s.tenant()));
+
+    DeliveryCalendarApiTest.closeDay("2026-11-17", "Secret supplier strike").then().statusCode(200);
+    var entries = entries(s.tenant());
+    assertEquals(1, entries.size());
+    byTheOwnerAboutTheBusiness(s.tenant(), entries.get(0), "delivery_blackout_set");
+    assertEquals(List.of("blackout_date null -> 2026-11-17"), changes(entries.get(0)));
+    assertEquals(
+        1,
+        writers(
+                entries.get(0),
+                "SELECT xmin::text AS x FROM delivery_blackout WHERE tenant_id = ?",
+                s.tenant())
+            .size());
+
+    DeliveryCalendarApiTest.closeDay("2026-11-17", "Another secret").then().statusCode(200);
+    assertEquals(1, entries(s.tenant()).size());
+
+    DeliveryCalendarApiTest.openDay("2026-11-17").then().statusCode(204);
+    entries = entries(s.tenant());
+    assertEquals(2, entries.size());
+    byTheOwnerAboutTheBusiness(s.tenant(), entries.get(1), "delivery_blackout_removed");
+    assertEquals(List.of("blackout_date 2026-11-17 -> null"), changes(entries.get(1)));
+
+    assertEquals(
+        List.of(
+            "delivery_blackout_set blackout_date 2026-11-17",
+            "delivery_blackout_removed blackout_date 2026-11-17"),
+        recordedText(s.tenant()));
+  }
 }

@@ -47,12 +47,40 @@ class DeliveryCalendarApiTest {
     }
   }
 
+  static final String BLACKOUTS = CALENDAR + "/blackouts/";
+  private static final String MONDAY = "2026-11-16T10:00:00";
+
   static ValidatableResponse calendar() {
     return given().basePath("").get(CALENDAR).then().statusCode(200);
   }
 
   static Response saveCutoffs(String body) {
     return ClockFixtures.json().body(body).put(CUTOFFS);
+  }
+
+  /** Closes {@code date} with this note, or with a body of no fields for a null note. */
+  static Response closeDay(String date, String label) {
+    return ClockFixtures.json()
+        .body(label == null ? "{}" : "{\"label\":\"" + label + "\"}")
+        .put(BLACKOUTS + date);
+  }
+
+  static Response openDay(String date) {
+    return given().basePath("").delete(BLACKOUTS + date);
+  }
+
+  private long rows(long tenant, String date) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ((Number)
+              TestSql.one(
+                      c,
+                      "SELECT count(*) AS n FROM delivery_blackout WHERE tenant_id = ?"
+                          + " AND blackout_date = ?::date",
+                      tenant,
+                      date)
+                  .get("n"))
+          .longValue();
+    }
   }
 
   /** A cut-offs body of {@code day=HH:mm} pairs, such as {@code "5=12:00"}. */
@@ -192,5 +220,177 @@ class DeliveryCalendarApiTest {
         .statusCode(200);
 
     assertEquals(before, stored(s.tenant()));
+  }
+
+  // C4
+  @Test
+  @TestSecurity(
+      user = "calendar-days",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-days")})
+  void aDayWithoutDeliveryIsSavedTrimmedRelabelledListedFromTodayAndDatesTheNextOrder()
+      throws SQLException {
+    var s = shop("calendar-days");
+    try (Connection c = source.getConnection()) {
+      CalendarFixtures.closeDay(c, s.tenant(), "2026-11-10", "Past");
+    }
+    clock.pin(manila(MONDAY));
+
+    closeDay("2026-11-18", "  Supplier strike  ")
+        .then()
+        .statusCode(200)
+        .body("blackouts.date", contains("2026-11-18"))
+        .body("blackouts.label", contains("Supplier strike"))
+        .body("blackouts.openOrders", contains(0));
+    closeDay("2026-11-17", null).then().statusCode(200);
+    ClockFixtures.json().put(BLACKOUTS + "2026-11-20").then().statusCode(200);
+    closeDay("2026-11-18", "Strike")
+        .then()
+        .statusCode(200)
+        .body("blackouts.date", contains("2026-11-17", "2026-11-18", "2026-11-20"))
+        .body("blackouts.label", contains("", "Strike", ""));
+    assertEquals(1, rows(s.tenant(), "2026-11-18"));
+    calendar()
+        .body("blackouts.date", contains("2026-11-17", "2026-11-18", "2026-11-20"))
+        .body("cutoffs", empty());
+
+    assertEquals("2026-11-19", ClockFixtures.place(s).getString("deliveryDate"));
+  }
+
+  // C5
+  @Test
+  @TestSecurity(
+      user = "calendar-days-range",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-days-range")})
+  void aDayIsADateFromTodayInManilaToTwoYearsAhead() throws SQLException {
+    var s = shop("calendar-days-range");
+    clock.pin(manila(MONDAY));
+    for (String[] refused :
+        new String[][] {
+          {"tomorrow", "Enter a date such as 2026-11-05"},
+          {"2027-02-30", "Enter a date such as 2026-11-05"},
+          {"2026-11-15", "Choose today or a later day"},
+          {"2028-11-17", "Choose a day within the next two years"}
+        }) {
+      var response = closeDay(refused[0], "x");
+      refusedOn(response, "date", refused[0]);
+      response.then().body("errors.date", is(refused[1]));
+    }
+    assertEquals(0, rows(s.tenant(), "2026-11-15") + rows(s.tenant(), "2028-11-17"));
+    closeDay("2026-11-16", null).then().statusCode(200);
+    closeDay("2028-11-16", null).then().statusCode(200);
+
+    clock.pin(manila("2026-11-20T23:59:59.999999"));
+    closeDay("2026-11-20", null).then().statusCode(200);
+    openDay("2026-11-20").then().statusCode(204);
+    clock.pin(manila("2026-11-21T00:00:00"));
+    refusedOn(closeDay("2026-11-20", null), "date", null);
+  }
+
+  // C6
+  @Test
+  @TestSecurity(
+      user = "calendar-days-label",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-days-label")})
+  void aNoteOfMoreThanEightyCharactersOrWithANulIsRefusedAndMarkupIsKeptAsText()
+      throws SQLException {
+    var s = shop("calendar-days-label");
+    clock.pin(manila(MONDAY));
+    String long81 = "n".repeat(81);
+    refusedOn(closeDay("2026-11-17", long81), "label", long81);
+    refusedOn(closeDay("2026-11-17", "Strike\\u0000day"), "label", "Strike");
+    assertEquals(0, rows(s.tenant(), "2026-11-17"));
+    closeDay("2026-11-17", "n".repeat(80)).then().statusCode(200);
+
+    String markup = "<img src=x onerror=alert(1)>";
+    closeDay("2026-11-18", markup)
+        .then()
+        .statusCode(200)
+        .body("blackouts.find { it.date == '2026-11-18' }.label", is(markup));
+  }
+
+  // C7
+  @Test
+  @TestSecurity(
+      user = "calendar-days-remove",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-days-remove")})
+  void removingADayTakesItAwayOnceAndTheNextOrderIsDatedOnIt() throws SQLException {
+    var s = shop("calendar-days-remove");
+    clock.pin(manila(MONDAY));
+    closeDay("2026-11-17", "Strike").then().statusCode(200);
+    assertEquals("2026-11-18", ClockFixtures.place(s).getString("deliveryDate"));
+
+    var removed = openDay("2026-11-17");
+    removed.then().statusCode(204);
+    assertEquals("", removed.asString());
+    calendar().body("blackouts", empty());
+    openDay("2026-11-17").then().statusCode(404).body("detail", is("Not found"));
+    openDay("2026-11-19").then().statusCode(404).body("detail", is("Not found"));
+    refusedOn(openDay("tomorrow"), "date", "tomorrow");
+    assertEquals("2026-11-17", ClockFixtures.place(s).getString("deliveryDate"));
+  }
+
+  // C8
+  @Test
+  @TestSecurity(
+      user = "calendar-days-orders",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-days-orders")})
+  void closingADayWithOrdersCountsThoseStillDueAndChangesNoneOfThem() throws SQLException {
+    var s = shop("calendar-days-orders");
+    long placed;
+    long confirmed;
+    List<Long> all = new java.util.ArrayList<>();
+    try (Connection c = source.getConnection()) {
+      for (String status : List.of("placed", "confirmed", "delivered", "cancelled"))
+        all.add(DiscrepancyFixtures.order(c, s, s.rosa(), status, DiscrepancyFixtures.ham(s, "1")).id());
+      var other = DiscrepancyFixtures.shop(c, "calendar-days-orders-other");
+      all.add(
+          DiscrepancyFixtures.order(c, other, other.rosa(), "placed", DiscrepancyFixtures.ham(other, "1"))
+              .id());
+      for (long id : all)
+        TestSql.execute(c, "UPDATE sales_order SET delivery_date = '2026-11-17' WHERE id = ?", id);
+    }
+    placed = all.get(0);
+    confirmed = all.get(1);
+    var before = orders(all);
+    clock.pin(manila(MONDAY));
+
+    closeDay("2026-11-17", "Strike")
+        .then()
+        .statusCode(200)
+        .body("blackouts.openOrders", contains(2));
+    assertEquals(before, orders(all));
+
+    ClockFixtures.json()
+        .body("{\"paid\":false}")
+        .post("/api/orders/" + confirmed + "/deliver")
+        .then()
+        .statusCode(200);
+    given()
+        .basePath("")
+        .post("/api/order/" + s.rosaToken() + "/orders/" + placed + "/cancel")
+        .then()
+        .statusCode(200)
+        .body("deliveryDate", is("2026-11-17"));
+    calendar().body("blackouts.openOrders", contains(0));
+  }
+
+  private List<String> orders(List<Long> ids) throws SQLException {
+    List<String> rows = new java.util.ArrayList<>();
+    try (Connection c = source.getConnection()) {
+      for (long id : ids)
+        rows.add(
+            (String)
+                TestSql.one(
+                        c,
+                        "SELECT delivery_date || ' ' || status AS r FROM sales_order WHERE id = ?",
+                        id)
+                    .get("r"));
+    }
+    return rows;
   }
 }

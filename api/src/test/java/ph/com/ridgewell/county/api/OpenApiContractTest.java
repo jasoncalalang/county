@@ -153,7 +153,8 @@ class OpenApiContractTest {
       java.util.List.of(
           "delete /api/staff/invitations/{id}",
           "delete /api/staff/{id}",
-          "post /api/invitations/{id}/accept");
+          "post /api/invitations/{id}/accept",
+          "delete /api/settings/delivery-calendar/blackouts/{date}");
 
   @Test
   @SuppressWarnings("unchecked")

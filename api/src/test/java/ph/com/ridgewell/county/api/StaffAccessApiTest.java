@@ -411,6 +411,20 @@ class StaffAccessApiTest {
         .statusCode(200);
   }
 
+  /** A day the owner could close now: a week from today in Manila, by the system clock. */
+  private static final String SAVABLE_DATE =
+      java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")).plusDays(7).toString();
+
+  /** A day the world's owner has already closed, two weeks from today. */
+  private static final String CLOSED_DATE =
+      java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")).plusDays(14).toString();
+
+  private void closeDay(World w, String date) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      CalendarFixtures.closeDay(c, w.tenant, date, "");
+    }
+  }
+
   private static final String FRIDAY_NOON = "{\"cutoffs\":[{\"day\":5,\"cutoff\":\"12:00\"}]}";
 
   @Test
@@ -420,6 +434,7 @@ class StaffAccessApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-calendar")})
   void staffAreRefusedTheDeliveryCalendarAndNothingIsWritten() throws SQLException {
     World w = world("access-staff-calendar-owner", "access-staff-calendar");
+    closeDay(w, CLOSED_DATE);
     String before = everythingOf(w);
     refusedAsOwnerOnly(given().basePath("").get("/api/settings/delivery-calendar"));
     refusedAsOwnerOnly(
@@ -428,6 +443,14 @@ class StaffAccessApiTest {
             .contentType("application/json")
             .body(FRIDAY_NOON)
             .put("/api/settings/delivery-calendar/cutoffs"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"label\":\"Staff day\"}")
+            .put("/api/settings/delivery-calendar/blackouts/" + SAVABLE_DATE));
+    refusedAsOwnerOnly(
+        given().basePath("").delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE));
     assertEquals(before, everythingOf(w));
     try (Connection c = source.getConnection()) {
       assertEquals(List.of(), AuditRows.entries(c, w.tenant));
@@ -440,7 +463,8 @@ class StaffAccessApiTest {
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-calendar")})
   void theOwnerReadsAndChangesTheDeliveryCalendarStaffAreRefused() throws SQLException {
-    world("access-owner-calendar", "access-owner-calendar-staff");
+    World w = world("access-owner-calendar", "access-owner-calendar-staff");
+    closeDay(w, CLOSED_DATE);
     given().basePath("").get("/api/settings/delivery-calendar").then().statusCode(200);
     given()
         .basePath("")
@@ -450,6 +474,19 @@ class StaffAccessApiTest {
         .then()
         .statusCode(200)
         .body("cutoffs[0].day", is(5));
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"label\":\"Owner day\"}")
+        .put("/api/settings/delivery-calendar/blackouts/" + SAVABLE_DATE)
+        .then()
+        .statusCode(200)
+        .body("blackouts.date", hasItem(SAVABLE_DATE));
+    given()
+        .basePath("")
+        .delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE)
+        .then()
+        .statusCode(204);
   }
 
   @Test
@@ -462,6 +499,7 @@ class StaffAccessApiTest {
     try (Connection c = source.getConnection()) {
       TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
     }
+    closeDay(w, CLOSED_DATE);
     String before = everythingOf(w);
     for (var response :
         List.of(
@@ -470,7 +508,13 @@ class StaffAccessApiTest {
                 .basePath("")
                 .contentType("application/json")
                 .body(FRIDAY_NOON)
-                .put("/api/settings/delivery-calendar/cutoffs")))
+                .put("/api/settings/delivery-calendar/cutoffs"),
+            given()
+                .basePath("")
+                .contentType("application/json")
+                .body("{}")
+                .put("/api/settings/delivery-calendar/blackouts/" + SAVABLE_DATE),
+            given().basePath("").delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE)))
       response.then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
@@ -561,6 +605,7 @@ class StaffAccessApiTest {
     if (path.startsWith("/api/staff/invitations/"))
       return path.replace("{id}", String.valueOf(invitation));
     if (path.startsWith("/api/staff/")) return path.replace("{id}", String.valueOf(colleague));
+    if (path.contains("{date}")) return path.replace("{date}", SAVABLE_DATE);
     return operation.urlWith("1");
   }
 

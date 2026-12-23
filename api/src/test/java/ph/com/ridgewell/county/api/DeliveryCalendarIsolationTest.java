@@ -88,13 +88,62 @@ class DeliveryCalendarIsolationTest {
     assertEquals("2026-11-21", ClockFixtures.place(a).getString("deliveryDate"));
   }
 
+  private List<String> daysOf(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestSql.rows(
+              c,
+              "SELECT blackout_date || ' ' || label AS r FROM delivery_blackout WHERE tenant_id = ?"
+                  + " ORDER BY blackout_date",
+              tenant)
+          .stream()
+          .map(r -> (String) r.get("r"))
+          .toList();
+    }
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "calendar-iso-b-days",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-iso-b-days")})
+  void anotherBusinessesDaysAreNeitherShownNorChangedNorCounted() throws SQLException {
+    var a = businessA();
+    var b = shop("calendar-iso-b-days");
+    try (Connection c = source.getConnection()) {
+      long order =
+          DiscrepancyFixtures.order(c, a, a.rosa(), "placed", DiscrepancyFixtures.ham(a, "1")).id();
+      TestSql.execute(c, "UPDATE sales_order SET delivery_date = '2026-12-25' WHERE id = ?", order);
+    }
+    clock.pin(manila("2026-11-16T10:00:00"));
+
+    DeliveryCalendarApiTest.closeDay("2026-12-25", "B's note")
+        .then()
+        .statusCode(200)
+        .body("blackouts.label", contains("B's note"))
+        .body("blackouts.openOrders", contains(0));
+    DeliveryCalendarApiTest.openDay("2026-12-24").then().statusCode(404);
+    try (Connection c = source.getConnection()) {
+      CalendarFixtures.closeDay(c, a.tenant(), "2026-12-24", "A only");
+    }
+    DeliveryCalendarApiTest.openDay("2026-12-24").then().statusCode(404).body("detail", is("Not found"));
+    DeliveryCalendarApiTest.calendar().body("blackouts.date", contains("2026-12-25"));
+
+    assertEquals(List.of("2026-12-24 A only", "2026-12-25 A's note"), daysOf(a.tenant()));
+    assertEquals(List.of("2026-12-25 B's note"), daysOf(b.tenant()));
+    DeliveryCalendarApiTest.closeDay("2026-11-17", "").then().statusCode(200);
+    assertEquals("2026-11-17", ClockFixtures.place(a).getString("deliveryDate"));
+  }
+
   private static final List<Function<String, Response>> CALLS =
       List.of(
           bearer -> request(bearer).get(DeliveryCalendarApiTest.CALENDAR),
           bearer ->
               request(bearer)
                   .body(DeliveryCalendarApiTest.cutoffs("5=12:00"))
-                  .put(DeliveryCalendarApiTest.CUTOFFS));
+                  .put(DeliveryCalendarApiTest.CUTOFFS),
+          bearer -> request(bearer).body("{}").put(DeliveryCalendarApiTest.BLACKOUTS + "2026-12-31"),
+          bearer -> request(bearer).delete(DeliveryCalendarApiTest.BLACKOUTS + "2026-12-25"));
 
   private static io.restassured.specification.RequestSpecification request(String bearer) {
     var request = given().basePath("").contentType("application/json");
@@ -110,6 +159,7 @@ class DeliveryCalendarIsolationTest {
       call.apply(a.rosaToken()).then().statusCode(401);
     }
     assertEquals(List.of("6=10:00:00"), cutoffsOf(a.tenant()));
+    assertEquals(List.of("2026-12-25 A's note"), daysOf(a.tenant()));
   }
 
   // I3
@@ -119,8 +169,9 @@ class DeliveryCalendarIsolationTest {
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-iso-nobody")})
   void aSignedInUserWithNoBusinessIsNotFound() throws SQLException {
-    businessA();
+    var a = businessA();
     for (var call : CALLS) call.apply(null).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(List.of("2026-12-25 A's note"), daysOf(a.tenant()));
   }
 
   // I3
@@ -152,7 +203,24 @@ class DeliveryCalendarIsolationTest {
         .statusCode(200)
         .body("cutoffs.day", contains(5))
         .body("blackouts", empty());
+    clock.pin(manila("2026-11-16T10:00:00"));
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .queryParam("tenantId", other.tenant())
+        .body("{\"label\":\"Own\"" + claims)
+        .put(DeliveryCalendarApiTest.BLACKOUTS + "2026-12-31")
+        .then()
+        .statusCode(200);
+    given()
+        .basePath("")
+        .queryParam("tenantId", other.tenant())
+        .delete(DeliveryCalendarApiTest.BLACKOUTS + "2026-12-25")
+        .then()
+        .statusCode(404);
     assertEquals(List.of("5=12:00:00"), cutoffsOf(own.tenant()));
     assertEquals(List.of("6=10:00:00"), cutoffsOf(other.tenant()));
+    assertEquals(List.of("2026-12-31 Own"), daysOf(own.tenant()));
+    assertEquals(List.of("2026-12-25 A's note"), daysOf(other.tenant()));
   }
 }

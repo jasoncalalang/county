@@ -5,10 +5,14 @@ import static ph.com.ridgewell.county.TestClock.manila;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -105,5 +109,34 @@ class DeliveryCalendarConcurrencyTest {
     var response = BlockedRequest.whileHeld(source, settingRosasDays, true, placement(s));
     assertEquals(201, response.statusCode());
     assertEquals("2026-11-18", response.jsonPath().getString("deliveryDate"));
+  }
+
+  // K2
+  @Test
+  @TestSecurity(
+      user = "calendar-k2",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-k2")})
+  void aSaveOfTheDateAnotherSaveIsClosingWaitsAndRelabelsItsRow() throws Exception {
+    var s = shop("calendar-k2");
+    clock.pin(manila(MONDAY));
+    BlockedRequest.Held closingFirst =
+        holder -> {
+          TestSql.rows(holder, "SELECT id FROM business WHERE id = ? FOR NO KEY UPDATE", s.tenant());
+          CalendarFixtures.closeDay(holder, s.tenant(), "2026-11-18", "First");
+        };
+    var response =
+        BlockedRequest.whileHeld(
+            source, closingFirst, true, () -> DeliveryCalendarApiTest.closeDay("2026-11-18", "Second"));
+    assertEquals(200, response.statusCode());
+    assertEquals(List.of("Second"), response.jsonPath().getList("blackouts.label"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("Second"),
+          TestSql.rows(c, "SELECT label FROM delivery_blackout WHERE tenant_id = ?", s.tenant())
+              .stream()
+              .map(r -> r.get("label"))
+              .toList());
+    }
   }
 }

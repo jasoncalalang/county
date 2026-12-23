@@ -349,7 +349,12 @@ class AuditLogApiTest {
               "reseller_unblocked",
               "reseller_link_reissued"),
           "settings",
-          List.of("settings_changed", "order_window_changed", "day_cutoffs_changed"),
+          List.of(
+              "settings_changed",
+              "order_window_changed",
+              "day_cutoffs_changed",
+              "delivery_blackout_set",
+              "delivery_blackout_removed"),
           "staff",
           List.of("staff_invited", "staff_invitation_cancelled", "staff_joined", "staff_removed"),
           "quotes",
@@ -364,7 +369,7 @@ class AuditLogApiTest {
     var shop = shop("audit-list-areas");
     long tier;
     long quote;
-    // One entry of each of the 22 actions, the areas interleaved, each naming a record of its kind.
+    // One entry of each of the 24 actions, the areas interleaved, each naming a record of its kind.
     Map<String, List<Long>> written = new java.util.HashMap<>();
     try (Connection c = source.getConnection()) {
       long owner = AuditRows.owner(c, shop.tenant());
@@ -408,7 +413,7 @@ class AuditLogApiTest {
               .add(entry(c, shop.tenant(), owner, action, column, value));
         }
     }
-    assertEquals(22, written.values().stream().mapToInt(List::size).sum());
+    assertEquals(24, written.values().stream().mapToInt(List::size).sum());
 
     for (var area : AREAS.keySet()) {
       List<Long> walked = new ArrayList<>();
@@ -427,7 +432,7 @@ class AuditLogApiTest {
       assertEquals(written.get(area).reversed(), walked, area);
       assertTrue(AREAS.get(area).containsAll(actions), area + " lists " + actions);
     }
-    assertEquals(22, ids(page(Map.of())).size());
+    assertEquals(24, ids(page(Map.of())).size());
   }
 
   @Test

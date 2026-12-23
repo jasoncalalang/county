@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -79,6 +80,16 @@ public final class AuditChanges {
     return diff(
         one(Audit.Field.DAY_CUTOFFS, cutoffs(before.cutoffs())),
         one(Audit.Field.DAY_CUTOFFS, cutoffs(after.cutoffs())));
+  }
+
+  /** A day without delivery added: its date, from nothing. */
+  public static List<Audit.Change> blackoutSet(LocalDate date) {
+    throw new UnsupportedOperationException();
+  }
+
+  /** A day without delivery removed: its date, to nothing. */
+  public static List<Audit.Change> blackoutRemoved(LocalDate date) {
+    throw new UnsupportedOperationException();
   }
 
   private static Map<Audit.Field, String> values(Results.Product p) {

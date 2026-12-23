@@ -83,8 +83,20 @@ class PageParamsApiTest {
               b64("[\"q\"]"),
               b64("[\"q\",null]")));
 
+  private static final Listing AUDIT =
+      new Listing(
+          "/api/audit-log",
+          b64("[\"q\",1]"),
+          List.of(
+              b64("[\"a\",0]"),
+              b64("[\"a\",-1]"),
+              b64("[\"a\",\"1\"]"),
+              b64("[\"a\",1,2]"),
+              b64("[\"a\"]"),
+              b64("[\"a\",null]")));
+
   /** The lists that take a limit and a cursor. */
-  private static final List<Listing> LISTS = List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES);
+  private static final List<Listing> LISTS = List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES, AUDIT);
 
   /** The lists that also take a search. */
   private static final List<Listing> SEARCHED = List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES);
@@ -190,5 +202,16 @@ class PageParamsApiTest {
       get(list, "after", "!!!").then().statusCode(401);
       get(list, "q", "").then().statusCode(401);
     }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "params-audit-q",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "params-audit-q")})
+  void theAuditLogHasNoSearchAndIgnoresAQLikeAnyUnknownParameter() throws SQLException {
+    shop("params-audit-q");
+    for (String q : new String[] {"", "x", "\u0000", "a".repeat(81)})
+      get(AUDIT, "q", q).then().statusCode(200);
   }
 }

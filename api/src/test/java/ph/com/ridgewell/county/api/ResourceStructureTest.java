@@ -158,10 +158,15 @@ class ResourceStructureTest {
     assertEquals(new TreeMap<>(AccessTable.LEVELS), declaredLevels());
   }
 
-  /** The table without the staff and invitation operations that PI5 added to the 41 before it. */
+  /**
+   * The table without the staff and invitation operations that PI5 added to the 41 before it, and
+   * without the audit log that came after.
+   */
   private static Map<String, Access> beforePi5() {
     Map<String, Access> before = new TreeMap<>(AccessTable.LEVELS);
     before.keySet().removeIf(operation -> operation.matches("[A-Z]+ (staff|invitations)(/.*)?"));
+    // And the audit log, which PI6 added after them.
+    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ audit-log(/.*)?"));
     return before;
   }
 
@@ -193,6 +198,7 @@ class ResourceStructureTest {
     areas.put("settings", "OwnerResource");
     areas.put("staff", "OwnerStaffResource");
     areas.put("invitations", "InvitationResource");
+    areas.put("audit-log", "OwnerAuditResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;
@@ -241,6 +247,15 @@ class ResourceStructureTest {
         operations("OwnerStaffResource"));
     Class<?> resource = load(API + "OwnerStaffResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  @Test
+  void theAuditLogIsOnlyReadAndOnlyByTheOwnerInItsOwnAuthenticatedResource() throws Exception {
+    assertEquals(Set.of("GET audit-log"), operations("OwnerAuditResource"));
+    Class<?> resource = load(API + "OwnerAuditResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+    for (Method m : resource.getDeclaredMethods())
+      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
   }
 
   @Test

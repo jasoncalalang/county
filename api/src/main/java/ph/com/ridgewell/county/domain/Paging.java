@@ -33,6 +33,9 @@ public final class Paging {
   /** Quotes come by number, newest first. */
   public record QuoteKey(long number) {}
 
+  /** Audit entries come by id, newest first. */
+  public record AuditKey(long id) {}
+
   /**
    * A page from the rows a query read with {@code limit + 1} as its limit. The extra row only says
    * that there is a next page: it is not returned, and the key of the last row returned is the

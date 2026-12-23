@@ -1694,4 +1694,174 @@ class IsolationApiTest {
     }
     given().basePath("").get("/api/invitations").then().statusCode(200).body("$", hasSize(0));
   }
+
+  /** An entry written straight into a business's log by its owner; its id. */
+  private long auditEntry(Connection c, long tenant) throws SQLException {
+    return AuditLogApiTest.entry(c, tenant, AuditRows.owner(c, tenant), "settings_changed", null, null);
+  }
+
+  private long auditEntries(long tenant) throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      return AuditRows.entries(c, tenant).size();
+    }
+  }
+
+  private static String auditCursor(long id) {
+    return java.util.Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString(("[\"a\"," + id + "]").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-audit-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-audit-b")})
+  void anotherBusinessOwnerSeesNoneOfAnothersAuditLogAndWritesNothingToIt() throws SQLException {
+    long bOlder;
+    long aEntry;
+    long bNewer;
+    DiscrepancyFixtures.Shop a;
+    long aTier;
+    long aQuote;
+    long aInvitation;
+    long aStaff;
+    long b;
+    try (Connection c = dataSource.getConnection()) {
+      b = DiscrepancyFixtures.shop(c, "iso-audit-b").tenant();
+      a = DiscrepancyFixtures.shop(c, "iso-audit-a-" + UUID.randomUUID());
+      bOlder = auditEntry(c, b);
+      auditEntry(c, a.tenant());
+      aEntry = auditEntry(c, a.tenant());
+      auditEntry(c, a.tenant());
+      bNewer = auditEntry(c, b);
+      aTier =
+          insert(
+              c,
+              "INSERT INTO price_tier(tenant_id,name) VALUES (?,'Gold') RETURNING id",
+              a.tenant());
+      aQuote =
+          QuoteIsolationTest.sentQuote(
+              c,
+              new QuoteIsolationTest.Tenant(
+                  a.tenant(), a.ham(), a.rosa(), a.rosaToken(), a.ben(), a.benToken()),
+              1);
+      aInvitation = InvitationFixtures.inviteForAWeek(c, a.tenant(), "iso.audit.a@gmail.com");
+      aStaff = TestOwners.addStaff(c, a.tenant(), "iso-audit-a-staff-" + UUID.randomUUID());
+    }
+
+    given()
+        .basePath("")
+        .get("/api/audit-log")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) bNewer, (int) bOlder))
+        .body("nextCursor", nullValue());
+    given()
+        .basePath("")
+        .queryParam("after", auditCursor(aEntry))
+        .get("/api/audit-log")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) bOlder))
+        .body("nextCursor", nullValue());
+
+    long aBefore = auditEntries(a.tenant());
+    long bBefore = auditEntries(b);
+    String json = "application/json";
+    java.util.List<String> found = new java.util.ArrayList<>();
+    for (String[] call :
+        new String[][] {
+          {"PUT", "/api/products/" + a.ham(), "{\"name\":\"X\",\"unit\":\"pack\",\"price\":1}"},
+          {"PUT", "/api/products/" + a.ham() + "/tier-prices/" + aTier, "{\"price\":1}"},
+          {"DELETE", "/api/products/" + a.ham() + "/tier-prices/" + aTier, null},
+          {"PUT", "/api/price-tiers/" + aTier, "{\"name\":\"X\",\"active\":true}"},
+          {"PUT", "/api/resellers/" + a.rosa(), "{\"name\":\"X\",\"mobile\":\"+639170000001\"}"},
+          {"PUT", "/api/resellers/" + a.rosa() + "/price-tier", "{\"priceTierId\":null}"},
+          {"POST", "/api/resellers/" + a.rosa() + "/block", null},
+          {"POST", "/api/resellers/" + a.rosa() + "/unblock", null},
+          {"POST", "/api/resellers/" + a.rosa() + "/reissue-link", null},
+          {"POST", "/api/quotes/" + aQuote + "/send", null},
+          {"POST", "/api/quotes/" + aQuote + "/cancel", null},
+          {"DELETE", "/api/staff/invitations/" + aInvitation, null},
+          {"DELETE", "/api/staff/" + aStaff, null}
+        }) {
+      String wrong = notFoundOrNot(call[0], call[1], call[2]);
+      if (!wrong.isEmpty()) found.add(wrong);
+    }
+    assertEquals(java.util.List.of(), found);
+    assertEquals(aBefore, auditEntries(a.tenant()));
+    assertEquals(bBefore, auditEntries(b));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-audit-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-audit-staff")})
+  void aStaffMemberGetsTheSameOwnerOnlyRefusalWithAndWithoutParameters() throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, "iso-audit-staff-owner-" + UUID.randomUUID());
+      TestOwners.addStaff(c, tenant, "iso-audit-staff");
+      auditEntry(c, tenant);
+    }
+    var bare = given().basePath("").get("/api/audit-log");
+    var asked =
+        given()
+            .basePath("")
+            .queryParam("limit", "0")
+            .queryParam("after", "x")
+            .queryParam("area", "nope")
+            .get("/api/audit-log");
+    bare.then().statusCode(403).body("detail", is("Only the owner can do this"));
+    asked.then().statusCode(403);
+    assertEquals(bare.asString(), asked.asString());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-audit-removed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-audit-removed")})
+  void aRemovedStaffMemberFindsNoAuditLog() throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, "iso-audit-removed-owner-" + UUID.randomUUID());
+      long user = TestOwners.addStaff(c, tenant, "iso-audit-removed");
+      auditEntry(c, tenant);
+      TestSql.execute(c, "DELETE FROM staff_member WHERE user_id = ?", user);
+    }
+    given()
+        .basePath("")
+        .get("/api/audit-log")
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-audit-nobody",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-audit-nobody")})
+  void aSignedInUserWithNoBusinessFindsNoAuditLog() {
+    given()
+        .basePath("")
+        .get("/api/audit-log")
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+  }
+
+  @Test
+  void theAuditLogRefusesNoCredentialAndALinkTokenAndIsNotUnderTheLink() throws SQLException {
+    Fixture f = fixture("audit-link-" + UUID.randomUUID());
+    given().basePath("").get("/api/audit-log").then().statusCode(401);
+    given()
+        .basePath("")
+        .header("Authorization", "Bearer " + f.token)
+        .get("/api/audit-log")
+        .then()
+        .statusCode(401);
+    given().basePath("").get("/api/order/" + f.token + "/audit-log").then().statusCode(404);
+  }
 }

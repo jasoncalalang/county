@@ -70,6 +70,22 @@
     min-height: 44px;
   }
 }
+/* From 900 px the name and the links share one row while they fit. When they do not, the links go
+   under the name and wrap there, so the name never shrinks away and no link leaves the screen. */
+@media (min-width: 900px) {
+  .appBarInner {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .business {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+  .nav {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+  }
+}
 
 /* Page frame */
 .main {

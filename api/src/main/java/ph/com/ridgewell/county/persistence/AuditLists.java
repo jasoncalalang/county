@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Results;
@@ -41,17 +42,21 @@ public class AuditLists {
       "select c from AuditChange c where c.tenantId = :tenant and c.entryId in :entries"
           + " and c.field in :fields order by c.id";
 
-  /** A page of the business's entries, newest first. */
+  /** A page of the business's entries of one area, or of all when there is none, newest first. */
   @Transactional
   public Results.Page<Results.AuditEntry, Paging.AuditKey> page(
-      String subject, Paging.Request<Paging.AuditKey> request) {
+      String subject, Optional<Audit.Area> area, Paging.Request<Paging.AuditKey> request) {
     Business business = tenants.of(subject);
     var after = request.after();
+    var actions =
+        Arrays.stream(Audit.Action.values())
+            .filter(action -> area.map(wanted -> action.area() == wanted).orElse(true))
+            .toArray(Audit.Action[]::new);
     var query =
         AuditEntry.getEntityManager()
             .createQuery(ENTRIES + (after.isPresent() ? AFTER : "") + ORDER, Object[].class)
             .setParameter("tenant", business.id)
-            .setParameter("actions", wires(Audit.Action.values()))
+            .setParameter("actions", wires(actions))
             .setMaxResults(request.limit() + 1);
     after.ifPresent(key -> query.setParameter("keyId", key.id()));
     return Paging.page(

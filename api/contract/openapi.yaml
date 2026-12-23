@@ -1214,6 +1214,17 @@ paths:
         in: query
         schema:
           type: string
+      - description: Only the changes of this area; absent lists them all
+        schema:
+          type: string
+          enum:
+          - catalog
+          - resellers
+          - settings
+          - staff
+          - quotes
+        name: area
+        in: query
       - description: "Entries in the page, 1 to 200"
         schema:
           maximum: 200

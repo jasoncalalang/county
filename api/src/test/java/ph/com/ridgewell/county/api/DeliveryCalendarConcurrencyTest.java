@@ -91,4 +91,19 @@ class DeliveryCalendarConcurrencyTest {
     assertEquals("2026-11-22", response.jsonPath().getString("deliveryDate"));
     assertEquals(manila("2026-11-20T12:00:00").toString(), response.jsonPath().getString("placedAt"));
   }
+
+  // K3
+  @Test
+  void aPlacementThatWaitedForItsResellerSeesTheDaysSavedOnThatRow() throws Exception {
+    var s = shop("calendar-k3");
+    clock.pin(manila(MONDAY));
+    BlockedRequest.Held settingRosasDays =
+        holder -> {
+          TestSql.rows(holder, "SELECT id FROM reseller WHERE id = ? FOR NO KEY UPDATE", s.rosa());
+          CalendarFixtures.resellerDays(holder, s.rosa(), "{3}");
+        };
+    var response = BlockedRequest.whileHeld(source, settingRosasDays, true, placement(s));
+    assertEquals(201, response.statusCode());
+    assertEquals("2026-11-18", response.jsonPath().getString("deliveryDate"));
+  }
 }

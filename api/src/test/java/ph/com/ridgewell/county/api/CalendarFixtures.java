@@ -29,4 +29,9 @@ final class CalendarFixtures {
         day,
         time);
   }
+
+  /** Sets a reseller's own delivery days, as an array literal such as {@code {3}}. */
+  static void resellerDays(Connection c, long reseller, String days) throws SQLException {
+    TestSql.execute(c, "UPDATE reseller SET delivery_days = ?::int[] WHERE id = ?", days, reseller);
+  }
 }

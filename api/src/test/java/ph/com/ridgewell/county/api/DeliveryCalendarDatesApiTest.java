@@ -8,6 +8,9 @@ import static ph.com.ridgewell.county.TestClock.manila;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
@@ -282,5 +285,95 @@ class DeliveryCalendarDatesApiTest {
 
     assertEquals(expected, ClockFixtures.catalog(s).getString("deliveryDate"));
     assertEquals(expected, ClockFixtures.place(s).getString("deliveryDate"));
+  }
+
+  private Shop shopWithRosasDays(String subject, String days) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = DiscrepancyFixtures.shop(c, subject);
+      CalendarFixtures.resellerDays(c, s.rosa(), days);
+      return s;
+    }
+  }
+
+  private static String benDate(Shop s) {
+    return catalogOf(s.benToken()).then().statusCode(200).extract().jsonPath().getString("deliveryDate");
+  }
+
+  // P4
+  @Test
+  void aResellersDaysLimitTheBusinessesForThemAloneAndNeverLeaveThemNone() throws SQLException {
+    var s = shopWithRosasDays("calendar-dates-rosa-wed", "{3}");
+    clock.pin(manila(MONDAY));
+
+    assertEquals("2026-11-18", ClockFixtures.catalog(s).getString("deliveryDate"));
+    assertEquals("2026-11-18", ClockFixtures.place(s).getString("deliveryDate"));
+    assertEquals("2026-11-17", benDate(s));
+    place(s.benToken(), s, 1, UUID.randomUUID(), "")
+        .then()
+        .statusCode(201)
+        .body("deliveryDate", is("2026-11-17"));
+
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE business SET delivery_days = '{1,2}' WHERE id = ?", s.tenant());
+    }
+    assertEquals("2026-11-17", ClockFixtures.catalog(s).getString("deliveryDate"));
+    assertEquals("2026-11-17", ClockFixtures.place(s).getString("deliveryDate"));
+  }
+
+  // P5
+  @Test
+  void aDayWithoutDeliveryOnAResellersOnlyDayMovesThemAWeek() throws SQLException {
+    var s = shopWithRosasDays("calendar-dates-rosa-wed-closed", "{3}");
+    closeDay(s, "2026-11-18");
+    clock.pin(manila(MONDAY));
+
+    assertEquals("2026-11-25", ClockFixtures.catalog(s).getString("deliveryDate"));
+    assertEquals("2026-11-25", ClockFixtures.place(s).getString("deliveryDate"));
+    assertEquals("2026-11-17", benDate(s));
+  }
+
+  // Q1
+  @Test
+  @TestSecurity(
+      user = "calendar-dates-quote",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-dates-quote")})
+  void aQuoteEstimatesByTheResellersCalendarAndItsOrderIsDatedWhenAccepted() throws SQLException {
+    var s = shopWithRosasDays("calendar-dates-quote", "{3}");
+    clock.pin(manila(MONDAY));
+    long quote =
+        ClockFixtures.json()
+            .body(
+                "{\"resellerId\":"
+                    + s.rosa()
+                    + ",\"lines\":[{\"productId\":"
+                    + s.ham()
+                    + ",\"quantity\":10}],\"expiresOn\":\"2026-11-30\"}")
+            .post("/api/quotes")
+            .then()
+            .statusCode(201)
+            .body("deliveryDate", is("2026-11-18"))
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
+
+    closeDay(s, "2026-11-18");
+
+    given()
+        .basePath("")
+        .get("/api/quotes/" + quote)
+        .then()
+        .statusCode(200)
+        .body("deliveryDate", is("2026-11-18"));
+    ClockFixtures.json()
+        .body(
+            "{\"idempotencyKey\":\""
+                + UUID.randomUUID()
+                + "\",\"deliveryDate\":\"2026-11-18\"}")
+        .post("/api/order/" + s.rosaToken() + "/quotes/" + quote + "/accept")
+        .then()
+        .statusCode(201)
+        .body("deliveryDate", is("2026-11-25"));
   }
 }

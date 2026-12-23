@@ -1,0 +1,70 @@
+package ph.com.ridgewell.county.api;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import ph.com.ridgewell.county.domain.Audit.Action;
+
+/**
+ * Whether each change the API makes is in the audit log (plan PI6, A8): one row for every
+ * operation of the contract that is not a {@code GET}, outside a reseller's {@code
+ * /api/order/{token}}, as {@code "VERB path"} with no leading slash. A row names the actions the
+ * operation records, or why it records none. A new mutation has to be added here before the build
+ * passes: with its {@link Action} and the writer's call in its service, or with its reason.
+ */
+final class AuditTable {
+  private AuditTable() {}
+
+  /** Recorded elsewhere: {@code order_event} holds who acted on an order (W3). */
+  static final String ORDER_HISTORY = "order history";
+
+  /** Recorded elsewhere: the report holds who filed and resolved it (PI5). */
+  static final String DELIVERY_REPORT = "delivery report";
+
+  /** The operations that write an entry, and the actions each one writes. */
+  static final Map<String, List<Action>> RECORDED = recorded();
+
+  /** The operations that write no entry, and why. */
+  static final Map<String, String> NOT_RECORDED = notRecorded();
+
+  private static Map<String, List<Action>> recorded() {
+    Map<String, List<Action>> rows = new LinkedHashMap<>();
+    rows.put("POST products", List.of(Action.PRODUCT_CREATED));
+    rows.put("PUT products/{id}", List.of(Action.PRODUCT_UPDATED));
+    rows.put("POST price-tiers", List.of(Action.PRICE_TIER_CREATED));
+    rows.put("PUT price-tiers/{id}", List.of(Action.PRICE_TIER_UPDATED));
+    rows.put("PUT products/{id}/tier-prices/{tierId}", List.of(Action.TIER_PRICE_SET));
+    rows.put("DELETE products/{id}/tier-prices/{tierId}", List.of(Action.TIER_PRICE_CLEARED));
+    rows.put("PUT resellers/{id}/price-tier", List.of(Action.RESELLER_TIER_CHANGED));
+    rows.put("POST resellers", List.of(Action.RESELLER_CREATED));
+    rows.put("PUT resellers/{id}", List.of(Action.RESELLER_UPDATED));
+    rows.put("POST resellers/{id}/block", List.of(Action.RESELLER_BLOCKED));
+    rows.put("POST resellers/{id}/unblock", List.of(Action.RESELLER_UNBLOCKED));
+    rows.put("POST resellers/{id}/reissue-link", List.of(Action.RESELLER_LINK_REISSUED));
+    rows.put("PUT settings", List.of(Action.SETTINGS_CHANGED));
+    rows.put("PUT settings/order-window", List.of(Action.ORDER_WINDOW_CHANGED));
+    rows.put("POST staff/invitations", List.of(Action.STAFF_INVITED));
+    rows.put("DELETE staff/invitations/{id}", List.of(Action.STAFF_INVITATION_CANCELLED));
+    rows.put("POST invitations/{id}/accept", List.of(Action.STAFF_JOINED));
+    rows.put("DELETE staff/{id}", List.of(Action.STAFF_REMOVED, Action.STAFF_INVITATION_CANCELLED));
+    rows.put("POST quotes", List.of(Action.QUOTE_CREATED));
+    rows.put("POST quotes/{id}/send", List.of(Action.QUOTE_SENT));
+    rows.put("POST quotes/{id}/cancel", List.of(Action.QUOTE_CANCELLED));
+    return Map.copyOf(rows);
+  }
+
+  private static Map<String, String> notRecorded() {
+    Map<String, String> rows = new LinkedHashMap<>();
+    rows.put("POST orders/{id}/confirm", ORDER_HISTORY);
+    rows.put("POST orders/{id}/cancel", ORDER_HISTORY);
+    rows.put("POST orders/{id}/deliver", ORDER_HISTORY);
+    rows.put("POST orders/{id}/mark-paid", ORDER_HISTORY);
+    rows.put("POST orders/{id}/discrepancy", DELIVERY_REPORT);
+    rows.put("POST orders/{id}/discrepancy/approve", DELIVERY_REPORT);
+    rows.put("POST orders/{id}/discrepancy/decline", DELIVERY_REPORT);
+    rows.put(
+        "POST tenants",
+        "creates the business: business.owner_user_id records who, and there is no log before it");
+    return Map.copyOf(rows);
+  }
+}

@@ -479,4 +479,54 @@ class StaffAccessApiTest {
     assertEquals(1, invitationRows(w.tenant));
     assertEquals(1, staffRows(w.tenant));
   }
+
+  /** The operation's address with the world's own ids, so a call that got through would change them. */
+  private static String urlIn(World w, Operation operation, long invitation, long colleague) {
+    String path = operation.path();
+    if (path.startsWith("/api/products/"))
+      return path.replace("{id}", String.valueOf(w.product)).replace("{tierId}", String.valueOf(w.tier));
+    if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
+    if (path.startsWith("/api/resellers/")) return path.replace("{id}", String.valueOf(w.reseller));
+    if (path.startsWith("/api/staff/invitations/"))
+      return path.replace("{id}", String.valueOf(invitation));
+    if (path.startsWith("/api/staff/")) return path.replace("{id}", String.valueOf(colleague));
+    return operation.urlWith("1");
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-audit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-audit")})
+  void theStaffWalkOverTheOwnerOnlyOperationsWithValidBodiesLeavesNoAuditEntry()
+      throws SQLException {
+    World w = world("access-staff-audit-owner", "access-staff-audit");
+    long invitation = invitation(w.tenant, "walk.audit@gmail.com");
+    long colleague = staffMember(w.tenant, "access-staff-audit-colleague");
+    List<String> wrong = new ArrayList<>();
+    int walked = 0;
+    for (Operation operation : ContractOperations.all()) {
+      if (!AccessTable.at(Access.OWNER).contains(operation.key())) continue;
+      walked++;
+      String body =
+          operation.key().equals("PUT resellers/{id}/price-tier")
+              ? "{\"priceTierId\":" + w.tier + "}"
+              : AccessTable.validBody(operation.key());
+      var response =
+          given()
+              .basePath("")
+              .contentType("application/json")
+              .body(body)
+              .request(
+                  operation.verb().toUpperCase(),
+                  urlIn(w, operation, invitation, colleague)
+                      + AccessTable.validQuery(operation.key()));
+      if (response.statusCode() != 403) wrong.add(operation.key() + " -> " + response.statusCode());
+    }
+    assertEquals(AccessTable.at(Access.OWNER).size(), walked);
+    assertEquals(List.of(), wrong);
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
 }

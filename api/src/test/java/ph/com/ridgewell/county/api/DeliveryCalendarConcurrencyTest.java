@@ -20,9 +20,10 @@ import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.api.DiscrepancyFixtures.Shop;
 
 /**
- * The calendar against concurrent requests (plan PI7, K1 to K4): a placement reads the calendar
+ * The calendar against concurrent requests (plan PI7, K1 to K7): a placement reads the calendar
  * after it holds the business row, on the clock read after its last lock, so it sees every
- * committed save and no other. Holders lock as the application does, {@code FOR NO KEY UPDATE}.
+ * committed save and no other; each save waits for the row it locks and works from what the holder
+ * committed. Holders lock as the application does, {@code FOR NO KEY UPDATE}.
  */
 @QuarkusTest
 class DeliveryCalendarConcurrencyTest {
@@ -138,5 +139,83 @@ class DeliveryCalendarConcurrencyTest {
               .map(r -> r.get("label"))
               .toList());
     }
+  }
+
+  private List<String> audited(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return AuditRows.changes(c, TestSql.id(AuditRows.only(c, tenant)));
+    }
+  }
+
+  // K5
+  @Test
+  @TestSecurity(
+      user = "calendar-k5",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-k5")})
+  void aCutoffSaveWaitsForTheBusinessAndReplacesWhatTheHolderCommitted() throws Exception {
+    var s = shop("calendar-k5");
+    clock.pin(manila(MONDAY));
+    BlockedRequest.Held settingFriday =
+        holder -> {
+          TestSql.rows(holder, "SELECT id FROM business WHERE id = ? FOR NO KEY UPDATE", s.tenant());
+          CalendarFixtures.cutoff(holder, s.tenant(), 5, "11:00");
+        };
+    var response =
+        BlockedRequest.whileHeld(
+            source,
+            settingFriday,
+            true,
+            () -> DeliveryCalendarApiTest.saveCutoffs(DeliveryCalendarApiTest.cutoffs("5=12:00")));
+    assertEquals(200, response.statusCode());
+    assertEquals(List.of("12:00:00"), response.jsonPath().getList("cutoffs.cutoff"));
+    assertEquals(List.of("day_cutoffs 5=11:00 -> 5=12:00"), audited(s.tenant()));
+  }
+
+  // K6
+  @Test
+  @TestSecurity(
+      user = "calendar-k6",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-k6")})
+  void removingADayWaitsForTheBusinessAndRemovesTheDayTheHolderClosed() throws Exception {
+    var s = shop("calendar-k6");
+    clock.pin(manila(MONDAY));
+    var response =
+        BlockedRequest.whileHeld(
+            source, closingTuesday(s), true, () -> DeliveryCalendarApiTest.openDay("2026-11-17"));
+    assertEquals(204, response.statusCode());
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of(),
+          TestSql.rows(c, "SELECT id FROM delivery_blackout WHERE tenant_id = ?", s.tenant()));
+    }
+    assertEquals(List.of("blackout_date 2026-11-17 -> null"), audited(s.tenant()));
+  }
+
+  // K7
+  @Test
+  @TestSecurity(
+      user = "calendar-k7",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-k7")})
+  void aSaveOfAResellersDaysWaitsForItsRowAndRecordsTheDaysTheHolderCommitted()
+      throws Exception {
+    var s = shop("calendar-k7");
+    clock.pin(manila(MONDAY));
+    BlockedRequest.Held settingRosasDays =
+        holder -> {
+          TestSql.rows(holder, "SELECT id FROM reseller WHERE id = ? FOR NO KEY UPDATE", s.rosa());
+          CalendarFixtures.resellerDays(holder, s.rosa(), "{3}");
+        };
+    var response =
+        BlockedRequest.whileHeld(
+            source,
+            settingRosasDays,
+            true,
+            () -> ResellerDeliveryDaysApiTest.saveDays(s.rosa(), "[5,2]"));
+    assertEquals(200, response.statusCode());
+    assertEquals(List.of(2, 5), response.jsonPath().getList("deliveryDays"));
+    assertEquals(List.of("delivery_days 3 -> 2,5"), audited(s.tenant()));
   }
 }

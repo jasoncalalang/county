@@ -187,7 +187,7 @@ function transition(o, target, actor, paid) {
   return true;
 }
 
-const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+const manilaToday = () => new Date(clockNow() + 8 * 3600_000).toISOString().slice(0, 10);
 /** Expiry is read, not stored: a sent quote past its last day is expired. */
 const quoteStatus = (q) => (q.status === "sent" && manilaToday() > q.expiresOn ? "expired" : q.status);
 function quoteSummary(q) {
@@ -433,7 +433,8 @@ createServer(async (req, res) => {
     if (req.method === "POST" && path === "/__legacy") return db.legacy = true, send(res, 204);
     // Test hook: the deploy finished, and the API pages again.
     if (req.method === "POST" && path === "/__paged") return db.legacy = false, send(res, 204);
-    // Test hook: the delivery date is worked out as if it were this instant, until the next reset.
+    // Test hook: the fake reads this instant as now (clockNow) until the next reset: the delivery date,
+    // the ordering hours and a quote's last day follow it.
     if (req.method === "POST" && path === "/__now") {
       const at = Date.parse((await body(req))?.at);
       if (Number.isNaN(at)) return problem(res, 400, "at must be an ISO time");

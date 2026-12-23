@@ -1439,6 +1439,52 @@ test("ordering hours: the owner sets hours and closed days on Settings, and the 
   await context.close();
 });
 
+// A quote's last day is judged by the clock a test pins (E2E1), as the API judges it by its Clock.
+// 2099-06-14T16:00:00Z is 00:00 on 15 June 2099 in Manila: a day this far ahead does not go stale.
+const MIDNIGHT_15_JUNE_2099 = "2099-06-14T16:00:00Z";
+const QUOTE_SEED: Seed = { products: [["Longganisa Hamonado", "pack", 120]], resellers: [["Aling Rosa", "0917 123 4567"]] };
+
+/** A new quote for the first reseller, for one pack, that expires on the given day. */
+async function quoteExpiringOn(request: APIRequestContext, expiresOn: string) {
+  const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items as { id: number }[];
+  return request.post(`${API}/quotes`, {
+    headers: OWNER,
+    data: { resellerId: resellers[0].id, expiresOn, lines: await lineBodies(request, [["Longganisa Hamonado", 1]]) },
+  });
+}
+
+test("quote clock: a new quote's last day is judged by the pinned clock", async ({ request }) => {
+  await freshBusiness(request, QUOTE_SEED);
+  expect((await request.post(`${API}/__now`, { data: { at: MIDNIGHT_15_JUNE_2099 } })).status()).toBe(204);
+
+  const yesterday = await quoteExpiringOn(request, "2099-06-14");
+  expect(yesterday.status()).toBe(422);
+  expect((await yesterday.json()).errors).toEqual({ expiresOn: "Choose today or a later day" });
+
+  const today = await quoteExpiringOn(request, "2099-06-15");
+  expect(today.status()).toBe(201);
+  const sent = await request.post(`${API}/quotes/${(await today.json()).id}/send`, { headers: OWNER });
+  expect(sent.status()).toBe(200);
+  expect((await sent.json()).status).toBe("sent");
+});
+
+test("quote clock: a sent quote expires by the pinned clock", async ({ request }) => {
+  const [link] = await freshBusiness(request, QUOTE_SEED);
+  const pin = async (at: string) => expect((await request.post(`${API}/__now`, { data: { at } })).status()).toBe(204);
+  await pin(MIDNIGHT_15_JUNE_2099);
+  const made = await quoteExpiringOn(request, "2099-06-15");
+  expect(made.status()).toBe(201);
+  const id = (await made.json()).id;
+  expect((await request.post(`${API}/quotes/${id}/send`, { headers: OWNER })).status()).toBe(200);
+
+  // 00:00 on 16 June 2099 in Manila: the day after its last day.
+  await pin("2099-06-15T16:00:00Z");
+  expect((await (await request.get(`${API}/quotes/${id}`, { headers: OWNER })).json()).status).toBe("expired");
+  const accepted = await request.post(`${resellerApi(link)}/quotes/${id}/accept`, { data: { idempotencyKey: randomUUID() } });
+  expect(accepted.status()).toBe(409);
+  expect((await accepted.json()).detail).toBe("Quote is now expired");
+});
+
 // Search and paging (PI4). The fake API answers pages as the real one does: 50 rows unless asked for
 // fewer, a cursor while rows remain, and q as a case-insensitive substring of the name.
 const NAMES = Array.from({ length: 51 }, (_, i) => `Item ${String(i + 1).padStart(2, "0")}`);

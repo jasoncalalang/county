@@ -7,7 +7,7 @@ branch `h3-rollback-starts`. No endpoint, no migration, no entity, no contract c
 change. Nothing is deployed.
 
 Refreshed 2026-12-23 against the branch's base (`972e0ef`: main at county #42 plus one docs
-commit), just before the build. Section 8 lists what was checked and the three corrections.
+commit), just before the build. Section 8 lists what was checked and the six corrections.
 
 ## 1. Scope and non-goals
 
@@ -85,7 +85,8 @@ contributor (or agent) who changes a migration or this configuration. Entry poin
 | R4 | A newer migration removes, renames or retypes a column the older release maps, and the older release starts and reads it wrongly | Hibernate validates at start (H1); unchanged | existing `SchemaValidationTest.aColumnMissingFromTheRunSchemaIsRefused`; T1 shows the expand shapes still pass |
 | R5 | The new warning puts something of the history row (description, script name, database role) or of a tenant into the log | Flyway's warning holds the schema name and two version numbers only; no log category is added or re-enabled | T3 |
 | R6 | A pod runs behind its schema and nobody notices | One warning at every such start; `deploy/README.md` quotes it | T3 |
-| R7 | After a rollback the bad release is reverted on `main`, which deletes its applied migration file (say V15). The reverted image starts, because V15 is future to it, but the next item that adds a migration is refused at start: a new V15 with other content is a checksum mismatch, a V16 leaves V15 missing below the newest. CI cannot see it, because CI migrates a fresh schema | Fails closed: the pod never becomes ready and `--atomic` keeps the old one. The operator rule is in the Roll back row of `deploy/README.md`: revert the code, keep the applied migration file unchanged on `main` (added after final review pass 1) | T2, T4 pin the refusal; the rule itself is documentation, not testable in the suite |
+| R7 | After a rollback the bad release is reverted on `main`, which deletes or edits its applied migration file (say V15). An edited V15 stops the start of the next release built from `main`: its checksum no longer matches. A deleted V15 lets the reverted image start, because V15 is future to it, but the next item that adds a migration is refused at start: a new V15 with other content is a checksum mismatch, a V16 leaves V15 missing below the newest. CI cannot see either, because CI migrates a fresh schema | Fails closed: the pod never becomes ready and `--atomic` keeps the old one. The operator rule is in the Roll back row of `deploy/README.md`: revert the code, keep the applied migration file unchanged on `main` (added after final review pass 1; the edited case corrected after the final review) | T2, T4 pin the refusal; the rule itself is documentation, not testable in the suite |
+| R8 | The previous release starts on the newer schema and the operator takes the start as proof that the rollback works. Hibernate's validation does not check constraints and ignores columns no entity maps, so a constraint, or a NOT NULL column without a default, added by the newer release passes the start and can fail the previous release's writes | ADR 0009 rule 2 (expand first: nullable columns, defaults) and what each later plan says about a rollback, which is a convention: no rule requires it and nothing at start or in CI enforces it. The Roll back row of `deploy/README.md` says a start is not proof (added after the final review) | None: it is a property of each later migration, not of this change |
 
 Not an abuse case this change opens, stated for the reviewer: PI5's rollback from PR B to PR A
 is not safe while staff exist (`api/README.md`). It stays closed, because PR A's image and
@@ -166,9 +167,15 @@ class is touched, so none is split. No lock target.
   `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS` to force one, because the release before county
   #42 is not safe on the staff tables. A migration in the database that the image lacks below
   its own newest version, and a changed checksum, still stop the start." Added after final
-  review pass 1 (R7): "So after a rollback, revert the bad release's code on `main` but keep
-  its applied migration files there unchanged; deleting or editing one makes the next release
-  that adds a migration refuse to start."
+  review pass 1 (R7), and corrected after the final review: "So after a rollback, revert the
+  bad release's code on `main` but keep its applied migration files there unchanged. An edited
+  one stops the start of the next release built from `main`, because its checksum no longer
+  matches. A deleted one stops the first later release that adds a migration." Added after
+  the final review (R8), after "blocks the rollback (ADR 0009 rule 2).": "A start is not
+  proof that the previous release works: a constraint, or a NOT NULL column without a
+  default, added by the newer release is not checked at start, and it can fail the previous
+  release's writes. ADR 0009 rule 2 forbids such a migration. Nothing at start or in CI
+  enforces it; read what the plan of the release being left says about a rollback."
 - `api/README.md`, Persistence bullet, after "It does not check precision, length or
   constraints.": "Flyway refuses a history it does not recognise, with one exception
   (`quarkus.flyway.ignore-future-migrations=true`): applied migrations newer than the newest
@@ -349,6 +356,11 @@ Corrected:
    Jason taking it, and the playbook row says so. Section 3's test count, section 5's commit
    list and R3 were not updated for T4; they are. R7 (a revert on `main` that deletes an
    applied migration) and its Roll back sentence are added. No other decision changes.
+6. Final review pass 2 and the reviews of E2E1, which is stacked on this branch: R7 and its
+   sentence now tell an edited file (stops the start of the next release built from `main`)
+   from a deleted one (stops the first later release that adds a migration). R8 and "a start
+   is not proof" are added; R8 is an accepted risk with no test, and nothing enforces ADR
+   0009 rule 2 at start or in CI. No decision changes.
 
 Hooks into earlier items: none. There is no audit log in the base, and H3 adds no mutation,
 endpoint or `@Requires` operation, so it writes no audit entry and joins no access table.

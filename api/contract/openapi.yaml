@@ -28,6 +28,7 @@ components:
           - order_window_start
           - order_window_end
           - restricted_days
+          - day_cutoffs
           - reseller_name
           - reseller_mobile
         from:
@@ -66,6 +67,7 @@ components:
           - reseller_link_reissued
           - settings_changed
           - order_window_changed
+          - day_cutoffs_changed
           - staff_invited
           - staff_invitation_cancelled
           - staff_joined
@@ -112,6 +114,20 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AuditChangeView"
+    BlackoutView:
+      description: A day without delivery
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        label:
+          type: string
+          description: The owner's note; never shown to a reseller
+        openOrders:
+          type: integer
+          format: int64
+          description: Placed and confirmed orders still due on this date
     Business:
       type: object
       required:
@@ -228,6 +244,40 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RecentOrderView"
+    DayCutoff:
+      type: object
+      required:
+      - day
+      - cutoff
+      properties:
+        day:
+          type: integer
+          format: int32
+          maximum: 7
+          minimum: 1
+        cutoff:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+    DayCutoffView:
+      description: "A weekday's own cut-off, 1 Monday to 7 Sunday"
+      type: object
+      properties:
+        day:
+          type: integer
+          format: int32
+        cutoff:
+          type: string
+          format: time
+    DayCutoffs:
+      type: object
+      required:
+      - cutoffs
+      properties:
+        cutoffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayCutoff"
+          maxItems: 7
     Deliver:
       type: object
       required:
@@ -235,6 +285,19 @@ components:
       properties:
         paid:
           type: boolean
+    DeliveryCalendarView:
+      type: object
+      properties:
+        cutoffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DayCutoffView"
+          description: "Weekdays with their own cut-off, by weekday"
+        blackouts:
+          type: array
+          items:
+            $ref: "#/components/schemas/BlackoutView"
+          description: "Days without delivery from today on, by date"
     Discrepancy:
       type: object
       required:
@@ -2688,6 +2751,50 @@ paths:
       summary: Settings
       tags:
       - Owner Resource
+      security:
+      - SecurityScheme: []
+  /api/settings/delivery-calendar:
+    get:
+      tags:
+      - Owner Resource
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryCalendarView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Calendar
+      security:
+      - SecurityScheme: []
+  /api/settings/delivery-calendar/cutoffs:
+    put:
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DayCutoffs"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryCalendarView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Cutoffs
       security:
       - SecurityScheme: []
   /api/settings/order-window:

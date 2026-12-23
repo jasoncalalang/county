@@ -242,6 +242,20 @@ public final class Views {
           String cutoff,
       @Schema(description = "IANA timezone the cut-off is compared in") String timeZone) {}
 
+  @Schema(name = "DayCutoffView", description = "A weekday's own cut-off, 1 Monday to 7 Sunday")
+  public record DayCutoff(int day, @Schema(format = "time") String cutoff) {}
+
+  @Schema(name = "BlackoutView", description = "A day without delivery")
+  public record Blackout(
+      @Schema(format = "date") String date,
+      @Schema(description = "The owner's note; never shown to a reseller") String label,
+      @Schema(description = "Placed and confirmed orders still due on this date") long openOrders) {}
+
+  @Schema(name = "DeliveryCalendarView")
+  public record DeliveryCalendar(
+      @Schema(description = "Weekdays with their own cut-off, by weekday") List<DayCutoff> cutoffs,
+      @Schema(description = "Days without delivery from today on, by date") List<Blackout> blackouts) {}
+
   @Schema(name = "ProductionLineView")
   public record ProductionLine(
       long productId,
@@ -370,6 +384,7 @@ public final class Views {
                 "reseller_link_reissued",
                 "settings_changed",
                 "order_window_changed",
+                "day_cutoffs_changed",
                 "staff_invited",
                 "staff_invitation_cancelled",
                 "staff_joined",
@@ -408,6 +423,7 @@ public final class Views {
                 "order_window_start",
                 "order_window_end",
                 "restricted_days",
+                "day_cutoffs",
                 "reseller_name",
                 "reseller_mobile"
               })

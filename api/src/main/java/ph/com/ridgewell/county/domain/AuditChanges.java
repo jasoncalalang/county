@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -75,7 +76,9 @@ public final class AuditChanges {
   /** The weekday cut-offs before and after a save; the days without delivery are not compared. */
   public static List<Audit.Change> dayCutoffs(
       Results.DeliveryCalendar before, Results.DeliveryCalendar after) {
-    throw new UnsupportedOperationException();
+    return diff(
+        one(Audit.Field.DAY_CUTOFFS, cutoffs(before.cutoffs())),
+        one(Audit.Field.DAY_CUTOFFS, cutoffs(after.cutoffs())));
   }
 
   private static Map<Audit.Field, String> values(Results.Product p) {
@@ -149,6 +152,15 @@ public final class AuditChanges {
   /** To the second, as the API answers a time; {@code HH:mm} when the seconds are zero. */
   private static String time(LocalTime time) {
     return time == null ? null : time.truncatedTo(ChronoUnit.SECONDS).toString();
+  }
+
+  /** Weekday cut-offs as {@code 5=12:00,6=12:00}, weekdays ascending, or nothing for none. */
+  private static String cutoffs(List<Results.DayCutoff> cutoffs) {
+    if (cutoffs.isEmpty()) return null;
+    return cutoffs.stream()
+        .sorted(Comparator.comparingInt(Results.DayCutoff::day))
+        .map(c -> c.day() + "=" + time(c.cutoff()))
+        .collect(Collectors.joining(","));
   }
 
   /** Weekdays ascending, or nothing for none. */

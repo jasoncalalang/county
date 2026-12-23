@@ -8,6 +8,7 @@ import { fieldErrors, hasStatus } from "@/lib/dashboard/errors";
 import { previewQuery } from "@/lib/dashboard/orders";
 import { formatShortDate } from "@/lib/format";
 import { BusinessFields } from "../_components/business-fields";
+import { DeliveryCalendarForm } from "../_components/delivery-calendar-form";
 import { OrderWindowForm } from "../_components/order-window-form";
 import { OwnerOnly } from "../_components/owner-only";
 import { useShell } from "../_components/shell";
@@ -99,6 +100,7 @@ function Settings() {
         </div>
       </form>
       <OrderWindowForm />
+      <DeliveryCalendarForm />
     </div>
   );
 }

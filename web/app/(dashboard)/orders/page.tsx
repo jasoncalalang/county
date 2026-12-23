@@ -18,6 +18,7 @@ import { LoadMore } from "../_components/load-more";
 import { useOrderActions } from "../_components/order-actions";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
+import { useCutoffToday } from "../_components/use-cutoff-today";
 import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
 
@@ -30,6 +31,7 @@ export default function OrdersPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const [date, setDate] = useDeliveryDate();
+  const cutoff = useCutoffToday();
   const filter = orderFilter(params.get("status"));
   const ready = Boolean(date) && api.ready;
 
@@ -134,7 +136,7 @@ export default function OrdersPage() {
         ) : (
           <div className={ui.empty}>
             <h2 className={ui.heading}>No orders for {date && formatShortDate(date)}</h2>
-            <p>Orders placed before {formatClock(business.cutoff)} today will show here.</p>
+            <p>Orders placed before {formatClock(cutoff)} today will show here.</p>
           </div>
         )
       ) : (

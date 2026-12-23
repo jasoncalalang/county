@@ -369,3 +369,34 @@ export interface DiscrepancyInput {
   note?: string;
   idempotencyKey: string;
 }
+
+/** The areas of the audit log, as `GET /audit-log?area=` takes them. */
+export type AuditArea = "catalog" | "resellers" | "settings" | "staff" | "quotes";
+
+/**
+ * A field an audit log entry changed: what it was and what it became, null for nothing. A field
+ * that never carries a value (a reseller's name or mobile number) has both null.
+ */
+export interface AuditChangeView {
+  /** One of the API's fields; a newer API may send one this page does not know. */
+  field: string;
+  from: string | null;
+  to: string | null;
+}
+
+/** Who changed what and when. The names are the records' names now; null for none or a record gone. */
+export interface AuditEntryView {
+  id: number;
+  at: string;
+  /** One of the API's actions; a newer API may send one this page does not know. */
+  action: string;
+  actorName: string | null;
+  actorRole: "owner" | "staff";
+  productName: string | null;
+  tierName: string | null;
+  resellerName: string | null;
+  quoteNumber: number | null;
+  staffName: string | null;
+  invitationId: number | null;
+  changes: AuditChangeView[];
+}

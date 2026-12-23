@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import type { AuditEntryView } from "../api-types";
+import { AUDIT_AREAS, auditActor, auditArea, auditChangeLines, auditSentence } from "./audit";
+import { listPath } from "./paging";
+
+// The Audit log screen's words (plan PI6, W1 to W4): one sentence per action with the names it
+// refers to, one line per changed field, who made it, and the area chips.
+
+function entry(fields: Partial<AuditEntryView>): AuditEntryView {
+  return {
+    id: 1,
+    at: "2026-12-23T08:00:00Z",
+    action: "settings_changed",
+    actorName: "Jason",
+    actorRole: "owner",
+    productName: null,
+    tierName: null,
+    resellerName: null,
+    quoteNumber: null,
+    staffName: null,
+    invitationId: null,
+    changes: [],
+    ...fields,
+  };
+}
+
+const named = { productName: "Tocino", tierName: "Gold", resellerName: "Aling Rosa", quoteNumber: 7, staffName: "Luz" };
+
+describe("auditSentence", () => {
+  it.each([
+    ["product_created", "Added product Tocino"],
+    ["product_updated", "Changed product Tocino"],
+    ["price_tier_created", "Added price tier Gold"],
+    ["price_tier_updated", "Changed price tier Gold"],
+    ["tier_price_set", "Set the price of product Tocino for price tier Gold"],
+    ["tier_price_cleared", "Cleared the price of product Tocino for price tier Gold"],
+    ["reseller_tier_changed", "Changed the price tier of reseller Aling Rosa"],
+    ["reseller_created", "Added reseller Aling Rosa"],
+    ["reseller_updated", "Changed reseller Aling Rosa"],
+    ["reseller_blocked", "Blocked reseller Aling Rosa"],
+    ["reseller_unblocked", "Unblocked reseller Aling Rosa"],
+    ["reseller_link_reissued", "Reissued the order link of reseller Aling Rosa"],
+    ["settings_changed", "Changed the business settings"],
+    ["order_window_changed", "Changed the ordering hours"],
+    ["staff_invited", "Invited a staff member"],
+    ["staff_invitation_cancelled", "Cancelled a staff invitation"],
+    ["staff_joined", "Joined as staff"],
+    ["staff_removed", "Removed staff member Luz"],
+    ["quote_created", "Created quote #Q7"],
+    ["quote_sent", "Sent quote #Q7"],
+    ["quote_cancelled", "Cancelled quote #Q7"],
+  ])("%s reads “%s”", (action, sentence) => {
+    expect(auditSentence(entry({ action, ...named }))).toBe(sentence);
+  });
+
+  it("reads a name that is missing as its kind", () => {
+    expect(auditSentence(entry({ action: "product_updated" }))).toBe("Changed a product");
+    expect(auditSentence(entry({ action: "tier_price_set" }))).toBe("Set the price of a product for a price tier");
+    expect(auditSentence(entry({ action: "price_tier_created" }))).toBe("Added a price tier");
+    expect(auditSentence(entry({ action: "reseller_blocked" }))).toBe("Blocked a reseller");
+    expect(auditSentence(entry({ action: "staff_removed" }))).toBe("Removed a staff member");
+    expect(auditSentence(entry({ action: "quote_sent" }))).toBe("Sent a quote");
+  });
+
+  it("keeps a name as it is, markup and all: the page renders it as text", () => {
+    expect(auditSentence(entry({ action: "product_created", productName: "<img src=x onerror=alert(1)>" }))).toBe(
+      "Added product <img src=x onerror=alert(1)>",
+    );
+  });
+
+  it("reads an action it does not know as a change", () => {
+    expect(auditSentence(entry({ action: "price_list_imported", ...named }))).toBe("Made a change");
+    expect(auditSentence(entry({ action: "" }))).toBe("Made a change");
+    expect(auditSentence(entry({ action: "toString" }))).toBe("Made a change");
+  });
+});
+
+describe("auditChangeLines", () => {
+  const lines = (...changes: AuditEntryView["changes"]) => auditChangeLines({ changes });
+
+  it("shows a price in pesos, and nothing as none", () => {
+    expect(lines({ field: "price", from: "120.00", to: "130.50" })).toEqual(["Price: ₱120.00 → ₱130.50"]);
+    expect(lines({ field: "price", from: null, to: "1234.50" })).toEqual(["Price: none → ₱1,234.50"]);
+    expect(lines({ field: "price", from: "99.99", to: null })).toEqual(["Price: ₱99.99 → none"]);
+  });
+
+  it("shows a field with no value as changed", () => {
+    expect(lines({ field: "reseller_name", from: null, to: null }, { field: "reseller_mobile", from: null, to: null })).toEqual([
+      "Name changed",
+      "Mobile number changed",
+    ]);
+  });
+
+  it("names each field the API records and reads its value", () => {
+    expect(
+      lines(
+        { field: "name", from: "Tocino", to: "Tocino Special" },
+        { field: "unit", from: "pack", to: "kg" },
+        { field: "active", from: "true", to: "false" },
+        { field: "min_order_quantity", from: "0", to: "1.5" },
+        { field: "price_tier", from: null, to: "Gold" },
+        { field: "cutoff", from: "16:00", to: "09:30" },
+        { field: "delivery_days", from: "1,2,3", to: "6,7" },
+        { field: "order_window_start", from: null, to: "08:00" },
+        { field: "order_window_end", from: "20:00", to: null },
+        { field: "restricted_days", from: null, to: "7" },
+      ),
+    ).toEqual([
+      "Name: Tocino → Tocino Special",
+      "Unit: pack → kg",
+      "Active: yes → no",
+      "Minimum per delivery date: 0 → 1.5",
+      "Price tier: none → Gold",
+      "Cut-off time: 4:00 PM → 9:30 AM",
+      "Delivery days: Mon, Tue, Wed → Sat, Sun",
+      "Ordering opens at: none → 8:00 AM",
+      "Ordering closes at: 8:00 PM → none",
+      "Closed days: none → Sun",
+    ]);
+  });
+
+  it("shows a field it does not know by its text", () => {
+    expect(lines({ field: "colour", from: "red", to: "blue" }, { field: "constructor", from: null, to: "x" })).toEqual([
+      "colour: red → blue",
+      "constructor: none → x",
+    ]);
+  });
+
+  it("has no line for an entry with no change", () => {
+    expect(lines()).toEqual([]);
+  });
+});
+
+describe("auditActor", () => {
+  it("is the name, else what the person is in the business", () => {
+    expect(auditActor({ actorName: "Luz", actorRole: "staff" })).toBe("Luz");
+    expect(auditActor({ actorName: null, actorRole: "owner" })).toBe("Owner");
+    expect(auditActor({ actorName: null, actorRole: "staff" })).toBe("Staff");
+    expect(auditActor({ actorName: "", actorRole: "staff" })).toBe("Staff");
+  });
+});
+
+describe("AUDIT_AREAS", () => {
+  it("are All, then the five areas, in the screen's words", () => {
+    expect(AUDIT_AREAS).toEqual([
+      { area: null, label: "All" },
+      { area: "catalog", label: "Products and prices" },
+      { area: "resellers", label: "Resellers" },
+      { area: "settings", label: "Settings" },
+      { area: "staff", label: "Staff" },
+      { area: "quotes", label: "Quotes" },
+    ]);
+  });
+
+  it("send no area for All and its own value for each other chip", () => {
+    expect(AUDIT_AREAS.map(({ area }) => listPath("/audit-log", { area }))).toEqual([
+      "/audit-log",
+      "/audit-log?area=catalog",
+      "/audit-log?area=resellers",
+      "/audit-log?area=settings",
+      "/audit-log?area=staff",
+      "/audit-log?area=quotes",
+    ]);
+  });
+
+  it("read the area the address asks for, and anything else as All", () => {
+    for (const area of ["catalog", "resellers", "settings", "staff", "quotes"] as const) expect(auditArea(area)).toBe(area);
+    for (const wanted of [null, "", "Catalog", "prices", "all", "constructor"]) expect(auditArea(wanted)).toBeNull();
+  });
+});

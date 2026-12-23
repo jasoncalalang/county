@@ -2458,6 +2458,7 @@ test("the Audit log: the owner sees who changed what and when, newest first, fif
   expect(asked.at(-1)?.searchParams.get("area")).toBe("staff");
   await page.getByRole("group", { name: "Filter by area" }).getByRole("button", { name: "All", exact: true }).click();
   await expect(page).toHaveURL(/\/audit-log$/);
+  await expect(rows).toHaveCount(50);
   expect(asked.at(-1)?.searchParams.has("area")).toBe(false);
   expect(alerts).toEqual([]);
 

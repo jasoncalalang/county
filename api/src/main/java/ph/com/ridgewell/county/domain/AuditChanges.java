@@ -13,9 +13,10 @@ import java.util.stream.Collectors;
 /**
  * Which stored values a save changed, as the audit log records them: one function per kind of
  * save, over what the service returns before and after it. Only fields that differ are listed, in
- * a fixed order, and equal values give none. Values are text as the API writes them: money with two
- * decimals, a quantity without trailing zeros, {@code true}/{@code false}, {@code HH:mm}, weekdays
- * as {@code 1,2,3} ascending; nothing is null.
+ * a fixed order, and equal values give none, except a reseller's tier, which is decided by id
+ * ({@link #resellerTier}) and so may record the same name before and after. Values are text as the
+ * API writes them: money with two decimals, a quantity without trailing zeros,
+ * {@code true}/{@code false}, {@code HH:mm}, weekdays as {@code 1,2,3} ascending; nothing is null.
  */
 public final class AuditChanges {
   private AuditChanges() {}

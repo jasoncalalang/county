@@ -72,6 +72,12 @@ public final class AuditChanges {
     return diff(windowValues(before), windowValues(after));
   }
 
+  /** The weekday cut-offs before and after a save; the days without delivery are not compared. */
+  public static List<Audit.Change> dayCutoffs(
+      Results.DeliveryCalendar before, Results.DeliveryCalendar after) {
+    throw new UnsupportedOperationException();
+  }
+
   private static Map<Audit.Field, String> values(Results.Product p) {
     var values = nothing();
     values.put(Audit.Field.NAME, p.name());

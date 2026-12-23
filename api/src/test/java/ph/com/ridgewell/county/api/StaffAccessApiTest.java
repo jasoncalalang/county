@@ -170,7 +170,14 @@ class StaffAccessApiTest {
     try (Connection c = source.getConnection()) {
       List<String> parts = new ArrayList<>();
       parts.add(json(c, "business", "id = ?", w.tenant));
-      for (String table : List.of("product", "price_tier", "product_tier_price", "reseller"))
+      for (String table :
+          List.of(
+              "product",
+              "price_tier",
+              "product_tier_price",
+              "reseller",
+              "delivery_blackout",
+              "cutoff_override"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -402,6 +409,70 @@ class StaffAccessApiTest {
         .put("/api/settings")
         .then()
         .statusCode(200);
+  }
+
+  private static final String FRIDAY_NOON = "{\"cutoffs\":[{\"day\":5,\"cutoff\":\"12:00\"}]}";
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-calendar",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-calendar")})
+  void staffAreRefusedTheDeliveryCalendarAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-calendar-owner", "access-staff-calendar");
+    String before = everythingOf(w);
+    refusedAsOwnerOnly(given().basePath("").get("/api/settings/delivery-calendar"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body(FRIDAY_NOON)
+            .put("/api/settings/delivery-calendar/cutoffs"));
+    assertEquals(before, everythingOf(w));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-calendar",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-calendar")})
+  void theOwnerReadsAndChangesTheDeliveryCalendarStaffAreRefused() throws SQLException {
+    world("access-owner-calendar", "access-owner-calendar-staff");
+    given().basePath("").get("/api/settings/delivery-calendar").then().statusCode(200);
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(FRIDAY_NOON)
+        .put("/api/settings/delivery-calendar/cutoffs")
+        .then()
+        .statusCode(200)
+        .body("cutoffs[0].day", is(5));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-calendar",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-calendar")})
+  void aRemovedStaffMemberIsNotFoundOnTheDeliveryCalendar() throws SQLException {
+    World w = world("access-removed-calendar-owner", "access-removed-calendar");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (var response :
+        List.of(
+            given().basePath("").get("/api/settings/delivery-calendar"),
+            given()
+                .basePath("")
+                .contentType("application/json")
+                .body(FRIDAY_NOON)
+                .put("/api/settings/delivery-calendar/cutoffs")))
+      response.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
   }
 
   private long invitation(long tenant, String email) throws SQLException {

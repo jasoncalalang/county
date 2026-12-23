@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.quarkus.test.junit.QuarkusTest;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.Audit;
 
 @QuarkusTest
 class OpenApiContractTest {
@@ -176,5 +177,24 @@ class OpenApiContractTest {
       assertTrue(responses.containsKey("204"), operation + " documents " + responses.keySet());
       assertFalse(responses.containsKey("200"), operation + " documents " + responses.keySet());
     }
+  }
+
+  @Test
+  void theAuditLogsActionsAndFieldsInTheContractAreExactlyTheWireTextsOfItsEnums() {
+    var contract =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath();
+    assertEquals(
+        java.util.Arrays.stream(Audit.Action.values()).map(Audit.Action::wire).toList(),
+        contract.getList("components.schemas.AuditEntryView.properties.action.enum", String.class));
+    assertEquals(
+        java.util.Arrays.stream(Audit.Field.values()).map(Audit.Field::wire).toList(),
+        contract.getList("components.schemas.AuditChangeView.properties.field.enum", String.class));
   }
 }

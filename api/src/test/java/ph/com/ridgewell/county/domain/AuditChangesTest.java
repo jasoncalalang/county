@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -235,5 +236,55 @@ class AuditChangesTest {
     assertEquals(
         List.of(new Change(Field.PRICE_TIER, "Gold", "Gold")),
         AuditChanges.resellerTier(1L, "Gold", 2L, "Gold"));
+  }
+
+  private static Results.DeliveryCalendar cutoffs(Results.DayCutoff... cutoffs) {
+    return new Results.DeliveryCalendar(List.of(cutoffs), List.of());
+  }
+
+  private static Results.DayCutoff cutoff(int day, String time) {
+    return new Results.DayCutoff(day, LocalTime.parse(time));
+  }
+
+  @Test
+  void theCutoffsByWeekdayAreRecordedAsOneValueInWeekdayOrderAndNothingForNone() {
+    var none = cutoffs();
+    var friSat = cutoffs(cutoff(6, "12:00"), cutoff(5, "12:00"));
+    assertEquals(
+        List.of(new Change(Field.DAY_CUTOFFS, null, "5=12:00,6=12:00")),
+        AuditChanges.dayCutoffs(none, friSat));
+    assertEquals(
+        List.of(new Change(Field.DAY_CUTOFFS, "5=12:00,6=12:00", null)),
+        AuditChanges.dayCutoffs(friSat, none));
+    assertEquals(
+        List.of(new Change(Field.DAY_CUTOFFS, "5=12:00,6=12:00", "5=11:30,6=12:00")),
+        AuditChanges.dayCutoffs(friSat, cutoffs(cutoff(5, "11:30"), cutoff(6, "12:00"))));
+  }
+
+  @Test
+  void equalCutoffsGiveNoChangeWhateverTheirOrderOrTheDaysWithoutDelivery() {
+    var friSat = cutoffs(cutoff(5, "12:00"), cutoff(6, "12:00"));
+    var closed =
+        new Results.DeliveryCalendar(
+            List.of(cutoff(6, "12:00"), cutoff(5, "12:00")),
+            List.of(new Results.Blackout(LocalDate.of(2026, 11, 17), "", 0)));
+    assertEquals(List.of(), AuditChanges.dayCutoffs(friSat, closed));
+    assertEquals(List.of(), AuditChanges.dayCutoffs(cutoffs(), cutoffs()));
+  }
+
+  @Test
+  void sevenCutoffsFitARecordedValue() {
+    var seven =
+        cutoffs(
+            cutoff(1, "23:59"),
+            cutoff(2, "23:59"),
+            cutoff(3, "23:59"),
+            cutoff(4, "23:59"),
+            cutoff(5, "23:59"),
+            cutoff(6, "23:59"),
+            cutoff(7, "23:59"));
+    assertEquals(
+        "1=23:59,2=23:59,3=23:59,4=23:59,5=23:59,6=23:59,7=23:59",
+        AuditChanges.dayCutoffs(cutoffs(), seven).getFirst().to());
   }
 }

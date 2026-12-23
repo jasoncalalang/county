@@ -19,16 +19,18 @@ import ph.com.ridgewell.county.domain.DeliveryCalendar;
 @ApplicationScoped
 class DeliverySchedule {
   /**
-   * The calendar that dates an order of this business placed at {@code now}: its cut-off, the
-   * cut-offs of weekdays that have their own, its delivery days, and its days without delivery
-   * after today. It takes no lock: a placement or
-   * quote asks after it holds the business row, so it reads every save committed before it.
+   * The calendar that dates an order of this reseller placed at {@code now}: the business's
+   * cut-off, the cut-offs of weekdays that have their own, the reseller's delivery days among the
+   * business's, and the days without delivery after today. It takes no lock: a placement or quote
+   * asks after it holds the reseller and business rows, so it reads every save committed before
+   * it.
    */
-  DeliveryCalendar of(Business business, Instant now) {
+  DeliveryCalendar of(Business business, Reseller reseller, Instant now) {
     return new DeliveryCalendar(
         business.cutoff,
         cutoffsOf(business.id),
-        weekdays(business.deliveryDays),
+        DeliveryCalendar.effectiveDays(
+            weekdays(business.deliveryDays), weekdays(reseller.deliveryDays)),
         blackoutsAfter(business.id, now.atZone(Orders.ZONE).toLocalDate()));
   }
 

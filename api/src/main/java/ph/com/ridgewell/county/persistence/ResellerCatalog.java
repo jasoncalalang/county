@@ -23,6 +23,7 @@ import ph.com.ridgewell.county.domain.Results;
 @ApplicationScoped
 public class ResellerCatalog {
   @Inject Clock clock;
+  @Inject DeliverySchedule schedule;
   @Inject OrderMinimums minimums;
   @Inject OrderWindows windows;
   @Inject ResellerLinks links;
@@ -32,7 +33,7 @@ public class ResellerCatalog {
     var reseller = links.resolve(token, NONE);
     Business business = Business.findById(reseller.tenantId);
     Instant now = Times.now(clock);
-    LocalDate deliveryDate = Orders.delivery(business, now);
+    LocalDate deliveryDate = schedule.of(business).dateFor(now, Orders.ZONE);
     var window = windows.state(business, now);
     return new Results.Catalog(
         business.name,

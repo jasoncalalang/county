@@ -29,7 +29,8 @@ public class SettingsPreviews {
     }
     if (days.isEmpty()) throw Refusal.field("deliveryDays", "Choose at least one delivery day");
     return new Results.SettingsPreview(
-        Orders.delivery(time, days.toArray(Integer[]::new), Times.now(clock)),
+        DeliverySchedule.plain(time, days.toArray(Integer[]::new))
+            .dateFor(Times.now(clock), Orders.ZONE),
         Orders.ZONE.getId());
   }
 }

@@ -23,6 +23,7 @@ public class Orders {
   static final ZoneId ZONE = ZoneId.of("Asia/Manila");
 
   @Inject Clock clock;
+  @Inject DeliverySchedule schedule;
   @Inject OrderHistory history;
   @Inject OrderMinimums minimums;
   @Inject OrderWindows windows;
@@ -31,17 +32,6 @@ public class Orders {
   @Inject Tenants tenants;
 
   public record Placement(boolean replay, Results.Order order) {}
-
-  static LocalDate delivery(Business business, Instant now) {
-    return delivery(business.cutoff, business.deliveryDays, now);
-  }
-
-  /** The delivery date of an order placed at {@code now}, in the business timezone. */
-  static LocalDate delivery(LocalTime cutoff, Integer[] deliveryDays, Instant now) {
-    Set<DayOfWeek> weekdays = new HashSet<>();
-    for (Integer d : deliveryDays) weekdays.add(DayOfWeek.of(d));
-    return DeliveryDates.compute(now, ZONE, cutoff, weekdays);
-  }
 
   static LocalDate date(String value) {
     try {
@@ -78,7 +68,7 @@ public class Orders {
     var priced = pricing.price(reseller, submitted);
     Instant now = Times.now(clock);
     windows.check(business, now);
-    LocalDate deliveryDate = delivery(business, now);
+    LocalDate deliveryDate = schedule.of(business).dateFor(now, ZONE);
     minimums.check(reseller, deliveryDate, priced);
     List<OrderLine> lines = new ArrayList<>();
     for (var p : priced.lines()) {

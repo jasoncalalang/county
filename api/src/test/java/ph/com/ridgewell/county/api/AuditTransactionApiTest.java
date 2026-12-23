@@ -219,4 +219,38 @@ class AuditTransactionApiTest {
         writers(shop.tenant(), "SELECT xmin::text AS x FROM business WHERE id = ?", shop.tenant())
             .size());
   }
+
+  @Inject ph.com.ridgewell.county.persistence.Invitations invitations;
+
+  @Test
+  @TestSecurity(
+      user = "audit-tx-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tx-staff")})
+  void anInvitationAndAJoinAreEachWrittenWithTheirEntryByOneTransaction() throws SQLException {
+    var shop = shop("audit-tx-staff");
+    long invitation =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"email\":\"tx.join@gmail.com\"}")
+            .post("/api/staff/invitations")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    assertEquals(
+        1,
+        writers(shop.tenant(), "SELECT xmin::text AS x FROM staff_invitation WHERE id = ?", invitation)
+            .size());
+    invitations.accept(
+        "audit-tx-staff-joiner",
+        new ph.com.ridgewell.county.domain.Requests.TokenEmail("tx.join@gmail.com", Boolean.TRUE, null),
+        invitation);
+    assertEquals(
+        1,
+        writers(shop.tenant(), "SELECT xmin::text AS x FROM staff_member WHERE tenant_id = ?", shop.tenant())
+            .size());
+  }
 }

@@ -1805,6 +1805,32 @@ class IsolationApiTest {
       TestOwners.addStaff(c, tenant, "iso-audit-staff");
       auditEntry(c, tenant);
     }
+    assertOwnerOnlyRefusalWithAndWithoutParameters();
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-audit-staff-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-audit-staff-b")})
+  void aSecondBusinessesStaffMemberGetsTheSameOwnerOnlyRefusal() throws SQLException {
+    try (Connection c = dataSource.getConnection()) {
+      long a = TestOwners.createBusiness(c, "iso-audit-staff-a-owner-" + UUID.randomUUID());
+      TestOwners.addStaff(c, a, "iso-audit-staff-a-" + UUID.randomUUID());
+      auditEntry(c, a);
+      long b = TestOwners.createBusiness(c, "iso-audit-staff-b-owner-" + UUID.randomUUID());
+      TestOwners.addStaff(c, b, "iso-audit-staff-b");
+      auditEntry(c, b);
+      auditEntry(c, b);
+    }
+    assertOwnerOnlyRefusalWithAndWithoutParameters();
+  }
+
+  /**
+   * The owner-only refusal, the same for every staff member of every business: the whole problem,
+   * with nothing of the caller's business, and the same body with any parameters.
+   */
+  private static void assertOwnerOnlyRefusalWithAndWithoutParameters() {
     var bare = given().basePath("").get("/api/audit-log");
     var asked =
         given()
@@ -1815,6 +1841,14 @@ class IsolationApiTest {
             .get("/api/audit-log");
     bare.then().statusCode(403).body("detail", is("Only the owner can do this"));
     asked.then().statusCode(403);
+    assertEquals(
+        java.util.Map.of(
+            "type", "about:blank",
+            "title", "Forbidden",
+            "status", 403,
+            "detail", "Only the owner can do this",
+            "errors", java.util.Map.of()),
+        bare.jsonPath().getMap(""));
     assertEquals(bare.asString(), asked.asString());
   }
 

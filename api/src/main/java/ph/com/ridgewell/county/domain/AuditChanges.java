@@ -41,14 +41,15 @@ public final class AuditChanges {
     return diff(one(Audit.Field.PRICE, money(before)), one(Audit.Field.PRICE, money(after)));
   }
 
-  /** The names of a reseller's tier before and after; null is no tier, so base prices. */
-  public static List<Audit.Change> resellerTier(String before, String after) {
-    return diff(one(Audit.Field.PRICE_TIER, before), one(Audit.Field.PRICE_TIER, after));
-  }
-
+  /**
+   * A reseller's tier before and after, by id and name; a null id and name is no tier, so base
+   * prices. The ids decide whether it changed, since an inactive tier and an active one may share
+   * a name; the names are what is recorded.
+   */
   public static List<Audit.Change> resellerTier(
       Long beforeId, String before, Long afterId, String after) {
-    throw new UnsupportedOperationException();
+    if (Objects.equals(beforeId, afterId)) return List.of();
+    return List.of(new Audit.Change(Audit.Field.PRICE_TIER, before, after));
   }
 
   /** A reseller's name and mobile are personal data: recorded as changed, never with a value. */

@@ -172,10 +172,11 @@ public class PriceTiers {
     // holds the tier's write lock, finishes first and the active check sees its result.
     var tier = PriceTier.inTenant(tenant, tierId, PESSIMISTIC_READ).orElseThrow(Refusal::notFound);
     if (!tier.active) throw Refusal.field("priceTierId", "Price tier is not active");
+    Long beforeId = reseller.priceTierId;
     String before = tierName(reseller);
     reseller.priceTierId = tier.id;
     Reseller.flush();
-    recordResellerTier(caller, id, before, tier.name);
+    recordResellerTier(caller, id, AuditChanges.resellerTier(beforeId, before, tier.id, tier.name));
     return resellers.view(reseller, null);
   }
 
@@ -184,10 +185,11 @@ public class PriceTiers {
   public Results.Reseller clearResellerTier(String subject, long id) {
     var caller = tenants.caller(subject);
     var reseller = lockedReseller(caller.tenantId(), id);
+    Long beforeId = reseller.priceTierId;
     String before = tierName(reseller);
     reseller.priceTierId = null;
     Reseller.flush();
-    recordResellerTier(caller, id, before, null);
+    recordResellerTier(caller, id, AuditChanges.resellerTier(beforeId, before, null, null));
     return resellers.view(reseller, null);
   }
 
@@ -201,13 +203,13 @@ public class PriceTiers {
         .getSingleResult();
   }
 
-  private void recordResellerTier(Caller caller, long reseller, String before, String after) {
+  private void recordResellerTier(Caller caller, long reseller, List<Audit.Change> changes) {
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),
         Audit.Action.RESELLER_TIER_CHANGED,
         Audit.Target.reseller(reseller),
-        AuditChanges.resellerTier(before, after));
+        changes);
   }
 
   private static Reseller lockedReseller(long tenant, long id) {

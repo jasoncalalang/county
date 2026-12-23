@@ -1864,4 +1864,55 @@ class IsolationApiTest {
         .statusCode(401);
     given().basePath("").get("/api/order/" + f.token + "/audit-log").then().statusCode(404);
   }
+
+  @Test
+  @TestSecurity(
+      user = "iso-audit-areas-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-audit-areas-b")})
+  void eachAreaOfOneBusinessesLogHoldsOnlyItsOwnEntriesOfThatArea() throws SQLException {
+    java.util.Map<String, Long> mine = new java.util.HashMap<>();
+    try (Connection c = dataSource.getConnection()) {
+      var b = DiscrepancyFixtures.shop(c, "iso-audit-areas-b");
+      var a = DiscrepancyFixtures.shop(c, "iso-audit-areas-a-" + UUID.randomUUID());
+      long bOwner = AuditRows.owner(c, b.tenant());
+      long aOwner = AuditRows.owner(c, a.tenant());
+      for (Object[] row :
+          new Object[][] {
+            {"catalog", "product_updated", "product_id", "ham"},
+            {"resellers", "reseller_blocked", "reseller_id", "rosa"},
+            {"settings", "settings_changed", null, null},
+            {"staff", "staff_invited", "invitation_id", "invitation"}
+          }) {
+        String column = (String) row[2];
+        for (var shop : java.util.List.of(a, b)) {
+          long owner = shop == a ? aOwner : bOwner;
+          Object value =
+              row[3] == null
+                  ? null
+                  : switch ((String) row[3]) {
+                    case "ham" -> shop.ham();
+                    case "rosa" -> shop.rosa();
+                    default -> 7L;
+                  };
+          long id = AuditLogApiTest.entry(c, shop.tenant(), owner, (String) row[1], column, value);
+          if (shop == b) mine.put((String) row[0], id);
+        }
+      }
+    }
+    // B has no quote entry: its quotes area is empty although A has none either way.
+    for (String area : new String[] {"catalog", "resellers", "settings", "staff", "quotes"}) {
+      var expected =
+          mine.containsKey(area)
+              ? java.util.List.of(mine.get(area).intValue())
+              : java.util.List.<Integer>of();
+      given()
+          .basePath("")
+          .queryParam("area", area)
+          .get("/api/audit-log")
+          .then()
+          .statusCode(200)
+          .body("items.id", is(expected));
+    }
+  }
 }

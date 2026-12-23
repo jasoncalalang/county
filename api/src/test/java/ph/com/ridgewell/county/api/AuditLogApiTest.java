@@ -328,4 +328,131 @@ class AuditLogApiTest {
     assertEquals(List.of(known), ids(limited));
     assertNull(limited.getString("nextCursor"));
   }
+
+  /** The actions of each area, as the plan's section 3 places them. */
+  static final Map<String, List<String>> AREAS =
+      Map.of(
+          "catalog",
+          List.of(
+              "product_created",
+              "product_updated",
+              "price_tier_created",
+              "price_tier_updated",
+              "tier_price_set",
+              "tier_price_cleared"),
+          "resellers",
+          List.of(
+              "reseller_tier_changed",
+              "reseller_created",
+              "reseller_updated",
+              "reseller_blocked",
+              "reseller_unblocked",
+              "reseller_link_reissued"),
+          "settings",
+          List.of("settings_changed", "order_window_changed"),
+          "staff",
+          List.of("staff_invited", "staff_invitation_cancelled", "staff_joined", "staff_removed"),
+          "quotes",
+          List.of("quote_created", "quote_sent", "quote_cancelled"));
+
+  @Test
+  @TestSecurity(
+      user = "audit-list-areas",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-list-areas")})
+  void eachAreaGivesItsOwnActionsOnlyAndKeepsNarrowingAcrossACursor() throws SQLException {
+    var shop = shop("audit-list-areas");
+    long tier;
+    long quote;
+    // One entry of each of the 21 actions, the areas interleaved, each naming a record of its kind.
+    Map<String, List<Long>> written = new java.util.HashMap<>();
+    try (Connection c = source.getConnection()) {
+      long owner = AuditRows.owner(c, shop.tenant());
+      tier =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "INSERT INTO price_tier(tenant_id,name) VALUES (?,'Gold') RETURNING id",
+                  shop.tenant()));
+      quote =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "INSERT INTO quote(tenant_id,reseller_id,number,created_at,expires_on,delivery_date,"
+                      + "total) VALUES (?,?,7,now(),current_date,current_date,120) RETURNING id",
+                  shop.tenant(),
+                  shop.rosa()));
+      for (int i = 0; i < 6; i++)
+        for (var area : List.of("catalog", "resellers", "settings", "staff", "quotes")) {
+          var actions = AREAS.get(area);
+          if (i >= actions.size()) continue;
+          String action = actions.get(i);
+          String column =
+              switch (area) {
+                case "catalog" -> action.startsWith("price_tier") ? "price_tier_id" : "product_id";
+                case "resellers" -> "reseller_id";
+                case "quotes" -> "quote_id";
+                case "staff" -> action.equals("staff_removed") ? "staff_user_id" : "invitation_id";
+                default -> null;
+              };
+          Object value =
+              switch (area) {
+                case "catalog" -> action.startsWith("price_tier") ? tier : shop.ham();
+                case "resellers" -> shop.rosa();
+                case "quotes" -> quote;
+                case "staff" -> action.equals("staff_removed") ? owner : 99L;
+                default -> null;
+              };
+          written
+              .computeIfAbsent(area, a -> new ArrayList<>())
+              .add(entry(c, shop.tenant(), owner, action, column, value));
+        }
+    }
+    assertEquals(21, written.values().stream().mapToInt(List::size).sum());
+
+    for (var area : AREAS.keySet()) {
+      List<Long> walked = new ArrayList<>();
+      List<String> actions = new ArrayList<>();
+      String cursor = null;
+      do {
+        var page =
+            page(
+                cursor == null
+                    ? Map.of("area", area, "limit", 2)
+                    : Map.of("area", area, "limit", 2, "after", cursor));
+        walked.addAll(ids(page));
+        actions.addAll(page.getList("items.action", String.class));
+        cursor = page.getString("nextCursor");
+      } while (cursor != null);
+      assertEquals(written.get(area).reversed(), walked, area);
+      assertTrue(AREAS.get(area).containsAll(actions), area + " lists " + actions);
+    }
+    assertEquals(21, ids(page(Map.of())).size());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-list-bad-area",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-list-bad-area")})
+  void anAreaThatIsNotOneOfTheFiveIsRefusedOnTheAreaFieldAndNotRepeated() throws SQLException {
+    var shop = shop("audit-list-bad-area");
+    entries(shop.tenant(), 1);
+    for (String area :
+        List.of("", "Catalog", "CATALOG", " catalog", "prices", "\u0000", "catalog,staff", "x' or '1'='1")) {
+      String body =
+          given()
+              .basePath("")
+              .queryParam("area", area)
+              .get("/api/audit-log")
+              .then()
+              .statusCode(422)
+              .contentType("application/problem+json")
+              .body("errors.area", is("Use catalog, resellers, settings, staff or quotes"))
+              .body("errors.size()", is(1))
+              .extract()
+              .asString();
+      if (area.length() > 3) assertFalse(body.contains(area), "the answer repeats " + area);
+    }
+  }
 }

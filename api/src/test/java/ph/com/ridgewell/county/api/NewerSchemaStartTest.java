@@ -64,6 +64,34 @@ class NewerSchemaStartTest {
   }
 
   @Test
+  void aChangedChecksumStillStopsTheStart() throws Exception {
+    try (Connection c = source.getConnection()) {
+      int original =
+          ((Number)
+                  TestSql.one(
+                          c, "SELECT checksum FROM flyway_schema_history WHERE version = ?", "1")
+                      .get("checksum"))
+              .intValue();
+      try {
+        seedANewerRelease(c);
+        TestSql.execute(
+            c,
+            "UPDATE flyway_schema_history SET checksum = ? WHERE version = ?",
+            original ^ 1,
+            "1");
+        var refusal = assertThrows(FlywayValidateException.class, () -> flyway.migrate());
+        assertTrue(
+            refusal.getMessage().contains("checksum mismatch for migration version 1"),
+            refusal.getMessage());
+      } finally {
+        TestSql.execute(
+            c, "UPDATE flyway_schema_history SET checksum = ? WHERE version = ?", original, "1");
+        undo(c);
+      }
+    }
+  }
+
+  @Test
   void theStartWarnsWithTheSchemaAndVersionsOnly() throws Exception {
     List<LogRecord> captured = new ArrayList<>();
     Handler handler = keepingRecordsIn(captured);

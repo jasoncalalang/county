@@ -36,7 +36,7 @@ public class DeliveryCalendars {
   /** The calendar as the owner's Settings screen reads it. */
   @Transactional
   public Results.DeliveryCalendar view(String subject) {
-    return calendar(tenants.of(subject).id, today(Times.now(clock)));
+    return calendar(tenants.of(subject).id, Quotes.today(Times.now(clock)));
   }
 
   /** Replaces every weekday cut-off; a weekday given twice is refused on {@code cutoffs}. */
@@ -50,7 +50,7 @@ public class DeliveryCalendars {
       if (byDay.put(cutoff.day(), LocalTime.parse(cutoff.cutoff())) != null)
         throw Refusal.field("cutoffs", "Give each day one cut-off");
     long tenant = caller.tenantId();
-    LocalDate today = today(now);
+    LocalDate today = Quotes.today(now);
     var before = calendar(tenant, today);
     CutoffOverride.delete("tenantId = ?1", tenant);
     byDay.forEach(
@@ -82,7 +82,7 @@ public class DeliveryCalendars {
     var caller = tenants.caller(subject);
     tenants.locked(caller);
     Instant now = Times.now(clock);
-    LocalDate today = today(now);
+    LocalDate today = Quotes.today(now);
     LocalDate day = Orders.date(date);
     switch (BlackoutDates.check(day, today)) {
       case PAST -> throw Refusal.field("date", "Choose today or a later day");
@@ -124,11 +124,6 @@ public class DeliveryCalendars {
         Audit.Action.DELIVERY_BLACKOUT_REMOVED,
         Audit.Target.business(),
         AuditChanges.blackoutRemoved(day));
-  }
-
-  /** The business day of an instant, in Manila. */
-  private static LocalDate today(Instant now) {
-    return now.atZone(Orders.ZONE).toLocalDate();
   }
 
   /**

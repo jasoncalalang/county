@@ -45,7 +45,7 @@ class DeliverySchedule {
   private static DeliveryCalendar calendar(
       long tenant, LocalTime cutoff, Set<DayOfWeek> days, Instant now) {
     return new DeliveryCalendar(
-        cutoff, cutoffsOf(tenant), days, blackoutsAfter(tenant, now.atZone(Orders.ZONE).toLocalDate()));
+        cutoff, cutoffsOf(tenant), days, blackoutsAfter(tenant, Quotes.today(now)));
   }
 
   private static Map<DayOfWeek, LocalTime> cutoffsOf(long tenant) {

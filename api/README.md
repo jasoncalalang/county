@@ -117,11 +117,14 @@ one row per field with its value before and after as text (at most 80 characters
 Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
-action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`, and every reference is a composite foreign
-key inside the entry's business. `GET /audit-log?limit=&after=&area=` is `OWNER` only: `{items, nextCursor}`, newest first by
+action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller and quote
+an entry names, and a change's entry, are composite foreign keys inside the entry's business; the actor and a removed staff
+member are plain foreign keys to `app_user`, and the invitation id has no key, since an invitation is deleted when it is
+cancelled or accepted. `GET /audit-log?limit=&after=&area=` is `OWNER` only: `{items, nextCursor}`, newest first by
 entry id, 50 by default and at most 200, `after` the previous page's `nextCursor`; `area` is exactly `catalog`, `resellers`,
 `settings`, `staff` or `quotes`, and anything else, empty included, is 422 on `area`; `q` is ignored. An entry
-(`AuditEntryView`) names the actor by display name and computed role (`owner` or `staff`), and the product, tier, reseller, quote
+(`AuditEntryView`) names the actor by display name and computed role (`owner` or `staff`; the screen shows both, since the
+name is the person's own and can change after the fact), and the product, tier, reseller, quote
 number and removed member it refers to by their names now; it lists only the actions and fields this release knows, so entries a
 later release wrote are left out. The rule for new work: every mutation of the contract has a row in `AuditTable` (the test
 fails the build without one), either the actions it records, with its `AuditLog` call in the service's transaction and its
@@ -402,8 +405,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   holds the write lock.
 
   An owner's save of the business, `PUT /settings` and `PUT /settings/order-window`, takes the business row for writing
-  before it reads it (`Tenants.locked`, one `SELECT ... FOR UPDATE`; it locks nothing else, so ADR 0013's order holds). It
-  waits for a placement or quote that holds the row and then reads what that one committed. Without the lock the save read
+  before it reads it (`Tenants.locked`, one `SELECT ... FOR NO KEY UPDATE`, Hibernate's `PESSIMISTIC_WRITE` on PostgreSQL;
+  it locks nothing else, so ADR 0013's order holds). It waits for a placement or quote that holds the row and then reads
+  what that one committed. Without the lock the save read
   the row first, waited on its `UPDATE`, and wrote back every column as read, undoing the order and quote numbers (the next
   placement then collided on `UNIQUE (tenant_id, number)`), and a window or setting saved in between. Placement reads the window
   from the row it holds for writing, so a window saved during a placement applies to the next one.

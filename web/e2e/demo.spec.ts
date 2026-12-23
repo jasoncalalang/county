@@ -2683,8 +2683,11 @@ test("delivery calendar: an API from before it shows no section, no reseller lin
   const owner = await signedIn(browser, baseURL!);
   const errors = failures(owner);
 
+  // The section is asked for after the page shows; its absence counts only once the API has answered.
+  const asked = owner.waitForResponse((r) => new URL(r.url()).pathname === "/api/settings/delivery-calendar");
   await owner.goto("/settings");
   await expect(owner.getByRole("region", { name: "Ordering hours" })).toBeVisible();
+  expect((await asked).status()).toBe(404);
   await expect(owner.getByRole("region", { name: "Delivery calendar" })).toHaveCount(0);
   await expect(owner.getByText("Could not")).toHaveCount(0);
 

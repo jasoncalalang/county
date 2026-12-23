@@ -75,6 +75,10 @@ Each file is a story on its own owner, so tenants never share data.
   behind the dialog, their next call is 404, `/me` has no business, their tab lands on set-up, and the order's history still names
   them; an address nobody invited lists nothing. The token's claims come from the issuer: `POST /mint` signs `email_verified` and `hd`
   as given (`TokenClaims` in `support.ts`), so a spec can mint what Google would and what it would not.
+- `audit-log.spec.ts`: the audit log (PI6). The owner changes a price, blocks a reseller and moves the cut-off, and a staff member
+  who joined reissues a link; the owner's Audit log lists every entry newest first with each person's name and each change, shows
+  no address, mobile number or link, and narrows to Staff; the staff member's `GET /audit-log` is 403 and they have no link or
+  page; a second owner's log is empty, on the page and through the API.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 
@@ -88,7 +92,7 @@ save, Sign out, the status chips, the Cancel order and Cancel quote dialogs, the
 
 | Spec | Who and what | Viewport | Pictures |
 |---|---|---|---|
-| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, invites a staff member who joins and is removed (J1.11), then signs out; another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
+| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, invites a staff member who joins and is removed (J1.11), reads who changed what in the Audit log (J1.12), then signs out; another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
 | `journey-reseller.spec.ts` | A reseller with a link, JavaScript off: orders, cancels, is too late to cancel, accepts a quote, reports a short delivery and sees it answered; another reseller's order and a blocked link answer 404 | 390 x 844 | `reseller/` |
 | `journey-owner-phone.spec.ts` | The owner at the market: confirms, delivers and marks paid from the cards of a 390 px screen, and looks through Resellers, Products, Price tiers and Settings, and none of the ten screens scrolls sideways | 390 x 900 | `owner-phone/` |
 

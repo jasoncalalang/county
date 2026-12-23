@@ -80,8 +80,8 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 17 are `OWNER` only (the 13 before staff and
-the four staff operations below). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
+verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 18 are `OWNER` only (the 13 before staff,
+the four staff operations below and `GET /audit-log`). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
 staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -108,6 +108,31 @@ honours `staff_member` rows, records the owner's user id on a staff member's act
 it, or delete the `staff_member` rows first. Neither rollback starts, and H3 does not change that: that release and the ones before it
 were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
 have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
+
+Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 21 kinds of change
+are recorded (`Audit.Action`: a product's or a price tier's creation and edit, a tier price set or cleared, a reseller's tier,
+creation, edit, block, unblock and link reissue, the settings and the ordering hours, a staff invitation, its cancellation, a
+join and a removal, and a quote's creation, send and cancel), each with the actor's user id, the time and, where values changed,
+one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
+Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. The entry is
+written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
+service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
+action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`, and every reference is a composite foreign
+key inside the entry's business. `GET /audit-log?limit=&after=&area=` is `OWNER` only: `{items, nextCursor}`, newest first by
+entry id, 50 by default and at most 200, `after` the previous page's `nextCursor`; `area` is exactly `catalog`, `resellers`,
+`settings`, `staff` or `quotes`, and anything else, empty included, is 422 on `area`; `q` is ignored. An entry
+(`AuditEntryView`) names the actor by display name and computed role (`owner` or `staff`), and the product, tier, reseller, quote
+number and removed member it refers to by their names now; it lists only the actions and fields this release knows, so entries a
+later release wrote are left out. The rule for new work: every mutation of the contract has a row in `AuditTable` (the test
+fails the build without one), either the actions it records, with its `AuditLog` call in the service's transaction and its
+sentence in `web/lib/dashboard/audit.ts`, or a reason it records none.
+Personal data: the log is kept as long as the business, with no purge. It stores user ids, invitation ids and the business's own
+values only: a reseller's name and mobile number are recorded as changed with no value, and no token, link, email address or
+display name is stored; names are joined when the log is read.
+Deploy note: changes made while a previous release runs (after a rollback, or on an old pod during a rollout) are not recorded,
+and the log does not show the gap; nothing before this release is recorded. The previous release, built from H3 on, starts on
+this schema and ignores both tables; a release built before H3 does not start on it. After a rollback, keep
+`V15__audit_log.sql` unchanged on `main`.
 
 Operations below are named by the area that carries them: `/me`, `POST /tenants`, `GET/PUT /settings`,
 `GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`,
@@ -319,7 +344,7 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   is a `domain/Refusal` with a kind (`UNAUTHENTICATED`, `NOT_FOUND`, `CONFLICT`,
   `INVALID`) and no status code. Only `api` knows HTTP: `Problems` maps a `Refusal`
   to 401, 404, 409 or 422, the `*Views` classes (`BusinessViews`, `CatalogViews`,
-  `ResellerViews`, `OrderViews`, `QuoteViews`, `DiscrepancyViews`) turn `Results`
+  `ResellerViews`, `OrderViews`, `QuoteViews`, `DiscrepancyViews`, `StaffViews`, `AuditViews`) turn `Results`
   into `Views`, and `WireTimes` holds the time formats. A tenant is looked up with the
   injected `persistence/Tenants.of(subject)`, or `Tenants.caller(subject)` (the user, the
   tenant id and the role) when the business must not be loaded yet or the change is recorded in
@@ -382,6 +407,12 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   the row first, waited on its `UPDATE`, and wrote back every column as read, undoing the order and quote numbers (the next
   placement then collided on `UNIQUE (tenant_id, number)`), and a window or setting saved in between. Placement reads the window
   from the row it holds for writing, so a window saved during a placement applies to the next one.
+
+  `audit_entry` and `audit_change` are not lock targets: the writer inserts them after the change's last lock and nothing
+  ever locks, updates or deletes them. Their foreign keys take only key-share locks on the business, the actor's and a removed
+  member's `app_user` rows and the product, price tier, reseller or quote they name, which the changes' own updates
+  (`FOR NO KEY UPDATE`) do not conflict with; `AuditLockApiTest` inserts an entry while a placement holds its business for
+  writing and waits for a product.
 
   `order_event` is not a lock target: an action inserts its event after it has locked the
   order (and the reseller, for a reseller's cancel) and never locks an event. The row's foreign

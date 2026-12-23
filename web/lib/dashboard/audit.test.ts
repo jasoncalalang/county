@@ -151,6 +151,19 @@ describe("auditActor", () => {
       expect(owner).not.toContain(staff);
     }
   });
+
+  // A name that ends in a right-to-left override reverses the role after it on screen: "Jason
+  // (owner)" + U+202E with the role staff displays as "Jason (owner)(ffats)" (final review, pass 4).
+  // The name loses every direction control, so the role always reads as the API computed it.
+  it("keeps the role readable whatever direction controls the name holds", () => {
+    const controls = ["\u061C", "\u200E", "\u200F", "\u202A", "\u202B", "\u202C", "\u202D", "\u202E", "\u2066", "\u2067", "\u2068", "\u2069"];
+    for (const control of controls) {
+      expect(auditActor({ actorName: `Jason (owner)${control}`, actorRole: "staff" })).toBe("Jason (owner) (staff)");
+      expect(auditActor({ actorName: `${control}(renwo) nosaJ`, actorRole: "staff" })).toBe("(renwo) nosaJ (staff)");
+      expect(auditActor({ actorName: `Luz${control} Santos`, actorRole: "owner" })).toBe("Luz Santos (owner)");
+    }
+    expect(auditActor({ actorName: controls.join(""), actorRole: "staff" })).toBe("Staff");
+  });
 });
 
 describe("AUDIT_AREAS", () => {

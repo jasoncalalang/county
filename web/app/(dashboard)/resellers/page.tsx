@@ -14,6 +14,7 @@ import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { AddReseller } from "../_components/add-reseller";
 import { Dialog, DialogActions } from "../_components/dialog";
+import { ResellerDaysDialog, ResellerDaysLine } from "../_components/reseller-days-dialog";
 import { LoadMore } from "../_components/load-more";
 import { ResellerTierDialog } from "../_components/reseller-tier-dialog";
 import { SearchBox } from "../_components/search-box";
@@ -28,6 +29,7 @@ type Modal =
   | { kind: "block"; reseller: ResellerView }
   | { kind: "reissue"; reseller: ResellerView }
   | { kind: "tier"; reseller: ResellerView }
+  | { kind: "days"; reseller: ResellerView }
   | null;
 
 export default function ResellersPage() {
@@ -128,6 +130,11 @@ export default function ResellersPage() {
             Price tier
           </button>
         )}
+        {owner && r.deliveryDays && (
+          <button type="button" className={ui.textButton} onClick={() => setModal({ kind: "days", reseller: r })}>
+            Delivery days
+          </button>
+        )}
       </div>
     );
   };
@@ -188,6 +195,7 @@ export default function ResellersPage() {
                   <tr key={r.id}>
                     <td>
                       <strong>{r.name}</strong>
+                      <ResellerDaysLine reseller={r} />
                     </td>
                     <td className={ui.num}>{formatMobile(r.mobile)}</td>
                     <td>{badge(r)}</td>
@@ -210,6 +218,7 @@ export default function ResellersPage() {
                 <div className={ui.small}>
                   {formatMobile(r.mobile)} · {lastOrder(r)}
                 </div>
+                <ResellerDaysLine reseller={r} />
                 <div className={ui.small}>{tierLabel(r, tiers)}</div>
                 <div className={ui.small}>{expiry(r)}</div>
                 {rowActions(r)}
@@ -239,6 +248,12 @@ export default function ResellersPage() {
           setModal(null);
           toast(tierAssignedMessage(updated, tierName));
         }}
+      />
+
+      <ResellerDaysDialog
+        reseller={modal?.kind === "days" ? modal.reseller : null}
+        onClose={close}
+        onSaved={(updated) => (replace(updated), setModal(null))}
       />
 
       <Dialog

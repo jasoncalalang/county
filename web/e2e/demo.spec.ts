@@ -1758,7 +1758,7 @@ test("the other readers see past the first page: New quote, Order detail, Quote 
   const quote = await (
     await request.post(`${API}/quotes`, {
       headers: OWNER,
-      data: { resellerId: reseller.id, expiresOn: "2099-12-31", lines: [{ productId: products[1].id, quantity: 3 }] },
+      data: { resellerId: reseller.id, expiresOn: "2026-12-20", lines: [{ productId: products[1].id, quantity: 3 }] },
     })
   ).json();
   const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();

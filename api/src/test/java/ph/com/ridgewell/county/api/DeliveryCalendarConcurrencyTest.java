@@ -68,4 +68,27 @@ class DeliveryCalendarConcurrencyTest {
     assertEquals(201, undone.statusCode());
     assertEquals("2026-11-17", undone.jsonPath().getString("deliveryDate"));
   }
+
+  // K4
+  @Test
+  void aPlacementThatArrivesBeforeAWeekdaysCutoffAndGetsTheLockAtItIsDatedAfterIt()
+      throws Exception {
+    Shop s;
+    try (Connection c = source.getConnection()) {
+      s = DiscrepancyFixtures.shop(c, "calendar-k4");
+      CalendarFixtures.cutoff(c, s.tenant(), 5, "12:00");
+    }
+    var response =
+        BlockedRequest.whileLocked(
+            source,
+            clock,
+            "SELECT id FROM business WHERE id = ? FOR NO KEY UPDATE",
+            s.tenant(),
+            manila("2026-11-20T11:59:59"),
+            manila("2026-11-20T12:00:00"),
+            placement(s));
+    assertEquals(201, response.statusCode());
+    assertEquals("2026-11-22", response.jsonPath().getString("deliveryDate"));
+    assertEquals(manila("2026-11-20T12:00:00").toString(), response.jsonPath().getString("placedAt"));
+  }
 }

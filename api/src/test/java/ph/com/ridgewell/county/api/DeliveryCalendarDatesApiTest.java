@@ -19,6 +19,8 @@ import java.util.TreeSet;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.api.DiscrepancyFixtures.Shop;
 
@@ -50,6 +52,14 @@ class DeliveryCalendarDatesApiTest {
   private void closeDay(Shop s, String date) throws SQLException {
     try (Connection c = source.getConnection()) {
       CalendarFixtures.closeDay(c, s.tenant(), date, NOTE);
+    }
+  }
+
+  private Shop shopWithCutoff(String subject, int day, String time) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = DiscrepancyFixtures.shop(c, subject);
+      CalendarFixtures.cutoff(c, s.tenant(), day, time);
+      return s;
     }
   }
 
@@ -236,5 +246,41 @@ class DeliveryCalendarDatesApiTest {
       TestSql.execute(c, "UPDATE business SET restricted_days = '{1}' WHERE id = ?", s.tenant());
     }
     place(s, 1).then().statusCode(422).body("detail", is("Ordering is closed"));
+  }
+
+  // P2
+  @ParameterizedTest(name = "a Friday cut-off of 12:00 at {0} Manila gives {1}, cut-off {2}")
+  @CsvSource({
+    "2026-11-20T11:59:59.999999, 2026-11-21, 12:00:00",
+    "2026-11-20T12:00:00,        2026-11-22, 12:00:00",
+    "2026-11-20T12:00:00.000001, 2026-11-22, 12:00:00",
+    "2026-11-19T15:59:59.999999, 2026-11-20, 16:00:00"
+  })
+  void aWeekdaysCutoffDatesThePriceListAndAPlacementOnThatWeekday(
+      String local, String expected, String cutoff) throws SQLException {
+    var s = shopWithCutoff("calendar-dates-friday-" + local, 5, "12:00");
+    clock.pin(manila(local));
+
+    JsonPath catalog = ClockFixtures.catalog(s);
+    assertEquals(expected, catalog.getString("deliveryDate"));
+    assertEquals(cutoff, catalog.getString("cutoff"));
+    assertEquals(expected, ClockFixtures.place(s).getString("deliveryDate"));
+  }
+
+  // P3
+  @ParameterizedTest(name = "a Saturday cut-off of {0} at {1} Manila gives {2}")
+  @CsvSource({
+    "06:00, 2026-11-21T07:00:00,        2026-11-23",
+    "06:00, 2026-11-21T05:59:59.999999, 2026-11-22",
+    "00:00, 2026-11-20T23:59:59.999999, 2026-11-22",
+    "00:00, 2026-11-21T00:00:00,        2026-11-23"
+  })
+  void theManilaDayDecidesWhichWeekdaysCutoffApplies(String cutoff, String local, String expected)
+      throws SQLException {
+    var s = shopWithCutoff("calendar-dates-saturday-" + cutoff + "-" + local, 6, cutoff);
+    clock.pin(manila(local));
+
+    assertEquals(expected, ClockFixtures.catalog(s).getString("deliveryDate"));
+    assertEquals(expected, ClockFixtures.place(s).getString("deliveryDate"));
   }
 }

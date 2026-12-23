@@ -19,4 +19,14 @@ final class CalendarFixtures {
         date,
         label);
   }
+
+  /** Gives a weekday, 1 Monday to 7 Sunday, its own cut-off such as {@code 12:00}. */
+  static void cutoff(Connection c, long tenant, int day, String time) throws SQLException {
+    TestSql.execute(
+        c,
+        "INSERT INTO cutoff_override(tenant_id,day_of_week,cutoff) VALUES (?,?,?::time)",
+        tenant,
+        day,
+        time);
+  }
 }

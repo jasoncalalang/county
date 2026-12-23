@@ -13,6 +13,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.QuoteRules;
 import ph.com.ridgewell.county.domain.QuoteRules.Actor;
 import ph.com.ridgewell.county.domain.QuoteRules.Status;
@@ -28,14 +30,15 @@ import ph.com.ridgewell.county.domain.Wire;
  * declines it.
  *
  * <p>Locks follow ADR 0013 and ADR 0015. Create: reseller (share), business, products by
- * ascending id; the quote it inserts is not a lock target. Create resolves the tenant by id
- * ({@link Tenants#idOf}), so the business is first read under its lock and the quote number and
- * the counters written back are the committed ones. Accept: reseller, business, then the
+ * ascending id; the quote it inserts is not a lock target. Create resolves the caller by ids
+ * only ({@link Tenants#caller}), so the business is first read under its lock and the quote number
+ * and the counters written back are the committed ones. Accept: reseller, business, then the
  * quote; the order it inserts is not a lock target, and it reads no product, because the quote's
  * captured prices are the order's prices. Send, cancel and decline lock only the quote.
  */
 @ApplicationScoped
 public class Quotes {
+  @Inject AuditLog auditLog;
   @Inject Clock clock;
   @Inject Orders orders;
   @Inject Pricing pricing;
@@ -87,7 +90,8 @@ public class Quotes {
       List<Requests.Line> submitted,
       String note,
       LocalDate expiresOn) {
-    long tenant = tenants.idOf(subject);
+    var caller = tenants.caller(subject);
+    long tenant = caller.tenantId();
     // The share lock keeps the reseller's tier fixed while the lines are priced.
     var reseller =
         Reseller.inTenant(tenant, resellerId, PESSIMISTIC_READ)
@@ -128,6 +132,7 @@ public class Quotes {
       lines.add(line);
     }
     Quote.flush();
+    record(caller, now, Audit.Action.QUOTE_CREATED, q);
     return view(q, lines, today);
   }
 
@@ -138,7 +143,8 @@ public class Quotes {
 
   @Transactional
   public Results.Quote send(String subject, long id) {
-    var q = quote(tenants.of(subject).id, id, null, PESSIMISTIC_WRITE);
+    var caller = tenants.caller(subject);
+    var q = quote(caller.tenantId(), id, null, PESSIMISTIC_WRITE);
     Instant now = Times.now(clock);
     LocalDate today = today(now);
     move(q, Status.SENT, Actor.OWNER, today);
@@ -148,19 +154,27 @@ public class Quotes {
     q.status = Status.SENT.wire();
     q.sentAt = now;
     Quote.flush();
+    record(caller, now, Audit.Action.QUOTE_SENT, q);
     return view(q, today);
   }
 
   @Transactional
   public Results.Quote cancel(String subject, long id) {
-    var q = quote(tenants.of(subject).id, id, null, PESSIMISTIC_WRITE);
+    var caller = tenants.caller(subject);
+    var q = quote(caller.tenantId(), id, null, PESSIMISTIC_WRITE);
     Instant now = Times.now(clock);
     LocalDate today = today(now);
     move(q, Status.CANCELLED, Actor.OWNER, today);
     q.status = Status.CANCELLED.wire();
     q.cancelledAt = now;
     Quote.flush();
+    record(caller, now, Audit.Action.QUOTE_CANCELLED, q);
     return view(q, today);
+  }
+
+  /** The business's act on a quote, by the caller, at the time read after its locks. */
+  private void record(Caller caller, Instant at, Audit.Action action, Quote q) {
+    auditLog.record(caller, at, action, Audit.Target.quote(q.id), List.of());
   }
 
   /** Sent quotes the reseller can still accept, newest first. */

@@ -328,6 +328,17 @@ class ResourceStructureTest {
   }
 
   @Test
+  void oneScheduleDatesEveryOrderAndOrdersHasNoDeliveryMethodOfItsOwn() {
+    assertTrue(load(PERSISTENCE + "DeliverySchedule") != null, "DeliverySchedule does not exist");
+    List<String> delivery =
+        Arrays.stream(load(PERSISTENCE + "Orders").getDeclaredMethods())
+            .map(Method::getName)
+            .filter(n -> n.equals("delivery"))
+            .toList();
+    assertEquals(List.of(), delivery);
+  }
+
+  @Test
   void theQuoteListIsInQuoteListsAndQuotesHasNoListOfItsOwn() {
     assertTrue(load(PERSISTENCE + "QuoteLists") != null, "QuoteLists does not exist");
     List<String> lists =

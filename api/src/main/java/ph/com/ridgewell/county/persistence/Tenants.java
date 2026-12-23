@@ -39,11 +39,11 @@ public class Tenants {
 
   /**
    * The signed-in subject's business, or 404. It is read without a lock: a request that rewrites
-   * the business uses {@link #locked}, and one that numbers from the business row uses {@link
-   * #idOf} and locks the row itself.
+   * the business uses {@link #locked}, and one that numbers from the business row resolves the
+   * {@link #caller}, which reads ids only, and locks the row itself.
    */
   public Business of(String subject) {
-    Business business = Business.findById(idOf(subject));
+    Business business = Business.findById(caller(subject).tenantId());
     if (business == null) throw Refusal.notFound();
     return business;
   }
@@ -58,14 +58,5 @@ public class Tenants {
     Business business = Business.findById(caller.tenantId(), LockModeType.PESSIMISTIC_WRITE);
     if (business == null) throw Refusal.notFound();
     return business;
-  }
-
-  /**
-   * The id of the signed-in subject's business, or 404, without loading the business. A request
-   * that numbers from the business row takes its lock before it first reads it, so it needs the
-   * id and not the entity.
-   */
-  public long idOf(String subject) {
-    return caller(subject).tenantId();
   }
 }

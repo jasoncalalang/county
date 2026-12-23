@@ -143,4 +143,49 @@ class AuditTransactionApiTest {
                 tier)
             .size());
   }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tx-reseller",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tx-reseller")})
+  void aResellerEntryItsChangesAndTheResellerAreWrittenByOneTransaction() throws SQLException {
+    var shop = shop("audit-tx-reseller");
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Rosa Cruz\",\"mobile\":\"09181234567\"}")
+        .put("/api/resellers/" + shop.rosa())
+        .then()
+        .statusCode(200);
+    assertEquals(
+        1,
+        writers(shop.tenant(), "SELECT xmin::text AS x FROM reseller WHERE id = ?", shop.rosa())
+            .size());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tx-reissue",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tx-reissue")})
+  void aReissueAndItsEntryShareOneInstant() throws SQLException {
+    var shop = shop("audit-tx-reissue");
+    // The clock is not pinned: two reads of it would differ, one read is the same instant.
+    for (int i = 0; i < 5; i++) {
+      given()
+          .basePath("")
+          .post("/api/resellers/" + shop.rosa() + "/reissue-link")
+          .then()
+          .statusCode(200);
+      try (Connection c = source.getConnection()) {
+        var expires =
+            AuditRows.instant(
+                TestSql.one(c, "SELECT token_expires_at FROM reseller WHERE id = ?", shop.rosa())
+                    .get("token_expires_at"));
+        assertEquals(
+            ph.com.ridgewell.county.domain.ResellerLink.expiry(lastAt(shop.tenant())), expires);
+      }
+    }
+  }
 }

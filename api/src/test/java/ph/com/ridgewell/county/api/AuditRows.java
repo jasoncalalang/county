@@ -54,6 +54,13 @@ final class AuditRows {
     return TestSql.id(TestSql.one(c, "SELECT owner_user_id AS id FROM business WHERE id = ?", tenant));
   }
 
+  /** A timestamptz as JDBC returns it, as an instant. */
+  static java.time.Instant instant(Object value) {
+    return value instanceof java.sql.Timestamp t
+        ? t.toInstant()
+        : ((java.time.OffsetDateTime) value).toInstant();
+  }
+
   static long id(Map<String, Object> entry, String column) {
     return ((Number) entry.get(column)).longValue();
   }

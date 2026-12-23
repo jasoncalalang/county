@@ -104,7 +104,9 @@ public final class Views {
       String orderLink,
       @Schema(format = "date-time") String linkExpiresAt,
       @Schema(format = "date-time", nullable = true) String lastOrderAt,
-      @Schema(nullable = true) Long priceTierId) {}
+      @Schema(nullable = true) Long priceTierId,
+      @Schema(description = "The days this reseller takes deliveries, ascending; none follows the business's")
+          List<Integer> deliveryDays) {}
 
   @Schema(name = "PriceTierView")
   public record PriceTier(long id, String name, boolean active) {}
@@ -382,6 +384,7 @@ public final class Views {
                 "reseller_blocked",
                 "reseller_unblocked",
                 "reseller_link_reissued",
+                "reseller_delivery_days_changed",
                 "settings_changed",
                 "order_window_changed",
                 "day_cutoffs_changed",

@@ -52,6 +52,9 @@ public final class Inputs {
       @NotNull @Min(1) @Max(7) Integer day,
       @NotNull(message = TIME) @Pattern(regexp = HOURS_AND_MINUTES, message = TIME) String cutoff) {}
 
+  /** The days a reseller takes deliveries, from the business's own; empty clears them. */
+  public record ResellerDays(@NotNull Set<@NotNull @Min(1) @Max(7) Integer> deliveryDays) {}
+
   /** A day without delivery's optional note, shown only to the owner. */
   public record Blackout(@Size(max = 80) @Storable String label) {
     /** The note of an optional body: none when no body was sent. */

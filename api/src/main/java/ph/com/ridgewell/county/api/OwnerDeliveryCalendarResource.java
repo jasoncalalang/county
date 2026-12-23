@@ -14,8 +14,8 @@ import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.DeliveryCalendars;
 
 /**
- * The owner's delivery calendar (plan PI7): cut-offs by weekday and days without delivery. Owner
- * only, reading included (decision 6). The tenant comes from the verified subject.
+ * The owner's delivery calendar (plan PI7): cut-offs by weekday, days without delivery and a
+ * reseller's delivery days. Owner only, reading included (decision 6). The tenant comes from the verified subject.
  */
 @Path("/")
 @Authenticated
@@ -65,5 +65,15 @@ public class OwnerDeliveryCalendarResource {
   public Response openDay(@PathParam("date") String date) {
     calendars.removeBlackout(subject(), date);
     return Response.noContent().build();
+  }
+
+  /** Limits a reseller to some of the business's delivery days; an empty list clears them. */
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("resellers/{id}/delivery-days")
+  public Views.Reseller resellerDays(
+      @PathParam("id") long id, @NotNull @Valid Inputs.ResellerDays input) {
+    return ResellerViews.reseller(
+        calendars.saveResellerDays(subject(), id, input.deliveryDays()));
   }
 }

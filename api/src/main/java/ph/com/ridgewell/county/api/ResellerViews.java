@@ -16,6 +16,7 @@ final class ResellerViews {
         r.orderLink(),
         WireTimes.instant(r.linkExpiresAt()),
         WireTimes.instant(r.lastOrderAt()),
-        r.priceTierId());
+        r.priceTierId(),
+        r.deliveryDays());
   }
 }

@@ -8,6 +8,7 @@ import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -199,6 +200,6 @@ public class Resellers {
         r.tokenExpiresAt,
         lastOrderAt,
         r.priceTierId,
-        List.of());
+        Arrays.stream(r.deliveryDays).sorted().toList());
   }
 }

@@ -66,6 +66,7 @@ components:
           - reseller_blocked
           - reseller_unblocked
           - reseller_link_reissued
+          - reseller_delivery_days_changed
           - settings_changed
           - order_window_changed
           - day_cutoffs_changed
@@ -1100,6 +1101,19 @@ components:
         mobile:
           type: string
           pattern: \S
+    ResellerDays:
+      type: object
+      required:
+      - deliveryDays
+      properties:
+        deliveryDays:
+          type: array
+          uniqueItems: true
+          items:
+            type: integer
+            format: int32
+            maximum: 7
+            minimum: 1
     ResellerTier:
       type: object
       properties:
@@ -1140,6 +1154,13 @@ components:
           - integer
           - "null"
           format: int64
+        deliveryDays:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: "The days this reseller takes deliveries, ascending; none follows\
+            \ the business's"
     Resolve:
       type: object
       properties:
@@ -2634,6 +2655,39 @@ paths:
         "403":
           description: Not Allowed
       summary: Block
+      security:
+      - SecurityScheme: []
+  /api/resellers/{id}/delivery-days:
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResellerDays"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResellerView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Reseller Days
       security:
       - SecurityScheme: []
   /api/resellers/{id}/price-tier:

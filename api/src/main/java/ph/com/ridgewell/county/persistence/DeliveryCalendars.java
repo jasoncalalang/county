@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
+import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
+
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -8,9 +10,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
@@ -21,8 +25,8 @@ import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
- * The owner's delivery calendar (plan PI7): the cut-offs of weekdays that have their own and the
- * days without delivery. The tenant comes from the verified subject. A save takes the business row
+ * The owner's delivery calendar (plan PI7): the cut-offs of weekdays that have their own, the
+ * days without delivery and a reseller's own delivery days. The tenant comes from the verified subject. A save takes the business row
  * for writing before it reads anything (the only row it locks, ADR 0013), so it waits for a
  * placement or quote that holds the row, and the next one reads what it committed; it reads the
  * clock once, after that lock, and records the change in the audit log.
@@ -31,6 +35,7 @@ import ph.com.ridgewell.county.domain.Results;
 public class DeliveryCalendars {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject Resellers resellers;
   @Inject Tenants tenants;
 
   /** The calendar as the owner's Settings screen reads it. */
@@ -124,6 +129,33 @@ public class DeliveryCalendars {
         Audit.Action.DELIVERY_BLACKOUT_REMOVED,
         Audit.Target.business(),
         AuditChanges.blackoutRemoved(day));
+  }
+
+  /**
+   * Limits a reseller to these of the business's delivery days, stored ascending; none clears
+   * them. Locks only the reseller (the first lock, ADR 0013): the business is read without one,
+   * so a save never waits for a placement. A reseller of another business is 404.
+   */
+  @Transactional
+  public Results.Reseller saveResellerDays(String subject, long resellerId, Set<Integer> days) {
+    var caller = tenants.caller(subject);
+    Business business = Business.findById(caller.tenantId());
+    var reseller =
+        Reseller.inTenant(caller.tenantId(), resellerId, PESSIMISTIC_WRITE)
+            .orElseThrow(Refusal::notFound);
+    if (!Arrays.asList(business.deliveryDays).containsAll(days))
+      throw Refusal.field("deliveryDays", "Choose from the days you deliver");
+    var before = resellers.view(reseller, null);
+    reseller.deliveryDays = days.stream().sorted().toArray(Integer[]::new);
+    Reseller.flush();
+    var after = resellers.view(reseller, null);
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.RESELLER_DELIVERY_DAYS_CHANGED,
+        Audit.Target.reseller(resellerId),
+        AuditChanges.resellerDays(before, after));
+    return after;
   }
 
   /**

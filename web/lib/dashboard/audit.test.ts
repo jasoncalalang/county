@@ -132,11 +132,24 @@ describe("auditChangeLines", () => {
 });
 
 describe("auditActor", () => {
-  it("is the name, else what the person is in the business", () => {
-    expect(auditActor({ actorName: "Luz", actorRole: "staff" })).toBe("Luz");
+  it("is the name with what the person is in the business, else what they are alone", () => {
+    expect(auditActor({ actorName: "Luz Santos", actorRole: "staff" })).toBe("Luz Santos (staff)");
+    expect(auditActor({ actorName: "Jason", actorRole: "owner" })).toBe("Jason (owner)");
     expect(auditActor({ actorName: null, actorRole: "owner" })).toBe("Owner");
     expect(auditActor({ actorName: null, actorRole: "staff" })).toBe("Staff");
     expect(auditActor({ actorName: "", actorRole: "staff" })).toBe("Staff");
+  });
+
+  // The name is the person's own, from their Google account, and is read when the log is: a staff
+  // member can take the owner's name, or "Owner", for every entry they ever made. The role is
+  // computed by the API and cannot be chosen, so it always shows.
+  it("never reads a staff member as the owner, whatever name they take", () => {
+    const owner = [auditActor({ actorName: "Jason", actorRole: "owner" }), auditActor({ actorName: null, actorRole: "owner" })];
+    for (const actorName of ["Jason", "Owner", "Jason (owner)", "owner"]) {
+      const staff = auditActor({ actorName, actorRole: "staff" });
+      expect(staff).toBe(`${actorName} (staff)`);
+      expect(owner).not.toContain(staff);
+    }
   });
 });
 

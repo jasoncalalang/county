@@ -44,19 +44,20 @@ test("the owner's Audit log names who changed what, newest first", async ({ brow
   await expect(owner.getByRole("heading", { name: "Audit log", level: 1 })).toBeVisible();
   const rows = owner.getByRole("table").locator("tbody tr");
   const expected: [string, string, string?][] = [
-    ["Luz Santos", "Reissued the order link of reseller Ka Bert"],
-    ["E2E Owner", "Changed the business settings", "Cut-off time: 4:00 PM → 3:00 PM"],
-    ["E2E Owner", "Blocked reseller Aling Rosa"],
-    ["E2E Owner", "Changed product Tocino", "Price: ₱320.00 → ₱300.00"],
-    ["Luz Santos", "Joined as staff"],
-    ["E2E Owner", "Invited a staff member"],
-    ["E2E Owner", "Added reseller Ka Bert"],
-    ["E2E Owner", "Added reseller Aling Rosa"],
-    ["E2E Owner", "Added product Tocino", "Price: none → ₱320.00"],
+    ["Luz Santos (staff)", "Reissued the order link of reseller Ka Bert"],
+    ["E2E Owner (owner)", "Changed the business settings", "Cut-off time: 4:00 PM → 3:00 PM"],
+    ["E2E Owner (owner)", "Blocked reseller Aling Rosa"],
+    ["E2E Owner (owner)", "Changed product Tocino", "Price: ₱320.00 → ₱300.00"],
+    ["Luz Santos (staff)", "Joined as staff"],
+    ["E2E Owner (owner)", "Invited a staff member"],
+    ["E2E Owner (owner)", "Added reseller Ka Bert"],
+    ["E2E Owner (owner)", "Added reseller Aling Rosa"],
+    ["E2E Owner (owner)", "Added product Tocino", "Price: none → ₱320.00"],
   ];
+  const who = (row: number) => rows.nth(row).locator("td").nth(1);
   await expect(rows).toHaveCount(expected.length);
-  for (const [i, [who, what, change]] of expected.entries()) {
-    await expect(rows.nth(i)).toContainText(who);
+  for (const [i, [name, what, change]] of expected.entries()) {
+    await expect(who(i)).toHaveText(name);
     await expect(rows.nth(i)).toContainText(what);
     if (change) await expect(rows.nth(i)).toContainText(change);
   }
@@ -79,6 +80,19 @@ test("the owner's Audit log names who changed what, newest first", async ({ brow
   await member.goto("/audit-log");
   await expect(member.getByText("Only the owner can open this page")).toBeVisible();
   await member.context().close();
+
+  // The staff member takes the owner's name in her Google account and signs in once: the name is
+  // read when the log is, so every entry she made now carries it, but never the owner's role.
+  const renamed = { ...MEMBER_CLAIMS, name: "E2E Owner" };
+  expect((await ownerApi(MEMBER, "/me", { claims: renamed })).body.user.displayName).toBe("E2E Owner");
+  const again = await signedIn(browser, OWNER);
+  await again.goto("/audit-log");
+  const after = again.getByRole("table").locator("tbody tr");
+  await expect(after).toHaveCount(expected.length);
+  await expect(after.nth(0).locator("td").nth(1)).toHaveText("E2E Owner (staff)");
+  await expect(after.nth(1).locator("td").nth(1)).toHaveText("E2E Owner (owner)");
+  await expect(after.nth(4).locator("td").nth(1)).toHaveText("E2E Owner (staff)");
+  await again.context().close();
 });
 
 test("a second owner's Audit log is empty", async ({ browser }) => {

@@ -2434,11 +2434,14 @@ test("the Audit log: the owner sees who changed what and when, newest first, fif
   // Newest first: who, when in Manila, and what, with each changed field on its own line.
   const rows = page.getByRole("table").locator("tbody tr");
   await expect(rows).toHaveCount(50);
-  await expect(rows.nth(0)).toContainText("Owner");
+  // Who: the name beside the role the API computed, which a person cannot choose; the role alone
+  // when there is no name.
+  const who = (row: number) => rows.nth(row).locator("td").nth(1);
+  await expect(who(0)).toHaveText("Owner");
   await expect(rows.nth(0)).toContainText("23 Dec");
   await expect(rows.nth(0)).toContainText("10:45");
   await expect(rows.nth(0)).toContainText("Removed staff member Ramon Cruz");
-  await expect(rows.nth(1)).toContainText("Ramon Cruz");
+  await expect(who(1)).toHaveText("Ramon Cruz (staff)");
   await expect(rows.nth(1)).toContainText(`Changed product ${MARKUP}`);
   await expect(rows.nth(1)).toContainText("Price: ₱120.00 → ₱130.00");
   await expect(rows.nth(2)).toContainText("Changed the business settings");

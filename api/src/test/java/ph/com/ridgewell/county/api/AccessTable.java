@@ -72,7 +72,8 @@ final class AccessTable {
           "GET settings/delivery-calendar",
           "PUT settings/delivery-calendar/cutoffs",
           "PUT settings/delivery-calendar/blackouts/{date}",
-          "DELETE settings/delivery-calendar/blackouts/{date}"
+          "DELETE settings/delivery-calendar/blackouts/{date}",
+          "PUT resellers/{id}/delivery-days"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -105,6 +106,7 @@ final class AccessTable {
       case "POST tenants", "PUT settings" -> business;
       case "PUT settings/order-window" -> "{\"restrictedDays\":[]}";
       case "PUT settings/delivery-calendar/cutoffs" -> "{\"cutoffs\":[]}";
+      case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[]}";
       case "POST products", "PUT products/{id}" -> product;
       case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
       case "PUT products/{id}/tier-prices/{tierId}" -> "{\"price\":100}";

@@ -425,6 +425,14 @@ class StaffAccessApiTest {
     }
   }
 
+  private static Response resellerDays(long reseller) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"deliveryDays\":[2,5]}")
+        .put("/api/resellers/" + reseller + "/delivery-days");
+  }
+
   private static final String FRIDAY_NOON = "{\"cutoffs\":[{\"day\":5,\"cutoff\":\"12:00\"}]}";
 
   @Test
@@ -451,6 +459,10 @@ class StaffAccessApiTest {
             .put("/api/settings/delivery-calendar/blackouts/" + SAVABLE_DATE));
     refusedAsOwnerOnly(
         given().basePath("").delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE));
+    refusedAsOwnerOnly(resellerDays(w.reseller));
+    World other = world("access-staff-calendar-other", "access-staff-calendar-other-staff");
+    String asOthers = resellerDays(other.reseller).asString();
+    assertEquals(resellerDays(w.reseller).asString(), asOthers);
     assertEquals(before, everythingOf(w));
     try (Connection c = source.getConnection()) {
       assertEquals(List.of(), AuditRows.entries(c, w.tenant));
@@ -487,6 +499,7 @@ class StaffAccessApiTest {
         .delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE)
         .then()
         .statusCode(204);
+    resellerDays(w.reseller).then().statusCode(200).body("deliveryDays", contains(2, 5));
   }
 
   @Test
@@ -514,7 +527,8 @@ class StaffAccessApiTest {
                 .contentType("application/json")
                 .body("{}")
                 .put("/api/settings/delivery-calendar/blackouts/" + SAVABLE_DATE),
-            given().basePath("").delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE)))
+            given().basePath("").delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE),
+            resellerDays(w.reseller)))
       response.then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
@@ -625,9 +639,12 @@ class StaffAccessApiTest {
       if (!AccessTable.at(Access.OWNER).contains(operation.key())) continue;
       walked++;
       String body =
-          operation.key().equals("PUT resellers/{id}/price-tier")
-              ? "{\"priceTierId\":" + w.tier + "}"
-              : AccessTable.validBody(operation.key());
+          switch (operation.key()) {
+            case "PUT resellers/{id}/price-tier" -> "{\"priceTierId\":" + w.tier + "}";
+            // Days that differ from the stored none, so a save that got through would record.
+            case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[2]}";
+            default -> AccessTable.validBody(operation.key());
+          };
       var response =
           given()
               .basePath("")

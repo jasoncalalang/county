@@ -161,6 +161,10 @@ class AuditChangesTest {
   }
 
   private static Results.Reseller reseller(String name, String mobile) {
+    return reseller(name, mobile, List.of());
+  }
+
+  private static Results.Reseller reseller(String name, String mobile, List<Integer> days) {
     return new Results.Reseller(
         3,
         name,
@@ -170,7 +174,8 @@ class AuditChangesTest {
         "https://county.example/order/tokentokentokentoken22",
         Instant.parse("2027-03-01T00:00:00Z"),
         null,
-        null);
+        null,
+        days);
   }
 
   @Test
@@ -297,5 +302,19 @@ class AuditChangesTest {
     assertEquals(
         List.of(new Change(Field.BLACKOUT_DATE, "2026-11-17", null)),
         AuditChanges.blackoutRemoved(tuesday));
+  }
+
+  @Test
+  void aResellersDeliveryDaysAreRecordedAscendingAndNothingForNone() {
+    var none = reseller("Rosa", "+639171234567", List.of());
+    var tueFri = reseller("Rosa", "+639171234567", List.of(5, 2));
+    assertEquals(
+        List.of(new Change(Field.DELIVERY_DAYS, null, "2,5")), AuditChanges.resellerDays(none, tueFri));
+    assertEquals(
+        List.of(new Change(Field.DELIVERY_DAYS, "2,5", null)), AuditChanges.resellerDays(tueFri, none));
+    assertEquals(
+        List.of(),
+        AuditChanges.resellerDays(tueFri, reseller("Rosa Cruz", "+639181234567", List.of(2, 5))));
+    assertEquals(List.of(), AuditChanges.resellerDays(none, none));
   }
 }

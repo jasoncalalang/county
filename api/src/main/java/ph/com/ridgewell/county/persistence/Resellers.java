@@ -198,6 +198,7 @@ public class Resellers {
         publicUrl.replaceAll("/$", "") + "/order/" + r.token,
         r.tokenExpiresAt,
         lastOrderAt,
-        r.priceTierId);
+        r.priceTierId,
+        List.of());
   }
 }

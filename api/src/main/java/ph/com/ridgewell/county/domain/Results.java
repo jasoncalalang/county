@@ -81,7 +81,8 @@ public final class Results {
       String orderLink,
       Instant linkExpiresAt,
       Instant lastOrderAt,
-      Long priceTierId) {}
+      Long priceTierId,
+      List<Integer> deliveryDays) {}
 
   public record CatalogProduct(
       long id,

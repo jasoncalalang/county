@@ -189,4 +189,35 @@ class DeliveryCalendarAuditApiTest {
             "delivery_blackout_removed blackout_date 2026-11-17"),
         recordedText(s.tenant()));
   }
+
+  // AU2
+  @Test
+  @TestSecurity(
+      user = "calendar-audit-reseller-days",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-audit-reseller-days")})
+  void savingAResellersDaysRecordsThemAgainstTheResellerAndAnUnchangedOrRefusedSaveNothing()
+      throws SQLException {
+    var s = shop("calendar-audit-reseller-days");
+    clock.pin(AT);
+    ResellerDeliveryDaysApiTest.saveDays(s.rosa(), "[]").then().statusCode(200);
+    ResellerDeliveryDaysApiTest.saveDays(s.rosa(), "[8]").then().statusCode(422);
+    ResellerDeliveryDaysApiTest.saveDays(999_999_999L, "[2]").then().statusCode(404);
+    assertEquals(List.of(), entries(s.tenant()));
+
+    ResellerDeliveryDaysApiTest.saveDays(s.rosa(), "[5,2]").then().statusCode(200);
+    ResellerDeliveryDaysApiTest.saveDays(s.rosa(), "[2,5]").then().statusCode(200);
+    var entries = entries(s.tenant());
+    assertEquals(1, entries.size());
+    var entry = entries.get(0);
+    assertEquals("reseller_delivery_days_changed", entry.get("action"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(AuditRows.owner(c, s.tenant()), AuditRows.id(entry, "actor_user_id"));
+    }
+    assertEquals(AT, AuditCatalogApiTest.at(entry));
+    assertEquals(s.rosa(), AuditRows.id(entry, "reseller_id"));
+    assertEquals(List.of("delivery_days null -> 2,5"), changes(entry));
+    assertEquals(
+        1, writers(entry, "SELECT xmin::text AS x FROM reseller WHERE id = ?", s.rosa()).size());
+  }
 }

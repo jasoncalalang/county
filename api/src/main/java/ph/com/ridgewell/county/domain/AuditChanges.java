@@ -66,6 +66,11 @@ public final class AuditChanges {
     return changes;
   }
 
+  /** A reseller's own delivery days before and after, weekdays ascending, nothing for none. */
+  public static List<Audit.Change> resellerDays(Results.Reseller before, Results.Reseller after) {
+    throw new UnsupportedOperationException();
+  }
+
   public static List<Audit.Change> settings(Results.Business before, Results.Business after) {
     return diff(settingsValues(before), settingsValues(after));
   }

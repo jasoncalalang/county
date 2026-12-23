@@ -54,7 +54,8 @@ class OwnerAuthApiTest {
           "get /api/settings/delivery-calendar",
           "put /api/settings/delivery-calendar/cutoffs",
           "put /api/settings/delivery-calendar/blackouts/{date}",
-          "delete /api/settings/delivery-calendar/blackouts/{date}");
+          "delete /api/settings/delivery-calendar/blackouts/{date}",
+          "put /api/resellers/{id}/delivery-days");
 
   /** Every owner operation in the contract, as "verb path". */
   @SuppressWarnings("unchecked")

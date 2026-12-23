@@ -197,6 +197,7 @@ class ResourceStructureTest {
     Map<String, String> areas = new LinkedHashMap<>();
     areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
+    areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
     areas.put("price-tiers", "OwnerPriceTierResource");
     areas.put("products", "OwnerCatalogResource");
     areas.put("production-run", "OwnerCatalogResource");
@@ -273,7 +274,8 @@ class ResourceStructureTest {
             "GET settings/delivery-calendar",
             "PUT settings/delivery-calendar/cutoffs",
             "PUT settings/delivery-calendar/blackouts/{date}",
-            "DELETE settings/delivery-calendar/blackouts/{date}"),
+            "DELETE settings/delivery-calendar/blackouts/{date}",
+            "PUT resellers/{id}/delivery-days"),
         operations("OwnerDeliveryCalendarResource"));
     Class<?> resource = load(API + "OwnerDeliveryCalendarResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

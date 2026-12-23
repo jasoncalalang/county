@@ -135,6 +135,9 @@ class DeliveryCalendarIsolationTest {
     assertEquals("2026-11-17", ClockFixtures.catalog(a).getString("deliveryDate"));
   }
 
+  /** Business A's Rosa, set by the test before it walks {@link #CALLS}. */
+  private static volatile long resellerOfA;
+
   private static final List<Function<String, Response>> CALLS =
       List.of(
           bearer -> request(bearer).get(DeliveryCalendarApiTest.CALENDAR),
@@ -143,7 +146,11 @@ class DeliveryCalendarIsolationTest {
                   .body(DeliveryCalendarApiTest.cutoffs("5=12:00"))
                   .put(DeliveryCalendarApiTest.CUTOFFS),
           bearer -> request(bearer).body("{}").put(DeliveryCalendarApiTest.BLACKOUTS + "2026-12-31"),
-          bearer -> request(bearer).delete(DeliveryCalendarApiTest.BLACKOUTS + "2026-12-25"));
+          bearer -> request(bearer).delete(DeliveryCalendarApiTest.BLACKOUTS + "2026-12-25"),
+          bearer ->
+              request(bearer)
+                  .body("{\"deliveryDays\":[2]}")
+                  .put("/api/resellers/" + resellerOfA + "/delivery-days"));
 
   private static io.restassured.specification.RequestSpecification request(String bearer) {
     var request = given().basePath("").contentType("application/json");
@@ -154,12 +161,14 @@ class DeliveryCalendarIsolationTest {
   @Test
   void noCredentialAndAResellersLinkTokenAsTheBearerAreUnauthorized() throws SQLException {
     var a = businessA();
+    resellerOfA = a.rosa();
     for (var call : CALLS) {
       call.apply(null).then().statusCode(401);
       call.apply(a.rosaToken()).then().statusCode(401);
     }
     assertEquals(List.of("6=10:00:00"), cutoffsOf(a.tenant()));
     assertEquals(List.of("2026-12-25 A's note"), daysOf(a.tenant()));
+    assertEquals("{}", resellerDaysOf(a.rosa()));
   }
 
   // I3
@@ -170,8 +179,10 @@ class DeliveryCalendarIsolationTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-iso-nobody")})
   void aSignedInUserWithNoBusinessIsNotFound() throws SQLException {
     var a = businessA();
+    resellerOfA = a.rosa();
     for (var call : CALLS) call.apply(null).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(List.of("2026-12-25 A's note"), daysOf(a.tenant()));
+    assertEquals("{}", resellerDaysOf(a.rosa()));
   }
 
   // I3
@@ -222,5 +233,63 @@ class DeliveryCalendarIsolationTest {
     assertEquals(List.of("6=10:00:00"), cutoffsOf(other.tenant()));
     assertEquals(List.of("2026-12-31 Own"), daysOf(own.tenant()));
     assertEquals(List.of("2026-12-25 A's note"), daysOf(other.tenant()));
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .queryParam("tenantId", other.tenant())
+        .body("{\"deliveryDays\":[2]" + claims)
+        .put("/api/resellers/" + own.rosa() + "/delivery-days")
+        .then()
+        .statusCode(200);
+    assertEquals("{2}", resellerDaysOf(own.rosa()));
+    assertEquals("{}", resellerDaysOf(other.rosa()));
+  }
+
+  private String resellerDaysOf(long reseller) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return (String)
+          TestSql.one(c, "SELECT delivery_days::text AS d FROM reseller WHERE id = ?", reseller)
+              .get("d");
+    }
+  }
+
+  private long entriesOf(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return AuditRows.entries(c, tenant).size();
+    }
+  }
+
+  // I2
+  @Test
+  @TestSecurity(
+      user = "calendar-iso-days-a",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-iso-days-a")})
+  void anOwnerSetsTheirOwnResellersDays() throws SQLException {
+    var a = shop("calendar-iso-days-a");
+    ResellerDeliveryDaysApiTest.saveDays(a.rosa(), "[2,5]").then().statusCode(200);
+    assertEquals("{2,5}", resellerDaysOf(a.rosa()));
+  }
+
+  // I2
+  @Test
+  @TestSecurity(
+      user = "calendar-iso-days-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-iso-days-b")})
+  void anotherBusinessesResellerIsNotFoundAndNothingIsWrittenOrRecorded() throws SQLException {
+    var a = businessA();
+    try (Connection c = source.getConnection()) {
+      CalendarFixtures.resellerDays(c, a.rosa(), "{2,5}");
+    }
+    var b = shop("calendar-iso-days-b");
+    ResellerDeliveryDaysApiTest.saveDays(b.rosa(), "[3]").then().statusCode(200);
+    var refused = ResellerDeliveryDaysApiTest.saveDays(a.rosa(), "[3]");
+    refused.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(
+        ResellerDeliveryDaysApiTest.saveDays(999_999_999L, "[3]").asString(), refused.asString());
+    assertEquals("{2,5}", resellerDaysOf(a.rosa()));
+    assertEquals(0, entriesOf(a.tenant()));
+    assertEquals(1, entriesOf(b.tenant()));
   }
 }

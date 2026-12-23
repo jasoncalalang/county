@@ -76,9 +76,11 @@ Each file is a story on its own owner, so tenants never share data.
   them; an address nobody invited lists nothing. The token's claims come from the issuer: `POST /mint` signs `email_verified` and `hd`
   as given (`TokenClaims` in `support.ts`), so a spec can mint what Google would and what it would not.
 - `audit-log.spec.ts`: the audit log (PI6). The owner changes a price, blocks a reseller and moves the cut-off, and a staff member
-  who joined reissues a link; the owner's Audit log lists every entry newest first with each person's name and each change, shows
-  no address, mobile number or link, and narrows to Staff; the staff member's `GET /audit-log` is 403 and they have no link or
-  page; a second owner's log is empty, on the page and through the API.
+  who joined reissues a link; the owner's Audit log lists every entry newest first with each person's name and role (`Luz Santos
+  (staff)`, `E2E Owner (owner)`) and each change, shows no address, mobile number or link, and narrows to Staff; the staff member's
+  `GET /audit-log` is 403 and they have no link or page; when the staff member takes the owner's name through `GET /me`, their
+  entries read `E2E Owner (staff)` and never as the owner's (plan A17); a second owner's log is empty, on the page and through the
+  API.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 

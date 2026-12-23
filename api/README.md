@@ -376,7 +376,7 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   holds the write lock.
 
   An owner's save of the business, `PUT /settings` and `PUT /settings/order-window`, takes the business row for writing
-  before it reads it (`Tenants.lockedOf`, one `SELECT ... FOR UPDATE`; it locks nothing else, so ADR 0013's order holds). It
+  before it reads it (`Tenants.locked`, one `SELECT ... FOR UPDATE`; it locks nothing else, so ADR 0013's order holds). It
   waits for a placement or quote that holds the row and then reads what that one committed. Without the lock the save read
   the row first, waited on its `UPDATE`, and wrote back every column as read, undoing the order and quote numbers (the next
   placement then collided on `UNIQUE (tenant_id, number)`), and a window or setting saved in between. Placement reads the window

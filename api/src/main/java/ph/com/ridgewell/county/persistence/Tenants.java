@@ -39,26 +39,20 @@ public class Tenants {
 
   /**
    * The signed-in subject's business, or 404. It is read without a lock: a request that rewrites
-   * the business uses {@link #lockedOf}, and one that numbers from the business row uses {@link
+   * the business uses {@link #locked}, and one that numbers from the business row uses {@link
    * #idOf} and locks the row itself.
    */
   public Business of(String subject) {
-    return load(subject, LockModeType.NONE);
+    Business business = Business.findById(idOf(subject));
+    if (business == null) throw Refusal.notFound();
+    return business;
   }
 
   /**
-   * The same business, locked for writing as it is read, for a save that rewrites the row: it
-   * waits for a placement or quote that holds the row and then reads what that one committed,
-   * so it cannot write back the order and quote numbers it read before the wait. The business
-   * is the only row it locks (ADR 0013).
-   */
-  public Business lockedOf(String subject) {
-    return locked(caller(subject));
-  }
-
-  /**
-   * The business of a caller already resolved, locked for writing as it is first read, as {@link
-   * #lockedOf} locks it.
+   * The business of a caller already resolved, locked for writing as it is first read, for a save
+   * that rewrites the row: it waits for a placement or quote that holds the row and then reads what
+   * that one committed, so it cannot write back the order and quote numbers it read before the
+   * wait. The business is the only row it locks (ADR 0013).
    */
   public Business locked(Caller caller) {
     Business business = Business.findById(caller.tenantId(), LockModeType.PESSIMISTIC_WRITE);
@@ -73,13 +67,5 @@ public class Tenants {
    */
   public long idOf(String subject) {
     return caller(subject).tenantId();
-  }
-
-  /** The business by the id its member resolved to; the first read of the row, under {@code lock}. */
-  private Business load(String subject, LockModeType lock) {
-    long tenant = idOf(subject);
-    Business business = Business.findById(tenant, lock);
-    if (business == null) throw Refusal.notFound();
-    return business;
   }
 }

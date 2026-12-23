@@ -132,7 +132,7 @@ class DeliveryCalendarIsolationTest {
     assertEquals(List.of("2026-12-24 A only", "2026-12-25 A's note"), daysOf(a.tenant()));
     assertEquals(List.of("2026-12-25 B's note"), daysOf(b.tenant()));
     DeliveryCalendarApiTest.closeDay("2026-11-17", "").then().statusCode(200);
-    assertEquals("2026-11-17", ClockFixtures.place(a).getString("deliveryDate"));
+    assertEquals("2026-11-17", ClockFixtures.catalog(a).getString("deliveryDate"));
   }
 
   private static final List<Function<String, Response>> CALLS =

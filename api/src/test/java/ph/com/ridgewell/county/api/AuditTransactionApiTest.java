@@ -253,4 +253,34 @@ class AuditTransactionApiTest {
         writers(shop.tenant(), "SELECT xmin::text AS x FROM staff_member WHERE tenant_id = ?", shop.tenant())
             .size());
   }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tx-quote",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tx-quote")})
+  void aQuoteEntryAndTheQuoteAreWrittenByOneTransaction() throws SQLException {
+    var shop = shop("audit-tx-quote");
+    long quote =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body(
+                "{\"resellerId\":"
+                    + shop.rosa()
+                    + ",\"lines\":[{\"productId\":"
+                    + shop.ham()
+                    + ",\"quantity\":1}],\"note\":\"\",\"expiresOn\":\"2099-01-01\"}")
+            .post("/api/quotes")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    assertEquals(
+        1, writers(shop.tenant(), "SELECT xmin::text AS x FROM quote WHERE id = ?", quote).size());
+    given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
+    assertEquals(
+        1, writers(shop.tenant(), "SELECT xmin::text AS x FROM quote WHERE id = ?", quote).size());
+  }
 }

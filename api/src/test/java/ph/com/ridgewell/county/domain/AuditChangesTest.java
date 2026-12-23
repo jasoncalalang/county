@@ -1,0 +1,203 @@
+package ph.com.ridgewell.county.domain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.Audit.Change;
+import ph.com.ridgewell.county.domain.Audit.Field;
+
+/** Which stored values a save changed, as the audit log records them. */
+class AuditChangesTest {
+  private static Results.Product product(
+      String name, String unit, String price, boolean active, String minimum) {
+    return new Results.Product(
+        7, name, unit, new BigDecimal(price), active, new BigDecimal(minimum));
+  }
+
+  private static final Results.Product HAMONADO = product("Hamonado", "pack", "120.00", true, "0");
+
+  @Test
+  void aCreatedProductRecordsItsFiveValuesFromNothing() {
+    assertEquals(
+        List.of(
+            new Change(Field.NAME, null, "Longganisa"),
+            new Change(Field.UNIT, null, "kg"),
+            new Change(Field.PRICE, null, "95.50"),
+            new Change(Field.ACTIVE, null, "false"),
+            new Change(Field.MIN_ORDER_QUANTITY, null, "1.5")),
+        AuditChanges.created(product("Longganisa", "kg", "95.5", false, "1.500")));
+  }
+
+  @Test
+  void aProductSaveRecordsOnlyTheFieldsThatDiffer() {
+    assertEquals(
+        List.of(new Change(Field.PRICE, "120.00", "135.00")),
+        AuditChanges.product(HAMONADO, product("Hamonado", "pack", "135", true, "0")));
+    assertEquals(
+        List.of(
+            new Change(Field.NAME, "Hamonado", "Hamonado Special"),
+            new Change(Field.UNIT, "pack", "kg"),
+            new Change(Field.ACTIVE, "true", "false"),
+            new Change(Field.MIN_ORDER_QUANTITY, "0", "1.5")),
+        AuditChanges.product(
+            HAMONADO, product("Hamonado Special", "kg", "120.00", false, "1.5")));
+  }
+
+  @Test
+  void anEqualProductGivesNoChangeWhateverTheScaleOfItsNumbers() {
+    assertEquals(List.of(), AuditChanges.product(HAMONADO, HAMONADO));
+    assertEquals(
+        List.of(),
+        AuditChanges.product(
+            product("Tocino", "kg", "120.00", true, "1.5"),
+            product("Tocino", "kg", "120", true, "1.500")));
+  }
+
+  private static Results.Business business(
+      String name,
+      String cutoff,
+      List<Integer> deliveryDays,
+      String start,
+      String end,
+      List<Integer> restrictedDays) {
+    return new Results.Business(
+        1,
+        name,
+        LocalTime.parse(cutoff),
+        deliveryDays,
+        start == null ? null : LocalTime.parse(start),
+        end == null ? null : LocalTime.parse(end),
+        restrictedDays);
+  }
+
+  private static final Results.Business SHOP =
+      business("Ridgewell", "16:00", List.of(1, 2, 3), null, null, List.of());
+
+  @Test
+  void aSettingsSaveRecordsTheNameCutoffAndDeliveryDaysThatDiffer() {
+    assertEquals(
+        List.of(
+            new Change(Field.NAME, "Ridgewell", "Ridgewell Foods"),
+            new Change(Field.CUTOFF, "16:00", "09:30"),
+            new Change(Field.DELIVERY_DAYS, "1,2,3", "1,5,7")),
+        AuditChanges.settings(
+            SHOP, business("Ridgewell Foods", "09:30", List.of(7, 1, 5), null, null, List.of())));
+    assertEquals(
+        List.of(new Change(Field.CUTOFF, "16:00", "15:00")),
+        AuditChanges.settings(
+            SHOP, business("Ridgewell", "15:00", List.of(3, 2, 1), "08:00", "12:00", List.of(7))));
+  }
+
+  @Test
+  void anEqualSettingsSaveGivesNoChangeWhateverTheOrderOfTheDays() {
+    assertEquals(
+        List.of(),
+        AuditChanges.settings(
+            SHOP, business("Ridgewell", "16:00", List.of(3, 1, 2), null, null, List.of())));
+  }
+
+  @Test
+  void anOrderWindowSaveRecordsTheHoursAndClosedDaysThatDiffer() {
+    assertEquals(
+        List.of(
+            new Change(Field.ORDER_WINDOW_START, null, "08:00"),
+            new Change(Field.ORDER_WINDOW_END, null, "12:30"),
+            new Change(Field.RESTRICTED_DAYS, null, "6,7")),
+        AuditChanges.orderWindow(
+            SHOP, business("Ridgewell", "16:00", List.of(1, 2, 3), "08:00", "12:30", List.of(7, 6))));
+    var open = business("Ridgewell", "16:00", List.of(1, 2, 3), "08:00", "12:30", List.of(7));
+    assertEquals(
+        List.of(
+            new Change(Field.ORDER_WINDOW_START, "08:00", null),
+            new Change(Field.ORDER_WINDOW_END, "12:30", null),
+            new Change(Field.RESTRICTED_DAYS, "7", null)),
+        AuditChanges.orderWindow(open, SHOP));
+    assertEquals(
+        List.of(new Change(Field.ORDER_WINDOW_END, "12:30", "13:00")),
+        AuditChanges.orderWindow(
+            open, business("Other", "09:00", List.of(1), "08:00", "13:00", List.of(7))));
+  }
+
+  @Test
+  void anEqualOrderWindowGivesNoChange() {
+    var open = business("Ridgewell", "16:00", List.of(1, 2, 3), "08:00", "12:30", List.of(6, 7));
+    assertEquals(
+        List.of(),
+        AuditChanges.orderWindow(
+            open, business("Ridgewell", "16:00", List.of(1, 2, 3), "08:00", "12:30", List.of(7, 6))));
+    assertEquals(List.of(), AuditChanges.orderWindow(SHOP, SHOP));
+  }
+
+  private static Results.Reseller reseller(String name, String mobile) {
+    return new Results.Reseller(
+        3,
+        name,
+        mobile,
+        ResellerStatus.INVITED,
+        "tokentokentokentoken22",
+        "https://county.example/order/tokentokentokentoken22",
+        Instant.parse("2027-03-01T00:00:00Z"),
+        null,
+        null);
+  }
+
+  @Test
+  void aResellersChangedNameAndMobileAreRecordedWithNoValue() {
+    var rosa = reseller("Rosa", "+639171234567");
+    assertEquals(
+        List.of(Change.changed(Field.RESELLER_NAME), Change.changed(Field.RESELLER_MOBILE)),
+        AuditChanges.reseller(rosa, reseller("Rosa Cruz", "+639181234567")));
+    assertEquals(
+        List.of(Change.changed(Field.RESELLER_NAME)),
+        AuditChanges.reseller(rosa, reseller("Rosa Cruz", "+639171234567")));
+    assertEquals(
+        List.of(Change.changed(Field.RESELLER_MOBILE)),
+        AuditChanges.reseller(rosa, reseller("Rosa", "+639181234567")));
+    assertEquals(List.of(), AuditChanges.reseller(rosa, reseller("Rosa", "+639171234567")));
+  }
+
+  @Test
+  void aPriceTierSaveRecordsTheNameAndActiveThatDiffer() {
+    var gold = new Results.PriceTier(4, "Gold", true);
+    assertEquals(
+        List.of(new Change(Field.NAME, "Gold", "Platinum"), new Change(Field.ACTIVE, "true", "false")),
+        AuditChanges.priceTier(gold, new Results.PriceTier(4, "Platinum", false)));
+    assertEquals(List.of(), AuditChanges.priceTier(gold, new Results.PriceTier(4, "Gold", true)));
+    assertEquals(
+        List.of(new Change(Field.NAME, null, "Gold"), new Change(Field.ACTIVE, null, "true")),
+        AuditChanges.created(gold));
+  }
+
+  @Test
+  void aTierPriceRecordsItsPriceFromAndToNothing() {
+    assertEquals(
+        List.of(new Change(Field.PRICE, null, "100.00")),
+        AuditChanges.tierPrice(null, new BigDecimal("100")));
+    assertEquals(
+        List.of(new Change(Field.PRICE, "100.00", "95.00")),
+        AuditChanges.tierPrice(new BigDecimal("100.00"), new BigDecimal("95")));
+    assertEquals(
+        List.of(new Change(Field.PRICE, "95.00", null)),
+        AuditChanges.tierPrice(new BigDecimal("95.00"), null));
+    assertEquals(
+        List.of(), AuditChanges.tierPrice(new BigDecimal("95.00"), new BigDecimal("95")));
+    assertEquals(List.of(), AuditChanges.tierPrice(null, null));
+  }
+
+  @Test
+  void aResellersTierRecordsTheTierNamesWithNothingForBasePrices() {
+    assertEquals(
+        List.of(new Change(Field.PRICE_TIER, null, "Gold")), AuditChanges.resellerTier(null, "Gold"));
+    assertEquals(
+        List.of(new Change(Field.PRICE_TIER, "Gold", "Silver")),
+        AuditChanges.resellerTier("Gold", "Silver"));
+    assertEquals(
+        List.of(new Change(Field.PRICE_TIER, "Gold", null)), AuditChanges.resellerTier("Gold", null));
+    assertEquals(List.of(), AuditChanges.resellerTier("Gold", "Gold"));
+    assertEquals(List.of(), AuditChanges.resellerTier(null, null));
+  }
+}

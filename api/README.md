@@ -80,8 +80,10 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 18 are `OWNER` only (the 13 before staff,
-the four staff operations below and `GET /audit-log`). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
+verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 23 are `OWNER` only (the 13 before staff,
+the four staff operations below, `GET /audit-log`, and the five of the delivery calendar: `GET /settings/delivery-calendar`,
+`PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
+`PUT /resellers/{id}/delivery-days`). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
 staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -109,10 +111,11 @@ it, or delete the `staff_member` rows first. Neither rollback starts, and H3 doe
 were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
 have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
 
-Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 21 kinds of change
+Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 25 kinds of change
 are recorded (`Audit.Action`: a product's or a price tier's creation and edit, a tier price set or cleared, a reseller's tier,
-creation, edit, block, unblock and link reissue, the settings and the ordering hours, a staff invitation, its cancellation, a
-join and a removal, and a quote's creation, send and cancel), each with the actor's user id, the time and, where values changed,
+creation, edit, block, unblock, link reissue and delivery days, the settings and the ordering hours, the cut-off by day, a day
+without delivery added or removed, a staff invitation, its cancellation, a join and a removal, and a quote's creation, send and
+cancel), each with the actor's user id, the time and, where values changed,
 one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
 Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
@@ -138,7 +141,8 @@ this schema and ignores both tables; a release built before H3 does not start on
 `V15__audit_log.sql` unchanged on `main`.
 
 Operations below are named by the area that carries them: `/me`, `POST /tenants`, `GET/PUT /settings`,
-`GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`,
+`GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4` (`{deliveryDate, cutoff, timeZone}`: the date and today's
+cut-off with these settings and the caller's delivery calendar), `PUT /settings/order-window`,
 `GET /products?limit=&after=&q=`, `POST /products`, `PUT /products/{id}`, `GET /resellers?limit=&after=&q=`,
 `POST /resellers`, `PUT /resellers/{id}`,
 `POST /resellers/{id}/{block|unblock|reissue-link}`, `GET /orders?limit=&after=&q=&date=&status=`,
@@ -296,6 +300,34 @@ tally), and cancel is never refused. Closed days are about placing orders only: 
 (today's end, null while closed or with no hours), from the same `OrderWindows.state` the gate uses. Changing the window affects new
 orders only. V11 is expand-first (nullable and defaulted columns): the previous release ignores the window and its inserts still
 work, so a rollback does not break, it only stops enforcing hours.
+
+Delivery calendar (PI7, V16 `delivery_blackout`, `cutoff_override` and `reseller.delivery_days`): the owner closes dates, gives
+a weekday its own cut-off and limits a reseller to some of the business's delivery days. All five operations are `OWNER` only,
+reading included. `GET /settings/delivery-calendar` answers `{cutoffs: [{day, cutoff}], blackouts: [{date, label, openOrders}]}`:
+the weekdays with their own cut-off by weekday, and the days without delivery from today (Manila) on by date, each with the
+count of the business's placed and confirmed orders due on it. `PUT /settings/delivery-calendar/cutoffs` replaces them all
+(`{cutoffs: [{day: 1 to 7, cutoff: "HH:mm"}]}`, at most seven, `[]` clears; a weekday given twice is a 422 on `cutoffs`, a bad
+time on `cutoffs[i].cutoff`). `PUT /settings/delivery-calendar/blackouts/{date}` closes a date or renames it (an optional
+`{label}`, at most 80, trimmed, shown only to the owner); the date is today to two years ahead, else a 422 on `date`, as is a
+date that is not one. `DELETE` of the same path opens it again (204; a date that is not closed is 404).
+`PUT /resellers/{id}/delivery-days` (`{deliveryDays: [2, 5]}`, `[]` clears) answers the reseller; a day the business does not
+deliver on is a 422 on `deliveryDays` (`Choose from the days you deliver`), and another business's reseller is 404.
+`ResellerView` gains `deliveryDays`, ascending, which staff see on the list; `POST /resellers` and `PUT /resellers/{id}` take
+none from their bodies, and `PUT /settings` keeps the calendar. The rule (`domain/DeliveryCalendar`, read by
+`persistence/DeliverySchedule` for placing, creating and accepting a quote, the reseller's price list and the preview): the cut-off
+of an order is that weekday's own, else the business's; the earliest date is tomorrow before the cut-off and the day after at
+or after it; the date is the first from there that is one of the reseller's days that the business delivers on (the business's
+days when the reseller has none, or none in common) and is not a day without delivery. A day without delivery stops delivery,
+not ordering. An order already dated on a day closed later keeps its date, and closing is never refused; the count on the
+calendar is there to deliver or cancel them. A posted `deliveryDate` is ignored, as before: the server dates every order. The minimum order is tallied against
+the date the order gets; a quote's `deliveryDate` is the estimate when it was created and never changes, the order made by
+accepting it is dated when it is accepted, and a replayed placement returns the original order with its date. Each
+save is recorded in the audit log; a day's note never is, so renaming a day records nothing. Deploy note: V16 is expand-first.
+Rolled back, the previous release (built from H3 on) starts on this schema and ignores the two tables and the column: orders are
+dated by weekdays and the one cut-off again, so one can land on a closed day or off a reseller's days, and its Audit log does not
+list this release's four actions (the entries stay and show again after the roll forward). After a rollback, check Orders for
+the days you closed and for resellers with their own days, and keep `V16__delivery_calendar.sql` unchanged on `main`. A release
+built before H3 does not start on this schema.
 
 Short-delivery reports (ADR 0012): a delivered order takes one report, filed by its reseller or by the
 owner, listing only the products whose received quantity differs from what was ordered (`lines`, 1 to

@@ -375,6 +375,17 @@ class ResourceStructureTest {
   }
 
   @Test
+  void businessSettingsSavesTheSettingsAndOwnersOnlyReadsThem() {
+    Class<?> settings = load(PERSISTENCE + "BusinessSettings");
+    assertTrue(settings != null, "BusinessSettings does not exist");
+    assertEquals(
+        List.of("save"), publicMethods(settings).stream().map(Method::getName).sorted().toList());
+    assertEquals(
+        List.of("settings"),
+        publicMethods(load(PERSISTENCE + "Owners")).stream().map(Method::getName).sorted().toList());
+  }
+
+  @Test
   void theOwnersServiceDoesNotReadSettingsThroughTheSaveOverload() {
     List<String> overloads =
         publicMethods(load(PERSISTENCE + "Owners")).stream()

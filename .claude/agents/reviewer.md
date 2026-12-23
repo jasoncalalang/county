@@ -2,6 +2,7 @@
 name: reviewer
 description: Reviews a county branch against its plan and the engineering rules after each build round. Returns CLEAN or CHANGES with findings. Read-only.
 model: opus
+effort: high
 tools: Read, Grep, Glob, Bash
 ---
 

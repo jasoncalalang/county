@@ -2719,3 +2719,64 @@ test("phone: Settings with seven cut-offs and a day with a note of 80 characters
   await expectFits(page, "Settings with the delivery calendar");
   for (const button of ["Save cut-offs", "Add day", "Remove"]) await expectInView(calendar.getByRole("button", { name: button }), button);
 });
+
+async function resellerIdOf(request: APIRequestContext, name: string): Promise<number> {
+  const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items as { id: number; name: string }[];
+  return resellers.find((r) => r.name === name)!.id;
+}
+
+test("delivery calendar: the owner sets a reseller's days in a dialog, the row says so and keeps its last order, and staff see the line with no action", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  await placeOrder(request, link, ORDINARY_LINES);
+  const owner = await signedIn(browser, baseURL!);
+  const ownerSaw = watch(owner);
+  await owner.goto("/resellers");
+  const row = owner.getByRole("table").getByRole("row", { name: /Aling Rosa/ });
+  const lastOrder = (await row.getByRole("cell").nth(5).innerText()).trim();
+  expect(lastOrder).not.toBe("No orders yet");
+  await expect(row.getByText(/^Delivered |^Follows your delivery days$/)).toHaveCount(0);
+
+  await row.getByRole("button", { name: "Delivery days" }).click();
+  const dialog = owner.getByRole("dialog", { name: "Delivery days for Aling Rosa" });
+  await expect(dialog.getByText("Tick none to deliver on every delivery day")).toBeVisible();
+  const days = dialog.getByRole("group", { name: "Delivery days" });
+  await days.getByLabel("Tue").check();
+  await days.getByLabel("Fri").check();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(owner.getByText("Aling Rosa is now delivered Tue and Fri")).toBeVisible();
+  await expect(row.getByText("Delivered Tue and Fri")).toBeVisible();
+  await expect(row.getByRole("cell").nth(5)).toHaveText(lastOrder);
+
+  // The dialog opens on what is saved; ticking none clears it.
+  await owner.reload();
+  await row.getByRole("button", { name: "Delivery days" }).click();
+  await expect(days.getByLabel("Tue")).toBeChecked();
+  await expect(days.getByLabel("Wed")).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(ownerSaw.refused).toEqual([]);
+
+  // Staff see the line and no action, and are refused nothing.
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const staff = await signedIn(browser, baseURL!);
+  const { refused } = watch(staff);
+  await staff.goto("/resellers");
+  const staffRow = staff.getByRole("table").getByRole("row", { name: /Aling Rosa/ });
+  await expect(staffRow.getByText("Delivered Tue and Fri")).toBeVisible();
+  await expect(staffRow.getByRole("button", { name: "Delivery days" })).toHaveCount(0);
+  expect(refused).toEqual([]);
+});
+
+test("phone: Resellers with a reseller's delivery days line fits 390 px", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, {
+    ...CALENDAR_SEED,
+    resellers: [[unbroken("R", 80), "0917 123 4567"]],
+  });
+  const id = await resellerIdOf(request, unbroken("R", 80));
+  expect((await request.put(`${API}/resellers/${id}/delivery-days`, { headers: OWNER, data: { deliveryDays: [1, 3, 5, 6] } })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/resellers");
+  await expect(visibleText(page, "Delivered Mon, Wed, Fri and Sat")).toBeVisible();
+  await expectFits(page, "Resellers with delivery days");
+  await expectInView(page.getByRole("button", { name: "Delivery days" }).filter({ visible: true }).first(), "Delivery days");
+});

@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
 
@@ -380,10 +381,26 @@ class AuditCatalogApiTest {
     putResellerTier(shop.rosa(), "null").then().statusCode(200);
     putResellerTier(shop.rosa(), "null").then().statusCode(200);
     putResellerTier(Long.MAX_VALUE, String.valueOf(gold)).then().statusCode(404);
+    // The owner retires Gold, which leaves Rosa on it, and opens a new tier of the same name.
+    putResellerTier(shop.rosa(), String.valueOf(gold)).then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE price_tier SET active = false WHERE id = ?", gold);
+    }
+    long newGold = tier(shop.tenant(), "Gold", true);
+    putResellerTier(shop.rosa(), String.valueOf(newGold))
+        .then()
+        .statusCode(200)
+        .body("priceTierId", is((int) newGold));
     var entries = entries(shop.tenant());
     assertEquals(
-        List.of("reseller_tier_changed", "reseller_tier_changed", "reseller_tier_changed"),
-        actions(shop.tenant()));
+        List.of(
+            "reseller_tier_changed",
+            "reseller_tier_changed",
+            "reseller_tier_changed",
+            "reseller_tier_changed",
+            "reseller_tier_changed"),
+        actions(shop.tenant()),
+        "the move to another tier of the same name wrote no entry");
     for (var entry : entries) {
       assertEquals(shop.rosa(), AuditRows.id(entry, "reseller_id"));
       assertEquals(owner(shop.tenant()), AuditRows.id(entry, "actor_user_id"));
@@ -392,5 +409,7 @@ class AuditCatalogApiTest {
     assertEquals(List.of("price_tier null -> Gold"), changes(entries.get(0)));
     assertEquals(List.of("price_tier Gold -> Silver"), changes(entries.get(1)));
     assertEquals(List.of("price_tier Silver -> null"), changes(entries.get(2)));
+    assertEquals(List.of("price_tier null -> Gold"), changes(entries.get(3)));
+    assertEquals(List.of("price_tier Gold -> Gold"), changes(entries.get(4)));
   }
 }

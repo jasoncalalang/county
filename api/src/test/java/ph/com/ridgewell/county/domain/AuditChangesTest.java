@@ -191,13 +191,22 @@ class AuditChangesTest {
   @Test
   void aResellersTierRecordsTheTierNamesWithNothingForBasePrices() {
     assertEquals(
-        List.of(new Change(Field.PRICE_TIER, null, "Gold")), AuditChanges.resellerTier(null, "Gold"));
+        List.of(new Change(Field.PRICE_TIER, null, "Gold")),
+        AuditChanges.resellerTier(null, null, 1L, "Gold"));
     assertEquals(
         List.of(new Change(Field.PRICE_TIER, "Gold", "Silver")),
-        AuditChanges.resellerTier("Gold", "Silver"));
+        AuditChanges.resellerTier(1L, "Gold", 2L, "Silver"));
     assertEquals(
-        List.of(new Change(Field.PRICE_TIER, "Gold", null)), AuditChanges.resellerTier("Gold", null));
-    assertEquals(List.of(), AuditChanges.resellerTier("Gold", "Gold"));
-    assertEquals(List.of(), AuditChanges.resellerTier(null, null));
+        List.of(new Change(Field.PRICE_TIER, "Gold", null)),
+        AuditChanges.resellerTier(1L, "Gold", null, null));
+    assertEquals(List.of(), AuditChanges.resellerTier(1L, "Gold", 1L, "Gold"));
+    assertEquals(List.of(), AuditChanges.resellerTier(null, null, null, null));
+  }
+
+  @Test
+  void aMoveBetweenTwoTiersOfTheSameNameIsRecordedWithTheirNames() {
+    assertEquals(
+        List.of(new Change(Field.PRICE_TIER, "Gold", "Gold")),
+        AuditChanges.resellerTier(1L, "Gold", 2L, "Gold"));
   }
 }

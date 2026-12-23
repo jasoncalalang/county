@@ -46,6 +46,11 @@ public final class AuditChanges {
     return diff(one(Audit.Field.PRICE_TIER, before), one(Audit.Field.PRICE_TIER, after));
   }
 
+  public static List<Audit.Change> resellerTier(
+      Long beforeId, String before, Long afterId, String after) {
+    throw new UnsupportedOperationException();
+  }
+
   /** A reseller's name and mobile are personal data: recorded as changed, never with a value. */
   public static List<Audit.Change> reseller(Results.Reseller before, Results.Reseller after) {
     List<Audit.Change> changes = new ArrayList<>();

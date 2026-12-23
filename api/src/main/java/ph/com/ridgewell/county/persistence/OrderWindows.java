@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -11,6 +12,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.HashSet;
 import java.util.Set;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.OrderWindow;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -28,11 +31,16 @@ public class OrderWindows {
   private static final DateTimeFormatter HOUR_MINUTE =
       DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT);
 
+  @Inject AuditLog auditLog;
+  @Inject Clock clock;
   @Inject Tenants tenants;
 
+  /** Saves the hours and closed days and records order_window_changed with what differs, if any. */
   @Transactional
   public Results.Business save(String subject, Requests.OrderWindow input) {
-    var business = tenants.lockedOf(subject);
+    var caller = tenants.caller(subject);
+    var business = tenants.locked(caller);
+    var before = BusinessResults.of(business);
     LocalTime start = time(input.start(), "start");
     LocalTime end = time(input.end(), "end");
     if ((start == null) != (end == null))
@@ -44,7 +52,14 @@ public class OrderWindows {
     business.orderWindowEnd = end;
     business.restrictedDays = input.restrictedDays().stream().sorted().toArray(Integer[]::new);
     Business.flush();
-    return BusinessResults.of(business);
+    var after = BusinessResults.of(business);
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.ORDER_WINDOW_CHANGED,
+        Audit.Target.business(),
+        AuditChanges.orderWindow(before, after));
+    return after;
   }
 
   /** Refuses a placement at {@code now} when ordering is closed. */

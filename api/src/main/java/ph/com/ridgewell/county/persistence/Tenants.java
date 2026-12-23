@@ -53,7 +53,17 @@ public class Tenants {
    * is the only row it locks (ADR 0013).
    */
   public Business lockedOf(String subject) {
-    return load(subject, LockModeType.PESSIMISTIC_WRITE);
+    return locked(caller(subject));
+  }
+
+  /**
+   * The business of a caller already resolved, locked for writing as it is first read, as {@link
+   * #lockedOf} locks it.
+   */
+  public Business locked(Caller caller) {
+    Business business = Business.findById(caller.tenantId(), LockModeType.PESSIMISTIC_WRITE);
+    if (business == null) throw Refusal.notFound();
+    return business;
   }
 
   /**

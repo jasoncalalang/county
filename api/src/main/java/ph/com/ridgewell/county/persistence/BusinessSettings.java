@@ -3,6 +3,9 @@ package ph.com.ridgewell.county.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.time.Clock;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
@@ -13,13 +16,25 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class BusinessSettings {
+  @Inject AuditLog auditLog;
+  @Inject Clock clock;
   @Inject Tenants tenants;
 
+  /** Saves the settings and records settings_changed with the fields that differ, if any. */
   @Transactional
   public Results.Business save(String subject, Requests.Settings input) {
-    var business = tenants.lockedOf(subject);
+    var caller = tenants.caller(subject);
+    var business = tenants.locked(caller);
+    var before = BusinessResults.of(business);
     business.applySettings(input);
     Business.flush();
-    return BusinessResults.of(business);
+    var after = BusinessResults.of(business);
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.SETTINGS_CHANGED,
+        Audit.Target.business(),
+        AuditChanges.settings(before, after));
+    return after;
   }
 }

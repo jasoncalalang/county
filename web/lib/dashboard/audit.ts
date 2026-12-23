@@ -101,12 +101,17 @@ export function auditChangeLines(entry: Pick<AuditEntryView, "changes">): string
   });
 }
 
+/** The characters that change the direction of the text after them (Unicode bidi controls). */
+const DIRECTION_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
 /**
  * Who made the change: their name beside what they are in the business, else what they are. The
  * name is the person's own and can change after the fact; the role is computed by the API, so a
- * staff member never reads as the owner.
+ * staff member never reads as the owner. The name loses its direction controls, which would
+ * otherwise reverse the role after it on screen.
  */
 export function auditActor(entry: Pick<AuditEntryView, "actorName" | "actorRole">): string {
-  if (!entry.actorName) return entry.actorRole === "owner" ? "Owner" : "Staff";
-  return `${entry.actorName} (${entry.actorRole})`;
+  const name = entry.actorName?.replace(DIRECTION_CONTROLS, "");
+  if (!name) return entry.actorRole === "owner" ? "Owner" : "Staff";
+  return `${name} (${entry.actorRole})`;
 }

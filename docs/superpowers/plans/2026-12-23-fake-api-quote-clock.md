@@ -41,6 +41,13 @@ Non-goals:
 - `linkExpiry` and `liveReseller` (lines 18 to 20) also read `Date.now()`.
   They are left alone: both sides of that comparison read the same real clock,
   so it cannot go stale, and no test pins a clock to move a link's expiry.
+- So do `now()` (line 15: every `createdAt`, `placedAt`, `sentAt` and
+  `invitedAt`), `invitationExpiry` (line 47) and the `/__expire` hook. The
+  fake therefore still reads two clocks after this fix: the pinned one for
+  the delivery date, the ordering hours and a quote's last day, and the real
+  one for timestamps and for link and invitation expiry. A later test that
+  pins the clock and asserts one of those against it would need them moved
+  to `clockNow()` first. Not done here: no test does (YAGNI).
 - The real-stack tier (`e2e-real/`) does not use the fake and is not touched.
 
 ## 2. Threat model
@@ -99,6 +106,10 @@ The far-future year keeps both tests independent of the day they run on.
    was wrong, the fix and the two tests.
 5. `docs: an edited migration stops the next start, and a start is not proof`:
    section 5.
+6. Added after the review (CLEAN, four minor findings): `docs: the review's
+   four small corrections to E2E1`.
+7. Added after the final review (READY, four small findings): `docs: nothing
+   enforces ADR 0009 rule 2 at start, and the fake still reads two clocks`.
 
 Checks, in the worktree's `web/`: `npm ci`, `npm run lint`, `npm test`,
 `npm run build`, and `npm run e2e -- --trace off` (72 tests, all
@@ -128,7 +139,8 @@ Docs only, one commit:
 Decided by Claude under Jason's delegation of 2026-12-03, not by Jason:
 
 - D1: fix the clock, not the date. Moving the literal to a later day would go
-  stale again and leaves the fake reading two clocks.
+  stale again and leaves a quote's last day on the real clock while the test
+  pins the other.
 - D2: ship it in the H3 pull request. `web.yml` runs on that pull request, so
   it would be red for a cause outside it, and only one branch can be pushed.
 

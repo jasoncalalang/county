@@ -68,7 +68,7 @@ public class Orders {
     var priced = pricing.price(reseller, submitted);
     Instant now = Times.now(clock);
     windows.check(business, now);
-    LocalDate deliveryDate = schedule.of(business).dateFor(now, ZONE);
+    LocalDate deliveryDate = schedule.of(business, now).dateFor(now, ZONE);
     minimums.check(reseller, deliveryDate, priced);
     List<OrderLine> lines = new ArrayList<>();
     for (var p : priced.lines()) {

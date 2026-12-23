@@ -2,8 +2,11 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import ph.com.ridgewell.county.domain.DeliveryCalendar;
@@ -14,9 +17,29 @@ import ph.com.ridgewell.county.domain.DeliveryCalendar;
  */
 @ApplicationScoped
 class DeliverySchedule {
-  /** The calendar that dates an order of this business. */
-  DeliveryCalendar of(Business business) {
-    return plain(business.cutoff, business.deliveryDays);
+  /**
+   * The calendar that dates an order of this business placed at {@code now}: its cut-off and
+   * delivery days, and its days without delivery after today. It takes no lock: a placement or
+   * quote asks after it holds the business row, so it reads every save committed before it.
+   */
+  DeliveryCalendar of(Business business, Instant now) {
+    return new DeliveryCalendar(
+        business.cutoff,
+        Map.of(),
+        weekdays(business.deliveryDays),
+        blackoutsAfter(business.id, now.atZone(Orders.ZONE).toLocalDate()));
+  }
+
+  private static Set<LocalDate> blackoutsAfter(long tenant, LocalDate today) {
+    return new HashSet<>(
+        DeliveryBlackout.getEntityManager()
+            .createQuery(
+                "select b.blackoutDate from DeliveryBlackout b"
+                    + " where b.tenantId = ?1 and b.blackoutDate > ?2",
+                LocalDate.class)
+            .setParameter(1, tenant)
+            .setParameter(2, today)
+            .getResultList());
   }
 
   /** A calendar of one cut-off and the delivery days, with no weekday cut-offs and no closed days. */

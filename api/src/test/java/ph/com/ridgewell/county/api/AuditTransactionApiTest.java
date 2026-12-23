@@ -1,0 +1,112 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.TestClock.manila;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
+
+/**
+ * U2 and U3 (plan PI6, A7, A9): an entry, its changes and the row it records are written by one
+ * transaction, and its time is read after the last lock the change took.
+ */
+@QuarkusTest
+class AuditTransactionApiTest {
+  @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
+
+  private DiscrepancyFixtures.Shop shop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return DiscrepancyFixtures.shop(c, subject);
+    }
+  }
+
+  /**
+   * The transaction ids (xmin) of the business's last entry, of its changes, and of the row {@code
+   * rowSql} reads, which selects {@code xmin::text AS x}. One transaction wrote them all if the set
+   * has one member.
+   */
+  private Set<String> writers(long tenant, String rowSql, Object... args) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var entry = AuditRows.last(c, tenant);
+      Set<String> writers = new TreeSet<>();
+      writers.add(
+          (String) TestSql.one(c, "SELECT xmin::text AS x FROM audit_entry WHERE id = ?", TestSql.id(entry)).get("x"));
+      for (var change :
+          TestSql.rows(c, "SELECT xmin::text AS x FROM audit_change WHERE entry_id = ?", TestSql.id(entry)))
+        writers.add((String) change.get("x"));
+      writers.add((String) TestSql.one(c, rowSql, args).get("x"));
+      return writers;
+    }
+  }
+
+  private Instant lastAt(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return AuditCatalogApiTest.at(AuditRows.last(c, tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tx-product",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tx-product")})
+  void aProductEntryItsChangesAndTheProductAreWrittenByOneTransaction() throws SQLException {
+    var shop = shop("audit-tx-product");
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":140}")
+        .put("/api/products/" + shop.ham())
+        .then()
+        .statusCode(200);
+    assertEquals(
+        1, writers(shop.tenant(), "SELECT xmin::text AS x FROM product WHERE id = ?", shop.ham()).size());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tx-product-wait",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tx-product-wait")})
+  void aProductSaveThatWaitedForTheProductRecordsTheTimeAfterTheWait() throws Exception {
+    var shop = shop("audit-tx-product-wait");
+    Instant before = manila("2026-12-23T09:00:00");
+    Instant after = manila("2026-12-23T09:05:00");
+    var response =
+        BlockedRequest.whileLocked(
+            source,
+            clock,
+            "SELECT id FROM product WHERE id = ? FOR UPDATE",
+            shop.ham(),
+            before,
+            after,
+            () ->
+                given()
+                    .basePath("")
+                    .contentType("application/json")
+                    .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":140}")
+                    .put("/api/products/" + shop.ham()));
+    assertEquals(200, response.statusCode());
+    assertEquals(after, lastAt(shop.tenant()));
+  }
+}

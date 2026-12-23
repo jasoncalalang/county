@@ -188,4 +188,35 @@ class AuditTransactionApiTest {
       }
     }
   }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tx-business",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tx-business")})
+  void aSettingsEntryItsChangesAndTheBusinessAreWrittenByOneTransaction() throws SQLException {
+    var shop = shop("audit-tx-business");
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Renamed\",\"cutoff\":\"15:00\",\"deliveryDays\":[1]}")
+        .put("/api/settings")
+        .then()
+        .statusCode(200);
+    assertEquals(
+        1,
+        writers(shop.tenant(), "SELECT xmin::text AS x FROM business WHERE id = ?", shop.tenant())
+            .size());
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"start\":\"08:00\",\"end\":\"12:00\",\"restrictedDays\":[7]}")
+        .put("/api/settings/order-window")
+        .then()
+        .statusCode(200);
+    assertEquals(
+        1,
+        writers(shop.tenant(), "SELECT xmin::text AS x FROM business WHERE id = ?", shop.tenant())
+            .size());
+  }
 }

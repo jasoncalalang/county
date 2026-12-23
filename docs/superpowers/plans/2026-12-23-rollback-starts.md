@@ -74,7 +74,7 @@ contributor (or agent) who changes a migration or this configuration. Entry poin
 | # | Abuse case | Control | Test |
 |---|---|---|---|
 | R1 | A release with a migration is bad and the operator rolls back: the previous release never becomes ready, so there is no way back; after an `--atomic` rollback the surviving old pod cannot restart either | Flyway ignores applied migrations newer than the image's own; Hibernate's validation passes on a schema that only expanded | T1 |
-| R2 | A migration recorded in the database is absent from the image below its newest version (a deleted or renumbered file, an image built from a branch without it) and the API starts on a schema it does not describe | Only the future state is ignored; missing stays a refusal, also while a future row is present | T2 |
+| R2 | A migration recorded in the database is absent from the image below its newest version (a deleted or renumbered file, an image built from a branch without it) and the API starts on a schema it does not describe | Only the future state is ignored; missing stays a refusal, also while a future row is present; so does a changed checksum | T2, T4 |
 | R3 | The fix is made, now or later, with a wider setting: `validate-on-migrate=false`, `ignore-missing-migrations`, or an `ignore-migration-patterns` list (which silently replaces both flags) | T1 and T2 run the application's own `Flyway` bean, so they pin the behaviour whatever key produces it | T1, T2 |
 | R4 | A newer migration removes, renames or retypes a column the older release maps, and the older release starts and reads it wrongly | Hibernate validates at start (H1); unchanged | existing `SchemaValidationTest.aColumnMissingFromTheRunSchemaIsRefused`; T1 shows the expand shapes still pass |
 | R5 | The new warning puts something of the history row (description, script name, database role) or of a tenant into the log | Flyway's warning holds the schema name and two version numbers only; no log category is added or re-enabled | T3 |
@@ -201,6 +201,7 @@ All in `api/NewerSchemaStartTest`. One class, on a new `COUNTY_TEST_SCHEMA`:
 | T1 | An older release's start passes on a newer schema: with the newer release seeded (row `9999`, the added column, the added table), `flyway.migrate()` does not throw and reports `migrationsExecuted` 0, and `validateMappedObjects()` does not throw (R1, R3, R4) | `anOlderReleaseStartsOnASchemaWithANewerMigration` | assertion: `Unexpected exception thrown: FlywayValidateException ... Detected applied migration not resolved locally: 9999` |
 | T2 | A missing migration still stops the start: with rows `9999` and `0.5` seeded, `flyway.migrate()` throws `FlywayValidateException` whose message contains `Detected applied migration not resolved locally: 0.5` (R2, R3) | `aMigrationMissingBelowTheNewestStillStopsTheStart` | guard, green in the `test:` commit because today every unresolved migration is refused; say so. Local mutation that turns it red, shown in the commit body: `quarkus.flyway.ignore-missing-migrations=true` (or `validate-on-migrate=false`) |
 | T3 | The start on a newer schema says so once and tells nothing else: with row `9999` seeded and the root logger captured around `flyway.migrate()`, the call does not throw; exactly one captured record contains `newer than the latest available migration`, its level value equals `java.util.logging.Level.WARNING.intValue()` (900), its logger name starts with `org.flywaydb.`, and it contains `(9999)`; no captured record at any level contains `h3 marker` or `h3_marker` (R5, R6) | `theStartWarnsWithTheSchemaAndVersionsOnly` | assertion: the same refusal as T1, so no warning is written |
+| T4 | A changed checksum still stops the start: with the newer release seeded and V1's checksum in `flyway_schema_history` set to a wrong value, `flyway.migrate()` throws `FlywayValidateException` whose message contains `checksum mismatch for migration version 1`; the checksum is restored in `finally` (R2, R3) | `aChangedChecksumStillStopsTheStart` | guard, added after review round 1, green when written. Local mutation that turns it red, shown in the commit body: `quarkus.flyway.validate-on-migrate=false` |
 
 Notes for the builder:
 
@@ -312,6 +313,10 @@ Corrected:
    the board's priority cell exactly.
 3. Commit 1 is `docs: plan rollback starts`; test commands are the repository's own Gradle
    invocations; the measured start names its database and ports.
+4. Review round 1: section 3 and the `api/README.md` sentence say `NewerSchemaStartTest`
+   pins that a changed checksum still stops the start, but T1 to T3 pinned only the missing
+   case; the checksum refusal was measured with a scratch program only. T4 is added as a
+   guard so the sentence holds; no decision changes.
 
 Hooks into earlier items: none. There is no audit log in the base, and H3 adds no mutation,
 endpoint or `@Requires` operation, so it writes no audit entry and joins no access table.

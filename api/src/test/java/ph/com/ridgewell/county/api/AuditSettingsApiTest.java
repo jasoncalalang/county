@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
 
@@ -109,6 +110,29 @@ class AuditSettingsApiTest {
             "delivery_days 1,2,3,4,5,6,7 -> 1,3,5"),
         changes(entries.get(0)));
     assertEquals(List.of("cutoff 15:30 -> 14:00"), changes(entries.get(1)));
+  }
+
+  // The settings input takes a cut-off with seconds and the API answers it with them, so a move of
+  // seconds alone is a change of the stored value and writes an entry.
+  @Test
+  @TestSecurity(
+      user = "audit-settings-seconds",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-settings-seconds")})
+  void aCutoffMovedBySecondsAloneIsRecordedToTheSecond() throws SQLException {
+    long tenant = business("audit-settings-seconds");
+    clock.pin(AT);
+    String days = ",\"deliveryDays\":[1,2,3,4,5,6,7]}";
+    settings("{\"name\":\"Fixture business\",\"cutoff\":\"16:00:59\"" + days)
+        .then()
+        .statusCode(200)
+        .body("cutoff", equalTo("16:00:59"));
+    settings("{\"name\":\"Fixture business\",\"cutoff\":\"16:00:59\"" + days).then().statusCode(200);
+    settings("{\"name\":\"Fixture business\",\"cutoff\":\"16:05:10\"" + days).then().statusCode(200);
+    var entries = entries(tenant);
+    assertEquals(2, entries.size());
+    assertEquals(List.of("cutoff 16:00 -> 16:00:59"), changes(entries.get(0)));
+    assertEquals(List.of("cutoff 16:00:59 -> 16:05:10"), changes(entries.get(1)));
   }
 
   @Test

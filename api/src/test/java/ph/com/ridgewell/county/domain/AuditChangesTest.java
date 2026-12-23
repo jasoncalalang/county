@@ -100,6 +100,33 @@ class AuditChangesTest {
             SHOP, business("Ridgewell", "16:00", List.of(3, 1, 2), null, null, List.of())));
   }
 
+  // PUT /settings takes a cut-off with seconds and GET /settings answers them (HH:mm:ss), so a
+  // move of seconds alone is a stored change and is recorded to the second; a whole minute keeps
+  // its HH:mm text.
+  @Test
+  void aCutoffMovedBySecondsIsRecordedToTheSecond() {
+    assertEquals(
+        List.of(new Change(Field.CUTOFF, "16:00", "16:00:59")),
+        AuditChanges.settings(
+            SHOP, business("Ridgewell", "16:00:59", List.of(1, 2, 3), null, null, List.of())));
+    assertEquals(
+        List.of(new Change(Field.CUTOFF, "16:00:30", "16:05:10")),
+        AuditChanges.settings(
+            business("Ridgewell", "16:00:30", List.of(1, 2, 3), null, null, List.of()),
+            business("Ridgewell", "16:05:10", List.of(1, 2, 3), null, null, List.of())));
+  }
+
+  // The API answers a time to the second, and the database keeps microseconds where Java keeps
+  // nanoseconds: below a second is not what the log records.
+  @Test
+  void aCutoffMovedByLessThanASecondGivesNoChange() {
+    assertEquals(
+        List.of(),
+        AuditChanges.settings(
+            business("Ridgewell", "16:00:59", List.of(1, 2, 3), null, null, List.of()),
+            business("Ridgewell", "16:00:59.5", List.of(1, 2, 3), null, null, List.of())));
+  }
+
   @Test
   void anOrderWindowSaveRecordsTheHoursAndClosedDaysThatDiffer() {
     assertEquals(

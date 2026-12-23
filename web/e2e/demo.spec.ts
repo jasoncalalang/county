@@ -2520,3 +2520,29 @@ test("the Audit log: an API from before staff shows no link, and an owner's API 
   await expect(page.getByRole("table")).toHaveCount(0);
   await expect(page.getByText("No changes recorded yet.")).toHaveCount(0);
 });
+
+// Found by the owner journey with CI's wider font (PI6, E5): a tenth link, Audit log, left the
+// business name no room in the app bar. Every width of the desktop bar keeps the name whole and
+// every link on the screen.
+test("the app bar keeps the business name whole beside every owner link, from 900 px up", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const renamed = { name: "Nena's Longganisa House", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
+  expect((await request.put(`${API}/settings`, { headers: OWNER, data: renamed })).status()).toBe(200);
+  for (const width of [900, 1100, 1280]) {
+    const page = await signedIn(browser, baseURL!, width);
+    await page.goto("/orders");
+    const nav = page.getByRole("navigation", { name: "Dashboard" });
+    await expect(nav.getByRole("link", { name: "Audit log" })).toBeVisible();
+    const name = page.getByRole("banner").getByText("Nena's Longganisa House");
+    await expect(name).toBeVisible();
+    const { scrollWidth, clientWidth } = await name.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(scrollWidth, `the business name needs ${scrollWidth} px and has ${clientWidth} px at ${width} px`).toBeLessThanOrEqual(clientWidth);
+    for (const link of await nav.getByRole("link").all()) {
+      const box = await link.boundingBox();
+      expect(box, `a link is off the bar at ${width} px`).not.toBeNull();
+      expect(box!.x + box!.width, `${await link.innerText()} ends at ${box!.x + box!.width} on a ${width} px screen`).toBeLessThanOrEqual(width);
+    }
+    await expectFits(page, `Orders at ${width} px`);
+    await page.context().close();
+  }
+});

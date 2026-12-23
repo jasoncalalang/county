@@ -448,7 +448,25 @@ test("J1.11 invites a staff member, who joins and is removed", async ({ browser 
   await staff.context().close();
 });
 
-test("J1.12 signs out, and nobody else gets in", async ({ browser }) => {
+test("J1.12 reads who changed what in the audit log", async () => {
+  await journey.step("The audit log, newest first, names who made each change", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Audit log" }).click();
+    await expect(owner.getByRole("heading", { name: "Audit log", level: 1 })).toBeVisible();
+    const rows = owner.getByRole("table").locator("tbody tr");
+    await expect(rows.first()).toContainText(`Removed staff member ${STAFF_NAME}`);
+    await expect(owner.getByRole("row", { name: /Joined as staff/ })).toContainText(STAFF_NAME);
+  });
+
+  await journey.step("Under Products and prices, Tocino's Suki price", owner, async () => {
+    await owner.getByRole("group", { name: "Filter by area" }).getByRole("button", { name: "Products and prices" }).click();
+    await expect(owner).toHaveURL(/\/audit-log\?area=catalog$/);
+    const set = owner.getByRole("row", { name: /Set the price of product Tocino for price tier Suki/ });
+    await expect(set).toContainText("Price: none → ₱300.00");
+    await expect(owner.getByRole("row", { name: /Joined as staff/ })).toHaveCount(0);
+  });
+});
+
+test("J1.13 signs out, and nobody else gets in", async ({ browser }) => {
   await journey.step("Signed out, back at the sign-in screen", owner, async () => {
     await owner.getByRole("button", { name: "Sign out" }).click();
     await expect(owner).toHaveURL(/\/$/);

@@ -237,4 +237,24 @@ public final class Results {
       DiscrepancyRules.Status status,
       BigDecimal shortfallTotal,
       Instant filedAt) {}
+
+  /**
+   * One audit log entry as the owner reads it: who, when, what, the names it refers to as they are
+   * now (null for none, or a record gone), and the fields it changed.
+   */
+  public record AuditEntry(
+      long id,
+      Instant at,
+      Audit.Action action,
+      String actorName,
+      Role actorRole,
+      String productName,
+      String tierName,
+      String resellerName,
+      Long quoteNumber,
+      String staffName,
+      Long invitationId,
+      List<AuditChange> changes) {}
+
+  public record AuditChange(Audit.Field field, String from, String to) {}
 }

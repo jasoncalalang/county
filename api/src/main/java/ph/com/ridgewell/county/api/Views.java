@@ -344,4 +344,72 @@ public final class Views {
       @Schema(enumeration = {"open", "approved", "declined"}) String status,
       BigDecimal shortfallTotal,
       @Schema(format = "date-time") String filedAt) {}
+
+  @Schema(
+      name = "AuditEntryView",
+      description =
+          "Who changed what and when. The names are the records' names now; null for none")
+  public record AuditEntry(
+      long id,
+      @Schema(format = "date-time") String at,
+      @Schema(
+              enumeration = {
+                "product_created",
+                "product_updated",
+                "price_tier_created",
+                "price_tier_updated",
+                "tier_price_set",
+                "tier_price_cleared",
+                "reseller_tier_changed",
+                "reseller_created",
+                "reseller_updated",
+                "reseller_blocked",
+                "reseller_unblocked",
+                "reseller_link_reissued",
+                "settings_changed",
+                "order_window_changed",
+                "staff_invited",
+                "staff_invitation_cancelled",
+                "staff_joined",
+                "staff_removed",
+                "quote_created",
+                "quote_sent",
+                "quote_cancelled"
+              })
+          String action,
+      @Schema(nullable = true) String actorName,
+      @Schema(enumeration = {"owner", "staff"}) String actorRole,
+      @Schema(nullable = true) String productName,
+      @Schema(nullable = true) String tierName,
+      @Schema(nullable = true) String resellerName,
+      @Schema(nullable = true) Long quoteNumber,
+      @Schema(nullable = true) String staffName,
+      @Schema(nullable = true) Long invitationId,
+      List<AuditChange> changes) {}
+
+  @Schema(
+      name = "AuditChangeView",
+      description =
+          "A field the change set: what it was and what it became, null for nothing; a reseller's"
+              + " name and mobile number never carry a value")
+  public record AuditChange(
+      @Schema(
+              enumeration = {
+                "name",
+                "unit",
+                "price",
+                "active",
+                "min_order_quantity",
+                "price_tier",
+                "cutoff",
+                "delivery_days",
+                "order_window_start",
+                "order_window_end",
+                "restricted_days",
+                "reseller_name",
+                "reseller_mobile"
+              })
+          String field,
+      @Schema(nullable = true) String from,
+      @Schema(nullable = true) String to) {}
 }

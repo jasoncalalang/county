@@ -27,6 +27,13 @@ final class PageParams {
         limit(raw(query, "limit")), after(raw(query, "after"), codec), search(raw(query, "q")));
   }
 
+  /** The paging parameters of a list that has no search: a `q` is ignored like any unknown one. */
+  static <K> Paging.Request<K> position(UriInfo uri, Cursors.Codec<K> codec) {
+    var query = uri.getQueryParameters();
+    return new Paging.Request<>(
+        limit(raw(query, "limit")), after(raw(query, "after"), codec), Optional.empty());
+  }
+
   /** The first value of a parameter, empty text for `name=`, and null when it is absent. */
   private static String raw(MultivaluedMap<String, String> query, String name) {
     if (!query.containsKey(name)) return null;

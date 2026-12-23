@@ -9,6 +9,109 @@ components:
       properties:
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+    AuditChangeView:
+      description: "A field the change set: what it was and what it became, null for\
+        \ nothing; a reseller's name and mobile number never carry a value"
+      type: object
+      properties:
+        field:
+          type: string
+          enum:
+          - name
+          - unit
+          - price
+          - active
+          - min_order_quantity
+          - price_tier
+          - cutoff
+          - delivery_days
+          - order_window_start
+          - order_window_end
+          - restricted_days
+          - reseller_name
+          - reseller_mobile
+        from:
+          type:
+          - string
+          - "null"
+        to:
+          type:
+          - string
+          - "null"
+    AuditEntryView:
+      description: Who changed what and when. The names are the records' names now;
+        null for none
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        action:
+          type: string
+          enum:
+          - product_created
+          - product_updated
+          - price_tier_created
+          - price_tier_updated
+          - tier_price_set
+          - tier_price_cleared
+          - reseller_tier_changed
+          - reseller_created
+          - reseller_updated
+          - reseller_blocked
+          - reseller_unblocked
+          - reseller_link_reissued
+          - settings_changed
+          - order_window_changed
+          - staff_invited
+          - staff_invitation_cancelled
+          - staff_joined
+          - staff_removed
+          - quote_created
+          - quote_sent
+          - quote_cancelled
+        actorName:
+          type:
+          - string
+          - "null"
+        actorRole:
+          type: string
+          enum:
+          - owner
+          - staff
+        productName:
+          type:
+          - string
+          - "null"
+        tierName:
+          type:
+          - string
+          - "null"
+        resellerName:
+          type:
+          - string
+          - "null"
+        quoteNumber:
+          type:
+          - integer
+          - "null"
+          format: int64
+        staffName:
+          type:
+          - string
+          - "null"
+        invitationId:
+          type:
+          - integer
+          - "null"
+          format: int64
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditChangeView"
     Business:
       type: object
       required:
@@ -543,6 +646,18 @@ components:
           maxItems: 6
       required:
       - restrictedDays
+    PageAuditEntry:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEntryView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
     PageOrderSummary:
       type: object
       properties:
@@ -1089,6 +1204,38 @@ components:
 tags:
 - name: Owner Resource
 paths:
+  /api/audit-log:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Entries in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageAuditEntry"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Audit Log
+      security:
+      - SecurityScheme: []
   /api/discrepancies:
     get:
       tags:

@@ -157,12 +157,5 @@ final class Cursors {
 
   static final Codec<Paging.AuditKey> AUDIT =
       new Codec<>(
-          "a",
-          1,
-          key -> {
-            throw new UnsupportedOperationException();
-          },
-          parts -> {
-            throw new UnsupportedOperationException();
-          });
+          "a", 1, key -> List.of(key.id()), parts -> id(parts.get(0)).map(Paging.AuditKey::new));
 }

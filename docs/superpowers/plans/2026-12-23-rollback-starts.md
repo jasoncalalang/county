@@ -16,7 +16,13 @@ schema, so a rollback after a migration never boots ... fails at boot with Flywa
 applied migration not resolved locally: 13, 14' ... this contradicts ADR 0009's '`helm rollback`
 is safe' and the roll back row of `deploy/README.md` ... the fix needs a reproducing test (the
 previous release's API started against a schema with a newer migration) and a decision on which
-Flyway setting to use".
+Flyway setting to use, for example `ignore-migration-patterns`/`ignoreMigrationPatterns=*:future`,
+which is Jason's to take because it also lets an older release run on a newer schema".
+
+The row reserved that choice for Jason (commit `46ee221`, written on 2026-12-03, the day of the
+delegation). This plan does not take it for him: D1 is proposed, the build implements it so the
+pull request can be reviewed whole, and Jason merging the pull request is him taking the
+decision. Declining it means not merging (section 6).
 
 In scope:
 
@@ -75,10 +81,11 @@ contributor (or agent) who changes a migration or this configuration. Entry poin
 |---|---|---|---|
 | R1 | A release with a migration is bad and the operator rolls back: the previous release never becomes ready, so there is no way back; after an `--atomic` rollback the surviving old pod cannot restart either | Flyway ignores applied migrations newer than the image's own; Hibernate's validation passes on a schema that only expanded | T1 |
 | R2 | A migration recorded in the database is absent from the image below its newest version (a deleted or renumbered file, an image built from a branch without it) and the API starts on a schema it does not describe | Only the future state is ignored; missing stays a refusal, also while a future row is present; so does a changed checksum | T2, T4 |
-| R3 | The fix is made, now or later, with a wider setting: `validate-on-migrate=false`, `ignore-missing-migrations`, or an `ignore-migration-patterns` list (which silently replaces both flags) | T1 and T2 run the application's own `Flyway` bean, so they pin the behaviour whatever key produces it | T1, T2 |
+| R3 | The fix is made, now or later, with a wider setting: `validate-on-migrate=false`, `ignore-missing-migrations`, or an `ignore-migration-patterns` list (which silently replaces both flags) | T1, T2 and T4 run the application's own `Flyway` bean, so they pin the behaviour whatever key produces it; `ignore-missing-migrations` turns T2 red, `validate-on-migrate=false` turns T2 and T4 red | T1, T2, T4 |
 | R4 | A newer migration removes, renames or retypes a column the older release maps, and the older release starts and reads it wrongly | Hibernate validates at start (H1); unchanged | existing `SchemaValidationTest.aColumnMissingFromTheRunSchemaIsRefused`; T1 shows the expand shapes still pass |
 | R5 | The new warning puts something of the history row (description, script name, database role) or of a tenant into the log | Flyway's warning holds the schema name and two version numbers only; no log category is added or re-enabled | T3 |
 | R6 | A pod runs behind its schema and nobody notices | One warning at every such start; `deploy/README.md` quotes it | T3 |
+| R7 | After a rollback the bad release is reverted on `main`, which deletes its applied migration file (say V15). The reverted image starts, because V15 is future to it, but the next item that adds a migration is refused at start: a new V15 with other content is a checksum mismatch, a V16 leaves V15 missing below the newest. CI cannot see it, because CI migrates a fresh schema | Fails closed: the pod never becomes ready and `--atomic` keeps the old one. The operator rule is in the Roll back row of `deploy/README.md`: revert the code, keep the applied migration file unchanged on `main` (added after final review pass 1) | T2, T4 pin the refusal; the rule itself is documentation, not testable in the suite |
 
 Not an abuse case this change opens, stated for the reviewer: PI5's rollback from PR B to PR A
 is not safe while staff exist (`api/README.md`). It stays closed, because PR A's image and
@@ -126,7 +133,8 @@ class is touched, so none is split. No lock target.
 - OpenAPI: none; `verifyOpenApi` stays green with no diff.
 - Web: none; nothing in `web/lib` or `web/app`.
 - `AccessTable`, `StaffAccessApiTest`, `OwnerAuthApiTest`, the contract walk and
-  `ResourceStructureTest`: unchanged. The suite gains one class with three tests.
+  `ResourceStructureTest`: unchanged. The suite gains one class with four tests (T1 to T4;
+  585 tests in all on the branch's head, 584 before the T4 guard).
 
 ### Version skew and rollback
 
@@ -157,7 +165,10 @@ class is touched, so none is split. No lock target.
   never starts on a schema newer than its own; do not set
   `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS` to force one, because the release before county
   #42 is not safe on the staff tables. A migration in the database that the image lacks below
-  its own newest version, and a changed checksum, still stop the start."
+  its own newest version, and a changed checksum, still stop the start." Added after final
+  review pass 1 (R7): "So after a rollback, revert the bad release's code on `main` but keep
+  its applied migration files there unchanged; deleting or editing one makes the next release
+  that adds a migration refuse to start."
 - `api/README.md`, Persistence bullet, after "It does not check precision, length or
   constraints.": "Flyway refuses a history it does not recognise, with one exception
   (`quarkus.flyway.ignore-future-migrations=true`): applied migrations newer than the newest
@@ -172,9 +183,11 @@ class is touched, so none is split. No lock target.
   `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the
   migrations it does not have) and the chart's `maxUnavailable: 0` keeps the newer pod
   serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`."
-- `docs/agent-playbook.md`: row H3 becomes done (this plan; the property; decided by Claude
-  under Jason's delegation of 2026-12-03; `NewerSchemaStartTest`; no migration, entity or
-  OpenAPI change; releases built before it still refuse a newer schema; `deploy/README.md`).
+- `docs/agent-playbook.md`: row H3 becomes "done once branch `h3-rollback-starts` is merged",
+  worded so it stays true after the merge (this plan; the property; the row had reserved the
+  choice for Jason, D1 is proposed under Jason's delegation of 2026-12-03 and merging is him
+  taking it; `NewerSchemaStartTest`; no migration, entity or OpenAPI change; releases built
+  before it still refuse a newer schema; `deploy/README.md`).
   Row PI5: "as configured neither rollback starts ... so both wait for H3" becomes "neither
   rollback starts, before or after H3: those releases were built without H3's setting and
   refuse a newer schema".
@@ -216,7 +229,7 @@ Notes for the builder:
 
 ## 5. Commit sequence
 
-One pull request, "H3: a previous release starts on a newer schema"; all sections and T1 to T3
+One pull request, "H3: a previous release starts on a newer schema"; all sections and T1 to T4
 belong to it.
 
 1. `docs: plan rollback starts` (this file, alone).
@@ -228,6 +241,16 @@ belong to it.
    --rerun-tasks`), before commit 4. Body: nothing to clean up (one line of configuration), so
    there is no `refactor:` commit; and the measured start below.
 4. `docs: what a rollback does now` (the five edits of section 3).
+
+Added by review, after commit 4:
+
+5. `test: a changed checksum still stops the start on a newer schema` adds T4, a guard that
+   passes when written; its body shows the mutation (`validate-on-migrate=false`) that turns it
+   red (review round 1).
+6. `docs: the plan lists the checksum guard T4` (review round 1).
+7. `docs:` the final review pass 1 findings: D1 and the playbook row say the row reserved the
+   choice for Jason; this section, the test count and R3 list T4; R7 and its Roll back
+   sentence; the playbook row is worded to stay true after the merge.
 
 Checks: the full API suite once more at the end. The change touches no SQL ordering, search
 or text comparison, so one collation is enough; nothing under `web/` changes.
@@ -247,7 +270,11 @@ schema. If this cannot be run here, the body says so and claims nothing.
 Decided by Claude under Jason's delegation of 2026-12-03. None is Jason's own answer; he can
 overturn any of them.
 
-- D1. The setting is `quarkus.flyway.ignore-future-migrations=true`, unprofiled. Why: it is the
+- D1 (proposed). The playbook row reserved this choice for Jason ("which is Jason's to take
+  because it also lets an older release run on a newer schema"; section 1). It is proposed
+  here under the delegation so the pull request can be built and reviewed whole; Jason
+  merging the pull request is him taking it, and not merging it is him declining it. The
+  setting is `quarkus.flyway.ignore-future-migrations=true`, unprofiled. Why: it is the
   narrowest switch that makes the start pass, it restores Flyway's own default (`*:future`)
   that Quarkus replaces with an empty list, and ADR 0009 already assumes it. Not
   `ignore-migration-patterns=*:future`: same effect today, but the list replaces both flags,
@@ -317,6 +344,11 @@ Corrected:
    pins that a changed checksum still stops the start, but T1 to T3 pinned only the missing
    case; the checksum refusal was measured with a scratch program only. T4 is added as a
    guard so the sentence holds; no decision changes.
+5. Final review pass 1: section 1 quoted the H3 row only up to the clause that reserved the
+   Flyway setting for Jason, and D1 read as taken; D1 is now marked proposed, with merging as
+   Jason taking it, and the playbook row says so. Section 3's test count, section 5's commit
+   list and R3 were not updated for T4; they are. R7 (a revert on `main` that deletes an
+   applied migration) and its Roll back sentence are added. No other decision changes.
 
 Hooks into earlier items: none. There is no audit log in the base, and H3 adds no mutation,
 endpoint or `@Requires` operation, so it writes no audit entry and joins no access table.

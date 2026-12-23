@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import jakarta.transaction.Status;
 import jakarta.transaction.TransactionalException;
 import jakarta.transaction.UserTransaction;
 import java.sql.Connection;
@@ -81,17 +82,22 @@ class AuditLogTest {
   @Test
   void anActionWithATargetOfAnotherKindIsRefusedAndWritesNothing() throws Exception {
     Caller caller = owner();
-    inATransaction(
-        () ->
-            assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                    log.record(
-                        caller,
-                        Instant.now(),
-                        Audit.Action.PRODUCT_UPDATED,
-                        Audit.Target.business(),
-                        List.of())));
+    transaction.begin();
+    try {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              log.record(
+                  caller,
+                  Instant.now(),
+                  Audit.Action.PRODUCT_UPDATED,
+                  Audit.Target.business(),
+                  List.of()));
+      // The refusal also rolls back the change it would have recorded.
+      assertEquals(Status.STATUS_MARKED_ROLLBACK, transaction.getStatus());
+    } finally {
+      transaction.rollback();
+    }
     assertEquals(0, entries(caller.tenantId()));
   }
 

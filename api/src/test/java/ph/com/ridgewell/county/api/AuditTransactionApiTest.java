@@ -109,4 +109,38 @@ class AuditTransactionApiTest {
     assertEquals(200, response.statusCode());
     assertEquals(after, lastAt(shop.tenant()));
   }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tx-tier-price",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tx-tier-price")})
+  void aTierPriceEntryItsChangeAndTheTierPriceAreWrittenByOneTransaction() throws SQLException {
+    var shop = shop("audit-tx-tier-price");
+    long tier;
+    try (Connection c = source.getConnection()) {
+      tier =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "INSERT INTO price_tier(tenant_id,name) VALUES (?,'Gold') RETURNING id",
+                  shop.tenant()));
+    }
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"price\":100}")
+        .put("/api/products/" + shop.ham() + "/tier-prices/" + tier)
+        .then()
+        .statusCode(200);
+    assertEquals(
+        1,
+        writers(
+                shop.tenant(),
+                "SELECT xmin::text AS x FROM product_tier_price WHERE product_id = ? AND"
+                    + " price_tier_id = ?",
+                shop.ham(),
+                tier)
+            .size());
+  }
 }

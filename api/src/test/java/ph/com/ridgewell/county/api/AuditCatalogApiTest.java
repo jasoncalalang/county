@@ -222,4 +222,175 @@ class AuditCatalogApiTest {
     assertEquals(List.of("price 120.00 -> 150.00"), changes(entry));
     assertEquals(List.of(), entries(other.tenant()));
   }
+
+  private long tier(long tenant, String name, boolean active) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestSql.id(
+          TestSql.one(
+              c,
+              "INSERT INTO price_tier(tenant_id,name,active) VALUES (?,?,?) RETURNING id",
+              tenant,
+              name,
+              active));
+    }
+  }
+
+  private static Response putTier(long id, String body) {
+    return api().body(body).put("/api/price-tiers/" + id);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tier")})
+  void creatingAndSavingATierRecordsItsNameAndActiveAsTheyChange() throws SQLException {
+    var shop = shop("audit-tier");
+    clock.pin(AT);
+    long gold =
+        api()
+            .body("{\"name\":\"Gold\"}")
+            .post("/api/price-tiers")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    putTier(gold, "{\"name\":\"Gold\"}").then().statusCode(200);
+    putTier(gold, "{\"name\":\"Gold\",\"active\":true}").then().statusCode(200);
+    putTier(gold, "{\"name\":\"Platinum\",\"active\":false}").then().statusCode(200);
+    putTier(gold, "{\"name\":\"Platinum\"}").then().statusCode(200);
+    var entries = entries(shop.tenant());
+    assertEquals(2, entries.size());
+    assertEquals("price_tier_created", entries.get(0).get("action"));
+    assertEquals(gold, AuditRows.id(entries.get(0), "price_tier_id"));
+    assertEquals(owner(shop.tenant()), AuditRows.id(entries.get(0), "actor_user_id"));
+    assertEquals(AT, at(entries.get(0)));
+    assertEquals(List.of("name null -> Gold", "active null -> true"), changes(entries.get(0)));
+    assertEquals("price_tier_updated", entries.get(1).get("action"));
+    assertEquals(gold, AuditRows.id(entries.get(1), "price_tier_id"));
+    assertEquals(
+        List.of("name Gold -> Platinum", "active true -> false"), changes(entries.get(1)));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tier-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tier-refused")})
+  void aRefusedTierSaveRecordsNothing() throws SQLException {
+    var shop = shop("audit-tier-refused");
+    long gold = tier(shop.tenant(), "Gold", true);
+    long silver = tier(shop.tenant(), "Silver", true);
+    putTier(gold, "{\"name\":\" \"}").then().statusCode(422);
+    putTier(gold, "{\"name\":\"Silver\"}").then().statusCode(409);
+    api().body("{\"name\":\"Silver\"}").post("/api/price-tiers").then().statusCode(409);
+    putTier(Long.MAX_VALUE, "{\"name\":\"Ghost\"}").then().statusCode(404);
+    assertEquals(List.of(), entries(shop.tenant()));
+
+    putTier(silver, "{\"name\":\"Bronze\"}").then().statusCode(200);
+    assertEquals(List.of("price_tier_updated"), actions(shop.tenant()));
+  }
+
+  private List<String> actions(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return AuditRows.actions(c, tenant);
+    }
+  }
+
+  private static Response setTierPrice(long product, long tier, String price) {
+    return api()
+        .body("{\"price\":" + price + "}")
+        .put("/api/products/" + product + "/tier-prices/" + tier);
+  }
+
+  private static Response clearTierPrice(long product, long tier) {
+    return api().delete("/api/products/" + product + "/tier-prices/" + tier);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tier-price",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tier-price")})
+  void aTierPriceRecordsItsPriceFromAndToNothingWithTheProductAndTheTier() throws SQLException {
+    var shop = shop("audit-tier-price");
+    long gold = tier(shop.tenant(), "Gold", true);
+    clock.pin(AT);
+    setTierPrice(shop.ham(), gold, "100").then().statusCode(200);
+    setTierPrice(shop.ham(), gold, "95").then().statusCode(200);
+    setTierPrice(shop.ham(), gold, "95.00").then().statusCode(200);
+    clearTierPrice(shop.ham(), gold).then().statusCode(204);
+    clearTierPrice(shop.ham(), gold).then().statusCode(204);
+    clearTierPrice(shop.rice(), gold).then().statusCode(204);
+    var entries = entries(shop.tenant());
+    assertEquals(
+        List.of("tier_price_set", "tier_price_set", "tier_price_cleared"), actions(shop.tenant()));
+    for (var entry : entries) {
+      assertEquals(shop.ham(), AuditRows.id(entry, "product_id"));
+      assertEquals(gold, AuditRows.id(entry, "price_tier_id"));
+      assertEquals(owner(shop.tenant()), AuditRows.id(entry, "actor_user_id"));
+      assertEquals(AT, at(entry));
+    }
+    assertEquals(List.of("price null -> 100.00"), changes(entries.get(0)));
+    assertEquals(List.of("price 100.00 -> 95.00"), changes(entries.get(1)));
+    assertEquals(List.of("price 95.00 -> null"), changes(entries.get(2)));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-tier-price-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-tier-price-refused")})
+  void aRefusedTierPriceRecordsNothing() throws SQLException {
+    var shop = shop("audit-tier-price-refused");
+    long gold = tier(shop.tenant(), "Gold", true);
+    setTierPrice(shop.ham(), gold, "0").then().statusCode(422);
+    setTierPrice(shop.ham(), Long.MAX_VALUE, "100").then().statusCode(404);
+    setTierPrice(Long.MAX_VALUE, gold, "100").then().statusCode(404);
+    clearTierPrice(shop.ham(), Long.MAX_VALUE).then().statusCode(404);
+    clearTierPrice(Long.MAX_VALUE, gold).then().statusCode(404);
+    assertEquals(List.of(), entries(shop.tenant()));
+
+    setTierPrice(shop.ham(), gold, "100").then().statusCode(200);
+    assertEquals(List.of("tier_price_set"), actions(shop.tenant()));
+  }
+
+  private static Response putResellerTier(long reseller, String tier) {
+    return api()
+        .body("{\"priceTierId\":" + tier + "}")
+        .put("/api/resellers/" + reseller + "/price-tier");
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-reseller-tier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-reseller-tier")})
+  void aResellersTierRecordsTheTierNamesAndNothingForTheSameTier() throws SQLException {
+    var shop = shop("audit-reseller-tier");
+    long gold = tier(shop.tenant(), "Gold", true);
+    long silver = tier(shop.tenant(), "Silver", true);
+    long old = tier(shop.tenant(), "Old", false);
+    clock.pin(AT);
+    putResellerTier(shop.rosa(), String.valueOf(gold)).then().statusCode(200);
+    putResellerTier(shop.rosa(), String.valueOf(gold)).then().statusCode(200);
+    putResellerTier(shop.rosa(), String.valueOf(silver)).then().statusCode(200);
+    putResellerTier(shop.rosa(), String.valueOf(old)).then().statusCode(422);
+    putResellerTier(shop.rosa(), "null").then().statusCode(200);
+    putResellerTier(shop.rosa(), "null").then().statusCode(200);
+    putResellerTier(Long.MAX_VALUE, String.valueOf(gold)).then().statusCode(404);
+    var entries = entries(shop.tenant());
+    assertEquals(
+        List.of("reseller_tier_changed", "reseller_tier_changed", "reseller_tier_changed"),
+        actions(shop.tenant()));
+    for (var entry : entries) {
+      assertEquals(shop.rosa(), AuditRows.id(entry, "reseller_id"));
+      assertEquals(owner(shop.tenant()), AuditRows.id(entry, "actor_user_id"));
+      assertEquals(AT, at(entry));
+    }
+    assertEquals(List.of("price_tier null -> Gold"), changes(entries.get(0)));
+    assertEquals(List.of("price_tier Gold -> Silver"), changes(entries.get(1)));
+    assertEquals(List.of("price_tier Silver -> null"), changes(entries.get(2)));
+  }
 }

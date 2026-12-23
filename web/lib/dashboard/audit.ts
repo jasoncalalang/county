@@ -72,12 +72,8 @@ export function auditSentence(entry: AuditEntryView): string {
 }
 
 const text = (value: string) => value;
-const days = (value: string) =>
-  value
-    .split(",")
-    .map((day) => WEEKDAYS.find((weekday) => String(weekday.day) === day)?.label ?? day)
-    .join(", ");
 const weekday = (day: string) => WEEKDAYS.find((weekday) => String(weekday.day) === day)?.label ?? day;
+const days = (value: string) => value.split(",").map(weekday).join(", ");
 /** `5=12:00,6=12:00` as `Fri 12:00 PM, Sat 12:00 PM`. */
 const dayCutoffs = (value: string) =>
   value

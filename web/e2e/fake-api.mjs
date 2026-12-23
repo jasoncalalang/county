@@ -186,7 +186,7 @@ function transition(o, target, actor, paid) {
   return true;
 }
 
-const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+const manilaToday = () => new Date(clockNow() + 8 * 3600_000).toISOString().slice(0, 10);
 /** Expiry is read, not stored: a sent quote past its last day is expired. */
 const quoteStatus = (q) => (q.status === "sent" && manilaToday() > q.expiresOn ? "expired" : q.status);
 function quoteSummary(q) {

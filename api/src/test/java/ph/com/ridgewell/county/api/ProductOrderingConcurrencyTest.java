@@ -9,6 +9,7 @@ import jakarta.inject.Inject;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 
 @QuarkusTest
@@ -136,6 +137,38 @@ class ProductOrderingConcurrencyTest {
       assertEquals(201, accepted.statusCode(), accepted.asString());
       assertEquals(1, accepted.jsonPath().getInt("number"));
     }
+  }
+
+  // Plan PI10, C4: an edit of one product and then of another meets no placement that holds the
+  // second and waits for the first, whatever the order of their lines.
+  @Test
+  void ordersOfTwoProductsVariantsInOppositeOrderLockEachProductInTurn() throws Exception {
+    SizeShop s;
+    try (Connection c = source.getConnection()) {
+      s = SizeShop.make(c, UUID.randomUUID().toString());
+    }
+    String edit = "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE";
+    var placed =
+        BlockedRequest.whileHeldByAll(
+            source,
+            editor -> TestSql.rows(editor, edit, s.ham()),
+            editor -> TestSql.rows(editor, edit, s.rice()),
+            true,
+            List.of(
+                () -> order(s.ben(), s.kg(), s.largePack(), s.smallPack()),
+                () -> order(s.rosa(), s.smallPack(), s.kg(), s.largePack())));
+    for (var each : placed) {
+      assertEquals(201, each.statusCode(), each.asString());
+      assertEquals(3, each.jsonPath().getList("lines").size());
+    }
+  }
+
+  private static io.restassured.response.Response order(String token, long... sellingUnits) {
+    return SellingUnitOrderingApiTest.place(
+        token,
+        LongStream.of(sellingUnits)
+            .mapToObj(id -> SellingUnitOrderingApiTest.by(id, "1"))
+            .toArray(String[]::new));
   }
 
   // Inspect the database's actual lock wait rather than timing a sleep and assuming a race

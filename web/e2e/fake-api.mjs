@@ -429,7 +429,7 @@ const priceProblem = (price) =>
       ? "numeric value out of bounds (<10 digits>.<2 digits> expected)"
       : null;
 
-/** A tier's prices beside the base prices, active products first, as the API answers. */
+/** A tier's prices beside the base prices, active products first, a row for each variant, as the API answers. */
 const tierPricesView = (tier) => ({
   id: tier.id,
   name: tier.name,
@@ -439,6 +439,7 @@ const tierPricesView = (tier) => ({
     .map((p) => ({
       productId: p.id,
       productName: p.name,
+      ...(db.legacy ? {} : { variantId: baseOf(p).variantId, variantLabel: "" }),
       ...tierPriceView(baseOf(p), tier),
       ...(db.legacy ? {} : { sellingUnits: p.sellingUnits.slice(1).map((s) => ({ ...tierPriceView(s, tier), contains: s.contains })) }),
     })),

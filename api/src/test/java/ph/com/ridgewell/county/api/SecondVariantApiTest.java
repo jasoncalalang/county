@@ -111,10 +111,10 @@ class SecondVariantApiTest {
               .statusCode(200)
               .body("products[0].sellingUnitId", is(i(s.pack())))
               .body("products[0].tierPrice", is(100.0f))
-              .body("products.findAll { it.productId == " + s.ham() + " }.size()", is(1))
-              .body(
-                  "products[0].sellingUnits.sellingUnitId",
-                  contains(i(s.crate()), i(second.base()), i(second.box())));
+              .body("products[0].sellingUnits.sellingUnitId", contains(i(s.crate())))
+              .body("products[1].sellingUnitId", is(i(second.base())))
+              .body("products[1].tierPrice", nullValue())
+              .body("products[1].sellingUnits.sellingUnitId", contains(i(second.box())));
           assertEquals(
               List.of(s.pack() + " " + s.gold() + " 100.00"),
               SellingUnitFixtures.tierPrices(c, s.ham()));

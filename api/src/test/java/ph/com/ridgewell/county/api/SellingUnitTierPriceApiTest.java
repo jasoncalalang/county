@@ -42,6 +42,10 @@ class SellingUnitTierPriceApiTest {
     }
   }
 
+  private static int i(long id) {
+    return Math.toIntExact(id);
+  }
+
   private static String path(long product, long sellingUnit, long tier) {
     return "/api/products/" + product + "/selling-units/" + sellingUnit + "/tier-prices/" + tier;
   }
@@ -95,7 +99,7 @@ class SellingUnitTierPriceApiTest {
       user = "selling-tier-list",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-list")})
-  void theTiersListHasOneRowForEachProductWithItsBiggerUnitsInside() throws SQLException {
+  void theTiersListHasOneRowForAProductOfOneVariantWithItsBiggerUnitsInside() throws SQLException {
     Shop s = shop("selling-tier-list");
     set(s.ham(), s.pack(), s.tier(), "100").then().statusCode(200);
     set(s.ham(), s.crate(), s.tier(), "2200")
@@ -106,6 +110,7 @@ class SellingUnitTierPriceApiTest {
         .then()
         .statusCode(200)
         .body("products.productId", contains((int) s.ham(), (int) s.rice()))
+        .body("products.variantLabel", contains("", ""))
         .body("products.sellingUnitId", contains((int) s.pack(), (int) s.kg()))
         .body("products.unit", contains("pack", "kg"))
         .body("products.basePrice", contains(120.0f, 60.0f))
@@ -123,6 +128,42 @@ class SellingUnitTierPriceApiTest {
         .statusCode(200)
         .body("products[0].tierPrice", is(100.0f))
         .body("products[0].sellingUnits[0].tierPrice", nullValue());
+  }
+
+  // Plan PI10, P2
+  @Test
+  @TestSecurity(
+      user = "selling-tier-variants",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-variants")})
+  void theTiersListHasOneRowForEachVariantWithItsOwnUnitsInside() throws SQLException {
+    SizeShop s;
+    long small;
+    long large;
+    try (Connection c = source.getConnection()) {
+      s = SizeShop.make(c, "selling-tier-variants");
+      small = SellingUnitFixtures.sold(c, s.small(), s.crate(), 24, "2700");
+      large = SellingUnitFixtures.sold(c, s.large(), s.crate(), 12, "2500");
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", s.small());
+    }
+    set(s.ham(), s.largePack(), s.gold(), "200").then().statusCode(200);
+    set(s.ham(), small, s.gold(), "2600").then().statusCode(200);
+    prices(s.gold())
+        .then()
+        .statusCode(200)
+        .body("products.productId[0..2]", contains(i(s.ham()), i(s.ham()), i(s.rice())))
+        .body("products.productName[0..1]", contains("Hamonado", "Hamonado"))
+        .body("products.variantId[0..1]", contains(i(s.small()), i(s.large())))
+        .body("products.variantLabel[0..2]", contains("250 g", "500 g", ""))
+        .body(
+            "products.sellingUnitId[0..2]",
+            contains(i(s.smallPack()), i(s.largePack()), i(s.kg())))
+        .body("products.basePrice[0..1]", contains(120.0f, 220.0f))
+        .body("products.tierPrice[0..1]", contains(null, 200.0f))
+        .body("products[0].sellingUnits.sellingUnitId", contains(i(small)))
+        .body("products[0].sellingUnits.tierPrice", contains(2600.0f))
+        .body("products[1].sellingUnits.sellingUnitId", contains(i(large)))
+        .body("products[1].sellingUnits.tierPrice", contains(nullValue()));
   }
 
   // TP1

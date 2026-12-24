@@ -342,7 +342,7 @@ class DiscrepancyApiTest {
     try (var c = source.getConnection()) {
       o = delivered(c, s, s.rosa(), ham(s, "10"), rice(s, "1.5"));
     }
-    String notOnOrder = "This product is not on the order";
+    String notOnOrder = "This item is not on the order";
 
     // A product of the business that is not on the order, one that does not exist, and one of
     // another business get the same answer.
@@ -356,8 +356,8 @@ class DiscrepancyApiTest {
 
     refused(
         fileAsReseller(s.rosaToken(), o.id(), body(line(s.ham(), "8"), line(s.ham(), "7"))),
-        "lines[1].productId",
-        "This product is already on another line");
+        "lines[1].sellingUnitId",
+        "This item is already on another line");
     assertEquals(0, reports(s, o));
   }
 
@@ -417,7 +417,7 @@ class DiscrepancyApiTest {
     refused(
         fileAsReseller(s.rosaToken(), o.id(), "{\"lines\":[" + one + "],\"idempotencyKey\":\"nope\"}"),
         "idempotencyKey");
-    refused(fileAsReseller(s.rosaToken(), o.id(), body("{\"receivedQuantity\":8}")), "lines[0].productId");
+    refused(fileAsReseller(s.rosaToken(), o.id(), body("{\"receivedQuantity\":8}")), "lines[0].sellingUnitId");
     refused(fileAsReseller(s.rosaToken(), o.id(), body(line(0, "8"))), "lines[0].productId");
     refused(fileAsReseller(s.rosaToken(), o.id(), body("{\"productId\":" + s.ham() + "}")), "lines[0].receivedQuantity");
     refused(fileAsReseller(s.rosaToken(), o.id(), ""), "body");

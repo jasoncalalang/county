@@ -47,8 +47,7 @@ public class Reports {
           + " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
-          + " join SellingUnit s on s.tenantId = l.tenantId and s.id = l.sellingUnitId"
-          + " join ProductVariant v on v.tenantId = s.tenantId and v.id = s.variantId"
+          + ProductVariant.OF_ORDER_LINE
           + Unit.OF_PRODUCT
           + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
           + " and o.status = :status"

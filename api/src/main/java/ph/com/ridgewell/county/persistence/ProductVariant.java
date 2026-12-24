@@ -11,6 +11,11 @@ import java.util.Optional;
 @Entity
 @Table(name = "product_variant")
 public class ProductVariant extends PanacheEntityBase {
+  /** The variant {@code v} an order line {@code l} is of, for a query over both. */
+  static final String OF_ORDER_LINE =
+      " join SellingUnit s on s.tenantId = l.tenantId and s.id = l.sellingUnitId"
+          + " join ProductVariant v on v.tenantId = s.tenantId and v.id = s.variantId";
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   public Long id;

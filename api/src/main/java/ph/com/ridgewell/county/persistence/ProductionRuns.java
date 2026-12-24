@@ -26,8 +26,7 @@ public class ProductionRuns {
           + " from OrderLine l"
           + " join SalesOrder o on o.id = l.orderId and o.tenantId = l.tenantId"
           + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
-          + " join SellingUnit s on s.tenantId = l.tenantId and s.id = l.sellingUnitId"
-          + " join ProductVariant v on v.tenantId = s.tenantId and v.id = s.variantId"
+          + ProductVariant.OF_ORDER_LINE
           + Unit.OF_PRODUCT
           + " where o.tenantId = ?1 and o.deliveryDate = ?2 and o.status = ?3"
           + " group by l.productId, p.name, v.id, v.label, u.name, u.fractional, "

@@ -43,9 +43,9 @@ export function confirmedFooter(counts: OrderCountsView | null): string | null {
   return `${count} confirmed ${count === 1 ? "order" : "orders"} · ${formatMoney(total)}`;
 }
 
-/** The React key of a row of the Production run. */
-export function runRowKey(line: Pick<ProductionRunView["lines"][number], "productId" | "unit">): string {
-  return `${line.productId} ${line.unit}`;
+/** The React key of a row of the Production run. Two rows of one product can have one unit name, so it has the position. */
+export function runRowKey(line: Pick<ProductionRunView["lines"][number], "productId" | "unit">, position: number): string {
+  return `${line.productId} ${line.unit} ${position}`;
 }
 
 /** "10 pack Longganisa Hamonado, 5 kg Tocino", one line per row (UI design 6.3). */

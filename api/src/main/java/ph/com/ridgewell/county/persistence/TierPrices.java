@@ -132,7 +132,6 @@ public class TierPrices {
     row.price = price;
     row.persist();
     SellingUnitTierPrice.flush();
-    if (isBase(product, sellingUnit)) ProductTierPrice.write(tenant, product.id, tierId, price);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),
@@ -150,17 +149,11 @@ public class TierPrices {
     BigDecimal cleared = existing.map(p -> p.price).orElse(null);
     existing.ifPresent(SellingUnitTierPrice::delete);
     SellingUnitTierPrice.flush();
-    if (isBase(product, sellingUnit)) ProductTierPrice.remove(tenant, product.id, tierId);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),
         Audit.Action.TIER_PRICE_CLEARED,
         Audit.Target.tierPrice(product.id, sellingUnit.id(), tierId),
         AuditChanges.tierPrice(cleared, null));
-  }
-
-  /** Whether this is the unit whose tier prices the release before selling units reads. */
-  private boolean isBase(Product product, Results.SellingUnit sellingUnit) {
-    return sellingUnits.base(product).id() == sellingUnit.id();
   }
 }

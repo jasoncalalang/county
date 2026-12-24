@@ -44,7 +44,6 @@ public class Discrepancies {
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
   @Inject Orders orders;
-  @Inject SellingUnits sellingUnits;
 
   public record Filing(boolean replay, Results.Discrepancy report) {}
 
@@ -255,8 +254,6 @@ public class Discrepancies {
     List<OrderLine> ordered =
         OrderLine.list(
             "tenantId = ?1 and orderId = ?2", Sort.by("id"), order.tenantId, order.id);
-    var codes =
-        sellingUnits.codes(order.tenantId, ordered.stream().map(l -> l.sellingUnitId).toList());
     Set<Long> seen = new HashSet<>();
     List<DiscrepancyLine> captured = new ArrayList<>();
     for (int i = 0; i < submitted.size(); i++) {
@@ -280,7 +277,6 @@ public class Discrepancies {
         captured.add(
             LineCapture.received(
                 from,
-                codes.get(from.sellingUnitId),
                 line.receivedQuantity(),
                 DiscrepancyRules.shortfall(from.quantity, line.receivedQuantity(), from.price)));
       } catch (IllegalArgumentException e) {

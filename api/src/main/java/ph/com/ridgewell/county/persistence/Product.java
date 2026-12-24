@@ -17,14 +17,11 @@ public class Product extends PanacheEntityBase {
 
   public String name;
 
-  /** The code the release before units reads; only written ({@code UnitRules.legacyCode}). */
-  public String unit;
-
   @Column(name = "unit_id")
   public Long unitId;
 
-  public BigDecimal price;
   public boolean active = true;
+
   @Column(name = "min_order_quantity")
   public BigDecimal minOrderQuantity = BigDecimal.ZERO;
 

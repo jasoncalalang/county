@@ -26,15 +26,13 @@ public class Pricing {
 
   /**
    * A submitted line priced for a reseller: the product and the selling unit as read under the
-   * product's lock, the name of the product's base unit, and the code of the line's unit if it has
-   * one.
+   * product's lock, and the name of the product's base unit.
    */
   record PricedLine(
       int index,
       Product product,
       Results.SellingUnit sellingUnit,
       String baseUnitName,
-      String code,
       BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {
@@ -66,20 +64,11 @@ public class Pricing {
     Map<Long, Product> products = locked(reseller.tenantId, named);
     // After the locks: a price, or a selling unit retired, by an edit that was waited for.
     var sold = sellingUnits.of(reseller.tenantId, products.keySet());
-    var codes =
-        sellingUnits.codes(
-            reseller.tenantId, named.stream().map(n -> n.item().sellingUnitId()).toList());
     List<PricedLine> lines = new ArrayList<>();
     BigDecimal total = new BigDecimal("0.00");
     for (var each : named) {
       long product = each.item().productId();
-      var line =
-          priced(
-              reseller,
-              each,
-              products.get(product),
-              sold.get(product),
-              codes.get(each.item().sellingUnitId()));
+      var line = priced(reseller, each, products.get(product), sold.get(product));
       total = total.add(line.total());
       if (total.compareTo(Money.MAXIMUM) > 0)
         throw Refusal.field("lines", "Order total is too large");
@@ -117,11 +106,7 @@ public class Pricing {
   }
 
   private static PricedLine priced(
-      Reseller reseller,
-      Named each,
-      Product product,
-      List<Results.SellingUnit> sold,
-      String code) {
+      Reseller reseller, Named each, Product product, List<Results.SellingUnit> sold) {
     var sellingUnit =
         sold.stream()
             .filter(s -> s.id() == each.item().sellingUnitId())
@@ -149,7 +134,6 @@ public class Pricing {
         product,
         sellingUnit,
         sold.getFirst().unit(),
-        code,
         quantity,
         price,
         total);

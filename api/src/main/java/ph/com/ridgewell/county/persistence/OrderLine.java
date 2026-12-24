@@ -27,9 +27,6 @@ public class OrderLine extends PanacheEntityBase {
   @Column(name = "product_name")
   public String productName;
 
-  /** The code the release before units reads; only written. */
-  public String unit;
-
   @Column(name = "unit_name")
   public String unitName;
 

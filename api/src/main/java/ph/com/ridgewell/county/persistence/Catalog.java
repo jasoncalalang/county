@@ -98,8 +98,6 @@ public class Catalog {
     var unit = unit(product, input.unit());
     if (!unit.id.equals(product.unitId)) checkUnitChange(product, before);
     if (input.active() != null) product.active = input.active();
-    // The selling unit before the product's own copy of its price: the trigger that serves the
-    // release before selling units then finds the two equal and does nothing.
     sellingUnits.moveBase(product, unit, Money.price(input.price()));
     write(product, unit, input);
     var saved = view(product, sellingUnits.of(product));
@@ -154,13 +152,10 @@ public class Catalog {
         : Optional.of("Use a whole number: this product is sold by the " + unit.name);
   }
 
-  /** Stores the product, with the unit's code and the price the release before this one reads. */
   private static void write(Product product, Unit unit, Requests.Product input) {
     product.minOrderQuantity = minimum(product, unit, input);
     product.name = input.name().trim();
     product.unitId = unit.id;
-    product.unit = UnitRules.legacyCode(unit.code, unit.fractional);
-    product.price = Money.price(input.price());
     product.persist();
     Product.flush();
   }

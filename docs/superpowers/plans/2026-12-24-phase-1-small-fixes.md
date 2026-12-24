@@ -176,7 +176,7 @@ unchanged and still run.
 | S1 | `saveFile` makes one URL from the blob and clicks once with that URL and the file name, in that order | `web/lib/dashboard/save-file.test.ts` | guard: passes when written (after the move). Mutation: click before `createUrl` |
 | S2 | When `click` returns and before the timer runs, `revokeUrl` has not been called | same | guard: passes when written. Mutation: call `revokeUrl` straight after `click` |
 | S3 | The timer is asked once for `REVOKE_AFTER_MS`, which is 40 000; running it revokes that URL, once | same | assertion: the delay asked for is 0 |
-| X1 | Existing, unchanged: PI8 A's Reports test ("reports: each button saves its file …") saves four files and PI8 B's Import test ("import: resellers come in from their own link, and each kind's template is a file the page accepts") saves two templates in Chromium (`page.waitForEvent("download")`); the phone test "Settings with seven cut-offs and a day with a note of 80 characters fits 390 px" and the audit log's phone test still fit with the longer date, in both fonts | `web/e2e/demo.spec.ts` | not new: must stay green through every commit |
+| X1 | Existing, unchanged: PI8 A's Reports test ("reports: each button saves its file …") saves four files and PI8 B's Import test ("import: resellers come in from their own link, and each kind's template is a file the page accepts") saves two templates in Chromium (`page.waitForEvent("download")`); the phone test "Settings with seven cut-offs and a day with a note of 80 characters fits 390 px" still fits with the longer date, in both fonts. No phone test covers the longer date in the audit log: the fake API records no entry for a day without delivery. The risk is low, since the audit table scrolls in its own box on a phone (`tableScroll`) and a "Cut-off by day" line with two days is already longer; W1 and R1 pin the text | `web/e2e/demo.spec.ts` | not new: must stay green through every commit |
 
 ## 5. Commit sequence
 
@@ -241,6 +241,7 @@ Nothing here blocks the build; the builder does not stop at these.
    bearer token carries neither `Cache-Control: no-store` nor
    `Referrer-Policy` (the no-token 401 carries both; both bodies are empty).
    Whether a later item adds them is Jason's to queue.
+   `api/README.md` names the exception until then.
 3. D8 can be overturned: say so if the year should show in those two places
    too.
 

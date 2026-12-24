@@ -418,7 +418,8 @@ it is empty when no single field is at fault. A body that is not a JSON object i
 A field of the wrong JSON type and a failed validation are both 422, keyed the same
 way. A missing body is reported as `body`; query parameters by their name. The 401
 from Google token verification comes from Quarkus OIDC and has no body. Mutation payload shapes are in `Inputs.java` and OpenAPI.
-Do not log bearer tokens/order links. API responses are `no-store` with no referrers.
+Do not log bearer tokens/order links. API responses are `no-store` with no referrers, except the
+401 for a bearer token that does not verify, which is empty and carries neither header.
 
 ## Implementation notes / limits
 

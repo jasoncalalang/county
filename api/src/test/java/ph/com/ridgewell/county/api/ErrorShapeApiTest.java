@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -89,9 +91,9 @@ class ErrorShapeApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = SUBJECT)})
   void wrongJsonTypesAreFieldErrors() throws SQLException {
     Fixture f = fixture();
-    problem(post("/api/products", "{\"name\":\"X\",\"unit\":\"pack\",\"price\":\"abc\"}"), 422)
+    problem(post("/api/products", "{\"name\":\"X\"," + inUnit("pack") + ",\"price\":\"abc\"}"), 422)
         .body("errors", hasKey("price"));
-    problem(post("/api/products", "{\"name\":\"X\",\"unit\":\"pack\",\"price\":{}}"), 422)
+    problem(post("/api/products", "{\"name\":\"X\"," + inUnit("pack") + ",\"price\":{}}"), 422)
         .body("errors", hasKey("price"));
     problem(
             put(
@@ -104,8 +106,8 @@ class ErrorShapeApiTest {
     problem(
             post(
                 "/api/order/" + f.token() + "/orders",
-                "{\"lines\":[{\"productId\":"
-                    + f.product()
+                "{\"lines\":[{"
+                    + baseOf(f.product())
                     + ",\"quantity\":\"ten\"}],\"idempotencyKey\":\""
                     + UUID.randomUUID()
                     + "\"}"),
@@ -114,7 +116,7 @@ class ErrorShapeApiTest {
     problem(
             post(
                 "/api/order/" + f.token() + "/orders",
-                "{\"lines\":[{\"productId\":" + f.product() + ",\"quantity\":1}],"
+                "{\"lines\":[{" + baseOf(f.product()) + ",\"quantity\":1}],"
                     + "\"idempotencyKey\":\"not-a-uuid\"}"),
             422)
         .body("errors", hasKey("idempotencyKey"));
@@ -127,14 +129,14 @@ class ErrorShapeApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = SUBJECT)})
   void validationErrorsUseTheSameFieldPaths() throws SQLException {
     Fixture f = fixture();
-    problem(post("/api/products", "{\"name\":\"X\",\"unit\":\"pack\",\"price\":0}"), 422)
+    problem(post("/api/products", "{\"name\":\"X\"," + inUnit("pack") + ",\"price\":0}"), 422)
         .body("errors", hasKey("price"))
         .body("errors.keySet()", everyItem(not(containsString("."))));
     problem(post("/api/products", ""), 422).body("errors", hasKey("body"));
     problem(
             post(
                 "/api/order/" + f.token() + "/orders",
-                "{\"lines\":[{\"productId\":" + f.product() + ",\"quantity\":0}],"
+                "{\"lines\":[{" + baseOf(f.product()) + ",\"quantity\":0}],"
                     + "\"idempotencyKey\":\""
                     + UUID.randomUUID()
                     + "\"}"),
@@ -148,22 +150,22 @@ class ErrorShapeApiTest {
     problem(
             post(
                 "/api/order/" + f.token() + "/orders",
-                "{\"lines\":[{\"productId\":"
-                    + f.product()
-                    + ",\"quantity\":1},{\"productId\":"
-                    + f.inactive()
+                "{\"lines\":[{"
+                    + baseOf(f.product())
+                    + ",\"quantity\":1},{"
+                    + baseOf(f.inactive())
                     + ",\"quantity\":1}],\"idempotencyKey\":\""
                     + UUID.randomUUID()
                     + "\"}"),
             422)
-        .body("errors", hasKey("lines[1].productId"));
+        .body("errors", hasKey("lines[1].sellingUnitId"));
     problem(
             post(
                 "/api/order/" + f.token() + "/orders",
-                "{\"lines\":[{\"productId\":"
-                    + f.product()
-                    + ",\"quantity\":1},{\"productId\":"
-                    + f.product()
+                "{\"lines\":[{"
+                    + baseOf(f.product())
+                    + ",\"quantity\":1},{"
+                    + baseOf(f.product())
                     + ",\"quantity\":2}],\"idempotencyKey\":\""
                     + UUID.randomUUID()
                     + "\"}"),
@@ -197,8 +199,8 @@ class ErrorShapeApiTest {
     problem(given().basePath("").get("/api/no-such-route").then(), 404)
         .body("errors.size()", is(0));
     String order =
-        "{\"lines\":[{\"productId\":"
-            + f.product()
+        "{\"lines\":[{"
+            + baseOf(f.product())
             + ",\"quantity\":1}],\"idempotencyKey\":\""
             + UUID.randomUUID()
             + "\"}";

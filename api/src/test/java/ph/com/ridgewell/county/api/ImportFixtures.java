@@ -18,8 +18,8 @@ final class ImportFixtures {
     return "{\"idempotencyKey\":\"" + key + "\",\"rows\":[" + String.join(",", rows) + "]}";
   }
 
-  static String product(String name, String unit, String price) {
-    return "{\"name\":\"" + name + "\",\"unit\":\"" + unit + "\",\"price\":" + price + "}";
+  static String product(String name, long unit, String price) {
+    return "{\"name\":\"" + name + "\",\"unitId\":" + unit + ",\"price\":" + price + "}";
   }
 
   static Response postProducts(String body) {

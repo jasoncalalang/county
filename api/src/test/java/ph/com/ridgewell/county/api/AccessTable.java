@@ -116,7 +116,7 @@ final class AccessTable {
   /** A body the operation accepts, for a caller who is allowed to send it. */
   static String validBody(String operation) {
     String business = "{\"name\":\"Walk\",\"cutoff\":\"16:00\",\"deliveryDays\":[1,2,3]}";
-    String product = "{\"name\":\"Walk product\",\"unit\":\"pack\",\"price\":120}";
+    String product = "{\"name\":\"Walk product\",\"unitId\":1,\"price\":120}";
     String tier = "{\"name\":\"Walk tier\"}";
     String reseller = "{\"name\":\"Walk reseller\",\"mobile\":\"+639171234567\"}";
     return switch (operation) {
@@ -134,10 +134,10 @@ final class AccessTable {
       case "POST staff/invitations" -> "{\"email\":\"walk.invite@gmail.com\"}";
       case "POST orders/{id}/deliver" -> "{\"paid\":true}";
       case "POST quotes" ->
-          "{\"resellerId\":1,\"lines\":[{\"productId\":1,\"quantity\":1}],\"note\":\"\","
+          "{\"resellerId\":1,\"lines\":[{\"sellingUnitId\":1,\"quantity\":1}],\"note\":\"\","
               + "\"expiresOn\":\"2030-01-01\"}";
       case "POST orders/{id}/discrepancy" ->
-          "{\"lines\":[{\"productId\":1,\"receivedQuantity\":1}],\"note\":\"\","
+          "{\"lines\":[{\"sellingUnitId\":1,\"receivedQuantity\":1}],\"note\":\"\","
               + "\"idempotencyKey\":\""
               + UUID.randomUUID()
               + "\"}";
@@ -148,7 +148,7 @@ final class AccessTable {
       // One row whose name and number no other body here uses, and a key of its own.
       case "POST imports/products" ->
           ImportFixtures.body(
-              UUID.randomUUID(), ImportFixtures.product("Walk import", "pack", "120"));
+              UUID.randomUUID(), ImportFixtures.product("Walk import", 1, "120"));
       case "POST imports/resellers" ->
           ImportFixtures.body(
               UUID.randomUUID(), ImportFixtures.reseller("Walk import reseller", "09179998877"));

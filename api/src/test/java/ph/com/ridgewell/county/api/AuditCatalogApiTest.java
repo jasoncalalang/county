@@ -4,6 +4,8 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.basePath;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -89,7 +91,7 @@ class AuditCatalogApiTest {
     long id =
         api()
             .body(
-                "{\"name\":\"Longganisa\",\"unit\":\"kg\",\"price\":95.5,\"active\":false,"
+                "{\"name\":\"Longganisa\"," + inUnit("kg") + ",\"price\":95.5,\"active\":false,"
                     + "\"minOrderQuantity\":1.5}")
             .post("/api/products")
             .then()
@@ -122,10 +124,10 @@ class AuditCatalogApiTest {
       throws SQLException {
     var shop = shop("audit-product-updated");
     clock.pin(AT);
-    String body = "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":135}";
+    String body = "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":135}";
     putProduct(shop.ham(), body).then().statusCode(200);
     putProduct(shop.ham(), body).then().statusCode(200);
-    putProduct(shop.ham(), "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":135.00}")
+    putProduct(shop.ham(), "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":135.00}")
         .then()
         .statusCode(200);
     var entries = entries(shop.tenant());
@@ -137,7 +139,7 @@ class AuditCatalogApiTest {
 
     putProduct(
             shop.ham(),
-            "{\"name\":\"Hamonado Special\",\"unit\":\"kg\",\"price\":135,\"active\":false,"
+            "{\"name\":\"Hamonado Special\"," + inUnit("kg") + ",\"price\":135,\"active\":false,"
                 + "\"minOrderQuantity\":2}")
         .then()
         .statusCode(200);
@@ -160,20 +162,20 @@ class AuditCatalogApiTest {
   void aRefusedProductSaveRecordsNothing() throws SQLException {
     var shop = shop("audit-product-refused");
     // 422 at the boundary, and 422 from the service's own rule.
-    putProduct(shop.ham(), "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":0}")
+    putProduct(shop.ham(), "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":0}")
         .then()
         .statusCode(422);
     putProduct(
             shop.ham(),
-            "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":130,\"minOrderQuantity\":1.5}")
+            "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":130,\"minOrderQuantity\":1.5}")
         .then()
         .statusCode(422);
     // 409: the name of another active product.
-    putProduct(shop.ham(), "{\"name\":\"Rice\",\"unit\":\"pack\",\"price\":130}")
+    putProduct(shop.ham(), "{\"name\":\"Rice\"," + inUnit("pack") + ",\"price\":130}")
         .then()
         .statusCode(409);
     api()
-        .body("{\"name\":\"Rice\",\"unit\":\"kg\",\"price\":130}")
+        .body("{\"name\":\"Rice\"," + inUnit("kg") + ",\"price\":130}")
         .post("/api/products")
         .then()
         .statusCode(409);
@@ -181,16 +183,16 @@ class AuditCatalogApiTest {
     try (Connection c = source.getConnection()) {
       DiscrepancyFixtures.order(c, shop, shop.rosa(), "placed", DiscrepancyFixtures.rice(shop, "2"));
     }
-    putProduct(shop.rice(), "{\"name\":\"Rice\",\"unit\":\"pc\",\"price\":130}")
+    putProduct(shop.rice(), "{\"name\":\"Rice\"," + inUnit("pc") + ",\"price\":130}")
         .then()
         .statusCode(409);
     // 404: no such product.
-    putProduct(Long.MAX_VALUE, "{\"name\":\"Ghost\",\"unit\":\"pack\",\"price\":130}")
+    putProduct(Long.MAX_VALUE, "{\"name\":\"Ghost\"," + inUnit("pack") + ",\"price\":130}")
         .then()
         .statusCode(404);
     assertEquals(List.of(), entries(shop.tenant()));
 
-    putProduct(shop.rice(), "{\"name\":\"Rice\",\"unit\":\"kg\",\"price\":130}")
+    putProduct(shop.rice(), "{\"name\":\"Rice\"," + inUnit("kg") + ",\"price\":130}")
         .then()
         .statusCode(200);
     assertEquals(1, entries(shop.tenant()).size());
@@ -208,7 +210,7 @@ class AuditCatalogApiTest {
     api()
         .header("X-Actor", owner(other.tenant()))
         .body(
-            "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":150,\"actorUserId\":"
+            "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":150,\"actorUserId\":"
                 + owner(other.tenant())
                 + ",\"tenantId\":"
                 + other.tenant()
@@ -302,11 +304,11 @@ class AuditCatalogApiTest {
   private static Response setTierPrice(long product, long tier, String price) {
     return api()
         .body("{\"price\":" + price + "}")
-        .put("/api/products/" + product + "/tier-prices/" + tier);
+        .put(basePath(product) + "/tier-prices/" + tier);
   }
 
   private static Response clearTierPrice(long product, long tier) {
-    return api().delete("/api/products/" + product + "/tier-prices/" + tier);
+    return api().delete(basePath(product) + "/tier-prices/" + tier);
   }
 
   @Test
@@ -348,9 +350,13 @@ class AuditCatalogApiTest {
     long gold = tier(shop.tenant(), "Gold", true);
     setTierPrice(shop.ham(), gold, "0").then().statusCode(422);
     setTierPrice(shop.ham(), Long.MAX_VALUE, "100").then().statusCode(404);
-    setTierPrice(Long.MAX_VALUE, gold, "100").then().statusCode(404);
+    String unknown =
+        basePath(shop.ham()).replace("products/" + shop.ham(), "products/" + Long.MAX_VALUE)
+            + "/tier-prices/"
+            + gold;
+    api().body("{\"price\":100}").put(unknown).then().statusCode(404);
     clearTierPrice(shop.ham(), Long.MAX_VALUE).then().statusCode(404);
-    clearTierPrice(Long.MAX_VALUE, gold).then().statusCode(404);
+    api().delete(unknown).then().statusCode(404);
     assertEquals(List.of(), entries(shop.tenant()));
 
     setTierPrice(shop.ham(), gold, "100").then().statusCode(200);

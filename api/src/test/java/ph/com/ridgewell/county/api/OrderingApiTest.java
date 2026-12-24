@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
@@ -28,7 +30,7 @@ class OrderingApiTest {
         given()
             .basePath("")
             .contentType("application/json")
-            .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120}")
+            .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120}")
             .post("/api/products")
             .then()
             .statusCode(201)
@@ -46,8 +48,8 @@ class OrderingApiTest {
             .jsonPath();
     String token = reseller.getString("token");
     String order =
-        "{\"lines\":[{\"productId\":"
-            + product
+        "{\"lines\":[{"
+            + baseOf(product)
             + ",\"quantity\":10}],\"note\":\"before"
             + " 7am\",\"idempotencyKey\":\"8a783173-36c7-484f-97b3-efc5f4a4acbb\"}";
     int id =

@@ -5,7 +5,7 @@
 // they land in web/journey-screens/reseller/.
 import { expect, test, type Page } from "@playwright/test";
 import { createJourney } from "./journey";
-import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage } from "./support";
+import { addProductApi, addResellerApi, baseSellingUnitApi, createBusinessApi, ownerApi, resellerPage } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -125,7 +125,7 @@ test("J2.5 is too late to cancel", async () => {
 test("J2.6 accepts a quote", async () => {
   const quote = await ownerApi(OWNER, "/quotes", {
     method: "POST",
-    body: { resellerId, lines: [{ productId: tocinoId, quantity: 1 }], note: "Holiday price", expiresOn: manilaDayAfter(7) },
+    body: { resellerId, lines: [{ sellingUnitId: await baseSellingUnitApi(OWNER, tocinoId), quantity: 1 }], note: "Holiday price", expiresOn: manilaDayAfter(7) },
   });
   expect(quote.status).toBe(201);
   expect((await ownerApi(OWNER, `/quotes/${quote.body.id}/send`, { method: "POST" })).status).toBe(200);

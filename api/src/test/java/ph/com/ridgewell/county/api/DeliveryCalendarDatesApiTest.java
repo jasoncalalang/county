@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -74,8 +75,8 @@ class DeliveryCalendarDatesApiTest {
   private static Response place(String token, Shop s, int quantity, UUID key, String extra) {
     return ClockFixtures.json()
         .body(
-            "{\"lines\":[{\"productId\":"
-                + s.ham()
+            "{\"lines\":[{"
+                + baseOf(s.ham())
                 + ",\"quantity\":"
                 + quantity
                 + "}],\"idempotencyKey\":\""
@@ -346,8 +347,8 @@ class DeliveryCalendarDatesApiTest {
             .body(
                 "{\"resellerId\":"
                     + s.rosa()
-                    + ",\"lines\":[{\"productId\":"
-                    + s.ham()
+                    + ",\"lines\":[{"
+                    + baseOf(s.ham())
                     + ",\"quantity\":10}],\"expiresOn\":\"2026-11-30\"}")
             .post("/api/quotes")
             .then()

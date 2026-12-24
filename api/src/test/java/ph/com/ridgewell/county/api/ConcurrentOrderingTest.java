@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -138,8 +139,8 @@ class ConcurrentOrderingTest {
   }
 
   static String body(long product, String quantity, UUID key) {
-    return "{\"lines\":[{\"productId\":"
-        + product
+    return "{\"lines\":[{"
+        + baseOf(product)
         + ",\"quantity\":"
         + quantity
         + "}],\"idempotencyKey\":\""
@@ -148,8 +149,8 @@ class ConcurrentOrderingTest {
   }
 
   static String body(long product, int quantity, UUID key) {
-    return "{\"lines\":[{\"productId\":"
-        + product
+    return "{\"lines\":[{"
+        + baseOf(product)
         + ",\"quantity\":"
         + quantity
         + "}],\"idempotencyKey\":\""

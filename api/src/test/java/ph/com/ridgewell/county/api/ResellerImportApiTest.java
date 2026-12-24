@@ -243,14 +243,14 @@ class ResellerImportApiTest {
     assertEquals(List.of("Rosa", "Ben"), column(stored(tenant), "name"));
 
     UUID products = UUID.randomUUID();
-    ImportFixtures.postProducts(body(products, ImportFixtures.product("Hamonado", "pack", "120")))
+    ImportFixtures.postProducts(body(products, ImportFixtures.product("Hamonado", CatalogFixtures.unitId("pack"), "120")))
         .then()
         .statusCode(201);
     postResellers(body(products, GOOD))
         .then()
         .statusCode(409)
         .body("detail", is("Idempotency key already used"));
-    ImportFixtures.postProducts(body(key, ImportFixtures.product("Embutido", "pack", "60")))
+    ImportFixtures.postProducts(body(key, ImportFixtures.product("Embutido", CatalogFixtures.unitId("pack"), "60")))
         .then()
         .statusCode(409)
         .body("detail", is("Idempotency key already used"));

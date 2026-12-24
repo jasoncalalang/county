@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -53,8 +55,8 @@ class ReviewRegressionTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"lines\":[{\"productId\":"
-                + f.product
+            "{\"lines\":[{"
+                + baseOf(f.product)
                 + ",\"quantity\":"
                 + quantity
                 + "}],\"idempotencyKey\":\""
@@ -154,7 +156,7 @@ class ReviewRegressionTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"New product name\",\"unit\":\"pack\",\"price\":125}")
+        .body("{\"name\":\"New product name\"," + inUnit("pack") + ",\"price\":125}")
         .put("/api/products/" + f.product)
         .then()
         .statusCode(200);

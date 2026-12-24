@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 import static ph.com.ridgewell.county.api.DiscrepancyFixtures.fileAsOwner;
 import static ph.com.ridgewell.county.api.DiscrepancyFixtures.readAsOwner;
 
@@ -44,7 +45,7 @@ class LineUnitNameApiTest {
   }
 
   private static String line(long product, String quantity) {
-    return "{\"productId\":" + product + ",\"quantity\":" + quantity + "}";
+    return "{" + baseOf(product) + ",\"quantity\":" + quantity + "}";
   }
 
   private static String lines(Shop s) {

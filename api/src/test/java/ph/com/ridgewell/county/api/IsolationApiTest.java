@@ -3,6 +3,10 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.basePath;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
+import static ph.com.ridgewell.county.api.CatalogFixtures.unitId;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -60,8 +64,8 @@ class IsolationApiTest {
   }
 
   private String order(long product, int quantity, String key) {
-    return "{\"lines\":[{\"productId\":"
-        + product
+    return "{\"lines\":[{"
+        + baseOf(product)
         + ",\"quantity\":"
         + quantity
         + "}],\"note\":\"\",\"idempotencyKey\":\""
@@ -104,7 +108,7 @@ class IsolationApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Changed\",\"unit\":\"pack\",\"price\":1,\"active\":false}")
+        .body("{\"name\":\"Changed\"," + inUnit("pack") + ",\"price\":1,\"active\":false}")
         .put("/api/products/" + other.product)
         .then()
         .statusCode(404);
@@ -358,7 +362,7 @@ class IsolationApiTest {
       given()
           .basePath("")
           .contentType("application/json")
-          .body("{\"name\":\"Bad price\",\"unit\":\"pack\",\"price\":" + price + "}")
+          .body("{\"name\":\"Bad price\"," + inUnit("pack") + ",\"price\":" + price + "}")
           .post("/api/products")
           .then()
           .statusCode(422);
@@ -379,10 +383,10 @@ class IsolationApiTest {
           .then()
           .statusCode(422);
     String duplicate =
-        "{\"lines\":[{\"productId\":"
-            + f.product
-            + ",\"quantity\":1},{\"productId\":"
-            + f.product
+        "{\"lines\":[{"
+            + baseOf(f.product)
+            + ",\"quantity\":1},{"
+            + baseOf(f.product)
             + ",\"quantity\":2}],\"idempotencyKey\":\""
             + UUID.randomUUID()
             + "\"}";
@@ -396,7 +400,7 @@ class IsolationApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120,\"active\":false}")
+        .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120,\"active\":false}")
         .put("/api/products/" + f.product)
         .then()
         .statusCode(200);
@@ -447,8 +451,8 @@ class IsolationApiTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"lines\":[{\"productId\":"
-                + f.product
+            "{\"lines\":[{"
+                + baseOf(f.product)
                 + ",\"quantity\":"
                 + quantity
                 + "}],\"idempotencyKey\":\""
@@ -506,7 +510,7 @@ class IsolationApiTest {
     Fixture other = fixture("create-foreign-" + UUID.randomUUID());
     for (String[] create :
         new String[][] {
-          {"/api/products", "\"name\":\"Planted\",\"unit\":\"pack\",\"price\":1", "product"},
+          {"/api/products", "\"name\":\"Planted\"," + inUnit("pack") + ",\"price\":1", "product"},
           {"/api/price-tiers", "\"name\":\"Planted\"", "price_tier"}
         }) {
       int status =
@@ -607,7 +611,7 @@ class IsolationApiTest {
     Fixture other = fixture("isolation-minimum");
     Fixture a = fixture("minimum-owner-" + UUID.randomUUID());
     String setMinimum =
-        "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120,\"minOrderQuantity\":5}";
+        "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120,\"minOrderQuantity\":5}";
 
     given()
         .basePath("")
@@ -775,7 +779,7 @@ class IsolationApiTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"resellerId\":1,\"lines\":[{\"productId\":1,\"quantity\":1}],"
+            "{\"resellerId\":1,\"lines\":[{\"sellingUnitId\":1,\"quantity\":1}],"
                 + "\"expiresOn\":\"2027-01-15\"}")
         .post("/api/quotes")
         .then()
@@ -797,7 +801,7 @@ class IsolationApiTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"resellerId\":1,\"lines\":[{\"productId\":1,\"quantity\":1}],"
+            "{\"resellerId\":1,\"lines\":[{\"sellingUnitId\":1,\"quantity\":1}],"
                 + "\"expiresOn\":\"2027-01-15\"}")
         .post("/api/quotes")
         .then()
@@ -819,8 +823,7 @@ class IsolationApiTest {
 
   @Test
   void settingAMinimumWithoutACredentialIsUnauthorized() {
-    String body =
-        "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120,\"minOrderQuantity\":5}";
+    String body = "{\"name\":\"Hamonado\",\"unitId\":1,\"price\":120,\"minOrderQuantity\":5}";
     given()
         .basePath("")
         .contentType("application/json")
@@ -1477,7 +1480,7 @@ class IsolationApiTest {
             given().basePath("").contentType(json).body("{\"name\":\"X\",\"mobile\":\"+639170000001\"}")
                 .put("/api/resellers/" + reseller),
             given().basePath("").post("/api/resellers/" + reseller + "/block"),
-            given().basePath("").contentType(json).body("{\"name\":\"X\",\"unit\":\"pack\",\"price\":1}")
+            given().basePath("").contentType(json).body("{\"name\":\"X\",\"unitId\":1,\"price\":1}")
                 .put("/api/products/" + product),
             given().basePath("").contentType(json).body("{\"priceTierId\":null}")
                 .put("/api/resellers/" + reseller + "/price-tier"));
@@ -1756,9 +1759,9 @@ class IsolationApiTest {
     java.util.List<String> found = new java.util.ArrayList<>();
     for (String[] call :
         new String[][] {
-          {"PUT", "/api/products/" + a.ham(), "{\"name\":\"X\",\"unit\":\"pack\",\"price\":1}"},
-          {"PUT", "/api/products/" + a.ham() + "/tier-prices/" + aTier, "{\"price\":1}"},
-          {"DELETE", "/api/products/" + a.ham() + "/tier-prices/" + aTier, null},
+          {"PUT", "/api/products/" + a.ham(), "{\"name\":\"X\"," + inUnit("pack") + ",\"price\":1}"},
+          {"PUT", basePath(a.ham()) + "/tier-prices/" + aTier, "{\"price\":1}"},
+          {"DELETE", basePath(a.ham()) + "/tier-prices/" + aTier, null},
           {"PUT", "/api/price-tiers/" + aTier, "{\"name\":\"X\",\"active\":true}"},
           {"PUT", "/api/resellers/" + a.rosa(), "{\"name\":\"X\",\"mobile\":\"+639170000001\"}"},
           {"PUT", "/api/resellers/" + a.rosa() + "/price-tier", "{\"priceTierId\":null}"},
@@ -2122,8 +2125,8 @@ class IsolationApiTest {
     ImportFixtures.postProducts(
             ImportFixtures.body(
                 UUID.randomUUID(),
-                ImportFixtures.product("Hamonado", "pack", "120"),
-                "{\"name\":\"Embutido\",\"unit\":\"pc\",\"price\":60,\"tenantId\":" + a + "}"))
+                ImportFixtures.product("Hamonado", unitId("pack"), "120"),
+                "{\"name\":\"Embutido\"," + inUnit("pc") + ",\"price\":60,\"tenantId\":" + a + "}"))
         .then()
         .statusCode(201);
     try (Connection c = dataSource.getConnection()) {
@@ -2180,7 +2183,7 @@ class IsolationApiTest {
       ImportFixtures.batch(c, a, "products", key, 7);
       b = TestOwners.createBusiness(c, "iso-import-key-b");
     }
-    String file = ImportFixtures.body(key, ImportFixtures.product("Hamonado", "pack", "120"));
+    String file = ImportFixtures.body(key, ImportFixtures.product("Hamonado", unitId("pack"), "120"));
     ImportFixtures.postProducts(file).then().statusCode(201).body("created", is(1));
     ImportFixtures.postProducts(file).then().statusCode(200).body("created", is(1));
     try (Connection c = dataSource.getConnection()) {

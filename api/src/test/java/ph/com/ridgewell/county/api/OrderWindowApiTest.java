@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
@@ -281,7 +283,7 @@ class OrderWindowApiTest {
         given()
             .basePath("")
             .contentType("application/json")
-            .body("{\"name\":\"Tocino\",\"unit\":\"pack\",\"price\":120}")
+            .body("{\"name\":\"Tocino\"," + inUnit("pack") + ",\"price\":120}")
             .post("/api/products")
             .then()
             .statusCode(201)
@@ -303,8 +305,8 @@ class OrderWindowApiTest {
   }
 
   private static String placement(Shop s, String key, String extra) {
-    return "{\"lines\":[{\"productId\":"
-        + s.product()
+    return "{\"lines\":[{"
+        + baseOf(s.product())
         + ",\"quantity\":2}],\"idempotencyKey\":\""
         + key
         + "\""
@@ -501,8 +503,8 @@ class OrderWindowApiTest {
             .body(
                 "{\"resellerId\":"
                     + reseller
-                    + ",\"lines\":[{\"productId\":"
-                    + s.product()
+                    + ",\"lines\":[{"
+                    + baseOf(s.product())
                     + ",\"quantity\":3}],\"expiresOn\":\"2026-12-20\"}")
             .post("/api/quotes")
             .then()

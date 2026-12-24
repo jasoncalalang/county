@@ -7,6 +7,7 @@ import {
   addProductApi,
   addReseller,
   addResellerApi,
+  baseSellingUnitApi,
   createBusiness,
   createBusinessApi,
   ownerApi,
@@ -20,8 +21,13 @@ async function addTierApi(sub: string, name: string): Promise<number> {
   return created.body.id;
 }
 
+/** Where the tier price of a product by its base selling unit is set and cleared; the owner is `sub`. */
+async function tierPricePathApi(sub: string, productId: number, tierId: number): Promise<string> {
+  return `/products/${productId}/selling-units/${await baseSellingUnitApi(sub, productId)}/tier-prices/${tierId}`;
+}
+
 async function setTierPriceApi(sub: string, productId: number, tierId: number, price: number) {
-  const set = await ownerApi(sub, `/products/${productId}/tier-prices/${tierId}`, { method: "PUT", body: { price } });
+  const set = await ownerApi(sub, await tierPricePathApi(sub, productId, tierId), { method: "PUT", body: { price } });
   expect(set.status).toBe(200);
 }
 
@@ -176,10 +182,10 @@ test("R3: another owner cannot see or reach a tier, its prices, or an assignment
   const attempts: [string, string, unknown?][] = [
     ["PUT", `/price-tiers/${aTier}`, { name: "Taken over" }],
     ["GET", `/price-tiers/${aTier}/prices`],
-    ["PUT", `/products/${bProduct}/tier-prices/${aTier}`, { price: 1 }],
-    ["PUT", `/products/${aProduct}/tier-prices/${bTier}`, { price: 1 }],
-    ["DELETE", `/products/${bProduct}/tier-prices/${aTier}`],
-    ["DELETE", `/products/${aProduct}/tier-prices/${bTier}`],
+    ["PUT", await tierPricePathApi(B, bProduct, aTier), { price: 1 }],
+    ["PUT", await tierPricePathApi(A, aProduct, bTier), { price: 1 }],
+    ["DELETE", await tierPricePathApi(B, bProduct, aTier)],
+    ["DELETE", await tierPricePathApi(A, aProduct, bTier)],
     ["PUT", `/resellers/${bReseller.id}/price-tier`, { priceTierId: aTier }],
     ["PUT", `/resellers/${aReseller.id}/price-tier`, { priceTierId: bTier }],
     ["PUT", `/resellers/${aReseller.id}/price-tier`, { priceTierId: null }],
@@ -212,7 +218,7 @@ test("R4: the API refuses the prices and names the screens refuse, and the tier 
   await setTierPriceApi(OWNER, tocino, suki, 300);
 
   for (const price of [0, 0.001, 10000000000]) {
-    const refused = await ownerApi(OWNER, `/products/${tocino}/tier-prices/${suki}`, { method: "PUT", body: { price } });
+    const refused = await ownerApi(OWNER, await tierPricePathApi(OWNER, tocino, suki), { method: "PUT", body: { price } });
     expect(refused.status, `price ${price}`).toBe(422);
     expect(refused.body.errors.price, `price ${price}`).toBeTruthy();
   }

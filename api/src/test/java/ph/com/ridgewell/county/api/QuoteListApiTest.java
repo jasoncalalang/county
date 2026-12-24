@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -212,8 +213,8 @@ class QuoteListApiTest {
         .body(
             "{\"resellerId\":"
                 + s.rosa().id()
-                + ",\"lines\":[{\"productId\":"
-                + s.product()
+                + ",\"lines\":[{"
+                + baseOf(s.product())
                 + ",\"quantity\":1}],\"expiresOn\":\""
                 + TODAY.plusDays(7)
                 + "\"}")

@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -193,8 +194,8 @@ class QuoteLockClockApiTest {
                 .body(
                     "{\"resellerId\":"
                         + s.rosa()
-                        + ",\"lines\":[{\"productId\":"
-                        + s.ham()
+                        + ",\"lines\":[{"
+                        + baseOf(s.ham())
                         + ",\"quantity\":10}],\"expiresOn\":\"2027-01-15\"}")
                 .post("/api/quotes");
 

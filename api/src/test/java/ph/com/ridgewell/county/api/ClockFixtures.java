@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.restassured.path.json.JsonPath;
 import io.restassured.specification.RequestSpecification;
@@ -16,8 +17,8 @@ final class ClockFixtures {
 
   /** An order of 10 of the shop's pack by its first reseller, with extra top-level JSON fields. */
   static String placeBody(DiscrepancyFixtures.Shop s, String extraFields) {
-    return "{\"lines\":[{\"productId\":"
-        + s.ham()
+    return "{\"lines\":[{"
+        + baseOf(s.ham())
         + ",\"quantity\":10}],\"idempotencyKey\":\""
         + UUID.randomUUID()
         + "\""

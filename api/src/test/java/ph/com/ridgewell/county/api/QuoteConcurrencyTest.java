@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -123,8 +124,8 @@ class QuoteConcurrencyTest {
       String body =
           "{\"resellerId\":"
               + t.reseller()
-              + ",\"lines\":[{\"productId\":"
-              + t.product()
+              + ",\"lines\":[{"
+              + baseOf(t.product())
               + ",\"quantity\":2}],\"expiresOn\":\""
               + LocalDate.now().plusDays(3)
               + "\"}";

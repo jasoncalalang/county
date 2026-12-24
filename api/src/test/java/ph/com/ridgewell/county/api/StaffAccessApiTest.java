@@ -159,6 +159,10 @@ class StaffAccessApiTest {
     }
   }
 
+  private static String sellingUnitPath(World w) {
+    return "/api/products/" + w.product + "/selling-units/" + w.sellingUnit;
+  }
+
   /** Everything an owner-only operation could change, as JSON text, to compare before and after. */
   private String everythingOf(World w) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -285,7 +289,9 @@ class StaffAccessApiTest {
     World w = world("access-staff-products-owner", "access-staff-products");
     String before = everythingOf(w);
     String change =
-        "{\"name\":\"Renamed\",\"unit\":\"kg\",\"price\":999,\"active\":false,"
+        "{\"name\":\"Renamed\",\"unitId\":"
+            + w.unit
+            + ",\"price\":999,\"active\":false,"
             + "\"minOrderQuantity\":5}";
     refusedAsOwnerOnly(
         given().basePath("").contentType("application/json").body(change).post("/api/products"));
@@ -317,9 +323,9 @@ class StaffAccessApiTest {
             .basePath("")
             .contentType(json)
             .body("{\"price\":1}")
-            .put("/api/products/" + w.product + "/tier-prices/" + w.tier));
+            .put(sellingUnitPath(w) + "/tier-prices/" + w.tier));
     refusedAsOwnerOnly(
-        given().basePath("").delete("/api/products/" + w.product + "/tier-prices/" + w.tier));
+        given().basePath("").delete(sellingUnitPath(w) + "/tier-prices/" + w.tier));
     refusedAsOwnerOnly(
         given()
             .basePath("")
@@ -382,7 +388,7 @@ class StaffAccessApiTest {
     given()
         .basePath("")
         .contentType(json)
-        .body("{\"name\":\"Renamed\",\"unit\":\"kg\",\"price\":999,\"active\":false}")
+        .body("{\"name\":\"Renamed\",\"unitId\":" + w.unit + ",\"price\":999,\"active\":false}")
         .put("/api/products/" + w.product)
         .then()
         .statusCode(200)
@@ -718,11 +724,17 @@ class StaffAccessApiTest {
   private static final List<String> IMPORTS =
       List.of("POST imports/products", "POST imports/resellers");
 
-  private static Response importWalk(String operation) {
+  /** The operation's valid body, naming a unit the world's business has. */
+  private static String inTheWorldsUnit(World w, String operation) {
+    return AccessTable.validBody(operation)
+        .replace("\"unitId\":1,", "\"unitId\":" + w.unit + ",");
+  }
+
+  private static Response importWalk(World w, String operation) {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body(AccessTable.validBody(operation))
+        .body(inTheWorldsUnit(w, operation))
         .post("/api/" + operation.replace("POST ", ""));
   }
 
@@ -734,7 +746,7 @@ class StaffAccessApiTest {
   void staffAreRefusedTheImportsAndNothingIsWritten() throws SQLException {
     World w = world("access-staff-imports-owner", "access-staff-imports");
     String before = everythingOf(w);
-    for (String operation : IMPORTS) refusedAsOwnerOnly(importWalk(operation));
+    for (String operation : IMPORTS) refusedAsOwnerOnly(importWalk(w, operation));
     assertEquals(before, everythingOf(w));
     try (Connection c = source.getConnection()) {
       assertEquals(List.of(), AuditRows.entries(c, w.tenant));
@@ -750,7 +762,7 @@ class StaffAccessApiTest {
     World w = world("access-owner-imports", "access-owner-imports-staff");
     String before = everythingOf(w);
     for (String operation : IMPORTS)
-      importWalk(operation).then().statusCode(201).body("created", is(1));
+      importWalk(w, operation).then().statusCode(201).body("created", is(1));
     assertNotEquals(before, everythingOf(w));
   }
 
@@ -766,7 +778,7 @@ class StaffAccessApiTest {
     }
     String before = everythingOf(w);
     for (String operation : IMPORTS)
-      importWalk(operation).then().statusCode(404).body("detail", is("Not found"));
+      importWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
 
@@ -838,8 +850,7 @@ class StaffAccessApiTest {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body(
-            AccessTable.validBody(operation).replace("\"unitId\":1,", "\"unitId\":" + w.unit + ","))
+        .body(inTheWorldsUnit(w, operation))
         .request(
             parts[0],
             "/api/"

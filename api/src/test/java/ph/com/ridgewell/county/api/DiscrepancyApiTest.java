@@ -1,9 +1,10 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
-import static ph.com.ridgewell.county.api.DiscrepancyFixtures.*;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.DiscrepancyFixtures.*;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -346,13 +347,17 @@ class DiscrepancyApiTest {
 
     // A product of the business that is not on the order, one that does not exist, and one of
     // another business get the same answer.
-    for (long product : new long[] {s.saffron(), 999_999_999L, other.ham()})
+    for (String item :
+        new String[] {baseOf(s.saffron()), "\"sellingUnitId\":999999999", baseOf(other.ham())})
       refused(
-          fileAsReseller(s.rosaToken(), o.id(), body(line(s.ham(), "8"), line(product, "1"))),
-          "lines[1].productId",
+          fileAsReseller(
+              s.rosaToken(),
+              o.id(),
+              body(line(s.ham(), "8"), "{" + item + ",\"receivedQuantity\":1}")),
+          "lines[1].sellingUnitId",
           notOnOrder);
     refused(
-        fileAsOwner(o.id(), body(line(s.saffron(), "1"))), "lines[0].productId", notOnOrder);
+        fileAsOwner(o.id(), body(line(s.saffron(), "1"))), "lines[0].sellingUnitId", notOnOrder);
 
     refused(
         fileAsReseller(s.rosaToken(), o.id(), body(line(s.ham(), "8"), line(s.ham(), "7"))),
@@ -418,8 +423,8 @@ class DiscrepancyApiTest {
         fileAsReseller(s.rosaToken(), o.id(), "{\"lines\":[" + one + "],\"idempotencyKey\":\"nope\"}"),
         "idempotencyKey");
     refused(fileAsReseller(s.rosaToken(), o.id(), body("{\"receivedQuantity\":8}")), "lines[0].sellingUnitId");
-    refused(fileAsReseller(s.rosaToken(), o.id(), body(line(0, "8"))), "lines[0].productId");
-    refused(fileAsReseller(s.rosaToken(), o.id(), body("{\"productId\":" + s.ham() + "}")), "lines[0].receivedQuantity");
+    refused(fileAsReseller(s.rosaToken(), o.id(), body("{\"sellingUnitId\":0,\"receivedQuantity\":8}")), "lines[0].sellingUnitId");
+    refused(fileAsReseller(s.rosaToken(), o.id(), body("{" + baseOf(s.ham()) + "}")), "lines[0].receivedQuantity");
     refused(fileAsReseller(s.rosaToken(), o.id(), ""), "body");
     refused(
         fileAsReseller(s.rosaToken(), o.id(), body(UUID.randomUUID(), "x".repeat(501), one)),
@@ -472,8 +477,8 @@ class DiscrepancyApiTest {
     Order byReseller = deliveredHam(s, s.rosa());
     Order byOwner = deliveredHam(s, s.rosa());
     String forgedLine =
-        "{\"productId\":"
-            + s.ham()
+        "{"
+            + baseOf(s.ham())
             + ",\"receivedQuantity\":8,\"orderedQuantity\":99,\"price\":1,"
             + "\"shortfallTotal\":0,\"productName\":\"Mallory\",\"unit\":\"kg\"}";
     String forged =

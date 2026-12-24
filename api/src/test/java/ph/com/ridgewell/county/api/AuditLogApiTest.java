@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -175,7 +176,7 @@ class AuditLogApiTest {
             .basePath("")
             .contentType("application/json")
             .body(
-                "{\"name\":\"Tocino\",\"unit\":\"pack\",\"price\":120,\"active\":true,"
+                "{\"name\":\"Tocino\"," + inUnit("pack") + ",\"price\":120,\"active\":true,"
                     + "\"minOrderQuantity\":1}")
             .post("/api/products")
             .then()

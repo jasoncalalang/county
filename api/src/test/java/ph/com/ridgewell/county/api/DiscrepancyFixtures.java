@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.restassured.response.Response;
 import java.math.BigDecimal;
@@ -143,7 +144,7 @@ final class DiscrepancyFixtures {
   }
 
   static String line(long product, String received) {
-    return "{\"productId\":" + product + ",\"receivedQuantity\":" + received + "}";
+    return "{" + baseOf(product) + ",\"receivedQuantity\":" + received + "}";
   }
 
   static String body(UUID key, String note, String... lines) {

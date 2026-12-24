@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 import static ph.com.ridgewell.county.api.DiscrepancyFixtures.ham;
 
 import io.agroal.api.AgroalDataSource;
@@ -109,8 +110,8 @@ class StaffWorkApiTest {
             .body(
                 "{\"resellerId\":"
                     + s.rosa()
-                    + ",\"lines\":[{\"productId\":"
-                    + s.ham()
+                    + ",\"lines\":[{"
+                    + baseOf(s.ham())
                     + ",\"quantity\":2}],\"expiresOn\":\""
                     + LocalDate.now().plusDays(7)
                     + "\"}")

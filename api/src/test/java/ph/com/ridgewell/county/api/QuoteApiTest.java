@@ -3,6 +3,10 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.basePath;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
+import static ph.com.ridgewell.county.api.CatalogFixtures.savePrice;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -62,7 +66,7 @@ class QuoteApiTest {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"" + name + "\",\"unit\":\"pack\",\"price\":" + price + "}")
+        .body("{\"name\":\"" + name + "\"," + inUnit("pack") + ",\"price\":" + price + "}")
         .post("/api/products")
         .then()
         .statusCode(201)
@@ -82,7 +86,7 @@ class QuoteApiTest {
   }
 
   private static String line(long product, int quantity) {
-    return "{\"productId\":" + product + ",\"quantity\":" + quantity + "}";
+    return "{" + baseOf(product) + ",\"quantity\":" + quantity + "}";
   }
 
   private static LocalDate today() {
@@ -413,17 +417,11 @@ class QuoteApiTest {
     var s = shop("09171230007");
     long id = draft(s, "[" + line(s.product(), 2) + "," + line(s.other(), 1) + "]");
     given().basePath("").post("/api/quotes/" + id + "/send").then().statusCode(200);
+    savePrice(s.product(), "200");
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":200}")
-        .put("/api/products/" + s.product())
-        .then()
-        .statusCode(200);
-    given()
-        .basePath("")
-        .contentType("application/json")
-        .body("{\"name\":\"Longganisa\",\"unit\":\"pack\",\"price\":50,\"active\":false}")
+        .body("{\"name\":\"Longganisa\"," + inUnit("pack") + ",\"price\":50,\"active\":false}")
         .put("/api/products/" + s.other())
         .then()
         .statusCode(200);
@@ -461,7 +459,7 @@ class QuoteApiTest {
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":100}")
-        .put("/api/products/" + s.product() + "/tier-prices/" + tier)
+        .put(basePath(s.product()) + "/tier-prices/" + tier)
         .then()
         .statusCode(200);
     given()
@@ -632,8 +630,8 @@ class QuoteApiTest {
         .body(
             "{\"resellerId\":"
                 + s.reseller()
-                + ",\"lines\":[{\"productId\":"
-                + s.product()
+                + ",\"lines\":[{"
+                + baseOf(s.product())
                 + ",\"quantity\":1,\"price\":1}],\"expiresOn\":\""
                 + today()
                 + "\",\"status\":\"sent\",\"number\":99,\"total\":1}")
@@ -652,7 +650,7 @@ class QuoteApiTest {
         .post("/api/quotes")
         .then()
         .statusCode(422)
-        .body("errors.'lines[0].productId'", is("Longganisa is no longer available"));
+        .body("errors.'lines[0].sellingUnitId'", is("Longganisa is no longer available"));
     given()
         .basePath("")
         .post("/api/resellers/" + s.reseller() + "/block")
@@ -699,7 +697,7 @@ class QuoteApiTest {
         given()
             .basePath("")
             .contentType("application/json")
-            .body("{\"name\":\"Ube\",\"unit\":\"kg\",\"price\":99.99}")
+            .body("{\"name\":\"Ube\"," + inUnit("kg") + ",\"price\":99.99}")
             .post("/api/products")
             .then()
             .statusCode(201)
@@ -707,7 +705,7 @@ class QuoteApiTest {
             .jsonPath()
             .getLong("id");
     // 99.99 x 1.5 = 149.985, which is 149.99 half up.
-    long id = draft(s, "[" + line(s.product(), 2) + ",{\"productId\":" + ube + ",\"quantity\":1.5}]");
+    long id = draft(s, "[" + line(s.product(), 2) + ",{" + baseOf(ube) + ",\"quantity\":1.5}]");
     given()
         .basePath("")
         .get("/api/quotes/" + id)
@@ -717,13 +715,7 @@ class QuoteApiTest {
         .body("total", is(389.99f));
     given().basePath("").post("/api/quotes/" + id + "/send").then().statusCode(200);
     // A later price change must not reach the accepted order, and nothing is rounded again.
-    given()
-        .basePath("")
-        .contentType("application/json")
-        .body("{\"name\":\"Ube\",\"unit\":\"kg\",\"price\":100}")
-        .put("/api/products/" + ube)
-        .then()
-        .statusCode(200);
+    savePrice(ube, "100");
     accept(s.token(), id, UUID.randomUUID())
         .then()
         .statusCode(201)
@@ -745,7 +737,7 @@ class QuoteApiTest {
           .body(
               quoteBody(
                   s.reseller(),
-                  "[{\"productId\":" + s.product() + ",\"quantity\":" + quantity + "}]",
+                  "[{" + baseOf(s.product()) + ",\"quantity\":" + quantity + "}]",
                   today().plusDays(7)))
           .post("/api/quotes")
           .then()
@@ -762,7 +754,7 @@ class QuoteApiTest {
         given()
             .basePath("")
             .contentType("application/json")
-            .body("{\"name\":\"Salt\",\"unit\":\"kg\",\"price\":1.00}")
+            .body("{\"name\":\"Salt\"," + inUnit("kg") + ",\"price\":1.00}")
             .post("/api/products")
             .then()
             .statusCode(201)
@@ -771,8 +763,8 @@ class QuoteApiTest {
             .getLong("id");
     for (String lines :
         new String[] {
-          "[{\"productId\":" + s.product() + ",\"quantity\":1.5}]",
-          "[{\"productId\":" + salt + ",\"quantity\":0.004}]"
+          "[{" + baseOf(s.product()) + ",\"quantity\":1.5}]",
+          "[{" + baseOf(salt) + ",\"quantity\":0.004}]"
         })
       given()
           .basePath("")
@@ -814,7 +806,7 @@ class QuoteApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120,\"minOrderQuantity\":5}")
+        .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120,\"minOrderQuantity\":5}")
         .put("/api/products/" + s.product())
         .then()
         .statusCode(200)

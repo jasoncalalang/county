@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
+import static ph.com.ridgewell.county.api.CatalogFixtures.unitId;
 import static ph.com.ridgewell.county.api.ImportFixtures.column;
 
 import io.agroal.api.AgroalDataSource;
@@ -59,10 +61,10 @@ class ImportAuditApiTest {
                 + UUID.randomUUID()
                 + "\""
                 + named
-                + ",\"rows\":[{\"name\":\" Hamonado \",\"unit\":\"pack\",\"price\":120"
+                + ",\"rows\":[{\"name\":\" Hamonado \"," + inUnit("pack") + ",\"price\":120"
                 + named
-                + "},{\"name\":\"Longganisa\",\"unit\":\"kg\",\"price\":95.5,\"active\":false,"
-                + "\"minOrderQuantity\":1.5},{\"name\":\"Embutido\",\"unit\":\"pc\",\"price\":60}]}")
+                + "},{\"name\":\"Longganisa\"," + inUnit("kg") + ",\"price\":95.5,\"active\":false,"
+                + "\"minOrderQuantity\":1.5},{\"name\":\"Embutido\"," + inUnit("pc") + ",\"price\":60}]}")
         .then()
         .statusCode(201);
     try (Connection c = source.getConnection()) {
@@ -106,8 +108,8 @@ class ImportAuditApiTest {
       throws SQLException {
     long tenant = business("import-audit-refused");
     UUID key = UUID.randomUUID();
-    String good = ImportFixtures.product("Hamonado", "pack", "120");
-    String later = "{\"name\":\"Embutido\",\"unit\":\"pc\",\"price\":60,\"minOrderQuantity\":%s}";
+    String good = ImportFixtures.product("Hamonado", unitId("pack"), "120");
+    String later = "{\"name\":\"Embutido\"," + inUnit("pc") + ",\"price\":60,\"minOrderQuantity\":%s}";
     ImportFixtures.postProducts(ImportFixtures.body(key, good, later.formatted("0.5")))
         .then()
         .statusCode(422);
@@ -131,7 +133,7 @@ class ImportAuditApiTest {
     long tenant = business("import-audit-replay");
     String file =
         ImportFixtures.body(
-            UUID.randomUUID(), ImportFixtures.product("Hamonado", "pack", "120"));
+            UUID.randomUUID(), ImportFixtures.product("Hamonado", unitId("pack"), "120"));
     ImportFixtures.postProducts(file).then().statusCode(201);
     ImportFixtures.postProducts(file).then().statusCode(200);
     try (Connection c = source.getConnection()) {

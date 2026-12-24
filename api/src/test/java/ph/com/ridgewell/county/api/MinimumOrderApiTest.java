@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
@@ -53,9 +55,9 @@ class MinimumOrderApiTest {
   private static String productBody(String name, String unit, String minimum) {
     return "{\"name\":\""
         + name
-        + "\",\"unit\":\""
-        + unit
-        + "\",\"price\":120"
+        + "\","
+        + inUnit(unit)
+        + ",\"price\":120"
         + (minimum == null ? "" : ",\"minOrderQuantity\":" + minimum)
         + "}";
   }
@@ -98,7 +100,7 @@ class MinimumOrderApiTest {
   }
 
   private static String line(long product, String quantity) {
-    return "{\"productId\":" + product + ",\"quantity\":" + quantity + "}";
+    return "{" + baseOf(product) + ",\"quantity\":" + quantity + "}";
   }
 
   private static Response placeBody(String token, String body) {

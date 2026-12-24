@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -73,12 +74,12 @@ class OrderListApiTest {
     String date =
         place(
             rosa,
-            "[{\"productId\":"
-                + tocino
-                + ",\"quantity\":5},{\"productId\":"
-                + hamonado
+            "[{"
+                + baseOf(tocino)
+                + ",\"quantity\":5},{"
+                + baseOf(hamonado)
                 + ",\"quantity\":10}]");
-    place(ben, "[{\"productId\":" + hamonado + ",\"quantity\":20}]");
+    place(ben, "[{" + baseOf(hamonado) + ",\"quantity\":20}]");
 
     given()
         .basePath("")
@@ -362,8 +363,8 @@ class OrderListApiTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"lines\":[{\"productId\":"
-                + s.product()
+            "{\"lines\":[{"
+                + baseOf(s.product())
                 + ",\"quantity\":1}],\"idempotencyKey\":\""
                 + UUID.randomUUID()
                 + "\"}")

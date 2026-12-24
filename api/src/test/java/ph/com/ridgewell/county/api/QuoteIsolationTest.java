@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -102,8 +103,8 @@ class QuoteIsolationTest {
         .body(
             "{\"resellerId\":"
                 + a.reseller()
-                + ",\"lines\":[{\"productId\":"
-                + b.product()
+                + ",\"lines\":[{"
+                + baseOf(b.product())
                 + ",\"quantity\":1}],\"expiresOn\":\""
                 + LocalDate.now().plusDays(3)
                 + "\"}")
@@ -117,8 +118,8 @@ class QuoteIsolationTest {
         .body(
             "{\"resellerId\":"
                 + b.reseller()
-                + ",\"lines\":[{\"productId\":"
-                + a.product()
+                + ",\"lines\":[{"
+                + baseOf(a.product())
                 + ",\"quantity\":1}],\"expiresOn\":\""
                 + LocalDate.now().plusDays(3)
                 + "\"}")

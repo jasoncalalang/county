@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.unitId;
 import static ph.com.ridgewell.county.api.ImportFixtures.body;
 import static ph.com.ridgewell.county.api.ImportFixtures.column;
 import static ph.com.ridgewell.county.api.ImportFixtures.postProducts;
@@ -54,7 +55,7 @@ class ImportConcurrencyTest {
   void twoImportsWithOneKeyAtOnceCreateTheRowsOnce() throws Exception {
     long tenant = business("import-twice");
     String file =
-        body(UUID.randomUUID(), product("Hamonado", "pack", "120"), product("Embutido", "pc", "6"));
+        body(UUID.randomUUID(), product("Hamonado", unitId("pack"), "120"), product("Embutido", unitId("pc"), "6"));
     Supplier<Response> request = () -> postProducts(file);
 
     var responses =
@@ -94,8 +95,8 @@ class ImportConcurrencyTest {
                 postProducts(
                     body(
                         UUID.randomUUID(),
-                        product("Hamonado", "pack", "120"),
-                        product("Embutido", "pc", "6"))));
+                        product("Hamonado", unitId("pack"), "120"),
+                        product("Embutido", unitId("pc"), "6"))));
     assertEquals(201, response.statusCode());
     try (Connection c = source.getConnection()) {
       assertEquals(

@@ -1,5 +1,9 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.arc.Arc;
 import java.sql.Connection;
 import java.sql.SQLException;
 
@@ -11,6 +15,54 @@ import java.sql.SQLException;
  */
 final class CatalogFixtures {
   private CatalogFixtures() {}
+
+  /**
+   * How a request's line names what is ordered of a product: {@code "sellingUnitId":7}, its base
+   * selling unit. Read on a connection of its own, so the product must be committed.
+   */
+  static String baseOf(long product) {
+    return "\"sellingUnitId\":" + baseId(product);
+  }
+
+  private static long baseId(long product) {
+    try (Connection c = Arc.container().instance(AgroalDataSource.class).get().getConnection()) {
+      return SellingUnitFixtures.base(c, product);
+    } catch (SQLException e) {
+      throw new AssertionError("no base selling unit of product " + product, e);
+    }
+  }
+
+  /** The path of a product's base selling unit, where its price and tier prices are changed. */
+  static String basePath(long product) {
+    return "/api/products/" + product + "/selling-units/" + baseId(product);
+  }
+
+  /** Another price for a product, by its owner: on its base selling unit. */
+  static void savePrice(long product, String price) {
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"price\":" + price + ",\"active\":true}")
+        .put(basePath(product))
+        .then()
+        .statusCode(200);
+  }
+
+  /** How a request names a unit of the signed-in owner's business: {@code "unitId":7}. */
+  static String inUnit(String name) {
+    return "\"unitId\":" + unitId(name);
+  }
+
+  static long unitId(String name) {
+    return given()
+        .basePath("")
+        .get("/api/units")
+        .then()
+        .statusCode(200)
+        .extract()
+        .jsonPath()
+        .getLong("find { it.name == '" + name + "' }.id");
+  }
 
   /** A business of this user, open every day until 16:00, with the three units each starts with. */
   static long business(Connection c, long owner) throws SQLException {

@@ -2,6 +2,9 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.basePath;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
@@ -52,8 +55,8 @@ class PriceTierApiTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"lines\":[{\"productId\":"
-                + product
+            "{\"lines\":[{"
+                + baseOf(product)
                 + ",\"quantity\":"
                 + qty
                 + "}],\"idempotencyKey\":\""
@@ -83,7 +86,7 @@ class PriceTierApiTest {
         given()
             .basePath("")
             .contentType("application/json")
-            .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120}")
+            .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120}")
             .post("/api/products")
             .then()
             .statusCode(201)
@@ -115,7 +118,7 @@ class PriceTierApiTest {
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":100}")
-        .put("/api/products/" + product + "/tier-prices/" + tier)
+        .put(basePath(product) + "/tier-prices/" + tier)
         .then()
         .statusCode(200);
     var prices =
@@ -160,7 +163,7 @@ class PriceTierApiTest {
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":90}")
-        .put("/api/products/" + product + "/tier-prices/" + tier)
+        .put(basePath(product) + "/tier-prices/" + tier)
         .then()
         .statusCode(200);
     bigEquals(
@@ -179,7 +182,7 @@ class PriceTierApiTest {
     // Clearing the override reverts Rosa to the base price.
     given()
         .basePath("")
-        .delete("/api/products/" + product + "/tier-prices/" + tier)
+        .delete(basePath(product) + "/tier-prices/" + tier)
         .then()
         .statusCode(204);
     bigEquals("120.00", catalogPrice(rosa, product));
@@ -229,7 +232,7 @@ class PriceTierApiTest {
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":100}")
-        .put("/api/products/" + priced + "/tier-prices/" + tier)
+        .put(basePath(priced) + "/tier-prices/" + tier)
         .then()
         .statusCode(200);
     String rosa = token(0, "Rosa", "09171234567");
@@ -246,10 +249,10 @@ class PriceTierApiTest {
             .basePath("")
             .contentType("application/json")
             .body(
-                "{\"lines\":[{\"productId\":"
-                    + priced
-                    + ",\"quantity\":2},{\"productId\":"
-                    + unpriced
+                "{\"lines\":[{"
+                    + baseOf(priced)
+                    + ",\"quantity\":2},{"
+                    + baseOf(unpriced)
                     + ",\"quantity\":3}],\"idempotencyKey\":\""
                     + UUID.randomUUID()
                     + "\"}")
@@ -267,7 +270,7 @@ class PriceTierApiTest {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"" + name + "\",\"unit\":\"pack\",\"price\":" + price + "}")
+        .body("{\"name\":\"" + name + "\"," + inUnit("pack") + ",\"price\":" + price + "}")
         .post("/api/products")
         .then()
         .statusCode(201)
@@ -304,7 +307,7 @@ class PriceTierApiTest {
         given()
             .basePath("")
             .contentType("application/json")
-            .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120}")
+            .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120}")
             .post("/api/products")
             .then()
             .statusCode(201)
@@ -334,7 +337,7 @@ class PriceTierApiTest {
           .basePath("")
           .contentType("application/json")
           .body("{\"price\":" + price + "}")
-          .put("/api/products/" + product + "/tier-prices/" + tier)
+          .put(basePath(product) + "/tier-prices/" + tier)
           .then()
           .statusCode(422);
     // A duplicate active tier name collides, on create and on rename.
@@ -391,7 +394,7 @@ class PriceTierApiTest {
         given()
             .basePath("")
             .contentType("application/json")
-            .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120}")
+            .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120}")
             .post("/api/products")
             .then()
             .statusCode(201)
@@ -411,7 +414,7 @@ class PriceTierApiTest {
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":100}")
-        .put("/api/products/" + product + "/tier-prices/" + tier)
+        .put(basePath(product) + "/tier-prices/" + tier)
         .then()
         .statusCode(200);
     String rosa = token(0, "Rosa", "09171234567");

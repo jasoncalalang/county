@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -68,8 +69,8 @@ class OrderHistoryApiTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"lines\":[{\"productId\":"
-                + s.product
+            "{\"lines\":[{"
+                + baseOf(s.product)
                 + ",\"quantity\":1}],\"idempotencyKey\":\""
                 + key
                 + "\"}")
@@ -450,8 +451,8 @@ class OrderHistoryApiTest {
             .basePath("")
             .contentType("application/json")
             .body(
-                "{\"lines\":[{\"productId\":"
-                    + s.product
+                "{\"lines\":[{"
+                    + baseOf(s.product)
                     + ",\"quantity\":1}],\"idempotencyKey\":\""
                     + key
                     + "\"}")

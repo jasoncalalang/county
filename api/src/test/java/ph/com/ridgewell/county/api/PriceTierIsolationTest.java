@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.basePath;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -68,7 +69,7 @@ class PriceTierIsolationTest {
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":1}")
-        .put("/api/products/" + other.product + "/tier-prices/" + other.tier)
+        .put(basePath(other.product) + "/tier-prices/" + other.tier)
         .then()
         .statusCode(404);
     // Own product but a foreign tier: still 404.
@@ -76,23 +77,23 @@ class PriceTierIsolationTest {
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":1}")
-        .put("/api/products/" + own.product + "/tier-prices/" + other.tier)
+        .put(basePath(own.product) + "/tier-prices/" + other.tier)
         .then()
         .statusCode(404);
     // Clearing a tier price across a tenant is a 404 either way round.
     given()
         .basePath("")
-        .delete("/api/products/" + other.product + "/tier-prices/" + other.tier)
+        .delete(basePath(other.product) + "/tier-prices/" + other.tier)
         .then()
         .statusCode(404);
     given()
         .basePath("")
-        .delete("/api/products/" + own.product + "/tier-prices/" + other.tier)
+        .delete(basePath(own.product) + "/tier-prices/" + other.tier)
         .then()
         .statusCode(404);
     given()
         .basePath("")
-        .delete("/api/products/" + other.product + "/tier-prices/" + own.tier)
+        .delete(basePath(other.product) + "/tier-prices/" + own.tier)
         .then()
         .statusCode(404);
     // Assigning any reseller to a foreign tier is a 404; a foreign reseller is a 404 too.
@@ -125,12 +126,12 @@ class PriceTierIsolationTest {
   void tierEndpointsRequireAuthentication() {
     given().basePath("").get("/api/price-tiers").then().statusCode(401);
     given().basePath("").get("/api/price-tiers/1/prices").then().statusCode(401);
-    given().basePath("").delete("/api/products/1/tier-prices/1").then().statusCode(401);
+    given().basePath("").delete("/api/products/1/selling-units/1/tier-prices/1").then().statusCode(401);
     for (String[] call :
         new String[][] {
           {"POST", "/api/price-tiers", "{\"name\":\"x\"}"},
           {"PUT", "/api/price-tiers/1", "{\"name\":\"x\"}"},
-          {"PUT", "/api/products/1/tier-prices/1", "{\"price\":1}"},
+          {"PUT", "/api/products/1/selling-units/1/tier-prices/1", "{\"price\":1}"},
           {"PUT", "/api/resellers/1/price-tier", "{\"priceTierId\":1}"}
         })
       given()

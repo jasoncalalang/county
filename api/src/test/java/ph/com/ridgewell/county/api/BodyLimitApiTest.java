@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.hasKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -41,7 +42,7 @@ class BodyLimitApiTest {
    * field, so the whole of it has to be read to find the price.
    */
   private static String product(String name, int bytes) {
-    String start = "{\"name\":\"" + name + "\",\"unit\":\"pack\",";
+    String start = "{\"name\":\"" + name + "\"," + inUnit("pack") + ",";
     String end = "\"price\":120}";
     return start + " ".repeat(bytes - start.length() - end.length()) + end;
   }

@@ -540,7 +540,7 @@ that adds its operation.
 
 | Mix | What happens | Why it is safe |
 |---|---|---|
-| Open tab of the old web, new API (A) | Every product save from it sends back `unit` as shown, now the unit's name. For a seeded unit that kept its name, that is its code and works. For a renamed or tenant-made unit, any save (price, name, active) is 422 on `unit` until the tab is reloaded. It treats only `kg` as fractional | Nothing is written; the API decides every quantity |
+| Open tab of the old web, new API (A) | Every product save from it sends back `unit` as shown, now the unit's name. For a seeded unit that kept its name, that is its code and works. For a renamed or tenant-made unit, any save (price, name, active) is 422 on `unit` until the tab is reloaded. It treats only `kg` as fractional. Exception: see decision 30 | Nothing is written, but for that exception; the API decides every quantity |
 | New web, API before A | Units is "Could not load units, try again"; a product save is the API's 422 on `unit`; quantities fall back to `kg` | Nothing is written |
 | Reseller page rendered before B, posted to the new web | Its fields are `q<productId>` and `r<productId>`. They are read as product ids and sent as `productId`: the base selling unit, or the order's base line of a report. A retired base is 422 "no longer available" | Selling units use `qs` and `rs`, so an id is never read as the other kind (W10, W12) |
 | Reseller page rendered by B, posted to the web before B (rollback) | No `q` field is found: "Add at least one product", and the old form is shown | Nothing is written |
@@ -840,6 +840,12 @@ says otherwise. Jason can overturn any before the build; 3, 4 and 11 are costly 
     the helper.
 30. **An old tab's product save on a renamed or tenant-made unit is 422 until reloaded.** The API
     does not start taking unit names: two units may share one, and the tab loses nothing.
+    *Exception, found in the round 1 review of PR A (the decision stands; Claude, under Jason's
+    delegation of 2026-12-03):* a unit named exactly `pack`, `kg` or `pc` that is not the one
+    seeded with that code is taken for the seeded one. The tab's save is then 200 and moves the
+    product to the seeded unit, or 409 once a line has the product. `unit` is a code by contract
+    and the API cannot tell such a save from a meant one, so the control is the deploy note in
+    `api/README.md`: reload open dashboards after the deploy, before renaming or adding units.
 
 Decided at the refresh of 2026-12-24, the same way (Claude, under Jason's delegation):
 

@@ -268,9 +268,9 @@ the release that reads decimals: the previous release would read a fractional ro
 Units (PI9 PR A, V18 `unit`): what a business sells its products by. Every business starts with `pack`, `kg` and `pc`, and
 the owner adds its own, renames any of them, retires one and restores it. All three operations are `OWNER` only, in
 `OwnerUnitResource`; a staff member sees a unit's name on the products and lines they may read. `GET /units` answers
-`[{id, name, fractional, active}]`, active first, then by name. `POST /units` takes `{name, fractional}` (1 to 20 characters once
-trimmed; both required) and is 201; `PUT /units/{id}` takes `{name, active}` (`active` left out keeps the stored state) and is 200, or
-404 for an unknown id and another business's. A name an active unit of the business has already, in any case, is 409 ("A record with
+`[{id, name, fractional, active}]`, active first, then by name. `POST /units` takes `{name, fractional}` (both required; a name
+is not blank, at most 20 characters as sent, spaces around it counted, and stored trimmed) and is 201; `PUT /units/{id}` takes
+`{name, active}` (the same name; `active` left out keeps the stored state) and is 200, or 404 for an unknown id and another business's. A name an active unit of the business has already, in any case, is 409 ("A record with
 those details already exists"), also when a restore would make two; past 50 units, retired ones counted, a create is 409 ("A business
 has at most 50 units"). `fractional` says whether a quantity may have decimals; it is set when the unit is made and never after,
 because it gives every stored quantity its meaning. There is no delete.
@@ -291,7 +291,10 @@ units when its transaction commits, a product gets the unit of the code it is sa
 and whether it takes fractions. While it runs it lets a product change unit when only a quote names it. The triggers do nothing for this
 release's own writes, and PI10 drops them once no rollback to that release is possible. After a rollback, keep `V18__units.sql`
 unchanged on `main`. During the rollout an open tab of the previous dashboard sends back the unit's name as its code: a product on a
-renamed or new unit is a 422 on `unit` there until the tab is reloaded, and nothing is written.
+renamed or new unit is a 422 on `unit` there until the tab is reloaded, and nothing is written. The exception is a unit named exactly
+`pack`, `kg` or `pc` that is not the one that code began as (the seeded pack renamed, then another unit named `pack`): the tab's
+save, of a price for example, is taken for the seeded unit and moves the product to it with a 200, or is the 409 about its unit once
+an order or a quote has a line of the product. So reload every open dashboard after the deploy, before renaming or adding units.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
 means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on

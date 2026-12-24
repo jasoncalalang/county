@@ -2631,6 +2631,9 @@ test("delivery calendar: the owner saves a Saturday cut-off and days without del
   await owner.goto("/settings");
   const calendar = owner.getByRole("region", { name: "Delivery calendar" });
   const cutoffs = calendar.getByRole("group", { name: "Cut-off by day" });
+  // The Settings line names the date an order placed now gets, and follows every calendar save.
+  const deliveredOn = (date: string) => owner.getByText(`An order placed now would be delivered on ${date}.`, { exact: true });
+  await expect(deliveredOn("Sun, 14 Jun")).toBeVisible();
   await cutoffs.getByLabel("Sat").fill("12:00");
   await calendar.getByRole("button", { name: "Save cut-offs" }).click();
   await expect(calendar.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
@@ -2650,6 +2653,7 @@ test("delivery calendar: the owner saves a Saturday cut-off and days without del
   await expect(sunday.getByText("Father's Day")).toBeVisible();
   await expect(sunday.getByText("2 orders are still due on this date. They keep their date: deliver or cancel them.")).toBeVisible();
   await expect(sunday.getByRole("link", { name: "See the orders" })).toHaveAttribute("href", "/orders?date=2099-06-14");
+  await expect(deliveredOn("Mon, 15 Jun")).toBeVisible();
 
   // A note is text, never markup.
   await calendar.getByLabel("Date").fill("2099-06-20");
@@ -2671,6 +2675,12 @@ test("delivery calendar: the owner saves a Saturday cut-off and days without del
   await expect(markup).toHaveCount(0);
   await owner.reload();
   await expect(days.getByRole("listitem")).toHaveCount(1);
+  await expect(deliveredOn("Mon, 15 Jun")).toBeVisible();
+
+  // Removing tomorrow opens it again, and the Settings line says so without a reload.
+  await sunday.getByRole("button", { name: "Remove" }).click();
+  await expect(days.getByRole("listitem")).toHaveCount(0);
+  await expect(deliveredOn("Sun, 14 Jun")).toBeVisible();
 
   // Today is Saturday: Orders names Saturday's cut-off on a date with no orders.
   await owner.goto("/orders?date=2099-06-16");

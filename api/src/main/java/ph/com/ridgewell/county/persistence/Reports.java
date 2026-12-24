@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -63,17 +64,7 @@ public class Reports {
    */
   @Transactional
   public List<ReportRows.OrderLine> orderLines(String subject, Period period) {
-    var rows =
-        OrderLine.getEntityManager()
-            .createQuery(ORDER_LINES, Object[].class)
-            .setParameter("tenant", tenants.caller(subject).tenantId())
-            .setParameter("from", period.from())
-            .setParameter("to", period.to())
-            .setMaxResults(ReportRows.MAX_ROWS + 1)
-            .getResultList();
-    if (rows.size() > ReportRows.MAX_ROWS)
-      throw Refusal.field("to", "Too many rows for one file: use a shorter period");
-    return rows.stream()
+    return rows(query(ORDER_LINES), subject, period).stream()
         .map(
             r ->
                 new ReportRows.OrderLine(
@@ -99,18 +90,7 @@ public class Reports {
    */
   @Transactional
   public List<ReportRows.ResellerSales> salesByReseller(String subject, Period period) {
-    var rows =
-        SalesOrder.getEntityManager()
-            .createQuery(SALES_BY_RESELLER, Object[].class)
-            .setParameter("tenant", tenants.caller(subject).tenantId())
-            .setParameter("from", period.from())
-            .setParameter("to", period.to())
-            .setParameter("status", OrderRules.Status.DELIVERED.wire())
-            .setMaxResults(ReportRows.MAX_ROWS + 1)
-            .getResultList();
-    if (rows.size() > ReportRows.MAX_ROWS)
-      throw Refusal.field("to", "Too many rows for one file: use a shorter period");
-    return rows.stream()
+    return rows(delivered(SALES_BY_RESELLER), subject, period).stream()
         .map(
             r -> {
               var sales = (BigDecimal) r[3];
@@ -132,18 +112,7 @@ public class Reports {
    */
   @Transactional
   public List<ReportRows.ProductSales> salesByProduct(String subject, Period period) {
-    var rows =
-        OrderLine.getEntityManager()
-            .createQuery(SALES_BY_PRODUCT, Object[].class)
-            .setParameter("tenant", tenants.caller(subject).tenantId())
-            .setParameter("from", period.from())
-            .setParameter("to", period.to())
-            .setParameter("status", OrderRules.Status.DELIVERED.wire())
-            .setMaxResults(ReportRows.MAX_ROWS + 1)
-            .getResultList();
-    if (rows.size() > ReportRows.MAX_ROWS)
-      throw Refusal.field("to", "Too many rows for one file: use a shorter period");
-    return rows.stream()
+    return rows(delivered(SALES_BY_PRODUCT), subject, period).stream()
         .map(
             r ->
                 new ReportRows.ProductSales(
@@ -157,18 +126,7 @@ public class Reports {
    */
   @Transactional
   public List<ReportRows.DateSales> salesByDate(String subject, Period period) {
-    var rows =
-        SalesOrder.getEntityManager()
-            .createQuery(SALES_BY_DATE, Object[].class)
-            .setParameter("tenant", tenants.caller(subject).tenantId())
-            .setParameter("from", period.from())
-            .setParameter("to", period.to())
-            .setParameter("status", OrderRules.Status.DELIVERED.wire())
-            .setMaxResults(ReportRows.MAX_ROWS + 1)
-            .getResultList();
-    if (rows.size() > ReportRows.MAX_ROWS)
-      throw Refusal.field("to", "Too many rows for one file: use a shorter period");
-    return rows.stream()
+    return rows(delivered(SALES_BY_DATE), subject, period).stream()
         .map(
             r -> {
               var sales = (BigDecimal) r[2];
@@ -177,5 +135,31 @@ public class Reports {
                   (LocalDate) r[0], ((Number) r[1]).longValue(), sales, paid, sales.subtract(paid));
             })
         .toList();
+  }
+
+  private static TypedQuery<Object[]> query(String jpql) {
+    return SalesOrder.getEntityManager().createQuery(jpql, Object[].class);
+  }
+
+  /** A query of delivered orders only: sales are what was delivered. */
+  private static TypedQuery<Object[]> delivered(String jpql) {
+    return query(jpql).setParameter("status", OrderRules.Status.DELIVERED.wire());
+  }
+
+  /**
+   * The rows of a file in the caller's tenant and the period, read with one row more than a file
+   * holds so that a period with too many is refused on {@code to}, never cut short.
+   */
+  private List<Object[]> rows(TypedQuery<Object[]> query, String subject, Period period) {
+    var rows =
+        query
+            .setParameter("tenant", tenants.caller(subject).tenantId())
+            .setParameter("from", period.from())
+            .setParameter("to", period.to())
+            .setMaxResults(ReportRows.MAX_ROWS + 1)
+            .getResultList();
+    if (rows.size() > ReportRows.MAX_ROWS)
+      throw Refusal.field("to", "Too many rows for one file: use a shorter period");
+    return rows;
   }
 }

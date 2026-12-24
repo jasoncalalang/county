@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.UriInfo;
 import java.time.DateTimeException;
@@ -7,6 +8,9 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import ph.com.ridgewell.county.domain.Period;
 
 /**
@@ -16,6 +20,26 @@ import ph.com.ridgewell.county.domain.Period;
  */
 final class Periods {
   private Periods() {}
+
+  /**
+   * The two parameters as the contract states them. Their bound values are not used: {@link #read}
+   * reads the raw query, where an empty value is seen.
+   */
+  public static final class Query {
+    @Parameter(
+        required = true,
+        description = "The first delivery date, included",
+        schema = @Schema(type = SchemaType.STRING, format = "date"))
+    @QueryParam("from")
+    public String from;
+
+    @Parameter(
+        required = true,
+        description = "The last delivery date, included; the period is at most 366 days",
+        schema = @Schema(type = SchemaType.STRING, format = "date"))
+    @QueryParam("to")
+    public String to;
+  }
 
   private static final String ENTER = "Enter a date such as 2026-11-05";
   private static final String NOT_ORDERED = "Use a date on or after the start date";

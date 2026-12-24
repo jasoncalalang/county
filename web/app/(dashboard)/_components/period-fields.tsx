@@ -1,6 +1,7 @@
 "use client";
 // The two dates of a period of delivery dates, each with the message that refused it, and what
 // acts on them beside (plan PI8).
+import { useId } from "react";
 import type { Period, PeriodErrors } from "@/lib/dashboard/reports";
 import ui from "../../ui.module.css";
 
@@ -12,13 +13,15 @@ interface Props {
 }
 
 export function PeriodFields({ period, errors, onChange, children }: Props) {
+  // Ids of this instance: a screen the owner left stays in the page, hidden, with its own fields.
+  const id = useId();
   return (
     <fieldset className={ui.controls} style={{ border: 0, margin: 0, padding: 0, alignItems: "start" }}>
       <legend className={ui.label} style={{ marginBottom: 8 }}>
         Delivery dates
       </legend>
-      <DateField id="period-from" label="From" value={period.from} error={errors.from} onChange={(from) => onChange({ ...period, from })} />
-      <DateField id="period-to" label="To" value={period.to} error={errors.to} onChange={(to) => onChange({ ...period, to })} />
+      <DateField id={`${id}-from`} label="From" value={period.from} error={errors.from} onChange={(from) => onChange({ ...period, from })} />
+      <DateField id={`${id}-to`} label="To" value={period.to} error={errors.to} onChange={(to) => onChange({ ...period, to })} />
       {children}
     </fieldset>
   );

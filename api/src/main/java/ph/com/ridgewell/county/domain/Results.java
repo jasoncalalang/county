@@ -287,4 +287,7 @@ public final class Results {
       List<AuditChange> changes) {}
 
   public record AuditChange(Audit.Field field, String from, String to) {}
+
+  /** What a file import created. */
+  public record ImportSummary(int created) {}
 }

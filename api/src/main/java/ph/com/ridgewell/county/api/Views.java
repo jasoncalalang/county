@@ -461,4 +461,7 @@ public final class Views {
           String field,
       @Schema(nullable = true) String from,
       @Schema(nullable = true) String to) {}
+
+  @Schema(name = "ImportView", description = "How many rows a file import created")
+  public record ImportSummary(int created) {}
 }

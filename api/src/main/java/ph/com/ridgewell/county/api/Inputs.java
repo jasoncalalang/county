@@ -81,6 +81,19 @@ public final class Inputs {
     }
   }
 
+  /** The message of an import with too few or too many rows. */
+  private static final String IMPORT_ROWS = "Send 1 to 500 rows";
+
+  /** A file of products: each row is the body of a single create, checked the same way. */
+  public record ProductImport(
+      @NotNull UUID idempotencyKey,
+      @NotNull(message = IMPORT_ROWS) @Size(min = 1, max = 500, message = IMPORT_ROWS)
+          List<@NotNull @Valid Product> rows) {
+    List<Requests.Product> toRequests() {
+      return rows.stream().map(Product::toRequest).toList();
+    }
+  }
+
   /**
    * The address of a staff invitation. Every constraint says the same thing, so the one message
    * never depends on which fails first and never repeats the address.

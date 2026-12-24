@@ -3061,7 +3061,11 @@ test("statement: opened after Reports, its From and To are its own inputs", asyn
 // or none, and refuses what only it can know. The files are bytes made here, never files on disk.
 const csvFile = (text: string | Buffer, name = "list.csv") => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
 const importSection = (page: Page, kind: "products" | "resellers") => page.getByRole("region", { name: `Import ${kind}` });
-const chooseFile = (section: Locator, text: string | Buffer, name?: string) => section.getByLabel("Choose a CSV file").setInputFiles(csvFile(text, name));
+/** The chooser of a products file opens once the units are there; setInputFiles does not wait for that. */
+async function chooseFile(section: Locator, text: string | Buffer, name?: string) {
+  await expect(section.getByLabel("Choose a CSV file")).toBeEnabled();
+  await section.getByLabel("Choose a CSV file").setInputFiles(csvFile(text, name));
+}
 const importButton = (section: Locator) => section.getByRole("button", { name: "Import", exact: true });
 const THREE_PRODUCTS = 'name,unit,price,minimum\r\nHamonado,pack,120,\r\nTocino,KG,"1,320.50",1.5\r\n=1+1,pc,15,3\r\n';
 
@@ -3099,6 +3103,22 @@ test("import: from Products, the owner picks a file, sees 3 rows, imports them a
   await expect(table.getByRole("row", { name: /=1\+1/ })).toContainText("3 pc");
   expect(addresses.filter((address) => address.includes("import"))).toEqual([expect.stringMatching(/\/api\/imports\/products$/)]);
   expect(errors).toEqual([]);
+});
+
+test("import: a products file names the business's own units, and an unknown one is told which to use", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  expect((await request.post(`${API}/units`, { headers: OWNER, data: { name: "Tray", fractional: false } })).status()).toBe(201);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/import");
+  const section = importSection(page, "products");
+  await chooseFile(section, "name,unit,price\r\nEggs,crate,210\r\n");
+  await expect(section.getByText("Line 2, Unit: Use one of your units: kg, pack, pc, Tray", { exact: true })).toBeVisible();
+  await expect(importButton(section)).toBeDisabled();
+  await chooseFile(section, "name,unit,price\r\nEggs,tray,210\r\n");
+  await importButton(section).click();
+  await expect(section.getByText("Imported 1 product", { exact: true })).toBeVisible();
+  const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  expect(items).toEqual([expect.objectContaining({ name: "Eggs", unit: "Tray", fractional: false })]);
 });
 
 test("import: resellers come in from their own link, and each kind's template is a file the page accepts", async ({ browser, baseURL, request }) => {
@@ -3327,6 +3347,10 @@ test("import: an API from before it answers 404, and the page says so in plain w
   const page = await signedIn(browser, baseURL!);
   const errors = failures(page);
   await page.goto("/import");
+  // It has no units either, so a products file cannot be read.
+  const products = importSection(page, "products");
+  await expect(products.getByText("Could not load units, try again", { exact: true })).toBeVisible();
+  await expect(products.getByLabel("Choose a CSV file")).toBeDisabled();
   const section = importSection(page, "resellers");
   await chooseFile(section, "name,mobile\r\nBen,0917 123 4567\r\n");
   await importButton(section).click();

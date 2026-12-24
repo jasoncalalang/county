@@ -1,6 +1,6 @@
 // The owner's import of products or resellers from a CSV file (plan PI8). The browser reads the
 // file and names every bad line; the API takes typed rows and checks them again.
-import type { ProductInput, Unit } from "../api-types";
+import type { ProductInput, Unit, UnitView } from "../api-types";
 import { decodeCsv, MAX_BYTES, TOO_LARGE } from "../csv/decode";
 import { readCsv, type CsvRecord } from "../csv/read";
 import { parseQuantity } from "../quantity";
@@ -60,7 +60,10 @@ const FIELD_COLUMN = new Map([
   ["mobile", "Mobile"],
 ]);
 
-export const readProductRows = (text: string): FileRead<ProductInput> => readRows(text, "products", readProduct);
+export function readProductRows(text: string, units?: UnitView[]): FileRead<ProductInput> {
+  void units;
+  return readRows(text, "products", readProduct);
+}
 export const readResellerRows = (text: string): FileRead<ResellerRow> => readRows(text, "resellers", readReseller);
 
 function readRows<T>(text: string, kind: ImportKind, readRow: (cells: Cells) => RowRead<T>): FileRead<T> {
@@ -143,7 +146,8 @@ export interface ChosenFile {
 
 const READERS: Record<ImportKind, (text: string) => FileRead<ProductInput | ResellerRow>> = { products: readProductRows, resellers: readResellerRows };
 
-export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, kind: ImportKind, newKey: () => string): Promise<ChosenFile> {
+export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, kind: ImportKind, newKey: () => string, units?: UnitView[]): Promise<ChosenFile> {
+  void units;
   const refused = (message: string): ChosenFile => ({ count: 0, draft: null, errors: [], message });
   if (file.size > MAX_BYTES) return refused(TOO_LARGE);
   const bytes = await file.arrayBuffer().catch(() => null);
@@ -158,7 +162,7 @@ export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, k
 /** One section's reads of the files chosen in it. */
 export interface ImportReader {
   /** The file as read, or null when it was dropped, or another was chosen, before the read ended. */
-  read: (file: Pick<File, "size" | "arrayBuffer">) => Promise<ChosenFile | null>;
+  read: (file: Pick<File, "size" | "arrayBuffer">, units?: UnitView[]) => Promise<ChosenFile | null>;
   /** Drops the file whose read is still under way. */
   forget: () => void;
 }

@@ -16,6 +16,8 @@ const RESELLERS = "Mobile,Name\r\n0917 123 4567,Aling Rosa\r\n+639181234567,Ka B
 const section = (page: Page, kind: "products" | "resellers") => page.getByRole("region", { name: `Import ${kind}` });
 
 async function importFile(part: Locator, text: string) {
+  // The chooser of a products file opens once the units are there; setInputFiles does not wait for that.
+  await expect(part.getByLabel("Choose a CSV file")).toBeEnabled();
   await part.getByLabel("Choose a CSV file").setInputFiles({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
   await part.getByRole("button", { name: "Import", exact: true }).click();
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ProductInput, Unit } from "../api-types";
+import type { ProductInput, UnitView } from "../api-types";
 import { ApiError } from "./api";
 import {
   errorLabel,
@@ -29,13 +29,24 @@ const PRICE = "Enter a price above ₱0.00.";
 const NO_ROWS = "The file has no rows under its first line";
 const MOST = "Use at most 500 rows in a file";
 
-const product = (name: string, unit: Unit = "pack", price = 120, minOrderQuantity = 0): ProductInput => ({ name, unit, price, active: true, minOrderQuantity });
+const PACK = 1;
+const KG = 2;
+const TRAY = 3;
+const units: UnitView[] = [
+  { id: KG, name: "kg", fractional: true, active: true },
+  { id: PACK, name: "pack", fractional: false, active: true },
+  { id: TRAY, name: "Tray", fractional: false, active: true },
+  { id: 4, name: "Sack", fractional: true, active: false },
+];
+const UNIT = "Use one of your units: kg, pack, Tray";
+
+const product = (name: string, unitId = PACK, price = 120, minOrderQuantity = 0): ProductInput => ({ name, unitId, price, active: true, minOrderQuantity });
 
 describe("the first line of a products file", () => {
   it("names the columns in any order and case, minimum left out or not", () => {
     const rows = [product("Hamonado")];
-    expect(readProductRows("name,unit,price,minimum\r\nHamonado,pack,120,\r\n")).toEqual({ ok: true, rows, lines: [2] });
-    expect(readProductRows(" Price ,NAME,Unit\r\n120,Hamonado,pack\r\n")).toEqual({ ok: true, rows, lines: [2] });
+    expect(readProductRows("name,unit,price,minimum\r\nHamonado,pack,120,\r\n", units)).toEqual({ ok: true, rows, lines: [2] });
+    expect(readProductRows(" Price ,NAME,Unit\r\n120,Hamonado,pack\r\n", units)).toEqual({ ok: true, rows, lines: [2] });
   });
 
   it.each([
@@ -47,16 +58,16 @@ describe("the first line of a products file", () => {
     ["a semicolon file", "name;unit;price\r\nHamonado;pack;120"],
     ["nothing", ""],
   ])("is refused with the columns to use for %s", (_name, text) => {
-    expect(readProductRows(text)).toEqual({ ok: false, count: 0, message: PRODUCT_COLUMNS, errors: [] });
+    expect(readProductRows(text, units)).toEqual({ ok: false, count: 0, message: PRODUCT_COLUMNS, errors: [] });
   });
 });
 
 describe("readProductRows", () => {
   it("reads the unit in any case, the price as a person writes it and the minimum for its unit", () => {
-    const text = 'name,unit,price,minimum\r\n Hamonado , KG ,"₱1,200.50",1.5\r\nEmbutido,Pc,60,3\r\nTocino,pack,95.5,0\r\n';
-    expect(readProductRows(text)).toEqual({
+    const text = 'name,unit,price,minimum\r\n Hamonado , KG ,"₱1,200.50",1.5\r\nEmbutido,tray,60,3\r\nTocino,pack,95.5,0\r\n';
+    expect(readProductRows(text, units)).toEqual({
       ok: true,
-      rows: [product("Hamonado", "kg", 1200.5, 1.5), product("Embutido", "pc", 60, 3), product("Tocino", "pack", 95.5, 0)],
+      rows: [product("Hamonado", KG, 1200.5, 1.5), product("Embutido", TRAY, 60, 3), product("Tocino", PACK, 95.5, 0)],
       lines: [2, 3, 4],
     });
   });
@@ -69,12 +80,12 @@ describe("readProductRows", () => {
       `${"x".repeat(81)},pack,1.005,0.5`,
       "Longganisa,kg,95,1.0005",
     ].join("\n");
-    expect(readProductRows(text)).toEqual({
+    expect(readProductRows(text, units)).toEqual({
       ok: false,
       count: 4,
       errors: [
         { line: 3, column: "Name", message: NAME },
-        { line: 3, column: "Unit", message: "Use pack, kg or pc" },
+        { line: 3, column: "Unit", message: UNIT },
         { line: 3, column: "Price", message: PRICE },
         { line: 4, column: "Name", message: NAME },
         { line: 4, column: "Price", message: PRICE },
@@ -84,8 +95,44 @@ describe("readProductRows", () => {
     });
   });
 
+  it("finds a unit of the business by its name in any case, and sends its id", () => {
+    for (const cell of ["Tray", "tray", " TRAY "]) {
+      expect(readProductRows(`name,unit,price\nEggs,${cell},210\n`, units)).toEqual({ ok: true, rows: [product("Eggs", TRAY, 210)], lines: [2] });
+    }
+  });
+
+  it("refuses an unknown or a retired unit with the units to use, and does not repeat the cell", () => {
+    for (const cell of ["Crate", "Sack", "", "=1+1"]) {
+      expect(readProductRows(`name,unit,price,minimum\nEggs,${cell},210,1.5\n`, units), cell).toEqual({
+        ok: false,
+        count: 1,
+        errors: [{ line: 2, column: "Unit", message: UNIT }],
+      });
+    }
+  });
+
+  it("refuses a name that is two of the units once case is ignored: it cannot tell which", () => {
+    const twins: UnitView[] = [
+      { id: 7, name: "\u00c9tui", fractional: false, active: true },
+      { id: 8, name: "\u00e9tui", fractional: true, active: true },
+    ];
+    expect(readProductRows("name,unit,price\nEggs,\u00c9TUI,210\n", twins)).toEqual({
+      ok: false,
+      count: 1,
+      errors: [{ line: 2, column: "Unit", message: "Use one of your units: \u00c9tui, \u00e9tui" }],
+    });
+  });
+
+  it("takes a minimum of 1.5 for a unit that takes fractions, and refuses it for one that does not", () => {
+    expect(readProductRows("name,unit,price,minimum\nRice,kg,60,1.5\n", units)).toMatchObject({ ok: true, rows: [{ unitId: KG, minOrderQuantity: 1.5 }] });
+    expect(readProductRows("name,unit,price,minimum\nEggs,Tray,210,1.5\n", units)).toMatchObject({
+      ok: false,
+      errors: [{ line: 2, column: "Minimum", message: "Enter a whole number from 0 to 9999" }],
+    });
+  });
+
   it("refuses a line with more cells than the first, such as a price whose comma has no quotes", () => {
-    expect(readProductRows("name,unit,price\nHamonado,pack,1,200.50\n")).toEqual({
+    expect(readProductRows("name,unit,price\nHamonado,pack,1,200.50\n", units)).toEqual({
       ok: false,
       count: 1,
       errors: [{ line: 2, message: "More cells than the first line: put a value that has a comma in double quotes" }],
@@ -93,28 +140,28 @@ describe("readProductRows", () => {
   });
 
   it("reads the cells missing at the end of a line as empty", () => {
-    expect(readProductRows("name,unit,price,minimum\nHamonado,pack,120\n")).toMatchObject({ ok: true, rows: [product("Hamonado")] });
-    expect(readProductRows("name,unit,price\nHamonado,pack\n")).toMatchObject({ ok: false, errors: [{ line: 2, column: "Price", message: PRICE }] });
+    expect(readProductRows("name,unit,price,minimum\nHamonado,pack,120\n", units)).toMatchObject({ ok: true, rows: [product("Hamonado")] });
+    expect(readProductRows("name,unit,price\nHamonado,pack\n", units)).toMatchObject({ ok: false, errors: [{ line: 2, column: "Price", message: PRICE }] });
   });
 
   it("counts lines as the file has them, over blank lines and line breaks in quotes", () => {
     const text = 'name,unit,price\r\n\r\n"Ham\r\nonado",pack,120\r\nEmbutido,pack,0\r\n';
-    expect(readProductRows(text)).toMatchObject({ ok: false, count: 2, errors: [{ line: 5, column: "Price", message: PRICE }] });
+    expect(readProductRows(text, units)).toMatchObject({ ok: false, count: 2, errors: [{ line: 5, column: "Price", message: PRICE }] });
   });
 
   it("refuses no rows, and 501", () => {
     const rows = (count: number) => "name,unit,price\n" + "Ham,pack,1\n".repeat(count);
-    expect(readProductRows(rows(0))).toEqual({ ok: false, count: 0, message: NO_ROWS, errors: [] });
-    expect(readProductRows(rows(501))).toEqual({ ok: false, count: 0, message: MOST, errors: [] });
-    expect(readProductRows(rows(500))).toMatchObject({ ok: true });
+    expect(readProductRows(rows(0), units)).toEqual({ ok: false, count: 0, message: NO_ROWS, errors: [] });
+    expect(readProductRows(rows(501), units)).toEqual({ ok: false, count: 0, message: MOST, errors: [] });
+    expect(readProductRows(rows(500), units)).toMatchObject({ ok: true });
   });
 
   it("passes on why the file cannot be read at all", () => {
-    expect(readProductRows('name,unit,price\n"Ham,pack,1\n')).toEqual({ ok: false, count: 0, message: "Line 2 has a quote that is never closed", errors: [] });
+    expect(readProductRows('name,unit,price\n"Ham,pack,1\n', units)).toEqual({ ok: false, count: 0, message: "Line 2 has a quote that is never closed", errors: [] });
   });
 
   it("keeps a formula as the text it is", () => {
-    expect(readProductRows("name,unit,price\n=1+1,pack,1\n")).toMatchObject({ ok: true, rows: [{ name: "=1+1" }] });
+    expect(readProductRows("name,unit,price\n=1+1,pack,1\n", units)).toMatchObject({ ok: true, rows: [{ name: "=1+1" }] });
   });
 });
 
@@ -188,6 +235,15 @@ describe("importErrors", () => {
     });
   });
 
+  it("shows a refused unit in the Unit column, as this API release or the one before names it", () => {
+    expect(importErrors({ "rows[3].unitId": "This unit is retired", "rows[0].unit": "must match" }, lines)).toEqual({
+      errors: [
+        { line: 2, column: "Unit", message: "must match" },
+        { line: 5, column: "Unit", message: "This unit is retired" },
+      ],
+    });
+  });
+
   it("gives anything else as the message of the whole file", () => {
     expect(importErrors({ rows: "Send 1 to 500 rows" }, lines)).toEqual({ errors: [], message: "Send 1 to 500 rows" });
     expect(importErrors({ idempotencyKey: "must not be null" }, lines)).toEqual({ errors: [], message: "must not be null" });
@@ -221,7 +277,7 @@ describe("readImportFile", () => {
 
   it("makes a file of its kind a draft with a new key", async () => {
     const newKey = vi.fn(() => KEY);
-    expect(await readImportFile(file("name,unit,price\n\nHamonado,pack,120\n"), "products", newKey)).toEqual({
+    expect(await readImportFile(file("name,unit,price\n\nHamonado,pack,120\n"), "products", newKey, units)).toEqual({
       count: 1,
       draft: { key: KEY, rows: [product("Hamonado")], lines: [3] },
       errors: [],
@@ -232,12 +288,12 @@ describe("readImportFile", () => {
 
   it("makes no draft of a file with a wrong line, or that is not UTF-8", async () => {
     const newKey = vi.fn(() => KEY);
-    expect(await readImportFile(file("name,unit,price\nHamonado,pack,free\nTocino,kg,1\n"), "products", newKey)).toEqual({
+    expect(await readImportFile(file("name,unit,price\nHamonado,pack,free\nTocino,kg,1\n"), "products", newKey, units)).toEqual({
       count: 2,
       draft: null,
       errors: [{ line: 2, column: "Price", message: PRICE }],
     });
-    expect(await readImportFile(file(new Uint8Array([0x6e, 0xf1])), "products", newKey)).toEqual({
+    expect(await readImportFile(file(new Uint8Array([0x6e, 0xf1])), "products", newKey, units)).toEqual({
       count: 0,
       draft: null,
       errors: [],
@@ -248,13 +304,13 @@ describe("readImportFile", () => {
 
   it("refuses a large file by its size, before it reads a byte", async () => {
     const arrayBuffer = vi.fn(async () => new ArrayBuffer(0));
-    expect(await readImportFile({ size: 1_000_001, arrayBuffer }, "products", () => KEY)).toMatchObject({ draft: null, message: "The file is larger than 1 MB" });
+    expect(await readImportFile({ size: 1_000_001, arrayBuffer }, "products", () => KEY, units)).toMatchObject({ draft: null, message: "The file is larger than 1 MB" });
     expect(arrayBuffer).not.toHaveBeenCalled();
   });
 
   it("says so when the browser cannot read the file, such as one moved since it was chosen", async () => {
     const gone = { size: 10, arrayBuffer: () => Promise.reject(new DOMException("gone", "NotFoundError")) };
-    expect(await readImportFile(gone, "products", () => KEY)).toMatchObject({ draft: null, message: "Could not read the file, choose it again" });
+    expect(await readImportFile(gone, "products", () => KEY, units)).toMatchObject({ draft: null, message: "Could not read the file, choose it again" });
   });
 });
 
@@ -275,7 +331,7 @@ describe("importReader", () => {
     for (const name of ["Hamonado", "Tocino"]) {
       const { file, end } = pending(name);
       end();
-      expect(await read(file)).toEqual(draftOf(name));
+      expect(await read(file, units)).toEqual(draftOf(name));
     }
   });
 
@@ -283,7 +339,7 @@ describe("importReader", () => {
     for (const order of ["slow file last", "slow file first"]) {
       const { read } = reader();
       const [slow, late] = [pending("Hamonado"), pending("Tocino")];
-      const [first, second] = [read(slow.file), read(late.file)];
+      const [first, second] = [read(slow.file, units), read(late.file, units)];
       for (const each of order === "slow file last" ? [late, slow] : [slow, late]) each.end();
       expect(await first, order).toBeNull();
       expect(await second, order).toEqual(draftOf("Tocino"));
@@ -293,18 +349,18 @@ describe("importReader", () => {
   it("answers null for a file dropped before it was read, and reads the next one", async () => {
     const { read, forget } = reader();
     const [dropped, next] = [pending("Hamonado"), pending("Tocino")];
-    const first = read(dropped.file);
+    const first = read(dropped.file, units);
     forget();
     dropped.end();
     expect(await first).toBeNull();
     next.end();
-    expect(await read(next.file)).toEqual(draftOf("Tocino"));
+    expect(await read(next.file, units)).toEqual(draftOf("Tocino"));
   });
 
   it("says nothing of a dropped file the browser could not read", async () => {
     const { read, forget } = reader();
     const gone = pending("Hamonado");
-    const first = read(gone.file);
+    const first = read(gone.file, units);
     forget();
     gone.fail();
     expect(await first).toBeNull();
@@ -349,7 +405,7 @@ describe("templateCsv", () => {
   it("is the columns and one example, as a spreadsheet saves CSV UTF-8, and reads back", () => {
     expect(templateCsv("products")).toBe("\uFEFFname,unit,price,minimum\r\nHamonado,pack,120.00,5\r\n");
     expect(templateCsv("resellers")).toBe("\uFEFFname,mobile\r\nAling Rosa,0917 123 4567\r\n");
-    expect(readProductRows(templateCsv("products"))).toEqual({ ok: true, rows: [product("Hamonado", "pack", 120, 5)], lines: [2] });
+    expect(readProductRows(templateCsv("products"), units)).toEqual({ ok: true, rows: [product("Hamonado", PACK, 120, 5)], lines: [2] });
     expect(readResellerRows(templateCsv("resellers"))).toEqual({ ok: true, rows: [{ name: "Aling Rosa", mobile: "0917 123 4567" }], lines: [2] });
   });
 

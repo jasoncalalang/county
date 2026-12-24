@@ -545,6 +545,7 @@ test("J1.15 imports products and a reseller from files", async () => {
   });
 
   await journey.step("A file with a wrong price names its line", owner, async () => {
+    await expect(products.getByLabel("Choose a CSV file")).toBeEnabled();
     await products.getByLabel("Choose a CSV file").setInputFiles(file("name,unit,price\r\nEmbutido,pack,150\r\nSkinless,pack,free\r\n"));
     await expect(products.getByText("Line 3, Price")).toBeVisible();
     await expect(products.getByRole("button", { name: "Import", exact: true })).toBeDisabled();

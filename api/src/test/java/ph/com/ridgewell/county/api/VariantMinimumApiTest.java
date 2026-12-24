@@ -1,7 +1,9 @@
 package ph.com.ridgewell.county.api;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.SellingUnitCatalogApiTest.list;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 
@@ -84,5 +86,23 @@ class VariantMinimumApiTest {
     refused(
         place(s.ben(), by(s.largePack(), "23")), Map.of("lines[0].quantity", under(34, 33)));
     place(s.ben(), by(crate, "1")).then().statusCode(201);
+  }
+
+  // N3
+  @Test
+  void whatWasOrderedOfAVariantRetiredSinceStillCounts() throws SQLException {
+    SizeShop s = shop("variant-minimum-retired");
+    place(s.ben(), by(s.smallPack(), "10"), by(s.largePack(), "1")).then().statusCode(201);
+    minimum(s, 20);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", s.small());
+    }
+    list(s.ben())
+        .body("products.orderedQuantity", contains(11, 0))
+        .body("products.minOrderQuantity", contains(20, 0));
+    refused(
+        place(s.ben(), by(s.largePack(), "8")), Map.of("lines[0].quantity", under(20, 19)));
+    place(s.ben(), by(s.largePack(), "9")).then().statusCode(201);
+    list(s.ben()).body("products.orderedQuantity", contains(20, 0));
   }
 }

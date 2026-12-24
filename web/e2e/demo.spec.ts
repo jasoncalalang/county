@@ -4321,3 +4321,72 @@ test("variants: the link to the price tiers leaves the dialog behind, and Back o
   await variants(page).getByRole("button", { name: "Done" }).click();
   await expect(variants(page)).toHaveCount(0);
 });
+
+test("variants: from a second size to an order of both, on a phone with JavaScript off for the reseller", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CASE_SEED);
+  const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json();
+  const rosa = await resellerIdOf(request, "Aling Rosa");
+  expect((await request.put(`${API}/resellers/${rosa}/price-tier`, { headers: OWNER, data: { priceTierId: tier.id } })).status()).toBe(200);
+
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  await openVariants(page);
+  const dialog = variants(page);
+  await dialog.getByLabel("Label of what you sell now").fill("250 g");
+  await dialog.getByLabel("Label of the new variant").fill("500 g");
+  await dialog.getByLabel("Price per pack").fill("210");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await dialog.getByRole("link", { name: "Price tiers" }).click();
+  await page.getByRole("link", { name: "Prices", exact: true }).filter({ visible: true }).click();
+  const card = page.getByRole("listitem").filter({ hasText: "Longganisa" });
+  await card.getByRole("button", { name: "Base price" }).last().click();
+  await card.getByLabel("Tier price of Longganisa · 500 g, pack").fill("190");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("button", { name: "₱190.00" })).toBeVisible();
+
+  const phone = await browser.newContext({ javaScriptEnabled: false, viewport: { width: PHONE, height: 844 } });
+  const reseller = await phone.newPage();
+  await reseller.goto(link);
+  await expect(reseller.getByRole("group", { name: "Longganisa" })).toHaveCount(1);
+  await expect(reseller.getByText("Longganisa", { exact: true })).toHaveCount(1);
+  await expect(reseller.getByText("₱110.00")).toBeVisible();
+  await expect(reseller.getByText("₱190.00")).toBeVisible();
+  await expectFits(reseller, "the order page with a product of two variants");
+  await shot(reseller, "variants-order-page");
+  await reseller.getByLabel("Quantity of Longganisa · 250 g, pack").fill("2");
+  await reseller.getByLabel("Quantity of Longganisa · 500 g, pack").fill("3");
+  await reseller.getByRole("button", { name: "Place order" }).click();
+  await expect(reseller.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
+  await expect(reseller.getByRole("row", { name: "Longganisa · 250 g 2 pack × ₱110.00 ₱220.00" })).toBeVisible();
+  await expect(reseller.getByRole("row", { name: "Longganisa · 500 g 3 pack × ₱190.00 ₱570.00" })).toBeVisible();
+  await expectFits(reseller, "the confirmation of an order of two variants");
+  await shot(reseller, "variants-confirmation");
+  await phone.close();
+});
+
+test("variants: a retired size leaves the reseller's page, and what was ordered keeps its label", async ({ browser, baseURL, request }) => {
+  const link = await variantBusiness(request);
+  const orderId = await orderSizes(request, link);
+  await confirmOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+  await variants(page).getByRole("switch", { name: "Sell Longganisa · 500 g" }).click();
+  await expect(variantRow(page, "500 g")).toContainText("Retired");
+
+  const phone = await browser.newContext({ javaScriptEnabled: false, viewport: { width: PHONE, height: 844 } });
+  const reseller = await phone.newPage();
+  await reseller.goto(link);
+  await expect(reseller.getByText("Longganisa · 250 g", { exact: true })).toBeVisible();
+  await expect(reseller.getByRole("spinbutton")).toHaveCount(1);
+  await expect(reseller.getByText("500 g")).toHaveCount(0);
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await expect(reseller.getByRole("cell", { name: "Longganisa · 500 g" })).toBeVisible();
+  await phone.close();
+
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByRole("row", { name: "Longganisa · 500 g 3 pack ₱210.00 ₱630.00" })).toBeVisible();
+  await page.goto("/production-run");
+  await expect(page.getByRole("row", { name: "Longganisa · 250 g pack 2 1" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Longganisa · 500 g pack 3 1" })).toBeVisible();
+});

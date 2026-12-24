@@ -107,6 +107,34 @@ export interface ProductView {
   active: boolean;
   /** Least a reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
+  /** Its base unit first, retired ones too. Absent from an API release before selling units. */
+  sellingUnits?: SellingUnitView[];
+}
+
+/** A unit a product is sold by, with its own price (plan PI9). */
+export interface SellingUnitView {
+  id: number;
+  unitId: number;
+  /** The unit's name now. */
+  unit: string;
+  fractional: boolean;
+  /** How many of the product's base unit it holds; 1 for the base unit itself. */
+  contains: number;
+  price: number;
+  /** A retired one cannot be ordered. */
+  active: boolean;
+}
+
+export interface SellingUnitInput {
+  unitId: number;
+  contains: number;
+  price: number;
+}
+
+export interface SellingUnitEditInput {
+  price: number;
+  /** Left out, the stored state is kept. */
+  active?: boolean;
 }
 
 export interface ProductInput {

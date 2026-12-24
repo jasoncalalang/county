@@ -4140,6 +4140,29 @@ test("variants: the owner renames, retires and restores a size, and sells one of
   await expect(variantRow(page, "250 g")).not.toContainText("Case");
 });
 
+test("variants: a restore refused for its label is forgotten once the size is renamed", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const id = await productIdOf(request, "Longganisa");
+  const { id: old } = await (await request.post(`${API}/products/${id}/variants`, { headers: OWNER, data: { label: "1 kg", price: 400 } })).json();
+  expect((await request.put(`${API}/products/${id}/variants/${old}`, { headers: OWNER, data: { label: "500 g", active: false } })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+
+  const retired = variants(page).getByRole("listitem").filter({ hasText: "₱400.00" });
+  const sell = retired.getByRole("switch");
+  await sell.click();
+  await expect(retired.getByRole("alert")).toHaveText("An active variant already has this label");
+  await expect(sell).not.toBeChecked();
+  await retired.getByRole("button", { name: "500 g", exact: true }).click();
+  await retired.getByLabel("Label of Longganisa · 500 g").fill("500 g old");
+  await retired.getByRole("button", { name: "Save" }).click();
+  await expect(retired.getByRole("button", { name: "500 g old", exact: true })).toBeVisible();
+  await expect(retired.getByRole("alert")).toHaveCount(0);
+  await sell.click();
+  await expect(sell).toBeChecked();
+});
+
 test("variants: staff read them and have no control, and the API refuses them", async ({ browser, baseURL, request }) => {
   await variantBusiness(request);
   const id = await productIdOf(request, "Longganisa");

@@ -109,11 +109,12 @@ export function addedNote({ label, price }: NewVariantInput): string {
 
 /**
  * What opens a product's variants: how many it has, or "Variants" for one. None for staff when
- * there is no label to read, and none for an API release before variants.
+ * that one has no label and is on sale, which the row says already, and none for an API release
+ * before variants.
  */
 export function variantsControl({ variants = [] }: Pick<ProductView, "variants">, owner: boolean): string | null {
   if (variants.length > 1) return `${variants.length} variants`;
-  return variants.length === 1 && (owner || variants[0].label) ? "Variants" : null;
+  return variants.length === 1 && (owner || variants[0].label || !variants[0].active) ? "Variants" : null;
 }
 
 /** What a variant is sold by, retired ones too. An API release before variants names none: all of the product's. */

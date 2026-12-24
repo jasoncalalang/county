@@ -261,14 +261,15 @@ class VariantOrderingApiTest {
     long byReseller = delivered(s);
     long byOwner = delivered(s);
     save(s.ham(), s.large(), variant("Half kilo", true)).then().statusCode(200);
-    String received =
-        DiscrepancyFixtures.body(
-            SellingUnitDiscrepancyApiTest.by(s.smallPack(), "0"),
-            SellingUnitDiscrepancyApiTest.by(s.largePack(), "1"));
+    String[] received = {
+      SellingUnitDiscrepancyApiTest.by(s.smallPack(), "0"),
+      SellingUnitDiscrepancyApiTest.by(s.largePack(), "1")
+    };
     for (Response report :
         List.of(
-            DiscrepancyFixtures.fileAsReseller(s.ben(), byReseller, received),
-            DiscrepancyFixtures.fileAsOwner(byOwner, received)))
+            DiscrepancyFixtures.fileAsReseller(
+                s.ben(), byReseller, DiscrepancyFixtures.body(received)),
+            DiscrepancyFixtures.fileAsOwner(byOwner, DiscrepancyFixtures.body(received))))
       report
           .then()
           .statusCode(201)

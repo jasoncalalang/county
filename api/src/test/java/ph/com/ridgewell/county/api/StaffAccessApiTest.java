@@ -177,7 +177,8 @@ class StaffAccessApiTest {
               "product_tier_price",
               "reseller",
               "delivery_blackout",
-              "cutoff_override"))
+              "cutoff_override",
+              "import_batch"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -710,5 +711,61 @@ class StaffAccessApiTest {
     }
     for (String url : reports(w))
       given().basePath("").get(url).then().statusCode(404).body("detail", is("Not found"));
+  }
+
+  /** Plan PI8, R2: the imports. */
+  private static final List<String> IMPORTS =
+      List.of("POST imports/products", "POST imports/resellers");
+
+  private static Response importWalk(String operation) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(AccessTable.validBody(operation))
+        .post("/api/" + operation.replace("POST ", ""));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-imports",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-imports")})
+  void staffAreRefusedTheImportsAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-imports-owner", "access-staff-imports");
+    String before = everythingOf(w);
+    for (String operation : IMPORTS) refusedAsOwnerOnly(importWalk(operation));
+    assertEquals(before, everythingOf(w));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-imports",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-imports")})
+  void theOwnerMakesTheImportsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-imports", "access-owner-imports-staff");
+    String before = everythingOf(w);
+    for (String operation : IMPORTS)
+      importWalk(operation).then().statusCode(201).body("created", is(1));
+    assertNotEquals(before, everythingOf(w));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-imports",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-imports")})
+  void aRemovedStaffMemberIsNotFoundOnTheImports() throws SQLException {
+    World w = world("access-removed-imports-owner", "access-removed-imports");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (String operation : IMPORTS)
+      importWalk(operation).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
   }
 }

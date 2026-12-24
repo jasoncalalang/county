@@ -302,6 +302,12 @@ button:disabled {
 .field input[aria-invalid="true"] {
   border-color: var(--danger);
 }
+/* The browser draws the chosen file's name: a long one is cut inside the box, never past the page. */
+.field input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+}
 .fieldError {
   font-size: 14px;
   line-height: 20px;

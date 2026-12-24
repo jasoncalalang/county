@@ -80,11 +80,12 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 28 are `OWNER` only (the 13 before staff,
+verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 30 are `OWNER` only (the 13 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
-`PUT /resellers/{id}/delivery-days`, and the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
-`GET /exports/sales-by-product`, `GET /exports/sales-by-date` and `GET /resellers/{id}/statement`). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
+`PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
+`GET /exports/sales-by-product`, `GET /exports/sales-by-date` and `GET /resellers/{id}/statement`, and the two imports:
+`POST /imports/products` and `POST /imports/resellers`). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
 staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -118,6 +119,8 @@ creation, edit, block, unblock, link reissue and delivery days, the settings and
 without delivery added or removed, a staff invitation, its cancellation, a join and a removal, and a quote's creation, send and
 cancel), each with the actor's user id, the time and, where values changed,
 one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
+An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
+replayed import records nothing.
 Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
@@ -355,6 +358,25 @@ type the operation does not answer) is Problem Details as JSON whatever the `Acc
 comes from the authentication layer before the reports' code runs, and on a file it is `text/csv` "Not Authenticated". Addresses
 hold dates and a reseller id only, so no name or number reaches an access log.
 
+Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the
+file: the dashboard reads the CSV and sends typed rows. `POST /imports/products` and `POST /imports/resellers`, both `OWNER` only, in
+`OwnerImportResource`, take `{idempotencyKey, rows}` with 1 to 500 rows, each row the body of a single create (`Inputs.Product`,
+`Inputs.Reseller`) under the same checks, and created by the same code (`Catalog.add`, `Resellers.add`): a product left without
+`active` or a minimum is active with none, and a reseller gets its own link for 90 days. All the rows are created or none is: 201
+`{created}` (`ImportView`). It creates only; nothing that exists is changed. A refusal is a 422 with every refused row
+under its path (`rows[3].price`), no cell repeated: first the form of each row, then the unit's rule for a minimum, a name or number
+that is in the file more than once (on each later row; "This name is in the file more than once"), and one an active product or any
+reseller of the business already has ("An active product already has this name", "Another reseller already has this number"). A name
+is compared without its case; the database's unique indexes decide, so a row another request commits meanwhile is a 409 and nothing
+of the file is kept. The key is a UUID used once in the business: the same key again is 200 with the first answer and creates
+nothing, whatever the rows, and the other kind's key is 409 ("Idempotency key already used"). `import_batch` keeps the kind, the
+key, the count, who imported and when, and no name or number. Request bodies over 1 MB are 413 with no body, on every operation
+(`quarkus.http.limits.max-body-size`; the default was 10 MB, and the largest other body is a 50-line quote). Deploy note: that limit
+starts with this release. V17 is expand-first: the previous release, built from H3 on, starts on this schema and ignores
+the table; imported products and resellers are ordinary rows and stay, with their audit entries, and after the roll forward a key
+still replays. After a rollback, keep `V17__import_batches.sql` unchanged on `main`. A release built before H3 does not start on this
+schema.
+
 Short-delivery reports (ADR 0012): a delivered order takes one report, filed by its reseller or by the
 owner, listing only the products whose received quantity differs from what was ordered (`lines`, 1 to
 50, each `{productId, receivedQuantity}`; products left out arrived as ordered), an optional `note` of
@@ -469,6 +491,14 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   the row first, waited on its `UPDATE`, and wrote back every column as read, undoing the order and quote numbers (the next
   placement then collided on `UNIQUE (tenant_id, number)`), and a window or setting saved in between. Placement reads the window
   from the row it holds for writing, so a window saved during a placement applies to the next one.
+
+  An import (`persistence/Imports`, PI8) takes the business row for writing the same way, before it reads anything of the
+  business, and locks nothing else. It waits for a placement that holds the row, and two imports of one business run one after
+  the other. Under that lock it looks the idempotency key up before any rule, so the retry of a finished import is answered and
+  not refused as duplicates of its own rows; then it checks the rows, reads the clock once and inserts. `UNIQUE (tenant_id,
+  idempotency_key)` on `import_batch` backs the key up, and the unique indexes on active product names and
+  resellers' numbers decide what is a duplicate: a create that commits meanwhile is a 409 and the whole import rolls back. The
+  rows it inserts, `import_batch` and the audit entries included, are not lock targets.
 
   The delivery calendar's rows (`delivery_blackout`, `cutoff_override`) are not a lock target. Every save takes the business
   row for writing first and locks nothing else; placing, creating a quote and accepting one read the rows after they hold that

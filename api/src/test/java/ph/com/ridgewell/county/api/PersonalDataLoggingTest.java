@@ -95,4 +95,37 @@ class PersonalDataLoggingTest {
     }
     assertEquals(List.of(), leaks, "a mobile number reached the log");
   }
+
+  /** Plan PI8, L1: the unique index refuses a row of an import that found the number free. */
+  @Test
+  @TestSecurity(
+      user = "personal-data-import",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "personal-data-import")})
+  void aNumberTheDatabaseRefusesInAnImportIsNotWrittenToTheLog() throws Exception {
+    long tenant;
+    try (Connection c = dataSource.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "personal-data-import");
+    }
+    var response =
+        BlockedRequest.whileHeld(
+            dataSource,
+            holder -> ReportFixtures.reseller(holder, tenant, "Rosa", "+" + NORMALISED),
+            true,
+            () ->
+                ImportFixtures.postResellers(
+                    ImportFixtures.body(
+                        java.util.UUID.randomUUID(),
+                        ImportFixtures.reseller("Rosa again", MOBILE))));
+    assertEquals(409, response.statusCode());
+
+    List<String> leaks;
+    synchronized (captured) {
+      leaks =
+          captured.stream()
+              .filter(line -> line.contains(NORMALISED) || line.contains(MOBILE))
+              .toList();
+    }
+    assertEquals(List.of(), leaks, "a mobile number reached the log");
+  }
 }

@@ -1,5 +1,6 @@
 "use client";
 // 6.6 Resellers and their order links (functional spec 3.3).
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import type { PriceTierView, ResellerView } from "@/lib/api-types";
@@ -121,9 +122,16 @@ export default function ResellersPage() {
     <>
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>Resellers</h1>
-        <button type="button" className={ui.primary} onClick={() => setModal({ kind: "add" })}>
-          Add reseller
-        </button>
+        <div className={ui.actions}>
+          {owner && (
+            <Link href="/import" className={ui.secondary}>
+              Import
+            </Link>
+          )}
+          <button type="button" className={ui.primary} onClick={() => setModal({ kind: "add" })}>
+            Add reseller
+          </button>
+        </div>
       </div>
 
       {searchable && (

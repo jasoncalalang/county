@@ -104,7 +104,9 @@ final class BlockedRequest {
   /**
    * Waits until some backend is blocked by the holder. It asks on a connection of its own, in
    * autocommit: inside the holder's transaction PostgreSQL may keep showing the activity it first
-   * saw. Counting only what the holder blocks ignores lock waits elsewhere in a shared database.
+   * saw. Counting only what the holder blocks ignores lock waits elsewhere in a shared database. A
+   * request queued for the same row behind one that waits is blocked by that one, so the count
+   * follows the queue back to the holder.
    */
   private static void awaitBlockedBy(DataSource source, int holderPid)
       throws SQLException, InterruptedException {
@@ -121,8 +123,11 @@ final class BlockedRequest {
             ((Number)
                     TestSql.one(
                             watcher,
-                            "SELECT count(*) AS n FROM pg_stat_activity"
-                                + " WHERE ? = ANY(pg_blocking_pids(pid))",
+                            "WITH RECURSIVE blocked(pid) AS (SELECT pid FROM pg_stat_activity"
+                                + " WHERE ? = ANY(pg_blocking_pids(pid)) UNION SELECT a.pid FROM"
+                                + " pg_stat_activity a JOIN blocked b"
+                                + " ON b.pid = ANY(pg_blocking_pids(a.pid)))"
+                                + " SELECT count(*) AS n FROM blocked",
                             holderPid)
                         .get("n"))
                 .longValue();

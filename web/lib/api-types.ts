@@ -95,6 +95,11 @@ export interface ProductInput {
   minOrderQuantity?: number;
 }
 
+/** What a file import created (plan PI8). */
+export interface ImportView {
+  created: number;
+}
+
 export interface ResellerView {
   id: number;
   name: string;

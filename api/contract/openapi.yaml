@@ -444,6 +444,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DiscrepancyLineView"
+    ImportView:
+      description: How many rows a file import created
+      type: object
+      properties:
+        created:
+          type: integer
+          format: int32
     Invitation:
       type: object
       required:
@@ -843,6 +850,20 @@ components:
           maximum: 9999
           minimum: 0
           multipleOf: 0.001
+    ProductImport:
+      type: object
+      required:
+      - idempotencyKey
+      - rows
+      properties:
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+          minItems: 1
+          maxItems: 500
     ProductView:
       type: object
       properties:
@@ -1114,6 +1135,20 @@ components:
             format: int32
             maximum: 7
             minimum: 1
+    ResellerImport:
+      type: object
+      required:
+      - idempotencyKey
+      - rows
+      properties:
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reseller"
+          minItems: 1
+          maxItems: 500
     ResellerTier:
       type: object
       properties:
@@ -1559,6 +1594,70 @@ paths:
         "403":
           description: Not Allowed
       summary: Sales By Reseller
+      security:
+      - SecurityScheme: []
+  /api/imports/products:
+    post:
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductImport"
+        required: true
+      responses:
+        "201":
+          description: Every row was created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportView"
+        "200":
+          description: "The key was already used: the first answer, and nothing created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Products
+      security:
+      - SecurityScheme: []
+  /api/imports/resellers:
+    post:
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResellerImport"
+        required: true
+      responses:
+        "201":
+          description: Every row was created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportView"
+        "200":
+          description: "The key was already used: the first answer, and nothing created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Resellers
       security:
       - SecurityScheme: []
   /api/invitations:

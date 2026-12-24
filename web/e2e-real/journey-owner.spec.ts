@@ -532,7 +532,42 @@ test("J1.14 downloads the files and prints a statement", async () => {
   });
 });
 
-test("J1.15 signs out, and nobody else gets in", async ({ browser }) => {
+test("J1.15 imports products and a reseller from files", async () => {
+  const file = (text: string) => ({ name: "list.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+  const products = owner.getByRole("region", { name: "Import products" });
+  const resellers = owner.getByRole("region", { name: "Import resellers" });
+
+  await journey.step("Import, opened from Products", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Products", exact: true }).click();
+    await owner.getByRole("link", { name: "Import", exact: true }).filter({ visible: true }).click();
+    await expect(owner.getByRole("heading", { name: "Import", exact: true, level: 1 })).toBeVisible();
+    await expect(products.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+  });
+
+  await journey.step("A file with a wrong price names its line", owner, async () => {
+    await products.getByLabel("Choose a CSV file").setInputFiles(file("name,unit,price\r\nEmbutido,pack,150\r\nSkinless,pack,free\r\n"));
+    await expect(products.getByText("Line 3, Price")).toBeVisible();
+    await expect(products.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+  });
+
+  await journey.step("The corrected file is imported, and a reseller from another", owner, async () => {
+    await products.getByLabel("Choose a CSV file").setInputFiles(file("name,unit,price\r\nEmbutido,pack,150\r\nSkinless,pack,85\r\n"));
+    await expect(products.getByText("2 rows", { exact: true })).toBeVisible();
+    await products.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(products.getByText("Imported 2 products", { exact: true })).toBeVisible();
+    await resellers.getByLabel("Choose a CSV file").setInputFiles(file("name,mobile\r\nMang Tomas,0919 123 4567\r\n"));
+    await resellers.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(resellers.getByText("Imported 1 reseller", { exact: true })).toBeVisible();
+  });
+
+  await journey.step("The imported products are on Products", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Products", exact: true }).click();
+    await expect(owner.getByRole("row", { name: /Embutido/ })).toContainText("₱150.00");
+    await expect(owner.getByRole("row", { name: /Skinless/ })).toContainText("₱85.00");
+  });
+});
+
+test("J1.16 signs out, and nobody else gets in", async ({ browser }) => {
   await journey.step("Signed out, back at the sign-in screen", owner, async () => {
     await owner.getByRole("button", { name: "Sign out" }).click();
     await expect(owner).toHaveURL(/\/$/);

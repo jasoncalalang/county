@@ -1,5 +1,6 @@
 "use client";
 // 6.7 Products: the price list resellers see (functional spec 3.2).
+import Link from "next/link";
 import { useState } from "react";
 import type { ProductInput, ProductView, Unit } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
@@ -138,9 +139,14 @@ export default function ProductsPage() {
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>Products</h1>
         {owner && (
-          <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
-            Add product
-          </button>
+          <div className={ui.actions}>
+            <Link href="/import" className={ui.secondary}>
+              Import
+            </Link>
+            <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
+              Add product
+            </button>
+          </div>
         )}
       </div>
 

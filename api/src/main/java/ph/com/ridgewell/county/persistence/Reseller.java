@@ -61,4 +61,9 @@ public class Reseller extends PanacheEntityBase {
         .withLock(lock)
         .singleResultOptional();
   }
+
+  /** Whether a reseller of the tenant has this number, in the stored form. */
+  public static boolean mobileTaken(long tenant, String mobile) {
+    return count("tenantId = ?1 and mobile = ?2", tenant, mobile) > 0;
+  }
 }

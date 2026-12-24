@@ -92,6 +92,11 @@ Each file is a story on its own owner, so tenants never share data.
   CRLF and starts both cells with a `'`; the three sales files agree on the sale; the statement shows the order, Unpaid and the
   line on input tax. A second owner's four files are headers alone, and the first owner's statement address says "Could not load
   the statement, try again" and shows nothing of theirs (the API's 404).
+- `import.spec.ts`: Import (PI8). The owner imports three products and two resellers from two files on the Import screen; they are
+  in the lists with their prices, unit and minimum, an imported reseller's link opens the price list, and a product named `=1+1`
+  shows as text; the Audit log names the owner beside each of the five and shows no number or link; the same files again name every
+  line as already there and add nothing, to the lists or to the log; a second owner starts with none of it and imports the same names
+  and numbers as their own.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 
@@ -105,7 +110,7 @@ save, Sign out, the status chips, the Cancel order and Cancel quote dialogs, the
 
 | Spec | Who and what | Viewport | Pictures |
 |---|---|---|---|
-| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, invites a staff member who joins and is removed (J1.11), reads who changed what in the Audit log (J1.12), keeps a delivery calendar: a Saturday cut-off, a closed day with a note and a reseller delivered on Tue and Fri only (J1.13), saves Sales by reseller for order 1's delivery date and shows Aling Rosa's statement of account for it (J1.14), then signs out (J1.15); another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
+| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, invites a staff member who joins and is removed (J1.11), reads who changed what in the Audit log (J1.12), keeps a delivery calendar: a Saturday cut-off, a closed day with a note and a reseller delivered on Tue and Fri only (J1.13), saves Sales by reseller for order 1's delivery date and shows Aling Rosa's statement of account for it (J1.14), imports two products and a reseller from files after a wrong price is named by its line (J1.15), then signs out (J1.16); another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
 | `journey-reseller.spec.ts` | A reseller with a link, JavaScript off: orders, cancels, is too late to cancel, accepts a quote, reports a short delivery and sees it answered; another reseller's order and a blocked link answer 404 | 390 x 844 | `reseller/` |
 | `journey-owner-phone.spec.ts` | The owner at the market: confirms, delivers and marks paid from the cards of a 390 px screen, and looks through Resellers, Products, Price tiers and Settings, and none of the ten screens scrolls sideways | 390 x 900 | `owner-phone/` |
 

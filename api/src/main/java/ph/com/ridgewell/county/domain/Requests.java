@@ -35,6 +35,9 @@ public final class Requests {
   public record Product(
       String name, String unit, BigDecimal price, Boolean active, BigDecimal minOrderQuantity) {}
 
+  /** A reseller's name and mobile number, the number still as it was typed. */
+  public record Reseller(String name, String mobile) {}
+
   /** A quantity of a product on an order or a quote. */
   public record Line(long productId, BigDecimal quantity) {}
 

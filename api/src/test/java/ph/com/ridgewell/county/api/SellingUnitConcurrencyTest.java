@@ -124,6 +124,33 @@ class SellingUnitConcurrencyTest {
     assertEquals(200, response.statusCode());
   }
 
+  // C2
+  @Test
+  @TestSecurity(
+      user = "selling-tier-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-waits")})
+  void aTierPriceOfASellingUnitIsSetAndClearedAfterAPlacementThatHoldsTheProduct()
+      throws Exception {
+    CaseShop s = caseShop("selling-tier-waits");
+    BlockedRequest.Held placement =
+        holder -> TestSql.rows(holder, "SELECT id FROM product WHERE id = ? FOR SHARE", s.ham());
+    var set =
+        BlockedRequest.whileHeld(
+            source,
+            placement,
+            true,
+            () -> SellingUnitTierPriceApiTest.set(s.ham(), s.crate(), s.gold(), "2200"));
+    assertEquals(200, set.statusCode());
+    var cleared =
+        BlockedRequest.whileHeld(
+            source,
+            placement,
+            true,
+            () -> SellingUnitTierPriceApiTest.clear(s.ham(), s.crate(), s.gold()));
+    assertEquals(204, cleared.statusCode());
+  }
+
   /** Places 1 Case and 1 pack while both are being repriced; the prices the order has. */
   private List<Float> whileRepriced(CaseShop s, boolean commit) throws Exception {
     var response =

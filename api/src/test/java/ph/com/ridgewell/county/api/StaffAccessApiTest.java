@@ -773,7 +773,7 @@ class StaffAccessApiTest {
   }
 
   /** Plan PI9, S6: the business's units. */
-  private static final List<String> UNITS = 
+  private static final List<String> UNITS =
       List.of("GET units", "POST units", "PUT units/{id}");
 
   private static Response unitWalk(World w, String operation) {

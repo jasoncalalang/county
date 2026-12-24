@@ -163,8 +163,19 @@ export interface ImportReader {
   forget: () => void;
 }
 
-export function importReader(_kind: ImportKind, _newKey: () => string): ImportReader {
-  throw new Error("not implemented");
+/** Only the file chosen last counts: a slow read must not replace it when it ends. */
+export function importReader(kind: ImportKind, newKey: () => string): ImportReader {
+  let latest = 0;
+  return {
+    async read(file) {
+      const mine = ++latest;
+      const chosen = await readImportFile(file, kind, newKey);
+      return mine === latest ? chosen : null;
+    },
+    forget() {
+      latest += 1;
+    },
+  };
 }
 
 /** The file after the API refused the import: the lines it named, else what to say. */

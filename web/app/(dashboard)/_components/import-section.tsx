@@ -9,7 +9,7 @@ import {
   importBody,
   importedMessage,
   importPath,
-  readImportFile,
+  importReader,
   refusedImport,
   rowCount,
   templateCsv,
@@ -25,19 +25,28 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
   // Ids of this instance: the page has two, and Next keeps a screen the owner left in the page.
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  const [reader] = useState(() => importReader(kind, () => crypto.randomUUID()));
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [imported, setImported] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  /** Nothing to import, neither the file on the screen nor one still being read. */
+  function drop() {
+    reader.forget();
+    setChosen(null);
+  }
+
   /** The input holds no file, so that choosing the same one again, corrected, is a change. */
   function clear() {
-    setChosen(null);
+    drop();
     if (input.current) input.current.value = "";
   }
 
   async function choose(file: File | undefined) {
     setImported(null);
-    setChosen(file ? await readImportFile(file, kind, () => crypto.randomUUID()) : null);
+    drop();
+    const read = file && (await reader.read(file));
+    if (read) setChosen(read);
   }
 
   async function send() {

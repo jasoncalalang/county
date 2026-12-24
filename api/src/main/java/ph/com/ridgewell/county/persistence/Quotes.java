@@ -307,6 +307,7 @@ public class Quotes {
             .map(
                 l ->
                     new Results.QuoteLine(
+                        l.sellingUnitId,
                         l.productId,
                         l.productName,
                         l.unitName,

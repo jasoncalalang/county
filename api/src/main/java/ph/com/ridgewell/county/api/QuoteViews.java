@@ -29,6 +29,7 @@ final class QuoteViews {
             .map(
                 l ->
                     new Views.QuoteLine(
+                        l.sellingUnitId(),
                         l.productId(),
                         l.productName(),
                         l.unit(),

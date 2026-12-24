@@ -350,6 +350,7 @@ public final class Views {
 
   @Schema(name = "QuoteLineView")
   public record QuoteLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,

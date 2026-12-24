@@ -228,6 +228,7 @@ public final class Results {
       List<RecentOrder> recentOrders) {}
 
   public record QuoteLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,

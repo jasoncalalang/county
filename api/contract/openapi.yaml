@@ -1015,6 +1015,9 @@ components:
     QuoteLineView:
       type: object
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
         productId:
           type: integer
           format: int64

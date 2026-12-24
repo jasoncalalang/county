@@ -127,6 +127,16 @@ public final class Inputs {
     }
   }
 
+  /** A saved selling unit. A body that carries a unit or what it contains changes neither. */
+  public record SellingUnitEdit(
+      @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
+          BigDecimal price,
+      Boolean active) {
+    Requests.SellingUnitEdit toRequest() {
+      return new Requests.SellingUnitEdit(price, active);
+    }
+  }
+
   /** The message of an import with too few or too many rows. */
   private static final String IMPORT_ROWS = "Send 1 to 500 rows";
 

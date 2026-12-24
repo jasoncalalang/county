@@ -105,6 +105,54 @@ public class SellingUnits {
     return added;
   }
 
+  /**
+   * Reprices, retires or restores a selling unit, the base unit too: its price is the product's.
+   * What a selling unit contains and its unit never change; another size is another selling unit.
+   */
+  @Transactional
+  public Results.SellingUnit update(
+      String subject, long productId, long id, Requests.SellingUnitEdit input) {
+    var caller = tenants.caller(subject);
+    long tenant = caller.tenantId();
+    var product =
+        Product.inTenant(tenant, productId, PESSIMISTIC_WRITE).orElseThrow(Refusal::notFound);
+    var before = of(product, id);
+    boolean active = input.active() == null ? before.active() : input.active();
+    if (active && !before.active() && soldBesides(tenant, before))
+      throw Refusal.field("active", ALREADY_SOLD);
+    BigDecimal price = input.price().setScale(2, RoundingMode.UNNECESSARY);
+    SellingUnit.update(
+        "price = ?1, active = ?2 where tenantId = ?3 and id = ?4", price, active, tenant, id);
+    if (base(product).id() == id) {
+      product.price = price;
+      Product.flush();
+    }
+    var saved = of(product, id);
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.SELLING_UNIT_UPDATED,
+        Audit.Target.sellingUnit(productId, id),
+        AuditChanges.sellingUnit(before, saved));
+    return saved;
+  }
+
+  /** The selling unit of the product that has this id, or 404. */
+  private Results.SellingUnit of(Product product, long id) {
+    return of(product).stream().filter(s -> s.id() == id).findFirst().orElseThrow(Refusal::notFound);
+  }
+
+  /** Whether another selling unit of the same variant is in use with the same unit. */
+  private static boolean soldBesides(long tenant, Results.SellingUnit retired) {
+    return SellingUnit.count(
+            "tenantId = ?1 and unitId = ?2 and active = true and variantId ="
+                + " (select r.variantId from SellingUnit r where r.id = ?3)",
+            tenant,
+            retired.unitId(),
+            retired.id())
+        > 0;
+  }
+
   /** Refuses a unit that cannot be one more bigger unit beside those a variant is sold by. */
   private static void check(Unit unit, List<Results.SellingUnit> sold) {
     var base = sold.getFirst();

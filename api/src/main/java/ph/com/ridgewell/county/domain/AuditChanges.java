@@ -60,7 +60,7 @@ public final class AuditChanges {
 
   public static List<Audit.Change> sellingUnit(
       Results.SellingUnit before, Results.SellingUnit after) {
-    throw new UnsupportedOperationException();
+    return diff(values(before), values(after));
   }
 
   /** A tier price before and after; null is no tier price, so the product's base price. */

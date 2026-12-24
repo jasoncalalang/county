@@ -56,6 +56,9 @@ public final class Requests {
   /** A bigger unit to sell a product by: how many of its base unit it holds, and its price. */
   public record SellingUnit(long unitId, int contains, BigDecimal price) {}
 
+  /** A selling unit's new price, and whether it is in use; null keeps what is stored. */
+  public record SellingUnitEdit(BigDecimal price, Boolean active) {}
+
   /** A reseller's name and mobile number, the number still as it was typed. */
   public record Reseller(String name, String mobile) {}
 

@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -16,7 +17,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.SellingUnits;
 
-/** The bigger units a product is sold by. Tenant comes from the verified subject. */
+/** The units a product is sold by. Tenant comes from the verified subject. */
 @Path("/")
 @Authenticated
 @Produces("application/json")
@@ -40,5 +41,16 @@ public class OwnerSellingUnitResource {
     return Response.status(201)
         .entity(SellingUnitViews.sellingUnit(sellingUnits.add(subject(), id, input.toRequest())))
         .build();
+  }
+
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("products/{id}/selling-units/{sellingUnitId}")
+  public Views.SellingUnit sellingUnit(
+      @PathParam("id") long id,
+      @PathParam("sellingUnitId") long sellingUnitId,
+      @NotNull @Valid Inputs.SellingUnitEdit input) {
+    return SellingUnitViews.sellingUnit(
+        sellingUnits.update(subject(), id, sellingUnitId, input.toRequest()));
   }
 }

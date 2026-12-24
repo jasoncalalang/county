@@ -65,6 +65,7 @@ components:
           - unit_created
           - unit_updated
           - selling_unit_created
+          - selling_unit_updated
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -1239,6 +1240,17 @@ components:
           type: number
           exclusiveMinimum: 0
           multipleOf: 0.01
+    SellingUnitEdit:
+      type: object
+      required:
+      - price
+      properties:
+        price:
+          type: number
+          exclusiveMinimum: 0
+          multipleOf: 0.01
+        active:
+          type: boolean
     SellingUnitView:
       type: object
       description: A unit a product is sold by
@@ -2714,6 +2726,45 @@ paths:
         required: true
       responses:
         "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SellingUnitView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Selling Unit
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/selling-units/{sellingUnitId}:
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: sellingUnitId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SellingUnitEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
           content:
             application/json:
               schema:

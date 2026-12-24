@@ -68,7 +68,7 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
       <h2 id={`${id}-title`} className={ui.heading}>
         Import {kind}
       </h2>
-      <p className={ui.muted}>{children}</p>
+      <p className={ui.muted}>{children} The template has one example row: replace it with your own.</p>
       <div className={ui.field}>
         <label htmlFor={`${id}-file`} className={ui.label}>
           Choose a CSV file

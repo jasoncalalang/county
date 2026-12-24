@@ -3608,8 +3608,11 @@ test("selling units: the owner sells a product by the Case of 24 too, prices, re
   expect(errors).toEqual([]);
 });
 
-/** The API saves what this request asks at once, but its answer reaches the page only once released. */
-async function holdAnswer(page: Page, method: string, path: string | RegExp): Promise<() => void> {
+/**
+ * The API saves what this request asks at once, but its answer reaches the page only once released.
+ * With `times`, only that many requests are held.
+ */
+async function holdAnswer(page: Page, method: string, path: string | RegExp, options?: { times: number }): Promise<() => void> {
   let release = () => {};
   const released = new Promise<void>((done) => (release = done));
   await page.route(path, async (route) => {
@@ -3617,8 +3620,16 @@ async function holdAnswer(page: Page, method: string, path: string | RegExp): Pr
     const response = await route.fetch();
     await released;
     await route.fulfill({ response });
-  });
+  }, options);
   return release;
+}
+
+/** Releases a held answer, and waits until the page has it on screen. */
+async function letIn(page: Page, path: RegExp, release: () => void) {
+  const answer = page.waitForResponse(path);
+  release();
+  await (await answer).finished();
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
 }
 
 test("selling units: a slow answer about one unit leaves what was saved of another as it is", async ({ browser, baseURL, request }) => {
@@ -3683,6 +3694,57 @@ test("selling units: one unit takes one change at a time, its price or whether i
   await expect(sold).toBeDisabled();
   await kase.getByRole("button", { name: "Cancel" }).click();
   await expect(sold).toBeEnabled();
+});
+
+const SELLING_UNIT = /\/selling-units\/\d+$/;
+
+test("selling units: a slow answer after Done leaves the price saved in the product's own row", async ({ browser, baseURL, request }) => {
+  await caseBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openSellingUnits(page);
+  const answer = await holdAnswer(page, "PUT", SELLING_UNIT, { times: 1 });
+  const dialog = sellingUnits(page);
+  await dialog.getByRole("listitem").filter({ hasText: "Base unit" }).getByRole("switch").click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  const row = page.getByRole("table").getByRole("row", { name: /Longganisa/ });
+  await row.getByRole("button", { name: "₱110.00" }).click();
+  await row.getByLabel("Price of Longganisa").fill("125");
+  const reloaded = page.waitForResponse(listRequests("products"));
+  await row.getByRole("button", { name: "Save" }).click();
+  await reloaded;
+  await expect(row.getByRole("button", { name: "₱125.00" })).toBeVisible();
+
+  await letIn(page, SELLING_UNIT, answer);
+  await expect(row.getByRole("button", { name: "₱125.00" })).toBeVisible();
+  const sent = page.waitForRequest((r) => r.method() === "PUT");
+  await row.getByRole("switch").click();
+  expect((await sent).postDataJSON()).toMatchObject({ price: 125, active: false });
+});
+
+test("selling units: a slow answer after Done leaves the price saved in the dialog opened again", async ({ browser, baseURL, request }) => {
+  await caseBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openSellingUnits(page);
+  const answer = await holdAnswer(page, "PUT", SELLING_UNIT, { times: 1 });
+  const dialog = sellingUnits(page);
+  const kase = dialog.getByRole("listitem").filter({ hasText: "1 Case = 24 pack" });
+  await kase.getByRole("switch").click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await openSellingUnits(page);
+  await kase.getByRole("button", { name: "₱2,400.00" }).click();
+  await kase.getByLabel("Price by the Case").fill("2500");
+  await kase.getByRole("button", { name: "Save" }).click();
+  await expect(kase.getByRole("button", { name: "₱2,500.00" })).toBeVisible();
+
+  await letIn(page, SELLING_UNIT, answer);
+  await expect(kase.getByRole("button", { name: "₱2,500.00" })).toBeVisible();
+  const sent = page.waitForRequest((r) => r.method() === "PUT");
+  await kase.getByRole("switch").click();
+  expect((await sent).postDataJSON()).toEqual({ price: 2500, active: true });
 });
 
 test("selling units: a refusal is said on the form, and markup in a unit's name is text", async ({ browser, baseURL, request }) => {

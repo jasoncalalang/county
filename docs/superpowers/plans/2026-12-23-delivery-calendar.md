@@ -123,7 +123,7 @@ Resellers screens; `GET /audit-log` and its screen, which now list this item's f
 | A1 | Reseller sends a delivery date (a day without delivery, an earlier day, a day that is not theirs), a cut-off, delivery days or a time with an order or an acceptance | `Inputs.Place` and `Inputs.AcceptQuote` carry none; unknown fields are ignored; the server computes the date from its own clock |P6, Q1 |
 | A2 | Reseller orders from a page rendered before the day was closed | The date is computed again at submit, after the business lock | P7, K1 |
 | A3 | Reseller beats a weekday's cut-off by posting at the instant, or with a request that waited on a lock | The cut-off instant is already after; the clock is read once, after the last row lock | P2, P3, K4 |
-| A4 | Reseller limited to some days gets another day by accepting a quote, or by ordering while their days are being saved | Accept uses the same rule; the days are on the reseller row that placement and accept hold for writing | Q1, K3 |
+| A4 | Reseller limited to some days gets another day by accepting a quote, or by ordering while their days are being saved | Accept uses the same rule; the days are on the reseller row that placement and accept hold for writing, and that the save of the days holds too | Q1, K3, K7 |
 | A5 | Reseller is dated by another reseller's days or another tenant's calendar | Every read is by the token's tenant and the token's own reseller row | P4, I1 |
 | A6 | Reseller meets a minimum with orders left on a closed day, or is tallied against the wrong date | The tally reads the date the new order gets | P9 |
 | A7 | Reseller replays a key to get an order on a day since closed | A replay returns the stored order and creates nothing | P8 |
@@ -138,7 +138,7 @@ Resellers screens; `GET /audit-log` and its screen, which now list this item's f
 | A16 | Markup in a day's note reaches a screen | The note is shown only on the owner's Settings screen, as React text; the price list carries no note | E1, P1 |
 | A17 | The owner closes a day that has orders and they are silently stranded or silently changed | Orders never change (ADR 0012); `openOrders` on the day and a warning on the screen | C8, W3, E1 |
 | A18 | A refusal or a log repeats a rejected note or date, or shows SQL | No logger (`NoLoggingTest`); refusals carry fixed text | C5, C6 |
-| A19 | Two saves at once: the same day twice, or a save racing a placement | Every calendar save holds the business row for writing; `UNIQUE (tenant_id, blackout_date)` behind it | K1, K2 |
+| A19 | Two saves at once: the same day twice, or a save racing a placement | Every calendar save holds the business row for writing; `UNIQUE (tenant_id, blackout_date)` behind it | K1, K2, K5, K6 |
 | A20 | Version skew shows a control that fails, or a stale cut-off | A 404 calendar hides the section; an absent `deliveryDays` hides the action; the cut-off shown comes from the API | W4, W5, W6, E3 |
 | A21 | A calendar or reseller-days save commits without its audit entry, a refused or unchanged save leaves one, or one of the four ships unrecorded (PI6 A7, A8) | `AuditLog` (`MANDATORY`) writes the entry in the save's transaction, after its last check and flush, and none when nothing differs; `AuditTable` pins the four operations to their actions | AU2, AU3 |
 | A22 | The audit log, which is never purged, gains the owner's free text or a reseller's personal data through this item (PI6 A10) | The note is never recorded; the recorded values are weekdays, times and one date; a reseller is its id | AU2 |
@@ -260,7 +260,7 @@ The business lock is `Tenants.locked` (`FOR NO KEY UPDATE`). Each save's audit e
 after it and is never locked; its foreign keys take key-share locks only, which that lock does
 not conflict with (the README's PI6 paragraph and `AuditLockApiTest` already cover it), so
 `saveResellerDays` still never waits for a placement that holds the business. The holders of K1
-to K4 lock with `FOR NO KEY UPDATE`, the application's lock: a literal `FOR UPDATE` is stronger
+to K7 lock with `FOR NO KEY UPDATE`, the application's lock: a literal `FOR UPDATE` is stronger
 and would make a save that records wait on a key-share lock (PI6's plan, section 3).
 
 ### Migration
@@ -468,9 +468,12 @@ new `CalendarFixtures` (plain SQL). A test of a refusal also shows the rightful 
 | C5 | `{date}` of `tomorrow`, `2027-02-30`, yesterday, and two years and a day ahead are each a 422 on `date` that does not repeat the value; today and two years ahead are saved; at 23:59:59.999999 Manila today's date is saved, and at 00:00:00 the same date is refused | same | 404 |
 | C6 | A note of 81 characters and one with a NUL are each a 422 on `label` that does not repeat it; `<img src=x onerror=alert(1)>` is saved and answered as that text | same | 404 |
 | C7 | `DELETE` is 204 and the day is gone; again is 404; a date never listed is 404; `tomorrow` is a 422 on `date`; a placement no longer skips the day | same | 404 on the first |
-| C8 | Tue 17 has a placed, a confirmed, a delivered and a cancelled order and another tenant has one: closing it is 200 with `openOrders` 2; each order has the date and status it had; the owner confirms and delivers one and the reseller cancels the placed one | same | 404 |
+| C8 | Tue 17 has a placed, a confirmed, a delivered and a cancelled order and another tenant has one: closing it is 200 with `openOrders` 2; each order has the date and status it had; the owner delivers the confirmed one, confirms and delivers a second placed order on Tue 17 (added after the count) with its date unchanged, and the reseller cancels the placed one | same | 404 |
 | C9 | `PUT /settings` and `PUT /settings/order-window` leave the cut-offs and days as stored, and `cutoffs`, `blackouts` in their bodies are ignored | same | guard for A15: passes when written, say so |
 | K2 | A holder holds the business row and closes a date; a `PUT` of the same date waits, then answers 200 with the holder's row relabelled: one row, no 409 and no 500 | `api/DeliveryCalendarConcurrencyTest` | 404 |
+| K5 | A holder holds the business row and gives Friday 11:00; a `PUT .../cutoffs` of Friday 12:00 waits, then answers 200 with 12:00, and its audit entry reads `day_cutoffs 5=11:00 -> 5=12:00` (added after review round 1) | same | guard for A19: passes when written, say so |
+| K6 | A holder holds the business row and closes Tue 17; a `DELETE` of Tue 17 waits, then answers 204, the row is gone and its entry reads `blackout_date 2026-11-17 -> null` (added after review round 1) | same | guard for A19: passes when written, say so |
+| K7 | A holder holds Rosa's row and sets her days to Wed; a `PUT .../delivery-days` of `[5, 2]` waits, then answers `[2, 5]`, and its entry reads `delivery_days 3 -> 2,5` (added after review round 1) | same | guard for A4: passes when written, say so |
 | R1 | `PUT /resellers/{id}/delivery-days` saves `[5, 2]` as `[2, 5]`; `GET /resellers` shows it to the owner and to a staff member; `[]` clears; a new reseller has `[]`; `POST /resellers` and `PUT /resellers/{id}` with `deliveryDays` in the body leave the stored days; a placement follows the saved days | `api/ResellerDeliveryDaysApiTest` (new) | 404 |
 | R2 | `deliveryDays` missing, with 0, 8 or null, and with a day the business does not deliver on are each a 422 on `deliveryDays`; an unknown reseller is 404; nothing is saved | same | 404 |
 | T1 | As staff, with valid bodies and real ids, the five are 403 "Only the owner can do this" and nothing is written (`everythingOf`, which now also reads the two new tables, is unchanged and the log is empty), while the owner's same call succeeds; with another tenant's reseller id the 403 is the same | `api/StaffAccessApiTest` | the owner's call is 404 |
@@ -693,3 +696,18 @@ Changed in this refresh:
     checks at the end.
 
 Hooks into earlier items: PI6 as above. H3: the rollback rows; no code. E2E1: the fake's clock.
+
+## 9. Build record
+
+Corrections to commit bodies that cannot be amended; the pull request description repeats them.
+
+1. `9cbad98` says C9 is red, in a garbled sentence ("C9 is a guard and is red only because
+   nothing here is"). At `9cbad98` C9 passes, as its row says it should, and C1 to C3 fail with
+   404. `f1d9695`'s body corrects it and names the mutation that makes C9 fail.
+2. `b7368bc` says `delivery-calendar.test.ts` has 28 failing tests. It has 21; with
+   `reseller-days.test.ts` (13) and `audit.test.ts` (6) that commit has 40 failing tests, each from
+   the stub or the expected assertion.
+
+Review round 1 (`CLEAN`, three minor findings): K5 to K7 guard the locks of the three saves no
+test reached (A19, and A4 from the save side), and C8 now confirms an order dated on a closed day,
+as its row and section 1 say. Each guard's commit names the mutation that makes it fail.

@@ -328,4 +328,84 @@ class LegacyColumnsUnreadApiTest {
           theLineIs(accepted(s.ben(), quote), 120.0f);
         });
   }
+
+  /** Runs with the lines of one parent holding no code, as the release that stops writing leaves. */
+  private static void withoutCode(Connection c, String table, String parent, long id, Step step)
+      throws SQLException {
+    TestSql.execute(c, "ALTER TABLE " + table + " ALTER COLUMN unit DROP NOT NULL");
+    try {
+      TestSql.execute(c, "UPDATE " + table + " SET unit = NULL WHERE " + parent + " = ?", id);
+      step.run(c);
+    } finally {
+      TestSql.execute(c, "UPDATE " + table + " SET unit = 'pack' WHERE unit IS NULL");
+      TestSql.execute(c, "ALTER TABLE " + table + " ALTER COLUMN unit SET NOT NULL");
+    }
+  }
+
+  private static List<Object> codes(Connection c, String table, String parent, long id)
+      throws SQLException {
+    return TestSql.rows(
+            c, "SELECT unit FROM " + table + " WHERE " + parent + " = ? ORDER BY id", id)
+        .stream()
+        .map(row -> row.get("unit"))
+        .toList();
+  }
+
+  @Test
+  @TestSecurity(
+      user = "legacy-copied",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "legacy-copied")})
+  void aLineCopiedFromAnotherHasTheCodeOfItsUnitAndNotTheOtherLinesCode() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      CaseShop s = CaseShop.make(c, "legacy-copied");
+      String[] lines = {
+        SellingUnitOrderingApiTest.by(s.pack(), "5"),
+        SellingUnitOrderingApiTest.by(s.crate(), "2"),
+        SellingUnitOrderingApiTest.by(s.kg(), "0.5")
+      };
+      var expected = List.<Object>of("pack", "pc", "kg");
+      long quote =
+          SellingUnitQuoteApiTest.create(s.base().ben(), lines)
+              .then()
+              .statusCode(201)
+              .extract()
+              .jsonPath()
+              .getLong("id");
+      given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
+      withoutCode(
+          c,
+          "quote_line",
+          "quote_id",
+          quote,
+          empty -> {
+            long order = accepted(s.ben(), quote).extract().jsonPath().getLong("id");
+            assertEquals(expected, codes(empty, "order_line", "order_id", order));
+          });
+
+      long order = SellingUnitOrderingApiTest.placed(s.ben(), lines);
+      TestSql.execute(
+          c, "UPDATE sales_order SET status = 'delivered', delivered_at = now() WHERE id = ?", order);
+      withoutCode(
+          c,
+          "order_line",
+          "order_id",
+          order,
+          empty -> {
+            long report =
+                DiscrepancyFixtures.fileAsOwner(
+                        order,
+                        DiscrepancyFixtures.body(
+                            SellingUnitDiscrepancyApiTest.by(s.pack(), "1"),
+                            SellingUnitDiscrepancyApiTest.by(s.crate(), "1"),
+                            SellingUnitDiscrepancyApiTest.by(s.kg(), "0.1")))
+                    .then()
+                    .statusCode(201)
+                    .extract()
+                    .jsonPath()
+                    .getLong("id");
+            assertEquals(expected, codes(empty, "discrepancy_line", "report_id", report));
+          });
+    }
+  }
 }

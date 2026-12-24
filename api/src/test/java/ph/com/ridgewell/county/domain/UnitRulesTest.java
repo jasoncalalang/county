@@ -38,4 +38,11 @@ class UnitRulesTest {
     assertEquals("kg", UnitRules.legacyCode(null, FRACTIONAL));
     assertEquals("pc", UnitRules.legacyCode(null, WHOLE));
   }
+
+  /** A line of before units, in kg, of a product that has been sold by the pack since. */
+  @Test
+  void theLegacyCodeOfALineKeepsWhetherItTookFractionsWhateverItsUnitIsNow() {
+    assertEquals("kg", UnitRules.legacyCode("pack", FRACTIONAL));
+    assertEquals("pc", UnitRules.legacyCode("kg", WHOLE));
+  }
 }

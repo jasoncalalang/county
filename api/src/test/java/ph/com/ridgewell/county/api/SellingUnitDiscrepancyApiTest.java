@@ -24,7 +24,8 @@ import org.junit.jupiter.api.Test;
 class SellingUnitDiscrepancyApiTest {
   @Inject AgroalDataSource source;
 
-  private static String by(long sellingUnit, String received) {
+  /** What was received of one of a product's selling units. */
+  static String by(long sellingUnit, String received) {
     return "{\"sellingUnitId\":" + sellingUnit + ",\"receivedQuantity\":" + received + "}";
   }
 

@@ -310,6 +310,7 @@ public class Quotes {
                         l.sellingUnitId,
                         l.productId,
                         l.productName,
+                        l.variantLabel,
                         l.unitName,
                         l.fractional,
                         l.quantity,

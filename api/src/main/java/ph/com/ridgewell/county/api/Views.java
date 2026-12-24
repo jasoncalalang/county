@@ -189,11 +189,15 @@ public final class Views {
   @Schema(name = "TierPricesView")
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 
+  private static final String CAPTURED_LABEL =
+      "The label the product's variant had when it was ordered or offered, empty for none";
+
   @Schema(name = "OrderLineView")
   public record OrderLine(
       long sellingUnitId,
       long productId,
       String productName,
+      @Schema(description = CAPTURED_LABEL) String variantLabel,
       String unit,
       boolean fractional,
       @Schema(description = "Up to three decimals, without trailing zeros") BigDecimal quantity,
@@ -203,6 +207,7 @@ public final class Views {
   @Schema(name = "OrderItemView", description = "One line of an order, as the order list shows it")
   public record OrderItem(
       String productName,
+      @Schema(description = CAPTURED_LABEL) String variantLabel,
       String unit,
       BigDecimal quantity) {}
 
@@ -369,6 +374,7 @@ public final class Views {
       long sellingUnitId,
       long productId,
       String productName,
+      @Schema(description = CAPTURED_LABEL) String variantLabel,
       String unit,
       boolean fractional,
       @Schema(description = "Up to three decimals, without trailing zeros") BigDecimal quantity,
@@ -427,6 +433,7 @@ public final class Views {
       long sellingUnitId,
       long productId,
       String productName,
+      @Schema(description = CAPTURED_LABEL) String variantLabel,
       String unit,
       boolean fractional,
       BigDecimal orderedQuantity,

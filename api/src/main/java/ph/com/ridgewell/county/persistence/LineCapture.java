@@ -3,9 +3,9 @@ package ph.com.ridgewell.county.persistence;
 import java.math.BigDecimal;
 
 /**
- * The one place a line's captured fields are written: the product's name, the selling unit with its
- * name, whether it takes fractions, what it contains of which base unit, and its price, as they
- * were then (ADR 0012). Nothing updates them.
+ * The one place a line's captured fields are written: the product's name, its variant's label, the
+ * selling unit with its name, whether it takes fractions, what it contains of which base unit, and
+ * its price, as they were then (ADR 0012). Nothing updates them.
  */
 final class LineCapture {
   private LineCapture() {}
@@ -17,6 +17,7 @@ final class LineCapture {
     line.sellingUnitId = p.sellingUnit().id();
     line.productId = p.product().id;
     line.productName = p.product().name;
+    line.variantLabel = p.sellingUnit().variantLabel();
     line.unitName = p.sellingUnit().unit();
     line.fractional = p.sellingUnit().fractional();
     line.contains = p.sellingUnit().contains();
@@ -34,6 +35,7 @@ final class LineCapture {
     line.sellingUnitId = p.sellingUnit().id();
     line.productId = p.product().id;
     line.productName = p.product().name;
+    line.variantLabel = p.sellingUnit().variantLabel();
     line.unitName = p.sellingUnit().unit();
     line.fractional = p.sellingUnit().fractional();
     line.contains = p.sellingUnit().contains();
@@ -52,6 +54,7 @@ final class LineCapture {
     line.sellingUnitId = from.sellingUnitId;
     line.productId = from.productId;
     line.productName = from.productName;
+    line.variantLabel = from.variantLabel;
     line.unitName = from.unitName;
     line.fractional = from.fractional;
     line.contains = from.contains;
@@ -69,6 +72,7 @@ final class LineCapture {
     line.sellingUnitId = from.sellingUnitId;
     line.productId = from.productId;
     line.productName = from.productName;
+    line.variantLabel = from.variantLabel;
     line.unitName = from.unitName;
     line.fractional = from.fractional;
     line.contains = from.contains;

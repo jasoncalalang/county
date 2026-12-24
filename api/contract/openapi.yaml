@@ -407,6 +407,10 @@ components:
           format: int64
         productName:
           type: string
+        variantLabel:
+          type: string
+          description: "The label the product's variant had when it was ordered or\
+            \ offered, empty for none"
         unit:
           type: string
         fractional:
@@ -652,6 +656,10 @@ components:
       properties:
         productName:
           type: string
+        variantLabel:
+          type: string
+          description: "The label the product's variant had when it was ordered or\
+            \ offered, empty for none"
         unit:
           type: string
         quantity:
@@ -667,6 +675,10 @@ components:
           format: int64
         productName:
           type: string
+        variantLabel:
+          type: string
+          description: "The label the product's variant had when it was ordered or\
+            \ offered, empty for none"
         unit:
           type: string
         fractional:
@@ -1065,6 +1077,10 @@ components:
           format: int64
         productName:
           type: string
+        variantLabel:
+          type: string
+          description: "The label the product's variant had when it was ordered or\
+            \ offered, empty for none"
         unit:
           type: string
         fractional:

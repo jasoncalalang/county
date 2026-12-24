@@ -162,13 +162,15 @@ public final class Results {
       long sellingUnitId,
       long productId,
       String productName,
+      String variantLabel,
       String unit,
       boolean fractional,
       BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
 
-  public record OrderItem(String productName, String unit, BigDecimal quantity) {}
+  public record OrderItem(
+      String productName, String variantLabel, String unit, BigDecimal quantity) {}
 
   public record OrderSummary(
       long id,
@@ -244,6 +246,7 @@ public final class Results {
       long sellingUnitId,
       long productId,
       String productName,
+      String variantLabel,
       String unit,
       boolean fractional,
       BigDecimal quantity,
@@ -288,6 +291,7 @@ public final class Results {
       long sellingUnitId,
       long productId,
       String productName,
+      String variantLabel,
       String unit,
       boolean fractional,
       BigDecimal orderedQuantity,

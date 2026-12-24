@@ -28,6 +28,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.UnitRules;
+import ph.com.ridgewell.county.domain.VariantRules;
 
 /**
  * Short-delivery reports (ADR 0012). A report is a separate record against a delivered order: it
@@ -272,7 +273,9 @@ public class Discrepancies {
       if (!UnitRules.allows(from.fractional, line.receivedQuantity()))
         throw Refusal.field(
             field + "receivedQuantity",
-            from.productName + " is sold by the " + from.unitName + ", so enter a whole number");
+            VariantRules.named(from.productName, from.variantLabel)
+                + " is sold by the "
+                + from.unitName + ", so enter a whole number");
       try {
         captured.add(
             LineCapture.received(
@@ -329,6 +332,7 @@ public class Discrepancies {
                         l.sellingUnitId,
                         l.productId,
                         l.productName,
+                        l.variantLabel,
                         l.unitName,
                         l.fractional,
                         l.orderedQuantity,

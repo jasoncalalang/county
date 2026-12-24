@@ -30,6 +30,10 @@ public class OrderLine extends PanacheEntityBase {
   @Column(name = "unit_name")
   public String unitName;
 
+  /** The variant's label as it was then, empty for none. */
+  @Column(name = "variant_label")
+  public String variantLabel;
+
   /** Whether the line's unit took fractions: its quantities are judged by this alone. */
   public boolean fractional;
 

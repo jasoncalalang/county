@@ -31,6 +31,7 @@ final class OrderViews {
                         l.sellingUnitId(),
                         l.productId(),
                         l.productName(),
+                        l.variantLabel(),
                         l.unit(),
                         l.fractional(),
                         Quantity.wire(l.quantity()),
@@ -64,7 +65,8 @@ final class OrderViews {
         o.paid(),
         o.note(),
         o.items().stream()
-            .map(i -> new Views.OrderItem(i.productName(), i.unit(), Quantity.wire(i.quantity())))
+            .map(i -> new Views.OrderItem(
+                        i.productName(), i.variantLabel(), i.unit(), Quantity.wire(i.quantity())))
             .toList());
   }
 

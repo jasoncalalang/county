@@ -319,6 +319,9 @@ export interface CatalogProductView {
 
 export interface CatalogSellingUnitView {
   id: number;
+  /** The product's variant it is of, and that variant's label, empty for none. Absent from an API release before variants. */
+  variantId?: number;
+  variantLabel?: string;
   unit: string;
   fractional: boolean;
   /** How many of the product's base unit it holds; 1 for that unit. */

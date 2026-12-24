@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,6 +22,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** What a reseller may order of a product's variants, and what a line keeps (plan PI10, V6 to L5). */
@@ -140,5 +142,151 @@ class VariantOrderingApiTest {
         place(s.ben(), by(big, "1")),
         "lines[0].sellingUnitId",
         "Hamonado 500 g by the Case is no longer available");
+  }
+
+  private static final String[] LABELS = {"250 g", "500 g"};
+
+  private String[] both(SizeShop s) {
+    return new String[] {by(s.smallPack(), "1"), by(s.largePack(), "2")};
+  }
+
+  /** The labels as the order, its row in the owner's list and the reseller's page give them. */
+  private void orderReads(SizeShop s, long order, String... labels) {
+    given()
+        .basePath("")
+        .get("/api/orders/" + order)
+        .then()
+        .statusCode(200)
+        .body("lines.variantLabel", contains(labels));
+    given()
+        .basePath("")
+        .get("/api/orders")
+        .then()
+        .statusCode(200)
+        .body("items.find { it.id == " + order + " }.items.variantLabel", contains(labels));
+    given()
+        .basePath("")
+        .get("/api/order/" + s.ben() + "/orders/" + order)
+        .then()
+        .statusCode(200)
+        .body("lines.variantLabel", contains(labels));
+  }
+
+  // L1, L2
+  @Test
+  @TestSecurity(
+      user = "variant-line",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-line")})
+  void twoVariantsOnAnOrderAreTwoLinesThatKeepTheLabelsTheyWereOrderedUnder()
+      throws SQLException {
+    SizeShop s = shop("variant-line");
+    long order =
+        place(s.ben(), both(s))
+            .then()
+            .statusCode(201)
+            .body("lines.sellingUnitId", contains(i(s.smallPack()), i(s.largePack())))
+            .body("lines.productName", contains("Hamonado", "Hamonado"))
+            .body("lines.variantLabel", contains(LABELS))
+            .body("lines.total", contains(120.0f, 440.0f))
+            .body("total", is(560.0f))
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    orderReads(s, order, LABELS);
+    save(s.ham(), s.large(), variant("Half kilo", true)).then().statusCode(200);
+    orderReads(s, order, LABELS);
+    long rice = SellingUnitOrderingApiTest.placed(s.ben(), by(s.kg(), "1"));
+    orderReads(s, rice, "");
+    refused(
+        place(s.ben(), by(s.smallPack(), "1"), by(s.largePack(), "1"), by(s.smallPack(), "2")),
+        "lines[2].sellingUnitId",
+        "This item is already on another line");
+  }
+
+  // L3
+  @Test
+  @TestSecurity(
+      user = "variant-quote-line",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-quote-line")})
+  void anAcceptedQuoteIsOrderedUnderTheLabelsItOffered() throws SQLException {
+    SizeShop s = shop("variant-quote-line");
+    var created = SellingUnitQuoteApiTest.create(s.base().ben(), both(s));
+    created.then().statusCode(201).body("lines.variantLabel", contains(LABELS));
+    long quote = created.jsonPath().getLong("id");
+    given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
+    save(s.ham(), s.small(), variant("Quarter", true)).then().statusCode(200);
+    save(s.ham(), s.large(), variant("500 g", false)).then().statusCode(200);
+
+    String offered = "/api/order/" + s.ben() + "/quotes/" + quote;
+    given()
+        .basePath("")
+        .get(offered)
+        .then()
+        .statusCode(200)
+        .body("lines.variantLabel", contains(LABELS));
+    long order =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}")
+            .post(offered + "/accept")
+            .then()
+            .statusCode(201)
+            .body("lines.variantLabel", contains(LABELS))
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    orderReads(s, order, LABELS);
+  }
+
+  private long delivered(SizeShop s) throws SQLException {
+    long order = SellingUnitOrderingApiTest.placed(s.ben(), both(s));
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c, "UPDATE sales_order SET status = 'delivered', delivered_at = now() WHERE id = ?", order);
+    }
+    return order;
+  }
+
+  // L4
+  @Test
+  @TestSecurity(
+      user = "variant-report-line",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-report-line")})
+  void aDeliveryReportNamesEachVariantAsTheOrderDid() throws SQLException {
+    SizeShop s = shop("variant-report-line");
+    long byReseller = delivered(s);
+    long byOwner = delivered(s);
+    save(s.ham(), s.large(), variant("Half kilo", true)).then().statusCode(200);
+    String received =
+        DiscrepancyFixtures.body(
+            SellingUnitDiscrepancyApiTest.by(s.smallPack(), "0"),
+            SellingUnitDiscrepancyApiTest.by(s.largePack(), "1"));
+    for (Response report :
+        List.of(
+            DiscrepancyFixtures.fileAsReseller(s.ben(), byReseller, received),
+            DiscrepancyFixtures.fileAsOwner(byOwner, received)))
+      report
+          .then()
+          .statusCode(201)
+          .body("lines.sellingUnitId", contains(i(s.smallPack()), i(s.largePack())))
+          .body("lines.variantLabel", contains(LABELS))
+          .body("shortfallTotal", is(340.0f));
+    DiscrepancyFixtures.readAsReseller(s.ben(), byOwner)
+        .then()
+        .statusCode(200)
+        .body("lines.variantLabel", contains(LABELS));
+
+    refused(
+        DiscrepancyFixtures.fileAsOwner(
+            delivered(s),
+            DiscrepancyFixtures.body(
+                SellingUnitDiscrepancyApiTest.by(s.smallPack(), "0.5"),
+                SellingUnitDiscrepancyApiTest.by(s.largePack(), "0"))),
+        "lines[0].receivedQuantity",
+        "Hamonado 250 g is sold by the pack, so enter a whole number");
   }
 }

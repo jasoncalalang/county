@@ -114,15 +114,19 @@ public class DeliveryCalendars {
     return calendar(tenant, today);
   }
 
-  /** Makes {@code date} a delivery day again; a date that is not a day without delivery is 404. */
+  /**
+   * Makes {@code date} a delivery day again. A date that is not listed is 404: one that is not a
+   * day without delivery, or one before today in Manila, which stays as it is.
+   */
   @Transactional
   public void removeBlackout(String subject, String date) {
     var caller = tenants.caller(subject);
     tenants.locked(caller);
     Instant now = Times.now(clock);
     LocalDate day = Orders.date(date);
-    if (DeliveryBlackout.delete("tenantId = ?1 and blackoutDate = ?2", caller.tenantId(), day) == 0)
-      throw Refusal.notFound();
+    if (day.isBefore(Quotes.today(now))
+        || DeliveryBlackout.delete("tenantId = ?1 and blackoutDate = ?2", caller.tenantId(), day)
+            == 0) throw Refusal.notFound();
     auditLog.recordIfChanged(
         caller,
         now,

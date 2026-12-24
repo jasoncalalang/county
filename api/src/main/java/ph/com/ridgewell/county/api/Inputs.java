@@ -96,8 +96,7 @@ public final class Inputs {
               message = "Use up to 3 decimal places and no more than 9999")
           BigDecimal minOrderQuantity) {
     Requests.Product toRequest() {
-      return new Requests.Product(
-          name, new Requests.UnitChoice.ById(unitId), price, active, minOrderQuantity);
+      return new Requests.Product(name, unitId, price, active, minOrderQuantity);
     }
   }
 

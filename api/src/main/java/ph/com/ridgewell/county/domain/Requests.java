@@ -34,21 +34,13 @@ public final class Requests {
   /** A unit's new name, and whether it is in use; null keeps what is stored. */
   public record UnitEdit(String name, Boolean active) {}
 
-  /** How a product names its unit: by id, or by the code of one a business starts with. */
-  public sealed interface UnitChoice {
-    record ById(long id) implements UnitChoice {}
-
-    /** The form from before units had ids; PI10 removes it. */
-    record ByCode(String code) implements UnitChoice {}
-  }
-
   /**
    * A product's name, unit, price and minimum order per delivery date. {@code active} and {@code
    * minOrderQuantity} are null when the caller left them unset: the stored value is kept.
    */
   public record Product(
       String name,
-      UnitChoice unit,
+      long unitId,
       BigDecimal price,
       Boolean active,
       BigDecimal minOrderQuantity) {}

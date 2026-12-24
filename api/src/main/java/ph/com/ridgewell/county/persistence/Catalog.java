@@ -81,7 +81,7 @@ public class Catalog {
     var product = new Product();
     product.tenantId = caller.tenantId();
     product.active = input.active() == null || input.active();
-    var unit = unit(product, input.unit());
+    var unit = unit(product, input.unitId());
     write(product, unit, input);
     variants.add(product, "", Money.price(input.price()));
     var saved = view(product);
@@ -103,7 +103,7 @@ public class Catalog {
         Product.inTenant(tenant, id, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
     var before = view(product);
-    var unit = unit(product, input.unit());
+    var unit = unit(product, input.unitId());
     if (!unit.id.equals(product.unitId)) checkUnitChange(product, before);
     if (input.active() != null) product.active = input.active();
     sellingUnits.moveBase(product, unit, Money.price(input.price()));
@@ -133,9 +133,9 @@ public class Catalog {
         || QuoteLine.count(lines, product.tenantId, product.id) > 0;
   }
 
-  /** The unit the input means: one of the business's, retired only if the product is already on it. */
-  private Unit unit(Product product, Requests.UnitChoice choice) {
-    var unit = units.find(product.tenantId, choice).orElseThrow(Refusal::notFound);
+  /** One of the business's units, retired only if the product is already on it. */
+  private Unit unit(Product product, long id) {
+    var unit = units.find(product.tenantId, id).orElseThrow(Refusal::notFound);
     if (!unit.active && !unit.id.equals(product.unitId))
       throw Refusal.field("unitId", Units.RETIRED);
     return unit;

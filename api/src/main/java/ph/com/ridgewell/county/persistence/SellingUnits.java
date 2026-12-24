@@ -77,10 +77,7 @@ public class SellingUnits {
     long tenant = caller.tenantId();
     var product =
         Product.inTenant(tenant, productId, PESSIMISTIC_WRITE).orElseThrow(Refusal::notFound);
-    var unit =
-        units
-            .find(tenant, new Requests.UnitChoice.ById(input.unitId()))
-            .orElseThrow(Refusal::notFound);
+    var unit = units.find(tenant, input.unitId()).orElseThrow(Refusal::notFound);
     var variant = ProductVariant.of(product, input.variantId()).orElseThrow(Refusal::notFound);
     var sold = of(variant);
     check(unit, sold);

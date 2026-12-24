@@ -11,6 +11,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
+import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.ImportKind;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -18,6 +21,12 @@ import ph.com.ridgewell.county.domain.Results;
 /**
  * The owner's file imports (plan PI8). An import is one transaction: every row is created as a
  * single create would create it, with the same audit entry, or none is.
+ *
+ * <p>It locks the business for writing before it reads anything of it, and nothing else (ADR 0013):
+ * it waits for a placement that holds the row, and two imports of one business run one after the
+ * other. The key is looked up under that lock and before any rule, or the retry of a finished
+ * import would be refused as duplicates of its own rows. The rows it inserts are not lock targets
+ * (ADR 0015).
  */
 @ApplicationScoped
 public class Imports {
@@ -25,15 +34,41 @@ public class Imports {
   @Inject Clock clock;
   @Inject Tenants tenants;
 
+  /** What an import created, now or, for a replay, when its key was first used. */
+  public record Import(boolean replay, Results.ImportSummary summary) {}
+
   /** Creates a product for each row, or names every refused row and creates none. */
   @Transactional
-  public Results.ImportSummary products(String subject, List<Requests.Product> rows) {
+  public Import products(String subject, List<Requests.Product> rows, UUID idempotencyKey) {
     var caller = tenants.caller(subject);
+    tenants.locked(caller);
+    var known = ImportBatch.byKey(caller.tenantId(), idempotencyKey);
+    if (known.isPresent()) return replay(known.get(), ImportKind.PRODUCTS);
     var errors = refusedProducts(caller.tenantId(), rows);
     if (!errors.isEmpty()) throw Refusal.fields(errors);
     Instant at = Times.now(clock);
     rows.forEach(row -> catalog.add(caller, at, row));
-    return new Results.ImportSummary(rows.size());
+    return finish(caller, at, ImportKind.PRODUCTS, rows.size(), idempotencyKey);
+  }
+
+  /** The first answer again. A key spent on the other kind must not show what it created. */
+  private static Import replay(ImportBatch known, ImportKind kind) {
+    if (!known.kind.equals(kind.wire())) throw Refusal.conflict("Idempotency key already used");
+    return new Import(true, new Results.ImportSummary(known.createdCount));
+  }
+
+  /** Keeps the key, so that a retry is answered instead of creating the rows again. */
+  private static Import finish(Caller caller, Instant at, ImportKind kind, int created, UUID key) {
+    var batch = new ImportBatch();
+    batch.tenantId = caller.tenantId();
+    batch.kind = kind.wire();
+    batch.idempotencyKey = key;
+    batch.createdCount = created;
+    batch.createdByUserId = caller.userId();
+    batch.createdAt = at;
+    batch.persist();
+    ImportBatch.flush();
+    return new Import(false, new Results.ImportSummary(created));
   }
 
   /**

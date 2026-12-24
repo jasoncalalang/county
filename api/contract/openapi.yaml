@@ -1594,6 +1594,13 @@ paths:
         required: true
       responses:
         "201":
+          description: Every row was created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportView"
+        "200":
+          description: "The key was already used: the first answer, and nothing created"
           content:
             application/json:
               schema:

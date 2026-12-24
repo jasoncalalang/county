@@ -13,7 +13,6 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
-import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.persistence.Imports;
 
 /**
@@ -33,12 +32,20 @@ public class OwnerImportResource {
   @Path("imports/products")
   @APIResponse(
       responseCode = "201",
+      description = "Every row was created",
+      content = @Content(schema = @Schema(implementation = Views.ImportSummary.class)))
+  @APIResponse(
+      responseCode = "200",
+      description = "The key was already used: the first answer, and nothing created",
       content = @Content(schema = @Schema(implementation = Views.ImportSummary.class)))
   public Response products(@NotNull @Valid Inputs.ProductImport input) {
-    return created(imports.products(Subjects.of(identity), input.toRequests()));
+    return answer(
+        imports.products(Subjects.of(identity), input.toRequests(), input.idempotencyKey()));
   }
 
-  private static Response created(Results.ImportSummary summary) {
-    return Response.status(201).entity(new Views.ImportSummary(summary.created())).build();
+  private static Response answer(Imports.Import outcome) {
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(new Views.ImportSummary(outcome.summary().created()))
+        .build();
   }
 }

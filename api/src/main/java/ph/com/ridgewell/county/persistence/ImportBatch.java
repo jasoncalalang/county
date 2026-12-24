@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.persistence;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.annotations.Immutable;
 
@@ -34,4 +35,8 @@ public class ImportBatch extends PanacheEntityBase {
 
   @Column(name = "created_at")
   public Instant createdAt;
+
+  public static Optional<ImportBatch> byKey(long tenant, UUID key) {
+    return find("tenantId = ?1 and idempotencyKey = ?2", tenant, key).singleResultOptional();
+  }
 }

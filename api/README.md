@@ -470,6 +470,14 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   placement then collided on `UNIQUE (tenant_id, number)`), and a window or setting saved in between. Placement reads the window
   from the row it holds for writing, so a window saved during a placement applies to the next one.
 
+  An import (`persistence/Imports`, PI8) takes the business row for writing the same way, before it reads anything of the
+  business, and locks nothing else. It waits for a placement that holds the row, and two imports of one business run one after
+  the other. Under that lock it looks the idempotency key up before any rule, so the retry of a finished import is answered and
+  not refused as duplicates of its own rows; then it checks the rows, reads the clock once and inserts. `UNIQUE (tenant_id,
+  idempotency_key)` on `import_batch` backs the key up, and the unique indexes on active product names decide what
+  is a duplicate: a create that commits meanwhile is a 409 and the whole import rolls back. The rows it
+  inserts, `import_batch` and the audit entries included, are not lock targets.
+
   The delivery calendar's rows (`delivery_blackout`, `cutoff_override`) are not a lock target. Every save takes the business
   row for writing first and locks nothing else; placing, creating a quote and accepting one read the rows after they hold that
   row, on the clock read taken after the last row lock, so they see every committed save and no other. A reseller's delivery

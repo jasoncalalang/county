@@ -3176,6 +3176,26 @@ test("import: after a request whose answer was lost, a second click creates the 
   expect(await listed(request, "products")).toEqual(["=1+1", "Hamonado", "Tocino"]);
 });
 
+// A browser reports no change when the same file is chosen again, and a corrected file mostly is the
+// same file: so opening the chooser drops the file before it, and the next choice is always a change.
+test("import: choosing a file again starts from none, so a file corrected under its own name is read", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/import");
+  const section = importSection(page, "products");
+  const input = section.getByLabel("Choose a CSV file");
+  await chooseFile(section, "name,unit,price\r\nHamonado,pack,free\r\n");
+  await expect(section.getByRole("listitem")).toHaveCount(1);
+  const opened = page.waitForEvent("filechooser");
+  await input.click();
+  const chooser = await opened;
+  await expect(section.getByRole("listitem")).toHaveCount(0);
+  expect(await input.inputValue()).toBe("");
+  await chooser.setFiles(csvFile("name,unit,price\r\nHamonado,pack,120\r\n"));
+  await expect(section.getByText("1 row", { exact: true })).toBeVisible();
+  await expect(importButton(section)).toBeEnabled();
+});
+
 test("import: staff have no link, and /import says only the owner can open it and asks the API for nothing", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, STAFF_SEED);
   expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);

@@ -82,7 +82,8 @@ final class AccessTable {
           "POST imports/products",
           "POST imports/resellers",
           "GET units",
-          "POST units"
+          "POST units",
+          "PUT units/{id}"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -135,6 +136,7 @@ final class AccessTable {
               + UUID.randomUUID()
               + "\"}";
       case "POST units" -> "{\"name\":\"Walk unit\",\"fractional\":false}";
+      case "PUT units/{id}" -> "{\"name\":\"Walked unit\",\"active\":true}";
       // One row whose name and number no other body here uses, and a key of its own.
       case "POST imports/products" ->
           ImportFixtures.body(

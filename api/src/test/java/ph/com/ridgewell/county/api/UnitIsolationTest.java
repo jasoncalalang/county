@@ -71,4 +71,24 @@ class UnitIsolationTest {
     assertEquals(before, stored(a.tenant()));
     assertEquals("crate false true -", stored(b.tenant()).getLast());
   }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "unit-iso-save",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "unit-iso-save")})
+  void aUnitOfAnotherBusinessIsNotFoundAndIsUnchanged() throws SQLException {
+    Shop a = another();
+    Shop b = shop("unit-iso-save", "box");
+    var before = stored(a.tenant());
+    for (String body : List.of(UnitApiTest.edit("stolen", true), UnitApiTest.edit("a tray", false)))
+      UnitApiTest.save(a.unit(), body)
+          .then()
+          .statusCode(404)
+          .body("detail", org.hamcrest.Matchers.is("Not found"));
+    assertEquals(before, stored(a.tenant()));
+    UnitApiTest.save(b.unit(), UnitApiTest.edit("crate", true)).then().statusCode(200);
+    assertEquals("crate false true -", stored(b.tenant()).getLast());
+  }
 }

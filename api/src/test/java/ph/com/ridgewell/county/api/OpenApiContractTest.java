@@ -150,6 +150,10 @@ class OpenApiContractTest {
     assertEquals(
         "#/components/schemas/UnitView",
         contract.getString(
+            "paths.'/api/units/{id}'.put.responses.'200'.content.'application/json'.schema.'$ref'"));
+    assertEquals(
+        "#/components/schemas/UnitView",
+        contract.getString(
             "paths.'/api/units'.post.responses.'201'.content.'application/json'.schema.'$ref'"));
   }
 

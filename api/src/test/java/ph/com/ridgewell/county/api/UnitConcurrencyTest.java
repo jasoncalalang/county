@@ -79,4 +79,35 @@ class UnitConcurrencyTest {
             () -> UnitApiTest.create(UnitApiTest.unit("Box", false))));
     assertEquals(50, stored(tenant).size());
   }
+
+  // AU1: the values an entry gives are those the save found, also when two are made at once.
+  @Test
+  @TestSecurity(
+      user = "units-two-saves",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "units-two-saves")})
+  void twoSavesAtOnceEachRecordTheNameTheyFound() throws Exception {
+    long tenant = business("units-two-saves", 1);
+    long unit;
+    try (Connection c = source.getConnection()) {
+      unit =
+          TestSql.id(TestSql.one(c, "SELECT id FROM unit WHERE tenant_id = ? AND name = 'u0'", tenant));
+    }
+    assertEquals(
+        List.of(200, 200),
+        atOnce(
+            tenant,
+            () -> UnitApiTest.save(unit, UnitApiTest.edit("Tray", true)),
+            () -> UnitApiTest.save(unit, UnitApiTest.edit("Box", true))));
+    try (Connection c = source.getConnection()) {
+      var entries = AuditRows.entries(c, tenant);
+      assertEquals(2, entries.size());
+      String first = AuditRows.changes(c, TestSql.id(entries.get(0))).getFirst();
+      String second = AuditRows.changes(c, TestSql.id(entries.get(1))).getFirst();
+      String between = first.substring(first.indexOf("-> ") + 3);
+      assertEquals("name u0 -> " + between, first);
+      assertEquals(
+          "name " + between + " -> " + (between.equals("Tray") ? "Box" : "Tray"), second);
+    }
+  }
 }

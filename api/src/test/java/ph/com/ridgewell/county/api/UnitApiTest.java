@@ -33,6 +33,18 @@ class UnitApiTest {
     return given().basePath("").contentType("application/json").body(body).post("/api/units");
   }
 
+  static Response save(long id, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .put("/api/units/" + id);
+  }
+
+  static String edit(String name, boolean active) {
+    return "{\"name\":\"" + name + "\",\"active\":" + active + "}";
+  }
+
   static String unit(String name, boolean fractional) {
     return "{\"name\":\"" + name + "\",\"fractional\":" + fractional + "}";
   }
@@ -224,5 +236,137 @@ class UnitApiTest {
       assertFalse(
           response.asString().toLowerCase(java.util.Locale.ROOT).contains("lihim"),
           response.asString());
+  }
+
+  private long tray(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return UnitFixtures.unit(c, tenant, "Tray", false);
+    }
+  }
+
+  // N5
+  @Test
+  @TestSecurity(
+      user = "units-save",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "units-save")})
+  void aUnitIsRenamedRetiredAndRestored() throws SQLException {
+    long tenant = business("units-save");
+    long tray = tray(tenant);
+    save(tray, edit(" Crate ", true))
+        .then()
+        .statusCode(200)
+        .body("id", is((int) tray))
+        .body("name", is("Crate"))
+        .body("fractional", is(false))
+        .body("active", is(true));
+    save(tray, edit("Crate", false)).then().statusCode(200).body("active", is(false));
+    assertEquals("Crate false false -", stored(tenant).getLast());
+    save(tray, edit("CRATE", true)).then().statusCode(200).body("name", is("CRATE"));
+    assertEquals("CRATE false true -", stored(tenant).getLast());
+  }
+
+  // N5: a seeded unit is the owner's like any other, and keeps the code the old columns name.
+  @Test
+  @TestSecurity(
+      user = "units-save-seeded",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "units-save-seeded")})
+  void aSeededUnitIsRenamedAndRetiredAndKeepsItsCode() throws SQLException {
+    long tenant = business("units-save-seeded");
+    long kg;
+    try (Connection c = source.getConnection()) {
+      kg = UnitFixtures.seeded(c, tenant, "kg");
+    }
+    save(kg, edit("kilo", false)).then().statusCode(200).body("fractional", is(true));
+    assertEquals(
+        1, stored(tenant).stream().filter("kilo true false kg"::equals).count(), "the stored unit");
+  }
+
+  // N5
+  @Test
+  @TestSecurity(
+      user = "units-save-no-active",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "units-save-no-active")})
+  void aSaveThatSaysNothingOfActiveKeepsIt() throws SQLException {
+    long tenant = business("units-save-no-active");
+    long tray = tray(tenant);
+    save(tray, "{\"name\":\"Crate\"}").then().statusCode(200).body("active", is(true));
+    save(tray, edit("Crate", false)).then().statusCode(200);
+    save(tray, "{\"name\":\"Tray\"}").then().statusCode(200).body("active", is(false));
+    assertEquals("Tray false false -", stored(tenant).getLast());
+  }
+
+  // N5
+  @Test
+  @TestSecurity(
+      user = "units-save-taken",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "units-save-taken")})
+  void aNameAnActiveUnitHasIsTakenForARenameAndForARestore() throws SQLException {
+    long tenant = business("units-save-taken");
+    long old = tray(tenant);
+    save(old, edit("Tray", false)).then().statusCode(200);
+    long tray = tray(tenant);
+    var before = stored(tenant);
+    save(old, edit("tray", true))
+        .then()
+        .statusCode(409)
+        .contentType("application/problem+json")
+        .body("detail", is("A record with those details already exists"));
+    save(tray, edit("PACK", true)).then().statusCode(409);
+    assertEquals(before, stored(tenant));
+    // Retired, it may share the name.
+    save(old, edit("tray", false)).then().statusCode(200);
+  }
+
+  // N2
+  @Test
+  @TestSecurity(
+      user = "units-save-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "units-save-refused")})
+  void aSavedNameOrActiveThatDoesNotValidateIsRefusedAndNothingIsWritten() throws SQLException {
+    long tenant = business("units-save-refused");
+    long tray = tray(tenant);
+    var before = stored(tenant);
+    refused(save(tray, "{\"active\":true}"), "name");
+    for (String name : BAD_NAMES)
+      refused(save(tray, "{\"name\":" + name + ",\"active\":true}"), "name");
+    for (String active : List.of("\"perhaps\"", "{}"))
+      refused(save(tray, "{\"name\":\"Lihim\",\"active\":" + active + "}"), "active");
+    assertEquals(before, stored(tenant));
+  }
+
+  // N5
+  @Test
+  @TestSecurity(
+      user = "units-save-unknown",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "units-save-unknown")})
+  void anUnknownUnitIsNotFoundAndNoUnitCanBeDeleted() throws SQLException {
+    long tenant = business("units-save-unknown");
+    long tray = tray(tenant);
+    save(9_999_999, edit("Crate", true)).then().statusCode(404).body("detail", is("Not found"));
+    given().basePath("").delete("/api/units/" + tray).then().statusCode(405);
+    save(tray, edit("Tray", true)).then().statusCode(200);
+    assertEquals("Tray false true -", stored(tenant).getLast());
+  }
+
+  // N6
+  @Test
+  @TestSecurity(
+      user = "units-save-fractional",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "units-save-fractional")})
+  void aSaveDoesNotChangeWhetherAUnitTakesFractions() throws SQLException {
+    long tenant = business("units-save-fractional");
+    long tray = tray(tenant);
+    save(tray, "{\"name\":\"Crate\",\"active\":true,\"fractional\":true,\"code\":\"kg\"}")
+        .then()
+        .statusCode(200)
+        .body("fractional", is(false));
+    assertEquals("Crate false true -", stored(tenant).getLast());
   }
 }

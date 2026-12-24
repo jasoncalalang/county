@@ -105,4 +105,36 @@ class AuditUnitApiTest {
     UnitApiTest.create(UnitApiTest.unit("  ", false)).then().statusCode(422);
     assertEquals(List.of(), entries(tenant));
   }
+
+  @Test
+  @TestSecurity(
+      user = "audit-unit-updated",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-unit-updated")})
+  void aRenameAndARetireAreRecordedWithTheChangedFieldOnlyAndTheSameValuesAreNot()
+      throws SQLException {
+    long tenant = business("audit-unit-updated");
+    long tray = create("Tray", false);
+    clock.pin(AT);
+    UnitApiTest.save(tray, UnitApiTest.edit(" Tray ", true)).then().statusCode(200);
+    assertEquals(1, entries(tenant).size());
+
+    UnitApiTest.save(tray, UnitApiTest.edit("Crate", true)).then().statusCode(200);
+    UnitApiTest.save(tray, UnitApiTest.edit("Crate", false)).then().statusCode(200);
+    var entries = entries(tenant);
+    assertEquals(3, entries.size());
+    for (var entry : entries.subList(1, 3)) {
+      assertEquals("unit_updated", entry.get("action"));
+      assertEquals(tray, AuditRows.id(entry, "unit_id"));
+      assertEquals(AT, AuditRows.instant(entry.get("at")));
+    }
+    assertEquals(List.of("name Tray -> Crate"), changes(entries.get(1)));
+    assertEquals(List.of("active true -> false"), changes(entries.get(2)));
+
+    // Refused saves write none.
+    UnitApiTest.save(tray, UnitApiTest.edit("pack", true)).then().statusCode(409);
+    UnitApiTest.save(tray, UnitApiTest.edit(" ", true)).then().statusCode(422);
+    UnitApiTest.save(9_999_999, UnitApiTest.edit("Tray", true)).then().statusCode(404);
+    assertEquals(3, entries(tenant).size());
+  }
 }

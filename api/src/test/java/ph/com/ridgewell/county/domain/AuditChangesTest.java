@@ -68,6 +68,18 @@ class AuditChangesTest {
         AuditChanges.created(new Results.Unit(4, "Tray", false, true)));
   }
 
+  @Test
+  void aUnitSaveRecordsOnlyTheFieldsThatDiffer() {
+    var tray = new Results.Unit(4, "Tray", false, true);
+    assertEquals(
+        List.of(new Change(Field.NAME, "Tray", "Crate")),
+        AuditChanges.unit(tray, new Results.Unit(4, "Crate", false, true)));
+    assertEquals(
+        List.of(new Change(Field.ACTIVE, "true", "false")),
+        AuditChanges.unit(tray, new Results.Unit(4, "Tray", false, false)));
+    assertEquals(List.of(), AuditChanges.unit(tray, tray));
+  }
+
   private static Results.Business business(
       String name,
       String cutoff,

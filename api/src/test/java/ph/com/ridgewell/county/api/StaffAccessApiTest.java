@@ -126,7 +126,7 @@ class StaffAccessApiTest {
   }
 
   /** One business with something of each kind an owner-only operation changes, and a staff member. */
-  record World(long tenant, long product, long tier, long reseller) {}
+  record World(long tenant, long product, long tier, long reseller, long unit) {}
 
   private World world(String ownerSubject, String staffSubject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -161,7 +161,8 @@ class StaffAccessApiTest {
                       + " '+639171234567', ?) RETURNING id",
                   tenant,
                   token));
-      return new World(tenant, product, tier, reseller);
+      return new World(
+          tenant, product, tier, reseller, UnitFixtures.unit(c, tenant, "crate", false));
     }
   }
 
@@ -617,6 +618,7 @@ class StaffAccessApiTest {
     if (path.startsWith("/api/products/"))
       return path.replace("{id}", String.valueOf(w.product)).replace("{tierId}", String.valueOf(w.tier));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
+    if (path.startsWith("/api/units/")) return path.replace("{id}", String.valueOf(w.unit));
     if (path.startsWith("/api/resellers/")) return path.replace("{id}", String.valueOf(w.reseller));
     if (path.startsWith("/api/staff/invitations/"))
       return path.replace("{id}", String.valueOf(invitation));
@@ -771,15 +773,16 @@ class StaffAccessApiTest {
   }
 
   /** Plan PI9, S6: the business's units. */
-  private static final List<String> UNITS = List.of("GET units", "POST units");
+  private static final List<String> UNITS = 
+      List.of("GET units", "POST units", "PUT units/{id}");
 
-  private static Response unitWalk(String operation) {
+  private static Response unitWalk(World w, String operation) {
     String[] parts = operation.split(" ");
     return given()
         .basePath("")
         .contentType("application/json")
         .body(AccessTable.validBody(operation))
-        .request(parts[0], "/api/" + parts[1]);
+        .request(parts[0], "/api/" + parts[1].replace("{id}", String.valueOf(w.unit)));
   }
 
   @Test
@@ -790,7 +793,7 @@ class StaffAccessApiTest {
   void staffAreRefusedTheUnitsAndNothingIsWritten() throws SQLException {
     World w = world("access-staff-units-owner", "access-staff-units");
     String before = everythingOf(w);
-    for (String operation : UNITS) refusedAsOwnerOnly(unitWalk(operation));
+    for (String operation : UNITS) refusedAsOwnerOnly(unitWalk(w, operation));
     assertEquals(before, everythingOf(w));
     try (Connection c = source.getConnection()) {
       assertEquals(List.of(), AuditRows.entries(c, w.tenant));
@@ -803,9 +806,9 @@ class StaffAccessApiTest {
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-units")})
   void theOwnerMakesTheUnitCallsStaffAreRefused() throws SQLException {
-    world("access-owner-units", "access-owner-units-staff");
+    World w = world("access-owner-units", "access-owner-units-staff");
     for (String operation : UNITS)
-      unitWalk(operation).then().statusCode(is(oneOf(200, 201)));
+      unitWalk(w, operation).then().statusCode(is(oneOf(200, 201)));
   }
 
   @Test
@@ -820,7 +823,7 @@ class StaffAccessApiTest {
     }
     String before = everythingOf(w);
     for (String operation : UNITS)
-      unitWalk(operation).then().statusCode(404).body("detail", is("Not found"));
+      unitWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
 }

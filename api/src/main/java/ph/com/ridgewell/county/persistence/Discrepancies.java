@@ -16,7 +16,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -252,23 +251,27 @@ public class Discrepancies {
   /** The submitted lines as stored lines, copied from the order's lines. A field error names the line. */
   private static List<DiscrepancyLine> capture(
       SalesOrder order, List<Requests.ReceivedLine> submitted) {
-    Map<Long, OrderLine> ordered = new LinkedHashMap<>();
-    for (var line :
-        OrderLine.<OrderLine>list(
-            "tenantId = ?1 and orderId = ?2", Sort.by("id"), order.tenantId, order.id))
-      ordered.put(line.productId, line);
+    List<OrderLine> ordered =
+        OrderLine.list(
+            "tenantId = ?1 and orderId = ?2", Sort.by("id"), order.tenantId, order.id);
     Set<Long> seen = new HashSet<>();
     List<DiscrepancyLine> captured = new ArrayList<>();
     for (int i = 0; i < submitted.size(); i++) {
-      String field = "lines[" + i + "]";
+      String field = "lines[" + i + "].";
       var line = submitted.get(i);
-      if (!seen.add(line.productId()))
-        throw Refusal.field(field + ".productId", "This product is already on another line");
-      var from = ordered.get(line.productId());
-      if (from == null) throw Refusal.field(field + ".productId", "This product is not on the order");
+      var from =
+          ordered.stream()
+              .filter(l -> names(line.item(), l))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      Refusal.field(
+                          field + line.item().field(), "This item is not on the order"));
+      if (!seen.add(from.sellingUnitId))
+        throw Refusal.field(field + "sellingUnitId", "This item is already on another line");
       if (!UnitRules.allows(from.fractional, line.receivedQuantity()))
         throw Refusal.field(
-            field + ".receivedQuantity",
+            field + "receivedQuantity",
             from.productName + " is sold by the " + from.unitName + ", so enter a whole number");
       try {
         captured.add(
@@ -277,10 +280,19 @@ public class Discrepancies {
                 line.receivedQuantity(),
                 DiscrepancyRules.shortfall(from.quantity, line.receivedQuantity(), from.price)));
       } catch (IllegalArgumentException e) {
-        throw Refusal.field(field + ".receivedQuantity", e.getMessage());
+        throw Refusal.field(field + "receivedQuantity", e.getMessage());
       }
     }
     return captured;
+  }
+
+  /** Whether this is the line of the order that is meant. */
+  private static boolean names(Requests.LineItem item, OrderLine line) {
+    return switch (item) {
+      case Requests.LineItem.OfSellingUnit sellingUnit -> line.sellingUnitId == sellingUnit.id();
+      case Requests.LineItem.BaseOf base ->
+          line.productId == base.productId() && line.contains == 1;
+    };
   }
 
   private static BigDecimal total(List<DiscrepancyLine> lines) {
@@ -314,6 +326,7 @@ public class Discrepancies {
             .map(
                 l ->
                     new Results.DiscrepancyLine(
+                        l.sellingUnitId,
                         l.productId,
                         l.productName,
                         l.unitName,

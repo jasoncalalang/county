@@ -408,6 +408,7 @@ public final class Views {
 
   @Schema(name = "DiscrepancyLineView")
   public record DiscrepancyLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,

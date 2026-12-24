@@ -9,6 +9,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import ph.com.ridgewell.county.domain.Requests;
 
 /**
  * A line with exactly one of {@code sellingUnitId} and {@code productId}. Neither and both are
@@ -25,9 +26,23 @@ public @interface NamesOneItem {
 
   Class<? extends Payload>[] payload() default {};
 
-  class Validator implements ConstraintValidator<NamesOneItem, Inputs.Line> {
+  /** A line of a request, by the two ways it may name its item. */
+  interface Item {
+    Long sellingUnitId();
+
+    Long productId();
+
+    /** What a line that passed the constraint names. */
+    default Requests.LineItem item() {
+      return sellingUnitId() == null
+          ? new Requests.LineItem.BaseOf(productId())
+          : new Requests.LineItem.OfSellingUnit(sellingUnitId());
+    }
+  }
+
+  class Validator implements ConstraintValidator<NamesOneItem, Item> {
     @Override
-    public boolean isValid(Inputs.Line line, ConstraintValidatorContext context) {
+    public boolean isValid(Item line, ConstraintValidatorContext context) {
       if (line == null || (line.sellingUnitId() == null) != (line.productId() == null)) return true;
       context.disableDefaultConstraintViolation();
       context

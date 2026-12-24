@@ -85,8 +85,8 @@ public final class Requests {
   /** A quantity of an item on an order or a quote, counted in the item's own unit. */
   public record Line(LineItem item, BigDecimal quantity) {}
 
-  /** What was received of one product on a delivered order. */
-  public record ReceivedLine(long productId, BigDecimal receivedQuantity) {}
+  /** What was received of one item of a delivered order, counted in the item's own unit. */
+  public record ReceivedLine(LineItem item, BigDecimal receivedQuantity) {}
 
   /**
    * The claims of the request's verified ID token that can claim a staff invitation: {@code email},

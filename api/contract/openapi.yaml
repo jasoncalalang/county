@@ -366,10 +366,11 @@ components:
           $ref: "#/components/schemas/UUID"
     DiscrepancyLine:
       type: object
-      required:
-      - productId
-      - receivedQuantity
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         productId:
           type: integer
           format: int64
@@ -379,9 +380,14 @@ components:
           maximum: 9999
           minimum: 0
           multipleOf: 0.001
+      required:
+      - receivedQuantity
     DiscrepancyLineView:
       type: object
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
         productId:
           type: integer
           format: int64

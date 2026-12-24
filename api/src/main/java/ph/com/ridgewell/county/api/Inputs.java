@@ -197,13 +197,10 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal quantity) {
+          BigDecimal quantity)
+      implements NamesOneItem.Item {
     Requests.Line toRequest() {
-      var item =
-          sellingUnitId == null
-              ? new Requests.LineItem.BaseOf(productId)
-              : new Requests.LineItem.OfSellingUnit(sellingUnitId);
-      return new Requests.Line(item, quantity);
+      return new Requests.Line(item(), quantity);
     }
   }
 
@@ -245,9 +242,14 @@ public final class Inputs {
 
   public record AcceptQuote(@NotNull UUID idempotencyKey) {}
 
-  /** What was received of one product; the ordered quantity and the price come from the order. */
+  /**
+   * What was received of one line of the order, by its selling unit, or by {@code productId} the
+   * line by the product's base unit; the ordered quantity and the price come from the order.
+   */
+  @NamesOneItem
   public record DiscrepancyLine(
-      @NotNull @Positive Long productId,
+      @Positive Long sellingUnitId,
+      @Positive Long productId,
       @NotNull
           @DecimalMin(value = "0", message = "Use 0 or more")
           @DecimalMax(value = "9999", message = "Use at most 9999")
@@ -255,9 +257,10 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal receivedQuantity) {
+          BigDecimal receivedQuantity)
+      implements NamesOneItem.Item {
     Requests.ReceivedLine toRequest() {
-      return new Requests.ReceivedLine(productId, receivedQuantity);
+      return new Requests.ReceivedLine(item(), receivedQuantity);
     }
   }
 

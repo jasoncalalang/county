@@ -69,11 +69,13 @@ final class LineCapture {
   static DiscrepancyLine received(OrderLine from, BigDecimal received, BigDecimal shortfall) {
     var line = new DiscrepancyLine();
     line.tenantId = from.tenantId;
+    line.sellingUnitId = from.sellingUnitId;
     line.productId = from.productId;
     line.productName = from.productName;
     line.unit = from.unit;
     line.unitName = from.unitName;
     line.fractional = from.fractional;
+    line.contains = from.contains;
     line.orderedQuantity = from.quantity;
     line.receivedQuantity = received;
     line.price = from.price;

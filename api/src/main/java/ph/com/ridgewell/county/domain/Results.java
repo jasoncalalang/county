@@ -272,6 +272,7 @@ public final class Results {
       List<QuoteLine> lines) {}
 
   public record DiscrepancyLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,

@@ -354,9 +354,10 @@ rows), the delivered orders of the period by delivery date then number with thei
 and `unpaid`; another business's reseller and an unknown id are the same 404, and more than 1 000 orders is a 422 on `to`. A
 report records nothing, has no number and never says invoice, receipt, official, TIN or VAT (`ReportWordingTest`); the web's
 Statement page adds the line ADR 0021 PD2 asks for. A refusal the reports make (a 422, the 403 to staff, a 404, or a 406 for a
-type the operation does not answer) is Problem Details as JSON whatever the `Accept`. A 401 to a caller with no token is not: it
-comes from the authentication layer before the reports' code runs, and on a file it is `text/csv` "Not Authenticated". Addresses
-hold dates and a reseller id only, so no name or number reaches an access log.
+type the operation does not answer) is Problem Details as JSON whatever the `Accept`. A 401 to a caller with no token, or with one
+that does not verify, is not: it comes from the authentication layer before the reports' code runs, and is an empty answer with
+`WWW-Authenticate: Bearer` and no `Content-Type`, on a file as on any other operation. Addresses hold dates and a reseller id
+only, so no name or number reaches an access log.
 
 Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the
 file: the dashboard reads the CSV and sends typed rows. `POST /imports/products` and `POST /imports/resellers`, both `OWNER` only, in
@@ -417,7 +418,8 @@ it is empty when no single field is at fault. A body that is not a JSON object i
 A field of the wrong JSON type and a failed validation are both 422, keyed the same
 way. A missing body is reported as `body`; query parameters by their name. The 401
 from Google token verification comes from Quarkus OIDC and has no body. Mutation payload shapes are in `Inputs.java` and OpenAPI.
-Do not log bearer tokens/order links. API responses are `no-store` with no referrers.
+Do not log bearer tokens/order links. API responses are `no-store` with no referrers, except the
+401 for a bearer token that does not verify, which is empty and carries neither header.
 
 ## Implementation notes / limits
 

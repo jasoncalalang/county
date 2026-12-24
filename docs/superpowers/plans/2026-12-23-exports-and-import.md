@@ -300,7 +300,8 @@ PR A:
   `statementFailure`.
 - `app/(dashboard)/reports/page.tsx` (new, inside `OwnerOnly`): two date inputs, a button per
   file, the line of X1. `_components/download-button.tsx` (wiring: object URL, a temporary
-  `download` anchor, revoke).
+  `download` anchor, revoke). Since SF1, 2026-12-24, the save step is `lib/dashboard/save-file.ts`,
+  which revokes the URL 40 s after the click, and the button passes it the browser's part.
 - `app/(dashboard)/resellers/[id]/statement/page.tsx` (new, inside `OwnerOnly`): the period, the
   print header and Print button of Production run, the table in a `tableScroll` box, the totals,
   the line. Resellers gains a Statement link per row for the owner. That page is 336 lines of the

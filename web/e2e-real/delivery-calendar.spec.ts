@@ -6,7 +6,7 @@
 // API, never assumed.
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser } from "@playwright/test";
-import { formatShortDate } from "../lib/format";
+import { formatLongDate, formatShortDate } from "../lib/format";
 import { API_URL } from "./env";
 import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
 
@@ -54,7 +54,7 @@ test("a closed day moves the reseller's date, and a post naming it is dated afte
   await calendar.getByLabel("Date").fill(first);
   await calendar.getByLabel("Note (optional)").fill("Supplier strike");
   await calendar.getByRole("button", { name: "Add day" }).click();
-  await expect(calendar.getByRole("listitem").filter({ hasText: formatShortDate(first) })).toContainText("Supplier strike");
+  await expect(calendar.getByRole("listitem").filter({ hasText: formatLongDate(first) })).toContainText("Supplier strike");
   await owner.context().close();
 
   const later = await dateNow();
@@ -109,7 +109,7 @@ test("the Audit log names the owner beside each change to the calendar", async (
     await expect(row).toHaveCount(1);
     await expect(row.locator("td").nth(1)).toHaveText("E2E Owner (owner)");
   }
-  await expect(rows.filter({ hasText: "Added a day without delivery" })).toContainText(/Day without delivery: none → \w{3}, \d{1,2} \w{3}/);
+  await expect(rows.filter({ hasText: "Added a day without delivery" })).toContainText(/Day without delivery: none → \w{3}, \d{1,2} \w{3} \d{4}/);
   // The note is the owner's and is never recorded.
   await expect(owner.locator("main")).not.toContainText("Supplier strike");
   await owner.context().close();

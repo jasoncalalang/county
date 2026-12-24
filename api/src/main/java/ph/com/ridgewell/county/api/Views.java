@@ -104,7 +104,9 @@ public final class Views {
       String orderLink,
       @Schema(format = "date-time") String linkExpiresAt,
       @Schema(format = "date-time", nullable = true) String lastOrderAt,
-      @Schema(nullable = true) Long priceTierId) {}
+      @Schema(nullable = true) Long priceTierId,
+      @Schema(description = "The days this reseller takes deliveries, ascending; none follows the business's")
+          List<Integer> deliveryDays) {}
 
   @Schema(name = "PriceTierView")
   public record PriceTier(long id, String name, boolean active) {}
@@ -217,7 +219,7 @@ public final class Views {
       String businessName,
       String resellerName,
       @Schema(format = "date") String deliveryDate,
-      @Schema(format = "time") String cutoff,
+      @Schema(format = "time", description = "The cut-off that applies today") String cutoff,
       @Schema(description = "Whether an order placed now is accepted") boolean orderingOpen,
       @Schema(
               format = "date-time",
@@ -238,7 +240,23 @@ public final class Views {
               format = "date",
               description = "Delivery date of an order placed now with these settings")
           String deliveryDate,
+      @Schema(format = "time", description = "The cut-off that applies today with these settings")
+          String cutoff,
       @Schema(description = "IANA timezone the cut-off is compared in") String timeZone) {}
+
+  @Schema(name = "DayCutoffView", description = "A weekday's own cut-off, 1 Monday to 7 Sunday")
+  public record DayCutoff(int day, @Schema(format = "time") String cutoff) {}
+
+  @Schema(name = "BlackoutView", description = "A day without delivery")
+  public record Blackout(
+      @Schema(format = "date") String date,
+      @Schema(description = "The owner's note; never shown to a reseller") String label,
+      @Schema(description = "Placed and confirmed orders still due on this date") long openOrders) {}
+
+  @Schema(name = "DeliveryCalendarView")
+  public record DeliveryCalendar(
+      @Schema(description = "Weekdays with their own cut-off, by weekday") List<DayCutoff> cutoffs,
+      @Schema(description = "Days without delivery from today on, by date") List<Blackout> blackouts) {}
 
   @Schema(name = "ProductionLineView")
   public record ProductionLine(
@@ -366,8 +384,12 @@ public final class Views {
                 "reseller_blocked",
                 "reseller_unblocked",
                 "reseller_link_reissued",
+                "reseller_delivery_days_changed",
                 "settings_changed",
                 "order_window_changed",
+                "day_cutoffs_changed",
+                "delivery_blackout_set",
+                "delivery_blackout_removed",
                 "staff_invited",
                 "staff_invitation_cancelled",
                 "staff_joined",
@@ -406,6 +428,8 @@ public final class Views {
                 "order_window_start",
                 "order_window_end",
                 "restricted_days",
+                "day_cutoffs",
+                "blackout_date",
                 "reseller_name",
                 "reseller_mobile"
               })

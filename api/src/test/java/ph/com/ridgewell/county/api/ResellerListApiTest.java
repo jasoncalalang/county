@@ -148,7 +148,7 @@ class ResellerListApiTest {
     assertEquals(List.of(a, b, c), all.ids());
     assertEquals(Set.of("items", "nextCursor"), all.json().getMap("$").keySet());
     assertNull(all.next());
-    // The row shape is the one the list had.
+    // The row shape is the one the list had, with the reseller's delivery days (plan PI7, R1).
     assertEquals(
         Set.of(
             "id",
@@ -159,7 +159,8 @@ class ResellerListApiTest {
             "orderLink",
             "linkExpiresAt",
             "lastOrderAt",
-            "priceTierId"),
+            "priceTierId",
+            "deliveryDays"),
         all.json().getMap("items[0]").keySet());
   }
 

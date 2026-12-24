@@ -40,7 +40,16 @@ public final class Results {
       LocalTime orderWindowEnd,
       List<Integer> restrictedDays) {}
 
-  public record SettingsPreview(LocalDate deliveryDate, String timeZone) {}
+  /** A weekday's own cut-off: 1 Monday to 7 Sunday. */
+  public record DayCutoff(int day, LocalTime cutoff) {}
+
+  /** A day without delivery, with the owner's note and the placed and confirmed orders due on it. */
+  public record Blackout(LocalDate date, String label, long openOrders) {}
+
+  /** The owner's delivery calendar: cut-offs by weekday, and days without delivery from today on. */
+  public record DeliveryCalendar(List<DayCutoff> cutoffs, List<Blackout> blackouts) {}
+
+  public record SettingsPreview(LocalDate deliveryDate, LocalTime cutoff, String timeZone) {}
 
   public record Product(
       long id,
@@ -72,7 +81,8 @@ public final class Results {
       String orderLink,
       Instant linkExpiresAt,
       Instant lastOrderAt,
-      Long priceTierId) {}
+      Long priceTierId,
+      List<Integer> deliveryDays) {}
 
   public record CatalogProduct(
       long id,

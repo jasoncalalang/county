@@ -41,8 +41,15 @@ final class AuditTable {
     rows.put("POST resellers/{id}/block", List.of(Action.RESELLER_BLOCKED));
     rows.put("POST resellers/{id}/unblock", List.of(Action.RESELLER_UNBLOCKED));
     rows.put("POST resellers/{id}/reissue-link", List.of(Action.RESELLER_LINK_REISSUED));
+    rows.put("PUT resellers/{id}/delivery-days", List.of(Action.RESELLER_DELIVERY_DAYS_CHANGED));
     rows.put("PUT settings", List.of(Action.SETTINGS_CHANGED));
     rows.put("PUT settings/order-window", List.of(Action.ORDER_WINDOW_CHANGED));
+    rows.put("PUT settings/delivery-calendar/cutoffs", List.of(Action.DAY_CUTOFFS_CHANGED));
+    rows.put(
+        "PUT settings/delivery-calendar/blackouts/{date}", List.of(Action.DELIVERY_BLACKOUT_SET));
+    rows.put(
+        "DELETE settings/delivery-calendar/blackouts/{date}",
+        List.of(Action.DELIVERY_BLACKOUT_REMOVED));
     rows.put("POST staff/invitations", List.of(Action.STAFF_INVITED));
     rows.put("DELETE staff/invitations/{id}", List.of(Action.STAFF_INVITATION_CANCELLED));
     rows.put("POST invitations/{id}/accept", List.of(Action.STAFF_JOINED));

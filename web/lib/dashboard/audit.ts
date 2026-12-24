@@ -1,5 +1,5 @@
 import type { AuditArea, AuditEntryView } from "../api-types";
-import { formatClock, formatMoney, quoteNumber } from "../format";
+import { formatClock, formatMoney, formatShortDate, quoteNumber } from "../format";
 import { WEEKDAYS } from "./business-form";
 
 // The Audit log screen's words (plan PI6): what each entry did, the fields it changed, who made
@@ -50,8 +50,12 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   reseller_blocked: (e) => `Blocked ${reseller(e)}`,
   reseller_unblocked: (e) => `Unblocked ${reseller(e)}`,
   reseller_link_reissued: (e) => `Reissued the order link of ${reseller(e)}`,
+  reseller_delivery_days_changed: (e) => `Changed the delivery days of ${reseller(e)}`,
   settings_changed: () => "Changed the business settings",
   order_window_changed: () => "Changed the ordering hours",
+  day_cutoffs_changed: () => "Changed the cut-off by day",
+  delivery_blackout_set: () => "Added a day without delivery",
+  delivery_blackout_removed: () => "Removed a day without delivery",
   staff_invited: () => "Invited a staff member",
   staff_invitation_cancelled: () => "Cancelled a staff invitation",
   staff_joined: () => "Joined as staff",
@@ -68,10 +72,16 @@ export function auditSentence(entry: AuditEntryView): string {
 }
 
 const text = (value: string) => value;
-const days = (value: string) =>
+const weekday = (day: string) => WEEKDAYS.find((weekday) => String(weekday.day) === day)?.label ?? day;
+const days = (value: string) => value.split(",").map(weekday).join(", ");
+/** `5=12:00,6=12:00` as `Fri 12:00 PM, Sat 12:00 PM`. */
+const dayCutoffs = (value: string) =>
   value
     .split(",")
-    .map((day) => WEEKDAYS.find((weekday) => String(weekday.day) === day)?.label ?? day)
+    .map((pair) => {
+      const [day, clock] = pair.split("=");
+      return clock ? `${weekday(day)} ${formatClock(clock)}` : pair;
+    })
     .join(", ");
 
 /** How each field the API records is called, and how its stored text reads. */
@@ -87,6 +97,8 @@ const FIELDS: Record<string, { label: string; value: (stored: string) => string 
   order_window_start: { label: "Ordering opens at", value: formatClock },
   order_window_end: { label: "Ordering closes at", value: formatClock },
   restricted_days: { label: "Closed days", value: days },
+  day_cutoffs: { label: "Cut-off by day", value: dayCutoffs },
+  blackout_date: { label: "Day without delivery", value: formatShortDate },
   reseller_name: { label: "Name", value: text },
   reseller_mobile: { label: "Mobile number", value: text },
 };

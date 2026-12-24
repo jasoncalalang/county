@@ -37,6 +37,32 @@ public final class Inputs {
     }
   }
 
+  /** The message of a cut-off that is not a time such as {@code 16:00}; it never repeats the text. */
+  private static final String TIME = "Enter a time such as 16:00";
+
+  /** Every weekday's own cut-off, replacing those saved; an empty list clears them. */
+  public record DayCutoffs(@NotNull @Size(max = 7) List<@NotNull @Valid DayCutoff> cutoffs) {
+    List<Requests.DayCutoff> toRequest() {
+      return cutoffs.stream().map(c -> new Requests.DayCutoff(c.day(), c.cutoff())).toList();
+    }
+  }
+
+  /** A weekday, 1 Monday to 7 Sunday, and its cut-off as {@code HH:mm}. */
+  public record DayCutoff(
+      @NotNull @Min(1) @Max(7) Integer day,
+      @NotNull(message = TIME) @Pattern(regexp = HOURS_AND_MINUTES, message = TIME) String cutoff) {}
+
+  /** The days a reseller takes deliveries, from the business's own; empty clears them. */
+  public record ResellerDays(@NotNull Set<@NotNull @Min(1) @Max(7) Integer> deliveryDays) {}
+
+  /** A day without delivery's optional note, shown only to the owner. */
+  public record Blackout(@Size(max = 80) @Storable String label) {
+    /** The note of an optional body: none when no body was sent. */
+    static String labelOf(Blackout input) {
+      return input == null ? null : input.label();
+    }
+  }
+
   public record Product(
       @NotBlank @Size(max = 80) @Storable String name,
       @Pattern(regexp = "pack|kg|pc") @NotNull String unit,

@@ -47,8 +47,12 @@ public final class Audit {
     RESELLER_BLOCKED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_UNBLOCKED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_LINK_REISSUED(Area.RESELLERS, Kind.RESELLER),
+    RESELLER_DELIVERY_DAYS_CHANGED(Area.RESELLERS, Kind.RESELLER),
     SETTINGS_CHANGED(Area.SETTINGS, Kind.BUSINESS),
     ORDER_WINDOW_CHANGED(Area.SETTINGS, Kind.BUSINESS),
+    DAY_CUTOFFS_CHANGED(Area.SETTINGS, Kind.BUSINESS),
+    DELIVERY_BLACKOUT_SET(Area.SETTINGS, Kind.BUSINESS),
+    DELIVERY_BLACKOUT_REMOVED(Area.SETTINGS, Kind.BUSINESS),
     STAFF_INVITED(Area.STAFF, Kind.INVITATION),
     STAFF_INVITATION_CANCELLED(Area.STAFF, Kind.INVITATION),
     STAFF_JOINED(Area.STAFF, Kind.INVITATION),
@@ -93,6 +97,10 @@ public final class Audit {
     ORDER_WINDOW_START,
     ORDER_WINDOW_END,
     RESTRICTED_DAYS,
+    /** The cut-offs of the weekdays that have their own, as {@code 5=12:00,6=12:00}. */
+    DAY_CUTOFFS,
+    /** A day without delivery, as {@code 2026-11-17}; its note is never recorded. */
+    BLACKOUT_DATE,
     /** A reseller's name: personal data, recorded as changed with no value. */
     RESELLER_NAME,
     /** A reseller's mobile number: personal data, recorded as changed with no value. */

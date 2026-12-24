@@ -2,9 +2,11 @@ package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -64,12 +66,37 @@ public final class AuditChanges {
     return changes;
   }
 
+  /** A reseller's own delivery days before and after, weekdays ascending, nothing for none. */
+  public static List<Audit.Change> resellerDays(Results.Reseller before, Results.Reseller after) {
+    return diff(
+        one(Audit.Field.DELIVERY_DAYS, days(before.deliveryDays())),
+        one(Audit.Field.DELIVERY_DAYS, days(after.deliveryDays())));
+  }
+
   public static List<Audit.Change> settings(Results.Business before, Results.Business after) {
     return diff(settingsValues(before), settingsValues(after));
   }
 
   public static List<Audit.Change> orderWindow(Results.Business before, Results.Business after) {
     return diff(windowValues(before), windowValues(after));
+  }
+
+  /** The weekday cut-offs before and after a save; the days without delivery are not compared. */
+  public static List<Audit.Change> dayCutoffs(
+      Results.DeliveryCalendar before, Results.DeliveryCalendar after) {
+    return diff(
+        one(Audit.Field.DAY_CUTOFFS, cutoffs(before.cutoffs())),
+        one(Audit.Field.DAY_CUTOFFS, cutoffs(after.cutoffs())));
+  }
+
+  /** A day without delivery added: its date, from nothing. */
+  public static List<Audit.Change> blackoutSet(LocalDate date) {
+    return diff(nothing(), one(Audit.Field.BLACKOUT_DATE, date.toString()));
+  }
+
+  /** A day without delivery removed: its date, to nothing. */
+  public static List<Audit.Change> blackoutRemoved(LocalDate date) {
+    return diff(one(Audit.Field.BLACKOUT_DATE, date.toString()), nothing());
   }
 
   private static Map<Audit.Field, String> values(Results.Product p) {
@@ -143,6 +170,15 @@ public final class AuditChanges {
   /** To the second, as the API answers a time; {@code HH:mm} when the seconds are zero. */
   private static String time(LocalTime time) {
     return time == null ? null : time.truncatedTo(ChronoUnit.SECONDS).toString();
+  }
+
+  /** Weekday cut-offs as {@code 5=12:00,6=12:00}, weekdays ascending, or nothing for none. */
+  private static String cutoffs(List<Results.DayCutoff> cutoffs) {
+    if (cutoffs.isEmpty()) return null;
+    return cutoffs.stream()
+        .sorted(Comparator.comparingInt(Results.DayCutoff::day))
+        .map(c -> c.day() + "=" + time(c.cutoff()))
+        .collect(Collectors.joining(","));
   }
 
   /** Weekdays ascending, or nothing for none. */

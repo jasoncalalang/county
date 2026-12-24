@@ -160,13 +160,20 @@ class ResourceStructureTest {
 
   /**
    * The table without the staff and invitation operations that PI5 added to the 41 before it, and
-   * without the audit log that came after.
+   * without the audit log and the delivery calendar that came after.
    */
   private static Map<String, Access> beforePi5() {
     Map<String, Access> before = new TreeMap<>(AccessTable.LEVELS);
     before.keySet().removeIf(operation -> operation.matches("[A-Z]+ (staff|invitations)(/.*)?"));
     // And the audit log, which PI6 added after them.
     before.keySet().removeIf(operation -> operation.matches("[A-Z]+ audit-log(/.*)?"));
+    // And the delivery calendar, which PI7 added after that.
+    before
+        .keySet()
+        .removeIf(
+            operation ->
+                operation.matches(
+                    "[A-Z]+ (settings/delivery-calendar(/.*)?|resellers/\\{id}/delivery-days)"));
     return before;
   }
 
@@ -190,11 +197,13 @@ class ResourceStructureTest {
     Map<String, String> areas = new LinkedHashMap<>();
     areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
+    areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
     areas.put("price-tiers", "OwnerPriceTierResource");
     areas.put("products", "OwnerCatalogResource");
     areas.put("production-run", "OwnerCatalogResource");
     areas.put("quotes", "OwnerQuoteResource");
     areas.put("settings/order-window", "OwnerOrderWindowResource");
+    areas.put("settings/delivery-calendar", "OwnerDeliveryCalendarResource");
     areas.put("settings", "OwnerResource");
     areas.put("staff", "OwnerStaffResource");
     areas.put("invitations", "InvitationResource");
@@ -253,6 +262,22 @@ class ResourceStructureTest {
   void theAuditLogIsOnlyReadAndOnlyByTheOwnerInItsOwnAuthenticatedResource() throws Exception {
     assertEquals(Set.of("GET audit-log"), operations("OwnerAuditResource"));
     Class<?> resource = load(API + "OwnerAuditResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+    for (Method m : resource.getDeclaredMethods())
+      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
+  }
+
+  @Test
+  void theDeliveryCalendarIsOnlyInItsOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    assertEquals(
+        Set.of(
+            "GET settings/delivery-calendar",
+            "PUT settings/delivery-calendar/cutoffs",
+            "PUT settings/delivery-calendar/blackouts/{date}",
+            "DELETE settings/delivery-calendar/blackouts/{date}",
+            "PUT resellers/{id}/delivery-days"),
+        operations("OwnerDeliveryCalendarResource"));
+    Class<?> resource = load(API + "OwnerDeliveryCalendarResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())
       if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
@@ -325,6 +350,17 @@ class ResourceStructureTest {
             .filter(n -> n.equals("list"))
             .toList();
     assertEquals(List.of(), lists);
+  }
+
+  @Test
+  void oneScheduleDatesEveryOrderAndOrdersHasNoDeliveryMethodOfItsOwn() {
+    assertTrue(load(PERSISTENCE + "DeliverySchedule") != null, "DeliverySchedule does not exist");
+    List<String> delivery =
+        Arrays.stream(load(PERSISTENCE + "Orders").getDeclaredMethods())
+            .map(Method::getName)
+            .filter(n -> n.equals("delivery"))
+            .toList();
+    assertEquals(List.of(), delivery);
   }
 
   @Test

@@ -466,7 +466,41 @@ test("J1.12 reads who changed what in the audit log", async () => {
   });
 });
 
-test("J1.13 signs out, and nobody else gets in", async ({ browser }) => {
+test("J1.13 keeps a delivery calendar", async () => {
+  await journey.step("The delivery calendar on Settings", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Settings" }).click();
+    await expect(owner.getByRole("region", { name: "Delivery calendar" })).toBeVisible();
+  });
+
+  const calendar = owner.getByRole("region", { name: "Delivery calendar" });
+  await journey.step("Saturday's cut-off moved to noon", owner, async () => {
+    await calendar.getByRole("group", { name: "Cut-off by day" }).getByLabel("Sat").fill("12:00");
+    await calendar.getByRole("button", { name: "Save cut-offs" }).click();
+    await expect(calendar.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  });
+
+  await journey.step("The reseller's next delivery day closed, with a note", owner, async () => {
+    const catalog = await fetch(`${API_URL}/order/${link.split("/order/")[1]}`);
+    const { deliveryDate } = (await catalog.json()) as { deliveryDate: string };
+    await calendar.getByLabel("Date").fill(deliveryDate);
+    await calendar.getByLabel("Note (optional)").fill("Supplier strike");
+    await calendar.getByRole("button", { name: "Add day" }).click();
+    await expect(calendar.getByRole("listitem").filter({ hasText: "Supplier strike" })).toBeVisible();
+  });
+
+  await journey.step("Aling Rosa delivered on Tue and Fri only", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Resellers" }).click();
+    const row = owner.getByRole("row", { name: /Aling Rosa/ });
+    await row.getByRole("button", { name: "Delivery days" }).click();
+    const dialog = owner.getByRole("dialog", { name: "Delivery days for Aling Rosa" });
+    for (const day of ["Tue", "Fri"]) await dialog.getByRole("group", { name: "Delivery days" }).getByLabel(day).check();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(row.getByText("Delivered Tue and Fri")).toBeVisible();
+    await expect(row.getByText(/^\w{3}, \d{1,2} \w{3}$/)).toBeVisible();
+  });
+});
+
+test("J1.14 signs out, and nobody else gets in", async ({ browser }) => {
   await journey.step("Signed out, back at the sign-in screen", owner, async () => {
     await owner.getByRole("button", { name: "Sign out" }).click();
     await expect(owner).toHaveURL(/\/$/);

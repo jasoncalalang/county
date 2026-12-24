@@ -36,6 +36,13 @@ public class Reseller extends PanacheEntityBase {
   @Column(name = "price_tier_id")
   public Long priceTierId;
 
+  /**
+   * The weekdays, 1 Monday to 7 Sunday, this reseller is delivered on, among the business's; none
+   * means all of the business's days (plan PI7).
+   */
+  @Column(name = "delivery_days")
+  public Integer[] deliveryDays = new Integer[0];
+
   public ResellerStatus currentStatus() {
     return Wire.parse(ResellerStatus.class, status);
   }

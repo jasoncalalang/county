@@ -42,14 +42,14 @@ public class OwnerResource {
 
   /**
    * The delivery date an order placed now would get with these settings, for the settings and
-   * set-up forms. Takes unsaved values, so it needs a signed-in owner but no business.
+   * set-up forms. Takes unsaved values, so it needs a signed-in owner but no business; a caller
+   * with one gets its delivery calendar applied to them.
    */
   @Requires(Access.SIGNED_IN)
   @GET
   @Path("settings/preview")
   public Views.SettingsPreview preview(
       @QueryParam("cutoff") String cutoff, @QueryParam("deliveryDays") List<String> deliveryDays) {
-    subject();
-    return BusinessViews.preview(settingsPreviews.preview(cutoff, deliveryDays));
+    return BusinessViews.preview(settingsPreviews.preview(subject(), cutoff, deliveryDays));
   }
 }

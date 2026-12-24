@@ -81,6 +81,11 @@ Each file is a story on its own owner, so tenants never share data.
   `GET /audit-log` is 403 and they have no link or page; when the staff member takes the owner's name through `GET /me`, their
   entries read `E2E Owner (staff)` and never as the owner's (plan A17); a second owner's log is empty, on the page and through the
   API.
+- `delivery-calendar.spec.ts`: the delivery calendar (PI7). The reseller's page (JavaScript off) shows a date; the owner closes
+  it on Settings and the page moves to a later one; a direct `POST` naming the closed date makes an order for the later date, and
+  its confirmation shows it; the owner limits the reseller to one weekday and the page's date is that weekday; the owner opens the
+  day again; the Audit log names the owner beside each of the three changes and never shows the day's note. The run is in real
+  time, so every date is read from the API.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 
@@ -94,7 +99,7 @@ save, Sign out, the status chips, the Cancel order and Cancel quote dialogs, the
 
 | Spec | Who and what | Viewport | Pictures |
 |---|---|---|---|
-| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, invites a staff member who joins and is removed (J1.11), reads who changed what in the Audit log (J1.12), then signs out; another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
+| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, invites a staff member who joins and is removed (J1.11), reads who changed what in the Audit log (J1.12), keeps a delivery calendar: a Saturday cut-off, a closed day with a note and a reseller delivered on Tue and Fri only (J1.13), then signs out; another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
 | `journey-reseller.spec.ts` | A reseller with a link, JavaScript off: orders, cancels, is too late to cancel, accepts a quote, reports a short delivery and sees it answered; another reseller's order and a blocked link answer 404 | 390 x 844 | `reseller/` |
 | `journey-owner-phone.spec.ts` | The owner at the market: confirms, delivers and marks paid from the cards of a 390 px screen, and looks through Resellers, Products, Price tiers and Settings, and none of the ten screens scrolls sideways | 390 x 900 | `owner-phone/` |
 

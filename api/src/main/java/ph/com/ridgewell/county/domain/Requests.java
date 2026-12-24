@@ -23,6 +23,12 @@ public final class Requests {
   public record OrderWindow(String start, String end, Set<Integer> restrictedDays) {}
 
   /**
+   * A weekday's own cut-off: the day 1 Monday to 7 Sunday, and the time as {@code HH:mm}, which the
+   * {@code api} package has already checked.
+   */
+  public record DayCutoff(int day, String cutoff) {}
+
+  /**
    * A product's name, unit, price and minimum order per delivery date. {@code active} and {@code
    * minOrderQuantity} are null when the caller left them unset: the stored value is kept.
    */

@@ -26,6 +26,7 @@ final class BusinessViews {
   }
 
   static Views.SettingsPreview preview(Results.SettingsPreview preview) {
-    return new Views.SettingsPreview(preview.deliveryDate().toString(), preview.timeZone());
+    return new Views.SettingsPreview(
+        preview.deliveryDate().toString(), WireTimes.clock(preview.cutoff()), preview.timeZone());
   }
 }

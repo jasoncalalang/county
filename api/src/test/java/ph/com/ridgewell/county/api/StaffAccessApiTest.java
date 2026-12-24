@@ -170,7 +170,14 @@ class StaffAccessApiTest {
     try (Connection c = source.getConnection()) {
       List<String> parts = new ArrayList<>();
       parts.add(json(c, "business", "id = ?", w.tenant));
-      for (String table : List.of("product", "price_tier", "product_tier_price", "reseller"))
+      for (String table :
+          List.of(
+              "product",
+              "price_tier",
+              "product_tier_price",
+              "reseller",
+              "delivery_blackout",
+              "cutoff_override"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -404,6 +411,128 @@ class StaffAccessApiTest {
         .statusCode(200);
   }
 
+  /** A day the owner could close now: a week from today in Manila, by the system clock. */
+  private static final String SAVABLE_DATE =
+      java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")).plusDays(7).toString();
+
+  /** A day the world's owner has already closed, two weeks from today. */
+  private static final String CLOSED_DATE =
+      java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")).plusDays(14).toString();
+
+  private void closeDay(World w, String date) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      CalendarFixtures.closeDay(c, w.tenant, date, "");
+    }
+  }
+
+  private static Response resellerDays(long reseller) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"deliveryDays\":[2,5]}")
+        .put("/api/resellers/" + reseller + "/delivery-days");
+  }
+
+  private static final String FRIDAY_NOON = "{\"cutoffs\":[{\"day\":5,\"cutoff\":\"12:00\"}]}";
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-calendar",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-calendar")})
+  void staffAreRefusedTheDeliveryCalendarAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-calendar-owner", "access-staff-calendar");
+    closeDay(w, CLOSED_DATE);
+    String before = everythingOf(w);
+    refusedAsOwnerOnly(given().basePath("").get("/api/settings/delivery-calendar"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body(FRIDAY_NOON)
+            .put("/api/settings/delivery-calendar/cutoffs"));
+    refusedAsOwnerOnly(
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"label\":\"Staff day\"}")
+            .put("/api/settings/delivery-calendar/blackouts/" + SAVABLE_DATE));
+    refusedAsOwnerOnly(
+        given().basePath("").delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE));
+    refusedAsOwnerOnly(resellerDays(w.reseller));
+    World other = world("access-staff-calendar-other", "access-staff-calendar-other-staff");
+    String asOthers = resellerDays(other.reseller).asString();
+    assertEquals(resellerDays(w.reseller).asString(), asOthers);
+    assertEquals(before, everythingOf(w));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-calendar",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-calendar")})
+  void theOwnerReadsAndChangesTheDeliveryCalendarStaffAreRefused() throws SQLException {
+    World w = world("access-owner-calendar", "access-owner-calendar-staff");
+    closeDay(w, CLOSED_DATE);
+    given().basePath("").get("/api/settings/delivery-calendar").then().statusCode(200);
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(FRIDAY_NOON)
+        .put("/api/settings/delivery-calendar/cutoffs")
+        .then()
+        .statusCode(200)
+        .body("cutoffs[0].day", is(5));
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"label\":\"Owner day\"}")
+        .put("/api/settings/delivery-calendar/blackouts/" + SAVABLE_DATE)
+        .then()
+        .statusCode(200)
+        .body("blackouts.date", hasItem(SAVABLE_DATE));
+    given()
+        .basePath("")
+        .delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE)
+        .then()
+        .statusCode(204);
+    resellerDays(w.reseller).then().statusCode(200).body("deliveryDays", contains(2, 5));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-calendar",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-calendar")})
+  void aRemovedStaffMemberIsNotFoundOnTheDeliveryCalendar() throws SQLException {
+    World w = world("access-removed-calendar-owner", "access-removed-calendar");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    closeDay(w, CLOSED_DATE);
+    String before = everythingOf(w);
+    for (var response :
+        List.of(
+            given().basePath("").get("/api/settings/delivery-calendar"),
+            given()
+                .basePath("")
+                .contentType("application/json")
+                .body(FRIDAY_NOON)
+                .put("/api/settings/delivery-calendar/cutoffs"),
+            given()
+                .basePath("")
+                .contentType("application/json")
+                .body("{}")
+                .put("/api/settings/delivery-calendar/blackouts/" + SAVABLE_DATE),
+            given().basePath("").delete("/api/settings/delivery-calendar/blackouts/" + CLOSED_DATE),
+            resellerDays(w.reseller)))
+      response.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
   private long invitation(long tenant, String email) throws SQLException {
     try (Connection c = source.getConnection()) {
       return InvitationFixtures.inviteForAWeek(c, tenant, email);
@@ -490,6 +619,7 @@ class StaffAccessApiTest {
     if (path.startsWith("/api/staff/invitations/"))
       return path.replace("{id}", String.valueOf(invitation));
     if (path.startsWith("/api/staff/")) return path.replace("{id}", String.valueOf(colleague));
+    if (path.contains("{date}")) return path.replace("{date}", SAVABLE_DATE);
     return operation.urlWith("1");
   }
 
@@ -509,9 +639,12 @@ class StaffAccessApiTest {
       if (!AccessTable.at(Access.OWNER).contains(operation.key())) continue;
       walked++;
       String body =
-          operation.key().equals("PUT resellers/{id}/price-tier")
-              ? "{\"priceTierId\":" + w.tier + "}"
-              : AccessTable.validBody(operation.key());
+          switch (operation.key()) {
+            case "PUT resellers/{id}/price-tier" -> "{\"priceTierId\":" + w.tier + "}";
+            // Days that differ from the stored none, so a save that got through would record.
+            case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[2]}";
+            default -> AccessTable.validBody(operation.key());
+          };
       var response =
           given()
               .basePath("")

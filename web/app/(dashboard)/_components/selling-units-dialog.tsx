@@ -90,7 +90,7 @@ function SellingUnitRow({ product, sold, onSaved }: { product: ProductView; sold
           onSave={(text) => save({ price: readPrice(text) ?? sold.price })}
         />
       ) : (
-        <button type="button" className={`${ui.cellButton} ${ui.num}`} onClick={() => setEditing(true)}>
+        <button type="button" className={`${ui.cellButton} ${ui.num}`} disabled={busy} onClick={() => setEditing(true)}>
           {formatMoney(sold.price)}
         </button>
       )}
@@ -100,7 +100,7 @@ function SellingUnitRow({ product, sold, onSaved }: { product: ProductView; sold
           role="switch"
           aria-label={`Sell by the ${sold.unit}`}
           checked={sold.active}
-          disabled={busy}
+          disabled={busy || editing}
           onChange={() => save({ active: !sold.active })}
         />
         {sold.active ? "Active" : "Retired"}

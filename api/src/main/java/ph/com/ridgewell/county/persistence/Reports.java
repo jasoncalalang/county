@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.List;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Period;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.ReportRows;
 import ph.com.ridgewell.county.domain.Wire;
 
@@ -30,16 +31,23 @@ public class Reports {
           + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
           + " order by o.deliveryDate, o.number, l.id";
 
-  /** Every line of every order delivered in the period, whatever its status. */
+  /**
+   * Every line of every order whose delivery date is in the period, whatever its status. More than
+   * {@link ReportRows#MAX_ROWS} is refused on {@code to}, never cut short.
+   */
   @Transactional
   public List<ReportRows.OrderLine> orderLines(String subject, Period period) {
-    return OrderLine.getEntityManager()
-        .createQuery(ORDER_LINES, Object[].class)
-        .setParameter("tenant", tenants.caller(subject).tenantId())
-        .setParameter("from", period.from())
-        .setParameter("to", period.to())
-        .getResultList()
-        .stream()
+    var rows =
+        OrderLine.getEntityManager()
+            .createQuery(ORDER_LINES, Object[].class)
+            .setParameter("tenant", tenants.caller(subject).tenantId())
+            .setParameter("from", period.from())
+            .setParameter("to", period.to())
+            .setMaxResults(ReportRows.MAX_ROWS + 1)
+            .getResultList();
+    if (rows.size() > ReportRows.MAX_ROWS)
+      throw Refusal.field("to", "Too many rows for one file: use a shorter period");
+    return rows.stream()
         .map(
             r ->
                 new ReportRows.OrderLine(

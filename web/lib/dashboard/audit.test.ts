@@ -136,10 +136,16 @@ describe("auditChangeLines", () => {
     ).toEqual([
       "Cut-off by day: none → Fri 12:00 PM, Sat 12:00 PM",
       "Cut-off by day: Sat 9:30 AM → none",
-      "Day without delivery: none → Tue, 17 Nov",
-      "Day without delivery: Fri, 25 Dec → none",
+      "Day without delivery: none → Tue, 17 Nov 2026",
+      "Day without delivery: Fri, 25 Dec 2026 → none",
       "Delivery days: none → Tue, Fri",
     ]);
+  });
+
+  it("tells one year's day without delivery from the next year's (plan SF1, W1)", () => {
+    expect(
+      lines({ field: "blackout_date", from: null, to: "2026-12-25" }, { field: "blackout_date", from: null, to: "2027-12-25" }),
+    ).toEqual(["Day without delivery: none → Fri, 25 Dec 2026", "Day without delivery: none → Sat, 25 Dec 2027"]);
   });
 
   it("shows a field it does not know by its text", () => {

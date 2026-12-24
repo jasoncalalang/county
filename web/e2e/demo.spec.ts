@@ -2651,7 +2651,7 @@ test("delivery calendar: the owner saves a Saturday cut-off and days without del
   await calendar.getByLabel("Date").fill("2099-06-14");
   await calendar.getByLabel("Note (optional)").fill("Father's Day");
   await calendar.getByRole("button", { name: "Add day" }).click();
-  const sunday = days.getByRole("listitem").filter({ hasText: "Sun, 14 Jun" });
+  const sunday = days.getByRole("listitem").filter({ hasText: "Sun, 14 Jun 2099" });
   await expect(sunday.getByText("Father's Day")).toBeVisible();
   await expect(sunday.getByText("2 orders are still due on this date. They keep their date: deliver or cancel them.")).toBeVisible();
   await expect(sunday.getByRole("link", { name: "See the orders" })).toHaveAttribute("href", "/orders?date=2099-06-14");
@@ -2661,7 +2661,7 @@ test("delivery calendar: the owner saves a Saturday cut-off and days without del
   await calendar.getByLabel("Date").fill("2099-06-20");
   await calendar.getByLabel("Note (optional)").fill(MARKUP);
   await calendar.getByRole("button", { name: "Add day" }).click();
-  const markup = days.getByRole("listitem").filter({ hasText: "Sat, 20 Jun" });
+  const markup = days.getByRole("listitem").filter({ hasText: "Sat, 20 Jun 2099" });
   await expect(markup.getByText(MARKUP, { exact: true })).toBeVisible();
   await expect(calendar.locator("img")).toHaveCount(0);
 

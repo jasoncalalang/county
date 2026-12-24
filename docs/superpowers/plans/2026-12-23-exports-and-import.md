@@ -328,7 +328,8 @@ PR B:
   is line 5, Price), `importFailure`, `templateCsv(kind)`, `newDraft(rows, newKey)`.
 - `app/(dashboard)/import/page.tsx` (new, inside `OwnerOnly`): a section per kind: choose a file,
   see how many rows and every error by line, Import (disabled while a row is wrong), "Imported 3
-  products", and a template to download. Products and Resellers each gain one link for the owner.
+  products", and a template to download, with a line that says to replace its example row
+  (decision 18). Products and Resellers each gain one link for the owner.
 - `proxy.ts`: `/import`. `e2e/fake-api.mjs`: the two operations with the key and the row rules,
   in `OWNER_ONLY`, 404 under `/__legacy`, and a test hook that fails the next import once.
 
@@ -654,6 +655,10 @@ a follow-up cycle before the PR merges.
 18. **Words**: "Reports", "Download", "Statement", "Statement of account", "Print", "Import",
     "Import products", "Import resellers", "Choose a CSV file", "Download a template", "Imported 3
     products", "Line 3, Price", and the messages of section 3.
+    Added after PI8 B's final review of 2026-12-24, decided by Claude under Jason's delegation of
+    2026-12-03: "The template has one example row: replace it with your own." in both sections.
+    Why: the row is well formed, so a template imported unchanged creates it, and for resellers
+    that is a reseller with a live link. The row stays, because it shows how a line is written.
 
 Follow-ups this plan proposes for the board, not started and not prioritised by Jason: files of
 the product and reseller lists; updating prices by import; a file beyond 20 000 rows, streamed; a

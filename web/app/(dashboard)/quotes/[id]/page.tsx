@@ -12,6 +12,7 @@ import { quoteActionMessage, quoteConflictMessage, quoteHistory, quoteLink, quot
 import { findReseller } from "@/lib/dashboard/resellers";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatDayTime, formatLongDate, formatMobile, formatMoney, quoteNumber } from "@/lib/format";
+import { lineName } from "@/lib/items";
 import { QuoteBadge } from "../../_components/badges";
 import { Dialog, DialogActions } from "../../_components/dialog";
 import { Placeholder, useShell } from "../../_components/shell";
@@ -157,7 +158,7 @@ export default function QuoteDetailPage() {
               <tbody>
                 {quote.lines.map((line, index) => (
                   <tr key={lineKey(line, index)}>
-                    <td>{line.productName}</td>
+                    <td>{lineName(line.productName, line.variantLabel)}</td>
                     <td className={ui.right}>
                       {line.quantity} {line.unit}
                     </td>

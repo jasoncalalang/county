@@ -1,6 +1,7 @@
 // Pure helpers for the dashboard's order screens, kept apart so they can be tested.
 import type { OrderCountsView, OrderEventView, OrderItemView, OrderView, ProductionRunView } from "../api-types";
 import { formatMoney, manilaDate, type Status } from "../format";
+import { lineName } from "../items";
 
 const ORDER_STATUSES: Status[] = ["placed", "confirmed", "delivered", "cancelled"];
 
@@ -43,14 +44,17 @@ export function confirmedFooter(counts: OrderCountsView | null): string | null {
   return `${count} confirmed ${count === 1 ? "order" : "orders"} · ${formatMoney(total)}`;
 }
 
-/** The React key of a row of the Production run. Two rows of one product can have one unit name, so it has the position. */
-export function runRowKey(line: Pick<ProductionRunView["lines"][number], "productId" | "unit">, position: number): string {
-  return `${line.productId} ${line.unit} ${position}`;
+/**
+ * The React key of a row of the Production run, which is of a variant, or of a product from an API
+ * release before variants. Two rows of one can have one unit name, so it has the position.
+ */
+export function runRowKey(line: Pick<ProductionRunView["lines"][number], "productId" | "variantId" | "unit">, position: number): string {
+  return `${line.variantId ?? line.productId} ${line.unit} ${position}`;
 }
 
-/** "10 pack Longganisa Hamonado, 5 kg Tocino", one line per row (UI design 6.3). */
+/** "10 pack Longganisa · 500 g, 5 kg Tocino", one line per row (UI design 6.3). */
 export function itemsSummary(items: OrderItemView[] | undefined): string {
-  return (items ?? []).map((i) => `${i.quantity} ${i.unit} ${i.productName}`).join(", ");
+  return (items ?? []).map((i) => `${i.quantity} ${i.unit} ${lineName(i.productName, i.variantLabel)}`).join(", ");
 }
 
 function addDays(iso: string, days: number): string {

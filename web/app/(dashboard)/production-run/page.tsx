@@ -8,6 +8,7 @@ import { loadCounts } from "@/lib/dashboard/counts";
 import { confirmedFooter, runRowKey } from "@/lib/dashboard/orders";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatLongDate, formatShortDate } from "@/lib/format";
+import { lineName } from "@/lib/items";
 import { DatePicker } from "../_components/date-picker";
 import { Placeholder, useShell } from "../_components/shell";
 import { useDeliveryDate } from "../_components/use-delivery-date";
@@ -87,7 +88,7 @@ export default function ProductionRunPage() {
                   <tbody>
                     {run.lines.map((line, position) => (
                       <tr key={runRowKey(line, position)}>
-                        <td>{line.productName}</td>
+                        <td>{lineName(line.productName, line.variantLabel)}</td>
                         <td>{line.unit}</td>
                         <td className={ui.right}>{line.quantity}</td>
                         <td className={ui.right}>{line.orderCount}</td>

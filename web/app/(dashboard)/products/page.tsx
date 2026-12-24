@@ -153,6 +153,9 @@ export default function ProductsPage() {
             <Link href="/import" className={ui.secondary}>
               Import
             </Link>
+            <Link href="/products/units" className={ui.secondary}>
+              Units
+            </Link>
             <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
               Add product
             </button>

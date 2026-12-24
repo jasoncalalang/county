@@ -86,7 +86,7 @@ export default function ProductionRunPage() {
                   </thead>
                   <tbody>
                     {run.lines.map((line) => (
-                      <tr key={line.productId}>
+                      <tr key={`${line.productId} ${line.unit}`}>
                         <td>{line.productName}</td>
                         <td>{line.unit}</td>
                         <td className={ui.right}>{line.quantity}</td>

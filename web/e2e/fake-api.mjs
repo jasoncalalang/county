@@ -85,8 +85,6 @@ const OWNER_ONLY = [
   ["POST", /^\/price-tiers$/],
   ["PUT", /^\/price-tiers\/\d+$/],
   ["GET", /^\/price-tiers\/\d+\/prices$/],
-  ["PUT", /^\/products\/\d+\/tier-prices\/\d+$/],
-  ["DELETE", /^\/products\/\d+\/tier-prices\/\d+$/],
   ["PUT", /^\/resellers\/\d+\/price-tier$/],
   ["PUT", /^\/resellers\/\d+$/],
   ["POST", /^\/resellers\/\d+\/(block|unblock)$/],
@@ -1256,11 +1254,6 @@ createServer(async (req, res) => {
     if ((x = m(/^\/price-tiers\/(\d+)\/prices$/))) {
       const tier = db.tiers.find((t) => t.id === Number(x[1]));
       return tier ? send(res, 200, tierPricesView(tier)) : problem(res, 404, "Not found");
-    }
-    // A product's own tier price is that of its base unit.
-    if ((x = m(/^\/products\/(\d+)\/tier-prices\/(\d+)$/)) && ["PUT", "DELETE"].includes(req.method)) {
-      const product = db.products.find((p) => p.id === Number(x[1]));
-      return putTierPrice(req, res, product && baseOf(product), db.tiers.find((t) => t.id === Number(x[2])));
     }
     if ((x = m(/^\/products\/(\d+)\/selling-units\/(\d+)\/tier-prices\/(\d+)$/)) && ["PUT", "DELETE"].includes(req.method)) {
       if (db.legacy) return problem(res, 404, "Not found");

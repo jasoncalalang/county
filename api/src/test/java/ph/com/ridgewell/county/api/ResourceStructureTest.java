@@ -191,6 +191,9 @@ class ResourceStructureTest {
     before
         .keySet()
         .removeIf(operation -> operation.matches("[A-Z]+ products/\\{id}/variants(/.*)?"));
+    // The tier price of a product as a whole was among them, until PI10 removed it.
+    before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
+    before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
     return before;
   }
 
@@ -216,7 +219,6 @@ class ResourceStructureTest {
         "products/{id}/selling-units/{sellingUnitId}/tier-prices", "OwnerPriceTierResource");
     areas.put("products/{id}/selling-units", "OwnerSellingUnitResource");
     areas.put("products/{id}/variants", "OwnerVariantResource");
-    areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
     areas.put("resellers/{id}/statement", "OwnerReportResource");
@@ -407,8 +409,6 @@ class ResourceStructureTest {
             "POST price-tiers",
             "PUT price-tiers/{id}",
             "GET price-tiers/{id}/prices",
-            "PUT products/{id}/tier-prices/{tierId}",
-            "DELETE products/{id}/tier-prices/{tierId}",
             "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
             "DELETE products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
             "PUT resellers/{id}/price-tier"),

@@ -704,7 +704,7 @@ test("price tier assignment: choose a tier, the reseller's price list follows, a
   await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } });
   const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items;
   const tocino = products.find((p: { name: string }) => p.name === "Tocino");
-  await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
+  await putTierPrice(request, tocino.id, suki.id, 300);
 
   await page.reload();
   await row.getByRole("button", { name: "Price tier", exact: true }).click();
@@ -747,7 +747,7 @@ test("price tier retire: resellers keep its prices, nobody new can be given it, 
   await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Wholesale" } });
   const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items;
   const tocino = products.find((p: { name: string }) => p.name === "Tocino");
-  await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
+  await putTierPrice(request, tocino.id, suki.id, 300);
   const resellers = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items;
   const rosa = resellers.find((r: { name: string }) => r.name === "Aling Rosa");
   await request.put(`${API}/resellers/${rosa.id}/price-tier`, { headers: OWNER, data: { priceTierId: suki.id } });
@@ -841,7 +841,7 @@ test("tier prices: the API's 422 on a price shows under the field", async ({ bro
   await freshBusiness(request, { products: [["Tocino", "kg", 320]] });
   const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
   const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items;
-  await request.put(`${API}/products/${products[0].id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300 } });
+  await putTierPrice(request, products[0].id, suki.id, 300);
   const page = await signedIn(browser, baseURL!);
   await page.goto(`/price-tiers/${suki.id}`);
   const table = page.getByRole("table");
@@ -873,7 +873,7 @@ test("tier prices: an edit starts from the price that is set, and from nothing w
   const suki = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
   const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items;
   const tocino = products.find((p: { name: string }) => p.name === "Tocino");
-  await request.put(`${API}/products/${tocino.id}/tier-prices/${suki.id}`, { headers: OWNER, data: { price: 300.5 } });
+  await putTierPrice(request, tocino.id, suki.id, 300.5);
   const page = await signedIn(browser, baseURL!);
   await page.goto(`/price-tiers/${suki.id}`);
   const table = page.getByRole("table");
@@ -979,6 +979,13 @@ const PHONE = 390;
 async function productIdOf(request: APIRequestContext, name: string): Promise<number> {
   const products = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items as { id: number; name: string }[];
   return products.find((p) => p.name === name)!.id;
+}
+
+/** The price of a product's base unit on a tier. */
+async function putTierPrice(request: APIRequestContext, productId: number, tierId: number, price: number) {
+  const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const base = items.find((product: { id: number }) => product.id === productId).sellingUnits[0].id;
+  return request.put(`${API}/products/${productId}/selling-units/${base}/tier-prices/${tierId}`, { headers: OWNER, data: { price } });
 }
 
 type Lines = [productName: string, quantity: number][];
@@ -1199,7 +1206,7 @@ test("phone: names of 80 characters without a space and the largest price do not
   });
   const tierId = ((await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: tier } })).json()) as { id: number }).id;
   const productId = await productIdOf(request, product);
-  expect((await request.put(`${API}/products/${productId}/tier-prices/${tierId}`, { headers: OWNER, data: { price: 9999999999.5 } })).status()).toBe(200);
+  expect((await putTierPrice(request, productId, tierId, 9999999999.5)).status()).toBe(200);
 
   // One order stays confirmed for the production run; the other is delivered and short, for the report.
   const confirmed = await placeOrder(request, link, [[product, 1]]);

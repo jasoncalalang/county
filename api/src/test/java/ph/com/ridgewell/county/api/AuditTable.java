@@ -33,8 +33,6 @@ final class AuditTable {
     rows.put("PUT products/{id}", List.of(Action.PRODUCT_UPDATED));
     rows.put("POST price-tiers", List.of(Action.PRICE_TIER_CREATED));
     rows.put("PUT price-tiers/{id}", List.of(Action.PRICE_TIER_UPDATED));
-    rows.put("PUT products/{id}/tier-prices/{tierId}", List.of(Action.TIER_PRICE_SET));
-    rows.put("DELETE products/{id}/tier-prices/{tierId}", List.of(Action.TIER_PRICE_CLEARED));
     rows.put("PUT resellers/{id}/price-tier", List.of(Action.RESELLER_TIER_CHANGED));
     rows.put("POST units", List.of(Action.UNIT_CREATED));
     rows.put("PUT units/{id}", List.of(Action.UNIT_UPDATED));

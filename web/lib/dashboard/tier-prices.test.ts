@@ -6,7 +6,6 @@ import {
   tierLoadFailure,
   tierPriceBody,
   tierPriceFailure,
-  tierPricePath,
   tierPricesPath,
   tierRows,
   validateTierPrice,
@@ -35,16 +34,13 @@ describe("tierIdFromParam", () => {
   );
 });
 
-describe("tierPricesPath and tierPricePath", () => {
-  it("build the two paths from numbers", () => {
+describe("tierPricesPath", () => {
+  it("is built from a number", () => {
     expect(tierPricesPath(7)).toBe("/price-tiers/7/prices");
-    expect(tierPricePath(3, 7)).toBe("/products/3/tier-prices/7");
   });
 
-  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])("throw for %s", (bad) => {
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])("throws for %s", (bad) => {
     expect(() => tierPricesPath(bad)).toThrow(RangeError);
-    expect(() => tierPricePath(bad, 7)).toThrow(RangeError);
-    expect(() => tierPricePath(3, bad)).toThrow(RangeError);
   });
 });
 
@@ -157,11 +153,16 @@ describe("a tier's products sold by more than one unit", () => {
     ]);
   });
 
-  it("have one row a product, on the product's own path, from an API before selling units", () => {
+  // Plan PI10, T1: a tier price is of a unit a product is sold by, never of the product as a whole.
+  it("have no row without the unit whose price it is", () => {
     const old: TierPricesView = { ...view, products: [{ productId: 2, productName: "Tocino", unit: "kg", basePrice: 320, tierPrice: 300 }] };
-    expect(tierRows(old)).toEqual([
-      { key: "2", productName: "Tocino", unit: "kg", name: "Tocino", productId: 2, sellingUnitId: undefined, basePrice: 320, tierPrice: 300, path: "/products/2/tier-prices/7" },
-    ]);
+    expect(tierRows(old)).toEqual([]);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])("have no path from the number %s", (bad) => {
+    expect(() => tierRows({ ...view, id: bad })).toThrow(RangeError);
+    expect(() => tierRows({ ...view, products: [{ ...view.products[1], productId: bad }] })).toThrow(RangeError);
+    expect(() => tierRows({ ...view, products: [{ ...view.products[1], sellingUnitId: bad }] })).toThrow(RangeError);
   });
 
   it("lose only the price of the unit that was cleared", () => {

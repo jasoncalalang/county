@@ -134,35 +134,28 @@ class LegacyColumnsUnreadApiTest {
       theTierShows(silver, 120.0f, 110.0f);
 
       // Cleared with no old row: the entry has the new row's price.
-      String ofProduct = "/api/products/" + ham + "/tier-prices/" + silver;
-      given().basePath("").delete(ofProduct).then().statusCode(204);
+      String ofBase = "/api/products/" + ham + "/selling-units/" + base + "/tier-prices/";
+      given().basePath("").delete(ofBase + silver).then().statusCode(204);
       theTierShows(silver, 120.0f, null);
       assertEquals("tier_price_cleared", AuditRows.last(c, tenant).get("action"));
       assertEquals(
           List.of("price 110.00 -> null"),
           AuditRows.changes(c, TestSql.id(AuditRows.last(c, tenant))));
 
-      // Set with no old row, by the product's path and by the selling unit's: none is made.
-      String ofBase = "/api/products/" + ham + "/selling-units/" + base + "/tier-prices/" + silver;
-      for (String path : List.of(ofProduct, ofBase)) {
-        given()
-            .basePath("")
-            .contentType("application/json")
-            .body("{\"price\":105}")
-            .put(path)
-            .then()
-            .statusCode(200);
-        assertEquals(
-            List.of(base + " " + gold + " 100.00", base + " " + silver + " 105.00"),
-            SellingUnitFixtures.tierPrices(c, ham));
-        assertEquals(List.of(gold + " 3.00"), SellingUnitFixtures.legacyTierPrices(c, ham));
-      }
-      // And cleared where the old row is stale: that one stays, and the entry has the new price.
+      // Set with no old row: none is made.
       given()
           .basePath("")
-          .delete("/api/products/" + ham + "/tier-prices/" + gold)
+          .contentType("application/json")
+          .body("{\"price\":105}")
+          .put(ofBase + silver)
           .then()
-          .statusCode(204);
+          .statusCode(200);
+      assertEquals(
+          List.of(base + " " + gold + " 100.00", base + " " + silver + " 105.00"),
+          SellingUnitFixtures.tierPrices(c, ham));
+      assertEquals(List.of(gold + " 3.00"), SellingUnitFixtures.legacyTierPrices(c, ham));
+      // And cleared where the old row is stale: that one stays, and the entry has the new price.
+      given().basePath("").delete(ofBase + gold).then().statusCode(204);
       assertEquals(
           List.of("price 100.00 -> null"),
           AuditRows.changes(c, TestSql.id(AuditRows.last(c, tenant))));

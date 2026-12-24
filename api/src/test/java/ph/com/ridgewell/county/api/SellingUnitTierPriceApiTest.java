@@ -47,19 +47,15 @@ class SellingUnitTierPriceApiTest {
   }
 
   static Response set(long product, long sellingUnit, long tier, String price) {
-    return put(path(product, sellingUnit, tier), price);
-  }
-
-  static Response clear(long product, long sellingUnit, long tier) {
-    return given().basePath("").delete(path(product, sellingUnit, tier));
-  }
-
-  private static Response put(String path, String price) {
     return given()
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":" + price + "}")
-        .put(path);
+        .put(path(product, sellingUnit, tier));
+  }
+
+  static Response clear(long product, long sellingUnit, long tier) {
+    return given().basePath("").delete(path(product, sellingUnit, tier));
   }
 
   private static Response prices(long tier) {
@@ -129,26 +125,22 @@ class SellingUnitTierPriceApiTest {
         .body("products[0].sellingUnits[0].tierPrice", nullValue());
   }
 
-  // TP1: the base unit's by either path; a bigger unit's stays.
+  // TP1
   @Test
   @TestSecurity(
       user = "selling-tier-base",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-base")})
-  void theProductsTierPriceIsItsBaseUnitsByEitherPath() throws SQLException {
+  void aBaseUnitsTierPriceIsSetAndClearedBesideABiggerUnits() throws SQLException {
     Shop s = shop("selling-tier-base");
     set(s.ham(), s.crate(), s.tier(), "2200").then().statusCode(200);
-    String ofProduct = "/api/products/" + s.ham() + "/tier-prices/" + s.tier();
-    String ofBase = path(s.ham(), s.pack(), s.tier());
-    for (String path : List.of(ofProduct, ofBase)) {
-      for (String price : List.of("100.00", "99.00")) {
-        put(path, price).then().statusCode(200);
-        assertEquals(
-            List.of(s.crate() + " 2200.00", s.pack() + " " + price), stored(s.ham(), s.tier()));
-      }
-      given().basePath("").delete(path).then().statusCode(204);
-      assertEquals(List.of(s.crate() + " 2200.00"), stored(s.ham(), s.tier()));
+    for (String price : List.of("100.00", "99.00")) {
+      set(s.ham(), s.pack(), s.tier(), price).then().statusCode(200);
+      assertEquals(
+          List.of(s.crate() + " 2200.00", s.pack() + " " + price), stored(s.ham(), s.tier()));
     }
+    clear(s.ham(), s.pack(), s.tier()).then().statusCode(204);
+    assertEquals(List.of(s.crate() + " 2200.00"), stored(s.ham(), s.tier()));
   }
 
   // TP2

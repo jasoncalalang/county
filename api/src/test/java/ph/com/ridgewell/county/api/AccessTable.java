@@ -56,8 +56,6 @@ final class AccessTable {
           "POST price-tiers",
           "PUT price-tiers/{id}",
           "GET price-tiers/{id}/prices",
-          "PUT products/{id}/tier-prices/{tierId}",
-          "DELETE products/{id}/tier-prices/{tierId}",
           "PUT resellers/{id}/price-tier",
           "PUT resellers/{id}",
           "POST resellers/{id}/block",
@@ -128,8 +126,7 @@ final class AccessTable {
       case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[]}";
       case "POST products", "PUT products/{id}" -> product;
       case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
-      case "PUT products/{id}/tier-prices/{tierId}",
-          "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->
+      case "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->
           "{\"price\":100}";
       case "PUT resellers/{id}/price-tier" -> "{\"priceTierId\":1}";
       case "POST resellers", "PUT resellers/{id}" -> reseller;

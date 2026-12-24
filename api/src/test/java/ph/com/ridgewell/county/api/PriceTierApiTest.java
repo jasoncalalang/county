@@ -6,11 +6,16 @@ import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 import static ph.com.ridgewell.county.api.CatalogFixtures.basePath;
 import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
+import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import jakarta.inject.Inject;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +26,7 @@ import org.junit.jupiter.api.Test;
  */
 @QuarkusTest
 class PriceTierApiTest {
+  @Inject AgroalDataSource source;
 
   private static void bigEquals(String expected, String actual) {
     assertEquals(0, new BigDecimal(expected).compareTo(new BigDecimal(actual)), actual);
@@ -478,5 +484,40 @@ class PriceTierApiTest {
         .put("/api/price-tiers/" + tier)
         .then()
         .statusCode(409);
+  }
+
+  // T1: with several variants no one price could be the product's (plan PI10, decision 17).
+  @Test
+  @TestSecurity(
+      user = "tier-of-product",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "tier-of-product")})
+  void aTierPriceIsOfASellingUnitAndNeverOfAProductAsAWhole() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      SizeShop s = SizeShop.make(c, "tier-of-product");
+      for (long product : new long[] {s.rice(), s.ham()}) {
+        long base = SellingUnitFixtures.base(c, product);
+        SellingUnitFixtures.tierPrice(c, s.tenant(), base, s.gold(), "77");
+        String ofProduct = "/api/products/" + product + "/tier-prices/" + s.gold();
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"price\":55}")
+            .put(ofProduct)
+            .then()
+            .statusCode(404);
+        given().basePath("").delete(ofProduct).then().statusCode(404);
+        assertEquals(
+            List.of(base + " " + s.gold() + " 77.00"), SellingUnitFixtures.tierPrices(c, product));
+      }
+      assertEquals(List.of(), AuditRows.entries(c, s.tenant()));
+      given()
+          .basePath("")
+          .contentType("application/json")
+          .body("{\"price\":55}")
+          .put(basePath(s.ham()) + "/tier-prices/" + s.gold())
+          .then()
+          .statusCode(200);
+    }
   }
 }

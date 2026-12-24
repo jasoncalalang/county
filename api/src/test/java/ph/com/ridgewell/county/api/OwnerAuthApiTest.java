@@ -31,8 +31,6 @@ class OwnerAuthApiTest {
           "post /api/price-tiers",
           "put /api/price-tiers/{id}",
           "get /api/price-tiers/{id}/prices",
-          "put /api/products/{id}/tier-prices/{tierId}",
-          "delete /api/products/{id}/tier-prices/{tierId}",
           "put /api/resellers/{id}/price-tier",
           "get /api/orders/counts",
           "get /api/quotes",

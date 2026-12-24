@@ -98,7 +98,13 @@ class SecondVariantApiTest {
               .body("lines.sellingUnitId", contains(i(s.pack())))
               .body("total", is(250.0f));
 
-          String tierPrice = "/api/products/" + s.ham() + "/tier-prices/" + s.gold();
+          String tierPrice =
+              "/api/products/"
+                  + s.ham()
+                  + "/selling-units/"
+                  + s.pack()
+                  + "/tier-prices/"
+                  + s.gold();
           send("PUT", tierPrice, "{\"price\":100}")
               .then()
               .statusCode(200)

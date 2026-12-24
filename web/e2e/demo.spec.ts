@@ -4278,3 +4278,24 @@ test("variants: the owner reports a short delivery of one size, and the report n
   await expect(report.getByRole("row", { name: "Longganisa · 250 g 1 of 2 pack ₱110.00 short" })).toBeVisible();
   await expect(report.getByRole("row", { name: "Longganisa · 500 g 1 of 3 pack ₱420.00 short" })).toBeVisible();
 });
+
+test("variants: the Audit log names the size a change is about, as text", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const size = { productName: "Longganisa", variantLabel: MARKUP };
+  const seeded = await request.post(`${API}/__audit`, {
+    data: {
+      entries: [
+        { ...size, action: "variant_created", changes: [{ field: "label", from: null, to: MARKUP }] },
+        { ...size, action: "variant_updated", changes: [{ field: "label", from: "", to: MARKUP }] },
+        { ...size, action: "selling_unit_updated", sellingUnitUnit: "Case", changes: [{ field: "price", from: "210.00", to: "190.00" }] },
+      ],
+    },
+  });
+  expect(seeded.status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/audit-log");
+  await expect(page.getByText(`Added variant ${MARKUP} of product Longganisa`).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(`Changed variant ${MARKUP} of product Longganisa`).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(`Changed the unit Case of product Longganisa · ${MARKUP}`).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(`Label: none → ${MARKUP}`).filter({ visible: true })).toHaveCount(2);
+});

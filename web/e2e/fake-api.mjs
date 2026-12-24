@@ -913,6 +913,7 @@ createServer(async (req, res) => {
           staffName: e.staffName ?? null,
           unitName: e.unitName ?? null,
           sellingUnitUnit: e.sellingUnitUnit ?? null,
+          variantLabel: e.variantLabel ?? null,
           invitationId: e.invitationId ?? null,
           changes: e.changes ?? [],
         });

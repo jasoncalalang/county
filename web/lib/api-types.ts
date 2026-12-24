@@ -584,6 +584,8 @@ export interface AuditEntryView {
   unitName: string | null;
   /** The unit of the selling unit it is about. Absent from an API release before selling units. */
   sellingUnitUnit?: string | null;
+  /** The label of the variant it is about, empty for none; null for no variant. Absent from an API release before variants. */
+  variantLabel?: string | null;
   invitationId: number | null;
   changes: AuditChangeView[];
 }

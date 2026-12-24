@@ -73,6 +73,27 @@ describe("auditSentence", () => {
     expect(about("selling_unit_updated", null)).toBe("Changed a unit of product Longganisa");
   });
 
+  // Plan PI10, W9.
+  it("names the variant of the product a change is about", () => {
+    const about = (action: string, variantLabel: string | null | undefined, fields: Partial<AuditEntryView> = {}) =>
+      auditSentence(entry({ action, ...named, productName: "Longganisa", variantLabel, ...fields }));
+    expect(about("variant_created", "500 g")).toBe("Added variant 500 g of product Longganisa");
+    expect(about("variant_updated", "500 g")).toBe("Changed variant 500 g of product Longganisa");
+    expect(about("variant_updated", "")).toBe("Changed the variant of product Longganisa");
+    expect(about("variant_updated", null)).toBe("Changed a variant of product Longganisa");
+    expect(about("variant_created", "500 g", { productName: null })).toBe("Added variant 500 g of a product");
+  });
+
+  it("names the variant whose unit or price a change is about, when it has a label", () => {
+    const about = (action: string, variantLabel: string | null) => auditSentence(entry({ action, ...named, productName: "Longganisa", sellingUnitUnit: "Case", variantLabel }));
+    expect(about("selling_unit_created", "500 g")).toBe("Added the unit Case to product Longganisa · 500 g");
+    expect(about("selling_unit_updated", "500 g")).toBe("Changed the unit Case of product Longganisa · 500 g");
+    expect(about("tier_price_set", "500 g")).toBe("Set the Case price of product Longganisa · 500 g for price tier Gold");
+    expect(about("tier_price_cleared", "500 g")).toBe("Cleared the Case price of product Longganisa · 500 g for price tier Gold");
+    expect(about("selling_unit_updated", "")).toBe("Changed the unit Case of product Longganisa");
+    expect(about("tier_price_set", null)).toBe("Set the Case price of product Longganisa for price tier Gold");
+  });
+
   it("reads a name that is missing as its kind", () => {
     expect(auditSentence(entry({ action: "product_updated" }))).toBe("Changed a product");
     expect(auditSentence(entry({ action: "tier_price_set" }))).toBe("Set the price of a product for a price tier");
@@ -104,6 +125,15 @@ describe("auditChangeLines", () => {
     expect(lines({ field: "price", from: "120.00", to: "130.50" })).toEqual(["Price: ₱120.00 → ₱130.50"]);
     expect(lines({ field: "price", from: null, to: "1234.50" })).toEqual(["Price: none → ₱1,234.50"]);
     expect(lines({ field: "price", from: "99.99", to: null })).toEqual(["Price: ₱99.99 → none"]);
+  });
+
+  // Plan PI10, W9: a variant without a label has an empty one.
+  it("shows an empty label as none", () => {
+    expect(lines({ field: "label", from: "", to: "500 g" }, { field: "label", from: null, to: "250 g" }, { field: "label", from: "500 g", to: "" })).toEqual([
+      "Label: none → 500 g",
+      "Label: none → 250 g",
+      "Label: 500 g → none",
+    ]);
   });
 
   it("shows a field with no value as changed", () => {

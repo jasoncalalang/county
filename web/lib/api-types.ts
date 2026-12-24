@@ -269,6 +269,8 @@ export interface OrderLineView {
   sellingUnitId: number;
   productId: number;
   productName: string;
+  /** The label its variant had when it was ordered or quoted, empty for none. Absent from an API release before variants. */
+  variantLabel?: string;
   unit: string;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
@@ -418,6 +420,8 @@ export interface QuoteLineView {
   sellingUnitId: number;
   productId: number;
   productName: string;
+  /** The label its variant had when it was ordered or quoted, empty for none. Absent from an API release before variants. */
+  variantLabel?: string;
   unit: string;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
@@ -471,6 +475,8 @@ export interface DiscrepancyLineView {
   sellingUnitId: number;
   productId: number;
   productName: string;
+  /** The label its variant had when it was ordered or quoted, empty for none. Absent from an API release before variants. */
+  variantLabel?: string;
   unit: string;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;

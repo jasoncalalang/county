@@ -118,6 +118,18 @@ describe("quote page", () => {
     expect(page).toContain('data-confirm="Decline quote #Q3?"');
   });
 
+  // Plan PI10, W4.
+  test("names the variant of each line, with markup in a label as text", async () => {
+    const [line] = quote.lines;
+    const lines = [{ ...line, variantLabel: "500 g" }, { ...line, sellingUnitId: 12, variantLabel: "<img src=x>" }];
+    routes[`GET ${Q}`] = () => ({ status: 200, body: { ...quote, lines } });
+    const page = await (await showQuote(TOKEN, "12", fakeFetch)).text();
+
+    expect(page).toContain("<td>Longganisa Hamonado · 500 g</td>");
+    expect(page).toContain("<td>Longganisa Hamonado · &lt;img src=x&gt;</td>");
+    expect(page).not.toContain("<img");
+  });
+
   test("an accepted quote links to its order and offers no buttons", async () => {
     routes[`GET ${Q}`] = () => ({ status: 200, body: { ...quote, status: "accepted", acceptedOrderId: 41 } });
     const page = await (await showQuote(TOKEN, "12", fakeFetch)).text();

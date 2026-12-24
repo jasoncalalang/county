@@ -747,6 +747,19 @@ describe("confirmation and cancel", () => {
     expect(page).toContain(`action="/order/${TOKEN}/orders/41/cancel"`);
   });
 
+  // Plan PI10, W4.
+  test("confirmation names the variant of each line, with markup in a label as text", async () => {
+    const [ham, tocino] = order.lines;
+    const lines = [{ ...ham, variantLabel: "500 g" }, { ...ham, sellingUnitId: 12, variantLabel: "<img src=x>" }, { ...tocino, variantLabel: "" }];
+    routes[`GET /order/${TOKEN}/orders/41`] = () => ({ status: 200, body: { ...order, lines } });
+    const page = await (await showOrder(TOKEN, "41", fakeFetch)).text();
+
+    expect(page).toContain("<td>Longganisa Hamonado · 500 g</td>");
+    expect(page).toContain("<td>Longganisa Hamonado · &lt;img src=x&gt;</td>");
+    expect(page).toContain("<td>Tocino</td>");
+    expect(page).not.toContain("<img");
+  });
+
   test("a confirmed order has no cancel", async () => {
     routes[`GET /order/${TOKEN}/orders/41`] = () => ({ status: 200, body: { ...order, status: "confirmed" } });
     const page = await (await showOrder(TOKEN, "41", fakeFetch)).text();

@@ -464,6 +464,7 @@ export interface AuditEntryView {
   resellerName: string | null;
   quoteNumber: number | null;
   staffName: string | null;
+  unitName: string | null;
   invitationId: number | null;
   changes: AuditChangeView[];
 }

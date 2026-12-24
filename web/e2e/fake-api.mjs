@@ -739,6 +739,7 @@ createServer(async (req, res) => {
           resellerName: e.resellerName ?? null,
           quoteNumber: e.quoteNumber ?? null,
           staffName: e.staffName ?? null,
+          unitName: e.unitName ?? null,
           invitationId: e.invitationId ?? null,
           changes: e.changes ?? [],
         });

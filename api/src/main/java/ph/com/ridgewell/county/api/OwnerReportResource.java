@@ -112,4 +112,32 @@ public class OwnerReportResource {
         period,
         ReportCsv.salesByProduct(reports.salesByProduct(Subjects.of(identity), period)));
   }
+
+  @Requires(Access.OWNER)
+  @GET
+  @Path("exports/sales-by-date")
+  @Produces("text/csv")
+  @APIResponse(
+      responseCode = "200",
+      description = "One record per delivery date with a delivered order in the period",
+      content = @Content(mediaType = "text/csv", schema = @Schema(type = SchemaType.STRING)))
+  public Response salesByDate(
+      @Parameter(
+              required = true,
+              description = "The first delivery date, included",
+              schema = @Schema(type = SchemaType.STRING, format = "date"))
+          @QueryParam("from")
+          String from,
+      @Parameter(
+              required = true,
+              description = "The last delivery date, included; the period is at most 366 days",
+              schema = @Schema(type = SchemaType.STRING, format = "date"))
+          @QueryParam("to")
+          String to) {
+    var period = Periods.read(uri);
+    return ReportCsv.attachment(
+        "sales-by-date",
+        period,
+        ReportCsv.salesByDate(reports.salesByDate(Subjects.of(identity), period)));
+  }
 }

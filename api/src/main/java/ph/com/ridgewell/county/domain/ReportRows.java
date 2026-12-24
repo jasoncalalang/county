@@ -43,4 +43,8 @@ public final class ReportRows {
   /** A product's delivered quantity and sales in the period, under its current name and unit. */
   public record ProductSales(
       String productName, String unit, BigDecimal quantity, BigDecimal sales) {}
+
+  /** A delivery date's delivered orders: how many, what they come to, and paid or not. */
+  public record DateSales(
+      LocalDate deliveryDate, long orders, BigDecimal sales, BigDecimal paid, BigDecimal unpaid) {}
 }

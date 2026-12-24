@@ -49,6 +49,14 @@ public class Reports {
           + " and o.status = :status"
           + " group by p.id, p.name, p.unit order by p.id";
 
+  private static final String SALES_BY_DATE =
+      "select o.deliveryDate, count(o.id), sum(o.total),"
+          + " sum(case when o.paid = true then o.total else 0 end)"
+          + " from SalesOrder o"
+          + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
+          + " and o.status = :status"
+          + " group by o.deliveryDate order by o.deliveryDate";
+
   /**
    * Every line of every order whose delivery date is in the period, whatever its status. More than
    * {@link ReportRows#MAX_ROWS} is refused on {@code to}, never cut short.
@@ -140,6 +148,34 @@ public class Reports {
             r ->
                 new ReportRows.ProductSales(
                     (String) r[0], (String) r[1], (BigDecimal) r[2], (BigDecimal) r[3]))
+        .toList();
+  }
+
+  /**
+   * Each delivery date in the period with a delivered order, by date. More than {@link
+   * ReportRows#MAX_ROWS} is refused on {@code to}.
+   */
+  @Transactional
+  public List<ReportRows.DateSales> salesByDate(String subject, Period period) {
+    var rows =
+        SalesOrder.getEntityManager()
+            .createQuery(SALES_BY_DATE, Object[].class)
+            .setParameter("tenant", tenants.caller(subject).tenantId())
+            .setParameter("from", period.from())
+            .setParameter("to", period.to())
+            .setParameter("status", OrderRules.Status.DELIVERED.wire())
+            .setMaxResults(ReportRows.MAX_ROWS + 1)
+            .getResultList();
+    if (rows.size() > ReportRows.MAX_ROWS)
+      throw Refusal.field("to", "Too many rows for one file: use a shorter period");
+    return rows.stream()
+        .map(
+            r -> {
+              var sales = (BigDecimal) r[2];
+              var paid = (BigDecimal) r[3];
+              return new ReportRows.DateSales(
+                  (LocalDate) r[0], ((Number) r[1]).longValue(), sales, paid, sales.subtract(paid));
+            })
         .toList();
   }
 }

@@ -1405,6 +1405,41 @@ paths:
       summary: Orders
       security:
       - SecurityScheme: []
+  /api/exports/sales-by-date:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - description: "The first delivery date, included"
+        required: true
+        schema:
+          format: date
+          type: string
+        name: from
+        in: query
+      - description: "The last delivery date, included; the period is at most 366\
+          \ days"
+        required: true
+        schema:
+          format: date
+          type: string
+        name: to
+        in: query
+      responses:
+        "200":
+          description: One record per delivery date with a delivered order in the
+            period
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Sales By Date
+      security:
+      - SecurityScheme: []
   /api/exports/sales-by-product:
     get:
       tags:

@@ -88,6 +88,24 @@ final class ReportCsv {
             .toList());
   }
 
+  static final List<String> SALES_BY_DATE =
+      List.of("Delivery date", "Orders", "Sales", "Paid", "Unpaid");
+
+  static byte[] salesByDate(List<ReportRows.DateSales> rows) {
+    return Csv.file(
+        SALES_BY_DATE,
+        rows.stream()
+            .map(
+                r ->
+                    List.of(
+                        Csv.date(r.deliveryDate()),
+                        Long.toString(r.orders()),
+                        Csv.money(r.sales()),
+                        Csv.money(r.paid()),
+                        Csv.money(r.unpaid())))
+            .toList());
+  }
+
   /**
    * The file as a download. Its name is constants and the two validated dates, never a business or
    * reseller name, so nothing a caller typed reaches a header.

@@ -119,12 +119,15 @@ UPDATE selling_unit s SET active = FALSE FROM product_variant v
 ```
 <!-- variants-rollback:end -->
 
-After rolling forward again, restore exactly those, with the ids kept in place of `1, 2, 3`:
+After rolling forward again, restore exactly those: put the ids kept in place of the `<...>`, separated by commas.
+As written the statement does not run. If the first one returned no id, there is nothing to restore. If its output is
+lost, do not guess, because a selling unit an owner retired looks the same: leave them retired, and an owner who
+restores such a variant restores its selling units too.
 
 <!-- variants-rollforward:begin -->
 ```sql
 -- Restores them. Their variants are still retired, so none of them is sold.
-UPDATE selling_unit SET active = TRUE WHERE id IN (1, 2, 3);
+UPDATE selling_unit SET active = TRUE WHERE id IN (<ids kept from the rollback>);
 ```
 <!-- variants-rollforward:end -->
 

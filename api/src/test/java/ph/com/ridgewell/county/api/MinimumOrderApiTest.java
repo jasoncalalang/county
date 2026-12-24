@@ -11,6 +11,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -586,5 +587,74 @@ class MinimumOrderApiTest {
     String date = given().basePath("").get("/api/order/" + rosa.token()).path("deliveryDate");
     refused(place(rosa, line(siomai, "2")), "lines[0].quantity")
         .body("errors.'lines[0].quantity'", is(below("Siomai", "5", "Tray", "2", date)));
+  }
+
+  /** A unit the product is also sold by; its selling unit's id. */
+  private static long sold(long product, String unit, int contains) {
+    long id =
+        given()
+            .basePath("")
+            .contentType("application/json")
+            .body("{\"name\":\"" + unit + "\",\"fractional\":false}")
+            .post("/api/units")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    return SellingUnitApiTest.added(
+        product, SellingUnitApiTest.sellingUnit(id, Integer.toString(contains), "2400"));
+  }
+
+  private static void hasOrdered(Reseller r, int packs) {
+    SellingUnitCatalogApiTest.list(r.token())
+        .body("products[0].unit", is("pack"))
+        .body("products[0].orderedQuantity", is(packs));
+  }
+
+  // Plan PI9, MN1
+  @Test
+  @TestSecurity(user = "minimum-selling-units", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-selling-units")})
+  void aMinimumIsMetInTheBaseUnitWhateverTheLinesAreCountedIn() {
+    business();
+    long ham = created("Ham", "pack", "20");
+    long crate = sold(ham, "Case", 24);
+    long bundle = sold(ham, "Bundle", 2);
+    var rosa = reseller("Rosa", "09171230221");
+    place(rosa, SellingUnitOrderingApiTest.by(crate, "1")).then().statusCode(201);
+    hasOrdered(rosa, 24);
+
+    var ben = reseller("Ben", "09171230222");
+    var short19 = below("Ham", "20", "pack", "19", "2026-12-03");
+    refused(place(ben, line(ham, "19")), "lines[0].quantity")
+        .body("errors", is(Map.of("lines[0].quantity", short19)));
+    // One product on two lines: both carry the refusal, since either may be raised.
+    refused(
+            place(ben, SellingUnitOrderingApiTest.by(bundle, "5"), line(ham, "9")),
+            "lines[0].quantity")
+        .body("errors", is(Map.of("lines[0].quantity", short19, "lines[1].quantity", short19)));
+    place(ben, SellingUnitOrderingApiTest.by(bundle, "5"), line(ham, "10"))
+        .then()
+        .statusCode(201);
+    hasOrdered(ben, 20);
+  }
+
+  // Plan PI9, MN1: the first order is from before the product had a minimum.
+  @Test
+  @TestSecurity(user = "minimum-selling-earlier", roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-selling-earlier")})
+  void anEarlierOrderCountsTowardTheMinimumInTheBaseUnit() {
+    business();
+    long ham = created("Ham", "pack", null);
+    long bundle = sold(ham, "Bundle", 2);
+    var rosa = reseller("Rosa", "09171230223");
+    placed(rosa, SellingUnitOrderingApiTest.by(bundle, "5"));
+    update(ham, "Ham", "pack", "20").then().statusCode(200);
+    refused(place(rosa, line(ham, "9")), "lines[0].quantity")
+        .body(
+            "errors.'lines[0].quantity'", is(below("Ham", "20", "pack", "19", "2026-12-03")));
+    place(rosa, line(ham, "10")).then().statusCode(201);
+    hasOrdered(rosa, 20);
   }
 }

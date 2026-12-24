@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.domain;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 /** A period of delivery dates, both ends included. */
 public record Period(LocalDate from, LocalDate to) {
@@ -14,6 +15,8 @@ public record Period(LocalDate from, LocalDate to) {
   }
 
   public Verdict check() {
-    throw new UnsupportedOperationException();
+    if (to.isBefore(from)) return Verdict.NOT_ORDERED;
+    if (ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) return Verdict.TOO_LONG;
+    return Verdict.ALLOWED;
   }
 }

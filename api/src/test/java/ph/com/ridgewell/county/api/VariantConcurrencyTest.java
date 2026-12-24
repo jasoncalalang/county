@@ -4,6 +4,8 @@ import static org.hamcrest.Matchers.hasEntry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.addTo;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 import static ph.com.ridgewell.county.api.VariantApiTest.create;
 import static ph.com.ridgewell.county.api.VariantApiTest.newVariant;
 import static ph.com.ridgewell.county.api.VariantApiTest.save;
@@ -22,7 +24,7 @@ import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
-/** Changes to one product's variants at once (plan PI10, C1 to C3 and C5): its lock guards them. */
+/** Changes to one product's variants at once (plan PI10, C1 to C3, C5, C6): its lock guards them. */
 @QuarkusTest
 class VariantConcurrencyTest {
   /** The lock a service takes to write the row; a foreign key's check of it does not wait. */
@@ -156,10 +158,82 @@ class VariantConcurrencyTest {
               .map(line -> line.get("selling_unit_id"))
               .toList());
     }
-    SellingUnitOrderingApiTest.place(s.ben(), SellingUnitOrderingApiTest.by(s.smallPack(), "1"))
+    place(s.ben(), by(s.smallPack(), "1"))
         .then()
         .statusCode(422)
         .body("errors", hasEntry("lines[0].sellingUnitId", "Hamonado 250 g is no longer available"));
+  }
+
+  /** Another request that holds the ham and changes its 500 g variant, then commits. */
+  private static BlockedRequest.Held changingTheLarge(SizeShop s, String set) {
+    return holder -> {
+      TestSql.rows(holder, PRODUCT, s.ham());
+      TestSql.execute(holder, "UPDATE product_variant SET " + set + " WHERE id = ?", s.large());
+    };
+  }
+
+  /** Refused for the variant that was retired while the request waited, with nothing written. */
+  private void refusedAsRetired(SizeShop s, String lines, Response response) throws SQLException {
+    response
+        .then()
+        .statusCode(422)
+        .body("errors", hasEntry("lines[0].sellingUnitId", "Hamonado 500 g is no longer available"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of(),
+          TestSql.rows(c, "SELECT id FROM " + lines + " WHERE tenant_id = ?", s.tenant()));
+    }
+  }
+
+  // C6
+  @Test
+  void aPlacementThatWaitedForARetireIsRefused() throws Exception {
+    SizeShop s = shop("variant-retired-first");
+    refusedAsRetired(
+        s,
+        "order_line",
+        BlockedRequest.whileHeld(
+            source,
+            changingTheLarge(s, "active = false"),
+            true,
+            () -> place(s.ben(), by(s.largePack(), "1"))));
+  }
+
+  // C6
+  @Test
+  @TestSecurity(
+      user = "variant-retired-quote",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-retired-quote")})
+  void aQuoteThatWaitedForARetireIsRefused() throws Exception {
+    SizeShop s = shop("variant-retired-quote");
+    refusedAsRetired(
+        s,
+        "quote_line",
+        BlockedRequest.whileHeld(
+            source,
+            changingTheLarge(s, "active = false"),
+            true,
+            () -> SellingUnitQuoteApiTest.create(s.base().ben(), by(s.largePack(), "1"))));
+  }
+
+  // C6
+  @Test
+  void aPlacementThatWaitedForARenameStoresTheNewLabel() throws Exception {
+    SizeShop s = shop("variant-renamed-first");
+    BlockedRequest.whileHeld(
+            source,
+            changingTheLarge(s, "label = 'Half kilo'"),
+            true,
+            () -> place(s.ben(), by(s.largePack(), "1")))
+        .then()
+        .statusCode(201);
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          "Half kilo",
+          TestSql.one(c, "SELECT variant_label FROM order_line WHERE tenant_id = ?", s.tenant())
+              .get("variant_label"));
+    }
   }
 
   // C5

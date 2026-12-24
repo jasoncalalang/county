@@ -831,4 +831,49 @@ class QuoteApiTest {
         .body("errors", hasKey("lines[0].quantity"));
     place(s.token(), s.product(), 3).then().statusCode(201);
   }
+
+  // Plan PI9, P6: or a quote of 0.5 kg would be accepted on a product sold by the pack.
+  @Test
+  @TestSecurity(
+      user = "quote-fixes-unit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "quote-fixes-unit")})
+  void aProductAQuoteNamesKeepsItsUnitAndTheQuoteIsAcceptedAsItWasSent() throws Exception {
+    var s = shop("09171230077");
+    long gram;
+    try (Connection c = source.getConnection()) {
+      long tenant =
+          ((Number)
+                  TestSql.one(c, "SELECT tenant_id FROM product WHERE id = ?", s.product())
+                      .get("tenant_id"))
+              .longValue();
+      gram = UnitFixtures.unit(c, tenant, "g", true);
+    }
+    String onGrams = "\"name\":\"Hamonado\",\"price\":120,\"unitId\":" + gram;
+    long quote = sentQuote(s);
+    ProductUnitApiTest.save(s.product(), "{" + onGrams + "}")
+        .then()
+        .statusCode(409)
+        .body("detail", is("Unit cannot change after ordering"));
+    // A product no quote and no order names still changes.
+    ProductUnitApiTest.save(
+            s.other(), "{\"name\":\"Longganisa\",\"price\":50,\"unitId\":" + gram + "}")
+        .then()
+        .statusCode(200);
+    long order =
+        accept(s.token(), quote, UUID.randomUUID())
+            .then()
+            .statusCode(201)
+            .body("lines.unit", contains("pack"))
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    try (Connection c = source.getConnection()) {
+      String captured = "SELECT product_name, unit_name, fractional FROM ";
+      var quoted = TestSql.one(c, captured + "quote_line WHERE quote_id = ?", quote);
+      org.junit.jupiter.api.Assertions.assertEquals("pack false", UnitFixtures.captured(quoted));
+      org.junit.jupiter.api.Assertions.assertEquals(
+          quoted, TestSql.one(c, captured + "order_line WHERE order_id = ?", order));
+    }
+  }
 }

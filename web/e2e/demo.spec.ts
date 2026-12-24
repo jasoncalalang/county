@@ -3608,6 +3608,62 @@ test("selling units: the owner sells a product by the Case of 24 too, prices, re
   expect(errors).toEqual([]);
 });
 
+/** The API saves what this request asks at once, but its answer reaches the page only once released. */
+async function holdAnswer(page: Page, method: string, path: string | RegExp): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((done) => (release = done));
+  await page.route(path, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  });
+  return release;
+}
+
+test("selling units: a slow answer about one unit leaves what was saved of another as it is", async ({ browser, baseURL, request }) => {
+  await caseBusiness(request);
+  await addUnits(request, "Tray");
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openSellingUnits(page);
+  const dialog = sellingUnits(page);
+  const pack = dialog.getByRole("listitem").filter({ hasText: "Base unit" });
+  const kase = dialog.getByRole("listitem").filter({ hasText: "1 Case = 24 pack" });
+  const price = async (from: string, to: string) => {
+    await kase.getByRole("button", { name: from }).click();
+    await kase.getByLabel("Price by the Case").fill(to);
+    await kase.getByRole("button", { name: "Save" }).click();
+  };
+
+  // The base unit is switched off; the Case is repriced before the answer to that arrives.
+  const packId = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items[0].sellingUnits[0].id;
+  const answerPack = await holdAnswer(page, "PUT", new RegExp(`/selling-units/${packId}$`));
+  await pack.getByRole("switch").click();
+  await price("₱2,400.00", "2500");
+  await expect(kase.getByRole("button", { name: "₱2,500.00" })).toBeVisible();
+  answerPack();
+  await expect(pack.getByRole("switch")).not.toBeChecked();
+  await expect(kase.getByRole("button", { name: "₱2,500.00" })).toBeVisible();
+
+  // The same with a unit that is being added.
+  const answerAdd = await holdAnswer(page, "POST", /\/selling-units$/);
+  await dialog.getByLabel("Unit", { exact: true }).selectOption("Tray");
+  await dialog.getByLabel("How many pack it contains").fill("30");
+  await dialog.getByLabel("Price", { exact: true }).fill("3000");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await price("₱2,500.00", "2600");
+  await expect(kase.getByRole("button", { name: "₱2,600.00" })).toBeVisible();
+  answerAdd();
+  await expect(dialog.getByText("1 Tray = 30 pack")).toBeVisible();
+  await expect(kase.getByRole("button", { name: "₱2,600.00" })).toBeVisible();
+
+  // The switch sends the price that is on screen: the saved one is not taken back.
+  const sent = page.waitForRequest((r) => r.method() === "PUT");
+  await kase.getByRole("switch").click();
+  expect((await sent).postDataJSON()).toEqual({ price: 2600, active: false });
+});
+
 test("selling units: a refusal is said on the form, and markup in a unit's name is text", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, CASE_SEED);
   await addUnits(request, "<i>Box</i>");

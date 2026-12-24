@@ -8,7 +8,7 @@ import type {
   OrderLineView,
 } from "./api-types";
 import { formatDayTime, formatMoney, type Status } from "./format";
-import { itemKey, lineItem } from "./items";
+import { itemKey, itemName, lineItem, lineName } from "./items";
 import { parseQuantity, takesFractions } from "./quantity";
 
 export const DISCREPANCY_STATUS_LABEL: Record<DiscrepancyStatus, string> = {
@@ -107,7 +107,12 @@ export interface ReceivedRow {
 }
 
 export function receivedRow(line: Pick<OrderLineView, "sellingUnitId" | "productName" | "variantLabel" | "unit" | "quantity">): ReceivedRow {
-  return { key: itemKey(line), title: line.productName, ordered: "", label: "" };
+  return {
+    key: itemKey(line),
+    title: lineName(line.productName, line.variantLabel),
+    ordered: `Ordered ${line.quantity} ${line.unit}`,
+    label: `Received quantity of ${itemName(line)}`,
+  };
 }
 
 /**

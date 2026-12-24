@@ -5,8 +5,7 @@
 import { useState } from "react";
 import type { DiscrepancyView, OrderView } from "@/lib/api-types";
 import { ApiError, useApi } from "@/lib/dashboard/api";
-import { discrepancyApiErrors, discrepancyInput, receivedDefaults, type FormErrors } from "@/lib/discrepancy";
-import { itemKey, itemName } from "@/lib/items";
+import { discrepancyApiErrors, discrepancyInput, receivedDefaults, receivedRow, type FormErrors } from "@/lib/discrepancy";
 import { quantityAttrs, takesFractions } from "@/lib/quantity";
 import { DialogActions } from "./dialog";
 import { useShell } from "./shell";
@@ -56,19 +55,17 @@ export function DiscrepancyForm({
       <p className={ui.small}>Type what arrived. Leave a product as it is if it arrived as ordered.</p>
       <div className={ui.lineRows} style={{ marginTop: 12 }}>
         {order.lines.map((line) => {
-          const id = itemKey(line);
+          const { key: id, title, ordered, label } = receivedRow(line);
           const error = errors.lines[id];
           const attrs = quantityAttrs(takesFractions(line));
           return (
             <div key={id} className={ui.lineRow}>
               <span>
                 <label htmlFor={`received-${id}`}>
-                  <strong>{line.productName}</strong>
+                  <strong>{title}</strong>
                 </label>
                 <br />
-                <span className={`${ui.small} ${ui.num}`}>
-                  Ordered {line.quantity} {line.unit}
-                </span>
+                <span className={`${ui.small} ${ui.num}`}>{ordered}</span>
                 {error && (
                   <>
                     <br />
@@ -83,7 +80,7 @@ export function DiscrepancyForm({
                 min={0}
                 max={9999}
                 step={attrs.step}
-                aria-label={`Received quantity of ${itemName(line)}`}
+                aria-label={label}
                 aria-invalid={Boolean(error)}
                 value={received[id] ?? ""}
                 onChange={(e) => setReceived((all) => ({ ...all, [id]: e.target.value }))}

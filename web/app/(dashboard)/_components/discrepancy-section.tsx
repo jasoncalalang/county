@@ -16,6 +16,7 @@ import {
   shortfallText,
   type ReportRead,
 } from "@/lib/discrepancy";
+import { lineName } from "@/lib/items";
 import { ReportBadge } from "./badges";
 import { Dialog, DialogActions } from "./dialog";
 import { DiscrepancyForm } from "./discrepancy-form";
@@ -183,7 +184,7 @@ export function DiscrepancySection({ order }: { order: Pick<OrderView, "id" | "n
           <tbody>
             {report.lines.map((line, index) => (
               <tr key={lineKey(line, index)}>
-                <td>{line.productName}</td>
+                <td>{lineName(line.productName, line.variantLabel)}</td>
                 <td className={ui.right}>{receivedText(line)}</td>
                 <td className={ui.right}>{shortfallText(line.shortfallTotal)}</td>
               </tr>

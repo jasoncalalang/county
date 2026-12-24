@@ -85,7 +85,10 @@ public final class Views {
       String unit,
       long unitId,
       boolean fractional,
-      BigDecimal price,
+      @Schema(
+              nullable = true,
+              description = "The price of its base unit; null when it comes in several variants")
+          BigDecimal price,
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
@@ -93,8 +96,8 @@ public final class Views {
           List<Variant> variants,
       @Schema(
               description =
-                  "The units it is sold by: its base unit, whose price is the product's, then the"
-                      + " bigger ones in the order they were added")
+                  "The units its variants are sold by: of each its base unit, then the bigger ones"
+                      + " in the order they were added")
           List<SellingUnit> sellingUnits) {}
 
   @Schema(name = "VariantView", description = "A size or kind a product comes in")

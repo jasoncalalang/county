@@ -168,7 +168,10 @@ public class Catalog {
     Product.flush();
   }
 
-  /** A product with its selling units; its unit and its price are those of the first, its base. */
+  /**
+   * A product with its variants and selling units. Its unit is that of any base; its price is its
+   * variant's, and none once there are several, each with its own.
+   */
   private static Results.Product view(
       Product p, List<Results.Variant> variants, List<Results.SellingUnit> sold) {
     var base = sold.getFirst();
@@ -178,7 +181,7 @@ public class Catalog {
         base.unit(),
         base.unitId(),
         base.fractional(),
-        base.price(),
+        variants.size() == 1 ? base.price() : null,
         p.active,
         p.minOrderQuantity,
         variants,

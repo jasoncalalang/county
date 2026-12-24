@@ -54,6 +54,7 @@ public final class Results {
   /** One of a business's own units: its name, and whether it takes fractions (ADR 0017). */
   public record Unit(long id, String name, boolean fractional, boolean active) {}
 
+  /** A product; its price is null when it comes in several variants, each with its own. */
   public record Product(
       long id,
       String name,

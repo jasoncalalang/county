@@ -952,7 +952,10 @@ components:
         fractional:
           type: boolean
         price:
-          type: number
+          type:
+          - number
+          - "null"
+          description: The price of its base unit; null when it comes in several variants
         active:
           type: boolean
         minOrderQuantity:
@@ -967,8 +970,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SellingUnitView"
-          description: "The units it is sold by: its base unit, whose price is the\
-            \ product's, then the bigger ones in the order they were added"
+          description: "The units its variants are sold by: of each its base unit,\
+            \ then the bigger ones in the order they were added"
     ProductionLineView:
       type: object
       properties:

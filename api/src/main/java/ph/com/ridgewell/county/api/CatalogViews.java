@@ -46,6 +46,8 @@ final class CatalogViews {
     return new Views.TierProductPrice(
         p.productId(),
         p.productName(),
+        p.variantId(),
+        p.variantLabel(),
         p.sellingUnitId(),
         p.unit(),
         p.basePrice(),

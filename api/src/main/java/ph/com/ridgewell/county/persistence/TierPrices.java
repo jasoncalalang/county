@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.persistence;
 
 import static jakarta.persistence.LockModeType.NONE;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.toList;
 
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -9,8 +11,10 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
@@ -30,7 +34,7 @@ public class TierPrices {
   @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
 
-  /** The tier with every product's prices on it, active products first. */
+  /** The tier with the prices of every product's variants on it, active products first. */
   @Transactional
   public Results.TierPrices list(String subject, long tierId) {
     long tenant = tenants.of(subject).id;
@@ -47,16 +51,28 @@ public class TierPrices {
         tier.id,
         tier.name,
         tier.active,
-        products.stream().map(p -> prices(p, sold.get(p.id), prices)).toList());
+        products.stream()
+            .flatMap(p -> byVariant(sold.get(p.id)).map(units -> prices(p, units, prices)))
+            .toList());
   }
 
-  /** One product's row: its base unit's prices, with those of its bigger units inside. */
+  /** What a product is sold by, a list for each of its variants: they come variant by variant. */
+  private static Stream<List<Results.SellingUnit>> byVariant(List<Results.SellingUnit> sold) {
+    return sold.stream()
+        .collect(groupingBy(Results.SellingUnit::variantId, LinkedHashMap::new, toList()))
+        .values()
+        .stream();
+  }
+
+  /** One variant's row: its base unit's prices, with those of its bigger units inside. */
   private static Results.TierProductPrice prices(
       Product product, List<Results.SellingUnit> sold, Map<Long, BigDecimal> prices) {
     var base = sold.getFirst();
     return new Results.TierProductPrice(
         product.id,
         product.name,
+        base.variantId(),
+        base.variantLabel(),
         base.id(),
         base.unit(),
         base.price(),

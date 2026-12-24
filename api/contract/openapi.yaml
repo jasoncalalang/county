@@ -1535,7 +1535,7 @@ components:
             $ref: "#/components/schemas/TierProductPriceView"
     TierProductPriceView:
       type: object
-      description: "A product's prices on a tier: its base unit's, and those of its\
+      description: "A variant's prices on a tier: its base unit's, and those of its\
         \ bigger units"
       properties:
         productId:
@@ -1543,10 +1543,16 @@ components:
           format: int64
         productName:
           type: string
+        variantId:
+          type: integer
+          format: int64
+        variantLabel:
+          type: string
+          description: "That variant's label, empty for none"
         sellingUnitId:
           type: integer
           format: int64
-          description: The product's base unit
+          description: The variant's base unit
         unit:
           type: string
         basePrice:

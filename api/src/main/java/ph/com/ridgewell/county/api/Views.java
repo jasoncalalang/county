@@ -166,11 +166,13 @@ public final class Views {
 
   @Schema(
       name = "TierProductPriceView",
-      description = "A product's prices on a tier: its base unit's, and those of its bigger units")
+      description = "A variant's prices on a tier: its base unit's, and those of its bigger units")
   public record TierProductPrice(
       long productId,
       String productName,
-      @Schema(description = "The product's base unit") long sellingUnitId,
+      long variantId,
+      @Schema(description = "That variant's label, empty for none") String variantLabel,
+      @Schema(description = "The variant's base unit") long sellingUnitId,
       String unit,
       BigDecimal basePrice,
       @Schema(nullable = true) BigDecimal tierPrice,

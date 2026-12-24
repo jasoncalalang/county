@@ -205,7 +205,7 @@ export interface TierProductPriceView {
   unit: string;
   basePrice: number;
   tierPrice: number | null;
-  /** The product's base unit. Absent from an API release before selling units, as is the list. */
+  /** The base unit of the variant this row is for. Absent from an API release before selling units, as is the list. */
   sellingUnitId?: number;
   /** The bigger units it is sold by, in the order they were added. */
   sellingUnits?: TierSellingUnitPriceView[];

@@ -84,10 +84,12 @@ public final class Results {
 
   public record PriceTier(long id, String name, boolean active) {}
 
-  /** A product's prices on a tier: its base unit's, and those of the bigger units it is sold by. */
+  /** A variant's prices on a tier: its base unit's, and those of the bigger units it is sold by. */
   public record TierProductPrice(
       long productId,
       String productName,
+      long variantId,
+      String variantLabel,
       long sellingUnitId,
       String unit,
       BigDecimal basePrice,

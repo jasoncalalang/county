@@ -37,8 +37,8 @@ class LegacyColumnsUnreadApiTest {
     TestSql.execute(c, "UPDATE product SET unit = 'kg', price = 7 WHERE id = ?", product);
   }
 
-  private static String ham(String price) {
-    return "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":" + price + "}";
+  private static String ham(String unit, String price) {
+    return "{\"name\":\"Hamonado\"," + CatalogFixtures.inUnit(unit) + ",\"price\":" + price + "}";
   }
 
   private static void theProductIsShownAt(float price) {
@@ -62,17 +62,17 @@ class LegacyColumnsUnreadApiTest {
   void aProductAndTheBeforeOfItsAuditEntryAreReadFromItsBaseUnit() throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, "legacy-product");
-      long ham = ProductUnitApiTest.created(ham("120"));
+      long ham = ProductUnitApiTest.created(ham("pack", "120"));
       stale(c, ham);
       theProductIsShownAt(120.0f);
-      ProductUnitApiTest.save(ham, ham("135")).then().statusCode(200);
+      ProductUnitApiTest.save(ham, ham("pack", "135")).then().statusCode(200);
       assertEquals(
           List.of("price 120.00 -> 135.00"),
           AuditRows.changes(c, TestSql.id(AuditRows.last(c, tenant))));
       empty(c, ham);
       theProductIsShownAt(135.0f);
       empty(c, ham);
-      ProductUnitApiTest.save(ham, ham("140")).then().statusCode(200);
+      ProductUnitApiTest.save(ham, ham("pack", "140")).then().statusCode(200);
       assertEquals(
           List.of("price 135.00 -> 140.00"),
           AuditRows.changes(c, TestSql.id(AuditRows.last(c, tenant))));
@@ -87,8 +87,8 @@ class LegacyColumnsUnreadApiTest {
   void aNewBaseUnitReachesTheSellingUnit() throws SQLException {
     try (Connection c = source.getConnection()) {
       TestOwners.createBusiness(c, "legacy-unit-moved");
-      long ham = ProductUnitApiTest.created(ham("120"));
-      ProductUnitApiTest.save(ham, ham("99").replace("pack", "kg")).then().statusCode(200);
+      long ham = ProductUnitApiTest.created(ham("pack", "120"));
+      ProductUnitApiTest.save(ham, ham("kg", "99")).then().statusCode(200);
       assertEquals(List.of("kg 1 99.00 true"), SellingUnitFixtures.of(c, ham));
     }
   }
@@ -113,7 +113,7 @@ class LegacyColumnsUnreadApiTest {
   void aTiersListAndItsPricesAreTheSellingUnitsWhetherOrNotTheOldRowIsThere() throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, "legacy-tier");
-      long ham = ProductUnitApiTest.created(ham("120"));
+      long ham = ProductUnitApiTest.created(ham("pack", "120"));
       long base = SellingUnitFixtures.base(c, ham);
       long gold = SellingUnitFixtures.tier(c, tenant, "Gold");
       long silver = SellingUnitFixtures.tier(c, tenant, "Silver");

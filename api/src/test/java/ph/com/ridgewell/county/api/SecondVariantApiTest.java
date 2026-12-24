@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.add;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
@@ -85,7 +86,7 @@ class SecondVariantApiTest {
               .body("items[0].price", nullValue())
               .body("items[0].sellingUnits.id", everyUnit);
 
-          String saved = "{\"name\":\"Ham\",\"unit\":\"pack\",\"price\":125}";
+          String saved = "{\"name\":\"Ham\"," + inUnit("pack") + ",\"price\":125}";
           send("PUT", "/api/products/" + s.ham(), saved)
               .then()
               .statusCode(200)
@@ -146,13 +147,14 @@ class SecondVariantApiTest {
     withSecondVariants(
         "second-variant-unit",
         (c, s, second) -> {
-          send("PUT", "/api/products/" + s.rice(), "{\"name\":\"Rice\",\"unit\":\"pc\",\"price\":61}")
+          String inPc = "," + inUnit("pc") + ",\"price\":61}";
+          send("PUT", "/api/products/" + s.rice(), "{\"name\":\"Rice\"" + inPc)
               .then()
               .statusCode(200)
               .body("sellingUnits.unit", contains("pc", "pc"))
               .body("sellingUnits.price", contains(61.0f, 44.0f));
           TestSql.execute(c, "DELETE FROM selling_unit WHERE id = ?", s.crate());
-          send("PUT", "/api/products/" + s.ham(), "{\"name\":\"Ham\",\"unit\":\"pc\",\"price\":61}")
+          send("PUT", "/api/products/" + s.ham(), "{\"name\":\"Ham\"" + inPc)
               .then()
               .statusCode(409)
               .body(

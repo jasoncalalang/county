@@ -160,31 +160,6 @@ class ProductUnitApiTest {
         .body("products.unit", contains("Tray"));
   }
 
-  // P2
-  @Test
-  @TestSecurity(
-      user = "product-unit-code",
-      roles = {"user"})
-  @OidcSecurity(claims = {@Claim(key = "sub", value = "product-unit-code")})
-  void aCodeStillPicksTheSeededUnitAlsoAfterItWasRenamed() throws SQLException {
-    Shop s = shop("product-unit-code");
-    create(body("Rice", "\"unit\":\"kg\"", "0.5"))
-        .then()
-        .statusCode(201)
-        .body("unit", is("kg"))
-        .body("unitId", is((int) s.kg()))
-        .body("fractional", is(true));
-    try (Connection c = source.getConnection()) {
-      UnitFixtures.rename(c, s.kg(), "kilo");
-    }
-    create(body("Sugar", "\"unit\":\"kg\"", "0.5"))
-        .then()
-        .statusCode(201)
-        .body("unit", is("kilo"))
-        .body("unitId", is((int) s.kg()));
-    assertEquals(List.of("Rice " + s.kg(), "Sugar " + s.kg()), stored(s.tenant()));
-  }
-
   private static void refused(Response response, String field, String message) {
     response
         .then()
@@ -204,8 +179,8 @@ class ProductUnitApiTest {
     Shop s = shop("product-unit-refused");
     long siomai = created(body("Siomai", by(s.tray()), "0"));
     var before = stored(s.tenant());
-    String unit = "\"unit\":\"pack\"";
-    for (String unitPart : List.of("", unit + "," + by(s.tray()), "\"unit\":null,\"unitId\":null")) {
+    // A unit's code is what a client from before units sent (plan PI10, PU1).
+    for (String unitPart : List.of("", "\"unitId\":null", "\"unit\":\"pack\"", "\"unit\":\"box\"")) {
       refused(create(body("Lihim", unitPart, "0")), "unitId", "Choose a unit");
       refused(save(siomai, body("Lihim", unitPart, "0")), "unitId", "Choose a unit");
     }
@@ -213,8 +188,6 @@ class ProductUnitApiTest {
       refused(create(body("Lihim", "\"unitId\":" + id, "0")), "unitId", null);
       refused(save(siomai, body("Lihim", "\"unitId\":" + id, "0")), "unitId", null);
     }
-    refused(create(body("Lihim", "\"unit\":\"box\"", "0")), "unit", null);
-    refused(save(siomai, body("Lihim", "\"unit\":\"box\"", "0")), "unit", null);
     // Unknown, so not found.
     create(body("Lihim", by(9_999_999), "0")).then().statusCode(404).body("detail", is("Not found"));
     save(siomai, body("Lihim", by(9_999_999), "0"))
@@ -237,7 +210,7 @@ class ProductUnitApiTest {
     sql("UPDATE unit SET active = false WHERE id IN (?, ?)", s.tray(), s.kg());
     String message = "This unit is retired";
     refused(create(body("Lumpia", by(s.tray()), "0")), "unitId", message);
-    refused(create(body("Lumpia", "\"unit\":\"kg\"", "0")), "unitId", message);
+    refused(create(body("Lumpia", by(s.kg()), "0")), "unitId", message);
     refused(save(rice, body("Rice", by(s.tray()), "0")), "unitId", message);
     save(siomai, body("Siomai Special", by(s.tray()), "0"))
         .then()

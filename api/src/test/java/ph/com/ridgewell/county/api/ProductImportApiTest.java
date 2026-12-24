@@ -116,10 +116,9 @@ class ProductImportApiTest {
         "rows[1].unitId",
         List.of(
             second("{\"name\":\"No unit\",\"price\":120}"),
-            second("{\"name\":\"Both\",\"unit\":\"pack\",\"unitId\":1,\"price\":120}"),
+            second("{\"name\":\"Code\",\"unit\":\"pack\",\"price\":120}"),
             second("{\"name\":\"Zero\",\"unitId\":0,\"price\":120}"),
             second("{\"name\":\"Text\",\"unitId\":\"tray\",\"price\":120}")));
-    refused.put("rows[1].unit", List.of(second("{\"name\":\"Box\",\"unit\":\"box\",\"price\":1}")));
     refused.put(
         "rows[1].price",
         List.of(
@@ -181,6 +180,28 @@ class ProductImportApiTest {
         .body(
             "errors.'rows[1].minOrderQuantity'",
             is("Use a whole number: this product is sold by the pc"));
+  }
+
+  // Plan PI10, PU1: a file read by a page from before units names each row's unit by its code.
+  @Test
+  @TestSecurity(
+      user = "import-products-code",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-code")})
+  void aRowWithTheCodeOfAUnitIsRefusedOnItsUnitAndNoRowIsCreated() throws SQLException {
+    long tenant = business("import-products-code");
+    postProducts(
+            body(
+                UUID.randomUUID(), "{\"name\":\"Code\",\"unit\":\"pack\",\"price\":120}", good()))
+        .then()
+        .statusCode(422)
+        .body("errors", is(Map.of("rows[0].unitId", "Choose a unit")));
+    assertEquals(List.of(), stored(tenant));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), ImportFixtures.batches(c, tenant));
+      assertEquals(
+          List.of(), TestSql.rows(c, "SELECT id FROM audit_entry WHERE tenant_id = ?", tenant));
+    }
   }
 
   @Test

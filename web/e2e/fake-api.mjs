@@ -8,7 +8,7 @@ const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
 
 function reset() {
-  // The three units every business starts with; `code` is what a client from before units sends.
+  // The three units every business starts with; `code` is what an API from before units names them by.
   const units = [
     { id: 1, code: "kg", name: "kg", fractional: true, active: true },
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
@@ -682,8 +682,7 @@ function checkedUnit(res, input, current) {
   }
   return { name, active };
 }
-/** The unit an input names by id, or by the code of a client from before units. */
-const unitNamed = (input) => db.units.find((u) => (input.unitId === undefined ? u.code === input.unit : u.id === input.unitId));
+const unitNamed = (input) => db.units.find((u) => u.id === input.unitId);
 /** Puts a product and its base selling unit on a unit: its name now and whether it takes fractions come with it. */
 function sell(product, unit) {
   Object.assign(baseOf(product), { unitId: unit.id, price: product.price });
@@ -691,9 +690,7 @@ function sell(product, unit) {
 }
 /** The unit a product's input names; null once its refusal is sent. A retired one only stays where it is. */
 function checkedProductUnit(res, input, current) {
-  // An API from before units reads the code only.
-  if (db.legacy && input.unit === undefined) return field(res, "unit", "must not be null"), null;
-  if ((input.unit === undefined) === (input.unitId === undefined)) return field(res, "unitId", "Choose a unit"), null;
+  if (input.unitId === undefined) return field(res, "unitId", "Choose a unit"), null;
   const unit = unitNamed(input);
   if (!unit) return problem(res, 404, "Not found"), null;
   if (!unit.active && unit.id !== current?.unitId) return field(res, "unitId", "This unit is retired"), null;
@@ -756,7 +753,8 @@ const IMPORT_RULES = {
       if (names.indexOf(name) < i) errors[`rows[${i}].name`] = "This name is in the file more than once";
       else if (db.products.some((p) => p.active && p.name.toLowerCase() === name)) errors[`rows[${i}].name`] = "An active product already has this name";
       const unit = unitNamed(rows[i]);
-      if (!unit) errors[`rows[${i}].unitId`] = "Choose one of your units";
+      if (rows[i].unitId === undefined) errors[`rows[${i}].unitId`] = "Choose a unit";
+      else if (!unit) errors[`rows[${i}].unitId`] = "Choose one of your units";
       else if (!unit.active) errors[`rows[${i}].unitId`] = "This unit is retired";
     });
     return errors;

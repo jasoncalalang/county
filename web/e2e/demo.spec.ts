@@ -314,7 +314,7 @@ test("fractional quantities: kg takes 1.5, a pack does not, and the total rounds
   // 99.99 x 0.333 = 33.29667, which is 33.30 half up.
   const added = await request.post(`${API}/products`, {
     headers: { authorization: "Bearer e2e" },
-    data: { name: "Ube Halaya", unit: "kg", price: 99.99 },
+    data: { name: "Ube Halaya", unitId: (await unitIds(request)).kg, price: 99.99 },
   });
   expect(added.status()).toBe(201);
 
@@ -554,11 +554,18 @@ type Seed = { products?: [name: string, unit: "pack" | "kg" | "pc", price: numbe
 
 const OWNER = { authorization: "Bearer e2e-id-token" };
 
+/** The ids of the units every business starts with, by their names. */
+async function unitIds(request: APIRequestContext): Promise<Record<string, number>> {
+  const units = (await (await request.get(`${API}/units`, { headers: OWNER })).json()) as { id: number; name: string }[];
+  return Object.fromEntries(units.map(({ id, name }) => [name, id]));
+}
+
 async function freshBusiness(request: APIRequestContext, { products = [], resellers = [] }: Seed = {}): Promise<string[]> {
   const headers = OWNER;
   await request.post(`${API}/__reset`);
   await request.post(`${API}/tenants`, { headers, data: { name: "Nena's Longganisa", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] } });
-  for (const [name, unit, price] of products) await request.post(`${API}/products`, { headers, data: { name, unit, price, active: true } });
+  const units = await unitIds(request);
+  for (const [name, unit, price] of products) await request.post(`${API}/products`, { headers, data: { name, unitId: units[unit], price, active: true } });
   const links: string[] = [];
   for (const [name, mobile] of resellers) {
     const added = await request.post(`${API}/resellers`, { headers, data: { name, mobile } });

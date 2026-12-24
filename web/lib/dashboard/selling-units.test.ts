@@ -40,7 +40,7 @@ describe("validateContains", () => {
 
 describe("sellingUnitInput", () => {
   it("reads the unit, how many it contains and its price", () => {
-    expect(sellingUnitInput(form({ unitId: "7", contains: " 24 ", price: "₱2,400.00" }))).toEqual({
+    expect(sellingUnitInput(form({ unitId: "7", quantity: " 24 ", price: "₱2,400.00" }))).toEqual({
       ok: true,
       input: { unitId: 7, contains: 24, price: 2400 },
     });
@@ -51,12 +51,12 @@ describe("sellingUnitInput", () => {
       ok: false,
       errors: { unitId: "Choose a unit", contains: CONTAINS_MESSAGE, price: PRICE_MESSAGE },
     });
-    expect(sellingUnitInput(form({ unitId: "7", contains: "1", price: "2400" }))).toEqual({
+    expect(sellingUnitInput(form({ unitId: "7", quantity: "1", price: "2400" }))).toEqual({
       ok: false,
       errors: { contains: CONTAINS_MESSAGE },
     });
-    expect(sellingUnitInput(form({ unitId: "7", contains: "24", price: "0" }))).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
-    expect(sellingUnitInput(form({ unitId: "x", contains: "24", price: "1" }))).toEqual({ ok: false, errors: { unitId: "Choose a unit" } });
+    expect(sellingUnitInput(form({ unitId: "7", quantity: "24", price: "0" }))).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
+    expect(sellingUnitInput(form({ unitId: "x", quantity: "24", price: "1" }))).toEqual({ ok: false, errors: { unitId: "Choose a unit" } });
   });
 });
 

@@ -8,9 +8,12 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -55,14 +58,18 @@ public class Catalog {
 
   @Transactional
   public Results.Product createProduct(String subject, Requests.Product input) {
-    var caller = tenants.caller(subject);
+    return add(tenants.caller(subject), Times.now(clock), input);
+  }
+
+  /** Creates and records one product of the caller's business, in the transaction of its service. */
+  Results.Product add(Caller caller, Instant at, Requests.Product input) {
     var product = new Product();
     product.tenantId = caller.tenantId();
     product.active = input.active() == null || input.active();
     var saved = save(product, input);
     auditLog.record(
         caller,
-        Times.now(clock),
+        at,
         Audit.Action.PRODUCT_CREATED,
         Audit.Target.product(saved.id()),
         AuditChanges.created(saved));
@@ -97,10 +104,19 @@ public class Catalog {
   private static BigDecimal minimum(Product product, Requests.Product input) {
     BigDecimal minimum =
         input.minOrderQuantity() == null ? product.minOrderQuantity : input.minOrderQuantity();
-    if (!Unit.of(input.unit()).allows(minimum))
-      throw Refusal.field(
-          "minOrderQuantity", "Use a whole number: this product is sold by the " + input.unit());
+    minimumRefusal(input.unit(), minimum)
+        .ifPresent(
+            message -> {
+              throw Refusal.field("minOrderQuantity", message);
+            });
     return minimum;
+  }
+
+  /** Why a product sold by this unit cannot have this minimum, or nothing when it can. */
+  static Optional<String> minimumRefusal(String unit, BigDecimal minimum) {
+    return Unit.of(unit).allows(minimum)
+        ? Optional.empty()
+        : Optional.of("Use a whole number: this product is sold by the " + unit);
   }
 
   private static Results.Product save(Product product, Requests.Product input) {

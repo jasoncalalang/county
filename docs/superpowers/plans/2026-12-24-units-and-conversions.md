@@ -154,8 +154,10 @@ every response that shows a unit.
 ### Rules (`domain`, pure)
 
 - `UnitRules` (A): `MAX_UNITS = 50`; `allows(boolean fractional, BigDecimal quantity)` (the body of
-  today's `Unit.allows`); `legacyCode(String code, boolean fractional)` (`code`, else `kg` or
-  `pc`). `domain/Unit` (the enum) is deleted in A once nothing reads it.
+  today's `Unit.allows`); `legacyCode(String code, boolean fractional)` (`kg` if
+  `fractional`, whatever the code; else `pack` for that code, else `pc`. Built so in B: the
+  previous release judges a quantity by the code alone). `domain/Unit` (the enum) is deleted in A
+  once nothing reads it.
 - `SellingUnitRules` (B): `MIN_CONTAINS = 2`, `MAX_CONTAINS = 1000`, `MAX_PER_PRODUCT = 5`;
   `fractionsFit(boolean baseFractional, boolean unitFractional)` (false only for a fractional unit
   over a whole base).
@@ -228,8 +230,9 @@ PR B:
   tier's price list out of `PriceTiers` (218 lines), now per selling unit. The list stays one row
   per product with the bigger units nested. The two product-level operations stay in the contract
   and mean the base selling unit.
-- `Pricing` hands out priced selling units: `PricedLine(index, product, sellingUnit, unitName,
-  fractional, baseUnitName, quantity, price, total)`. Price: the reseller's tier price for that
+- `Pricing` hands out priced selling units: `PricedLine(index, product, sellingUnit,
+  baseUnitName, code, quantity, price, total)`; the line's unit name and `fractional` are read from
+  `sellingUnit`, and `code` is what `legacyCode` needs. Price: the reseller's tier price for that
   selling unit, else its own. It refuses a retired selling unit and an inactive product ("no
   longer available").
 - `OrderMinimums`: sums `baseQuantity`; this order counts each product's lines together; the
@@ -279,8 +282,10 @@ PR B:
   `@Positive Long unitId`; `unit` stays `pack|kg|pc` but optional (`@NotNull` goes). Exactly one
   of the two: a body with neither, or with both, is 422 on the key `unitId`, "Choose a unit"
   (`rows[i].unitId` in an import; decision 31). A `unit` outside the three stays 422 on `unit`.
-- `Inputs`, B: `SellingUnit(@NotNull @Positive Long unitId, @NotNull @Min(2) @Max(1000) Integer
-  contains, price as a product's)`; `SellingUnitEdit(price, Boolean active)`. `Inputs.Line` and
+- `Inputs`, B: `SellingUnit(@NotNull @Positive Long unitId, @NotNull @Min(2) @Max(1000)
+  @Digits(integer = 4, fraction = 0) BigDecimal contains, price as a product's)` (a `BigDecimal`
+  because an `Integer` would read 2.5 as 2; the contract still says integer);
+  `SellingUnitEdit(price, Boolean active)`. `Inputs.Line` and
   `Inputs.DiscrepancyLine` gain `@Positive Long sellingUnitId`; `productId` stays `@Positive` and
   becomes optional; exactly one of the two, else 422 on `lines[i].sellingUnitId`, "Name one
   item". The `productId` form is removed by PI10.
@@ -579,7 +584,7 @@ operation.
 
 | # | Behaviour | Class | Fails first because |
 |---|---|---|---|
-| D1 | `UnitRules.allows`: a whole unit refuses 1.5 and takes 2 and 2.000; a fractional one takes 0.001. `legacyCode`: the code, else `kg` or `pc`. `UnitTest`'s cases are all here | `domain/UnitRulesTest` (new) | stub |
+| D1 | `UnitRules.allows`: a whole unit refuses 1.5 and takes 2 and 2.000; a fractional one takes 0.001. `legacyCode`: `kg` for a fractional unit, else `pack` for that code, else `pc`. `UnitTest`'s cases are all here | `domain/UnitRulesTest` (new) | stub |
 | M1 | `unit` exists with its columns; the three line tables have `unit_name` and `fractional`; refused: a 21-character or untrimmed name, a `code` outside the three, a second row of one code, two active rows whose names differ only by case, a product pointing at another tenant's unit | `api/UnitSchemaTest` (new) | no table |
 | MG1 | The backfill, on rows that exist before the file runs. `MigrationScratch` (new test helper: a new schema, the migration files run in order up to a version, as `IdentityPersistenceTest.migrationPreservesExistingBusinessesAndCreatesUsableUserSequence` does) is built at the version before, with two businesses, products in pack, kg and pc, a tier price, and an order, a quote and a report line of each unit, one line's `unit` not its product's. After the file: each business has the three units; each product its `unit_id`; each line `unit_name` and `fractional` from its own `unit`; the report lines are filled and `discrepancy_line` still refuses an update | `api/UnitMigrationTest` (new) | the file is not there (`assertNotNull`) |
 | M2 | With the PI8 release's own statements: a business inserted alone has the three units at commit; a product inserted with `unit = 'kg'` and no `unit_id` gets the seeded kg; an update of `unit` alone moves `unit_id`; an update of both leaves `unit_id` as written; each of the three line inserts gets the product's unit's name and `fractional` from its `unit`; a `kg` line of a product now on pack gets the seeded kg's name and `true` | `api/PreviousReleaseUnitWritesTest` (new) | no trigger |

@@ -344,8 +344,9 @@ SELECT p.tenant_id, p.id, p.name FROM product p WHERE p.active AND NOT EXISTS (S
   WHERE v.product_id = p.id) ORDER BY 1, 2;
 ```
 
-PI10 drops the triggers (`product_has_base`, `product_copy_base`, `tier_price_mirror`, `line_fill_item`) and the function
-`county_base_selling_unit` once no rollback to those releases is possible. After a rollback, keep `V19__selling_units.sql` unchanged on `main`.
+PI10 drops the triggers (`product_has_base`, `product_copy_base`, `tier_price_mirror`, `line_fill_item`), the function
+`county_base_selling_unit` and, with V18's triggers, their function `county_seed_units` once no rollback to those releases
+is possible. After a rollback, keep `V19__selling_units.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
 means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on

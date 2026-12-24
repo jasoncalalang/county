@@ -510,14 +510,14 @@ const sold: CatalogView = {
   ...catalog,
   products: [
     {
-      id: 1, name: "Longganisa", unit: "Pack", fractional: false, price: 110, minOrderQuantity: 20, orderedQuantity: 5,
+      id: 1, name: "Longganisa", unit: "Pack", fractional: false, minOrderQuantity: 20, orderedQuantity: 5,
       sellingUnits: [
         { id: 3, unit: "Pack", fractional: false, contains: 1, price: 110 },
         { id: 7, unit: "Case", fractional: false, contains: 24, price: 2400 },
       ],
     },
     {
-      id: 3, name: "Tocino", unit: "Kilo", fractional: true, price: 320, minOrderQuantity: 0, orderedQuantity: 0,
+      id: 3, name: "Tocino", unit: "Kilo", fractional: true, minOrderQuantity: 0, orderedQuantity: 0,
       sellingUnits: [{ id: 5, unit: "Kilo", fractional: true, contains: 1, price: 320 }],
     },
   ],

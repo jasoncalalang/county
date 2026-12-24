@@ -13,7 +13,7 @@ const catalog: CatalogView = {
   orderingOpen: true,
   opensAt: null,
   closesAt: null,
-  products: [{ id: 1, name: "Longganisa Hamonado", unit: "pack", price: 120, minOrderQuantity: 0, orderedQuantity: 0, sellingUnits: [{ id: 11, unit: "pack", fractional: false, contains: 1, price: 120 }] }],
+  products: [{ id: 1, name: "Longganisa Hamonado", unit: "pack", minOrderQuantity: 0, orderedQuantity: 0, sellingUnits: [{ id: 11, unit: "pack", fractional: false, contains: 1, price: 120 }] }],
   recentOrders: [],
 };
 

@@ -46,8 +46,7 @@ public class Imports {
     var caller = tenants.caller(subject);
     var known = known(caller, ImportKind.PRODUCTS, idempotencyKey);
     if (known.isPresent()) return known.get();
-    var errors = refusedProducts(caller.tenantId(), rows);
-    if (!errors.isEmpty()) throw Refusal.fields(errors);
+    checkProducts(caller.tenantId(), rows);
     Instant at = Times.now(clock);
     rows.forEach(row -> catalog.add(caller, at, row));
     return finish(caller, at, ImportKind.PRODUCTS, rows.size(), idempotencyKey);
@@ -59,22 +58,7 @@ public class Imports {
     var caller = tenants.caller(subject);
     var known = known(caller, ImportKind.RESELLERS, idempotencyKey);
     if (known.isPresent()) return known.get();
-    Map<String, String> errors = new HashMap<>();
-    List<String> mobiles = new ArrayList<>();
-    for (int i = 0; i < rows.size(); i++) {
-      String field = "rows[" + i + "].mobile";
-      try {
-        String mobile = PhilippineMobile.normalize(rows.get(i).mobile());
-        if (mobiles.contains(mobile))
-          errors.put(field, "This number is in the file more than once");
-        else if (Reseller.mobileTaken(caller.tenantId(), mobile))
-          errors.put(field, "Another reseller already has this number");
-        mobiles.add(mobile);
-      } catch (IllegalArgumentException e) {
-        errors.put(field, e.getMessage());
-      }
-    }
-    if (!errors.isEmpty()) throw Refusal.fields(errors);
+    var mobiles = numbers(caller.tenantId(), rows);
     Instant at = Times.now(clock);
     for (int i = 0; i < rows.size(); i++)
       resellers.add(caller, at, rows.get(i).name(), mobiles.get(i));
@@ -108,11 +92,11 @@ public class Imports {
   }
 
   /**
-   * One message for each row the rules refuse, the first that applies, by the path of its field. The
-   * comparison of names in the file only makes the message specific: the index on active names
-   * decides, so a pair only the database sees as equal is its 409.
+   * Refuses the file with one message for each row the rules refuse, the first that applies, by the
+   * path of its field. The comparison of names in the file only makes the message specific: the
+   * index on active names decides, so a pair only the database sees as equal is its 409.
    */
-  private static Map<String, String> refusedProducts(long tenant, List<Requests.Product> rows) {
+  private static void checkProducts(long tenant, List<Requests.Product> rows) {
     Map<String, String> errors = new HashMap<>();
     Set<String> activeNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
     for (int i = 0; i < rows.size(); i++) {
@@ -131,6 +115,27 @@ public class Imports {
       else if (active && Product.activeNamed(tenant, name))
         errors.put(path + "name", "An active product already has this name");
     }
-    return errors;
+    if (!errors.isEmpty()) throw Refusal.fields(errors);
+  }
+
+  /** Each row's mobile number in the stored form, or one message for each row the rules refuse. */
+  private static List<String> numbers(long tenant, List<Requests.Reseller> rows) {
+    Map<String, String> errors = new HashMap<>();
+    List<String> mobiles = new ArrayList<>();
+    for (int i = 0; i < rows.size(); i++) {
+      String field = "rows[" + i + "].mobile";
+      try {
+        String mobile = PhilippineMobile.normalize(rows.get(i).mobile());
+        if (mobiles.contains(mobile))
+          errors.put(field, "This number is in the file more than once");
+        else if (Reseller.mobileTaken(tenant, mobile))
+          errors.put(field, "Another reseller already has this number");
+        mobiles.add(mobile);
+      } catch (IllegalArgumentException e) {
+        errors.put(field, e.getMessage());
+      }
+    }
+    if (!errors.isEmpty()) throw Refusal.fields(errors);
+    return mobiles;
   }
 }

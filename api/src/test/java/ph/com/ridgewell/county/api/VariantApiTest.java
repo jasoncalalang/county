@@ -293,6 +293,25 @@ class VariantApiTest {
     assertEquals(List.of("250 g false", "500 g true"), variantsOf(s.ham()));
   }
 
+  // V3: the JSON escapes of a no-break space and of a zero-width space.
+  @Test
+  @TestSecurity(
+      user = "variant-unseen",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-unseen")})
+  void aLabelNobodyCanSeeIsNoLabel() throws SQLException {
+    SizeShop s = shop("variant-unseen");
+    long rice = unlabelled(s.rice());
+    String more = "Give this variant a label: the product has more than one";
+    for (String unseen : List.of("\\u00a0", "\\u200b")) {
+      save(s.rice(), rice, variant(unseen, true)).then().statusCode(200).body("label", is(""));
+      conflict(
+          create(s.rice(), newVariant("5 kg", "300")), "Give the existing variant a label first");
+      refused(save(s.ham(), s.large(), variant(unseen, true)), "label", more);
+      refused(create(s.ham(), newVariant(unseen, "300")), "label", more);
+    }
+  }
+
   // V4
   @Test
   @TestSecurity(

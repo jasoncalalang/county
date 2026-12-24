@@ -15,6 +15,14 @@ class VariantRulesTest {
   }
 
   @Test
+  void aLabelWithNothingToSeeInItIsNone() {
+    assertEquals("", VariantRules.label("\u00a0"), "a no-break space");
+    assertEquals("", VariantRules.label(" \u200b\ufeff"), "zero-width spaces");
+    assertEquals("", VariantRules.label("\u3000\u2060"), "an ideographic space, a word joiner");
+    assertEquals("500\u00a0g", VariantRules.label("500\u00a0g"), "a space inside a label stays");
+  }
+
+  @Test
   void onlyAProductsSoleVariantHasNoLabel() {
     assertTrue(VariantRules.allows("", 1), "none on the only variant");
     assertFalse(VariantRules.allows("", 2), "none beside another variant");

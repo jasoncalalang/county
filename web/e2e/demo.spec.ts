@@ -848,7 +848,7 @@ test("tier prices: the API's 422 on a price shows under the field", async ({ bro
 
   // A price the screen accepts but the API refuses is shown under the field, not as a toast.
   await table.getByRole("button", { name: "₱300.00" }).click();
-  await page.route("**/api/products/*/tier-prices/*", (route) =>
+  await page.route("**/api/products/*/selling-units/*/tier-prices/*", (route) =>
     route.request().method() === "PUT"
       ? route.fulfill({
           status: 422,
@@ -955,7 +955,7 @@ test("tier prices: pressing Enter twice while a save is running sends one reques
 
   // The API answers slowly, so the second Enter lands while the first save is still running.
   let puts = 0;
-  await page.route("**/api/products/*/tier-prices/*", async (route) => {
+  await page.route("**/api/products/*/selling-units/*/tier-prices/*", async (route) => {
     if (route.request().method() === "PUT") {
       puts += 1;
       await new Promise((done) => setTimeout(done, 600));

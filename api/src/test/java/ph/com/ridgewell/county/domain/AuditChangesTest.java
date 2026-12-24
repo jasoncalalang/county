@@ -58,6 +58,22 @@ class AuditChangesTest {
             product("Tocino", "kg", "120", true, "1.500")));
   }
 
+  private static Results.Product siomai(String name, long unitId, boolean fractional) {
+    return new Results.Product(
+        7, name, "Tray", unitId, fractional, new BigDecimal("120"), true, BigDecimal.ZERO);
+  }
+
+  @Test
+  void aMoveBetweenTwoUnitsOfOneNameIsRecordedAndKeepingTheUnitIsNot() {
+    assertEquals(
+        List.of(
+            new Change(Field.NAME, "Siomai", "Siomai Special"),
+            new Change(Field.UNIT, "Tray", "Tray")),
+        AuditChanges.product(siomai("Siomai", 4, false), siomai("Siomai Special", 5, true)));
+    assertEquals(
+        List.of(), AuditChanges.product(siomai("Siomai", 4, false), siomai("Siomai", 4, false)));
+  }
+
   @Test
   void aCreatedUnitRecordsItsNameWhetherItTakesFractionsAndActiveFromNothing() {
     assertEquals(

@@ -137,4 +137,40 @@ class AuditUnitApiTest {
     UnitApiTest.save(9_999_999, UnitApiTest.edit("Tray", true)).then().statusCode(404);
     assertEquals(3, entries(tenant).size());
   }
+
+  // AU3
+  @Test
+  @TestSecurity(
+      user = "audit-unit-product",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-unit-product")})
+  void aProductMovedFromARetiredTrayToANewTrayIsRecordedThoughTheNamesAreEqual()
+      throws SQLException {
+    long tenant = business("audit-unit-product");
+    long old = create("Tray", false);
+    long siomai =
+        ProductUnitApiTest.created(
+            ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(old), "0"));
+    UnitApiTest.save(old, UnitApiTest.edit("Tray", false)).then().statusCode(200);
+    long tray = create("Tray", true);
+    int before = entries(tenant).size();
+
+    // Still on the retired unit: nothing changed.
+    ProductUnitApiTest.save(
+            siomai, ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(old), "0"))
+        .then()
+        .statusCode(200);
+    assertEquals(before, entries(tenant).size());
+
+    ProductUnitApiTest.save(
+            siomai, ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(tray), "0"))
+        .then()
+        .statusCode(200)
+        .body("fractional", is(true));
+    var entries = entries(tenant);
+    assertEquals(before + 1, entries.size());
+    assertEquals("product_updated", entries.getLast().get("action"));
+    assertEquals(siomai, AuditRows.id(entries.getLast(), "product_id"));
+    assertEquals(List.of("unit Tray -> Tray"), changes(entries.getLast()));
+  }
 }

@@ -32,6 +32,7 @@ import ph.com.ridgewell.county.domain.Results;
 public class Imports {
   @Inject Catalog catalog;
   @Inject Clock clock;
+  @Inject Resellers resellers;
   @Inject Tenants tenants;
 
   /** What an import created, now or, for a replay, when its key was first used. */
@@ -49,6 +50,27 @@ public class Imports {
     Instant at = Times.now(clock);
     rows.forEach(row -> catalog.add(caller, at, row));
     return finish(caller, at, ImportKind.PRODUCTS, rows.size(), idempotencyKey);
+  }
+
+  /** Creates a reseller for each row, each with its own link, or names every refused row. */
+  @Transactional
+  public Import resellers(String subject, List<Requests.Reseller> rows, UUID idempotencyKey) {
+    var caller = tenants.caller(subject);
+    tenants.locked(caller);
+    var known = ImportBatch.byKey(caller.tenantId(), idempotencyKey);
+    if (known.isPresent()) return replay(known.get(), ImportKind.RESELLERS);
+    Map<String, String> errors = new HashMap<>();
+    for (int i = 0; i < rows.size(); i++) {
+      String path = "rows[" + i + "].";
+      try {
+        resellers.create(subject, rows.get(i).name(), rows.get(i).mobile());
+      } catch (Refusal refusal) {
+        if (refusal.kind() != Refusal.Kind.INVALID) throw refusal;
+        refusal.errors().forEach((field, message) -> errors.put(path + field, message));
+      }
+    }
+    if (!errors.isEmpty()) throw Refusal.fields(errors);
+    return finish(caller, Times.now(clock), ImportKind.RESELLERS, rows.size(), idempotencyKey);
   }
 
   /** The first answer again. A key spent on the other kind must not show what it created. */

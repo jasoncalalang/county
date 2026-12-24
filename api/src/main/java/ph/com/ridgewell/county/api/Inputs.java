@@ -110,7 +110,21 @@ public final class Inputs {
     }
   }
 
-  public record Reseller(@NotBlank @Size(max = 80) @Storable String name, @NotBlank String mobile) {}
+  public record Reseller(@NotBlank @Size(max = 80) @Storable String name, @NotBlank String mobile) {
+    Requests.Reseller toRequest() {
+      return new Requests.Reseller(name, mobile);
+    }
+  }
+
+  /** A file of resellers: each row is the body of a single create, checked the same way. */
+  public record ResellerImport(
+      @NotNull UUID idempotencyKey,
+      @NotNull(message = IMPORT_ROWS) @Size(min = 1, max = 500, message = IMPORT_ROWS)
+          List<@NotNull @Valid Reseller> rows) {
+    List<Requests.Reseller> toRequests() {
+      return rows.stream().map(Reseller::toRequest).toList();
+    }
+  }
 
   public record Line(
       @NotNull @Positive Long productId,

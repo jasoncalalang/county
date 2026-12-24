@@ -43,6 +43,22 @@ public class OwnerImportResource {
         imports.products(Subjects.of(identity), input.toRequests(), input.idempotencyKey()));
   }
 
+  @Requires(Access.OWNER)
+  @POST
+  @Path("imports/resellers")
+  @APIResponse(
+      responseCode = "201",
+      description = "Every row was created",
+      content = @Content(schema = @Schema(implementation = Views.ImportSummary.class)))
+  @APIResponse(
+      responseCode = "200",
+      description = "The key was already used: the first answer, and nothing created",
+      content = @Content(schema = @Schema(implementation = Views.ImportSummary.class)))
+  public Response resellers(@NotNull @Valid Inputs.ResellerImport input) {
+    return answer(
+        imports.resellers(Subjects.of(identity), input.toRequests(), input.idempotencyKey()));
+  }
+
   private static Response answer(Imports.Import outcome) {
     return Response.status(outcome.replay() ? 200 : 201)
         .entity(new Views.ImportSummary(outcome.summary().created()))

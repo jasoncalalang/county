@@ -2,7 +2,7 @@
 // before approving or declining. Every value from the API or the form goes through `html`.
 import type { DiscrepancyView, OrderView } from "../api-types";
 import { canResolve, partyLabel, receivedText, reportTimeline, shortfallText, type FormErrors } from "../discrepancy";
-import { itemKey, itemName } from "../items";
+import { itemKey, itemName, lineName } from "../items";
 import { quantityAttrs, takesFractions } from "../quantity";
 import { html, type Html } from "./html";
 import { orderPath, page, reportBadge } from "./render";
@@ -45,7 +45,7 @@ ${block}<form method="post" action="${reportPath(token, order.id)}" id="report">
       const attrs = quantityAttrs(takesFractions(l));
       const key = itemKey(l);
       const bad = Boolean(errors.lines[key]);
-      return html`<label class="row${bad ? " bad" : ""}" for="r${key}"><span><b>${l.productName}</b><span class="small num">Ordered ${l.quantity} ${l.unit}</span></span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="r${key}" name="r${key}" value="${state.received[key] ?? String(l.quantity)}" aria-label="Received quantity of ${itemName(l)}"></label>`;
+      return html`<label class="row${bad ? " bad" : ""}" for="r${key}"><span><b>${lineName(l.productName, l.variantLabel)}</b><span class="small num">Ordered ${l.quantity} ${l.unit}</span></span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="r${key}" name="r${key}" value="${state.received[key] ?? String(l.quantity)}" aria-label="Received quantity of ${itemName(l)}"></label>`;
     })}</div>
 <label class="block" for="note">Note for your supplier (optional)</label>
 <textarea id="note" name="note" maxlength="500" rows="3">${state.note}</textarea>
@@ -80,7 +80,7 @@ export function reportPage(token: string, report: DiscrepancyView, notice?: stri
 <p>${reportBadge(report.status)} <span class="small">${filed}</span></p>
 <table><thead><tr><th scope="col">Product</th><th scope="col" class="r">Received</th><th scope="col" class="r">Difference</th></tr></thead>
 <tbody>${report.lines.map(
-      (l) => html`<tr><td>${l.productName}</td><td class="r">${receivedText(l)}</td><td class="r">${shortfallText(l.shortfallTotal)}</td></tr>`,
+      (l) => html`<tr><td>${lineName(l.productName, l.variantLabel)}</td><td class="r">${receivedText(l)}</td><td class="r">${shortfallText(l.shortfallTotal)}</td></tr>`,
     )}</tbody></table>
 <p>In value: <b>${shortfallText(report.shortfallTotal)}</b></p>
 ${report.note ? html`<p class="small">${who === "You" ? "Your note" : "Note from your supplier"}</p><blockquote>${report.note}</blockquote>` : ""}

@@ -15,4 +15,8 @@ public final class PhilippineMobile {
     if (digits.matches("\\+639[0-9]{9}")) return digits;
     throw new IllegalArgumentException("Enter a Philippine mobile number");
   }
+
+  public static String display(String stored) {
+    throw new UnsupportedOperationException();
+  }
 }

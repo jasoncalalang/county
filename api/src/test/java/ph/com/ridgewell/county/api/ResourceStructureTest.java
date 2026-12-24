@@ -311,7 +311,9 @@ class ResourceStructureTest {
 
   @Test
   void theImportsAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
-    assertEquals(Set.of("POST imports/products"), operations("OwnerImportResource"));
+    assertEquals(
+        Set.of("POST imports/products", "POST imports/resellers"),
+        operations("OwnerImportResource"));
     Class<?> resource = load(API + "OwnerImportResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())

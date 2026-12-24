@@ -714,7 +714,8 @@ class StaffAccessApiTest {
   }
 
   /** Plan PI8, R2: the imports. */
-  private static final List<String> IMPORTS = List.of("POST imports/products");
+  private static final List<String> IMPORTS =
+      List.of("POST imports/products", "POST imports/resellers");
 
   private static Response importWalk(String operation) {
     return given()

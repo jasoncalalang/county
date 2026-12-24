@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.ImportFixtures.column;
 
@@ -135,6 +136,66 @@ class ImportAuditApiTest {
     ImportFixtures.postProducts(file).then().statusCode(200);
     try (Connection c = source.getConnection()) {
       assertEquals(List.of("product_created"), AuditRows.actions(c, tenant));
+    }
+  }
+
+  /** Everything both audit tables hold of a business, as text. */
+  private static String auditText(Connection c, long tenant) throws SQLException {
+    return TestSql.rows(c, "SELECT e::text AS row FROM audit_entry e WHERE tenant_id = ?", tenant)
+        + " "
+        + TestSql.rows(c, "SELECT a::text AS row FROM audit_change a WHERE tenant_id = ?", tenant);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-audit-resellers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-audit-resellers")})
+  void eachImportedResellerIsRecordedByTheOwnerWithNoFieldAndNoNameOrNumberIsInTheLog()
+      throws SQLException {
+    long tenant = business("import-audit-resellers");
+    clock.pin(AT);
+    String file =
+        ImportFixtures.body(
+            UUID.randomUUID(),
+            ImportFixtures.reseller("Aling Rosa", "09171234567"),
+            "{\"name\":\"Mang Ben\",\"mobile\":\"09175550001\",\"actorUserId\":1,"
+                + "\"at\":\"2020-01-01T00:00:00Z\"}");
+    ImportFixtures.postResellers(file).then().statusCode(201);
+    ImportFixtures.postResellers(file).then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      var entries = AuditRows.entries(c, tenant);
+      assertEquals(List.of("reseller_created", "reseller_created"), column(entries, "action"));
+      assertEquals(
+          column(ImportFixtures.resellers(c, tenant), "id"), column(entries, "reseller_id"));
+      for (var entry : entries) {
+        assertEquals(AuditRows.owner(c, tenant), AuditRows.id(entry, "actor_user_id"));
+        assertEquals(AT, AuditRows.instant(entry.get("at")));
+        assertEquals(List.of(), AuditRows.changes(c, TestSql.id(entry)));
+      }
+      String log = auditText(c, tenant);
+      for (String personal : List.of("Rosa", "Ben", "9171234567", "9175550001"))
+        assertFalse(log.contains(personal), personal + " is in the audit log");
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-audit-resellers-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-audit-resellers-refused")})
+  void aResellerImportRefusedOnALaterRowRecordsNothing() throws SQLException {
+    long tenant = business("import-audit-resellers-refused");
+    ImportFixtures.postResellers(
+            ImportFixtures.body(
+                UUID.randomUUID(),
+                ImportFixtures.reseller("Aling Rosa", "09171234567"),
+                ImportFixtures.reseller("Mang Ben", "12345")))
+        .then()
+        .statusCode(422);
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, tenant));
+      assertEquals(List.of(), ImportFixtures.batches(c, tenant));
     }
   }
 }

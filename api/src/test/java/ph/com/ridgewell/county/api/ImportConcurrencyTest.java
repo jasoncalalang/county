@@ -110,4 +110,34 @@ class ImportConcurrencyTest {
               .toList());
     }
   }
+
+  @Test
+  @TestSecurity(
+      user = "import-number-race",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-number-race")})
+  void aNumberThatCommitsWhileTheImportWaitsOnItIsAConflictAndNoRowIsKept() throws Exception {
+    long tenant = business("import-number-race");
+    String file =
+        body(
+            UUID.randomUUID(),
+            ImportFixtures.reseller("Ana", "09175550001"),
+            ImportFixtures.reseller("Rosa", "09171234567"),
+            ImportFixtures.reseller("Ben", "09175550002"));
+    var response =
+        BlockedRequest.whileHeld(
+            source,
+            holder -> ReportFixtures.reseller(holder, tenant, "Rosa first", "+639171234567"),
+            true,
+            () -> ImportFixtures.postResellers(file));
+    assertEquals(409, response.statusCode());
+    assertEquals(
+        "A record with those details already exists", response.jsonPath().getString("detail"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("Rosa first"), column(ImportFixtures.resellers(c, tenant), "name"));
+      assertEquals(List.of(), ImportFixtures.batches(c, tenant));
+      assertEquals(List.of(), AuditRows.entries(c, tenant));
+    }
+  }
 }

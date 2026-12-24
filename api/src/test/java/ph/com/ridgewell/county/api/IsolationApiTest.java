@@ -2155,7 +2155,7 @@ class IsolationApiTest {
   @Test
   void theImportsRefuseNoCredentialAndALinkTokenAndAreNotUnderTheLink() throws SQLException {
     Fixture f = fixture("imports-link-" + UUID.randomUUID());
-    for (String operation : new String[] {"POST imports/products"}) {
+    for (String operation : new String[] {"POST imports/products", "POST imports/resellers"}) {
       String path = operation.replace("POST ", "");
       String body = AccessTable.validBody(operation);
       given()
@@ -2201,6 +2201,39 @@ class IsolationApiTest {
     ImportFixtures.postProducts(file).then().statusCode(200).body("created", is(1));
     try (Connection c = dataSource.getConnection()) {
       assertEquals(1, ImportFixtures.products(c, b).size());
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-import-resellers-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-import-resellers-b")})
+  void anImportOfResellersCreatesOnlyInTheCallersBusinessAndMayUseANumberAnotherHas()
+      throws SQLException {
+    UUID key = UUID.randomUUID();
+    long a;
+    long b;
+    try (Connection c = dataSource.getConnection()) {
+      a = TestOwners.createBusiness(c, "iso-import-resellers-a-" + UUID.randomUUID());
+      ReportFixtures.reseller(c, a, "Rosa", "+639171234567");
+      ImportFixtures.batch(c, a, "resellers", key, 7);
+      b = TestOwners.createBusiness(c, "iso-import-resellers-b");
+    }
+    ImportFixtures.postResellers(
+            ImportFixtures.body(
+                key,
+                ImportFixtures.reseller("Rosa", "0917 123 4567"),
+                "{\"name\":\"Ana\",\"mobile\":\"09175550001\",\"tenantId\":" + a + "}"))
+        .then()
+        .statusCode(201)
+        .body("created", is(2));
+    try (Connection c = dataSource.getConnection()) {
+      assertEquals(1, ImportFixtures.resellers(c, a).size());
+      assertEquals(
+          java.util.List.of("Rosa", "Ana"),
+          ImportFixtures.column(ImportFixtures.resellers(c, b), "name"));
+      assertEquals(java.util.List.of(), AuditRows.entries(c, a));
     }
   }
 }

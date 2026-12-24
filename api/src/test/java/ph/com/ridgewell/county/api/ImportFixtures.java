@@ -66,4 +66,25 @@ final class ImportFixtures {
         count,
         tenant);
   }
+
+  static String reseller(String name, String mobile) {
+    return "{\"name\":\"" + name + "\",\"mobile\":\"" + mobile + "\"}";
+  }
+
+  static Response postResellers(String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .post("/api/imports/resellers");
+  }
+
+  /** A business's resellers in the order they were created. */
+  static List<Map<String, Object>> resellers(Connection c, long tenant) throws SQLException {
+    return TestSql.rows(
+        c,
+        "SELECT id, name, mobile, token, token_expires_at, status, price_tier_id,"
+            + " delivery_days::text AS days FROM reseller WHERE tenant_id = ? ORDER BY id",
+        tenant);
+  }
 }

@@ -76,6 +76,27 @@ export interface InvitationInput {
   email: string;
 }
 
+/** One of the business's own units (plan PI9). */
+export interface UnitView {
+  id: number;
+  name: string;
+  /** Whether a quantity may have decimals. Set when the unit is made, never after. */
+  fractional: boolean;
+  /** A retired unit cannot be picked for a product; products already on it keep it. */
+  active: boolean;
+}
+
+export interface UnitInput {
+  name: string;
+  fractional: boolean;
+}
+
+export interface UnitEditInput {
+  name: string;
+  /** Left out, the stored state is kept. */
+  active?: boolean;
+}
+
 export interface ProductView {
   id: number;
   name: string;

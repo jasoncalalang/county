@@ -3202,17 +3202,28 @@ async function slowFiles(page: Page): Promise<{ finish: () => Promise<void> }> {
   await page.addInitScript(() => {
     const { promise, resolve } = Promise.withResolvers<void>();
     const read = Blob.prototype.arrayBuffer;
-    Blob.prototype.arrayBuffer = async function () {
-      if (this instanceof File && this.name === "slow.csv") await promise;
-      return read.call(this);
+    const held: Promise<ArrayBuffer>[] = [];
+    Blob.prototype.arrayBuffer = function () {
+      if (!(this instanceof File) || this.name !== "slow.csv") return read.call(this);
+      const slow = promise.then(() => read.call(this));
+      held.push(slow);
+      return slow;
     };
-    addEventListener("finish-slow-files", () => resolve());
+    const finishSlowFiles = async () => {
+      resolve();
+      return (await Promise.all(held)).length;
+    };
+    Object.assign(window, { finishSlowFiles });
   });
   return {
     finish: async () => {
-      await page.evaluate(() => dispatchEvent(new Event("finish-slow-files")));
-      // Long enough for the page to show what the read brought, so that a test can say it did not.
-      await page.waitForTimeout(200);
+      const read = await page.evaluate(() => (window as unknown as { finishSlowFiles: () => Promise<number> }).finishSlowFiles());
+      expect(read, "slow files read").toBe(1);
+      // The page shows what it was told in order: once it shows a file chosen after the slow read
+      // ended, in the other section, it has shown whatever that read brought.
+      const other = importSection(page, "resellers");
+      await chooseFile(other, "name,mobile\r\nAling Rosa,0917 123 4567\r\n", "after.csv");
+      await expect(other.getByRole("status")).toHaveText("1 row");
     },
   };
 }

@@ -907,15 +907,13 @@ components:
       type: object
       required:
       - name
+      - unitId
       - price
       properties:
         name:
           type: string
           pattern: \S
           maxLength: 80
-        unit:
-          type: string
-          pattern: pack|kg|pc
         unitId:
           type: integer
           format: int64

@@ -23,9 +23,11 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -129,7 +131,7 @@ class ResellerImportApiTest {
         var response = postResellers(body(UUID.randomUUID(), GOOD, row));
         var errors =
             response.statusCode() == 422 ? response.jsonPath().getMap("errors") : Map.of();
-        if (!errors.keySet().equals(java.util.Set.of(refusal.getKey())))
+        if (!errors.keySet().equals(Set.of(refusal.getKey())))
           wrong.add(refusal.getKey() + " <- " + row + " -> " + response.statusCode() + errors);
       }
     assertEquals(List.of(), wrong);
@@ -158,6 +160,34 @@ class ResellerImportApiTest {
         .body("errors.idempotencyKey", is("must not be null"));
     assertEquals(List.of(), stored(tenant));
     postResellers(body(UUID.randomUUID(), GOOD)).then().statusCode(201);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-resellers-bounds",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-resellers-bounds")})
+  void noRowsAtAll501RowsOrAKeyThatIsNoUuidIsRefusedAndNothingIsCreated() throws SQLException {
+    long tenant = business("import-resellers-bounds");
+    String[] tooMany = new String[501];
+    for (int i = 0; i < tooMany.length; i++)
+      tooMany[i] = reseller("Row " + i, "0917%07d".formatted(i));
+    assertRefused("rows", "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}");
+    assertRefused("rows", body(UUID.randomUUID(), tooMany));
+    assertRefused("idempotencyKey", "{\"idempotencyKey\":\"key-1\",\"rows\":[" + GOOD + "]}");
+    assertEquals(List.of(), stored(tenant));
+    // One row fewer is a file the API takes.
+    postResellers(body(UUID.randomUUID(), Arrays.copyOf(tooMany, 500)))
+        .then()
+        .statusCode(201)
+        .body("created", is(500));
+  }
+
+  /** The body is a 422 that names this field and no other. */
+  private static void assertRefused(String field, String body) {
+    var response = postResellers(body);
+    assertEquals(422, response.statusCode(), field);
+    assertEquals(Set.of(field), response.jsonPath().getMap("errors").keySet());
   }
 
   @Test

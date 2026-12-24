@@ -738,7 +738,8 @@ createServer(async (req, res) => {
     if ((x = m(/^\/settings\/delivery-calendar\/blackouts\/([^/]+)$/))) {
       const date = decodeURIComponent(x[1]);
       if (req.method === "DELETE") {
-        if (!db.blackouts.some((b) => b.date === date)) return problem(res, 404, "Not found");
+        // A day before today is not listed, so it is not found either.
+        if (date < manilaToday() || !db.blackouts.some((b) => b.date === date)) return problem(res, 404, "Not found");
         db.blackouts = db.blackouts.filter((b) => b.date !== date);
         return send(res, 204);
       }

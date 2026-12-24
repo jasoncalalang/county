@@ -333,6 +333,29 @@ class DeliveryCalendarApiTest {
     assertEquals("2026-11-17", ClockFixtures.place(s).getString("deliveryDate"));
   }
 
+  // C7: a day before today is not listed, so it is not found either, and its row stays unrecorded.
+  @Test
+  @TestSecurity(
+      user = "calendar-days-remove-past",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-days-remove-past")})
+  void aPastDayIsNotListedAndRemovingItIsNotFound() throws SQLException {
+    var s = shop("calendar-days-remove-past");
+    try (Connection c = source.getConnection()) {
+      CalendarFixtures.closeDay(c, s.tenant(), "2026-11-15", "Past");
+    }
+    clock.pin(manila(MONDAY));
+    calendar().body("blackouts", empty());
+
+    openDay("2026-11-15").then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(1, rows(s.tenant(), "2026-11-15"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, s.tenant()));
+    }
+    closeDay("2026-11-16", null).then().statusCode(200);
+    openDay("2026-11-16").then().statusCode(204);
+  }
+
   // C8
   @Test
   @TestSecurity(

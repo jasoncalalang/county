@@ -178,7 +178,8 @@ class StaffAccessApiTest {
               "reseller",
               "delivery_blackout",
               "cutoff_override",
-              "import_batch"))
+              "import_batch",
+              "unit"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -766,6 +767,60 @@ class StaffAccessApiTest {
     String before = everythingOf(w);
     for (String operation : IMPORTS)
       importWalk(operation).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  /** Plan PI9, S6: the business's units. */
+  private static final List<String> UNITS = List.of("GET units");
+
+  private static Response unitWalk(String operation) {
+    String[] parts = operation.split(" ");
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(AccessTable.validBody(operation))
+        .request(parts[0], "/api/" + parts[1]);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-units",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-units")})
+  void staffAreRefusedTheUnitsAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-units-owner", "access-staff-units");
+    String before = everythingOf(w);
+    for (String operation : UNITS) refusedAsOwnerOnly(unitWalk(operation));
+    assertEquals(before, everythingOf(w));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-units",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-units")})
+  void theOwnerMakesTheUnitCallsStaffAreRefused() throws SQLException {
+    world("access-owner-units", "access-owner-units-staff");
+    for (String operation : UNITS)
+      unitWalk(operation).then().statusCode(is(oneOf(200, 201)));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-units",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-units")})
+  void aRemovedStaffMemberIsNotFoundOnTheUnits() throws SQLException {
+    World w = world("access-removed-units-owner", "access-removed-units");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (String operation : UNITS)
+      unitWalk(operation).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
 }

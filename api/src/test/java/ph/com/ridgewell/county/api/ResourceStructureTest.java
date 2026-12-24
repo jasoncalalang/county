@@ -160,7 +160,8 @@ class ResourceStructureTest {
 
   /**
    * The table without the staff and invitation operations that PI5 added to the 41 before it, and
-   * without the audit log, the delivery calendar, the reports and the imports that came after.
+   * without the audit log, the delivery calendar, the reports, the imports and the units that came
+   * after.
    */
   private static Map<String, Access> beforePi5() {
     Map<String, Access> before = new TreeMap<>(AccessTable.LEVELS);
@@ -181,6 +182,8 @@ class ResourceStructureTest {
             operation -> operation.matches("[A-Z]+ (exports(/.*)?|resellers/\\{id}/statement)"));
     // And the imports, which PI8 added with them.
     before.keySet().removeIf(operation -> operation.matches("[A-Z]+ imports(/.*)?"));
+    // And the units, which PI9 added after that.
+    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ units(/.*)?"));
     return before;
   }
 
@@ -218,6 +221,7 @@ class ResourceStructureTest {
     areas.put("audit-log", "OwnerAuditResource");
     areas.put("exports", "OwnerReportResource");
     areas.put("imports", "OwnerImportResource");
+    areas.put("units", "OwnerUnitResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;
@@ -315,6 +319,15 @@ class ResourceStructureTest {
         Set.of("POST imports/products", "POST imports/resellers"),
         operations("OwnerImportResource"));
     Class<?> resource = load(API + "OwnerImportResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+    for (Method m : resource.getDeclaredMethods())
+      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
+  }
+
+  @Test
+  void theUnitsAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    assertEquals(Set.of("GET units"), operations("OwnerUnitResource"));
+    Class<?> resource = load(API + "OwnerUnitResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())
       if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());

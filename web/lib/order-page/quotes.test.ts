@@ -13,7 +13,7 @@ const catalog: CatalogView = {
   orderingOpen: true,
   opensAt: null,
   closesAt: null,
-  products: [{ id: 1, name: "Longganisa Hamonado", unit: "pack", price: 120, minOrderQuantity: 0, orderedQuantity: 0 }],
+  products: [{ id: 1, name: "Longganisa Hamonado", unit: "pack", price: 120, minOrderQuantity: 0, orderedQuantity: 0, sellingUnits: [{ id: 11, unit: "pack", fractional: false, contains: 1, price: 120 }] }],
   recentOrders: [],
 };
 
@@ -33,7 +33,7 @@ const quote: QuoteView = {
   acceptedAt: null,
   declinedAt: null,
   cancelledAt: null,
-  lines: [{ productId: 1, productName: "Longganisa Hamonado", unit: "pack", quantity: 10, price: 100, total: 1000 }],
+  lines: [{ sellingUnitId: 11, productId: 1, productName: "Longganisa Hamonado", unit: "pack", quantity: 10, price: 100, total: 1000 }],
 };
 
 const summary: QuoteSummaryView = {

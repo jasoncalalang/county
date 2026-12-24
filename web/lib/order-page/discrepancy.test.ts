@@ -25,8 +25,8 @@ const order: OrderView = {
   paidAt: null,
   events: [],
   lines: [
-    { productId: 1, productName: "Longganisa Hamonado", unit: "pack", quantity: 10, price: 120, total: 1200 },
-    { productId: 3, productName: "Tocino", unit: "kg", quantity: 5, price: 320, total: 1600 },
+    { sellingUnitId: 11, productId: 1, productName: "Longganisa Hamonado", unit: "pack", quantity: 10, price: 120, total: 1200 },
+    { sellingUnitId: 13, productId: 3, productName: "Tocino", unit: "kg", quantity: 5, price: 320, total: 1600 },
   ],
 };
 
@@ -43,7 +43,7 @@ const report: DiscrepancyView = {
   resolvedAt: null,
   shortfallTotal: 240,
   lines: [
-    { productId: 1, productName: "Longganisa Hamonado", unit: "pack", orderedQuantity: 10, receivedQuantity: 8, price: 120, shortfallTotal: 240 },
+    { sellingUnitId: 11, productId: 1, productName: "Longganisa Hamonado", unit: "pack", orderedQuantity: 10, receivedQuantity: 8, price: 120, shortfallTotal: 240 },
   ],
 };
 
@@ -128,10 +128,10 @@ describe("the report form", () => {
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(page).toContain("Order #9");
     expect(page).toContain(`method="post" action="${D}"`);
-    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="r1"[^>]*name="r1"[^>]*value="10"/);
-    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="r3"[^>]*name="r3"[^>]*value="5"/);
-    expect(page).toContain('aria-label="Received quantity of Longganisa Hamonado"');
-    expect(page).toContain('aria-label="Received quantity of Tocino"');
+    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="rs11"[^>]*name="rs11"[^>]*value="10"/);
+    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="rs13"[^>]*name="rs13"[^>]*value="5"/);
+    expect(page).toContain('aria-label="Received quantity of Longganisa Hamonado, pack"');
+    expect(page).toContain('aria-label="Received quantity of Tocino, kg"');
     expect(page).toContain("<textarea");
     expect(page).toMatch(/name="idempotencyKey" value="[0-9a-f-]{36}"/);
     expect(page).toContain("Send report");
@@ -145,8 +145,8 @@ describe("the report form", () => {
     });
     const page = await (await showDiscrepancy(TOKEN, "41", fakeFetch)).text();
 
-    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="r1"/);
-    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="r3"/);
+    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="rs11"/);
+    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="rs13"/);
   });
 
   test("an order that is not delivered shows no form and says why", async () => {
@@ -181,7 +181,7 @@ describe("the report form", () => {
 });
 
 describe("filing a report", () => {
-  const fields = { idempotencyKey: KEY, r1: "8", r3: "5", note: "two were crushed" };
+  const fields = { idempotencyKey: KEY, rs11: "8", rs13: "5", note: "two were crushed" };
 
   test("sends only the lines that differ and goes to the report", async () => {
     routes[`POST ${D}`] = () => ({ status: 201, body: report });
@@ -193,14 +193,14 @@ describe("filing a report", () => {
     expect(posted(`POST ${D}`)).toEqual([
       {
         key: `POST ${D}`,
-        body: { lines: [{ productId: 1, receivedQuantity: 8 }], note: "two were crushed", idempotencyKey: KEY },
+        body: { lines: [{ sellingUnitId: 11, receivedQuantity: 8 }], note: "two were crushed", idempotencyKey: KEY },
         contentType: "application/json",
       },
     ]);
   });
 
   test("nothing differing re-renders the form with a message and sends nothing", async () => {
-    const response = await fileDiscrepancy(TOKEN, "41", form({ ...fields, r1: "10" }), fakeFetch);
+    const response = await fileDiscrepancy(TOKEN, "41", form({ ...fields, rs11: "10" }), fakeFetch);
     const page = await response.text();
 
     expect(response.status).toBe(422);
@@ -211,17 +211,17 @@ describe("filing a report", () => {
   });
 
   test("a bad quantity names its product, keeps what was typed and sends nothing", async () => {
-    const response = await fileDiscrepancy(TOKEN, "41", form({ ...fields, r1: "1.5" }), fakeFetch);
+    const response = await fileDiscrepancy(TOKEN, "41", form({ ...fields, rs11: "1.5" }), fakeFetch);
     const page = await response.text();
 
     expect(response.status).toBe(422);
-    expect(page).toContain('<a href="#r1">Longganisa Hamonado: Enter a whole number from 0 to 9999.</a>');
-    expect(page).toMatch(/id="r1"[^>]*name="r1"[^>]*value="1.5"/);
+    expect(page).toContain('<a href="#rs11">Longganisa Hamonado, pack: Enter a whole number from 0 to 9999.</a>');
+    expect(page).toMatch(/id="rs11"[^>]*name="rs11"[^>]*value="1.5"/);
     expect(posted(`POST ${D}`)).toHaveLength(0);
   });
 
   test("a missing key asks for the report again, with a fresh key", async () => {
-    const response = await fileDiscrepancy(TOKEN, "41", form({ r1: "8", note: "" }), fakeFetch);
+    const response = await fileDiscrepancy(TOKEN, "41", form({ rs11: "8", note: "" }), fakeFetch);
     const page = await response.text();
 
     expect(response.status).toBe(422);
@@ -239,8 +239,8 @@ describe("filing a report", () => {
     const page = await response.text();
 
     expect(response.status).toBe(422);
-    expect(page).toContain("Longganisa Hamonado: Received quantity matches what was ordered.");
-    expect(page).toMatch(/id="r1"[^>]*name="r1"[^>]*value="8"/);
+    expect(page).toContain("Longganisa Hamonado, pack: Received quantity matches what was ordered.");
+    expect(page).toMatch(/id="rs11"[^>]*name="rs11"[^>]*value="8"/);
   });
 
   test("a report that already exists is shown, not an error", async () => {
@@ -558,7 +558,7 @@ describe("markup in a note (threat C14)", () => {
     const response = await fileDiscrepancy(
       TOKEN,
       "41",
-      form({ idempotencyKey: KEY, r1: "10", note: script }),
+      form({ idempotencyKey: KEY, rs11: "10", note: script }),
       fakeFetch,
     );
     const page = await response.text();

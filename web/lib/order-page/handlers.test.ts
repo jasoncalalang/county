@@ -4,6 +4,13 @@ import { cancelOrder, placeOrder, showOrder, showPriceList } from "./handlers";
 
 const TOKEN = "AbCdEfGhIjKlMnOpQrStUv";
 
+/** The one unit a product of these tests is sold by, its base. */
+const soldBy = (id: number, unit: string, fractional: boolean, price: number) => ({
+  unit,
+  price,
+  sellingUnits: [{ id, unit, fractional, contains: 1, price }],
+});
+
 const catalog: CatalogView = {
   businessName: "Nena's Longganisa",
   resellerName: "Aling Rosa",
@@ -13,16 +20,16 @@ const catalog: CatalogView = {
   opensAt: null,
   closesAt: null,
   products: [
-    { id: 1, name: "Longganisa Hamonado", unit: "pack", price: 120, minOrderQuantity: 0, orderedQuantity: 0 },
-    { id: 3, name: "Tocino", unit: "kg", price: 320, minOrderQuantity: 0, orderedQuantity: 0 },
+    { id: 1, name: "Longganisa Hamonado", ...soldBy(11, "pack", false, 120), minOrderQuantity: 0, orderedQuantity: 0 },
+    { id: 3, name: "Tocino", ...soldBy(13, "kg", true, 320), minOrderQuantity: 0, orderedQuantity: 0 },
   ],
   recentOrders: [],
 };
 
 /** The same two products by units the business made: a Gram takes fractions, a Tray does not. */
 const ownUnits: CatalogView["products"] = [
-  { ...catalog.products[0], unit: "Gram", fractional: true },
-  { ...catalog.products[1], unit: "Tray", fractional: false },
+  { ...catalog.products[0], ...soldBy(11, "Gram", true, 120) },
+  { ...catalog.products[1], ...soldBy(13, "Tray", false, 320) },
 ];
 
 const order: OrderView = {
@@ -42,8 +49,8 @@ const order: OrderView = {
   paidAt: null,
   events: [],
   lines: [
-    { productId: 1, productName: "Longganisa Hamonado", unit: "pack", quantity: 10, price: 120, total: 1200 },
-    { productId: 3, productName: "Tocino", unit: "kg", quantity: 5, price: 320, total: 1600 },
+    { sellingUnitId: 11, productId: 1, productName: "Longganisa Hamonado", unit: "pack", quantity: 10, price: 120, total: 1200 },
+    { sellingUnitId: 13, productId: 3, productName: "Tocino", unit: "kg", quantity: 5, price: 320, total: 1600 },
   ],
 };
 
@@ -87,8 +94,8 @@ describe("price list", () => {
     expect(page).toContain("Nena&#39;s Longganisa");
     expect(page).toContain("Ordering as Aling Rosa");
     expect(page).toContain("Delivery on Fri, 27 Nov");
-    expect(page).toContain('name="q1"');
-    expect(page).toContain('name="q3"');
+    expect(page).toContain('name="qs11"');
+    expect(page).toContain('name="qs13"');
     expect(page).toMatch(/name="idempotencyKey" value="[0-9a-f-]{36}"/);
     expect(page).not.toContain("autocomplete=\"off\"");
   });
@@ -96,23 +103,23 @@ describe("price list", () => {
   test("a kg product takes decimals and a pack takes whole numbers", async () => {
     const page = await (await showPriceList(TOKEN, fakeFetch)).text();
 
-    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="q1"/);
-    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="q3"/);
+    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="qs11"/);
+    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="qs13"/);
   });
 
   test("a product of the business's own unit takes decimals when the unit does", async () => {
     routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...catalog, products: ownUnits } });
     const page = await (await showPriceList(TOKEN, fakeFetch)).text();
 
-    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="q1"/);
-    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="q3"/);
+    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="qs11"/);
+    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="qs13"/);
   });
 
   test("markup in a unit's name is shown as text", async () => {
     const [ham] = catalog.products;
     routes[`GET /order/${TOKEN}`] = () => ({
       status: 200,
-      body: { ...catalog, products: [{ ...ham, unit: "<b>x</b>", fractional: false, minOrderQuantity: 2, orderedQuantity: 1 }] },
+      body: { ...catalog, products: [{ ...ham, ...soldBy(11, "<b>x</b>", false, 120), minOrderQuantity: 2, orderedQuantity: 1 }] },
     });
     const page = await (await showPriceList(TOKEN, fakeFetch)).text();
 
@@ -122,7 +129,7 @@ describe("price list", () => {
   });
 
   test("stays within the page budget: under 50 KB with a 2 KB script and 8 KB of CSS", async () => {
-    const many = { ...catalog, products: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: `Product ${i + 1} with a longer name`, unit: "pack" as const, price: 123.45, minOrderQuantity: 0, orderedQuantity: 0 })) };
+    const many = { ...catalog, products: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, name: `Product ${i + 1} with a longer name`, ...soldBy(1000 + i, "pack", false, 123.45), minOrderQuantity: 0, orderedQuantity: 0 })) };
     routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...many, recentOrders: Array.from({ length: 10 }, (_, i) => ({ id: i + 1, number: i + 1, deliveryDate: "2026-11-27", total: 2160, status: "placed", placedAt: "2026-11-26T02:00:00Z" })) } });
     const page = await (await showPriceList(TOKEN, fakeFetch)).text();
     const { ORDER_PAGE_SCRIPT } = await import("./script");
@@ -192,7 +199,7 @@ describe("price list", () => {
     });
     const page = await (await showPriceList(TOKEN, fakeFetch)).text();
 
-    expect(page).toMatch(/min="0"[^>]*id="q3"/);
+    expect(page).toMatch(/min="0"[^>]*id="qs13"/);
   });
 
   test("an unknown or blocked token shows only the inactive message with 404", async () => {
@@ -266,15 +273,15 @@ describe("ordering hours", () => {
       status: 422,
       body: { status: 422, detail: "Ordering is closed", errors: {} },
     });
-    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2", q3: "1.5", note: "before 7am" }), fakeFetch);
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "2", qs13: "1.5", note: "before 7am" }), fakeFetch);
     const page = await response.text();
 
     expect(response.status).toBe(422);
     expect(page).toContain("Ordering is closed. Your order was not placed.");
     expect(page).not.toContain("Please check your order and place it again.");
     expect(page).toContain(CLOSED);
-    expect(page).toContain('id="q1" name="q1" value="2"');
-    expect(page).toContain('id="q3" name="q3" value="1.5"');
+    expect(page).toContain('id="qs11" name="qs11" value="2"');
+    expect(page).toContain('id="qs13" name="qs13" value="1.5"');
     expect(page).toContain("before 7am</textarea>");
   });
 
@@ -284,7 +291,7 @@ describe("ordering hours", () => {
       status: 422,
       body: { status: 422, detail: "Ordering is closed", errors: {} },
     });
-    await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2" }), fakeFetch);
+    await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "2" }), fakeFetch);
 
     expect(calls.filter((c) => c.key === `GET /order/${TOKEN}`)).toHaveLength(2);
   });
@@ -294,7 +301,7 @@ describe("ordering hours", () => {
       status: 422,
       body: { status: 422, detail: "Invalid input", errors: {} },
     });
-    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2" }), fakeFetch);
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "2" }), fakeFetch);
     const page = await response.text();
 
     expect(response.status).toBe(422);
@@ -325,7 +332,7 @@ describe("ordering hours", () => {
       status: 422,
       body: { status: 422, detail: "Invalid input", errors: {} },
     });
-    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2" }), fakeFetch)).text();
+    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "2" }), fakeFetch)).text();
 
     expect(page).toContain("Please check your order and place it again.");
     expect(page).not.toContain("Ordering is closed");
@@ -348,14 +355,14 @@ describe("ordering hours", () => {
 describe("placing an order", () => {
   test("posts the non-zero lines and redirects to the confirmation", async () => {
     routes[`POST /order/${TOKEN}/orders`] = () => ({ status: 201, body: order });
-    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "10", q3: "5", note: "before 7am" }), fakeFetch);
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "10", qs13: "5", note: "before 7am" }), fakeFetch);
 
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(`/order/${TOKEN}/orders/41`);
     expect(calls.at(-1)?.body).toEqual({
       lines: [
-        { productId: 1, quantity: 10 },
-        { productId: 3, quantity: 5 },
+        { sellingUnitId: 11, quantity: 10 },
+        { sellingUnitId: 13, quantity: 5 },
       ],
       note: "before 7am",
       idempotencyKey: KEY,
@@ -364,13 +371,13 @@ describe("placing an order", () => {
 
   test("sends a fractional quantity for a kg product", async () => {
     routes[`POST /order/${TOKEN}/orders`] = () => ({ status: 201, body: order });
-    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "10", q3: "1.5" }), fakeFetch);
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "10", qs13: "1.5" }), fakeFetch);
 
     expect(response.status).toBe(303);
     expect(calls.at(-1)?.body).toEqual({
       lines: [
-        { productId: 1, quantity: 10 },
-        { productId: 3, quantity: 1.5 },
+        { sellingUnitId: 11, quantity: 10 },
+        { sellingUnitId: 13, quantity: 1.5 },
       ],
       idempotencyKey: KEY,
     });
@@ -379,34 +386,34 @@ describe("placing an order", () => {
   test("sends a fraction of the business's own unit when the unit takes one, and marks it when it does not", async () => {
     routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...catalog, products: ownUnits } });
     routes[`POST /order/${TOKEN}/orders`] = () => ({ status: 201, body: order });
-    const taken = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "0.5", q3: "2" }), fakeFetch);
+    const taken = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "0.5", qs13: "2" }), fakeFetch);
 
     expect(taken.status).toBe(303);
     expect(calls.at(-1)?.body).toMatchObject({
       lines: [
-        { productId: 1, quantity: 0.5 },
-        { productId: 3, quantity: 2 },
+        { sellingUnitId: 11, quantity: 0.5 },
+        { sellingUnitId: 13, quantity: 2 },
       ],
     });
-    const refused = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "0.5", q3: "2.5" }), fakeFetch);
+    const refused = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "0.5", qs13: "2.5" }), fakeFetch);
     expect(refused.status).toBe(422);
-    expect(await refused.text()).toContain('<a href="#q3">Enter a whole number from 0 to 9999.</a>');
+    expect(await refused.text()).toContain('<a href="#qs13">Tocino, Tray: Enter a whole number from 0 to 9999.</a>');
   });
 
   test("a kg quantity with four decimals marks its row and is not sent", async () => {
-    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "1", q3: "1.2345" }), fakeFetch);
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "1", qs13: "1.2345" }), fakeFetch);
     const page = await response.text();
 
     expect(response.status).toBe(422);
-    expect(page).toContain('<a href="#q3">Enter a number from 0 to 9999, with up to 3 decimals.</a>');
-    expect(page).toContain('class="row bad" for="q3"');
+    expect(page).toContain('<a href="#qs13">Tocino, kg: Enter a number from 0 to 9999, with up to 3 decimals.</a>');
+    expect(page).toContain('class="row bad" for="qs13"');
     expect(page).toContain('value="1.2345"');
     expect(calls.some((c) => c.key.startsWith("POST"))).toBe(false);
   });
 
   /** Guard: passes before the change too, because the typed value was already escaped. */
   test("markup typed as a quantity comes back escaped", async () => {
-    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, q3: '"><script>alert(1)</script>' }), fakeFetch)).text();
+    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs13: '"><script>alert(1)</script>' }), fakeFetch)).text();
 
     expect(page).not.toContain("<script>alert(1)");
     expect(page).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
@@ -414,13 +421,13 @@ describe("placing an order", () => {
 
   test("a replayed submission (200) lands on the same confirmation", async () => {
     routes[`POST /order/${TOKEN}/orders`] = () => ({ status: 200, body: order });
-    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "10", q3: "5" }), fakeFetch);
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "10", qs13: "5" }), fakeFetch);
 
     expect(response.headers.get("location")).toBe(`/order/${TOKEN}/orders/41`);
   });
 
   test("all zero re-renders with the error and keeps the note", async () => {
-    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "0", q3: "0", note: "hello" }), fakeFetch);
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "0", qs13: "0", note: "hello" }), fakeFetch);
     const page = await response.text();
 
     expect(response.status).toBe(422);
@@ -430,25 +437,25 @@ describe("placing an order", () => {
   });
 
   test("a bad quantity marks its row and keeps what was typed", async () => {
-    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2.5", q3: "4" }), fakeFetch)).text();
+    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "2.5", qs13: "4" }), fakeFetch)).text();
 
-    expect(page).toContain('<a href="#q1">Enter a whole number from 0 to 9999.</a>');
-    expect(page).toContain('class="row bad" for="q1"');
+    expect(page).toContain('<a href="#qs11">Longganisa Hamonado, pack: Enter a whole number from 0 to 9999.</a>');
+    expect(page).toContain('class="row bad" for="qs11"');
     expect(page).toContain('value="2.5"');
-    expect(page).toContain('id="q3" name="q3" value="4"');
+    expect(page).toContain('id="qs13" name="qs13" value="4"');
   });
 
   test("a product deactivated since render re-renders with its name and keeps quantities", async () => {
     routes[`POST /order/${TOKEN}/orders`] = () => ({
       status: 422,
-      body: { status: 422, detail: "Check the submitted fields", errors: { "lines[1].productId": "Tocino is no longer available" } },
+      body: { status: 422, detail: "Check the submitted fields", errors: { "lines[1].sellingUnitId": "Tocino is no longer available" } },
     });
     routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...catalog, products: [catalog.products[0]] } });
-    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "10", q3: "5" }), fakeFetch)).text();
+    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "10", qs13: "5" }), fakeFetch)).text();
 
     expect(page).toContain("<p>Tocino is no longer available.</p>");
     expect(page).not.toContain("Check the submitted fields");
-    expect(page).toContain('id="q1" name="q1" value="10"');
+    expect(page).toContain('id="qs11" name="qs11" value="10"');
   });
 
   test("a field error on a row still listed links to that row", async () => {
@@ -456,10 +463,10 @@ describe("placing an order", () => {
       status: 422,
       body: { status: 422, detail: "Check the submitted fields", errors: { "lines[0].quantity": "must be less than or equal to 9999" } },
     });
-    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "10" }), fakeFetch)).text();
+    const page = await (await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "10" }), fakeFetch)).text();
 
-    expect(page).toContain('<a href="#q1">must be less than or equal to 9999.</a>');
-    expect(page).toContain('class="row bad" for="q1"');
+    expect(page).toContain('<a href="#qs11">must be less than or equal to 9999.</a>');
+    expect(page).toContain('class="row bad" for="qs11"');
   });
 
   // Passes when written: a guard for the escaping of names that now reach the page in a refusal.
@@ -476,21 +483,21 @@ describe("placing an order", () => {
         errors: { "lines[1].quantity": `${name} has a minimum of 5 kg per delivery date; this order brings you to 3 kg for 2026-11-27` },
       },
     });
-    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "2", q3: "3" }), fakeFetch);
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "2", qs13: "3" }), fakeFetch);
     const page = await response.text();
 
     expect(response.status).toBe(422);
     expect(page).not.toContain("<img");
     expect(page).toContain(
-      '<a href="#q3">&lt;img src=x onerror=alert(1)&gt; has a minimum of 5 kg per delivery date; this order brings you to 3 kg for 2026-11-27.</a>',
+      '<a href="#qs13">&lt;img src=x onerror=alert(1)&gt; has a minimum of 5 kg per delivery date; this order brings you to 3 kg for 2026-11-27.</a>',
     );
-    expect(page).toContain('class="row bad" for="q3"');
-    expect(page).toContain('id="q1" name="q1" value="2"');
-    expect(page).toContain('id="q3" name="q3" value="3"');
+    expect(page).toContain('class="row bad" for="qs13"');
+    expect(page).toContain('id="qs11" name="qs11" value="2"');
+    expect(page).toContain('id="qs13" name="qs13" value="3"');
   });
 
   test("a token blocked between render and submit shows the inactive page", async () => {
-    const response = await placeOrder("blocked", form({ idempotencyKey: KEY, q1: "1" }), fakeFetch);
+    const response = await placeOrder("blocked", form({ idempotencyKey: KEY, qs11: "1" }), fakeFetch);
 
     expect(response.status).toBe(404);
     expect(await response.text()).toContain("This link is no longer active.");

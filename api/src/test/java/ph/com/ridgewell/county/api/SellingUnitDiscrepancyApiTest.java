@@ -68,34 +68,29 @@ class SellingUnitDiscrepancyApiTest {
         .toList();
   }
 
-  // DR1: with the trigger that fills an old release's lines off.
+  // DR1
   @Test
   void aReportNamesTheOrdersLinesBySellingUnitAndIsShortByThatUnitsPrice() throws SQLException {
     CaseShop s = shop("selling-report");
     long order = both(s);
     try (Connection c = source.getConnection()) {
-      SellingUnitFixtures.lineTriggers(c, "DISABLE");
-      try {
-        long report =
-            fileAsReseller(s.ben(), order, body(by(s.crate(), "1"), by(s.pack(), "3")))
-                .then()
-                .statusCode(201)
-                .body("lines.sellingUnitId", contains(i(s.crate()), i(s.pack())))
-                .body("lines.productId", contains(i(s.ham()), i(s.ham())))
-                .body("lines.unit", contains("Case", "pack"))
-                .body("lines.orderedQuantity", contains(2, 5))
-                .body("lines.receivedQuantity", contains(1, 3))
-                .body("lines.price", contains(2400.0f, 120.0f))
-                .body("lines.shortfallTotal", contains(2400.0f, 240.0f))
-                .body("shortfallTotal", is(2640.0f))
-                .extract()
-                .jsonPath()
-                .getLong("id");
-        assertEquals(
-            List.of(s.crate() + " Case 24 pc", s.pack() + " pack 1 pack"), stored(c, report));
-      } finally {
-        SellingUnitFixtures.lineTriggers(c, "ENABLE");
-      }
+      long report =
+          fileAsReseller(s.ben(), order, body(by(s.crate(), "1"), by(s.pack(), "3")))
+              .then()
+              .statusCode(201)
+              .body("lines.sellingUnitId", contains(i(s.crate()), i(s.pack())))
+              .body("lines.productId", contains(i(s.ham()), i(s.ham())))
+              .body("lines.unit", contains("Case", "pack"))
+              .body("lines.orderedQuantity", contains(2, 5))
+              .body("lines.receivedQuantity", contains(1, 3))
+              .body("lines.price", contains(2400.0f, 120.0f))
+              .body("lines.shortfallTotal", contains(2400.0f, 240.0f))
+              .body("shortfallTotal", is(2640.0f))
+              .extract()
+              .jsonPath()
+              .getLong("id");
+      assertEquals(
+          List.of(s.crate() + " Case 24 pc", s.pack() + " pack 1 pack"), stored(c, report));
     }
     readAsReseller(s.ben(), order)
         .then()

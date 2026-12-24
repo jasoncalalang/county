@@ -19,19 +19,35 @@ final class SellingUnitFixtures {
             product));
   }
 
-  /** A bigger unit of a product, active; its id. */
+  /** The id of a variant's selling unit that contains 1. */
+  static long baseOf(Connection c, long variant) throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c, "SELECT id FROM selling_unit WHERE variant_id = ? AND contains = 1", variant));
+  }
+
+  /** A bigger unit of a product's first variant, active; its id. */
   static long bigger(Connection c, long product, long unit, int contains, String price)
+      throws SQLException {
+    long first =
+        TestSql.id(
+            TestSql.one(
+                c, "SELECT min(id) AS id FROM product_variant WHERE product_id = ?", product));
+    return sold(c, first, unit, contains, price);
+  }
+
+  /** A bigger unit of a variant, active; its id. */
+  static long sold(Connection c, long variant, long unit, int contains, String price)
       throws SQLException {
     return TestSql.id(
         TestSql.one(
             c,
             "INSERT INTO selling_unit(tenant_id,variant_id,unit_id,contains,price) SELECT"
-                + " tenant_id, id, ?, ?, ?::numeric FROM product_variant WHERE product_id = ?"
-                + " ORDER BY id LIMIT 1 RETURNING id",
+                + " tenant_id, id, ?, ?, ?::numeric FROM product_variant WHERE id = ? RETURNING id",
             unit,
             contains,
             price,
-            product));
+            variant));
   }
 
   static void retire(Connection c, long sellingUnit) throws SQLException {
@@ -99,14 +115,5 @@ final class SellingUnitFixtures {
   /** What a line captured of its unit: the selling unit, its name and what it contains. */
   static String captured(Map<String, Object> line) {
     return line.get("selling_unit_id") + " " + line.get("unit_name") + " " + line.get("contains");
-  }
-
-  private static final List<String> LINE_TABLES =
-      List.of("order_line", "quote_line", "discrepancy_line");
-
-  /** Turns the triggers that complete the lines of the release before selling units off or on. */
-  static void lineTriggers(Connection c, String state) throws SQLException {
-    for (String table : LINE_TABLES)
-      TestSql.execute(c, "ALTER TABLE " + table + " " + state + " TRIGGER line_fill_item");
   }
 }

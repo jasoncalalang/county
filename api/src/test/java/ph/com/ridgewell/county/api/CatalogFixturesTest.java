@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** What the fixtures store is whole without a trigger: nothing is made twice or left empty. */
+/** What the fixtures store is whole: nothing is made twice or left empty. */
 @QuarkusTest
 class CatalogFixturesTest {
   @Inject AgroalDataSource source;
@@ -36,9 +36,6 @@ class CatalogFixturesTest {
   @Test
   void aLineOfEachKindHoldsEveryColumnALineCaptures() throws SQLException {
     try (Connection c = source.getConnection()) {
-      // Only the fixture may fill the columns: the lines' trigger is off for these rows.
-      c.setAutoCommit(false);
-      SellingUnitFixtures.lineTriggers(c, "DISABLE");
       var s = DiscrepancyFixtures.shop(c, "fixtures-" + UUID.randomUUID());
       var order =
           DiscrepancyFixtures.delivered(
@@ -47,8 +44,6 @@ class CatalogFixturesTest {
       long quote = ClockFixtures.quote(c, s, 1, "sent", "2026-11-30");
       long ham = SellingUnitFixtures.base(c, s.ham());
       long rice = SellingUnitFixtures.base(c, s.rice());
-      SellingUnitFixtures.lineTriggers(c, "ENABLE");
-      c.commit();
 
       String placed =
           "SELECT selling_unit_id || ' ' || unit_name || ' ' || fractional || ' ' || base_unit_name"

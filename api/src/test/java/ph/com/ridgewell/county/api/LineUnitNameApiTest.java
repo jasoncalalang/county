@@ -159,35 +159,19 @@ class LineUnitNameApiTest {
     shows(readAsOwner(order).then().statusCode(200), "Tray");
   }
 
-  private void theTriggers(String state) throws SQLException {
-    try (Connection c = source.getConnection()) {
-      SellingUnitFixtures.lineTriggers(c, state);
-    }
-  }
-
-  // L1: written by this release itself, and the old column still gets a code it allows.
+  // L1: and the old column still gets a code it allows.
   @Test
   @TestSecurity(
       user = "line-unit-stored",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "line-unit-stored")})
-  void everyLineIsStoredWithTheNameAndTheFractionsWithNoHelpFromTheOldReleasesTrigger()
-      throws SQLException {
+  void everyLineIsStoredWithTheNameAndTheFractions() throws SQLException {
     Shop s = shop("line-unit-stored");
-    long order;
-    long quote;
-    long accepted;
-    long report;
-    theTriggers("DISABLE");
-    try {
-      order = id(placed(s));
-      quote = id(quoted(s));
-      post("/api/quotes/" + quote + "/send");
-      accepted = id(accepted(s, quote));
-      report = id(reported(s, order));
-    } finally {
-      theTriggers("ENABLE");
-    }
+    long order = id(placed(s));
+    long quote = id(quoted(s));
+    post("/api/quotes/" + quote + "/send");
+    long accepted = id(accepted(s, quote));
+    long report = id(reported(s, order));
     var expected = List.of("Tray false pc", "g true kg");
     assertEquals(expected, stored("order_line", "order_id", order));
     assertEquals(expected, stored("quote_line", "quote_id", quote));

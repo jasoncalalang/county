@@ -84,7 +84,7 @@ class SellingUnitOrderingApiTest {
     }
   }
 
-  // O1: stored by this release itself, with the trigger that fills an old release's lines off.
+  // O1
   @Test
   void anOrderHasALineForEachSellingUnitWithItsNameItsPriceAndWhatItContains()
       throws SQLException {
@@ -92,26 +92,21 @@ class SellingUnitOrderingApiTest {
     long order;
     try (Connection c = source.getConnection()) {
       SellingUnitFixtures.tierPrice(c, s.tenant(), s.crate(), s.gold(), "2200.55");
-      SellingUnitFixtures.lineTriggers(c, "DISABLE");
-      try {
-        order =
-            place(s.rosa(), by(s.kg(), "0.333"), by(s.crate(), "2"), by(s.pack(), "5"))
-                .then()
-                .statusCode(201)
-                .body("lines.sellingUnitId", contains(i(s.pack()), i(s.crate()), i(s.kg())))
-                .body("lines.productId", contains(i(s.ham()), i(s.ham()), i(s.rice())))
-                .body("lines.unit", contains("pack", "Case", "kg"))
-                .body("lines.fractional", contains(false, false, true))
-                .body("lines.quantity", contains(5, 2, 0.333f))
-                .body("lines.price", contains(120.0f, 2200.55f, 99.99f))
-                .body("lines.total", contains(600.0f, 4401.1f, 33.3f))
-                .body("total", is(5034.4f))
-                .extract()
-                .jsonPath()
-                .getLong("id");
-      } finally {
-        SellingUnitFixtures.lineTriggers(c, "ENABLE");
-      }
+      order =
+          place(s.rosa(), by(s.kg(), "0.333"), by(s.crate(), "2"), by(s.pack(), "5"))
+              .then()
+              .statusCode(201)
+              .body("lines.sellingUnitId", contains(i(s.pack()), i(s.crate()), i(s.kg())))
+              .body("lines.productId", contains(i(s.ham()), i(s.ham()), i(s.rice())))
+              .body("lines.unit", contains("pack", "Case", "kg"))
+              .body("lines.fractional", contains(false, false, true))
+              .body("lines.quantity", contains(5, 2, 0.333f))
+              .body("lines.price", contains(120.0f, 2200.55f, 99.99f))
+              .body("lines.total", contains(600.0f, 4401.1f, 33.3f))
+              .body("total", is(5034.4f))
+              .extract()
+              .jsonPath()
+              .getLong("id");
       assertEquals(
           List.of(
               s.pack() + " pack 1 5.000 pack pack",

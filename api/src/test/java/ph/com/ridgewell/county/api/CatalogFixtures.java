@@ -110,6 +110,24 @@ final class CatalogFixtures {
             code));
   }
 
+  /**
+   * One more variant of a product, active, with its base selling unit in the product's unit at this
+   * price; its id.
+   */
+  static long variant(Connection c, long product, String label, String price) throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "WITH p AS (SELECT id, tenant_id, unit_id FROM product WHERE id = ?), v AS (INSERT INTO"
+                + " product_variant(tenant_id,product_id,label) SELECT tenant_id, id, ? FROM p"
+                + " RETURNING id), s AS (INSERT INTO"
+                + " selling_unit(tenant_id,variant_id,unit_id,contains,price) SELECT p.tenant_id,"
+                + " v.id, p.unit_id, 1, ?::numeric FROM p, v) SELECT id FROM v",
+            product,
+            label,
+            price));
+  }
+
   /** Another price for a product, on its base selling unit, with the product held as a save holds it. */
   static void reprice(Connection c, long product, String price) throws SQLException {
     TestSql.rows(c, "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE", product);

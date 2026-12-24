@@ -21,8 +21,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * A product with two variants, as a later release makes them and a rollback to this one meets
- * (plan PI9, U10): its base unit is that of its first variant, and nothing asserts there is one.
+ * What names a product and not one of its variants is answered by its first variant's base unit
+ * (plan PI9, U10).
  */
 @QuarkusTest
 class SecondVariantApiTest {
@@ -35,58 +35,16 @@ class SecondVariantApiTest {
     void run(Connection c, CaseShop s, Second second) throws SQLException;
   }
 
-  private static long variant(Connection c, long product) throws SQLException {
-    return TestSql.id(
-        TestSql.one(
-            c,
-            "INSERT INTO product_variant(tenant_id,product_id) SELECT tenant_id, id FROM product"
-                + " WHERE id = ? RETURNING id",
-            product));
-  }
-
-  private static long sold(Connection c, long variant, long unit, int contains, String price)
-      throws SQLException {
-    return TestSql.id(
-        TestSql.one(
-            c,
-            "INSERT INTO selling_unit(tenant_id,variant_id,unit_id,contains,price) SELECT"
-                + " tenant_id, id, ?, ?, ?::numeric FROM product_variant WHERE id = ? RETURNING id",
-            unit,
-            contains,
-            price,
-            variant));
-  }
-
-  /** Runs a test on a shop whose ham and rice have a second variant, and takes both away. */
+  /** Runs a test on a shop whose ham and rice have a second variant. */
   private void withSecondVariants(String subject, Step step) throws SQLException {
     try (Connection c = source.getConnection()) {
       CaseShop s = CaseShop.make(c, subject);
-      TestSql.execute(
-          c, "ALTER TABLE product_variant DROP CONSTRAINT product_variant_one_per_product");
-      try {
-        long ham = variant(c, s.ham());
-        long base = sold(c, ham, UnitFixtures.seeded(c, s.tenant(), "pack"), 1, "55");
-        long box = sold(c, ham, UnitFixtures.unit(c, s.tenant(), "Box", false), 6, "300");
-        sold(c, variant(c, s.rice()), UnitFixtures.seeded(c, s.tenant(), "kg"), 1, "44");
-        step.run(c, s, new Second(base, box));
-      } finally {
-        String later =
-            "(SELECT v.id FROM product_variant v WHERE EXISTS (SELECT 1 FROM product_variant w WHERE"
-                + " w.product_id = v.product_id AND w.id < v.id))";
-        // No order names one, unless the rule this test is about is broken.
-        TestSql.execute(
-            c,
-            "DELETE FROM order_line WHERE selling_unit_id IN (SELECT id FROM selling_unit WHERE"
-                + " variant_id IN "
-                + later
-                + ")");
-        TestSql.execute(c, "DELETE FROM selling_unit WHERE variant_id IN " + later);
-        TestSql.execute(c, "DELETE FROM product_variant WHERE id IN " + later);
-        TestSql.execute(
-            c,
-            "ALTER TABLE product_variant ADD CONSTRAINT product_variant_one_per_product UNIQUE"
-                + " (product_id)");
-      }
+      long ham = CatalogFixtures.variant(c, s.ham(), "500 g", "55");
+      long box =
+          SellingUnitFixtures.sold(
+              c, ham, UnitFixtures.unit(c, s.tenant(), "Box", false), 6, "300");
+      CatalogFixtures.variant(c, s.rice(), "Red", "44");
+      step.run(c, s, new Second(SellingUnitFixtures.baseOf(c, ham), box));
     }
   }
 

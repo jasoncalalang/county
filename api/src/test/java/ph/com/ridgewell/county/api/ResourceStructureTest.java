@@ -183,7 +183,10 @@ class ResourceStructureTest {
     // And the imports, which PI8 added with them.
     before.keySet().removeIf(operation -> operation.matches("[A-Z]+ imports(/.*)?"));
     // And the units, which PI9 added after that.
-    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ units(/.*)?"));
+    before
+        .keySet()
+        .removeIf(
+            operation -> operation.matches("[A-Z]+ (units(/.*)?|products/\\{id}/selling-units(/.*)?)"));
     return before;
   }
 
@@ -205,6 +208,7 @@ class ResourceStructureTest {
 
   private static Map<String, String> areas() {
     Map<String, String> areas = new LinkedHashMap<>();
+    areas.put("products/{id}/selling-units", "OwnerSellingUnitResource");
     areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
@@ -328,6 +332,16 @@ class ResourceStructureTest {
   void theUnitsAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
     assertEquals(Set.of("GET units", "POST units", "PUT units/{id}"), operations("OwnerUnitResource"));
     Class<?> resource = load(API + "OwnerUnitResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+    for (Method m : resource.getDeclaredMethods())
+      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
+  }
+
+  @Test
+  void theSellingUnitsAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    assertEquals(
+        Set.of("POST products/{id}/selling-units"), operations("OwnerSellingUnitResource"));
+    Class<?> resource = load(API + "OwnerSellingUnitResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())
       if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());

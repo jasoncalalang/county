@@ -27,9 +27,9 @@ class AuditTest {
       assertNotNull(action.kind(), action.name());
       perArea.merge(action.area(), 1, Integer::sum);
     }
-    assertEquals(27, Action.values().length);
+    assertEquals(28, Action.values().length);
     assertEquals(
-        Map.of(Area.CATALOG, 8, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
+        Map.of(Area.CATALOG, 9, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
         perArea);
   }
 
@@ -42,6 +42,8 @@ class AuditTest {
     assertEquals(Kind.TIER_PRICE, Action.TIER_PRICE_CLEARED.kind());
     assertEquals(Kind.UNIT, Action.UNIT_CREATED.kind());
     assertEquals(Kind.UNIT, Action.UNIT_UPDATED.kind());
+    assertEquals(Area.CATALOG, Action.SELLING_UNIT_CREATED.area());
+    assertEquals(Kind.SELLING_UNIT, Action.SELLING_UNIT_CREATED.kind());
     assertEquals(Area.RESELLERS, Action.RESELLER_TIER_CHANGED.area());
     assertEquals(Kind.RESELLER, Action.RESELLER_TIER_CHANGED.kind());
     assertEquals(Kind.RESELLER, Action.RESELLER_LINK_REISSUED.kind());
@@ -92,6 +94,12 @@ class AuditTest {
     assertEquals(11L, unit.unitId());
     assertNull(unit.productId());
     assertNull(tierPrice.unitId());
+    var sellingUnit = Target.sellingUnit(12, 13);
+    assertEquals(Kind.SELLING_UNIT, sellingUnit.kind());
+    assertEquals(12L, sellingUnit.productId());
+    assertEquals(13L, sellingUnit.sellingUnitId());
+    assertNull(sellingUnit.unitId());
+    assertNull(unit.sellingUnitId());
     var business = Target.business();
     assertEquals(Kind.BUSINESS, business.kind());
     assertNull(business.unitId());

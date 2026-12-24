@@ -355,4 +355,19 @@ class AuditChangesTest {
         AuditChanges.resellerDays(tueFri, reseller("Rosa Cruz", "+639181234567", List.of(2, 5))));
     assertEquals(List.of(), AuditChanges.resellerDays(none, none));
   }
+
+  private static Results.SellingUnit crate(String price, boolean active) {
+    return new Results.SellingUnit(9, 5, "Case", false, 24, new BigDecimal(price), active);
+  }
+
+  @Test
+  void aNewSellingUnitRecordsItsUnitWhatItContainsItsPriceAndThatItIsInUse() {
+    assertEquals(
+        List.of(
+            new Change(Field.UNIT, null, "Case"),
+            new Change(Field.CONTAINS, null, "24"),
+            new Change(Field.PRICE, null, "2400.00"),
+            new Change(Field.ACTIVE, null, "true")),
+        AuditChanges.created(crate("2400", true)));
+  }
 }

@@ -10,7 +10,7 @@ import { useApi } from "@/lib/dashboard/api";
 import { defaultPeriod, readPeriod, type PeriodErrors } from "@/lib/dashboard/reports";
 import { NOT_FOR_INPUT_TAX, STATEMENT_TITLE, statementFailure, statementPath } from "@/lib/dashboard/statement";
 import { useLoad } from "@/lib/dashboard/use-load";
-import { formatLongDate, formatMobile, formatMoney, manilaClock, manilaDate } from "@/lib/format";
+import { formatLongDate, formatLongDateTime, formatMobile, formatMoney } from "@/lib/format";
 import { OwnerOnly } from "../../../_components/owner-only";
 import { PeriodFields } from "../../../_components/period-fields";
 import { Placeholder, useShell } from "../../../_components/shell";
@@ -72,8 +72,6 @@ function Statement() {
   );
 }
 
-const made = (iso: string) => `${formatLongDate(manilaDate(new Date(iso)))}, ${manilaClock(iso)}`;
-
 function StatementOfAccount({ business, statement }: { business: string; statement: StatementView }) {
   return (
     <>
@@ -84,7 +82,7 @@ function StatementOfAccount({ business, statement }: { business: string; stateme
         <Fact term="Period">
           {formatLongDate(statement.from)} to {formatLongDate(statement.to)}
         </Fact>
-        <Fact term="Made">{made(statement.generatedAt)}</Fact>
+        <Fact term="Made">{formatLongDateTime(statement.generatedAt)}</Fact>
       </dl>
 
       {statement.orders.length === 0 ? (

@@ -30,7 +30,8 @@ class OpenApiContractTest {
           "OrderView.confirmedAt",
           "OrderView.deliveredAt",
           "OrderView.cancelledAt",
-          "OrderView.paidAt"
+          "OrderView.paidAt",
+          "ProductView.price"
         }) {
       String[] pieces = field.split("\\.");
       Map<String, Object> schema =

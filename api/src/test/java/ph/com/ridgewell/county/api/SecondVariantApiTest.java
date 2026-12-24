@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.add;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
@@ -81,14 +82,14 @@ class SecondVariantApiTest {
               .get("/api/products")
               .then()
               .statusCode(200)
-              .body("items[0].price", is(120.0f))
+              .body("items[0].price", nullValue())
               .body("items[0].sellingUnits.id", everyUnit);
 
           String saved = "{\"name\":\"Ham\",\"unit\":\"pack\",\"price\":125}";
           send("PUT", "/api/products/" + s.ham(), saved)
               .then()
               .statusCode(200)
-              .body("price", is(125.0f))
+              .body("price", nullValue())
               .body("sellingUnits.price", contains(125.0f, 2400.0f, 55.0f, 300.0f));
 
           SellingUnitOrderingApiTest.place(s.ben(), of(s.ham(), "2"))

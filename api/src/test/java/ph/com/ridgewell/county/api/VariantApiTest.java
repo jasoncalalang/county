@@ -7,6 +7,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.addTo;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.edit;
@@ -350,6 +352,26 @@ class VariantApiTest {
       response.then().statusCode(404).body("detail", is("Not found"));
     assertEquals(List.of("250 g true", "500 g true"), variantsOf(s.ham()));
     save(s.ham(), s.large(), retired).then().statusCode(200);
+  }
+
+  // PV1: null, never one variant's price standing for the product.
+  @Test
+  @TestSecurity(
+      user = "variant-price",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-price")})
+  void aProductHasAPriceOfItsOwnOnlyWhileItHasOneVariant() throws SQLException {
+    SizeShop s = shop("variant-price");
+    String price = "items.find { it.id == " + s.ham() + " }.price";
+    given()
+        .basePath("")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.find { it.id == " + s.rice() + " }.price", notNullValue())
+        .body(price, nullValue());
+    save(s.ham(), s.large(), variant("500 g", false)).then().statusCode(200);
+    given().basePath("").get("/api/products").then().statusCode(200).body(price, nullValue());
   }
 
   // V10

@@ -9,6 +9,7 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -119,5 +120,46 @@ class SalesExportApiTest {
             "\"Hamonado\",\"pack\",4,390.00",
             "\"Longganisa\",\"kg\",1.833,183.29"),
         file("sales-by-product"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "sales-by-date",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-by-date")})
+  void salesByDateIsOneRowPerDeliveryDateWithADeliveredOrder() throws SQLException {
+    world("sales-by-date");
+    assertEquals(
+        List.of(
+            "\"Delivery date\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "2026-12-05,2,349.99,200.00,149.99",
+            "2026-12-06,1,133.30,0.00,133.30",
+            "2026-12-07,1,90.00,90.00,0.00"),
+        file("sales-by-date"));
+  }
+
+  /** The sum of one column of a file's records after its header; no cell here holds a comma. */
+  private static BigDecimal sum(
+      List<String> records, int column, java.util.function.Predicate<String[]> keep) {
+    return records.stream()
+        .skip(1)
+        .map(r -> r.split(","))
+        .filter(keep)
+        .map(cells -> new BigDecimal(cells[column]))
+        .reduce(BigDecimal.ZERO, BigDecimal::add);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "sales-agree",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-agree")})
+  void theThreeSalesFilesAddUpToTheDeliveredLineTotalsOfTheOrdersFile() throws SQLException {
+    world("sales-agree");
+    var delivered = sum(file("orders"), 11, cells -> cells[3].equals("delivered"));
+    assertEquals(new BigDecimal("573.29"), delivered);
+    assertEquals(delivered, sum(file("sales-by-reseller"), 3, cells -> true));
+    assertEquals(delivered, sum(file("sales-by-product"), 3, cells -> true));
+    assertEquals(delivered, sum(file("sales-by-date"), 2, cells -> true));
   }
 }

@@ -295,7 +295,8 @@ class ResourceStructureTest {
         Set.of(
             "GET exports/orders",
             "GET exports/sales-by-reseller",
-            "GET exports/sales-by-product"),
+            "GET exports/sales-by-product",
+            "GET exports/sales-by-date"),
         operations("OwnerReportResource"));
     Class<?> resource = load(API + "OwnerReportResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

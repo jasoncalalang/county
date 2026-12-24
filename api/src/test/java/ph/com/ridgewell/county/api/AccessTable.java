@@ -76,7 +76,8 @@ final class AccessTable {
           "PUT resellers/{id}/delivery-days",
           "GET exports/orders",
           "GET exports/sales-by-reseller",
-          "GET exports/sales-by-product"
+          "GET exports/sales-by-product",
+          "GET exports/sales-by-date"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }

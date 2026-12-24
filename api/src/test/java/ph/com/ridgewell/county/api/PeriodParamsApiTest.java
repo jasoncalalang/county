@@ -36,7 +36,8 @@ class PeriodParamsApiTest {
     return List.of(
         "/api/exports/orders",
         "/api/exports/sales-by-reseller",
-        "/api/exports/sales-by-product");
+        "/api/exports/sales-by-product",
+        "/api/exports/sales-by-date");
   }
 
   /** A request with the parameters given; a null value leaves the parameter out. */

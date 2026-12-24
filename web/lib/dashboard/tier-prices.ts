@@ -24,6 +24,26 @@ export function tierPricePath(productId: number, tierId: number): string {
   return `/products/${positive(productId)}/tier-prices/${positive(tierId)}`;
 }
 
+/** One price of a product on a tier: that of a unit it is sold by. */
+export interface TierRow {
+  key: string;
+  productName: string;
+  /** The unit, and what it contains when it is a bigger one: "Case of 24 Pack". */
+  unit: string;
+  /** What a label calls it: "Longganisa, Case". */
+  name: string;
+  productId: number;
+  sellingUnitId?: number;
+  basePrice: number;
+  tierPrice: number | null;
+  /** Where its tier price is set and cleared. */
+  path: string;
+}
+
+export function tierRows(_view: TierPricesView): TierRow[] {
+  throw new Error("not built");
+}
+
 export function validateTierPrice(text: string): string | null {
   return tierPriceBody(text) === null ? PRICE_MESSAGE : null;
 }
@@ -35,7 +55,7 @@ export function tierPriceBody(text: string): { price: number } | null {
 }
 
 /** The view with that product's tier price cleared: the API answers a clear with no body. */
-export function withoutTierPrice(view: TierPricesView, productId: number): TierPricesView {
+export function withoutTierPrice(view: TierPricesView, productId: number, _sellingUnitId?: number): TierPricesView {
   return { ...view, products: view.products.map((p) => (p.productId === productId ? { ...p, tierPrice: null } : p)) };
 }
 

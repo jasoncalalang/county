@@ -8,6 +8,7 @@ import {
   tierPriceFailure,
   tierPricePath,
   tierPricesPath,
+  tierRows,
   validateTierPrice,
   withoutTierPrice,
 } from "./tier-prices";
@@ -121,5 +122,52 @@ describe("withoutTierPrice", () => {
   it("leaves the view it was given as it was", () => {
     withoutTierPrice(view, 2);
     expect(view.products[1].tierPrice).toBe(300);
+  });
+});
+
+// Plan PI9, W13: a product has a price on the tier for each unit it is sold by.
+describe("a tier's products sold by more than one unit", () => {
+  const view: TierPricesView = {
+    id: 7,
+    name: "Gold",
+    active: true,
+    products: [
+      {
+        productId: 1,
+        productName: "Longganisa",
+        sellingUnitId: 11,
+        unit: "Pack",
+        basePrice: 110,
+        tierPrice: 100,
+        sellingUnits: [
+          { sellingUnitId: 12, unit: "Case", contains: 24, basePrice: 2400, tierPrice: 2200 },
+          { sellingUnitId: 15, unit: "Box", contains: 6, basePrice: 640, tierPrice: null },
+        ],
+      },
+      { productId: 2, productName: "Tocino", sellingUnitId: 13, unit: "kg", basePrice: 320, tierPrice: null, sellingUnits: [] },
+    ],
+  };
+
+  it("have a row for each unit, under one product name, with a path of its own", () => {
+    expect(tierRows(view)).toEqual([
+      { key: "s11", productName: "Longganisa", unit: "Pack", name: "Longganisa, Pack", productId: 1, sellingUnitId: 11, basePrice: 110, tierPrice: 100, path: "/products/1/selling-units/11/tier-prices/7" },
+      { key: "s12", productName: "Longganisa", unit: "Case of 24 Pack", name: "Longganisa, Case", productId: 1, sellingUnitId: 12, basePrice: 2400, tierPrice: 2200, path: "/products/1/selling-units/12/tier-prices/7" },
+      { key: "s15", productName: "Longganisa", unit: "Box of 6 Pack", name: "Longganisa, Box", productId: 1, sellingUnitId: 15, basePrice: 640, tierPrice: null, path: "/products/1/selling-units/15/tier-prices/7" },
+      { key: "s13", productName: "Tocino", unit: "kg", name: "Tocino, kg", productId: 2, sellingUnitId: 13, basePrice: 320, tierPrice: null, path: "/products/2/selling-units/13/tier-prices/7" },
+    ]);
+  });
+
+  it("have one row a product, on the product's own path, from an API before selling units", () => {
+    const old: TierPricesView = { ...view, products: [{ productId: 2, productName: "Tocino", unit: "kg", basePrice: 320, tierPrice: 300 }] };
+    expect(tierRows(old)).toEqual([
+      { key: "2", productName: "Tocino", unit: "kg", name: "Tocino", productId: 2, sellingUnitId: undefined, basePrice: 320, tierPrice: 300, path: "/products/2/tier-prices/7" },
+    ]);
+  });
+
+  it("lose only the price of the unit that was cleared", () => {
+    const prices = (cleared: TierPricesView) => tierRows(cleared).map((row) => row.tierPrice);
+    expect(prices(withoutTierPrice(view, 1, 12))).toEqual([100, null, null, null]);
+    expect(prices(withoutTierPrice(view, 1, 11))).toEqual([null, 2200, null, null]);
+    expect(prices(view)).toEqual([100, 2200, null, null]);
   });
 });

@@ -2613,7 +2613,7 @@ async function pinSaturday(request: APIRequestContext, page?: Page) {
   if (page) await page.clock.setFixedTime(new Date(SATURDAY_13_JUNE_2099));
 }
 
-/** Every page error, and every toast that says something failed. */
+/** Every page error; a failing toast is checked by its text where a test expects none. */
 function failures(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

@@ -308,8 +308,9 @@ the weekdays with their own cut-off by weekday, and the days without delivery fr
 count of the business's placed and confirmed orders due on it. `PUT /settings/delivery-calendar/cutoffs` replaces them all
 (`{cutoffs: [{day: 1 to 7, cutoff: "HH:mm"}]}`, at most seven, `[]` clears; a weekday given twice is a 422 on `cutoffs`, a bad
 time on `cutoffs[i].cutoff`). `PUT /settings/delivery-calendar/blackouts/{date}` closes a date or renames it (an optional
-`{label}`, at most 80, trimmed, shown only to the owner); the date is today to two years ahead, else a 422 on `date`, as is a
-date that is not one. `DELETE` of the same path opens it again (204; a date that is not closed is 404).
+`{label}`, at most 80, trimmed, shown only to the owner; send `Content-Type: application/json` even with no body, else 415);
+the date is today to two years ahead, else a 422 on `date`, as is a date that is not one. `DELETE` of the same path opens
+it again (204; a date that is not listed, so one not closed or one before today, is 404).
 `PUT /resellers/{id}/delivery-days` (`{deliveryDays: [2, 5]}`, `[]` clears) answers the reseller; a day the business does not
 deliver on is a 422 on `deliveryDays` (`Choose from the days you deliver`), and another business's reseller is 404.
 `ResellerView` gains `deliveryDays`, ascending, which staff see on the list; `POST /resellers` and `PUT /resellers/{id}` take

@@ -244,7 +244,7 @@ Refusals (all 422 unless said; none repeats the input):
 | `label` over 80 characters, or with a NUL | `label` | bean validation's, `Storable`'s |
 | `deliveryDays` missing, or a day 0, 8 or null | `deliveryDays` | bean validation's |
 | a day the business does not deliver on | `deliveryDays` | "Choose from the days you deliver" |
-| deleting a date that is not listed; another tenant's reseller | 404 | "Not found" |
+| deleting a date that is not listed (a stored day before today included); another tenant's reseller | 404 | "Not found" |
 
 ### Locks (ADR 0013, ADR 0015)
 
@@ -467,7 +467,7 @@ new `CalendarFixtures` (plain SQL). A test of a refusal also shows the rightful 
 | C4 | `PUT .../blackouts/{date}` with a padded note saves it trimmed, with no body field saves `""`; again relabels the one row; the calendar lists days from today on, by date, and not a past row; a placement follows it | same | 404 |
 | C5 | `{date}` of `tomorrow`, `2027-02-30`, yesterday, and two years and a day ahead are each a 422 on `date` that does not repeat the value; today and two years ahead are saved; at 23:59:59.999999 Manila today's date is saved, and at 00:00:00 the same date is refused | same | 404 |
 | C6 | A note of 81 characters and one with a NUL are each a 422 on `label` that does not repeat it; `<img src=x onerror=alert(1)>` is saved and answered as that text | same | 404 |
-| C7 | `DELETE` is 204 and the day is gone; again is 404; a date never listed is 404; `tomorrow` is a 422 on `date`; a placement no longer skips the day | same | 404 on the first |
+| C7 | `DELETE` is 204 and the day is gone; again is 404; a date never listed is 404; `tomorrow` is a 422 on `date`; a placement no longer skips the day; a stored day before today is 404, stays stored and is not recorded | same | 404 on the first |
 | C8 | Tue 17 has a placed, a confirmed, a delivered and a cancelled order and another tenant has one: closing it is 200 with `openOrders` 2; each order has the date and status it had; the owner delivers the confirmed one, confirms and delivers a second placed order on Tue 17 (added after the count) with its date unchanged, and the reseller cancels the placed one | same | 404 |
 | C9 | `PUT /settings` and `PUT /settings/order-window` leave the cut-offs and days as stored, and `cutoffs`, `blackouts` in their bodies are ignored | same | guard for A15: passes when written, say so |
 | K2 | A holder holds the business row and closes a date; a `PUT` of the same date waits, then answers 200 with the holder's row relabelled: one row, no 409 and no 500 | `api/DeliveryCalendarConcurrencyTest` | 404 |
@@ -494,7 +494,7 @@ new `CalendarFixtures` (plain SQL). A test of a refusal also shows the rightful 
 | W8 | `withDeliveryDays` keeps the row's `lastOrderAt` and tier and takes only the days; `saveDaysFailure`: a 422 on `deliveryDays` is a field message, a 404 "This reseller no longer exists.", a 403 the owner-only text; `daysSavedMessage` for some days and for none | same | stub |
 | W9 | The dashboard pages stay under `PAGE_LINE_LIMIT` and parse no input | `web/lib/dashboard/structure.test.ts` | guard: passes when written, say so |
 | W10 | `auditSentence`: "Changed the cut-off by day", "Added a day without delivery", "Removed a day without delivery", "Changed the delivery days of reseller Aling Rosa" (and "of a reseller" with no name). `auditChangeLines`: `day_cutoffs` reads "Cut-off by day: none → Fri 12:00 PM, Sat 12:00 PM"; `blackout_date` reads "Day without delivery: none → " and the date through `formatShortDate`; a reseller's `delivery_days` reads "Delivery days: none → Tue, Fri" | `web/lib/dashboard/audit.test.ts` | "Made a change"; the field by its text |
-| E1 | Fake API: on Settings the owner saves a Saturday cut-off, adds a day with a note, reloads and sees both; a past date shows its message; a day with two open orders shows the warning with a link to Orders on that date; a note of `<img src=x onerror=alert(1)>` is text; Remove takes the day away | `web/e2e/demo.spec.ts` | no section |
+| E1 | Fake API: on Settings the owner saves a Saturday cut-off, adds a day with a note, reloads and sees both; a past date shows its message; a day with two open orders shows the warning with a link to Orders on that date; a note of `<img src=x onerror=alert(1)>` is text; Remove takes the day away; the line "An order placed now would be delivered on" moves after Add day and back after Remove, with no reload | `web/e2e/demo.spec.ts` | no section |
 | E2 | Fake API: the owner sets a reseller's days in the dialog, the row says "Delivered Tue and Fri" and keeps its last order; staff see the line and no "Delivery days" action; no request was answered 403 | same | no action |
 | E3 | Fake API in `/__legacy`: Settings has no Delivery calendar, Resellers no action and no line, Orders names the business's cut-off, and nothing errors | same | guard for A20: passes when written, say so |
 | E4 | phone: Settings with seven cut-offs and a day with an 80-character note, and Resellers with the line, fit 390 px (also with CI's wider font) | same | the section is missing |
@@ -711,3 +711,24 @@ Corrections to commit bodies that cannot be amended; the pull request descriptio
 Review round 1 (`CLEAN`, three minor findings): K5 to K7 guard the locks of the three saves no
 test reached (A19, and A4 from the save side), and C8 now confirms an order dated on a closed day,
 as its row and section 1 say. Each guard's commit names the mutation that makes it fail.
+
+Final review pass 1 (`READY`, one medium and five low findings), each fixed in its own cycle or
+noted:
+
+1. The Settings line named a date no order gets after a calendar save, against decision 11.
+   `DeliveryCalendarForm` takes `onChanged`, which Settings wires to the preview; E1 checks the
+   line after Add day and Remove.
+2. `DELETE` of a stored day before today answered 204 and wrote an audit entry, though GET does
+   not list it. It is now 404 and the row stays, as the refusal table says (C7). Decided by
+   Claude under Jason's delegation of 2026-12-03: the table already said so, and removing a past
+   day changes no date any order can get.
+3. `PUT .../blackouts/{date}` with no body and no `Content-Type` is 415; `api/README.md` says to
+   send `Content-Type: application/json` even with no body.
+4. Follow-up, not this pull request: no production code calls `DeliveryDates.compute` now; move
+   `DomainRulesTest`'s delivery cases onto `DeliveryCalendar` and delete the class, in a
+   `refactor:` commit.
+5. Comments corrected: `DeliveryCalendars`' class comment (the reseller save locks only the
+   reseller), two over-long lines, and `failures()` in `demo.spec.ts`.
+6. Follow-up, not this pull request: the Orders empty state's cut-off is asked once per mount,
+   so a tab left open past midnight in Manila names yesterday's cut-off until a reload, and a
+   load without `?date=` asks the same preview twice.

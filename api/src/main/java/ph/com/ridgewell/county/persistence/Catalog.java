@@ -96,8 +96,7 @@ public class Catalog {
             .orElseThrow(Refusal::notFound);
     var before = view(product, sellingUnits.of(product));
     var unit = unit(product, input.unit());
-    if (!unit.id.equals(product.unitId) && onALine(product))
-      throw Refusal.conflict("Unit cannot change after ordering");
+    if (!unit.id.equals(product.unitId)) checkUnitChange(product, before);
     if (input.active() != null) product.active = input.active();
     // The selling unit before the product's own copy of its price: the trigger that serves the
     // release before selling units then finds the two equal and does nothing.
@@ -112,6 +111,13 @@ public class Catalog {
         Audit.Target.product(id),
         AuditChanges.product(before, saved));
     return saved;
+  }
+
+  /** Refuses another unit once a line or a bigger selling unit, in use or not, counts in this one. */
+  private static void checkUnitChange(Product product, Results.Product before) {
+    if (onALine(product)) throw Refusal.conflict("Unit cannot change after ordering");
+    if (before.sellingUnits().stream().anyMatch(s -> s.contains() > 1))
+      throw Refusal.conflict("Base unit cannot change while the product has bigger selling units");
   }
 
   /** Whether an order or a quote has a line of the product, whose quantity its unit gave meaning. */

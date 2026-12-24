@@ -14,6 +14,7 @@ import ph.com.ridgewell.county.domain.Role;
 public class Accounts {
   @Inject Tenants tenants;
   @Inject Identities identities;
+  @Inject Units units;
 
   @Transactional
   public Results.Me me(String subject, String displayName, String email) {
@@ -40,6 +41,7 @@ public class Accounts {
     if (tenants.memberOf(user.id).isPresent())
       throw Refusal.conflict("You already belong to a business");
     business.persist();
+    units.seed(business.id);
     return BusinessResults.of(business);
   }
 }

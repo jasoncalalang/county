@@ -51,6 +51,9 @@ public final class Results {
 
   public record SettingsPreview(LocalDate deliveryDate, LocalTime cutoff, String timeZone) {}
 
+  /** One of a business's own units: its name, and whether it takes fractions (ADR 0017). */
+  public record Unit(long id, String name, boolean fractional, boolean active) {}
+
   public record Product(
       long id,
       String name,

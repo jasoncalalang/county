@@ -70,6 +70,14 @@ public final class Views {
       @Schema(description = "Weekdays, 1 Monday to 7 Sunday, on which orders are not taken")
           List<Integer> restrictedDays) {}
 
+  @Schema(name = "UnitView", description = "One of the business's own units")
+  public record Unit(
+      long id,
+      String name,
+      @Schema(description = "Whether a quantity may have decimals; set once, when the unit is made")
+          boolean fractional,
+      @Schema(description = "A retired unit cannot be picked for a product") boolean active) {}
+
   @Schema(name = "ProductView")
   public record Product(
       long id,

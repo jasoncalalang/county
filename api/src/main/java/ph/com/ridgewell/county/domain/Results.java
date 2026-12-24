@@ -62,7 +62,18 @@ public final class Results {
       boolean fractional,
       BigDecimal price,
       boolean active,
-      BigDecimal minOrderQuantity) {}
+      BigDecimal minOrderQuantity,
+      List<SellingUnit> sellingUnits) {}
+
+  /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
+  public record SellingUnit(
+      long id,
+      long unitId,
+      String unit,
+      boolean fractional,
+      int contains,
+      BigDecimal price,
+      boolean active) {}
 
   public record PriceTier(long id, String name, boolean active) {}
 

@@ -17,7 +17,8 @@ final class CatalogViews {
         p.fractional(),
         p.price(),
         p.active(),
-        Quantity.wire(p.minOrderQuantity()));
+        Quantity.wire(p.minOrderQuantity()),
+        List.of());
   }
 
   static Views.PriceTier priceTier(Results.PriceTier t) {

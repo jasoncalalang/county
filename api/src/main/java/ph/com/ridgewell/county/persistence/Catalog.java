@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
@@ -156,6 +157,6 @@ public class Catalog {
 
   private static Results.Product view(Product p, Unit u) {
     return new Results.Product(
-        p.id, p.name, u.name, u.id, u.fractional, p.price, p.active, p.minOrderQuantity);
+        p.id, p.name, u.name, u.id, u.fractional, p.price, p.active, p.minOrderQuantity, List.of());
   }
 }

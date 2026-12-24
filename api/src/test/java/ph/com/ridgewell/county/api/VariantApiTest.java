@@ -567,4 +567,51 @@ class VariantApiTest {
     assertEquals(List.of("kg 1 120.00 true"), soldBy(s.small()));
     assertEquals(List.of("kg 1 220.00 true"), soldBy(s.large()));
   }
+
+  /** A save of the product on another unit is refused, moves nothing and records nothing. */
+  private void theUnitStays(SizeShop s, long product, String detail) throws SQLException {
+    var before = everyUnit(s, product);
+    ProductUnitApiTest.save(product, "{\"name\":\"Moved\"," + CatalogFixtures.inUnit("pc") + "}")
+        .then()
+        .statusCode(409)
+        .contentType("application/problem+json")
+        .body("detail", is(detail));
+    assertEquals(before, everyUnit(s, product));
+  }
+
+  /** What the product is sold by, and how many entries the business's audit log has. */
+  private List<Object> everyUnit(SizeShop s, long product) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return List.of(
+          SellingUnitFixtures.of(c, product), AuditRows.entries(c, s.tenant()).size());
+    }
+  }
+
+  // B2
+  @Test
+  @TestSecurity(
+      user = "variant-base-fixed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-base-fixed")})
+  void theUnitStaysOnceAnyVariantHasABiggerUnitOrIsOnALine() throws SQLException {
+    SizeShop s = shop("variant-base-fixed");
+    String bigger = "Base unit cannot change while the product has bigger selling units";
+    String ordered = "Unit cannot change after ordering";
+    long red;
+    try (Connection c = source.getConnection()) {
+      long crate = SellingUnitFixtures.sold(c, s.large(), s.crate(), 12, "2500");
+      theUnitStays(s, s.ham(), bigger);
+      SellingUnitFixtures.retire(c, crate);
+      theUnitStays(s, s.ham(), bigger);
+      red = SellingUnitFixtures.baseOf(c, CatalogFixtures.variant(c, s.rice(), "Red", "44"));
+    }
+    // Only a quote names the rice's second variant, and only an order the ham's.
+    SellingUnitQuoteApiTest.create(s.base().ben(), SellingUnitOrderingApiTest.by(red, "1"))
+        .then()
+        .statusCode(201);
+    theUnitStays(s, s.rice(), ordered);
+    SellingUnitOrderingApiTest.placed(
+        s.ben(), SellingUnitOrderingApiTest.by(s.largePack(), "1"));
+    theUnitStays(s, s.ham(), ordered);
+  }
 }

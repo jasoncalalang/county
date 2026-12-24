@@ -46,8 +46,8 @@ public class Pricing {
 
   record Priced(List<PricedLine> lines, BigDecimal total) {}
 
-  /** A submitted line, where it was, and what it names. */
-  private record Named(int index, Requests.Line line, SellingUnits.Item item) {
+  /** A submitted line, where it was, and the product its selling unit is of. */
+  private record Named(int index, Requests.Line line, long productId) {
     Refusal refusal(String field, String message) {
       return Refusal.field("lines[" + index + "]." + field, message);
     }
@@ -70,7 +70,7 @@ public class Pricing {
     List<PricedLine> lines = new ArrayList<>();
     BigDecimal total = new BigDecimal("0.00");
     for (var each : named) {
-      long product = each.item().productId();
+      long product = each.productId();
       var line = priced(reseller, each, products.get(product), sold.get(product), retired);
       total = total.add(line.total());
       if (total.compareTo(Money.MAXIMUM) > 0)
@@ -80,27 +80,26 @@ public class Pricing {
     return new Priced(lines, total);
   }
 
-  /** What each line names, by product and then by selling unit. */
+  /** Each line with its product, by product and then by selling unit. */
   private List<Named> named(long tenantId, List<Requests.Line> submitted) {
     Set<Long> seen = new HashSet<>();
     List<Named> named = new ArrayList<>();
     for (int i = 0; i < submitted.size(); i++) {
       var line = submitted.get(i);
-      var each = new Named(i, line, sellingUnits.resolve(tenantId, line.item()));
-      if (!seen.add(each.item().sellingUnitId()))
+      var each = new Named(i, line, sellingUnits.productOf(tenantId, line.sellingUnitId()));
+      if (!seen.add(line.sellingUnitId()))
         throw each.refusal("sellingUnitId", "This item is already on another line");
       named.add(each);
     }
     named.sort(
-        Comparator.comparing((Named n) -> n.item().productId())
-            .thenComparing(n -> n.item().sellingUnitId()));
+        Comparator.comparing(Named::productId).thenComparing(n -> n.line().sellingUnitId()));
     return named;
   }
 
   /** The products, share-locked in ascending id order: a stable order avoids deadlocks. */
   private static Map<Long, Product> locked(long tenantId, List<Named> named) {
     var ids = new TreeSet<Long>();
-    for (var each : named) ids.add(each.item().productId());
+    for (var each : named) ids.add(each.productId());
     Map<Long, Product> products = new HashMap<>();
     for (long id : ids)
       products.put(
@@ -116,11 +115,11 @@ public class Pricing {
       Set<Long> retired) {
     var sellingUnit =
         sold.stream()
-            .filter(s -> s.id() == each.item().sellingUnitId())
+            .filter(s -> s.id() == each.line().sellingUnitId())
             .findFirst()
             .orElseThrow(Refusal::notFound);
     BigDecimal quantity = each.line().quantity();
-    String field = each.line().item().field();
+    String field = "sellingUnitId";
     if (!product.active) throw each.refusal(field, product.name + " is no longer available");
     String name = VariantRules.named(product.name, sellingUnit.variantLabel());
     if (retired.contains(sellingUnit.variantId()))

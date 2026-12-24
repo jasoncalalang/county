@@ -68,31 +68,11 @@ public final class Requests {
   /** A reseller's name and mobile number, the number still as it was typed. */
   public record Reseller(String name, String mobile) {}
 
-  /** What a line names; a refusal of it is given on the field that named it. */
-  public sealed interface LineItem {
-    String field();
+  /** How many of a selling unit an order or a quote has. */
+  public record Line(long sellingUnitId, BigDecimal quantity) {}
 
-    record OfSellingUnit(long id) implements LineItem {
-      @Override
-      public String field() {
-        return "sellingUnitId";
-      }
-    }
-
-    /** The product's base unit: the form from before selling units had ids; PI10 removes it. */
-    record BaseOf(long productId) implements LineItem {
-      @Override
-      public String field() {
-        return "productId";
-      }
-    }
-  }
-
-  /** A quantity of an item on an order or a quote, counted in the item's own unit. */
-  public record Line(LineItem item, BigDecimal quantity) {}
-
-  /** What was received of one item of a delivered order, counted in the item's own unit. */
-  public record ReceivedLine(LineItem item, BigDecimal receivedQuantity) {}
+  /** How many of a selling unit of a delivered order were received. */
+  public record ReceivedLine(long sellingUnitId, BigDecimal receivedQuantity) {}
 
   /**
    * The claims of the request's verified ID token that can claim a staff invitation: {@code email},

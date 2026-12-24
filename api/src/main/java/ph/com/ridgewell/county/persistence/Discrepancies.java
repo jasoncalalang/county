@@ -262,12 +262,10 @@ public class Discrepancies {
       var line = submitted.get(i);
       var from =
           ordered.stream()
-              .filter(l -> names(line.item(), l))
+              .filter(l -> l.sellingUnitId == line.sellingUnitId())
               .findFirst()
               .orElseThrow(
-                  () ->
-                      Refusal.field(
-                          field + line.item().field(), "This item is not on the order"));
+                  () -> Refusal.field(field + "sellingUnitId", "This item is not on the order"));
       if (!seen.add(from.sellingUnitId))
         throw Refusal.field(field + "sellingUnitId", "This item is already on another line");
       if (!UnitRules.allows(from.fractional, line.receivedQuantity()))
@@ -287,15 +285,6 @@ public class Discrepancies {
       }
     }
     return captured;
-  }
-
-  /** Whether this is the line of the order that is meant. */
-  private static boolean names(Requests.LineItem item, OrderLine line) {
-    return switch (item) {
-      case Requests.LineItem.OfSellingUnit sellingUnit -> line.sellingUnitId == sellingUnit.id();
-      case Requests.LineItem.BaseOf base ->
-          line.productId == base.productId() && line.contains == 1;
-    };
   }
 
   private static BigDecimal total(List<DiscrepancyLine> lines) {

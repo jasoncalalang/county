@@ -299,7 +299,6 @@ export interface CatalogProductView {
   unit: string;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
-  price?: number;
   /** Least the reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
   /** What the reseller has already ordered of it for the delivery date shown. */

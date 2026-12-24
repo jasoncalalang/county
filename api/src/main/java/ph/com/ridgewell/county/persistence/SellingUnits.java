@@ -47,18 +47,13 @@ public class SellingUnits {
           + " join Unit u on u.tenantId = s.tenantId and u.id = s.unitId"
           + " where v.tenantId = :tenant";
 
-  /** The base unit of a product's first variant. */
-  private static final String FIRST_BASE =
-      "s.contains = 1 and v.id = (select min(w.id) from ProductVariant w"
-          + " where w.tenantId = v.tenantId and w.productId = v.productId)";
-
   private static final String BASE_FIRST =
       " order by v.id, case when s.contains = 1 then 0 else 1 end, s.id";
 
-  private static final String ITEM =
-      "select v.productId, s.id from ProductVariant v"
+  private static final String PRODUCT_OF =
+      "select v.productId from ProductVariant v"
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
-          + " where v.tenantId = :tenant and ";
+          + " where v.tenantId = :tenant and s.id = :id";
 
   /** Gives a new variant its base selling unit, on its product's unit. */
   void addBase(Product product, ProductVariant variant, BigDecimal price) {
@@ -135,27 +130,15 @@ public class SellingUnits {
     return saved;
   }
 
-  /** A selling unit and its product, by id: what never changes, so no lock is needed. */
-  record Item(long productId, long sellingUnitId) {}
-
-  /** What a line of the business names, or 404. */
-  Item resolve(long tenantId, Requests.LineItem named) {
-    var found =
-        switch (named) {
-          case Requests.LineItem.OfSellingUnit sellingUnit ->
-              items(tenantId, "s.id = :id", sellingUnit.id());
-          case Requests.LineItem.BaseOf base ->
-              items(tenantId, "v.productId = :id and " + FIRST_BASE, base.productId());
-        };
-    return found.stream().findFirst().orElseThrow(Refusal::notFound);
-  }
-
-  private static List<Item> items(long tenantId, String which, long id) {
+  /** The product a selling unit of the business is of, which never changes, so no lock is needed; or 404. */
+  long productOf(long tenantId, long id) {
     return SellingUnit.getEntityManager()
-        .createQuery(ITEM + which, Item.class)
+        .createQuery(PRODUCT_OF, Long.class)
         .setParameter("tenant", tenantId)
         .setParameter("id", id)
-        .getResultList();
+        .getResultStream()
+        .findFirst()
+        .orElseThrow(Refusal::notFound);
   }
 
   /** The selling unit of the product that has this id, or 404. */

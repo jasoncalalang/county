@@ -215,7 +215,7 @@ public final class Inputs {
               message = "Use up to 3 decimal places and no more than 9999")
           BigDecimal quantity) {
     Requests.Line toRequest() {
-      return new Requests.Line(new Requests.LineItem.OfSellingUnit(sellingUnitId), quantity);
+      return new Requests.Line(sellingUnitId, quantity);
     }
   }
 
@@ -272,8 +272,7 @@ public final class Inputs {
               message = "Use up to 3 decimal places and no more than 9999")
           BigDecimal receivedQuantity) {
     Requests.ReceivedLine toRequest() {
-      return new Requests.ReceivedLine(
-          new Requests.LineItem.OfSellingUnit(sellingUnitId), receivedQuantity);
+      return new Requests.ReceivedLine(sellingUnitId, receivedQuantity);
     }
   }
 

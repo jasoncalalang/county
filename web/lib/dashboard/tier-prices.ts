@@ -31,7 +31,9 @@ export interface TierRow {
   productName: string;
   /** The unit, and what it contains when it is a bigger one: "Case of 24 Pack". */
   unit: string;
-  /** What a label calls it: "Longganisa, Case". */
+  /** Its variant's label; empty or absent for a variant without one. */
+  variantLabel?: string;
+  /** What a label calls it: "Longganisa · 500 g, Case". */
   name: string;
   productId: number;
   sellingUnitId: number;
@@ -46,7 +48,7 @@ export function tierRows({ id, products }: TierPricesView): TierRow[] {
   return products.flatMap((product) =>
     [{ ...product, contains: 1 }, ...(product.sellingUnits ?? [])].flatMap(({ sellingUnitId, unit, contains, basePrice, tierPrice }) => {
       if (sellingUnitId === undefined) return [];
-      const item = { productId: product.productId, productName: product.productName, sellingUnitId };
+      const item = { productId: product.productId, productName: product.productName, variantLabel: product.variantLabel, sellingUnitId };
       return {
         ...item,
         key: itemKey(item),
@@ -71,7 +73,14 @@ export interface TierGroup {
 
 /** The rows, by product: a product of labelled variants is named once, above them. */
 export function tierGroups(view: TierPricesView): TierGroup[] {
-  return tierRows(view).map((row) => ({ key: row.sellingUnitId, heading: null, rows: [{ ...row, title: row.productName }] }));
+  const groups = new Map<number, TierGroup>();
+  for (const row of tierRows(view)) {
+    const { productId: key, productName, variantLabel } = row;
+    const group = groups.get(key) ?? { key, heading: variantLabel ? productName : null, rows: [] };
+    group.rows.push({ ...row, title: variantLabel || productName });
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }
 
 export function validateTierPrice(text: string): string | null {

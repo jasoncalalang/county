@@ -146,7 +146,7 @@ final class AccessTable {
       case "POST products/{id}/variants" -> "{\"label\":\"Walk 500 g\",\"price\":220}";
       case "PUT products/{id}/variants/{variantId}" -> "{\"label\":\"Walk 1 kg\",\"active\":true}";
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
-      case "POST products/{id}/selling-units" -> 
+      case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";
       // One row whose name and number no other body here uses, and a key of its own.
       case "POST imports/products" ->

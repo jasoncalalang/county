@@ -82,7 +82,7 @@ test("J1.2 builds the price list", async () => {
 
   await journey.step("Longganisa Recado renamed in its row", owner, async () => {
     const row = owner.getByRole("row", { name: /Longganisa Recado/ });
-    await row.getByRole("button", { name: "Longganisa Recado" }).click();
+    await row.getByRole("button", { name: "Longganisa Recado", exact: true }).click();
     await row.getByLabel("Name of Longganisa Recado").fill("Longganisa Recado Spicy");
     await row.getByLabel("Name of Longganisa Recado").press("Enter");
     await expect(owner.getByRole("cell", { name: "Longganisa Recado Spicy" })).toBeVisible();
@@ -460,7 +460,7 @@ test("J1.12 reads who changed what in the audit log", async () => {
   await journey.step("Under Products and prices, Tocino's Suki price", owner, async () => {
     await owner.getByRole("group", { name: "Filter by area" }).getByRole("button", { name: "Products and prices" }).click();
     await expect(owner).toHaveURL(/\/audit-log\?area=catalog$/);
-    const set = owner.getByRole("row", { name: /Set the price of product Tocino for price tier Suki/ });
+    const set = owner.getByRole("row", { name: /Set the kg price of product Tocino for price tier Suki/ });
     await expect(set).toContainText("Price: none → ₱300.00");
     await expect(owner.getByRole("row", { name: /Joined as staff/ })).toHaveCount(0);
   });

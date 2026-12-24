@@ -54,6 +54,11 @@ public class SellingUnits {
   private static final String BASE_FIRST =
       " order by case when " + FIRST_BASE + " then 0 else 1 end, s.id";
 
+  private static final String ITEM =
+      "select v.productId, s.id from ProductVariant v"
+          + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
+          + " where v.tenantId = :tenant and ";
+
   /** Gives a new product its variant and its base selling unit, on the product's unit. */
   Results.SellingUnit addBase(Product product, Unit unit, BigDecimal price) {
     var variant = new ProductVariant();
@@ -136,6 +141,29 @@ public class SellingUnits {
         Audit.Target.sellingUnit(productId, id),
         AuditChanges.sellingUnit(before, saved));
     return saved;
+  }
+
+  /** A selling unit and its product, by id: what never changes, so no lock is needed. */
+  record Item(long productId, long sellingUnitId) {}
+
+  /** What a line of the business names, or 404. */
+  Item resolve(long tenantId, Requests.LineItem named) {
+    var found =
+        switch (named) {
+          case Requests.LineItem.OfSellingUnit sellingUnit ->
+              items(tenantId, "s.id = :id", sellingUnit.id());
+          case Requests.LineItem.BaseOf base ->
+              items(tenantId, "v.productId = :id and " + FIRST_BASE, base.productId());
+        };
+    return found.stream().findFirst().orElseThrow(Refusal::notFound);
+  }
+
+  private static List<Item> items(long tenantId, String which, long id) {
+    return SellingUnit.getEntityManager()
+        .createQuery(ITEM + which, Item.class)
+        .setParameter("tenant", tenantId)
+        .setParameter("id", id)
+        .getResultList();
   }
 
   /** The selling unit of the product that has this id, or 404. */

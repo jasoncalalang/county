@@ -182,8 +182,14 @@ public final class Inputs {
     }
   }
 
+  /**
+   * A line of an order or a quote, which names one item: a selling unit, or by {@code productId}
+   * the base unit of a product.
+   */
+  @NamesOneItem
   public record Line(
-      @NotNull @Positive Long productId,
+      @Positive Long sellingUnitId,
+      @Positive Long productId,
       @NotNull
           @DecimalMin(value = "0.001", message = "Use at least 0.001")
           @DecimalMax(value = "9999", message = "Use at most 9999")
@@ -193,7 +199,11 @@ public final class Inputs {
               message = "Use up to 3 decimal places and no more than 9999")
           BigDecimal quantity) {
     Requests.Line toRequest() {
-      return new Requests.Line(productId, quantity);
+      var item =
+          sellingUnitId == null
+              ? new Requests.LineItem.BaseOf(productId)
+              : new Requests.LineItem.OfSellingUnit(sellingUnitId);
+      return new Requests.Line(item, quantity);
     }
   }
 

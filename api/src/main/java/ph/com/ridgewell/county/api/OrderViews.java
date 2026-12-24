@@ -28,6 +28,7 @@ final class OrderViews {
             .map(
                 l ->
                     new Views.OrderLine(
+                        l.sellingUnitId(),
                         l.productId(),
                         l.productName(),
                         l.unit(),

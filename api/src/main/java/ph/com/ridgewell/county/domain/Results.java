@@ -146,6 +146,7 @@ public final class Results {
       List<CatalogSellingUnit> sellingUnits) {}
 
   public record OrderLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,

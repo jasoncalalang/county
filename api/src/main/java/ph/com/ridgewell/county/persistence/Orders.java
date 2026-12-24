@@ -195,6 +195,7 @@ public class Orders {
             .map(
                 l ->
                     new Results.OrderLine(
+                        l.sellingUnitId,
                         l.productId,
                         l.productName,
                         l.unitName,

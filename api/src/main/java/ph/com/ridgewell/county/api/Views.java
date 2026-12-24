@@ -175,6 +175,7 @@ public final class Views {
 
   @Schema(name = "OrderLineView")
   public record OrderLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,

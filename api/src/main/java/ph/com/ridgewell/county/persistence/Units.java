@@ -94,9 +94,10 @@ public class Units {
     };
   }
 
-  /** The unit a product is sold by, retired or not. */
-  Unit of(Product product) {
-    return inTenant(product.tenantId, product.unitId).orElseThrow();
+  /** The code the release before units knows a unit of the business by. */
+  String legacyCode(long tenantId, long id) {
+    var unit = inTenant(tenantId, id).orElseThrow();
+    return UnitRules.legacyCode(unit.code, unit.fractional);
   }
 
   private static Optional<Unit> inTenant(long tenantId, long id) {

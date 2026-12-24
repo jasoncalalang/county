@@ -3,8 +3,9 @@ package ph.com.ridgewell.county.persistence;
 import java.math.BigDecimal;
 
 /**
- * The one place a line's captured fields are written: the product's name, its unit's name, whether
- * that takes fractions, and the price, as they were then (ADR 0012). Nothing updates them.
+ * The one place a line's captured fields are written: the product's name, the selling unit with its
+ * name, whether it takes fractions, what it contains of which base unit, and its price, as they
+ * were then (ADR 0012). Nothing updates them.
  */
 final class LineCapture {
   private LineCapture() {}
@@ -13,11 +14,14 @@ final class LineCapture {
   static OrderLine placed(long tenantId, Pricing.PricedLine p) {
     var line = new OrderLine();
     line.tenantId = tenantId;
+    line.sellingUnitId = p.sellingUnit().id();
     line.productId = p.product().id;
     line.productName = p.product().name;
-    line.unit = p.product().unit;
-    line.unitName = p.unitName();
-    line.fractional = p.fractional();
+    line.unit = p.legacyUnit();
+    line.unitName = p.sellingUnit().unit();
+    line.fractional = p.sellingUnit().fractional();
+    line.contains = p.sellingUnit().contains();
+    line.baseUnitName = p.baseUnitName();
     line.quantity = p.quantity();
     line.price = p.price();
     line.total = p.total();
@@ -28,11 +32,14 @@ final class LineCapture {
     var line = new QuoteLine();
     line.tenantId = quote.tenantId;
     line.quoteId = quote.id;
+    line.sellingUnitId = p.sellingUnit().id();
     line.productId = p.product().id;
     line.productName = p.product().name;
-    line.unit = p.product().unit;
-    line.unitName = p.unitName();
-    line.fractional = p.fractional();
+    line.unit = p.legacyUnit();
+    line.unitName = p.sellingUnit().unit();
+    line.fractional = p.sellingUnit().fractional();
+    line.contains = p.sellingUnit().contains();
+    line.baseUnitName = p.baseUnitName();
     line.quantity = p.quantity();
     line.price = p.price();
     line.total = p.total();
@@ -44,11 +51,14 @@ final class LineCapture {
     var line = new OrderLine();
     line.tenantId = from.tenantId;
     line.orderId = order.id;
+    line.sellingUnitId = from.sellingUnitId;
     line.productId = from.productId;
     line.productName = from.productName;
     line.unit = from.unit;
     line.unitName = from.unitName;
     line.fractional = from.fractional;
+    line.contains = from.contains;
+    line.baseUnitName = from.baseUnitName;
     line.quantity = from.quantity;
     line.price = from.price;
     line.total = from.total;

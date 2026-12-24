@@ -62,8 +62,28 @@ public final class Requests {
   /** A reseller's name and mobile number, the number still as it was typed. */
   public record Reseller(String name, String mobile) {}
 
-  /** A quantity of a product on an order or a quote. */
-  public record Line(long productId, BigDecimal quantity) {}
+  /** What a line names; a refusal of it is given on the field that named it. */
+  public sealed interface LineItem {
+    String field();
+
+    record OfSellingUnit(long id) implements LineItem {
+      @Override
+      public String field() {
+        return "sellingUnitId";
+      }
+    }
+
+    /** The product's base unit: the form from before selling units had ids; PI10 removes it. */
+    record BaseOf(long productId) implements LineItem {
+      @Override
+      public String field() {
+        return "productId";
+      }
+    }
+  }
+
+  /** A quantity of an item on an order or a quote, counted in the item's own unit. */
+  public record Line(LineItem item, BigDecimal quantity) {}
 
   /** What was received of one product on a delivered order. */
   public record ReceivedLine(long productId, BigDecimal receivedQuantity) {}

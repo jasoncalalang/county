@@ -499,10 +499,11 @@ components:
           maxLength: 254
     Line:
       type: object
-      required:
-      - productId
-      - quantity
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         productId:
           type: integer
           format: int64
@@ -512,6 +513,8 @@ components:
           maximum: 9999
           minimum: 0.001
           multipleOf: 0.001
+      required:
+      - quantity
     LocalDate:
       type: string
       format: date
@@ -622,6 +625,9 @@ components:
     OrderLineView:
       type: object
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
         productId:
           type: integer
           format: int64

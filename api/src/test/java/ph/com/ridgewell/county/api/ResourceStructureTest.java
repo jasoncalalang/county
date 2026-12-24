@@ -208,6 +208,8 @@ class ResourceStructureTest {
 
   private static Map<String, String> areas() {
     Map<String, String> areas = new LinkedHashMap<>();
+    areas.put(
+        "products/{id}/selling-units/{sellingUnitId}/tier-prices", "OwnerPriceTierResource");
     areas.put("products/{id}/selling-units", "OwnerSellingUnitResource");
     areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
@@ -391,6 +393,8 @@ class ResourceStructureTest {
             "GET price-tiers/{id}/prices",
             "PUT products/{id}/tier-prices/{tierId}",
             "DELETE products/{id}/tier-prices/{tierId}",
+            "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
+            "DELETE products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
             "PUT resellers/{id}/price-tier"),
         operations("OwnerPriceTierResource"));
   }

@@ -85,7 +85,9 @@ final class AccessTable {
           "POST units",
           "PUT units/{id}",
           "POST products/{id}/selling-units",
-          "PUT products/{id}/selling-units/{sellingUnitId}"
+          "PUT products/{id}/selling-units/{sellingUnitId}",
+          "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
+          "DELETE products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -124,7 +126,9 @@ final class AccessTable {
       case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[]}";
       case "POST products", "PUT products/{id}" -> product;
       case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
-      case "PUT products/{id}/tier-prices/{tierId}" -> "{\"price\":100}";
+      case "PUT products/{id}/tier-prices/{tierId}",
+          "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->
+          "{\"price\":100}";
       case "PUT resellers/{id}/price-tier" -> "{\"priceTierId\":1}";
       case "POST resellers", "PUT resellers/{id}" -> reseller;
       case "POST staff/invitations" -> "{\"email\":\"walk.invite@gmail.com\"}";

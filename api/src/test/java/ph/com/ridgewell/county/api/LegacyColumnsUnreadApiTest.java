@@ -138,4 +138,85 @@ class LegacyColumnsUnreadApiTest {
           assertEquals(List.of("kg 1 99.00 true"), SellingUnitFixtures.of(c, ham));
         });
   }
+
+  /** A tier's list has the one product with these two prices, by the pack. */
+  private static void theTierShows(long tier, float basePrice, Float tierPrice) {
+    given()
+        .basePath("")
+        .get("/api/price-tiers/" + tier + "/prices")
+        .then()
+        .statusCode(200)
+        .body("products.unit", contains("pack"))
+        .body("products.basePrice", contains(basePrice))
+        .body("products.tierPrice", contains(tierPrice));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "legacy-tier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "legacy-tier")})
+  void aTiersListAndItsPricesAreTheSellingUnitsWhetherOrNotTheOldRowIsThere() throws SQLException {
+    unmirrored(
+        c -> {
+          long tenant = TestOwners.createBusiness(c, "legacy-tier");
+          long ham = ProductUnitApiTest.created(ham("120"));
+          long base = SellingUnitFixtures.base(c, ham);
+          long gold = SellingUnitFixtures.tier(c, tenant, "Gold");
+          long silver = SellingUnitFixtures.tier(c, tenant, "Silver");
+          stale(c, ham);
+          SellingUnitFixtures.tierPrice(c, tenant, base, gold, "100");
+          TestSql.execute(
+              c,
+              "INSERT INTO product_tier_price(tenant_id,product_id,price_tier_id,price) VALUES"
+                  + " (?,?,?,3)",
+              tenant,
+              ham,
+              gold);
+          // Silver's price has no row in the old table at all.
+          SellingUnitFixtures.tierPrice(c, tenant, base, silver, "110");
+          theTierShows(gold, 120.0f, 100.0f);
+          theTierShows(silver, 120.0f, 110.0f);
+          emptied(c, ham, empty -> theTierShows(silver, 120.0f, 110.0f));
+
+          // Cleared with no old row: the entry has the new row's price.
+          String ofProduct = "/api/products/" + ham + "/tier-prices/" + silver;
+          given().basePath("").delete(ofProduct).then().statusCode(204);
+          theTierShows(silver, 120.0f, null);
+          assertEquals("tier_price_cleared", AuditRows.last(c, tenant).get("action"));
+          assertEquals(
+              List.of("price 110.00 -> null"),
+              AuditRows.changes(c, TestSql.id(AuditRows.last(c, tenant))));
+
+          // Set with no old row, by the product's path and by the selling unit's: both then have it.
+          String ofBase = "/api/products/" + ham + "/selling-units/" + base + "/tier-prices/" + silver;
+          for (String path : List.of(ofProduct, ofBase)) {
+            TestSql.execute(c, "DELETE FROM product_tier_price WHERE price_tier_id = ?", silver);
+            given()
+                .basePath("")
+                .contentType("application/json")
+                .body("{\"price\":105}")
+                .put(path)
+                .then()
+                .statusCode(200);
+            assertEquals(
+                List.of(base + " " + gold + " 100.00", base + " " + silver + " 105.00"),
+                SellingUnitFixtures.tierPrices(c, ham));
+            assertEquals(
+                List.of(gold + " 3.00", silver + " 105.00"),
+                SellingUnitFixtures.legacyTierPrices(c, ham));
+          }
+          // And cleared where the old row is stale: both are gone, and the entry has the new price.
+          given()
+              .basePath("")
+              .delete("/api/products/" + ham + "/tier-prices/" + gold)
+              .then()
+              .statusCode(204);
+          assertEquals(
+              List.of("price 100.00 -> null"),
+              AuditRows.changes(c, TestSql.id(AuditRows.last(c, tenant))));
+          assertEquals(
+              List.of(silver + " 105.00"), SellingUnitFixtures.legacyTierPrices(c, ham));
+        });
+  }
 }

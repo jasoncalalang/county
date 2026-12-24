@@ -79,9 +79,10 @@ class AuditTest {
 
   @Test
   void eachTargetHoldsTheIdsOfItsKindAndNoOther() {
-    var tierPrice = Target.tierPrice(3, 4);
+    var tierPrice = Target.tierPrice(3, 14, 4);
     assertEquals(Kind.TIER_PRICE, tierPrice.kind());
     assertEquals(3L, tierPrice.productId());
+    assertEquals(14L, tierPrice.sellingUnitId());
     assertEquals(4L, tierPrice.priceTierId());
     assertNull(tierPrice.resellerId());
     assertEquals(Kind.PRODUCT, Target.product(5).kind());
@@ -116,7 +117,7 @@ class AuditTest {
   @Test
   void anActionRefusesATargetOfAnotherKind() {
     assertDoesNotThrow(() -> Action.PRODUCT_UPDATED.check(Target.product(1)));
-    assertDoesNotThrow(() -> Action.TIER_PRICE_SET.check(Target.tierPrice(1, 2)));
+    assertDoesNotThrow(() -> Action.TIER_PRICE_SET.check(Target.tierPrice(1, 3, 2)));
     assertDoesNotThrow(() -> Action.SETTINGS_CHANGED.check(Target.business()));
     assertThrows(
         IllegalArgumentException.class, () -> Action.PRODUCT_UPDATED.check(Target.reseller(1)));

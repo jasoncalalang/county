@@ -144,4 +144,43 @@ class AuditSellingUnitApiTest {
     edit(s.ham(), 9_999_999, priced("5", true)).then().statusCode(404);
     assertEquals(4, entries(s).size());
   }
+
+  @Test
+  @TestSecurity(
+      user = "audit-selling-tier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-selling-tier")})
+  void aTierPriceOfABiggerUnitIsRecordedWithThatUnit() throws SQLException {
+    Shop s = shop("audit-selling-tier");
+    long big = added(s.ham(), sellingUnit(s.crate(), "24", "2400"));
+    long gold;
+    try (Connection c = source.getConnection()) {
+      gold = SellingUnitFixtures.tier(c, s.tenant(), "Gold");
+    }
+    SellingUnitTierPriceApiTest.set(s.ham(), big, gold, "2200").then().statusCode(200);
+    SellingUnitTierPriceApiTest.set(s.ham(), big, gold, "2200.00").then().statusCode(200);
+    SellingUnitTierPriceApiTest.clear(s.ham(), big, gold).then().statusCode(204);
+    SellingUnitTierPriceApiTest.clear(s.ham(), big, gold).then().statusCode(204);
+    SellingUnitTierPriceApiTest.set(s.ham(), big, gold, "0").then().statusCode(422);
+    var entries = entries(s);
+    assertEquals(
+        List.of("selling_unit_created", "tier_price_set", "tier_price_cleared"),
+        entries.stream().map(e -> e.get("action")).toList());
+    for (var entry : entries.subList(1, 3)) {
+      assertEquals(s.ham(), AuditRows.id(entry, "product_id"));
+      assertEquals(big, AuditRows.id(entry, "selling_unit_id"));
+      assertEquals(gold, AuditRows.id(entry, "price_tier_id"));
+    }
+    assertEquals(List.of("price null -> 2200.00"), changes(entries.get(1)));
+    assertEquals(List.of("price 2200.00 -> null"), changes(entries.get(2)));
+    given()
+        .basePath("")
+        .get("/api/audit-log?area=catalog")
+        .then()
+        .statusCode(200)
+        .body("items[0].action", is("tier_price_cleared"))
+        .body("items[0].productName", is("Hamonado"))
+        .body("items[0].tierName", is("Gold"))
+        .body("items[0].sellingUnitUnit", is("Case"));
+  }
 }

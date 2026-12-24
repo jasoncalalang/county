@@ -102,4 +102,31 @@ class SellingUnitIsolationTest {
     edit(b.ham(), b.big(), priced("1400", true)).then().statusCode(200);
     assertEquals("Box 12 1400.00 true", stored(b).getLast());
   }
+
+  // I4
+  @Test
+  @TestSecurity(
+      user = "selling-iso-tier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-iso-tier")})
+  void aTierPriceIsSetOnlyOnTheBusinesssOwnSellingUnitAndTier() throws SQLException {
+    Shop a = another();
+    Shop b = shop("selling-iso-tier");
+    try (Connection c = source.getConnection()) {
+      SellingUnitFixtures.tierPrice(c, a.tenant(), a.big(), a.tier(), "1200");
+    }
+    var ofA = stored(a);
+    var ofB = stored(b);
+    for (Shop s : List.of(a, b)) {
+      notFound(SellingUnitTierPriceApiTest.set(s.ham(), a.big(), b.tier(), "1"));
+      notFound(SellingUnitTierPriceApiTest.set(s.ham(), a.big(), a.tier(), "1"));
+      notFound(SellingUnitTierPriceApiTest.clear(s.ham(), a.big(), a.tier()));
+    }
+    notFound(SellingUnitTierPriceApiTest.set(b.ham(), b.big(), a.tier(), "1"));
+    notFound(SellingUnitTierPriceApiTest.clear(b.ham(), b.big(), a.tier()));
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    SellingUnitTierPriceApiTest.set(b.ham(), b.big(), b.tier(), "1250").then().statusCode(200);
+    assertEquals(b.big() + " " + b.tier() + " 1250.00", stored(b).getLast());
+  }
 }

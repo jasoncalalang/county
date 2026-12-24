@@ -326,7 +326,7 @@ class ResourceStructureTest {
 
   @Test
   void theUnitsAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
-    assertEquals(Set.of("GET units"), operations("OwnerUnitResource"));
+    assertEquals(Set.of("GET units", "POST units"), operations("OwnerUnitResource"));
     Class<?> resource = load(API + "OwnerUnitResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())

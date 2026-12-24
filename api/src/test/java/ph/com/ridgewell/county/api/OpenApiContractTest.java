@@ -122,7 +122,8 @@ class OpenApiContractTest {
           "/api/order/{token}",
           "/api/production-run",
           "/api/price-tiers",
-          "/api/price-tiers/{id}/prices"
+          "/api/price-tiers/{id}/prices",
+          "/api/units"
         }) {
       Map<String, Object> schema =
           contract.getMap(
@@ -146,6 +147,10 @@ class OpenApiContractTest {
         "#/components/schemas/PriceTierView",
         contract.getString(
             "paths.'/api/price-tiers'.post.responses.'201'.content.'application/json'.schema.'$ref'"));
+    assertEquals(
+        "#/components/schemas/UnitView",
+        contract.getString(
+            "paths.'/api/units'.post.responses.'201'.content.'application/json'.schema.'$ref'"));
   }
 
   /** The operations that answer 204 with no body, as {@code "verb path"}. */

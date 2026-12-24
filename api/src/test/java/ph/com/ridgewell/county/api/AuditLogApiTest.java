@@ -45,6 +45,7 @@ class AuditLogApiTest {
           "quoteNumber",
           "staffName",
           "invitationId",
+          "unitName",
           "changes");
 
   private DiscrepancyFixtures.Shop shop(String subject) throws SQLException {
@@ -339,7 +340,8 @@ class AuditLogApiTest {
               "price_tier_created",
               "price_tier_updated",
               "tier_price_set",
-              "tier_price_cleared"),
+              "tier_price_cleared",
+              "unit_created"),
           "resellers",
           List.of(
               "reseller_tier_changed",
@@ -370,7 +372,7 @@ class AuditLogApiTest {
     var shop = shop("audit-list-areas");
     long tier;
     long quote;
-    // One entry of each of the 25 actions, the areas interleaved, each naming a record of its kind.
+    // One entry of each of the 26 actions, the areas interleaved, each naming a record of its kind.
     Map<String, List<Long>> written = new java.util.HashMap<>();
     try (Connection c = source.getConnection()) {
       long owner = AuditRows.owner(c, shop.tenant());
@@ -395,7 +397,10 @@ class AuditLogApiTest {
           String action = actions.get(i);
           String column =
               switch (area) {
-                case "catalog" -> action.startsWith("price_tier") ? "price_tier_id" : "product_id";
+                case "catalog" ->
+                    action.startsWith("price_tier")
+                        ? "price_tier_id"
+                        : action.startsWith("unit") ? "unit_id" : "product_id";
                 case "resellers" -> "reseller_id";
                 case "quotes" -> "quote_id";
                 case "staff" -> action.equals("staff_removed") ? "staff_user_id" : "invitation_id";
@@ -403,7 +408,12 @@ class AuditLogApiTest {
               };
           Object value =
               switch (area) {
-                case "catalog" -> action.startsWith("price_tier") ? tier : shop.ham();
+                case "catalog" ->
+                    action.startsWith("price_tier")
+                        ? tier
+                        : action.startsWith("unit")
+                            ? UnitFixtures.seeded(c, shop.tenant(), "kg")
+                            : shop.ham();
                 case "resellers" -> shop.rosa();
                 case "quotes" -> quote;
                 case "staff" -> action.equals("staff_removed") ? owner : 99L;
@@ -414,7 +424,7 @@ class AuditLogApiTest {
               .add(entry(c, shop.tenant(), owner, action, column, value));
         }
     }
-    assertEquals(25, written.values().stream().mapToInt(List::size).sum());
+    assertEquals(26, written.values().stream().mapToInt(List::size).sum());
 
     for (var area : AREAS.keySet()) {
       List<Long> walked = new ArrayList<>();
@@ -433,7 +443,7 @@ class AuditLogApiTest {
       assertEquals(written.get(area).reversed(), walked, area);
       assertTrue(AREAS.get(area).containsAll(actions), area + " lists " + actions);
     }
-    assertEquals(25, ids(page(Map.of())).size());
+    assertEquals(26, ids(page(Map.of())).size());
   }
 
   @Test

@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.contains;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -10,6 +11,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -42,5 +44,31 @@ class UnitIsolationTest {
     another();
     shop("unit-iso-list", "box");
     UnitApiTest.units().then().statusCode(200).body("name", contains("box", "kg", "pack", "pc"));
+  }
+
+  private List<String> stored(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return UnitFixtures.units(c, tenant);
+    }
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "unit-iso-create",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "unit-iso-create")})
+  void aBusinessNamedInTheBodyOfANewUnitChangesNothing() throws SQLException {
+    Shop a = another();
+    Shop b = shop("unit-iso-create", "box");
+    var before = stored(a.tenant());
+    UnitApiTest.create(
+            "{\"name\":\"crate\",\"fractional\":false,\"code\":\"kg\",\"id\":1,\"tenantId\":"
+                + a.tenant()
+                + "}")
+        .then()
+        .statusCode(201);
+    assertEquals(before, stored(a.tenant()));
+    assertEquals("crate false true -", stored(b.tenant()).getLast());
   }
 }

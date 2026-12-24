@@ -41,6 +41,10 @@ public final class AuditChanges {
     return diff(values(before), values(after));
   }
 
+  public static List<Audit.Change> created(Results.Unit unit) {
+    throw new UnsupportedOperationException();
+  }
+
   /** A tier price before and after; null is no tier price, so the product's base price. */
   public static List<Audit.Change> tierPrice(BigDecimal before, BigDecimal after) {
     return diff(one(Audit.Field.PRICE, money(before)), one(Audit.Field.PRICE, money(after)));

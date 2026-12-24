@@ -36,6 +36,7 @@ final class AuditTable {
     rows.put("PUT products/{id}/tier-prices/{tierId}", List.of(Action.TIER_PRICE_SET));
     rows.put("DELETE products/{id}/tier-prices/{tierId}", List.of(Action.TIER_PRICE_CLEARED));
     rows.put("PUT resellers/{id}/price-tier", List.of(Action.RESELLER_TIER_CHANGED));
+    rows.put("POST units", List.of(Action.UNIT_CREATED));
     rows.put("POST resellers", List.of(Action.RESELLER_CREATED));
     rows.put("PUT resellers/{id}", List.of(Action.RESELLER_UPDATED));
     rows.put("POST resellers/{id}/block", List.of(Action.RESELLER_BLOCKED));

@@ -27,9 +27,9 @@ class AuditTest {
       assertNotNull(action.kind(), action.name());
       perArea.merge(action.area(), 1, Integer::sum);
     }
-    assertEquals(25, Action.values().length);
+    assertEquals(26, Action.values().length);
     assertEquals(
-        Map.of(Area.CATALOG, 6, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
+        Map.of(Area.CATALOG, 7, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
         perArea);
   }
 
@@ -40,6 +40,7 @@ class AuditTest {
     assertEquals(Kind.PRICE_TIER, Action.PRICE_TIER_UPDATED.kind());
     assertEquals(Kind.TIER_PRICE, Action.TIER_PRICE_SET.kind());
     assertEquals(Kind.TIER_PRICE, Action.TIER_PRICE_CLEARED.kind());
+    assertEquals(Kind.UNIT, Action.UNIT_CREATED.kind());
     assertEquals(Area.RESELLERS, Action.RESELLER_TIER_CHANGED.area());
     assertEquals(Kind.RESELLER, Action.RESELLER_TIER_CHANGED.kind());
     assertEquals(Kind.RESELLER, Action.RESELLER_LINK_REISSUED.kind());
@@ -85,8 +86,14 @@ class AuditTest {
     assertEquals(8L, Target.quote(8).quoteId());
     assertEquals(9L, Target.invitation(9).invitationId());
     assertEquals(10L, Target.staff(10).staffUserId());
+    var unit = Target.unit(11);
+    assertEquals(Kind.UNIT, unit.kind());
+    assertEquals(11L, unit.unitId());
+    assertNull(unit.productId());
+    assertNull(tierPrice.unitId());
     var business = Target.business();
     assertEquals(Kind.BUSINESS, business.kind());
+    assertNull(business.unitId());
     assertNull(business.productId());
     assertNull(business.priceTierId());
     assertNull(business.resellerId());
@@ -104,6 +111,9 @@ class AuditTest {
         IllegalArgumentException.class, () -> Action.PRODUCT_UPDATED.check(Target.reseller(1)));
     assertThrows(
         IllegalArgumentException.class, () -> Action.TIER_PRICE_SET.check(Target.product(1)));
+    assertDoesNotThrow(() -> Action.UNIT_CREATED.check(Target.unit(1)));
+    assertThrows(
+        IllegalArgumentException.class, () -> Action.UNIT_CREATED.check(Target.product(1)));
     assertThrows(
         IllegalArgumentException.class, () -> Action.STAFF_REMOVED.check(Target.invitation(1)));
     assertThrows(

@@ -58,6 +58,16 @@ class AuditChangesTest {
             product("Tocino", "kg", "120", true, "1.500")));
   }
 
+  @Test
+  void aCreatedUnitRecordsItsNameWhetherItTakesFractionsAndActiveFromNothing() {
+    assertEquals(
+        List.of(
+            new Change(Field.NAME, null, "Tray"),
+            new Change(Field.FRACTIONAL, null, "false"),
+            new Change(Field.ACTIVE, null, "true")),
+        AuditChanges.created(new Results.Unit(4, "Tray", false, true)));
+  }
+
   private static Results.Business business(
       String name,
       String cutoff,

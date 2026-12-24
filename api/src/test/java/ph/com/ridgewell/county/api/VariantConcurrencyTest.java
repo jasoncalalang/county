@@ -59,6 +59,70 @@ class VariantConcurrencyTest {
             s.ham(), () -> addTo(s.ham(), s.large(), sellingUnit(s.crate(), "12", "2500"))));
   }
 
+  /** The statuses of two requests that both waited while another transaction held the product. */
+  private List<Integer> atOnce(long product, Supplier<Response> one, Supplier<Response> other)
+      throws Exception {
+    return BlockedRequest.whileHeldByAll(
+            source,
+            holder -> TestSql.rows(holder, PRODUCT, product),
+            true,
+            List.of(one, other))
+        .stream()
+        .map(Response::statusCode)
+        .sorted()
+        .toList();
+  }
+
+  // C2
+  @Test
+  @TestSecurity(
+      user = "variant-last-place",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-last-place")})
+  void ofTwoVariantsAddedAtOnceToNineteenOneIsRefused() throws Exception {
+    SizeShop s = shop("variant-last-place");
+    try (Connection c = source.getConnection()) {
+      for (int i = 3; i <= 19; i++) CatalogFixtures.variant(c, s.ham(), "Size " + i, "100");
+    }
+    assertEquals(
+        List.of(201, 409),
+        atOnce(
+            s.ham(),
+            () -> create(s.ham(), newVariant("One", "430")),
+            () -> create(s.ham(), newVariant("Other", "440"))));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          20,
+          TestSql.rows(c, "SELECT id FROM product_variant WHERE product_id = ?", s.ham()).size());
+    }
+  }
+
+  // C2
+  @Test
+  @TestSecurity(
+      user = "variant-last-unit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-last-unit")})
+  void ofTwoSellingUnitsAddedAtOnceToFourOfAVariantOneIsRefused() throws Exception {
+    SizeShop s = shop("variant-last-unit");
+    long sack;
+    try (Connection c = source.getConnection()) {
+      sack = UnitFixtures.unit(c, s.tenant(), "Sack", false);
+      for (String name : List.of("Tray", "Box", "Bundle"))
+        SellingUnitFixtures.sold(
+            c, s.large(), UnitFixtures.unit(c, s.tenant(), name, false), 6, "1200");
+    }
+    assertEquals(
+        List.of(201, 409),
+        atOnce(
+            s.ham(),
+            () -> addTo(s.ham(), s.large(), sellingUnit(s.crate(), "12", "2500")),
+            () -> addTo(s.ham(), s.large(), sellingUnit(sack, "24", "5000"))));
+    try (Connection c = source.getConnection()) {
+      assertEquals(5, SellingUnitFixtures.ofVariant(c, s.large()).size());
+    }
+  }
+
   // C5
   @Test
   @TestSecurity(

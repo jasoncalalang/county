@@ -80,10 +80,11 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 23 are `OWNER` only (the 13 before staff,
-the four staff operations below, `GET /audit-log`, and the five of the delivery calendar: `GET /settings/delivery-calendar`,
+verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 28 are `OWNER` only (the 13 before staff,
+the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
-`PUT /resellers/{id}/delivery-days`). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
+`PUT /resellers/{id}/delivery-days`, and the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
+`GET /exports/sales-by-product`, `GET /exports/sales-by-date` and `GET /resellers/{id}/statement`). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
 staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -329,6 +330,28 @@ dated by weekdays and the one cut-off again, so one can land on a closed day or 
 list this release's four actions (the entries stay and show again after the roll forward). After a rollback, check Orders for
 the days you closed and for resellers with their own days, and keep `V16__delivery_calendar.sql` unchanged on `main`. A release
 built before H3 does not start on this schema.
+
+Reports (PI8 PR A; no migration): four CSV files and a reseller's statement of account for a period of delivery dates, all
+`OWNER` only, in `OwnerReportResource`. Each takes `?from=&to=`, both required `YYYY-MM-DD` dates and both included; a missing or
+malformed one is a 422 on its name ("Enter a date such as 2026-11-05"), a `to` before `from` or a period of more than 366 days a
+422 on `to` (`domain/Period`, read by `api/Periods`). `GET /exports/orders` is one row per order line of every order due for delivery in
+the period, whatever its status (order, placed at in Manila, delivery date, status, paid, reseller, mobile, product, unit,
+quantity, unit price, line total, note), by delivery date, order number and line. `GET /exports/sales-by-reseller`,
+`/sales-by-product` and `/sales-by-date` count delivered orders only: by reseller (orders, sales, paid, unpaid; by name, case
+ignored, then id), by product (its current name and unit, quantity and sales; by product id) and by delivery date. A file is
+`text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="county-<name>-<from>-to-<to>.csv"` and `nosniff`, written by
+`domain/Csv`: a UTF-8 byte order mark (so Excel reads accents and `₱`), CRLF after every record, a header row, text cells quoted with
+quotes doubled, money with two decimals and a quantity as the API sends it, both bare. A text cell whose first character after any
+spaces, tabs or line breaks is `=`, `+`, `-` or `@` (or their full-width forms) starts with a `'`, so a spreadsheet shows a name
+such as `=HYPERLINK(...)` as text instead of running it; the cell reads back with the `'`. A mobile number is written as the
+dashboard shows it, `0917 123 4567` (`PhilippineMobile.display`). A file holds at most 20 000 rows, read with one more: past that
+it is a 422 on `to` ("Too many rows for one file: use a shorter period"), never a file cut short. `GET /resellers/{id}/statement`
+answers `StatementView` (JSON): the reseller's name and mobile, the period, `generatedAt` (the injected clock, read after the
+rows), the delivered orders of the period by delivery date then number with their totals and paid flag, and `delivered`, `paid`
+and `unpaid`; another business's reseller and an unknown id are the same 404, and more than 1 000 orders is a 422 on `to`. A
+report records nothing, has no number and never says invoice, receipt, official, TIN or VAT (`ReportWordingTest`); the web's
+Statement page adds the line ADR 0019 asks for. A refusal is Problem Details as JSON whatever the `Accept`. Addresses hold dates
+and a reseller id only, so no name or number reaches an access log.
 
 Short-delivery reports (ADR 0012): a delivered order takes one report, filed by its reseller or by the
 owner, listing only the products whose received quantity differs from what was ordered (`lines`, 1 to

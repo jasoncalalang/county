@@ -548,4 +548,44 @@ class ProductImportApiTest {
         response.jsonPath().getMap("errors"));
     assertEquals(List.of(), stored(u.tenant()));
   }
+
+  // Plan PI10, G1
+  @Test
+  @TestSecurity(
+      user = "import-products-variant",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-variant")})
+  void anImportedProductHasOneVariantWithoutALabelAndCanBeOrdered() throws SQLException {
+    long tenant = business("import-products-variant");
+    String row = product("Hamonado", "pack", "120");
+    postProducts(
+            body(
+                UUID.randomUUID(),
+                row.replace("}", ",\"variant\":\"250 g\",\"variants\":[{\"label\":\"500 g\"}]}")))
+        .then()
+        .statusCode(201);
+    var imported =
+        given()
+            .basePath("")
+            .get("/api/products")
+            .then()
+            .statusCode(200)
+            .body("items[0].variants.label", contains(""))
+            .body("items[0].variants.active", contains(true))
+            .body("items[0].sellingUnits.unit", contains("pack"))
+            .extract()
+            .jsonPath();
+    String token;
+    try (Connection c = source.getConnection()) {
+      token =
+          ReportFixtures.token(c, ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567"));
+    }
+    SellingUnitOrderingApiTest.place(
+            token,
+            SellingUnitOrderingApiTest.by(imported.getLong("items[0].sellingUnits[0].id"), "2"))
+        .then()
+        .statusCode(201)
+        .body("lines.variantLabel", contains(""))
+        .body("total", is(240.0f));
+  }
 }

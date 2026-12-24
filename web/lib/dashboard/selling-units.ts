@@ -50,6 +50,11 @@ export function unitsFor(product: Pick<ProductView, "unitId" | "sellingUnits">, 
   return units.filter(({ id, active }) => active && id !== product.unitId && !taken.has(id));
 }
 
+/** The product with a selling unit that was added or saved. */
+export function withSellingUnit(_product: ProductView, _saved: SellingUnitView): ProductView {
+  throw new Error("not built");
+}
+
 /** What a refused add or save shows: on its field, or on the form; nothing for a 401, already on its way to sign-in. */
 export function sellingUnitFailure(error: unknown): SellingUnitErrors {
   if (hasStatus(error, 409)) {

@@ -664,12 +664,12 @@ test("tier prices: set a price, refuse bad ones without a request, clear it, and
   await expect(table.getByRole("button", { name: "₱300.00" })).toBeVisible();
   await expect(table.getByRole("row", { name: /Tocino/ }).getByRole("cell", { name: "₱320.00" })).toBeVisible();
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toMatch(/^PUT \/api\/products\/\d+\/tier-prices\/\d+$/);
+  expect(sent[0]).toMatch(/^PUT \/api\/products\/\d+\/selling-units\/\d+\/tier-prices\/\d+$/);
 
   await table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Clear" }).click();
   await expect(table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Base price" })).toBeVisible();
   await expect(table.getByRole("button", { name: "Clear" })).toHaveCount(0);
-  expect(sent[1]).toMatch(/^DELETE \/api\/products\/\d+\/tier-prices\/\d+$/);
+  expect(sent[1]).toMatch(/^DELETE \/api\/products\/\d+\/selling-units\/\d+\/tier-prices\/\d+$/);
 
   sent.length = 0;
   await page.goto("/price-tiers/abc");
@@ -3528,4 +3528,224 @@ test("phone: Units fits 390 px with a name of 20 wide characters, and so does Pr
   await expectFits(page, "Units");
   await expectInView(card.getByRole("button", { name: "Retire" }), "Retire");
   await shot(page, "units-phone");
+});
+
+// Selling units (plan PI9 B, E3): a product sold by the Pack and by the Case of 24, from the owner's
+// dialog to her reseller's order, a quote and a delivery report.
+const CASE_SEED: Seed = {
+  products: [["Longganisa", "pack", 110]],
+  resellers: [["Aling Rosa", "0917 123 4567"]],
+};
+
+async function addUnits(request: APIRequestContext, ...names: string[]): Promise<number[]> {
+  const made = await Promise.all(names.map((name) => request.post(`${API}/units`, { headers: OWNER, data: { name, fractional: false } })));
+  return Promise.all(made.map(async (unit) => (await unit.json()).id));
+}
+
+/** Longganisa by the pack at ₱110 and by a Case of 24 at ₱2,400, and Aling Rosa's link. */
+async function caseBusiness(request: APIRequestContext): Promise<string> {
+  const [link] = await freshBusiness(request, CASE_SEED);
+  const [unitId] = await addUnits(request, "Case");
+  const added = await request.post(`${API}/products/${await productIdOf(request, "Longganisa")}/selling-units`, {
+    headers: OWNER,
+    data: { unitId, contains: 24, price: 2400 },
+  });
+  expect(added.status()).toBe(201);
+  return link;
+}
+
+const sellingUnits = (page: Page) => page.getByRole("dialog", { name: "Selling units of Longganisa" });
+const openSellingUnits = (page: Page) => page.getByRole("button", { name: "Selling units of Longganisa" }).filter({ visible: true }).click();
+
+test("selling units: the owner sells a product by the Case of 24 too, prices, retires and restores it", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CASE_SEED);
+  await addUnits(request, "Case", "Tray");
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/products");
+  await openSellingUnits(page);
+  const dialog = sellingUnits(page);
+  const pack = dialog.getByRole("listitem").filter({ hasText: "pack" }).first();
+  await expect(pack).toContainText("Base unit");
+  await expect(pack.getByRole("button", { name: "₱110.00" })).toBeVisible();
+
+  const add = dialog.getByRole("button", { name: "Add", exact: true });
+  await add.click();
+  await expect(dialog.getByText("Choose a unit", { exact: true }).filter({ visible: true }).last()).toBeVisible();
+  await expect(dialog.getByText("Use a whole number from 2 to 1000.")).toBeVisible();
+  await expect(dialog.getByText("Enter a price above ₱0.00.")).toBeVisible();
+  // The base unit is not offered: the product is sold by it already.
+  expect(await optionsOf(dialog.getByLabel("Unit", { exact: true }))).toEqual(["Case", "Choose a unit", "Tray", "kg", "pc"]);
+  await dialog.getByLabel("Unit", { exact: true }).selectOption("Case");
+  await dialog.getByLabel("How many pack it contains").fill("24");
+  await dialog.getByLabel("Price", { exact: true }).fill("2,300");
+  await add.click();
+  const kase = dialog.getByRole("listitem").filter({ hasText: "Case" });
+  await expect(kase).toContainText("1 Case = 24 pack");
+  expect(await optionsOf(dialog.getByLabel("Unit", { exact: true }))).toEqual(["Choose a unit", "Tray", "kg", "pc"]);
+
+  await kase.getByRole("button", { name: "₱2,300.00" }).click();
+  await kase.getByLabel("Price by the Case").fill("0");
+  await kase.getByRole("button", { name: "Save" }).click();
+  await expect(kase.getByText("Enter a price above ₱0.00.")).toBeVisible();
+  await kase.getByLabel("Price by the Case").fill("2400");
+  await kase.getByRole("button", { name: "Save" }).click();
+  await expect(kase.getByRole("button", { name: "₱2,400.00" })).toBeVisible();
+  const sold = kase.getByRole("switch", { name: "Sell by the Case" });
+  await sold.click();
+  await expect(sold).not.toBeChecked();
+  await sold.click();
+  await expect(sold).toBeChecked();
+  await shot(page, "selling-units");
+
+  // The base unit's price is the product's.
+  await pack.getByRole("button", { name: "₱110.00" }).click();
+  await pack.getByLabel("Price by the pack").fill("115");
+  await pack.getByRole("button", { name: "Save" }).click();
+  await expect(pack.getByRole("button", { name: "₱115.00" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("table").getByRole("button", { name: "₱115.00" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("selling units: a refusal is said on the form, and markup in a unit's name is text", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CASE_SEED);
+  await addUnits(request, "<i>Box</i>");
+  await request.post(`${API}/units`, { headers: OWNER, data: { name: "Gram", fractional: true } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openSellingUnits(page);
+  const dialog = sellingUnits(page);
+  await dialog.getByLabel("Unit", { exact: true }).selectOption("Gram");
+  await dialog.getByLabel("How many pack it contains").fill("24");
+  await dialog.getByLabel("Price", { exact: true }).fill("2400");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByText("A unit that takes fractions cannot contain whole units")).toBeVisible();
+  await dialog.getByLabel("Unit", { exact: true }).selectOption("<i>Box</i>");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByText("1 <i>Box</i> = 24 pack")).toBeVisible();
+  await expect(dialog.locator("i")).toHaveCount(0);
+});
+
+test("selling units: the reseller orders by the Case and by the pack, and the order, a quote and a report each show two lines", async ({ browser, baseURL, request }) => {
+  const link = await caseBusiness(request);
+  const id = await productIdOf(request, "Longganisa");
+  const minimum = await request.put(`${API}/products/${id}`, { headers: OWNER, data: { name: "Longganisa", unitId: 2, price: 110, minOrderQuantity: 20 } });
+  expect(minimum.status()).toBe(200);
+
+  const phone = await browser.newContext({ javaScriptEnabled: false, viewport: { width: PHONE, height: 844 } });
+  const reseller = await phone.newPage();
+  await reseller.goto(link);
+  await expect(reseller.getByText("Longganisa", { exact: true })).toHaveCount(1);
+  await expect(reseller.getByText("Minimum 20 pack per delivery date")).toBeVisible();
+  await expect(reseller.getByText("Case of 24 pack · ₱2,400.00")).toBeVisible();
+  await expectFits(reseller, "the order page with a product sold by two units");
+  await shot(reseller, "selling-units-order-page");
+  await reseller.getByLabel("Quantity of Longganisa, pack").fill("2");
+  await reseller.getByRole("button", { name: "Place order" }).click();
+  await expect(reseller.getByRole("alert")).toContainText("this order brings you to 2 pack");
+  await expect(reseller.getByLabel("Quantity of Longganisa, pack")).toHaveValue("2");
+  await reseller.getByLabel("Quantity of Longganisa, Case").fill("1");
+  await reseller.getByRole("button", { name: "Place order" }).click();
+  await expect(reseller.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
+  await expect(reseller.getByRole("cell", { name: "2 pack × ₱110.00" })).toBeVisible();
+  await expect(reseller.getByRole("cell", { name: "1 Case × ₱2,400.00" })).toBeVisible();
+  await expect(reseller.getByRole("cell", { name: "₱2,620.00" })).toBeVisible();
+
+  const orderId = await orderIdOf(request, 1);
+  await confirmOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/production-run");
+  await expect(page.getByRole("row", { name: /Longganisa pack 26 1/ })).toBeVisible();
+  await deliverOrder(request, orderId);
+  await page.goto(`/orders/${orderId}`);
+  const table = page.getByRole("table").first();
+  await expect(table.getByRole("row", { name: /Longganisa 2 pack ₱110.00 ₱220.00/ })).toBeVisible();
+  await expect(table.getByRole("row", { name: /Longganisa 1 Case ₱2,400.00 ₱2,400.00/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Report a short delivery" }).click();
+  const form = page.getByRole("dialog", { name: "Report a short delivery" });
+  await form.getByLabel("Received quantity of Longganisa, Case").fill("0");
+  await form.getByLabel("Received quantity of Longganisa, pack").fill("1");
+  await form.getByRole("button", { name: "File report" }).click();
+  const report = page.getByRole("region", { name: "Delivery report" });
+  await expect(report.getByRole("row", { name: /Longganisa 1 of 2 pack ₱110.00 short/ })).toBeVisible();
+  await expect(report.getByRole("row", { name: /Longganisa 0 of 1 Case ₱2,400.00 short/ })).toBeVisible();
+
+  await page.goto("/quotes/new");
+  await page.getByLabel("Reseller", { exact: true }).selectOption({ label: "Aling Rosa" });
+  await expect(page.getByText("Case of 24 pack · ₱2,400.00")).toBeVisible();
+  await page.getByLabel("Quantity of Longganisa, Case").fill("3");
+  await page.getByLabel("Quantity of Longganisa, pack").fill("4");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("heading", { name: "Quote #Q1" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Longganisa 4 pack ₱110.00 ₱440.00/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Longganisa 3 Case ₱2,400.00 ₱7,200.00/ })).toBeVisible();
+  expect(errors).toEqual([]);
+  await phone.close();
+});
+
+test("selling units: a price tier has a price for each unit, and the reseller on it pays that", async ({ browser, baseURL, request }) => {
+  const link = await caseBusiness(request);
+  const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json();
+  const rosa = await resellerIdOf(request, "Aling Rosa");
+  expect((await request.put(`${API}/resellers/${rosa}/price-tier`, { headers: OWNER, data: { priceTierId: tier.id } })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/price-tiers/${tier.id}`);
+  const table = page.getByRole("table");
+  const kase = table.getByRole("row", { name: /Case of 24 pack/ });
+  await expect(table.getByRole("row", { name: /Longganisa/ })).toHaveCount(2);
+  await kase.getByRole("button", { name: "Base price" }).click();
+  await table.getByLabel("Tier price of Longganisa, Case").fill("2200");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(kase.getByRole("button", { name: "₱2,200.00" })).toBeVisible();
+  // The pack keeps the base price.
+  await expect(table.getByRole("button", { name: "Base price" })).toHaveCount(1);
+
+  const reseller = await browser.newPage();
+  await reseller.goto(link);
+  await expect(reseller.getByText("Case of 24 pack · ₱2,200.00")).toBeVisible();
+  await expect(reseller.getByText("pack · ₱110.00", { exact: true })).toBeVisible();
+
+  await kase.getByRole("button", { name: "Clear" }).click();
+  await expect(kase.getByRole("button", { name: "Base price" })).toBeVisible();
+  await reseller.reload();
+  await expect(reseller.getByText("Case of 24 pack · ₱2,400.00")).toBeVisible();
+});
+
+test("selling units: staff have no button for them, and the API refuses them", async ({ browser, baseURL, request }) => {
+  await caseBusiness(request);
+  const id = await productIdOf(request, "Longganisa");
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const refused = await request.post(`${API}/products/${id}/selling-units`, { headers: OWNER, data: { unitId: 3, contains: 2, price: 1 } });
+  expect(refused.status()).toBe(403);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await expect(page.getByRole("table").getByRole("row", { name: /Longganisa/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Selling units/ })).toHaveCount(0);
+});
+
+test("phone: the selling units dialog and a price tier with a Case fit 390 px, with a unit of 20 wide characters", async ({ browser, baseURL, request }) => {
+  await caseBusiness(request);
+  const [unitId] = await addUnits(request, unbroken("W", 20));
+  const id = await productIdOf(request, "Longganisa");
+  expect((await request.post(`${API}/products/${id}/selling-units`, { headers: OWNER, data: { unitId, contains: 1000, price: 9999999999.99 } })).status()).toBe(201);
+  const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json();
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  await expectFits(page, "Products with the selling units button");
+  await openSellingUnits(page);
+  const dialog = sellingUnits(page);
+  await expect(dialog.getByRole("listitem")).toHaveCount(3);
+  const { scrollWidth, clientWidth } = await dialog.evaluate((d) => ({ scrollWidth: d.scrollWidth, clientWidth: d.clientWidth }));
+  expect(scrollWidth, `the dialog's content is ${scrollWidth} px wide in ${clientWidth} px`).toBeLessThanOrEqual(clientWidth);
+  const wide = dialog.getByRole("listitem").filter({ hasText: unbroken("W", 20) });
+  await expectInView(wide.getByRole("switch"), "the switch of the wide unit");
+  await wide.getByRole("button", { name: "₱9,999,999,999.99" }).click();
+  await expectInView(wide.getByRole("button", { name: "Cancel" }), "Cancel of the price editor");
+  await shot(page, "selling-units-phone");
+  await page.goto(`/price-tiers/${tier.id}`);
+  await expect(page.getByRole("listitem").filter({ hasText: "Case of 24 pack" })).toBeVisible();
+  await expectFits(page, "a price tier with a wide unit");
 });

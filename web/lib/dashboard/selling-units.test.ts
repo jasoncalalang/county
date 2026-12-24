@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { SellingUnitView, UnitView } from "../api-types";
+import type { ProductView, SellingUnitView, UnitView } from "../api-types";
 import { ApiError } from "./api";
-import { containsText, sellingUnitEdit, sellingUnitFailure, sellingUnitInput, unitsFor, validateContains } from "./selling-units";
+import { containsText, sellingUnitEdit, sellingUnitFailure, sellingUnitInput, unitsFor, validateContains, withSellingUnit } from "./selling-units";
 
 // Plan PI9, W9: the units a product is sold by. What one may contain, the requests that add and
 // change one, the units a product can still be sold by, and what a refusal says.
@@ -96,6 +96,28 @@ describe("unitsFor", () => {
 
   it("needs no list from an API that sends none", () => {
     expect(unitsFor({ unitId: 1 }, units).map((u) => u.name)).toEqual(["Case", "Box", "Sack"]);
+  });
+});
+
+describe("withSellingUnit", () => {
+  const base = sold(10, 1, 1);
+  const product: ProductView = { id: 3, name: "Longganisa", unit: "Pack", unitId: 1, price: 100, active: true, minOrderQuantity: 0, sellingUnits: [base, sold(11, 2, 24)] };
+
+  it("adds one after the others and replaces one that was saved", () => {
+    expect(withSellingUnit(product, sold(12, 4, 6)).sellingUnits?.map((s) => s.id)).toEqual([10, 11, 12]);
+    const saved = withSellingUnit(product, { ...sold(11, 2, 24), price: 250 });
+    expect(saved.sellingUnits?.map((s) => s.price)).toEqual([100, 250]);
+    expect(saved.price).toBe(100);
+  });
+
+  it("gives the product the price of its base unit", () => {
+    expect(withSellingUnit(product, { ...base, price: 115 })).toMatchObject({ price: 115, sellingUnits: [{ id: 10, price: 115 }, { id: 11 }] });
+  });
+
+  it("leaves the product it was given as it was", () => {
+    withSellingUnit(product, { ...base, price: 115 });
+    expect(product.price).toBe(100);
+    expect(product.sellingUnits?.[0].price).toBe(100);
   });
 });
 

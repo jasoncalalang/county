@@ -45,7 +45,8 @@ class SellingUnitCatalogApiTest {
         .body("products[0].unit", is("pack"))
         .body(
             "products[0].sellingUnits[0].keySet()",
-            containsInAnyOrder("id", "unit", "fractional", "contains", "price"))
+            containsInAnyOrder(
+                "id", "variantId", "variantLabel", "unit", "fractional", "contains", "price"))
         .body("products[0].sellingUnits.id", contains(i(s.pack()), i(s.crate()), i(box)))
         .body("products[0].sellingUnits.unit", contains("pack", "Case", "Box"))
         .body("products[0].sellingUnits.fractional", contains(false, false, false))

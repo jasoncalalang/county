@@ -29,6 +29,12 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
   const [imported, setImported] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  /** The input holds no file, so that choosing the same one again, corrected, is a change. */
+  function clear() {
+    setChosen(null);
+    if (input.current) input.current.value = "";
+  }
+
   async function choose(file: File | undefined) {
     setImported(null);
     setChosen(file ? await readImportFile(file, kind, () => crypto.randomUUID()) : null);
@@ -40,8 +46,7 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
     try {
       const { created } = await api.post<ImportView>(importPath(kind), importBody(chosen.draft));
       setImported(importedMessage(kind, created));
-      setChosen(null);
-      if (input.current) input.current.value = "";
+      clear();
     } catch (error) {
       setChosen(refusedImport(chosen, error));
     } finally {
@@ -65,6 +70,7 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
           type="file"
           accept=".csv,text/csv"
           disabled={busy}
+          onClick={clear}
           onChange={(e) => choose(e.target.files?.[0])}
         />
       </div>

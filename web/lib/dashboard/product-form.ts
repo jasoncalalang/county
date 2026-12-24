@@ -1,6 +1,6 @@
-import type { ProductInput, ProductView, Unit, UnitView } from "../api-types";
+import type { ProductInput, ProductView, UnitView } from "../api-types";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
-import { parseQuantity } from "../quantity";
+import { parseQuantity, takesFractions } from "../quantity";
 import { readPrice } from "./price";
 
 export type ProductErrors = { name?: string; unit?: string; price?: string; minOrderQuantity?: string; form?: string };
@@ -17,9 +17,9 @@ export function validateProductPrice(value: string): string | null {
   return readPrice(value) === null ? PRICE_MESSAGE : null;
 }
 
-/** Empty and 0 are no minimum; kg takes up to three decimals, the other units whole numbers. */
-export function validateProductMinimum(value: string, unit: string | boolean): string | null {
-  const read = parseQuantity(value, unit === "kg");
+/** Empty and 0 are no minimum; a unit that takes fractions has up to three decimals, the others whole numbers. */
+export function validateProductMinimum(value: string, fractional: boolean): string | null {
+  const read = parseQuantity(value, fractional);
   return "error" in read ? read.error : null;
 }
 
@@ -33,20 +33,21 @@ export function minimumInitial(product: Pick<ProductView, "minOrderQuantity">): 
   return product.minOrderQuantity ? String(product.minOrderQuantity) : "";
 }
 
-/** Reads the add-product form into a request, or the messages for the fields that do not check. */
-export function readProductForm(data: FormData, units?: UnitView[]): { ok: true; input: ProductInput } | { ok: false; errors: ProductErrors } {
-  void units;
+/** Reads the add-product form into a request, its unit one of these, or the messages for the fields that do not check. */
+export function readProductForm(data: FormData, units: UnitView[]): { ok: true; input: ProductInput } | { ok: false; errors: ProductErrors } {
   const name = String(data.get("name") ?? "").trim();
-  const unit = String(data.get("unit")) as Unit;
+  const unit = units.find(({ id }) => String(id) === data.get("unitId"));
   const price = readPrice(String(data.get("price") ?? ""));
-  const minimum = parseQuantity(String(data.get("minOrderQuantity") ?? ""), unit === "kg");
+  const minimum = parseQuantity(String(data.get("minOrderQuantity") ?? ""), unit?.fractional);
   const errors: ProductErrors = {};
   const nameError = validateProductName(name);
   if (nameError) errors.name = nameError;
+  if (!unit) errors.unit = "Choose a unit";
   if (price === null) errors.price = PRICE_MESSAGE;
-  if ("error" in minimum) errors.minOrderQuantity = minimum.error;
-  if (Object.keys(errors).length || price === null || "error" in minimum) return { ok: false, errors };
-  return { ok: true, input: { name, unit, price, active: true, minOrderQuantity: minimum.quantity ?? 0 } };
+  // Without its unit a minimum cannot be judged.
+  if (unit && "error" in minimum) errors.minOrderQuantity = minimum.error;
+  if (Object.keys(errors).length || !unit || price === null || "error" in minimum) return { ok: false, errors };
+  return { ok: true, input: { name, unitId: unit.id, price, active: true, minOrderQuantity: minimum.quantity ?? 0 } };
 }
 
 type EditableField = "name" | "price" | "minimum";
@@ -56,7 +57,7 @@ const CHANGES: Record<EditableField, (value: string, product: Pick<ProductView, 
   name: (value) => ({ name: value.trim() }),
   price: (value, product) => ({ price: readPrice(value) ?? product.price }),
   minimum: (value, product) => {
-    const minimum = parseQuantity(value, product.unit === "kg");
+    const minimum = parseQuantity(value, takesFractions(product));
     return { minOrderQuantity: "error" in minimum ? product.minOrderQuantity : (minimum.quantity ?? 0) };
   },
 };
@@ -74,7 +75,7 @@ export function productChange(
 export function productBody(product: ProductView, change: Partial<ProductInput>): ProductInput {
   return {
     name: product.name,
-    unit: product.unit as Unit,
+    unitId: product.unitId,
     price: product.price,
     active: product.active,
     minOrderQuantity: product.minOrderQuantity,
@@ -86,7 +87,7 @@ export function productBody(product: ProductView, change: Partial<ProductInput>)
 export function addProductFailure(error: unknown): ProductErrors {
   if (hasStatus(error, 409)) return { name: "An active product already has this name." };
   const fields = fieldErrors(error);
-  if (fields) return { name: fields.name ?? fields.unit, price: fields.price, minOrderQuantity: fields.minOrderQuantity, form: fields.body };
+  if (fields) return { name: fields.name, unit: fields.unitId ?? fields.unit, price: fields.price, minOrderQuantity: fields.minOrderQuantity, form: fields.body };
   return { form: TRY_AGAIN };
 }
 
@@ -94,7 +95,7 @@ export function addProductFailure(error: unknown): ProductErrors {
 export function saveProductFailure(error: unknown, change: Partial<ProductInput>): string | null {
   // GUESS: the API does not say which products have orders, so the unit is editable until
   // the API refuses with 409 "Unit cannot change after ordering".
-  if (hasStatus(error, 409)) return change.unit ? "This product is in use; its unit cannot change." : "Another active product has that name.";
+  if (hasStatus(error, 409)) return change.unitId ? "This product is in use; its unit cannot change." : "Another active product has that name.";
   const fields = fieldErrors(error);
   if (fields) return Object.values(fields)[0];
   return unexpectedFailure(error);

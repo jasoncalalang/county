@@ -3196,6 +3196,76 @@ test("import: choosing a file again starts from none, so a file corrected under 
   await expect(importButton(section)).toBeEnabled();
 });
 
+// A file on a network drive takes seconds to read. An import has no undo, so what a slow read brings
+// after the owner has moved on must not take the place of the file the input names.
+async function slowFiles(page: Page): Promise<{ finish: () => Promise<void> }> {
+  await page.addInitScript(() => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const read = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function () {
+      if (this instanceof File && this.name === "slow.csv") await promise;
+      return read.call(this);
+    };
+    addEventListener("finish-slow-files", () => resolve());
+  });
+  return {
+    finish: async () => {
+      await page.evaluate(() => dispatchEvent(new Event("finish-slow-files")));
+      // Long enough for the page to show what the read brought, so that a test can say it did not.
+      await page.waitForTimeout(200);
+    },
+  };
+}
+const SLOW_FILE = "name,unit,price\r\nHamonado,pack,120\r\nEmbutido,pack,60\r\n";
+
+test("import: a file still being read when another is chosen never takes its place", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const slow = await slowFiles(page);
+  await page.goto("/import");
+  const section = importSection(page, "products");
+  await chooseFile(section, SLOW_FILE, "slow.csv");
+  await chooseFile(section, "name,unit,price\r\nTocino,kg,320\r\n", "new.csv");
+  await expect(section.getByText("1 row", { exact: true })).toBeVisible();
+  await slow.finish();
+  await expect(section.getByRole("status")).toHaveText("1 row");
+  await importButton(section).click();
+  await expect(section.getByText("Imported 1 product", { exact: true })).toBeVisible();
+  expect(await listed(request, "products")).toEqual(["Tocino"]);
+});
+
+test("import: opening the chooser drops a file still being read", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const slow = await slowFiles(page);
+  await page.goto("/import");
+  const section = importSection(page, "products");
+  await chooseFile(section, SLOW_FILE, "slow.csv");
+  const opened = page.waitForEvent("filechooser");
+  await section.getByLabel("Choose a CSV file").click();
+  await opened;
+  await slow.finish();
+  await expect(section.getByRole("status")).toBeEmpty();
+  await expect(importButton(section)).toBeDisabled();
+});
+
+// A file dragged onto the input opens no chooser, so nothing but the choice itself drops the one before.
+test("import: while a file is being read, the one before it cannot be imported", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const slow = await slowFiles(page);
+  await page.goto("/import");
+  const section = importSection(page, "products");
+  await chooseFile(section, "name,unit,price\r\nTocino,kg,320\r\n", "old.csv");
+  await expect(importButton(section)).toBeEnabled();
+  await chooseFile(section, SLOW_FILE, "slow.csv");
+  await expect(importButton(section)).toBeDisabled();
+  await expect(section.getByRole("status")).toBeEmpty();
+  await slow.finish();
+  await expect(section.getByRole("status")).toHaveText("2 rows");
+  await expect(importButton(section)).toBeEnabled();
+});
+
 test("import: staff have no link, and /import says only the owner can open it and asks the API for nothing", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, STAFF_SEED);
   expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);

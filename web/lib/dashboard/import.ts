@@ -155,6 +155,18 @@ export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, k
   return { count: read.count, draft: null, errors: read.errors, ...(read.message ? { message: read.message } : {}) };
 }
 
+/** One section's reads of the files chosen in it. */
+export interface ImportReader {
+  /** The file as read, or null when it was dropped, or another was chosen, before the read ended. */
+  read: (file: Pick<File, "size" | "arrayBuffer">) => Promise<ChosenFile | null>;
+  /** Drops the file whose read is still under way. */
+  forget: () => void;
+}
+
+export function importReader(_kind: ImportKind, _newKey: () => string): ImportReader {
+  throw new Error("not implemented");
+}
+
 /** The file after the API refused the import: the lines it named, else what to say. */
 export function refusedImport(chosen: ChosenFile, error: unknown): ChosenFile {
   const { count, draft } = chosen;

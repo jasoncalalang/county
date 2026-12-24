@@ -7,6 +7,7 @@ import {
   importErrors,
   importFailure,
   importPath,
+  importReader,
   importedMessage,
   newDraft,
   readImportFile,
@@ -254,6 +255,59 @@ describe("readImportFile", () => {
   it("says so when the browser cannot read the file, such as one moved since it was chosen", async () => {
     const gone = { size: 10, arrayBuffer: () => Promise.reject(new DOMException("gone", "NotFoundError")) };
     expect(await readImportFile(gone, "products", () => KEY)).toMatchObject({ draft: null, message: "Could not read the file, choose it again" });
+  });
+});
+
+// An import has no undo, so the rows on the screen are always those of the file chosen last.
+describe("importReader", () => {
+  const KEY = "0b0f7f0e-0000-4000-8000-000000000003";
+  const reader = () => importReader("products", () => KEY);
+  /** A file of one product whose read ends when the test says so. */
+  const pending = (name: string) => {
+    const { promise, resolve, reject } = Promise.withResolvers<ArrayBuffer>();
+    const bytes = new TextEncoder().encode(`name,unit,price\n${name},pack,120\n`);
+    return { file: { size: bytes.length, arrayBuffer: () => promise }, end: () => resolve(bytes.slice().buffer), fail: () => reject(new DOMException("gone", "NotFoundError")) };
+  };
+  const draftOf = (name: string) => ({ count: 1, draft: { key: KEY, rows: [product(name)], lines: [2] }, errors: [] });
+
+  it("reads one file after another", async () => {
+    const { read } = reader();
+    for (const name of ["Hamonado", "Tocino"]) {
+      const { file, end } = pending(name);
+      end();
+      expect(await read(file)).toEqual(draftOf(name));
+    }
+  });
+
+  it("answers null for a file whose read ends after a later one was chosen, before or after that one is read", async () => {
+    for (const order of ["slow file last", "slow file first"]) {
+      const { read } = reader();
+      const [slow, late] = [pending("Hamonado"), pending("Tocino")];
+      const [first, second] = [read(slow.file), read(late.file)];
+      for (const each of order === "slow file last" ? [late, slow] : [slow, late]) each.end();
+      expect(await first, order).toBeNull();
+      expect(await second, order).toEqual(draftOf("Tocino"));
+    }
+  });
+
+  it("answers null for a file dropped before it was read, and reads the next one", async () => {
+    const { read, forget } = reader();
+    const [dropped, next] = [pending("Hamonado"), pending("Tocino")];
+    const first = read(dropped.file);
+    forget();
+    dropped.end();
+    expect(await first).toBeNull();
+    next.end();
+    expect(await read(next.file)).toEqual(draftOf("Tocino"));
+  });
+
+  it("says nothing of a dropped file the browser could not read", async () => {
+    const { read, forget } = reader();
+    const gone = pending("Hamonado");
+    const first = read(gone.file);
+    forget();
+    gone.fail();
+    expect(await first).toBeNull();
   });
 });
 

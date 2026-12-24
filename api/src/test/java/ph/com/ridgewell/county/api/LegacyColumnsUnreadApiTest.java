@@ -219,4 +219,40 @@ class LegacyColumnsUnreadApiTest {
               List.of(silver + " 105.00"), SellingUnitFixtures.legacyTierPrices(c, ham));
         });
   }
+
+  /** A reseller's price list has the one product by the pack at this price. */
+  private static void thePriceListShows(String token, float price) {
+    SellingUnitCatalogApiTest.list(token)
+        .body("products.unit", contains("pack"))
+        .body("products.fractional", contains(false))
+        .body("products.price", contains(price))
+        .body("products[0].sellingUnits.price", contains(price));
+  }
+
+  @Test
+  void thePriceListIsTheSellingUnitsPricesOnEveryTier() throws SQLException {
+    CaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = CaseShop.make(c, "legacy-list");
+    }
+    unmirrored(
+        c -> {
+          TestSql.execute(c, "UPDATE product SET active = false WHERE id = ?", s.rice());
+          SellingUnitFixtures.retire(c, s.crate());
+          stale(c, s.ham());
+          SellingUnitFixtures.tierPrice(c, s.tenant(), s.pack(), s.gold(), "100");
+          thePriceListShows(s.rosa(), 100.0f);
+          TestSql.execute(
+              c,
+              "INSERT INTO product_tier_price(tenant_id,product_id,price_tier_id,price) VALUES"
+                  + " (?,?,?,3)",
+              s.tenant(),
+              s.ham(),
+              s.gold());
+          thePriceListShows(s.rosa(), 100.0f);
+          thePriceListShows(s.ben(), 120.0f);
+          emptied(c, s.ham(), empty -> thePriceListShows(s.rosa(), 100.0f));
+          emptied(c, s.ham(), empty -> thePriceListShows(s.ben(), 120.0f));
+        });
+  }
 }

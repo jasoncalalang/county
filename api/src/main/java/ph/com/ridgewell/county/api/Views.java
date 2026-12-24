@@ -337,6 +337,8 @@ public final class Views {
   public record ProductionLine(
       long productId,
       String productName,
+      long variantId,
+      @Schema(description = "That variant's label, empty for none") String variantLabel,
       String unit,
       @Schema(description = "Sum of the confirmed lines, up to three decimals") BigDecimal quantity,
       long orderCount) {}

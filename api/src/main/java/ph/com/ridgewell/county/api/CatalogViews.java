@@ -69,6 +69,8 @@ final class CatalogViews {
                     new Views.ProductionLine(
                         l.productId(),
                         l.productName(),
+                        l.variantId(),
+                        l.variantLabel(),
                         l.unit(),
                         Quantity.wire(l.quantity()),
                         l.orderCount()))

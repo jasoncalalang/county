@@ -1008,6 +1008,12 @@ components:
           format: int64
         productName:
           type: string
+        variantId:
+          type: integer
+          format: int64
+        variantLabel:
+          type: string
+          description: "That variant's label, empty for none"
         unit:
           type: string
         quantity:

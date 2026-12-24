@@ -110,7 +110,7 @@ public class Orders {
       "case when l.contains = 1 then l.fractional else u.fractional end";
 
   private static final String TO_MAKE =
-      "select l.productId, p.name,"
+      "select l.productId, p.name, v.id, v.label,"
           + " case when "
           + IN_FRACTIONS
           + " = u.fractional then u.name else max(l.baseUnitName) end,"
@@ -118,17 +118,20 @@ public class Orders {
           + " from OrderLine l"
           + " join SalesOrder o on o.id = l.orderId and o.tenantId = l.tenantId"
           + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
+          + " join SellingUnit s on s.tenantId = l.tenantId and s.id = l.sellingUnitId"
+          + " join ProductVariant v on v.tenantId = s.tenantId and v.id = s.variantId"
           + Unit.OF_PRODUCT
           + " where o.tenantId = ?1 and o.deliveryDate = ?2 and o.status = ?3"
-          + " group by l.productId, p.name, u.name, u.fractional, "
+          + " group by l.productId, p.name, v.id, v.label, u.name, u.fractional, "
           + IN_FRACTIONS
-          + " order by l.productId, "
+          + " order by l.productId, v.id, "
           + IN_FRACTIONS;
 
   /**
-   * What to make for a date: one row per product, in its base unit under that unit's name of today.
-   * Lines whose base unit took fractions where the product's does not, or the other way round, are
-   * a row of their own under the name they kept, so kg is never added to packs.
+   * What to make for a date: one row per variant, under its label of today and in its product's base
+   * unit under that unit's name of today. Lines whose base unit took fractions where the product's
+   * does not, or the other way round, are a row of their own under the name they kept, so kg is
+   * never added to packs.
    */
   @Transactional
   public Results.ProductionRun production(String subject, String date) {
@@ -147,9 +150,11 @@ public class Orders {
                     new Results.ProductionLine(
                         (Long) r[0],
                         (String) r[1],
-                        (String) r[2],
-                        (BigDecimal) r[3],
-                        ((Number) r[4]).longValue()))
+                        (Long) r[2],
+                        (String) r[3],
+                        (String) r[4],
+                        (BigDecimal) r[5],
+                        ((Number) r[6]).longValue()))
             .toList();
     long unconfirmed =
         SalesOrder.count(

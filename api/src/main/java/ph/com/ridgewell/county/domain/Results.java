@@ -102,7 +102,13 @@ public final class Results {
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 
   public record ProductionLine(
-      long productId, String productName, String unit, BigDecimal quantity, long orderCount) {}
+      long productId,
+      String productName,
+      long variantId,
+      String variantLabel,
+      String unit,
+      BigDecimal quantity,
+      long orderCount) {}
 
   public record ProductionRun(LocalDate date, List<ProductionLine> lines, long unconfirmedCount) {}
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProductView, ResellerView } from "../api-types";
 import { ApiError } from "./api";
-import { productUnits, quoteActionMessage, quoteChoices, quoteConflictMessage, quoteSaveFailure } from "./quotes";
+import { productFractions, quoteActionMessage, quoteChoices, quoteConflictMessage, quoteSaveFailure } from "./quotes";
 
 // What the quote pages show: the words after a send or cancel, the choices on the new-quote form,
 // and what a refused save says.
@@ -64,13 +64,14 @@ describe("quoteChoices", () => {
   });
 });
 
-describe("productUnits", () => {
-  it("maps each product's id, as text, to its unit", () => {
-    expect(productUnits([product(4, true, "kg"), product(12, true, "pc")])).toEqual({ "4": "kg", "12": "pc" });
+describe("productFractions", () => {
+  it("maps each product's id, as text, to whether its unit takes fractions", () => {
+    const products = [{ ...product(4, true), fractional: true }, { ...product(12, true), fractional: false }, product(13, true, "kg")];
+    expect(productFractions(products)).toEqual({ "4": true, "12": false, "13": true });
   });
 
   it("is empty for no products", () => {
-    expect(productUnits([])).toEqual({});
+    expect(productFractions([])).toEqual({});
   });
 });
 

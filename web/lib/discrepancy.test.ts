@@ -50,6 +50,27 @@ describe("discrepancyInput", () => {
     expect(over).toMatchObject({ ok: true, input: { lines: [{ productId: 1, receivedQuantity: 12 }] } });
   });
 
+  test("a line of the business's own unit takes decimals when the unit does", () => {
+    const own = [
+      { productId: 4, unit: "Gram", fractional: true, quantity: 2 },
+      { productId: 5, unit: "Tray", fractional: false, quantity: 2 },
+    ];
+
+    expect(discrepancyInput({ received: { "4": "1.5", "5": "1" }, note: "" }, own, KEY)).toMatchObject({
+      ok: true,
+      input: {
+        lines: [
+          { productId: 4, receivedQuantity: 1.5 },
+          { productId: 5, receivedQuantity: 1 },
+        ],
+      },
+    });
+    expect(discrepancyInput({ received: { "4": "1.2345", "5": "1.5" }, note: "" }, own, KEY)).toEqual({
+      ok: false,
+      errors: { lines: { "4": DECIMAL, "5": WHOLE } },
+    });
+  });
+
   test("a quantity written differently but equal to the order is not a difference", () => {
     expect(discrepancyInput({ received: { "1": "10", "3": "5.000" }, note: "" }, lines, KEY)).toEqual({
       ok: false,

@@ -1,6 +1,6 @@
 // The reseller's pages (interface design, section 7). Every page is a full HTML document with
 // the stylesheet and the optional script inlined; every action is a link or a form post.
-import type { CatalogProductView, CatalogView, DiscrepancyView, OrderView, QuoteStatus, QuoteSummaryView, QuoteView } from "../api-types";
+import type { CatalogProductView, CatalogView, DiscrepancyView, OrderView, QuoteStatus, QuoteSummaryView, QuoteView, Unit } from "../api-types";
 import { DISCREPANCY_STATUS_LABEL } from "../discrepancy";
 import { formatClock, formatMoney, formatShortDate, manilaClock, manilaDate, QUOTE_STATUS_LABEL, quoteNumber, STATUS_LABEL, type Status } from "../format";
 import { quantityAttrs } from "../quantity";
@@ -95,7 +95,7 @@ export function priceListPage(
 <input type="hidden" name="idempotencyKey" value="${idempotencyKey}">
 <div class="rows">${catalog.products.map(
         (p) => {
-          const attrs = quantityAttrs(p.unit);
+          const attrs = quantityAttrs(p.unit as Unit);
           return html`<label class="row${bad.has(p.id) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b>${productNotes(p)}</span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"${off}></label>`;
         },
       )}</div>

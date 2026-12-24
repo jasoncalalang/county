@@ -47,7 +47,7 @@ export function shortfallText(total: number): string {
   return `${formatMoney(Math.abs(total))} ${total > 0 ? "short" : "over"}`;
 }
 
-export function receivedText(line: { orderedQuantity: number; receivedQuantity: number; unit: Unit }): string {
+export function receivedText(line: { orderedQuantity: number; receivedQuantity: number; unit: string }): string {
   return `${line.receivedQuantity} of ${line.orderedQuantity} ${line.unit}`;
 }
 

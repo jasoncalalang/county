@@ -67,7 +67,7 @@ export type DraftErrors = Partial<Record<"resellerId" | "lines" | "expiresOn" | 
 export function quoteInput(
   draft: QuoteDraft,
   today: string,
-  units: Record<string, Unit> = {},
+  units: Record<string, Unit | boolean> = {},
 ): { ok: true; input: { resellerId: number; lines: { productId: number; quantity: number }[]; note?: string; expiresOn: string } } | { ok: false; errors: DraftErrors } {
   const errors: DraftErrors = {};
   const quantities: Record<string, string> = {};
@@ -139,6 +139,11 @@ export function quoteChoices(resellers: ResellerView[], products: ProductView[])
 /** Each product's unit by its id as text, which `quoteInput` reads quantities against. */
 export function productUnits(products: Pick<ProductView, "id" | "unit">[]): Record<string, Unit> {
   return Object.fromEntries(products.map((p) => [String(p.id), p.unit]));
+}
+
+/** Whether each product takes decimals, by its id as text. */
+export function productFractions(products: Pick<ProductView, "id" | "unit" | "fractional">[]): Record<string, boolean> {
+  return Object.fromEntries(products.map((p) => [String(p.id), false]));
 }
 
 /** What a refused save shows on the form, or null when there is nothing to show (a 401 is already on its way to sign-in). */

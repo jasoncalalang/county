@@ -101,6 +101,8 @@ export interface ProductView {
   id: number;
   name: string;
   unit: Unit;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   price: number;
   active: boolean;
   /** Least a reseller must order per delivery date; 0 means none. */
@@ -153,7 +155,7 @@ export interface PriceTierInput {
 export interface TierProductPriceView {
   productId: number;
   productName: string;
-  unit: Unit;
+  unit: string;
   basePrice: number;
   tierPrice: number | null;
 }
@@ -167,7 +169,7 @@ export interface TierPricesView {
 
 export interface OrderItemView {
   productName: string;
-  unit: Unit;
+  unit: string;
   quantity: number;
 }
 
@@ -206,6 +208,8 @@ export interface OrderLineView {
   productId: number;
   productName: string;
   unit: string;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   quantity: number;
   price: number;
   total: number;
@@ -240,7 +244,9 @@ export interface OrderView extends Omit<OrderSummaryView, "items"> {
 export interface CatalogProductView {
   id: number;
   name: string;
-  unit: Unit;
+  unit: string;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   price: number;
   /** Least the reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
@@ -335,7 +341,9 @@ export type QuoteStatus = "draft" | "sent" | "accepted" | "declined" | "expired"
 export interface QuoteLineView {
   productId: number;
   productName: string;
-  unit: Unit;
+  unit: string;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   quantity: number;
   price: number;
   total: number;
@@ -384,7 +392,9 @@ export type DiscrepancyParty = "owner" | "reseller";
 export interface DiscrepancyLineView {
   productId: number;
   productName: string;
-  unit: Unit;
+  unit: string;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   orderedQuantity: number;
   receivedQuantity: number;
   price: number;

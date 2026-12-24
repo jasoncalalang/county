@@ -28,8 +28,8 @@ describe("quoteInput", () => {
     expect(checked).toEqual({ ok: false, errors: { quantities: { "1": "Enter a whole number from 0 to 9999" } } });
   });
 
-  test("a kg product takes a decimal quantity", () => {
-    const checked = quoteInput({ ...draft, quantities: { "1": "10", "3": "1.5" } }, "2026-11-28", { "1": "pack", "3": "kg" });
+  test("a product whose unit takes fractions takes a decimal quantity", () => {
+    const checked = quoteInput({ ...draft, quantities: { "1": "10", "3": "1.5" } }, "2026-11-28", { "1": false, "3": true });
     expect(checked).toEqual({
       ok: true,
       input: {
@@ -43,8 +43,8 @@ describe("quoteInput", () => {
     });
   });
 
-  test("a fraction of a pack, or four decimals of kg, is marked on its row", () => {
-    const checked = quoteInput({ ...draft, quantities: { "1": "1.5", "3": "1.2345" } }, "2026-11-28", { "1": "pack", "3": "kg" });
+  test("a fraction where the unit takes none, or four decimals where it does, is marked on its row", () => {
+    const checked = quoteInput({ ...draft, quantities: { "1": "1.5", "3": "1.2345" } }, "2026-11-28", { "1": false, "3": true });
     expect(checked).toEqual({
       ok: false,
       errors: {

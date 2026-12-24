@@ -137,6 +137,18 @@ describe("the report form", () => {
     expect(page).toContain("Send report");
   });
 
+  test("a line of the business's own unit takes decimals when the unit does", async () => {
+    const [first, second] = order.lines;
+    routes[`GET ${O}`] = () => ({
+      status: 200,
+      body: { ...order, lines: [{ ...first, unit: "Gram", fractional: true }, { ...second, unit: "Tray", fractional: false }] },
+    });
+    const page = await (await showDiscrepancy(TOKEN, "41", fakeFetch)).text();
+
+    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="r1"/);
+    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="r3"/);
+  });
+
   test("an order that is not delivered shows no form and says why", async () => {
     routes[`GET ${O}`] = () => ({ status: 200, body: { ...order, status: "confirmed" } });
     const response = await showDiscrepancy(TOKEN, "41", fakeFetch);

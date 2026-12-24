@@ -62,10 +62,16 @@ public class Imports {
     Map<String, String> errors = new HashMap<>();
     List<String> mobiles = new ArrayList<>();
     for (int i = 0; i < rows.size(); i++) {
+      String field = "rows[" + i + "].mobile";
       try {
-        mobiles.add(PhilippineMobile.normalize(rows.get(i).mobile()));
+        String mobile = PhilippineMobile.normalize(rows.get(i).mobile());
+        if (mobiles.contains(mobile))
+          errors.put(field, "This number is in the file more than once");
+        else if (Reseller.mobileTaken(caller.tenantId(), mobile))
+          errors.put(field, "Another reseller already has this number");
+        mobiles.add(mobile);
       } catch (IllegalArgumentException e) {
-        errors.put("rows[" + i + "].mobile", e.getMessage());
+        errors.put(field, e.getMessage());
       }
     }
     if (!errors.isEmpty()) throw Refusal.fields(errors);

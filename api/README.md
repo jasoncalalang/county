@@ -474,9 +474,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   business, and locks nothing else. It waits for a placement that holds the row, and two imports of one business run one after
   the other. Under that lock it looks the idempotency key up before any rule, so the retry of a finished import is answered and
   not refused as duplicates of its own rows; then it checks the rows, reads the clock once and inserts. `UNIQUE (tenant_id,
-  idempotency_key)` on `import_batch` backs the key up, and the unique indexes on active product names decide what
-  is a duplicate: a create that commits meanwhile is a 409 and the whole import rolls back. The rows it
-  inserts, `import_batch` and the audit entries included, are not lock targets.
+  idempotency_key)` on `import_batch` backs the key up, and the unique indexes on active product names and
+  resellers' numbers decide what is a duplicate: a create that commits meanwhile is a 409 and the whole import rolls back. The
+  rows it inserts, `import_batch` and the audit entries included, are not lock targets.
 
   The delivery calendar's rows (`delivery_blackout`, `cutoff_override`) are not a lock target. Every save takes the business
   row for writing first and locks nothing else; placing, creating a quote and accepting one read the rows after they hold that

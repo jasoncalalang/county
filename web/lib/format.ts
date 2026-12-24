@@ -88,6 +88,11 @@ export function manilaClock(iso: string): string {
   return `${get("hour")}:${get("minute")}`;
 }
 
+/** `Fri, 1 Jan 2027, 00:30`: the Manila date and 24-hour clock time of an instant. */
+export function formatLongDateTime(iso: string): string {
+  return `${formatLongDate(manilaDate(new Date(iso)))}, ${manilaClock(iso)}`;
+}
+
 /** `9:12 AM` when placed today, else `Tue 3:40 PM` (interface design 6.3). */
 export function formatPlaced(iso: string, now: Date = new Date()): string {
   const at = new Date(iso);

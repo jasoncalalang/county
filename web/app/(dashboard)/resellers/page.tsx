@@ -14,6 +14,7 @@ import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { AddReseller } from "../_components/add-reseller";
 import { Dialog, DialogActions } from "../_components/dialog";
+import { ResellerActions } from "../_components/reseller-actions";
 import { ResellerDaysDialog, ResellerDaysLine } from "../_components/reseller-days-dialog";
 import { LoadMore } from "../_components/load-more";
 import { ResellerTierDialog } from "../_components/reseller-tier-dialog";
@@ -97,47 +98,17 @@ export default function ResellersPage() {
     }
   }
 
-  const rowActions = (r: ResellerView) => {
-    const expired = linkStatus(r, now).expired;
-    return (
-      <div className={ui.actions}>
-        {expired ? (
-          <button type="button" className={ui.textButton} onClick={() => setModal({ kind: "reissue", reseller: r })}>
-            Reissue link
-          </button>
-        ) : (
-          <button type="button" className={ui.textButton} onClick={() => setModal({ kind: "reveal", reseller: r })}>
-            Link
-          </button>
-        )}
-        {owner &&
-          (r.status === "blocked" ? (
-            <button type="button" className={ui.textButton} disabled={busy} onClick={() => action(r, "unblock")}>
-              Unblock
-            </button>
-          ) : (
-            <button type="button" className={ui.dangerButton} onClick={() => setModal({ kind: "block", reseller: r })}>
-              Block
-            </button>
-          ))}
-        {!expired && (
-          <button type="button" className={ui.textButton} onClick={() => setModal({ kind: "reissue", reseller: r })}>
-            Reissue
-          </button>
-        )}
-        {owner && (
-          <button type="button" className={ui.textButton} disabled={!tiers} onClick={() => setModal({ kind: "tier", reseller: r })}>
-            Price tier
-          </button>
-        )}
-        {owner && r.deliveryDays && (
-          <button type="button" className={ui.textButton} onClick={() => setModal({ kind: "days", reseller: r })}>
-            Delivery days
-          </button>
-        )}
-      </div>
-    );
-  };
+  const rowActions = (r: ResellerView) => (
+    <ResellerActions
+      reseller={r}
+      now={now}
+      owner={owner}
+      busy={busy}
+      tiersLoaded={Boolean(tiers)}
+      onOpen={(kind) => setModal({ kind, reseller: r })}
+      onUnblock={() => action(r, "unblock")}
+    />
+  );
 
   const badge = (r: ResellerView) => <span className={`${ui.badge} ${ui[r.status]}`}>{STATUS[r.status]}</span>;
   const expiry = (r: ResellerView) => {

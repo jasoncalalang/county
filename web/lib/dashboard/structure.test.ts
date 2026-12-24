@@ -63,6 +63,16 @@ describe("dashboard structure", () => {
     expect(matched).toContain("/audit-log");
   });
 
+  it("guards the Reports screen's path, whatever pages exist yet", () => {
+    expect(guarded).toContain("/reports");
+    expect(matched).toContain("/reports");
+  });
+
+  it("guards every page under Resellers, such as a reseller's statement", () => {
+    expect(guarded).toContain("/resellers");
+    expect(matched).toContain("/resellers/:path*");
+  });
+
   it("finds the dashboard pages", () => {
     expect(pages.length).toBeGreaterThanOrEqual(12);
   });

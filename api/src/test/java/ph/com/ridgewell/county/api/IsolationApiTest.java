@@ -1949,4 +1949,175 @@ class IsolationApiTest {
           .body("items.id", is(expected));
     }
   }
+
+  /** Plan PI8, I1: the files a business downloads, by the name in their address. */
+  private static final java.util.List<String> FILES =
+      java.util.List.of("orders", "sales-by-reseller", "sales-by-product", "sales-by-date");
+
+  private static io.restassured.response.Response file(String name, String extraQuery) {
+    return given()
+        .basePath("")
+        .accept("text/csv")
+        .get("/api/exports/" + name + "?from=2026-12-01&to=2026-12-31" + extraQuery);
+  }
+
+  private static java.util.List<String> fileRecords(String name, String extraQuery) {
+    var response = file(name, extraQuery);
+    response.then().statusCode(200);
+    return ReportFixtures.records(ReportFixtures.text(response.asByteArray()));
+  }
+
+  /** A business with one delivered, paid order in December 2026, of its own named things. */
+  private static long[] reportShop(
+      Connection c, String subject, String reseller, String mobile, String product)
+      throws SQLException {
+    long tenant = TestOwners.createBusiness(c, subject);
+    long p = ReportFixtures.product(c, tenant, product, "pack", "50");
+    long r = ReportFixtures.reseller(c, tenant, reseller, mobile);
+    ReportFixtures.order(
+        c,
+        tenant,
+        r,
+        1,
+        "delivered",
+        java.time.LocalDate.parse("2026-12-10"),
+        java.time.Instant.parse("2026-12-08T01:00:00Z"),
+        true,
+        "",
+        new ReportFixtures.Line(p, product, "pack", "2", "50"));
+    return new long[] {tenant, r};
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-files-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-files-b")})
+  void anotherBusinessesOrdersAreNeverInMyFilesWhateverTheQueryNames() throws SQLException {
+    long[] a;
+    long b;
+    try (Connection c = dataSource.getConnection()) {
+      a =
+          reportShop(
+              c, "iso-files-a-" + UUID.randomUUID(), "Aling Ana", "+639175550001", "Ube jam");
+      b = TestOwners.createBusiness(c, "iso-files-b");
+    }
+    for (String name : FILES)
+      assertEquals(1, fileRecords(name, "").size(), name + " is the header alone for B");
+    try (Connection c = dataSource.getConnection()) {
+      long p = ReportFixtures.product(c, b, "Hamonado", "pack", "50");
+      long r = ReportFixtures.reseller(c, b, "Rosa", "+639171234567");
+      ReportFixtures.order(
+          c,
+          b,
+          r,
+          1,
+          "delivered",
+          java.time.LocalDate.parse("2026-12-10"),
+          java.time.Instant.parse("2026-12-08T01:00:00Z"),
+          true,
+          "",
+          new ReportFixtures.Line(p, "Hamonado", "pack", "1", "50"));
+    }
+    String named = "&tenantId=" + a[0] + "&resellerId=" + a[1];
+    for (String name : FILES) {
+      var records = fileRecords(name, "");
+      assertEquals(2, records.size(), name);
+      String text = String.join("\n", records);
+      for (String foreign : new String[] {"Aling Ana", "0917 555 0001", "Ube jam"})
+        assertFalse(text.contains(foreign), name + " holds " + foreign);
+      assertEquals(records, fileRecords(name, named), name);
+    }
+  }
+
+  @Test
+  void theFilesRefuseNoCredentialAndALinkTokenAndAreNotUnderTheLink() throws SQLException {
+    Fixture f = fixture("files-link-" + UUID.randomUUID());
+    for (String name : FILES) {
+      file(name, "").then().statusCode(401);
+      given()
+          .basePath("")
+          .header("Authorization", "Bearer " + f.token)
+          .get("/api/exports/" + name + "?from=2026-12-01&to=2026-12-31")
+          .then()
+          .statusCode(401);
+      given()
+          .basePath("")
+          .get("/api/order/" + f.token + "/exports/" + name + "?from=2026-12-01&to=2026-12-31")
+          .then()
+          .statusCode(404);
+    }
+  }
+
+  /** Plan PI8, I2: a statement, for a period in December 2026. */
+  private static io.restassured.response.Response statementOf(long reseller) {
+    return given()
+        .basePath("")
+        .get("/api/resellers/" + reseller + "/statement?from=2026-12-01&to=2026-12-31");
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-statement-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-statement-b")})
+  void anotherBusinessesResellerHasTheStatementOfAnUnknownId() throws SQLException {
+    long[] a;
+    long[] b;
+    try (Connection c = dataSource.getConnection()) {
+      a =
+          reportShop(
+              c, "iso-statement-a-" + UUID.randomUUID(), "Aling Ana", "+639175550001", "Ube jam");
+      b = reportShop(c, "iso-statement-b", "Rosa", "+639171234567", "Hamonado");
+    }
+    statementOf(b[1]).then().statusCode(200).body("resellerName", is("Rosa"));
+    var foreign = statementOf(a[1]);
+    var unknown = statementOf(Long.MAX_VALUE);
+    foreign.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(unknown.asString(), foreign.asString());
+    assertFalse(foreign.asString().contains("Aling Ana"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-statement-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-statement-staff")})
+  void aStaffMemberGetsTheSameOwnerOnlyRefusalForAnyResellersStatement() throws SQLException {
+    long[] a;
+    long[] b;
+    try (Connection c = dataSource.getConnection()) {
+      a =
+          reportShop(
+              c,
+              "iso-statement-staff-a-" + UUID.randomUUID(),
+              "Aling Ana",
+              "+639175550001",
+              "Ube jam");
+      b =
+          reportShop(
+              c,
+              "iso-statement-staff-b-" + UUID.randomUUID(),
+              "Rosa",
+              "+639171234567",
+              "Hamonado");
+      TestOwners.addStaff(c, b[0], "iso-statement-staff");
+    }
+    var own = statementOf(b[1]);
+    own.then().statusCode(403).body("detail", is("Only the owner can do this"));
+    assertEquals(own.asString(), statementOf(a[1]).asString());
+    assertEquals(own.asString(), statementOf(Long.MAX_VALUE).asString());
+  }
+
+  @Test
+  void theStatementRefusesNoCredentialAndALinkToken() throws SQLException {
+    Fixture f = fixture("statement-link-" + UUID.randomUUID());
+    statementOf(f.reseller).then().statusCode(401);
+    given()
+        .basePath("")
+        .header("Authorization", "Bearer " + f.token)
+        .get("/api/resellers/" + f.reseller + "/statement?from=2026-12-01&to=2026-12-31")
+        .then()
+        .statusCode(401);
+  }
 }

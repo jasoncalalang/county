@@ -86,6 +86,12 @@ Each file is a story on its own owner, so tenants never share data.
   its confirmation shows it; the owner limits the reseller to one weekday and the page's date is that weekday; the owner opens the
   day again; the Audit log names the owner beside each of the three changes and never shows the day's note. The run is in real
   time, so every date is read from the API.
+- `reports.spec.ts`: Reports and the statement of account (PI8). A reseller named `=HYPERLINK("https://example.test","Rosa")`
+  orders with the note `@SUM(1,2)` and the owner delivers. For the order's own delivery date, read from the API's answer since
+  the run is in real time, the orders file saved from the Reports screen starts with the byte order mark, ends every record with
+  CRLF and starts both cells with a `'`; the three sales files agree on the sale; the statement shows the order, Unpaid and the
+  line on input tax. A second owner's four files are headers alone, and the first owner's statement address says "Could not load
+  the statement, try again" and shows nothing of theirs (the API's 404).
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 
@@ -99,7 +105,7 @@ save, Sign out, the status chips, the Cancel order and Cancel quote dialogs, the
 
 | Spec | Who and what | Viewport | Pictures |
 |---|---|---|---|
-| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, invites a staff member who joins and is removed (J1.11), reads who changed what in the Audit log (J1.12), keeps a delivery calendar: a Saturday cut-off, a closed day with a note and a reseller delivered on Tue and Fri only (J1.13), then signs out; another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
+| `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, invites a staff member who joins and is removed (J1.11), reads who changed what in the Audit log (J1.12), keeps a delivery calendar: a Saturday cut-off, a closed day with a note and a reseller delivered on Tue and Fri only (J1.13), saves Sales by reseller for order 1's delivery date and shows Aling Rosa's statement of account for it (J1.14), then signs out (J1.15); another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
 | `journey-reseller.spec.ts` | A reseller with a link, JavaScript off: orders, cancels, is too late to cancel, accepts a quote, reports a short delivery and sees it answered; another reseller's order and a blocked link answer 404 | 390 x 844 | `reseller/` |
 | `journey-owner-phone.spec.ts` | The owner at the market: confirms, delivers and marks paid from the cards of a 390 px screen, and looks through Resellers, Products, Price tiers and Settings, and none of the ten screens scrolls sideways | 390 x 900 | `owner-phone/` |
 

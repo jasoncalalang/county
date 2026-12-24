@@ -1,0 +1,194 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.*;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import jakarta.inject.Inject;
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.api.ReportFixtures.Line;
+
+/**
+ * Plan PI8, X5 to X8: the sales files. Sales are delivered orders only, dated by delivery date;
+ * every test reads the same business, built by {@link #world}.
+ */
+@QuarkusTest
+class SalesExportApiTest {
+  @Inject AgroalDataSource source;
+
+  /**
+   * December 2026: Ana (0917 000 0001) has two delivered orders, one paid, and a confirmed one;
+   * another Ana (0917 000 0002) one delivered, unpaid; Ben one delivered, paid, at a tier price,
+   * and one delivered on 30 November; Cora only a placed and a cancelled one. Hamonado was sold as
+   * "Ham" before it was renamed; Longganisa is sold by the kilogram.
+   */
+  private void world(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, subject);
+      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "100");
+      long sausage = ReportFixtures.product(c, tenant, "Longganisa", "kg", "99.99");
+      long ana = ReportFixtures.reseller(c, tenant, "Ana", "+639170000001");
+      long otherAna = ReportFixtures.reseller(c, tenant, "Ana", "+639170000002");
+      long ben = ReportFixtures.reseller(c, tenant, "Ben", "+639170000003");
+      long cora = ReportFixtures.reseller(c, tenant, "Cora", "+639170000004");
+      Instant placed = Instant.parse("2026-11-20T01:00:00Z");
+      LocalDate dec5 = LocalDate.parse("2026-12-05");
+      LocalDate dec6 = LocalDate.parse("2026-12-06");
+      LocalDate dec7 = LocalDate.parse("2026-12-07");
+      ReportFixtures.order(
+          c, tenant, ana, 1, "delivered", dec5, placed, true, "",
+          new Line(ham, "Ham", "pack", "2", "100"));
+      ReportFixtures.order(
+          c, tenant, ana, 2, "delivered", dec6, placed, false, "",
+          new Line(ham, "Ham", "pack", "1", "100"),
+          new Line(sausage, "Longganisa", "kg", "0.333", "99.99"));
+      ReportFixtures.order(
+          c, tenant, ana, 3, "confirmed", dec6, placed, false, "",
+          new Line(ham, "Ham", "pack", "1", "100"));
+      ReportFixtures.order(
+          c, tenant, otherAna, 4, "delivered", dec5, placed, false, "",
+          new Line(sausage, "Longganisa", "kg", "1.5", "99.99"));
+      ReportFixtures.order(
+          c, tenant, ben, 5, "delivered", dec7, placed, true, "",
+          new Line(ham, "Hamonado", "pack", "1", "90"));
+      ReportFixtures.order(
+          c, tenant, ben, 6, "delivered", LocalDate.parse("2026-11-30"), placed, true, "",
+          new Line(ham, "Hamonado", "pack", "1", "100"));
+      ReportFixtures.order(
+          c, tenant, cora, 7, "placed", dec5, placed, false, "",
+          new Line(ham, "Hamonado", "pack", "1", "100"));
+      ReportFixtures.order(
+          c, tenant, cora, 8, "cancelled", dec6, placed, false, "",
+          new Line(ham, "Hamonado", "pack", "1", "100"));
+    }
+  }
+
+  static List<String> file(String name) {
+    var response =
+        given()
+            .basePath("")
+            .accept("text/csv")
+            .queryParam("from", "2026-12-01")
+            .queryParam("to", "2026-12-31")
+            .get("/api/exports/" + name);
+    response
+        .then()
+        .statusCode(200)
+        .header(
+            "Content-Disposition",
+            "attachment; filename=\"county-" + name + "-2026-12-01-to-2026-12-31.csv\"")
+        .header("X-Content-Type-Options", "nosniff");
+    return ReportFixtures.records(ReportFixtures.text(response.asByteArray()));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "sales-by-reseller",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-by-reseller")})
+  void salesByResellerCountsDeliveredOrdersOnlyOneRowPerResellerByName() throws SQLException {
+    world("sales-by-reseller");
+    assertEquals(
+        List.of(
+            "\"Reseller\",\"Mobile\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "\"Ana\",\"0917 000 0001\",2,333.30,200.00,133.30",
+            "\"Ana\",\"0917 000 0002\",1,149.99,0.00,149.99",
+            "\"Ben\",\"0917 000 0003\",1,90.00,90.00,0.00"),
+        file("sales-by-reseller"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "sales-by-product",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-by-product")})
+  void salesByProductIsOneRowPerProductUnderItsCurrentNameInPriceListOrder() throws SQLException {
+    world("sales-by-product");
+    assertEquals(
+        List.of(
+            "\"Product\",\"Unit\",\"Quantity\",\"Sales\"",
+            "\"Hamonado\",\"pack\",4,390.00",
+            "\"Longganisa\",\"kg\",1.833,183.29"),
+        file("sales-by-product"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "sales-by-date",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-by-date")})
+  void salesByDateIsOneRowPerDeliveryDateWithADeliveredOrder() throws SQLException {
+    world("sales-by-date");
+    assertEquals(
+        List.of(
+            "\"Delivery date\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "2026-12-05,2,349.99,200.00,149.99",
+            "2026-12-06,1,133.30,0.00,133.30",
+            "2026-12-07,1,90.00,90.00,0.00"),
+        file("sales-by-date"));
+  }
+
+  /** Abuse case A8: the names the sales files carry are text cells, guarded like the orders file's. */
+  @Test
+  @TestSecurity(
+      user = "sales-formulas",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-formulas")})
+  void theSalesFilesGuardAResellerOrProductNameThatASpreadsheetWouldEvaluate()
+      throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, "sales-formulas");
+      long minus = ReportFixtures.product(c, tenant, "-2+3", "pack", "10");
+      long evil =
+          ReportFixtures.reseller(
+              c, tenant, "=HYPERLINK(\"http://evil.test\",\"x\")", "+639171234567");
+      ReportFixtures.order(
+          c, tenant, evil, 1, "delivered", LocalDate.parse("2026-12-02"),
+          Instant.parse("2026-12-01T00:00:00Z"), false, "",
+          new Line(minus, "-2+3", "pack", "1", "10"));
+    }
+    assertEquals(
+        List.of(
+            "\"Reseller\",\"Mobile\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "\"'=HYPERLINK(\"\"http://evil.test\"\",\"\"x\"\")\",\"0917 123 4567\",1,10.00,0.00,10.00"),
+        file("sales-by-reseller"));
+    assertEquals(
+        List.of("\"Product\",\"Unit\",\"Quantity\",\"Sales\"", "\"'-2+3\",\"pack\",1,10.00"),
+        file("sales-by-product"));
+  }
+
+  /** The sum of one column of a file's records after its header; no cell here holds a comma. */
+  private static BigDecimal sum(
+      List<String> records, int column, java.util.function.Predicate<String[]> keep) {
+    return records.stream()
+        .skip(1)
+        .map(r -> r.split(","))
+        .filter(keep)
+        .map(cells -> new BigDecimal(cells[column]))
+        .reduce(BigDecimal.ZERO, BigDecimal::add);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "sales-agree",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-agree")})
+  void theThreeSalesFilesAddUpToTheDeliveredLineTotalsOfTheOrdersFile() throws SQLException {
+    world("sales-agree");
+    var delivered = sum(file("orders"), 11, cells -> cells[3].equals("delivered"));
+    assertEquals(new BigDecimal("573.29"), delivered);
+    assertEquals(delivered, sum(file("sales-by-reseller"), 3, cells -> true));
+    assertEquals(delivered, sum(file("sales-by-product"), 3, cells -> true));
+    assertEquals(delivered, sum(file("sales-by-date"), 2, cells -> true));
+  }
+}

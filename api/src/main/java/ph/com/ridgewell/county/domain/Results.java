@@ -71,6 +71,26 @@ public final class Results {
 
   public record ProductionRun(LocalDate date, List<ProductionLine> lines, long unconfirmedCount) {}
 
+  /** A delivered order as a statement of account lists it. */
+  public record StatementOrder(
+      long id, long number, LocalDate deliveryDate, BigDecimal total, boolean paid) {}
+
+  /**
+   * A reseller's statement of account for a period (plan PI8): their delivered orders by delivery
+   * date then number, what they come to, and when the statement was made. It has no number.
+   */
+  public record Statement(
+      long resellerId,
+      String resellerName,
+      String resellerMobile,
+      LocalDate from,
+      LocalDate to,
+      Instant generatedAt,
+      List<StatementOrder> orders,
+      BigDecimal delivered,
+      BigDecimal paid,
+      BigDecimal unpaid) {}
+
   /** The order link is text: {@code Resellers} owns the public URL it is built on. */
   public record Reseller(
       long id,

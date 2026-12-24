@@ -431,3 +431,26 @@ export interface AuditEntryView {
   invitationId: number | null;
   changes: AuditChangeView[];
 }
+
+/** A delivered order on a statement of account. */
+export interface StatementOrderView {
+  id: number;
+  number: number;
+  deliveryDate: string;
+  total: number;
+  paid: boolean;
+}
+
+/** A reseller's statement of account for a period of delivery dates, made at `generatedAt`. */
+export interface StatementView {
+  resellerId: number;
+  resellerName: string;
+  resellerMobile: string;
+  from: string;
+  to: string;
+  generatedAt: string;
+  orders: StatementOrderView[];
+  delivered: number;
+  paid: number;
+  unpaid: number;
+}

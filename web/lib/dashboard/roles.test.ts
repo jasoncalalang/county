@@ -12,7 +12,7 @@ const tenant: BusinessView = {
   restrictedDays: [],
 };
 
-const OWNER_ONLY = ["/price-tiers", "/settings", "/staff", "/audit-log"];
+const OWNER_ONLY = ["/price-tiers", "/settings", "/staff", "/audit-log", "/reports"];
 
 describe("roleOf", () => {
   it("is the role the API named", () => {
@@ -55,6 +55,7 @@ describe("navFor", () => {
       "/settings",
       "/staff",
       "/audit-log",
+      "/reports",
     ]);
   });
 
@@ -64,8 +65,10 @@ describe("navFor", () => {
     for (const href of OWNER_ONLY) expect(staff).not.toContain(href);
   });
 
-  it("gives an owner of an API with no roles every link but Staff and Audit log: it has neither", () => {
-    expect(hrefs({ tenant })).toEqual(hrefs({ tenant, role: "owner" }).filter((href) => href !== "/staff" && href !== "/audit-log"));
+  it("gives an owner of an API with no roles every link but Staff, Audit log and Reports: it has none of them", () => {
+    expect(hrefs({ tenant })).toEqual(
+      hrefs({ tenant, role: "owner" }).filter((href) => href !== "/staff" && href !== "/audit-log" && href !== "/reports"),
+    );
     expect(hrefs({ tenant, role: null })).not.toContain("/staff");
   });
 
@@ -84,6 +87,14 @@ describe("navFor", () => {
     expect(hrefs({ tenant: null, role: "owner" })).not.toContain("/audit-log");
   });
 
+  it("shows Reports only when the API said the caller is the owner", () => {
+    expect(hrefs({ tenant, role: "owner" })).toContain("/reports");
+    expect(hrefs({ tenant, role: "staff" })).not.toContain("/reports");
+    expect(hrefs({ tenant })).not.toContain("/reports");
+    expect(hrefs({ tenant, role: null })).not.toContain("/reports");
+    expect(hrefs({ tenant: null, role: "owner" })).not.toContain("/reports");
+  });
+
   it("shows nothing owner-only to a caller with no business", () => {
     for (const href of OWNER_ONLY) expect(hrefs({ tenant: null })).not.toContain(href);
   });
@@ -94,6 +105,7 @@ describe("navFor", () => {
     expect(labels["/settings"]).toBe("Settings");
     expect(labels["/staff"]).toBe("Staff");
     expect(labels["/audit-log"]).toBe("Audit log");
+    expect(labels["/reports"]).toBe("Reports");
     expect(labels["/discrepancies"]).toBe("Delivery reports");
   });
 });

@@ -26,12 +26,18 @@ export function fieldError(error: unknown, field: string): string | undefined {
 
 export type Method = "GET" | "POST" | "PUT" | "DELETE";
 
-export async function request(token: string | undefined, method: Method, path: string, body?: unknown): Promise<Response> {
+export async function request(
+  token: string | undefined,
+  method: Method,
+  path: string,
+  body?: unknown,
+  accept = "application/json",
+): Promise<Response> {
   return fetch(`/api${path}`, {
     method,
     cache: "no-store",
     headers: {
-      accept: "application/json",
+      accept,
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
@@ -47,7 +53,7 @@ async function parse<T>(response: Response): Promise<T> {
 
 /** What `callApi` needs from the outside world, so the retry runs without a browser. */
 export interface Transport {
-  request: (token: string | undefined, method: Method, path: string, body?: unknown) => Promise<Response>;
+  request: (token: string | undefined, method: Method, path: string, body?: unknown, accept?: string) => Promise<Response>;
   getSession: () => Promise<{ idToken?: string; error?: string } | null>;
   signOut: (options: { redirectTo: string }) => Promise<unknown>;
 }
@@ -59,17 +65,32 @@ export async function callApi<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  let response = await transport.request(token, method, path, body);
+  return parse<T>(await sendApi(transport, token, method, path, body));
+}
+
+/**
+ * The request with the one retry after a 401, answering the response itself: for an answer that
+ * is not JSON, such as a downloaded file. A second 401 signs out and rejects.
+ */
+export async function sendApi(
+  transport: Transport,
+  token: string | undefined,
+  method: Method,
+  path: string,
+  body?: unknown,
+  accept?: string,
+): Promise<Response> {
+  let response = await transport.request(token, method, path, body, accept);
   if (response.status === 401) {
     const fresh = await transport.getSession();
     // One retry, and only with a token other than the one just refused.
-    if (fresh?.idToken && !fresh.error && fresh.idToken !== token) response = await transport.request(fresh.idToken, method, path, body);
+    if (fresh?.idToken && !fresh.error && fresh.idToken !== token) response = await transport.request(fresh.idToken, method, path, body, accept);
     if (response.status === 401) {
       await transport.signOut({ redirectTo: "/?reason=expired" });
       throw new ApiError({ status: 401, detail: "Please sign in again" });
     }
   }
-  return parse<T>(response);
+  return response;
 }
 
 /** What the verbs call through: `callApi` with the transport and the token already chosen. */
@@ -91,7 +112,8 @@ export function apiVerbs(call: Call): Verbs {
   };
 }
 
-const transport: Transport = { request, getSession, signOut };
+/** The browser's transport: the relative URL /api and the Auth.js session. */
+export const transport: Transport = { request, getSession, signOut };
 
 export function useApi() {
   const { data } = useSession();

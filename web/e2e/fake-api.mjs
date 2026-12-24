@@ -88,6 +88,8 @@ const OWNER_ONLY = [
   ["PUT", /^\/settings\/delivery-calendar\/blackouts\/[^/]+$/],
   ["DELETE", /^\/settings\/delivery-calendar\/blackouts\/[^/]+$/],
   ["PUT", /^\/resellers\/\d+\/delivery-days$/],
+  ["GET", /^\/exports\/[^/]+$/],
+  ["GET", /^\/resellers\/\d+\/statement$/],
 ];
 
 /** Price times quantity in centavos, rounded half up, from integers so floats cannot drift. */
@@ -461,6 +463,115 @@ const AUDIT_LIST = {
   legacy: (a, b) => b.id - a.id,
 };
 
+// Reports (plan PI8): the four files and the statement, written as the API writes them.
+const MAX_DAYS = 366;
+const ENTER_DATE = "Enter a date such as 2026-11-05";
+/** The period of a file or a statement, or null once a 422 on its parameter has been sent. */
+function readPeriod(res, url) {
+  const from = url.searchParams.get("from") ?? "";
+  const to = url.searchParams.get("to") ?? "";
+  const errors = {};
+  if (!isDate(from)) errors.from = ENTER_DATE;
+  if (!isDate(to)) errors.to = ENTER_DATE;
+  if (!errors.from && !errors.to) {
+    const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1;
+    if (days < 1) errors.to = "Use a date on or after the start date";
+    else if (days > MAX_DAYS) errors.to = `Use a period of at most ${MAX_DAYS} days`;
+  }
+  if (Object.keys(errors).length) return problem(res, 422, "Check the submitted fields", errors), null;
+  return { from, to };
+}
+const inPeriod = (o, period) => o.deliveryDate >= period.from && o.deliveryDate <= period.to;
+/** A text cell: quoted, quotes doubled, and a leading ' before what a spreadsheet would evaluate. */
+const csvText = (value) => {
+  const text = String(value ?? "");
+  return `"${(/^[ \t\r\n]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
+};
+const csvMoney = (value) => (Math.round(value * 100) / 100).toFixed(2);
+const csvMobile = (stored) => csvText(/^\+639\d{9}$/.test(stored) ? `0${stored.slice(3, 6)} ${stored.slice(6, 9)} ${stored.slice(9)}` : stored);
+const manilaWall = (iso) => new Date(Date.parse(iso) + 8 * 3600_000).toISOString().slice(0, 19).replace("T", " ");
+function sendCsv(res, name, period, header, rows) {
+  res.writeHead(200, {
+    "content-type": "text/csv; charset=utf-8",
+    "content-disposition": `attachment; filename="county-${name}-${period.from}-to-${period.to}.csv"`,
+    "x-content-type-options": "nosniff",
+  });
+  res.end(`\uFEFF${[header.map(csvText).join(","), ...rows.map((row) => row.join(","))].map((record) => `${record}\r\n`).join("")}`);
+}
+const byDelivery = (a, b) => (a.deliveryDate < b.deliveryDate ? -1 : a.deliveryDate > b.deliveryDate ? 1 : a.number - b.number);
+/** Delivered orders of the period, grouped by a key, with their count, sales and paid part. */
+function salesBy(period, key) {
+  const groups = new Map();
+  for (const o of db.orders.filter((y) => y.status === "delivered" && inPeriod(y, period))) {
+    const group = groups.get(key(o)) ?? { key: key(o), orders: 0, sales: 0, paid: 0 };
+    group.orders += 1;
+    group.sales += o.total;
+    if (o.paid) group.paid += o.total;
+    groups.set(key(o), group);
+  }
+  return [...groups.values()];
+}
+function exportFile(res, name, period) {
+  const reseller = (id) => db.resellers.find((r) => r.id === id);
+  if (name === "orders") {
+    const rows = db.orders
+      .filter((o) => inPeriod(o, period))
+      .sort(byDelivery)
+      .flatMap((o) =>
+        o.lines.map((l) => [o.number, manilaWall(o.placedAt), o.deliveryDate, o.status, o.paid ? "yes" : "no", csvText(reseller(o.resellerId)?.name), csvMobile(reseller(o.resellerId)?.mobile), csvText(l.productName), csvText(l.unit), String(l.quantity), csvMoney(l.price), csvMoney(l.total), csvText(o.note)]),
+      );
+    return sendCsv(res, name, period, ["Order", "Placed at (Manila)", "Delivery date", "Status", "Paid", "Reseller", "Mobile", "Product", "Unit", "Quantity", "Unit price", "Line total", "Note"], rows);
+  }
+  if (name === "sales-by-reseller") {
+    const rows = salesBy(period, (o) => o.resellerId)
+      .map((g) => ({ ...g, reseller: reseller(g.key) }))
+      .sort((a, b) => a.reseller.name.toLowerCase().localeCompare(b.reseller.name.toLowerCase()) || a.key - b.key)
+      .map((g) => [csvText(g.reseller.name), csvMobile(g.reseller.mobile), g.orders, csvMoney(g.sales), csvMoney(g.paid), csvMoney(g.sales - g.paid)]);
+    return sendCsv(res, name, period, ["Reseller", "Mobile", "Orders", "Sales", "Paid", "Unpaid"], rows);
+  }
+  if (name === "sales-by-product") {
+    const products = new Map();
+    for (const o of db.orders.filter((y) => y.status === "delivered" && inPeriod(y, period)))
+      for (const l of o.lines) {
+        const sold = products.get(l.productId) ?? { quantity: 0, sales: 0 };
+        sold.quantity += l.quantity;
+        sold.sales += l.total;
+        products.set(l.productId, sold);
+      }
+    const rows = [...products.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([id, sold]) => {
+        const p = db.products.find((q) => q.id === id);
+        return [csvText(p?.name), csvText(p?.unit), String(Math.round(sold.quantity * 1000) / 1000), csvMoney(sold.sales)];
+      });
+    return sendCsv(res, name, period, ["Product", "Unit", "Quantity", "Sales"], rows);
+  }
+  if (name === "sales-by-date") {
+    const rows = salesBy(period, (o) => o.deliveryDate)
+      .sort((a, b) => (a.key < b.key ? -1 : 1))
+      .map((g) => [g.key, g.orders, csvMoney(g.sales), csvMoney(g.paid), csvMoney(g.sales - g.paid)]);
+    return sendCsv(res, name, period, ["Delivery date", "Orders", "Sales", "Paid", "Unpaid"], rows);
+  }
+  return problem(res, 404, "Not found");
+}
+function statementOf(reseller, period) {
+  const orders = db.orders.filter((o) => o.resellerId === reseller.id && o.status === "delivered" && inPeriod(o, period)).sort(byDelivery);
+  const delivered = orders.reduce((sum, o) => sum + Math.round(o.total * 100), 0) / 100;
+  const paid = orders.filter((o) => o.paid).reduce((sum, o) => sum + Math.round(o.total * 100), 0) / 100;
+  return {
+    resellerId: reseller.id,
+    resellerName: reseller.name,
+    resellerMobile: reseller.mobile,
+    from: period.from,
+    to: period.to,
+    generatedAt: new Date(clockNow()).toISOString(),
+    orders: orders.map(({ id, number, deliveryDate, total, paid: isPaid }) => ({ id, number, deliveryDate, total, paid: isPaid })),
+    delivered,
+    paid,
+    unpaid: Math.round((delivered - paid) * 100) / 100,
+  };
+}
+
 async function body(req) {
   let text = "";
   for await (const chunk of req) text += chunk;
@@ -816,6 +927,20 @@ createServer(async (req, res) => {
       const paging = new URL(url);
       paging.searchParams.delete("q");
       return pageOf(res, paging, db.audit.filter((e) => area === null || auditArea(e.action) === area), AUDIT_LIST);
+    }
+    // Reports (plan PI8); an API from before them has none of these paths.
+    if ((x = m(/^\/exports\/([^/]+)$/)) && req.method === "GET") {
+      if (db.legacy) return problem(res, 404, "Not found");
+      const period = readPeriod(res, url);
+      return period && exportFile(res, x[1], period);
+    }
+    if ((x = m(/^\/resellers\/(\d+)\/statement$/)) && req.method === "GET") {
+      if (db.legacy) return problem(res, 404, "Not found");
+      const period = readPeriod(res, url);
+      if (!period) return;
+      const reseller = db.resellers.find((r) => r.id === Number(x[1]));
+      if (!reseller) return problem(res, 404, "Not found");
+      return send(res, 200, statementOf(reseller, period));
     }
     if (path === "/products") {
       if (req.method === "POST") {

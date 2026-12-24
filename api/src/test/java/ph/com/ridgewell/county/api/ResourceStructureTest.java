@@ -160,7 +160,7 @@ class ResourceStructureTest {
 
   /**
    * The table without the staff and invitation operations that PI5 added to the 41 before it, and
-   * without the audit log and the delivery calendar that came after.
+   * without the audit log, the delivery calendar and the reports that came after.
    */
   private static Map<String, Access> beforePi5() {
     Map<String, Access> before = new TreeMap<>(AccessTable.LEVELS);
@@ -174,6 +174,11 @@ class ResourceStructureTest {
             operation ->
                 operation.matches(
                     "[A-Z]+ (settings/delivery-calendar(/.*)?|resellers/\\{id}/delivery-days)"));
+    // And the reports, which PI8 added after that.
+    before
+        .keySet()
+        .removeIf(
+            operation -> operation.matches("[A-Z]+ (exports(/.*)?|resellers/\\{id}/statement)"));
     return before;
   }
 
@@ -198,6 +203,7 @@ class ResourceStructureTest {
     areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
+    areas.put("resellers/{id}/statement", "OwnerReportResource");
     areas.put("price-tiers", "OwnerPriceTierResource");
     areas.put("products", "OwnerCatalogResource");
     areas.put("production-run", "OwnerCatalogResource");
@@ -208,6 +214,7 @@ class ResourceStructureTest {
     areas.put("staff", "OwnerStaffResource");
     areas.put("invitations", "InvitationResource");
     areas.put("audit-log", "OwnerAuditResource");
+    areas.put("exports", "OwnerReportResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;
@@ -278,6 +285,22 @@ class ResourceStructureTest {
             "PUT resellers/{id}/delivery-days"),
         operations("OwnerDeliveryCalendarResource"));
     Class<?> resource = load(API + "OwnerDeliveryCalendarResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+    for (Method m : resource.getDeclaredMethods())
+      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
+  }
+
+  @Test
+  void theReportsAreOnlyReadAndOnlyByTheOwnerInTheirOwnAuthenticatedResource() {
+    assertEquals(
+        Set.of(
+            "GET exports/orders",
+            "GET exports/sales-by-reseller",
+            "GET exports/sales-by-product",
+            "GET exports/sales-by-date",
+            "GET resellers/{id}/statement"),
+        operations("OwnerReportResource"));
+    Class<?> resource = load(API + "OwnerReportResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())
       if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());

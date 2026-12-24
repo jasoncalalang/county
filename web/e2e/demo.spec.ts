@@ -1,6 +1,7 @@
 // The demo script of functional spec section 10, against e2e/fake-api.mjs. The Google step is
 // replaced by a minted Auth.js session cookie; everything after sign-in is the real web app.
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { E2E_AUTH_SECRET } from "../playwright.config";
@@ -2572,7 +2573,7 @@ test("the Audit log: an API from before staff shows no link, and an owner's API 
 
 // Found by the owner journey with CI's wider font (PI6, E5): a tenth link, Audit log, left the
 // business name no room in the app bar. Every width of the desktop bar keeps the name whole and
-// every link on the screen.
+// every link on the screen, and so it does with the eleventh, Reports (plan PI8, E4).
 test("the app bar keeps the business name whole beside every owner link, from 900 px up", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, STAFF_SEED);
   const renamed = { name: "Nena's Longganisa House", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
@@ -2582,6 +2583,7 @@ test("the app bar keeps the business name whole beside every owner link, from 90
     await page.goto("/orders");
     const nav = page.getByRole("navigation", { name: "Dashboard" });
     await expect(nav.getByRole("link", { name: "Audit log" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Reports", exact: true })).toBeVisible();
     const name = page.getByRole("banner").getByText("Nena's Longganisa House");
     await expect(name).toBeVisible();
     const { scrollWidth, clientWidth } = await name.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
@@ -2777,7 +2779,7 @@ test("delivery calendar: the owner sets a reseller's days in a dialog, the row s
   expect(refused).toEqual([]);
 });
 
-test("phone: Resellers with a reseller's delivery days line fits 390 px", async ({ browser, baseURL, request }) => {
+test("phone: Resellers with a reseller's delivery days line and the Statement link fits 390 px", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, {
     ...CALENDAR_SEED,
     resellers: [[unbroken("R", 80), "0917 123 4567"]],
@@ -2789,4 +2791,251 @@ test("phone: Resellers with a reseller's delivery days line fits 390 px", async 
   await expect(visibleText(page, "Delivered Mon, Wed, Fri and Sat")).toBeVisible();
   await expectFits(page, "Resellers with delivery days");
   await expectInView(page.getByRole("button", { name: "Delivery days" }).filter({ visible: true }).first(), "Delivery days");
+  await expectInView(page.getByRole("link", { name: "Statement" }).filter({ visible: true }).first(), "Statement");
+});
+
+// Reports (plan PI8). The four files of a period of delivery dates, saved from a fetch with the
+// bearer token: the address holds the file's name and two dates, never a name or a number.
+// Each with an amount the delivered order of 10 packs at 120 and 150 kg at 320 puts in it.
+const REPORT_BUTTONS: [label: string, name: string, amount: string][] = [
+  ["Orders", "orders", "48000.00"],
+  ["Sales by reseller", "sales-by-reseller", "49200.00"],
+  ["Sales by product", "sales-by-product", "48000.00"],
+  ["Sales by delivery date", "sales-by-date", "49200.00"],
+];
+
+/** Every request the page sends to the API, as its address. */
+function apiAddresses(page: Page) {
+  const addresses: string[] = [];
+  page.on("request", (r) => new URL(r.url()).pathname.startsWith("/api/") && addresses.push(decodeURIComponent(r.url())));
+  return addresses;
+}
+
+/** The two dates of the screen on view: a screen left earlier stays in the page, hidden, with its own. */
+async function typePeriod(page: Page, from: string, to: string) {
+  await page.getByLabel("From").filter({ visible: true }).fill(from);
+  await page.getByLabel("To", { exact: true }).filter({ visible: true }).fill(to);
+}
+
+test("reports: each button saves its file for the typed period, with the byte order mark, and no address holds a name or a number", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  await pinSaturday(request);
+  const orderId = await placeOrder(request, link, ORDINARY_LINES);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!);
+  const addresses = apiAddresses(page);
+
+  await page.goto("/orders");
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Reports" })).toBeVisible();
+  await expect(page.getByText("These files hold your resellers' names and mobile numbers. Keep them safe.")).toBeVisible();
+  await typePeriod(page, "2099-06-01", "2099-06-30");
+  for (const [label, name, amount] of REPORT_BUTTONS) {
+    const saved = page.waitForEvent("download");
+    await page.getByRole("button", { name: label, exact: true }).click();
+    const file = await saved;
+    expect(file.suggestedFilename()).toBe(`county-${name}-2099-06-01-to-2099-06-30.csv`);
+    const bytes = await readFile((await file.path())!);
+    expect([...bytes.subarray(0, 3)], `${label} starts with the byte order mark`).toEqual([0xef, 0xbb, 0xbf]);
+    expect(bytes.toString("utf8"), `${label} holds the delivered order`).toContain(amount);
+  }
+  await expect(page).toHaveURL(/\/reports$/);
+  const exports = addresses.filter((address) => address.includes("/api/exports/"));
+  expect(exports).toHaveLength(4);
+  for (const address of addresses) {
+    for (const secret of ["Aling", "Rosa", "917", "4567"]) expect(address, `${address} holds ${secret}`).not.toContain(secret);
+  }
+
+  // A period that ends before it starts is refused on the page, and nothing is asked.
+  await typePeriod(page, "2099-06-30", "2099-06-01");
+  await page.getByRole("button", { name: "Orders", exact: true }).click();
+  await expect(page.getByText("Use a date on or after the start date")).toBeVisible();
+  expect(addresses.filter((address) => address.includes("/api/exports/"))).toHaveLength(4);
+});
+
+test("reports: staff have no link, and /reports says only the owner can open it and asks the API for nothing", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  expect((await request.get(`${API}/exports/orders?from=2099-06-01&to=2099-06-30`, { headers: OWNER })).status()).toBe(403);
+  const page = await signedIn(browser, baseURL!);
+  const addresses = apiAddresses(page);
+
+  await page.goto("/orders");
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await expect(nav.getByRole("link", { name: "Orders", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Reports", exact: true })).toHaveCount(0);
+  await page.goto("/reports");
+  await expect(page.getByText("Only the owner can open this page")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sales by reseller" })).toHaveCount(0);
+  expect(addresses.filter((address) => address.includes("/api/exports/"))).toEqual([]);
+});
+
+test("reports: signed out, /reports sends you to sign in", async ({ page }) => {
+  await page.goto("/reports");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("reports: an API from before them answers 404, and the download says so in plain words", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/reports");
+  await typePeriod(page, "2099-06-01", "2099-06-30");
+  await page.getByRole("button", { name: "Orders", exact: true }).click();
+  await expect(page.getByText("Could not download, try again")).toBeVisible();
+  await expect(page).toHaveURL(/\/reports$/);
+  expect(errors).toEqual([]);
+});
+
+test("phone: Reports fits 390 px", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/reports");
+  await expect(page.getByRole("button", { name: "Sales by delivery date" })).toBeVisible();
+  await expectFits(page, "Reports");
+  for (const [label] of REPORT_BUTTONS) await expectInView(page.getByRole("button", { name: label, exact: true }), label);
+  await expectInView(page.getByLabel("To", { exact: true }), "To");
+});
+
+// The statement of account (plan PI8): a reseller's delivered orders of a period and their totals,
+// a page the owner prints. It is not a BIR document, and says so.
+const NOT_FOR_INPUT_TAX = "THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX";
+
+/** A reseller named in markup with one delivered order of ₱49,200.00 and one placed order of ₱320.00. */
+async function statementBusiness(request: APIRequestContext, name = MARKUP): Promise<number> {
+  const [link] = await freshBusiness(request, { ...CALENDAR_SEED, resellers: [[name, "0917 123 4567"]] });
+  await pinSaturday(request);
+  const delivered = await placeOrder(request, link, ORDINARY_LINES);
+  await confirmOrder(request, delivered);
+  await deliverOrder(request, delivered);
+  await placeOrder(request, link, [["Tocino", 1]]);
+  return resellerIdOf(request, name);
+}
+
+test("statement: from a reseller's row, for a typed period, the title, the business, the reseller, the period, the delivered orders, the totals and the line", async ({ browser, baseURL, request }) => {
+  const id = await statementBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const addresses = apiAddresses(page);
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => (dialogs.push(dialog.message()), dialog.dismiss()));
+
+  await page.goto("/resellers");
+  await page.getByRole("table").getByRole("row", { name: /img src/ }).getByRole("link", { name: "Statement" }).click();
+  await expect(page).toHaveURL(new RegExp(`/resellers/${id}/statement$`));
+  await expect(page.getByRole("heading", { name: "Statement of account" })).toBeVisible();
+  await typePeriod(page, "2099-06-01", "2099-06-30");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+
+  // Resellers stays in the page, hidden, after the link is followed: only what is on screen counts.
+  const main = page.getByRole("main");
+  const shown = (text: string) => main.getByText(text, { exact: true }).filter({ visible: true });
+  await expect(shown("Mon, 1 Jun 2099 to Tue, 30 Jun 2099")).toBeVisible();
+  await expect(shown("Nena's Longganisa")).toBeVisible();
+  await expect(shown(MARKUP)).toBeVisible();
+  await expect(shown("0917 123 4567")).toBeVisible();
+  const rows = main.getByRole("table").locator("tbody tr");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("₱49,200.00");
+  await expect(rows.first()).toContainText("Unpaid");
+  await expect(main.getByText("₱320.00")).toHaveCount(0);
+  const totals = main.getByRole("definition");
+  await expect(main.getByRole("term").filter({ hasText: /^Delivered$/ })).toBeVisible();
+  await expect(totals.filter({ hasText: "₱0.00" })).toHaveCount(1);
+  await expect(totals.filter({ hasText: "₱49,200.00" })).toHaveCount(2);
+  await expect(main.getByText(NOT_FOR_INPUT_TAX)).toBeVisible();
+  await expect(main.locator("img")).toHaveCount(0);
+  expect(await main.innerText()).not.toMatch(/invoice|receipt/i);
+  expect(dialogs).toEqual([]);
+  for (const address of addresses) {
+    for (const secret of ["img", "917", "4567"]) expect(address, `${address} holds ${secret}`).not.toContain(secret);
+  }
+
+  // On paper: the statement and its line, without the dates' inputs or the Print button.
+  await page.emulateMedia({ media: "print" });
+  await expect(main.getByText(NOT_FOR_INPUT_TAX)).toBeVisible();
+  await expect(page.getByLabel("From")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+
+  // A period that ends before it starts is refused on the page, and nothing is asked.
+  const asked = addresses.length;
+  await typePeriod(page, "2099-06-30", "2099-06-01");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(page.getByText("Use a date on or after the start date")).toBeVisible();
+  expect(addresses.slice(asked).filter((address) => address.includes("/statement"))).toEqual([]);
+});
+
+test("statement: staff have no Statement link, and a statement says only the owner can open it and asks the API for nothing", async ({ browser, baseURL, request }) => {
+  const id = await statementBusiness(request, "Aling Rosa");
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  expect((await request.get(`${API}/resellers/${id}/statement?from=2099-06-01&to=2099-06-30`, { headers: OWNER })).status()).toBe(403);
+  const page = await signedIn(browser, baseURL!);
+  const addresses = apiAddresses(page);
+
+  await page.goto("/resellers");
+  await expect(page.getByRole("table").getByRole("row", { name: /Aling Rosa/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Statement" })).toHaveCount(0);
+  await page.goto(`/resellers/${id}/statement`);
+  await expect(page.getByText("Only the owner can open this page")).toBeVisible();
+  await expect(page.getByText(NOT_FOR_INPUT_TAX)).toHaveCount(0);
+  expect(addresses.filter((address) => address.includes("/statement"))).toEqual([]);
+});
+
+test("statement: signed out, a statement sends you to sign in", async ({ page }) => {
+  await page.goto("/resellers/1/statement");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("statement: an API from before it answers 404, and the page says so in plain words", async ({ browser, baseURL, request }) => {
+  const id = await statementBusiness(request, "Aling Rosa");
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto(`/resellers/${id}/statement`);
+  await expect(page.getByText("Could not load the statement, try again")).toBeVisible();
+  await expect(page.getByText(NOT_FOR_INPUT_TAX)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("phone: Statement fits 390 px with a name of 80 characters without a space", async ({ browser, baseURL, request }) => {
+  const id = await statementBusiness(request, unbroken("R", 80));
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto(`/resellers/${id}/statement`);
+  await typePeriod(page, "2099-06-01", "2099-06-30");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(page.getByText(NOT_FOR_INPUT_TAX)).toBeVisible();
+  await expectFits(page, "Statement");
+  await expectInView(page.getByRole("button", { name: "Print" }), "Print");
+  await expectInView(page.getByRole("button", { name: "Show", exact: true }), "Show");
+});
+
+// Found by the owner journey on the real stack (J1.14): Next keeps Reports in the page, hidden, after
+// the owner moves on, and both screens named their date inputs period-from and period-to, so the
+// statement's From and To labels could point at Reports' hidden inputs: which ones depends on the
+// order of the two screens in the page, so the test asks for ids that are not shared.
+test("statement: opened after Reports, its From and To are its own inputs", async ({ browser, baseURL, request }) => {
+  await statementBusiness(request, "Aling Rosa");
+  const page = await signedIn(browser, baseURL!);
+  // Resellers first, then Reports, as in the journey: the screen opened later comes first in the page.
+  await page.goto("/resellers");
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await expect(page.getByRole("table").getByRole("row", { name: /Aling Rosa/ })).toBeVisible();
+  await nav.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sales by reseller" })).toBeVisible();
+  await nav.getByRole("link", { name: "Resellers", exact: true }).click();
+  await page.getByRole("table").getByRole("row", { name: /Aling Rosa/ }).getByRole("link", { name: "Statement" }).click();
+  await expect(page.getByRole("heading", { name: "Statement of account" })).toBeVisible();
+  // A label names the first element with its id, so an id the hidden screen also uses can name the hidden input.
+  const ids = await page.evaluate(() => [...document.querySelectorAll("input[id]")].map((input) => input.id));
+  expect(ids.length, "the statement's two dates and Reports' two hidden ones").toBe(4);
+  expect(new Set(ids).size, `ids in the page: ${ids.join(", ")}`).toBe(ids.length);
+  await expect(page.getByLabel("From").filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByLabel("To", { exact: true }).filter({ visible: true })).toHaveCount(1);
+  await typePeriod(page, "2099-06-01", "2099-06-30");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(page.getByRole("main").getByText("Mon, 1 Jun 2099 to Tue, 30 Jun 2099").filter({ visible: true })).toBeVisible();
 });

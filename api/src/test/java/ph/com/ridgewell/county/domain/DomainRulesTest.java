@@ -110,6 +110,16 @@ class DomainRulesTest {
   }
 
   @Test
+  void aStoredMobileIsDisplayedAsTheDashboardShowsItAndReadsBack() {
+    assertEquals("0917 123 4567", PhilippineMobile.display("+639171234567"));
+    assertEquals("0998 765 4321", PhilippineMobile.display("+639987654321"));
+    assertEquals(
+        "+639171234567", PhilippineMobile.normalize(PhilippineMobile.display("+639171234567")));
+    // As web/lib/format.ts formatMobile: anything not in the stored form is written as it is.
+    assertEquals("12345", PhilippineMobile.display("12345"));
+  }
+
+  @Test
   void rejectsMalformedMobileNumbers() {
     for (String value :
         List.of(

@@ -257,4 +257,111 @@ class ProductImportApiTest {
         .statusCode(201);
     assertEquals(List.of(formula, sql), column(stored(tenant), "name"));
   }
+
+  private static final String REPEATED = "This name is in the file more than once";
+  private static final String TAKEN = "An active product already has this name";
+
+  private static String inactive(String name) {
+    return "{\"name\":\"" + name + "\",\"unit\":\"pack\",\"price\":1,\"active\":false}";
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-repeated",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-repeated")})
+  void aNameRepeatedInTheFileInAnyCaseOrPaddingIsRefusedOnEachLaterRow() throws SQLException {
+    long tenant = business("import-products-repeated");
+    var response =
+        postProducts(
+            body(
+                UUID.randomUUID(),
+                product("Hamonado", "pack", "120"),
+                product("Embutido", "pack", "60"),
+                product("  HAMONADO ", "pack", "120"),
+                product("hamonado", "kg", "99")));
+    response.then().statusCode(422);
+    assertEquals(
+        Map.of("rows[2].name", REPEATED, "rows[3].name", REPEATED),
+        response.jsonPath().getMap("errors"));
+    assertEquals(List.of(), stored(tenant));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-taken",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-taken")})
+  void aNameAnActiveProductHasIsRefusedOnItsRowAndAnInactiveOneBlocksNothing()
+      throws SQLException {
+    long tenant = business("import-products-taken");
+    try (Connection c = source.getConnection()) {
+      ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long old = ReportFixtures.product(c, tenant, "Embutido", "pack", "60");
+      TestSql.execute(c, "UPDATE product SET active = false WHERE id = ?", old);
+    }
+    var response =
+        postProducts(
+            body(
+                UUID.randomUUID(),
+                product("Embutido", "pack", "60"),
+                product(" hamonADO", "pack", "125")));
+    response.then().statusCode(422);
+    assertEquals(Map.of("rows[1].name", TAKEN), response.jsonPath().getMap("errors"));
+    assertEquals(2, stored(tenant).size());
+    postProducts(body(UUID.randomUUID(), product("Embutido", "pack", "60")))
+        .then()
+        .statusCode(201);
+    assertEquals(
+        List.of("Hamonado", "Embutido", "Embutido"), column(stored(tenant), "name"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-inactive",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-inactive")})
+  void aRowCreatedInactiveNeitherBlocksANameNorIsBlockedByOne() throws SQLException {
+    long tenant = business("import-products-inactive");
+    postProducts(
+            body(
+                UUID.randomUUID(),
+                inactive("Hamonado"),
+                product("Hamonado", "pack", "120"),
+                inactive("hamonado")))
+        .then()
+        .statusCode(201)
+        .body("created", is(3));
+    postProducts(body(UUID.randomUUID(), inactive("Hamonado"))).then().statusCode(201);
+    assertEquals(List.of(false, true, false, false), column(stored(tenant), "active"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-first",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-first")})
+  void aRowHasOneMessageTheUnitThenTheFileThenTheListAndEveryRowIsInTheAnswer()
+      throws SQLException {
+    long tenant = business("import-products-first");
+    try (Connection c = source.getConnection()) {
+      ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+    }
+    var response =
+        postProducts(
+            body(
+                UUID.randomUUID(),
+                product("Hamonado", "pack", "120"),
+                product("Hamonado", "pack", "120"),
+                "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":1,"
+                    + "\"minOrderQuantity\":0.5}"));
+    response.then().statusCode(422);
+    assertEquals(
+        Map.of(
+            "rows[0].name", TAKEN,
+            "rows[1].name", REPEATED,
+            "rows[2].minOrderQuantity",
+                "Use a whole number: this product is sold by the pack"),
+        response.jsonPath().getMap("errors"));
+  }
 }

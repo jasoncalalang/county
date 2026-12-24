@@ -28,7 +28,7 @@ import ph.com.ridgewell.county.domain.OrderRules.Actor;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
-import ph.com.ridgewell.county.domain.Unit;
+import ph.com.ridgewell.county.domain.UnitRules;
 
 /**
  * Short-delivery reports (ADR 0012). A report is a separate record against a delivered order: it
@@ -266,10 +266,10 @@ public class Discrepancies {
         throw Refusal.field(field + ".productId", "This product is already on another line");
       var from = ordered.get(line.productId());
       if (from == null) throw Refusal.field(field + ".productId", "This product is not on the order");
-      if (!Unit.of(from.unit).allows(line.receivedQuantity()))
+      if (!UnitRules.allows(from.fractional, line.receivedQuantity()))
         throw Refusal.field(
             field + ".receivedQuantity",
-            from.productName + " is sold by the " + from.unit + ", so enter a whole number");
+            from.productName + " is sold by the " + from.unitName + ", so enter a whole number");
       try {
         captured.add(
             LineCapture.received(

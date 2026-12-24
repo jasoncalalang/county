@@ -252,6 +252,12 @@ components:
         id:
           type: integer
           format: int64
+        variantId:
+          type: integer
+          format: int64
+        variantLabel:
+          type: string
+          description: "That variant's label, empty for none"
         unit:
           type: string
         fractional:

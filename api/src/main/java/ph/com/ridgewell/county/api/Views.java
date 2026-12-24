@@ -123,6 +123,8 @@ public final class Views {
   @Schema(name = "CatalogSellingUnitView")
   public record CatalogSellingUnit(
       long id,
+      long variantId,
+      @Schema(description = "That variant's label, empty for none") String variantLabel,
       String unit,
       boolean fractional,
       @Schema(description = "How many of the product's base unit it contains; 1 for that unit")

@@ -18,11 +18,13 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.UnitRules;
+import ph.com.ridgewell.county.domain.VariantRules;
 
 /** Prices submitted lines for a reseller; shared by placing an order and creating a quote. */
 @ApplicationScoped
 public class Pricing {
   @Inject SellingUnits sellingUnits;
+  @Inject Variants variants;
 
   /**
    * A submitted line priced for a reseller: the product and the selling unit as read under the
@@ -62,13 +64,14 @@ public class Pricing {
   Priced price(Reseller reseller, List<Requests.Line> submitted) {
     var named = named(reseller.tenantId, submitted);
     Map<Long, Product> products = locked(reseller.tenantId, named);
-    // After the locks: a price, or a selling unit retired, by an edit that was waited for.
+    // After the locks: a price, or a selling unit or variant retired, by an edit waited for.
     var sold = sellingUnits.of(reseller.tenantId, products.keySet());
+    var retired = variants.retired(reseller.tenantId);
     List<PricedLine> lines = new ArrayList<>();
     BigDecimal total = new BigDecimal("0.00");
     for (var each : named) {
       long product = each.item().productId();
-      var line = priced(reseller, each, products.get(product), sold.get(product));
+      var line = priced(reseller, each, products.get(product), sold.get(product), retired);
       total = total.add(line.total());
       if (total.compareTo(Money.MAXIMUM) > 0)
         throw Refusal.field("lines", "Order total is too large");
@@ -106,7 +109,11 @@ public class Pricing {
   }
 
   private static PricedLine priced(
-      Reseller reseller, Named each, Product product, List<Results.SellingUnit> sold) {
+      Reseller reseller,
+      Named each,
+      Product product,
+      List<Results.SellingUnit> sold,
+      Set<Long> retired) {
     var sellingUnit =
         sold.stream()
             .filter(s -> s.id() == each.item().sellingUnitId())
@@ -115,13 +122,16 @@ public class Pricing {
     BigDecimal quantity = each.line().quantity();
     String field = each.line().item().field();
     if (!product.active) throw each.refusal(field, product.name + " is no longer available");
+    String name = VariantRules.named(product.name, sellingUnit.variantLabel());
+    if (retired.contains(sellingUnit.variantId()))
+      throw each.refusal(field, name + " is no longer available");
     if (!sellingUnit.active())
       throw each.refusal(
-          field, product.name + " by the " + sellingUnit.unit() + " is no longer available");
+          field, name + " by the " + sellingUnit.unit() + " is no longer available");
     if (!UnitRules.allows(sellingUnit.fractional(), quantity))
       throw each.refusal(
           "quantity",
-          product.name + " is sold by the " + sellingUnit.unit() + ", so enter a whole number");
+          name + " is sold by the " + sellingUnit.unit() + ", so enter a whole number");
     BigDecimal price = price(reseller, sellingUnit);
     final BigDecimal total;
     try {

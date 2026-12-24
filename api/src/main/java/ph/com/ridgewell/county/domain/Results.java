@@ -139,7 +139,13 @@ public final class Results {
 
   /** A unit a reseller may order a product by, at the reseller's price. */
   public record CatalogSellingUnit(
-      long id, String unit, boolean fractional, int contains, BigDecimal price) {}
+      long id,
+      long variantId,
+      String variantLabel,
+      String unit,
+      boolean fractional,
+      int contains,
+      BigDecimal price) {}
 
   /** A product a reseller may order. The minimum and what is ordered are in its base unit. */
   public record CatalogProduct(

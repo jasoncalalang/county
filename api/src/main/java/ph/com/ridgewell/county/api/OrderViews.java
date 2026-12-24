@@ -105,7 +105,13 @@ final class OrderViews {
                             .map(
                                 u ->
                                     new Views.CatalogSellingUnit(
-                                        u.id(), u.unit(), u.fractional(), u.contains(), u.price()))
+                                        u.id(),
+                                        u.variantId(),
+                                        u.variantLabel(),
+                                        u.unit(),
+                                        u.fractional(),
+                                        u.contains(),
+                                        u.price()))
                             .toList()))
             .toList(),
         c.recentOrders().stream()

@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
@@ -120,6 +121,13 @@ public class Variants {
         .stream()
         .map(Variants::view)
         .collect(Collectors.groupingBy(Results.Variant::productId));
+  }
+
+  /** The ids of the business's retired variants, which are neither listed nor ordered. */
+  Set<Long> retired(long tenantId) {
+    return ProductVariant.<ProductVariant>stream("tenantId = ?1 and active = false", tenantId)
+        .map(v -> v.id)
+        .collect(Collectors.toSet());
   }
 
   private static Results.Variant view(ProductVariant v) {

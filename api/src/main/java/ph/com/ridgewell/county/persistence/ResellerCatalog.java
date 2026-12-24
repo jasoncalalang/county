@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
@@ -27,6 +28,7 @@ public class ResellerCatalog {
   @Inject OrderWindows windows;
   @Inject ResellerLinks links;
   @Inject SellingUnits sellingUnits;
+  @Inject Variants variants;
 
   @Transactional
   public Results.Catalog catalog(String token) {
@@ -53,23 +55,30 @@ public class ResellerCatalog {
         Product.list("tenantId = ?1 and active = true", Sort.by("id"), reseller.tenantId);
     // After the products: one added between the two reads has no selling units in an earlier one.
     var sold = sellingUnits.ofAll(reseller.tenantId);
+    var retired = variants.retired(reseller.tenantId);
+    Predicate<Results.SellingUnit> orderable =
+        s -> s.active() && !retired.contains(s.variantId());
     var products =
-        active.stream()
-            .filter(p -> sold.get(p.id).stream().anyMatch(Results.SellingUnit::active))
-            .toList();
+        active.stream().filter(p -> sold.get(p.id).stream().anyMatch(orderable)).toList();
     Map<Long, BigDecimal> tierPrices = tierPrices(reseller);
     Map<Long, BigDecimal> ordered =
         minimums.ordered(reseller, deliveryDate, products.stream().map(p -> p.id).toList());
     return products.stream()
         .map(
             p ->
-                view(p, sold.get(p.id), tierPrices, ordered.getOrDefault(p.id, BigDecimal.ZERO)))
+                view(
+                    p,
+                    sold.get(p.id),
+                    orderable,
+                    tierPrices,
+                    ordered.getOrDefault(p.id, BigDecimal.ZERO)))
         .toList();
   }
 
   private static Results.CatalogProduct view(
       Product p,
       List<Results.SellingUnit> sold,
+      Predicate<Results.SellingUnit> orderable,
       Map<Long, BigDecimal> tierPrices,
       BigDecimal ordered) {
     var base = sold.getFirst();
@@ -82,11 +91,13 @@ public class ResellerCatalog {
         p.minOrderQuantity,
         ordered,
         sold.stream()
-            .filter(Results.SellingUnit::active)
+            .filter(orderable)
             .map(
                 s ->
                     new Results.CatalogSellingUnit(
                         s.id(),
+                        s.variantId(),
+                        s.variantLabel(),
                         s.unit(),
                         s.fractional(),
                         s.contains(),

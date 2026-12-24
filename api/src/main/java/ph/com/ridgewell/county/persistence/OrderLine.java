@@ -43,6 +43,11 @@ public class OrderLine extends PanacheEntityBase {
   public String baseUnitName;
 
   public BigDecimal quantity;
+
+  /** The quantity in the product's base unit, which the database computes. */
+  @Column(name = "base_quantity", insertable = false, updatable = false)
+  public BigDecimal baseQuantity;
+
   public BigDecimal price;
   public BigDecimal total;
 }

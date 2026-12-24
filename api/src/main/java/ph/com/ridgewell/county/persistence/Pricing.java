@@ -38,7 +38,12 @@ public class Pricing {
       String legacyUnit,
       BigDecimal quantity,
       BigDecimal price,
-      BigDecimal total) {}
+      BigDecimal total) {
+    /** The quantity in the product's base unit, as the order line's own column computes it. */
+    BigDecimal baseQuantity() {
+      return quantity.multiply(BigDecimal.valueOf(sellingUnit.contains()));
+    }
+  }
 
   record Priced(List<PricedLine> lines, BigDecimal total) {}
 

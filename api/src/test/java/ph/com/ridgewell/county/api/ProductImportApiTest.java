@@ -1,0 +1,260 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static ph.com.ridgewell.county.api.ImportFixtures.body;
+import static ph.com.ridgewell.county.api.ImportFixtures.column;
+import static ph.com.ridgewell.county.api.ImportFixtures.postProducts;
+import static ph.com.ridgewell.county.api.ImportFixtures.product;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The import of products (plan PI8, B1 to B7): each row is checked as {@code POST /products} checks
+ * its body, every refused row is named in one answer, and the whole file is created or none of it.
+ */
+@QuarkusTest
+class ProductImportApiTest {
+  @Inject AgroalDataSource source;
+
+  private long business(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestOwners.createBusiness(c, subject);
+    }
+  }
+
+  private List<Map<String, Object>> stored(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ImportFixtures.products(c, tenant);
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products")})
+  void everyRowBecomesAnActiveProductInTheOrderOfTheFile() throws SQLException {
+    long tenant = business("import-products");
+    postProducts(
+            body(
+                UUID.randomUUID(),
+                product("  Hamonado ", "pack", "120"),
+                "{\"name\":\"Longganisa\",\"unit\":\"kg\",\"price\":95.5,\"minOrderQuantity\":1.5}",
+                product("Embutido", "pc", "0.01")))
+        .then()
+        .statusCode(201)
+        .body("created", is(3))
+        .body("size()", is(1));
+    given()
+        .basePath("")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.name", contains("Hamonado", "Longganisa", "Embutido"))
+        .body("items.unit", contains("pack", "kg", "pc"))
+        .body("items.price", contains(120.00f, 95.50f, 0.01f))
+        .body("items.active", contains(true, true, true))
+        .body("items.minOrderQuantity", contains(0f, 1.5f, 0f));
+    assertEquals(List.of("120.00", "95.50", "0.01"), column(stored(tenant), "price"));
+  }
+
+  private static final String GOOD = product("Good", "pack", "120");
+
+  /** A file whose second row is {@code row}. */
+  private static String second(String row) {
+    return body(UUID.randomUUID(), GOOD, row);
+  }
+
+  /** Every body B2 refuses, by the key of its error. */
+  private static Map<String, List<String>> refusals() {
+    String rows = "\"rows\":[" + GOOD + "]";
+    Map<String, List<String>> refused = new LinkedHashMap<>();
+    refused.put(
+        "idempotencyKey", List.of("{" + rows + "}", "{\"idempotencyKey\":\"key-1\"," + rows + "}"));
+    List<String> tooMany = new ArrayList<>();
+    for (int i = 0; i < 501; i++) tooMany.add(product("Row " + i, "pack", "1"));
+    refused.put(
+        "rows",
+        List.of(
+            "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}",
+            body(UUID.randomUUID()),
+            body(UUID.randomUUID(), tooMany.toArray(String[]::new))));
+    refused.put("rows[1]", List.of(second("null")));
+    refused.put(
+        "rows[1].name",
+        List.of(
+            second(product("  ", "pack", "120")),
+            second(product("x".repeat(81), "pack", "120")),
+            second(product("Nul\\u0000name", "pack", "120")),
+            second("{\"unit\":\"pack\",\"price\":120}")));
+    refused.put(
+        "rows[1].unit",
+        List.of(second("{\"name\":\"No unit\",\"price\":120}"), second(product("Box", "box", "1"))));
+    refused.put(
+        "rows[1].price",
+        List.of(
+            second("{\"name\":\"No price\",\"unit\":\"pack\"}"),
+            second(product("Zero", "pack", "0")),
+            second(product("Negative", "pack", "-5")),
+            second(product("Centavos", "pack", "1.005")),
+            second(product("Ceiling", "pack", "12345678901")),
+            second(product("Text", "pack", "\"cheap\""))));
+    refused.put(
+        "rows[1].active",
+        List.of(
+            second("{\"name\":\"Active\",\"unit\":\"pack\",\"price\":1,\"active\":\"perhaps\"}")));
+    List<String> minimums = new ArrayList<>();
+    for (String[] each :
+        new String[][] {{"kg", "-1"}, {"kg", "10000"}, {"kg", "1.0005"}, {"pack", "0.5"}})
+      minimums.add(
+          second(
+              "{\"name\":\"Minimum\",\"unit\":\""
+                  + each[0]
+                  + "\",\"price\":1,\"minOrderQuantity\":"
+                  + each[1]
+                  + "}"));
+    refused.put("rows[1].minOrderQuantity", minimums);
+    return refused;
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-refused")})
+  void aRowASingleCreateWouldRefuseIsRefusedOnItsPathAndNothingIsCreated() throws SQLException {
+    long tenant = business("import-products-refused");
+    List<String> wrong = new ArrayList<>();
+    for (var refusal : refusals().entrySet())
+      for (String body : refusal.getValue()) {
+        var response = postProducts(body);
+        var errors =
+            response.statusCode() == 422 ? response.jsonPath().getMap("errors") : Map.of();
+        if (!errors.keySet().equals(java.util.Set.of(refusal.getKey())))
+          wrong.add(
+              refusal.getKey()
+                  + " <- "
+                  + body.substring(0, Math.min(200, body.length()))
+                  + " -> "
+                  + response.statusCode()
+                  + " "
+                  + errors);
+      }
+    assertEquals(List.of(), wrong);
+    assertEquals(List.of(), stored(tenant));
+    postProducts(body(UUID.randomUUID())).then().body("errors.rows", is("Send 1 to 500 rows"));
+    postProducts(second("{\"name\":\"M\",\"unit\":\"pc\",\"price\":1,\"minOrderQuantity\":0.5}"))
+        .then()
+        .body(
+            "errors.'rows[1].minOrderQuantity'",
+            is("Use a whole number: this product is sold by the pc"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-most",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-most")})
+  void fiveHundredRowsAreAccepted() throws SQLException {
+    long tenant = business("import-products-most");
+    List<String> rows = new ArrayList<>();
+    for (int i = 0; i < 500; i++) rows.add(product("Row " + i, "pack", "1"));
+    postProducts(body(UUID.randomUUID(), rows.toArray(String[]::new)))
+        .then()
+        .statusCode(201)
+        .body("created", is(500));
+    assertEquals(500, stored(tenant).size());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-errors",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-errors")})
+  void everyRefusedRowIsInOneAnswerThatRepeatsNoCellAndTheGoodRowIsNotCreated()
+      throws SQLException {
+    long tenant = business("import-products-errors");
+    var boundary =
+        postProducts(
+            body(
+                UUID.randomUUID(),
+                product("Secret ham", "pack", "-77.25"),
+                product("Good secret", "pack", "120"),
+                product("Secret" + "x".repeat(80), "pack", "120")));
+    boundary.then().statusCode(422).contentType("application/problem+json");
+    assertEquals(
+        java.util.Set.of("rows[0].price", "rows[2].name"),
+        boundary.jsonPath().getMap("errors").keySet());
+    var rules =
+        postProducts(
+            body(
+                UUID.randomUUID(),
+                "{\"name\":\"Secret one\",\"unit\":\"pack\",\"price\":1,\"minOrderQuantity\":0.25}",
+                product("Good secret", "pack", "120"),
+                "{\"name\":\"Secret two\",\"unit\":\"pc\",\"price\":1,\"minOrderQuantity\":7.75}"));
+    rules.then().statusCode(422);
+    assertEquals(
+        java.util.Set.of("rows[0].minOrderQuantity", "rows[2].minOrderQuantity"),
+        rules.jsonPath().getMap("errors").keySet());
+    for (String answer : List.of(boundary.asString(), rules.asString()))
+      for (String cell : List.of("ecret", "77.25", "0.25", "7.75"))
+        assertFalse(answer.contains(cell), "the answer repeats " + cell);
+    assertEquals(List.of(), stored(tenant));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-extra",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-extra")})
+  void aTenantAnIdOrACreatorNamedInTheBodyChangesNothing() throws SQLException {
+    long tenant = business("import-products-extra");
+    long other = business("import-products-extra-other-" + UUID.randomUUID());
+    String extra = "\"tenantId\":" + other + ",\"id\":1,\"createdBy\":" + other;
+    postProducts(
+            "{\"idempotencyKey\":\""
+                + UUID.randomUUID()
+                + "\","
+                + extra
+                + ",\"rows\":[{\"name\":\"Mine\",\"unit\":\"pack\",\"price\":1,"
+                + extra
+                + "}]}")
+        .then()
+        .statusCode(201);
+    assertEquals(List.of("Mine"), column(stored(tenant), "name"));
+    assertEquals(List.of(), stored(other));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-text",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-text")})
+  void aFormulaAndSqlAreStoredAsTheTextTheyAre() throws SQLException {
+    long tenant = business("import-products-text");
+    String formula = "=1+1";
+    String sql = "'; drop table product; --";
+    postProducts(
+            body(UUID.randomUUID(), product(formula, "pack", "1"), product(sql, "pack", "1")))
+        .then()
+        .statusCode(201);
+    assertEquals(List.of(formula, sql), column(stored(tenant), "name"));
+  }
+}

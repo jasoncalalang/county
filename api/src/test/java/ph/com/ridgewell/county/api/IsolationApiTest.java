@@ -2120,4 +2120,66 @@ class IsolationApiTest {
         .then()
         .statusCode(401);
   }
+
+  @Test
+  @TestSecurity(
+      user = "iso-import-products-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-import-products-b")})
+  void anImportOfProductsCreatesOnlyInTheCallersBusinessAndMayUseANameAnotherHas()
+      throws SQLException {
+    long a;
+    long b;
+    try (Connection c = dataSource.getConnection()) {
+      a = TestOwners.createBusiness(c, "iso-import-products-a-" + UUID.randomUUID());
+      ReportFixtures.product(c, a, "Hamonado", "pack", "50");
+      b = TestOwners.createBusiness(c, "iso-import-products-b");
+    }
+    ImportFixtures.postProducts(
+            ImportFixtures.body(
+                UUID.randomUUID(),
+                ImportFixtures.product("Hamonado", "pack", "120"),
+                "{\"name\":\"Embutido\",\"unit\":\"pc\",\"price\":60,\"tenantId\":" + a + "}"))
+        .then()
+        .statusCode(201);
+    try (Connection c = dataSource.getConnection()) {
+      assertEquals(
+          java.util.List.of("50.00"), ImportFixtures.column(ImportFixtures.products(c, a), "price"));
+      assertEquals(
+          java.util.List.of("Hamonado", "Embutido"),
+          ImportFixtures.column(ImportFixtures.products(c, b), "name"));
+      assertEquals(java.util.List.of(), AuditRows.entries(c, a));
+    }
+  }
+
+  @Test
+  void theImportsRefuseNoCredentialAndALinkTokenAndAreNotUnderTheLink() throws SQLException {
+    Fixture f = fixture("imports-link-" + UUID.randomUUID());
+    for (String operation : new String[] {"POST imports/products"}) {
+      String path = operation.replace("POST ", "");
+      String body = AccessTable.validBody(operation);
+      given()
+          .basePath("")
+          .contentType("application/json")
+          .body(body)
+          .post("/api/" + path)
+          .then()
+          .statusCode(401);
+      given()
+          .basePath("")
+          .contentType("application/json")
+          .header("Authorization", "Bearer " + f.token)
+          .body(body)
+          .post("/api/" + path)
+          .then()
+          .statusCode(401);
+      given()
+          .basePath("")
+          .contentType("application/json")
+          .body(body)
+          .post("/api/order/" + f.token + "/" + path)
+          .then()
+          .statusCode(404);
+    }
+  }
 }

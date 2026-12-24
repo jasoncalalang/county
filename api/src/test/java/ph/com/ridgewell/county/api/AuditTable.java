@@ -57,6 +57,8 @@ final class AuditTable {
     rows.put("POST quotes", List.of(Action.QUOTE_CREATED));
     rows.put("POST quotes/{id}/send", List.of(Action.QUOTE_SENT));
     rows.put("POST quotes/{id}/cancel", List.of(Action.QUOTE_CANCELLED));
+    // One entry for each row created, as a single create writes it (plan PI8).
+    rows.put("POST imports/products", List.of(Action.PRODUCT_CREATED));
     return Map.copyOf(rows);
   }
 

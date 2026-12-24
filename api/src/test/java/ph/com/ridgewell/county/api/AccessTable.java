@@ -78,7 +78,8 @@ final class AccessTable {
           "GET exports/sales-by-reseller",
           "GET exports/sales-by-product",
           "GET exports/sales-by-date",
-          "GET resellers/{id}/statement"
+          "GET resellers/{id}/statement",
+          "POST imports/products"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -130,6 +131,10 @@ final class AccessTable {
               + "\"idempotencyKey\":\""
               + UUID.randomUUID()
               + "\"}";
+      // One row whose name no other body here uses, and a key of its own.
+      case "POST imports/products" ->
+          ImportFixtures.body(
+              UUID.randomUUID(), ImportFixtures.product("Walk import", "pack", "120"));
       default -> "{}";
     };
   }

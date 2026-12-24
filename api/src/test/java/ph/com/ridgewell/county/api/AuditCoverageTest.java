@@ -36,9 +36,9 @@ class AuditCoverageTest {
   }
 
   @Test
-  void ofTheThirtyThreeMutationsTwentyFiveAreRecordedAndEightAreRecordedElsewhereOrNotAtAll() {
-    assertEquals(33, mutations().size());
-    assertEquals(25, AuditTable.RECORDED.size());
+  void ofTheThirtyFourMutationsTwentySixAreRecordedAndEightAreRecordedElsewhereOrNotAtAll() {
+    assertEquals(34, mutations().size());
+    assertEquals(26, AuditTable.RECORDED.size());
     var reasons = AuditTable.NOT_RECORDED.values();
     assertEquals(4, reasons.stream().filter(AuditTable.ORDER_HISTORY::equals).count());
     assertEquals(3, reasons.stream().filter(AuditTable.DELIVERY_REPORT::equals).count());

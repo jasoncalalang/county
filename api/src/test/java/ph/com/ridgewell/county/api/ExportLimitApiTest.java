@@ -64,6 +64,9 @@ class ExportLimitApiTest {
               + " ON v.product_id = p.id JOIN selling_unit s ON s.variant_id = v.id WHERE"
               + " o.tenant_id = ?",
           tenant);
+      // What autovacuum does after so many rows: on the statistics of before them the planner reads
+      // every line of the business again for each order.
+      TestSql.execute(c, "ANALYZE sales_order, order_line");
     }
     var full = orders();
     full.then().statusCode(200);

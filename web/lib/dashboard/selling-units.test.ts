@@ -18,6 +18,7 @@ function form(fields: Record<string, string>): FormData {
 const unit = (id: number, name: string, active = true): UnitView => ({ id, name, fractional: false, active });
 const sold = (id: number, unitId: number, contains: number, active = true): SellingUnitView => ({
   id,
+  variantId: 8,
   unitId,
   unit: `Unit ${unitId}`,
   fractional: false,
@@ -39,24 +40,24 @@ describe("validateContains", () => {
 });
 
 describe("sellingUnitInput", () => {
-  it("reads the unit, how many it contains and its price", () => {
-    expect(sellingUnitInput(form({ unitId: "7", quantity: " 24 ", price: "₱2,400.00" }))).toEqual({
+  it("names the variant it is for, and reads the unit, how many it contains and its price", () => {
+    expect(sellingUnitInput(8, form({ unitId: "7", quantity: " 24 ", price: "₱2,400.00" }))).toEqual({
       ok: true,
-      input: { unitId: 7, contains: 24, price: 2400 },
+      input: { variantId: 8, unitId: 7, contains: 24, price: 2400 },
     });
   });
 
   it("names every field at fault", () => {
-    expect(sellingUnitInput(form({}))).toEqual({
+    expect(sellingUnitInput(8, form({}))).toEqual({
       ok: false,
       errors: { unitId: "Choose a unit", contains: CONTAINS_MESSAGE, price: PRICE_MESSAGE },
     });
-    expect(sellingUnitInput(form({ unitId: "7", quantity: "1", price: "2400" }))).toEqual({
+    expect(sellingUnitInput(8, form({ unitId: "7", quantity: "1", price: "2400" }))).toEqual({
       ok: false,
       errors: { contains: CONTAINS_MESSAGE },
     });
-    expect(sellingUnitInput(form({ unitId: "7", quantity: "24", price: "0" }))).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
-    expect(sellingUnitInput(form({ unitId: "x", quantity: "24", price: "1" }))).toEqual({ ok: false, errors: { unitId: "Choose a unit" } });
+    expect(sellingUnitInput(8, form({ unitId: "7", quantity: "24", price: "0" }))).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
+    expect(sellingUnitInput(8, form({ unitId: "x", quantity: "24", price: "1" }))).toEqual({ ok: false, errors: { unitId: "Choose a unit" } });
   });
 });
 
@@ -84,18 +85,18 @@ describe("containsText", () => {
 describe("unitsFor", () => {
   const units = [unit(1, "Pack"), unit(2, "Case"), unit(3, "Crate", false), unit(4, "Box"), unit(5, "Sack")];
 
-  it("leaves out retired units, the product's base unit and the units it is already sold by", () => {
-    const product = { unitId: 1, sellingUnits: [sold(10, 1, 1), sold(11, 2, 24)] };
-    expect(unitsFor(product, units).map((u) => u.name)).toEqual(["Box", "Sack"]);
+  it("leaves out retired units, the base unit and the units the variant is already sold by", () => {
+    expect(unitsFor([sold(10, 1, 1), sold(11, 2, 24)], units).map((u) => u.name)).toEqual(["Box", "Sack"]);
   });
 
-  it("offers a unit again once the product is no longer sold by it", () => {
-    const product = { unitId: 1, sellingUnits: [sold(10, 1, 1, false), sold(11, 2, 24, false)] };
-    expect(unitsFor(product, units).map((u) => u.name)).toEqual(["Case", "Box", "Sack"]);
+  it("offers a unit again once the variant is no longer sold by it, and never its base unit", () => {
+    expect(unitsFor([sold(10, 1, 1, false), sold(11, 2, 24, false)], units).map((u) => u.name)).toEqual(["Case", "Box", "Sack"]);
   });
 
-  it("needs no list from an API that sends none", () => {
-    expect(unitsFor({ unitId: 1 }, units).map((u) => u.name)).toEqual(["Case", "Box", "Sack"]);
+  it("offers a unit that another variant of the product is sold by", () => {
+    const other: SellingUnitView = { ...sold(13, 2, 24), variantId: 9 };
+    expect(unitsFor([sold(10, 1, 1), sold(12, 4, 6)], units).map((u) => u.name)).toEqual(["Case", "Sack"]);
+    expect(unitsFor([{ ...sold(14, 1, 1), variantId: 9 }, other], units).map((u) => u.name)).toEqual(["Box", "Sack"]);
   });
 });
 
@@ -133,15 +134,15 @@ describe("sellingUnitFailure", () => {
   });
 
   it("gives a message with no field of its own to the form: a unit in use again, an unreadable body", () => {
-    expect(sellingUnitFailure(refused(422, { errors: { active: "This product is already sold by this unit" } }))).toEqual({
-      form: "This product is already sold by this unit",
+    expect(sellingUnitFailure(refused(422, { errors: { active: "This variant is already sold by this unit" } }))).toEqual({
+      form: "This variant is already sold by this unit",
     });
     expect(sellingUnitFailure(refused(422, { errors: { body: "Send a selling unit" } }))).toEqual({ form: "Send a selling unit" });
   });
 
-  it("says that a product has no room for one more", () => {
-    expect(sellingUnitFailure(refused(409, { detail: "A product has at most 5 selling units" }))).toEqual({
-      form: "A product has at most 5 selling units, retired ones included. Restore one you have.",
+  it("says that a variant has no room for one more", () => {
+    expect(sellingUnitFailure(refused(409, { detail: "A variant has at most 5 selling units" }))).toEqual({
+      form: "A variant has at most 5 selling units, retired ones included. Restore one you have.",
     });
   });
 

@@ -114,6 +114,8 @@ export interface ProductView {
 /** A unit a product is sold by, with its own price (plan PI9). */
 export interface SellingUnitView {
   id: number;
+  /** The variant of the product that is sold by it. Absent from an API release before variants. */
+  variantId?: number;
   unitId: number;
   /** The unit's name now. */
   unit: string;
@@ -126,6 +128,8 @@ export interface SellingUnitView {
 }
 
 export interface SellingUnitInput {
+  /** The variant it is for. An API release before variants knows none and reads none. */
+  variantId: number | undefined;
   unitId: number;
   contains: number;
   price: number;

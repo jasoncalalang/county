@@ -68,6 +68,7 @@ public final class Results {
   /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
   public record SellingUnit(
       long id,
+      long variantId,
       long unitId,
       String unit,
       boolean fractional,

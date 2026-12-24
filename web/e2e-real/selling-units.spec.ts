@@ -113,7 +113,7 @@ test("another business cannot sell, price or order by this one's Case", async ()
   const own = await addProductApi(OTHER, "Tocino", "pack", 100);
   const [kase] = (await ownerApi(OWNER, "/units")).body.filter((unit: { name: string }) => unit.name === "Case");
   const [, sold] = (await ownerApi(OWNER, "/products")).body.items[0].sellingUnits;
-  const added = { unitId: kase.id, contains: 24, price: 1 };
+  const added = { variantId: sold.variantId, unitId: kase.id, contains: 24, price: 1 };
   expect((await ownerApi(OTHER, `/products/${own}/selling-units`, { method: "POST", body: added })).status).toBe(404);
   expect((await ownerApi(OTHER, `/products/${productId}/selling-units`, { method: "POST", body: added })).status).toBe(404);
   expect((await ownerApi(OTHER, `/products/${productId}/selling-units/${sold.id}`, { method: "PUT", body: { price: 1 } })).status).toBe(404);

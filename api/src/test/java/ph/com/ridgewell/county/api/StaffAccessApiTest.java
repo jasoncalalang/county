@@ -126,7 +126,14 @@ class StaffAccessApiTest {
   }
 
   /** One business with something of each kind an owner-only operation changes, and a staff member. */
-  record World(long tenant, long product, long tier, long reseller, long unit, long sellingUnit) {}
+  record World(
+      long tenant,
+      long product,
+      long tier,
+      long reseller,
+      long unit,
+      long variant,
+      long sellingUnit) {}
 
   private World world(String ownerSubject, String staffSubject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -155,6 +162,7 @@ class StaffAccessApiTest {
           tier,
           reseller,
           UnitFixtures.unit(c, tenant, "crate", false),
+          CatalogFixtures.firstVariant(c, product),
           SellingUnitFixtures.base(c, product));
     }
   }
@@ -725,8 +733,9 @@ class StaffAccessApiTest {
       List.of("POST imports/products", "POST imports/resellers");
 
   /** The operation's valid body, naming a unit the world's business has. */
-  private static String inTheWorldsUnit(World w, String operation) {
+  private static String ofTheWorld(World w, String operation) {
     return AccessTable.validBody(operation)
+        .replace("\"variantId\":1,", "\"variantId\":" + w.variant + ",")
         .replace("\"unitId\":1,", "\"unitId\":" + w.unit + ",");
   }
 
@@ -734,7 +743,7 @@ class StaffAccessApiTest {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body(inTheWorldsUnit(w, operation))
+        .body(ofTheWorld(w, operation))
         .post("/api/" + operation.replace("POST ", ""));
   }
 
@@ -850,7 +859,7 @@ class StaffAccessApiTest {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body(inTheWorldsUnit(w, operation))
+        .body(ofTheWorld(w, operation))
         .request(
             parts[0],
             "/api/"

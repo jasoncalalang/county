@@ -8,6 +8,13 @@ final class SellingUnitViews {
 
   static Views.SellingUnit sellingUnit(Results.SellingUnit s) {
     return new Views.SellingUnit(
-        s.id(), s.unitId(), s.unit(), s.fractional(), s.contains(), s.price(), s.active());
+        s.id(),
+        s.variantId(),
+        s.unitId(),
+        s.unit(),
+        s.fractional(),
+        s.contains(),
+        s.price(),
+        s.active());
   }
 }

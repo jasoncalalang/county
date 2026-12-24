@@ -357,7 +357,7 @@ class AuditChangesTest {
   }
 
   private static Results.SellingUnit crate(String price, boolean active) {
-    return new Results.SellingUnit(9, 5, "Case", false, 24, new BigDecimal(price), active);
+    return new Results.SellingUnit(9, 3, 5, "Case", false, 24, new BigDecimal(price), active);
   }
 
   @Test

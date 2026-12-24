@@ -256,6 +256,7 @@ public class SellingUnits {
   private static Results.SellingUnit view(Object[] row) {
     return new Results.SellingUnit(
         (Long) row[1],
+        0,
         (Long) row[2],
         (String) row[3],
         (Boolean) row[4],
@@ -266,6 +267,6 @@ public class SellingUnits {
 
   private static Results.SellingUnit view(SellingUnit s, Unit u) {
     return new Results.SellingUnit(
-        s.id, u.id, u.name, u.fractional, s.contains, s.price, s.active);
+        s.id, 0, u.id, u.name, u.fractional, s.contains, s.price, s.active);
   }
 }

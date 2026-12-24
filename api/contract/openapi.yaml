@@ -1299,6 +1299,10 @@ components:
         id:
           type: integer
           format: int64
+        variantId:
+          type: integer
+          format: int64
+          description: The variant of the product that is sold by it
         unitId:
           type: integer
           format: int64

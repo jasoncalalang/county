@@ -3546,12 +3546,19 @@ async function addUnits(request: APIRequestContext, ...names: string[]): Promise
 async function caseBusiness(request: APIRequestContext): Promise<string> {
   const [link] = await freshBusiness(request, CASE_SEED);
   const [unitId] = await addUnits(request, "Case");
-  const added = await request.post(`${API}/products/${await productIdOf(request, "Longganisa")}/selling-units`, {
+  const id = await productIdOf(request, "Longganisa");
+  const added = await request.post(`${API}/products/${id}/selling-units`, {
     headers: OWNER,
-    data: { unitId, contains: 24, price: 2400 },
+    data: { variantId: await variantOf(request, id), unitId, contains: 24, price: 2400 },
   });
   expect(added.status()).toBe(201);
   return link;
+}
+
+/** The variant a product was made with, which a unit it is sold by is added to. */
+async function variantOf(request: APIRequestContext, productId: number): Promise<number> {
+  const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  return items.find((product: { id: number }) => product.id === productId).sellingUnits[0].variantId;
 }
 
 const sellingUnits = (page: Page) => page.getByRole("dialog", { name: "Selling units of Longganisa" });
@@ -3917,8 +3924,9 @@ test("selling units: a price tier has a price for each unit, and the reseller on
 test("selling units: staff have no button for them, and the API refuses them", async ({ browser, baseURL, request }) => {
   await caseBusiness(request);
   const id = await productIdOf(request, "Longganisa");
+  const variantId = await variantOf(request, id);
   expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
-  const refused = await request.post(`${API}/products/${id}/selling-units`, { headers: OWNER, data: { unitId: 3, contains: 2, price: 1 } });
+  const refused = await request.post(`${API}/products/${id}/selling-units`, { headers: OWNER, data: { variantId, unitId: 3, contains: 2, price: 1 } });
   expect(refused.status()).toBe(403);
   const page = await signedIn(browser, baseURL!);
   await page.goto("/products");
@@ -3930,7 +3938,7 @@ test("phone: the selling units dialog and a price tier with a Case fit 390 px, w
   await caseBusiness(request);
   const [unitId] = await addUnits(request, unbroken("W", 20));
   const id = await productIdOf(request, "Longganisa");
-  expect((await request.post(`${API}/products/${id}/selling-units`, { headers: OWNER, data: { unitId, contains: 1000, price: 9999999999.99 } })).status()).toBe(201);
+  expect((await request.post(`${API}/products/${id}/selling-units`, { headers: OWNER, data: { variantId: await variantOf(request, id), unitId, contains: 1000, price: 9999999999.99 } })).status()).toBe(201);
   const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json();
   const page = await signedIn(browser, baseURL!, PHONE);
   await page.goto("/products");

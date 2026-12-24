@@ -19,14 +19,17 @@ export function validateContains(text: string): string | null {
   return readContains(text) === null ? CONTAINS_MESSAGE : null;
 }
 
-/** Reads the add-selling-unit form into a request, or the messages for the fields that do not check. */
-export function sellingUnitInput(data: FormData): { ok: true; input: SellingUnitInput } | { ok: false; errors: SellingUnitErrors } {
+/** Reads the add-selling-unit form of a variant into a request, or the messages for the fields that do not check. */
+export function sellingUnitInput(
+  variantId: number | undefined,
+  data: FormData,
+): { ok: true; input: SellingUnitInput } | { ok: false; errors: SellingUnitErrors } {
   const field = (name: string) => String(data.get(name) ?? "");
   const unitId = /^[1-9]\d{0,14}$/.test(field("unitId")) ? Number(field("unitId")) : null;
   // The field is not named "contains": as an input's name that would shadow the form's own method.
   const contains = readContains(field("quantity"));
   const price = readPrice(field("price"));
-  if (unitId !== null && contains !== null && price !== null) return { ok: true, input: { unitId, contains, price } };
+  if (unitId !== null && contains !== null && price !== null) return { ok: true, input: { variantId: undefined, unitId, contains, price } };
   const errors: SellingUnitErrors = {};
   if (unitId === null) errors.unitId = "Choose a unit";
   if (contains === null) errors.contains = CONTAINS_MESSAGE;
@@ -45,10 +48,9 @@ export function containsText(product: Pick<ProductView, "unit">, { unit, contain
   return contains === 1 ? "Base unit" : `1 ${unit} = ${contains} ${product.unit}`;
 }
 
-/** The units a product can also be sold by: active, not its base unit, not one it is sold by now. */
-export function unitsFor(product: Pick<ProductView, "unitId" | "sellingUnits">, units: UnitView[]): UnitView[] {
-  const taken = new Set((product.sellingUnits ?? []).filter((s) => s.active).map((s) => s.unitId));
-  return units.filter(({ id, active }) => active && id !== product.unitId && !taken.has(id));
+/** The units a variant sold by these can also be sold by: active, not its base unit, not one it is sold by now. */
+export function unitsFor(sold: SellingUnitView[], units: UnitView[]): UnitView[] {
+  return units.filter(({ active }) => active && sold.length > 0);
 }
 
 /** The product with a selling unit that was added or saved: the API answers with that alone. */

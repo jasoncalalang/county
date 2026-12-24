@@ -98,6 +98,7 @@ public final class Views {
   @Schema(name = "SellingUnitView", description = "A unit a product is sold by")
   public record SellingUnit(
       long id,
+      @Schema(description = "The variant of the product that is sold by it") long variantId,
       long unitId,
       String unit,
       boolean fractional,

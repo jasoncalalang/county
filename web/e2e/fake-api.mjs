@@ -14,7 +14,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map() };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map() };
 }
 reset();
 
@@ -124,8 +124,8 @@ function quantityProblem(product, sold, quantity) {
 // ids too: a client that takes one for the other is caught.
 const unitOf = (sold) => db.units.find((u) => u.id === sold.unitId);
 const baseOf = (product) => product.sellingUnits[0];
-const sellingUnitView = (s) => ({ id: s.id, unitId: s.unitId, unit: unitOf(s).name, fractional: unitOf(s).fractional, contains: s.contains, price: s.price, active: s.active });
-const newSellingUnit = (unitId, contains, price) => ({ id: db.nextSellingUnit++, unitId, contains, price, active: true });
+const sellingUnitView = (s) => ({ id: s.id, variantId: s.variantId, unitId: s.unitId, unit: unitOf(s).name, fractional: unitOf(s).fractional, contains: s.contains, price: s.price, active: s.active });
+const newSellingUnit = (variantId, unitId, contains, price) => ({ id: db.nextSellingUnit++, variantId, unitId, contains, price, active: true });
 const sellingUnitAt = (productId, id) => db.products.find((p) => p.id === Number(productId))?.sellingUnits.find((s) => s.id === Number(id));
 
 /** The product and the selling unit a line names, or null once its refusal is sent: one of the two ids, and each item once. */
@@ -705,19 +705,21 @@ function checkedProductUnit(res, input, current) {
   return unit;
 }
 const MAX_SELLING_UNITS = 5;
-/** Adds a bigger unit to a product, by the API's rules. */
-function addSellingUnit(res, product, { unitId, contains, price }) {
+/** Adds a bigger unit to a variant of a product, by the API's rules. */
+function addSellingUnit(res, product, { variantId, unitId, contains, price }) {
+  if (!Number.isInteger(variantId)) return field(res, "variantId", "must not be null");
   const unit = db.units.find((u) => u.id === unitId);
-  if (!unit) return problem(res, 404, "Not found");
+  const ofVariant = product.sellingUnits.filter((s) => s.variantId === variantId);
+  if (!unit || ofVariant.length === 0) return problem(res, 404, "Not found");
   const badPrice = priceProblem(price);
   if (badPrice) return field(res, "price", badPrice);
   if (!Number.isInteger(contains) || contains < 2 || contains > 1000) return field(res, "contains", "Use a whole number from 2 to 1000");
   if (!unit.active) return field(res, "unitId", "This unit is retired");
   if (unit.id === product.unitId) return field(res, "unitId", "This is the product's base unit");
-  if (product.sellingUnits.some((s) => s.active && s.unitId === unit.id)) return field(res, "unitId", "This product is already sold by this unit");
+  if (ofVariant.some((s) => s.active && s.unitId === unit.id)) return field(res, "unitId", "This variant is already sold by this unit");
   if (unit.fractional && !product.fractional) return field(res, "unitId", "A unit that takes fractions cannot contain whole units");
-  if (product.sellingUnits.length >= MAX_SELLING_UNITS) return problem(res, 409, `A product has at most ${MAX_SELLING_UNITS} selling units`);
-  const added = newSellingUnit(unit.id, contains, price);
+  if (ofVariant.length >= MAX_SELLING_UNITS) return problem(res, 409, `A variant has at most ${MAX_SELLING_UNITS} selling units`);
+  const added = newSellingUnit(variantId, unit.id, contains, price);
   product.sellingUnits.push(added);
   return send(res, 201, sellingUnitView(added));
 }
@@ -725,8 +727,8 @@ function addSellingUnit(res, product, { unitId, contains, price }) {
 function saveSellingUnit(res, product, sold, { price, active = sold.active }) {
   const badPrice = priceProblem(price);
   if (badPrice) return field(res, "price", badPrice);
-  if (active && !sold.active && product.sellingUnits.some((s) => s.active && s.unitId === sold.unitId)) {
-    return field(res, "active", "This product is already sold by this unit");
+  if (active && !sold.active && product.sellingUnits.some((s) => s.active && s.variantId === sold.variantId && s.unitId === sold.unitId)) {
+    return field(res, "active", "This variant is already sold by this unit");
   }
   Object.assign(sold, { price, active });
   if (sold === baseOf(product)) product.price = price;
@@ -739,7 +741,7 @@ function productView(p) {
   return { ...rest, unit: db.units.find((u) => u.id === unitId).code ?? (fractional ? "kg" : "pc") };
 }
 function addProduct(input, unit) {
-  const p = { id: db.nextId++, name: input.name, price: input.price, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, sellingUnits: [newSellingUnit(unit.id, 1, input.price)] };
+  const p = { id: db.nextId++, name: input.name, price: input.price, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, sellingUnits: [newSellingUnit(db.nextVariant++, unit.id, 1, input.price)] };
   db.products.push(sell(p, unit));
   return p;
 }

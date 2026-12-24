@@ -111,7 +111,16 @@ class SellingUnitApiTest {
     return "{\"unitId\":" + unit + ",\"contains\":" + contains + ",\"price\":" + price + "}";
   }
 
+  /** Adds one to the variant the product was made with. */
   static Response add(long product, String body) {
+    return addTo(product, CatalogFixtures.firstVariant(product), body);
+  }
+
+  static Response addTo(long product, long variant, String body) {
+    return post(product, "{\"variantId\":" + variant + "," + body.substring(1));
+  }
+
+  static Response post(long product, String body) {
     return given()
         .basePath("")
         .contentType("application/json")
@@ -219,7 +228,7 @@ class SellingUnitApiTest {
         .then()
         .statusCode(404)
         .body("detail", is("Not found"));
-    add(9_999_999, sellingUnit(s.crate(), "24", "2400"))
+    addTo(9_999_999, CatalogFixtures.firstVariant(ham), sellingUnit(s.crate(), "24", "2400"))
         .then()
         .statusCode(404)
         .body("detail", is("Not found"));
@@ -228,7 +237,7 @@ class SellingUnitApiTest {
     refused(
         add(ham, sellingUnit(s.crate(), "12", "1200")),
         "unitId",
-        "This product is already sold by this unit");
+        "This variant is already sold by this unit");
     assertEquals(List.of("pack 1 120.00 true", "Case 24 2400.00 true"), stored(ham));
   }
 
@@ -238,7 +247,7 @@ class SellingUnitApiTest {
       user = "selling-many",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-many")})
-  void aProductHasAtMostFiveSellingUnitsRetiredOnesToo() throws SQLException {
+  void aVariantHasAtMostFiveSellingUnitsRetiredOnesToo() throws SQLException {
     Shop s = shop("selling-many");
     long ham = created(body("Hamonado", by(s.pack()), "0"));
     try (Connection c = source.getConnection()) {
@@ -254,7 +263,7 @@ class SellingUnitApiTest {
         .then()
         .statusCode(409)
         .contentType("application/problem+json")
-        .body("detail", is("A product has at most 5 selling units"));
+        .body("detail", is("A variant has at most 5 selling units"));
     assertEquals(five, stored(ham));
   }
 
@@ -337,7 +346,7 @@ class SellingUnitApiTest {
     refused(
         edit(ham, first, priced("2500", true)),
         "active",
-        "This product is already sold by this unit");
+        "This variant is already sold by this unit");
     assertEquals(
         List.of("pack 1 120.00 true", "Case 24 2400.00 false", "Case 12 1300.00 true"),
         stored(ham));

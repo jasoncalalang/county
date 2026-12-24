@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** What a bigger unit of a product may contain, and which units may be one (plan PI9, D2). */
+/** What a bigger unit of a variant may contain, and which units may be one (plan PI9, D2). */
 class SellingUnitRulesTest {
   private static boolean fits(int contains) {
     return contains >= SellingUnitRules.MIN_CONTAINS && contains <= SellingUnitRules.MAX_CONTAINS;
@@ -21,8 +21,8 @@ class SellingUnitRulesTest {
   }
 
   @Test
-  void aProductIsSoldByAtMostFiveUnits() {
-    assertEquals(5, SellingUnitRules.MAX_PER_PRODUCT);
+  void aVariantIsSoldByAtMostFiveUnits() {
+    assertEquals(5, SellingUnitRules.MAX_PER_VARIANT);
   }
 
   @Test

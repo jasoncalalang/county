@@ -110,6 +110,21 @@ final class CatalogFixtures {
             price));
   }
 
+  /** The id of the variant a product was made with. */
+  static long firstVariant(Connection c, long product) throws SQLException {
+    return TestSql.id(
+        TestSql.one(c, "SELECT min(id) AS id FROM product_variant WHERE product_id = ?", product));
+  }
+
+  /** The same, read on a connection of its own, so the product must be committed. */
+  static long firstVariant(long product) {
+    try (Connection c = Arc.container().instance(AgroalDataSource.class).get().getConnection()) {
+      return firstVariant(c, product);
+    } catch (SQLException e) {
+      throw new AssertionError("no variant of product " + product, e);
+    }
+  }
+
   /**
    * One more variant of a product, active, with its base selling unit in the product's unit at this
    * price; its id.

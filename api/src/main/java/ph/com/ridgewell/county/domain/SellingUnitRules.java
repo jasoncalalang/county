@@ -12,6 +12,9 @@ public final class SellingUnitRules {
   /** Most selling units a product has, its base unit and retired ones included. */
   public static final int MAX_PER_PRODUCT = 5;
 
+  /** The same for each variant of a product. */
+  public static final int MAX_PER_VARIANT = 5;
+
   /**
    * Whether a unit can be a bigger unit of a base unit: half a box of 25 pieces is 12.5 pieces,
    * which a whole base unit refuses, so one that takes fractions needs a base unit that does.

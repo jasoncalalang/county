@@ -1,11 +1,16 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.path.json.JsonPath;
 import jakarta.inject.Inject;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -19,7 +24,7 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 
 /**
- * A product's variants, as stored (plan PI10, M1 to M4, M6 and M7): what the database holds and
+ * A product's variants, as stored (plan PI10, M1 to M4, M6, M7 and L6): what the database holds and
  * refuses, and what the release before this one writes and leaves behind.
  */
 @QuarkusTest
@@ -236,6 +241,97 @@ class VariantSchemaTest {
             tenant,
             order,
             UUID.randomUUID()));
+  }
+
+  private static String saved(String method, String path, String body, int status) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .request(method, path)
+        .then()
+        .statusCode(status)
+        .extract()
+        .asString();
+  }
+
+  private static long idOf(String view) {
+    return JsonPath.from(view).getLong("id");
+  }
+
+  // L6: a rollback finds them empty, and the release before this one does not read them.
+  @Test
+  @TestSecurity(
+      user = "variant-legacy",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-legacy")})
+  void nothingThisReleaseWritesFillsWhatOnlyOlderReleasesRead() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      CaseShop s = CaseShop.make(c, "variant-legacy");
+      String bun = "{\"name\":\"Bun\"," + CatalogFixtures.inUnit("pc") + ",\"price\":6}";
+      long product = idOf(saved("POST", "/api/products", bun, 201));
+      saved("PUT", "/api/products/" + product, bun.replace("Bun", "Ube bun"), 200);
+      String base = CatalogFixtures.basePath(product);
+      saved("PUT", base, "{\"price\":7,\"active\":true}", 200);
+      saved("PUT", base + "/tier-prices/" + s.gold(), "{\"price\":5}", 200);
+
+      String lines =
+          "\"lines\":["
+              + String.join(
+                  ",",
+                  SellingUnitOrderingApiTest.by(s.pack(), "5"),
+                  SellingUnitOrderingApiTest.by(s.crate(), "2"),
+                  SellingUnitOrderingApiTest.by(s.kg(), "0.5"))
+              + "]";
+      String key = "\"idempotencyKey\":\"%s\"";
+      String order = "/api/order/" + s.ben() + "/orders";
+      long placed =
+          idOf(saved("POST", order, "{" + lines + "," + key.formatted(UUID.randomUUID()) + "}", 201));
+      long quote =
+          idOf(
+              saved(
+                  "POST",
+                  "/api/quotes",
+                  "{\"resellerId\":"
+                      + s.base().ben()
+                      + ","
+                      + lines
+                      + ",\"note\":\"\",\"expiresOn\":\"2099-01-01\"}",
+                  201));
+      saved("POST", "/api/quotes/" + quote + "/send", "", 200);
+      saved(
+          "POST",
+          "/api/order/" + s.ben() + "/quotes/" + quote + "/accept",
+          "{" + key.formatted(UUID.randomUUID()) + "}",
+          201);
+      saved("POST", "/api/orders/" + placed + "/confirm", "", 200);
+      saved("POST", "/api/orders/" + placed + "/deliver", "{\"paid\":true}", 200);
+      DiscrepancyFixtures.fileAsOwner(
+              placed,
+              DiscrepancyFixtures.body(
+                  SellingUnitDiscrepancyApiTest.by(s.pack(), "1"),
+                  SellingUnitDiscrepancyApiTest.by(s.kg(), "0.1")))
+          .then()
+          .statusCode(201);
+
+      assertEquals(
+          List.of(),
+          values(
+              c,
+              "SELECT name AS v FROM product WHERE tenant_id = ? AND (unit IS NOT NULL OR price IS"
+                  + " NOT NULL)",
+              s.tenant()));
+      for (var written : List.of(new Parent("order", 6), new Parent("quote", 3), new Parent("discrepancy", 2))) {
+        String of = " FROM " + written.kind() + "_line WHERE tenant_id = ?";
+        assertEquals(
+            List.of(written.id()), values(c, "SELECT count(*) AS v" + of, s.tenant()), written.kind());
+        assertEquals(
+            List.of(0L), values(c, "SELECT count(unit) AS v" + of, s.tenant()), written.kind());
+      }
+      assertEquals(
+          List.of(),
+          values(c, "SELECT price AS v FROM product_tier_price WHERE tenant_id = ?", s.tenant()));
+    }
   }
 
   // M6: the statements of the release before this one, which writes both homes of a price.

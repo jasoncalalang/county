@@ -30,12 +30,14 @@ final class ImportFixtures {
         .post("/api/imports/products");
   }
 
-  /** A business's products in the order they were created. */
+  /** A business's products, with the unit and the price of each one's base selling unit. */
   static List<Map<String, Object>> products(Connection c, long tenant) throws SQLException {
     return TestSql.rows(
         c,
-        "SELECT id, name, unit, price::text AS price, active, min_order_quantity::text AS minimum"
-            + " FROM product WHERE tenant_id = ? ORDER BY id",
+        "SELECT p.id, p.name, u.name AS unit, s.price::text AS price, p.active,"
+            + " p.min_order_quantity::text AS minimum FROM product p JOIN product_variant v ON"
+            + " v.product_id = p.id JOIN selling_unit s ON s.variant_id = v.id AND s.contains = 1"
+            + " JOIN unit u ON u.id = s.unit_id WHERE p.tenant_id = ? ORDER BY p.id",
         tenant);
   }
 

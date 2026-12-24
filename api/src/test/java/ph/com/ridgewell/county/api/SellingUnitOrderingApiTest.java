@@ -49,12 +49,12 @@ class SellingUnitOrderingApiTest {
     return place(token, lines).then().statusCode(201).extract().jsonPath().getLong("id");
   }
 
-  /** What an order's lines hold, as {@code "selling-unit unit contains base-quantity base legacy"}. */
+  /** What an order's lines hold, as {@code "selling-unit unit contains base-quantity base"}. */
   static List<String> stored(Connection c, long order) throws SQLException {
     return TestSql.rows(
             c,
             "SELECT selling_unit_id || ' ' || unit_name || ' ' || contains || ' ' || base_quantity"
-                + " || ' ' || base_unit_name || ' ' || unit AS l FROM order_line WHERE order_id = ?"
+                + " || ' ' || base_unit_name AS l FROM order_line WHERE order_id = ?"
                 + " ORDER BY id",
             order)
         .stream()
@@ -109,9 +109,9 @@ class SellingUnitOrderingApiTest {
               .getLong("id");
       assertEquals(
           List.of(
-              s.pack() + " pack 1 5.000 pack pack",
-              s.crate() + " Case 24 48.000 pack pc",
-              s.kg() + " kg 1 0.333 kg kg"),
+              s.pack() + " pack 1 5.000 pack",
+              s.crate() + " Case 24 48.000 pack",
+              s.kg() + " kg 1 0.333 kg"),
           stored(c, order));
     }
     read(s.rosa(), order)
@@ -175,7 +175,7 @@ class SellingUnitOrderingApiTest {
     long order = placed(s.ben(), of(s.ham(), "5"), by(s.crate(), "2"));
     try (Connection c = source.getConnection()) {
       assertEquals(
-          List.of(s.pack() + " pack 1 5.000 pack pack", s.crate() + " Case 24 48.000 pack pc"),
+          List.of(s.pack() + " pack 1 5.000 pack", s.crate() + " Case 24 48.000 pack"),
           stored(c, order));
     }
   }

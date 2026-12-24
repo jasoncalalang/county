@@ -75,28 +75,19 @@ class SellingUnitTierPriceApiTest {
     }
   }
 
-  private List<String> legacy(long product, long tier) throws SQLException {
-    try (Connection c = source.getConnection()) {
-      return SellingUnitFixtures.legacyTierPrices(c, product).stream()
-          .map(row -> row.replace(tier + " ", ""))
-          .toList();
-    }
-  }
-
   // TP1
   @Test
   @TestSecurity(
       user = "selling-tier-case",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-case")})
-  void aBiggerUnitHasATierPriceOfItsOwnAndTheOldReleasesTableKnowsNothingOfIt()
+  void aBiggerUnitHasATierPriceOfItsOwn()
       throws SQLException {
     Shop s = shop("selling-tier-case");
     set(s.ham(), s.crate(), s.tier(), "2200").then().statusCode(200).body("id", is((int) s.tier()));
     assertEquals(List.of(s.crate() + " 2200.00"), stored(s.ham(), s.tier()));
     set(s.ham(), s.crate(), s.tier(), "2100").then().statusCode(200);
     assertEquals(List.of(s.crate() + " 2100.00"), stored(s.ham(), s.tier()));
-    assertEquals(List.of(), legacy(s.ham(), s.tier()));
     clear(s.ham(), s.crate(), s.tier()).then().statusCode(204);
     clear(s.ham(), s.crate(), s.tier()).then().statusCode(204);
     assertEquals(List.of(), stored(s.ham(), s.tier()));
@@ -138,13 +129,13 @@ class SellingUnitTierPriceApiTest {
         .body("products[0].sellingUnits[0].tierPrice", nullValue());
   }
 
-  // TP1: the base unit's by either path, in both homes; a bigger unit's stays.
+  // TP1: the base unit's by either path; a bigger unit's stays.
   @Test
   @TestSecurity(
       user = "selling-tier-base",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-base")})
-  void theProductsTierPriceIsItsBaseUnitsByEitherPathAndIsInBothHomes() throws SQLException {
+  void theProductsTierPriceIsItsBaseUnitsByEitherPath() throws SQLException {
     Shop s = shop("selling-tier-base");
     set(s.ham(), s.crate(), s.tier(), "2200").then().statusCode(200);
     String ofProduct = "/api/products/" + s.ham() + "/tier-prices/" + s.tier();
@@ -154,11 +145,9 @@ class SellingUnitTierPriceApiTest {
         put(path, price).then().statusCode(200);
         assertEquals(
             List.of(s.crate() + " 2200.00", s.pack() + " " + price), stored(s.ham(), s.tier()));
-        assertEquals(List.of(price), legacy(s.ham(), s.tier()));
       }
       given().basePath("").delete(path).then().statusCode(204);
       assertEquals(List.of(s.crate() + " 2200.00"), stored(s.ham(), s.tier()));
-      assertEquals(List.of(), legacy(s.ham(), s.tier()));
     }
   }
 

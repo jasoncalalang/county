@@ -95,19 +95,19 @@ final class CatalogFixtures {
     return TestSql.id(
         TestSql.one(
             c,
-            "WITH p AS (INSERT INTO product(tenant_id,name,unit_id,unit,price,active,"
-                + "min_order_quantity) SELECT tenant_id, ?, id, code, ?::numeric, ?, ?::numeric FROM"
-                + " unit WHERE tenant_id = ? AND code = ? RETURNING id, tenant_id, unit_id, price),"
-                + " v AS (INSERT INTO product_variant(tenant_id,product_id) SELECT tenant_id, id"
-                + " FROM p RETURNING id), s AS (INSERT INTO"
-                + " selling_unit(tenant_id,variant_id,unit_id,contains,price) SELECT p.tenant_id,"
-                + " v.id, p.unit_id, 1, p.price FROM p, v) SELECT id FROM p",
+            "WITH p AS (INSERT INTO product(tenant_id,name,unit_id,active,min_order_quantity)"
+                + " SELECT tenant_id, ?, id, ?, ?::numeric FROM unit WHERE tenant_id = ? AND code ="
+                + " ? RETURNING id, tenant_id, unit_id), v AS (INSERT INTO"
+                + " product_variant(tenant_id,product_id) SELECT tenant_id, id FROM p RETURNING"
+                + " id), s AS (INSERT INTO selling_unit(tenant_id,variant_id,unit_id,contains,"
+                + "price) SELECT p.tenant_id, v.id, p.unit_id, 1, ?::numeric FROM p, v) SELECT id"
+                + " FROM p",
             name,
-            price,
             active,
             minimum,
             tenant,
-            code));
+            code,
+            price));
   }
 
   /**
@@ -136,7 +136,6 @@ final class CatalogFixtures {
         "UPDATE selling_unit SET price = ?::numeric WHERE id = ?",
         price,
         SellingUnitFixtures.base(c, product));
-    TestSql.execute(c, "UPDATE product SET price = ?::numeric WHERE id = ?", price, product);
   }
 
   /** The price of a product's base selling unit under a tier. */
@@ -173,22 +172,21 @@ final class CatalogFixtures {
       String price,
       String total)
       throws SQLException {
-    var unit = unit(c, tenant, item.unit());
+    boolean fractional = fractional(c, tenant, item.unit());
     TestSql.execute(
         c,
         "INSERT INTO "
             + tableAndParent
-            + ",tenant_id,product_id,product_name,selling_unit_id,unit,unit_name,fractional,"
+            + ",tenant_id,product_id,product_name,selling_unit_id,unit_name,fractional,"
             + "base_unit_name,quantity,price,total) VALUES"
-            + " (?,?,?,?,?,?,?,?,?,?::numeric,?::numeric,?::numeric)",
+            + " (?,?,?,?,?,?,?,?,?::numeric,?::numeric,?::numeric)",
         parent,
         tenant,
         item.product(),
         item.name(),
         SellingUnitFixtures.base(c, item.product()),
-        unit.code(),
         item.unit(),
-        unit.fractional(),
+        fractional,
         item.unit(),
         quantity,
         price,
@@ -205,37 +203,29 @@ final class CatalogFixtures {
       String price,
       String shortfall)
       throws SQLException {
-    var unit = unit(c, tenant, item.unit());
+    boolean fractional = fractional(c, tenant, item.unit());
     TestSql.execute(
         c,
         "INSERT INTO discrepancy_line(tenant_id,report_id,product_id,product_name,selling_unit_id,"
-            + "unit,unit_name,fractional,ordered_quantity,received_quantity,price,shortfall_total)"
-            + " VALUES (?,?,?,?,?,?,?,?,?::numeric,?::numeric,?::numeric,?::numeric)",
+            + "unit_name,fractional,ordered_quantity,received_quantity,price,shortfall_total)"
+            + " VALUES (?,?,?,?,?,?,?,?::numeric,?::numeric,?::numeric,?::numeric)",
         tenant,
         report,
         item.product(),
         item.name(),
         SellingUnitFixtures.base(c, item.product()),
-        unit.code(),
         item.unit(),
-        unit.fractional(),
+        fractional,
         ordered,
         received,
         price,
         shortfall);
   }
 
-  /** Whether a unit takes fractions, and the code the release before units reads for it. */
-  private record LineUnit(boolean fractional, String code) {}
-
-  private static LineUnit unit(Connection c, long tenant, String name) throws SQLException {
-    var row =
+  private static boolean fractional(Connection c, long tenant, String unit) throws SQLException {
+    return (Boolean)
         TestSql.one(
-            c,
-            "SELECT fractional, CASE WHEN fractional THEN 'kg' WHEN code = 'pack' THEN code ELSE"
-                + " 'pc' END AS code FROM unit WHERE tenant_id = ? AND name = ?",
-            tenant,
-            name);
-    return new LineUnit((Boolean) row.get("fractional"), (String) row.get("code"));
+                c, "SELECT fractional FROM unit WHERE tenant_id = ? AND name = ?", tenant, unit)
+            .get("fractional");
   }
 }

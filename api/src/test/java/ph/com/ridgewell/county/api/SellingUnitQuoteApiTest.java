@@ -133,7 +133,7 @@ class SellingUnitQuoteApiTest {
           post(offered + "/accept", "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}");
       theLineIsTwoCases(s, accepted).statusCode(201);
       assertEquals(
-          List.of(s.crate() + " Case 24 48.000 pack pc"),
+          List.of(s.crate() + " Case 24 48.000 pack"),
           SellingUnitOrderingApiTest.stored(c, accepted.jsonPath().getLong("id")));
     }
   }

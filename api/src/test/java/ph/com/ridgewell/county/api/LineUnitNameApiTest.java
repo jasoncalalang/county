@@ -118,7 +118,7 @@ class LineUnitNameApiTest {
     try (Connection c = source.getConnection()) {
       return TestSql.rows(
               c,
-              "SELECT unit_name || ' ' || fractional || ' ' || unit AS u FROM "
+              "SELECT unit_name || ' ' || fractional AS u FROM "
                   + table
                   + " WHERE "
                   + parent
@@ -159,7 +159,7 @@ class LineUnitNameApiTest {
     shows(readAsOwner(order).then().statusCode(200), "Tray");
   }
 
-  // L1: and the old column still gets a code it allows.
+  // L1
   @Test
   @TestSecurity(
       user = "line-unit-stored",
@@ -172,7 +172,7 @@ class LineUnitNameApiTest {
     post("/api/quotes/" + quote + "/send");
     long accepted = id(accepted(s, quote));
     long report = id(reported(s, order));
-    var expected = List.of("Tray false pc", "g true kg");
+    var expected = List.of("Tray false", "g true");
     assertEquals(expected, stored("order_line", "order_id", order));
     assertEquals(expected, stored("quote_line", "quote_id", quote));
     assertEquals(expected, stored("order_line", "order_id", accepted));

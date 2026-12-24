@@ -17,7 +17,6 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
-import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -50,14 +49,6 @@ class SellingUnitApiTest {
   private List<String> stored(long product) throws SQLException {
     try (Connection c = source.getConnection()) {
       return SellingUnitFixtures.of(c, product);
-    }
-  }
-
-  /** The price the release before selling units reads. */
-  private BigDecimal legacyPrice(long product) throws SQLException {
-    try (Connection c = source.getConnection()) {
-      return (BigDecimal)
-          TestSql.one(c, "SELECT price FROM product WHERE id = ?", product).get("price");
     }
   }
 
@@ -113,7 +104,6 @@ class SellingUnitApiTest {
         .body("sellingUnits.price", contains(130.5f))
         .body("sellingUnits.unit", contains("pack"));
     assertEquals(List.of("pack 1 130.50 true"), stored(ham));
-    assertEquals(new BigDecimal("130.50"), legacyPrice(ham));
   }
 
   /** The body of a new selling unit; {@code contains} and {@code price} are JSON values. */
@@ -302,12 +292,10 @@ class SellingUnitApiTest {
     // Left out, whether it is in use stays.
     edit(ham, big, "{\"price\":2600}").then().statusCode(200).body("active", is(false));
     assertEquals(List.of("pack 1 120.00 true", "Case 24 2600.00 false"), stored(ham));
-    assertEquals(new BigDecimal("120.00"), legacyPrice(ham));
 
     // The base unit's price is the product's, and it can be retired: by the Case only.
     edit(ham, base(ham), priced("125", false)).then().statusCode(200).body("contains", is(1));
     assertEquals(List.of("pack 1 125.00 false", "Case 24 2600.00 false"), stored(ham));
-    assertEquals(new BigDecimal("125.00"), legacyPrice(ham));
     edit(ham, 9_999_999, priced("125", true))
         .then()
         .statusCode(404)
@@ -386,7 +374,6 @@ class SellingUnitApiTest {
   /** A save on another unit, with another name and price, is refused and leaves everything. */
   private void theUnitStays(Shop s, long product, long unit) throws SQLException {
     var before = stored(product);
-    var price = legacyPrice(product);
     int entries = entries(s.tenant());
     save(product, body("Renamed", by(unit), "0").replace("120", "99"))
         .then()
@@ -394,7 +381,6 @@ class SellingUnitApiTest {
         .contentType("application/problem+json")
         .body("detail", is("Base unit cannot change while the product has bigger selling units"));
     assertEquals(before, stored(product));
-    assertEquals(price, legacyPrice(product));
     assertEquals(entries, entries(s.tenant()));
     given().basePath("").get("/api/products?q=Renamed").then().body("items.size()", is(0));
   }

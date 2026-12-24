@@ -60,7 +60,7 @@ class SellingUnitDiscrepancyApiTest {
   private List<String> stored(Connection c, long report) throws SQLException {
     return TestSql.rows(
             c,
-            "SELECT selling_unit_id || ' ' || unit_name || ' ' || contains || ' ' || unit AS l FROM"
+            "SELECT selling_unit_id || ' ' || unit_name || ' ' || contains AS l FROM"
                 + " discrepancy_line WHERE report_id = ? ORDER BY id",
             report)
         .stream()
@@ -90,7 +90,7 @@ class SellingUnitDiscrepancyApiTest {
               .jsonPath()
               .getLong("id");
       assertEquals(
-          List.of(s.crate() + " Case 24 pc", s.pack() + " pack 1 pack"), stored(c, report));
+          List.of(s.crate() + " Case 24", s.pack() + " pack 1"), stored(c, report));
     }
     readAsReseller(s.ben(), order)
         .then()

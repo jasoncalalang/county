@@ -19,9 +19,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * The columns the release before selling units reads are written and never read (plan PI9, L5): a
- * row a later release writes leaves them null or has none, and one it changes leaves them stale. Each
- * test makes them so for its own business.
+ * The columns the release before selling units reads are never read (plan PI9, L5), and since plan
+ * PI10 never written: a row this release writes leaves them empty, and one it changes leaves them
+ * stale. Each test makes them so for its own business.
  */
 @QuarkusTest
 class LegacyColumnsUnreadApiTest {
@@ -142,10 +142,9 @@ class LegacyColumnsUnreadApiTest {
           List.of("price 110.00 -> null"),
           AuditRows.changes(c, TestSql.id(AuditRows.last(c, tenant))));
 
-      // Set with no old row, by the product's path and by the selling unit's: both then have it.
+      // Set with no old row, by the product's path and by the selling unit's: none is made.
       String ofBase = "/api/products/" + ham + "/selling-units/" + base + "/tier-prices/" + silver;
       for (String path : List.of(ofProduct, ofBase)) {
-        TestSql.execute(c, "DELETE FROM product_tier_price WHERE price_tier_id = ?", silver);
         given()
             .basePath("")
             .contentType("application/json")
@@ -156,11 +155,9 @@ class LegacyColumnsUnreadApiTest {
         assertEquals(
             List.of(base + " " + gold + " 100.00", base + " " + silver + " 105.00"),
             SellingUnitFixtures.tierPrices(c, ham));
-        assertEquals(
-            List.of(gold + " 3.00", silver + " 105.00"),
-            SellingUnitFixtures.legacyTierPrices(c, ham));
+        assertEquals(List.of(gold + " 3.00"), SellingUnitFixtures.legacyTierPrices(c, ham));
       }
-      // And cleared where the old row is stale: both are gone, and the entry has the new price.
+      // And cleared where the old row is stale: that one stays, and the entry has the new price.
       given()
           .basePath("")
           .delete("/api/products/" + ham + "/tier-prices/" + gold)
@@ -170,7 +167,8 @@ class LegacyColumnsUnreadApiTest {
           List.of("price 100.00 -> null"),
           AuditRows.changes(c, TestSql.id(AuditRows.last(c, tenant))));
       assertEquals(
-          List.of(silver + " 105.00"), SellingUnitFixtures.legacyTierPrices(c, ham));
+          List.of(base + " " + silver + " 105.00"), SellingUnitFixtures.tierPrices(c, ham));
+      assertEquals(List.of(gold + " 3.00"), SellingUnitFixtures.legacyTierPrices(c, ham));
     }
   }
 
@@ -278,67 +276,6 @@ class LegacyColumnsUnreadApiTest {
       TestSql.execute(c, "UPDATE quote_line SET unit = 'kg' WHERE quote_id = ?", quote);
       theLineIs(given().basePath("").get("/api/quotes/" + quote).then().statusCode(200), 120.0f);
       theLineIs(accepted(s.ben(), quote), 120.0f);
-    }
-  }
-
-  /** The lines of one parent holding no code, as the release that stops writing it leaves them. */
-  private static void withoutCode(Connection c, String table, String parent, long id)
-      throws SQLException {
-    TestSql.execute(c, "UPDATE " + table + " SET unit = NULL WHERE " + parent + " = ?", id);
-  }
-
-  private static List<Object> codes(Connection c, String table, String parent, long id)
-      throws SQLException {
-    return TestSql.rows(
-            c, "SELECT unit FROM " + table + " WHERE " + parent + " = ? ORDER BY id", id)
-        .stream()
-        .map(row -> row.get("unit"))
-        .toList();
-  }
-
-  @Test
-  @TestSecurity(
-      user = "legacy-copied",
-      roles = {"user"})
-  @OidcSecurity(claims = {@Claim(key = "sub", value = "legacy-copied")})
-  void aLineCopiedFromAnotherHasTheCodeOfItsUnitAndNotTheOtherLinesCode() throws SQLException {
-    try (Connection c = source.getConnection()) {
-      CaseShop s = CaseShop.make(c, "legacy-copied");
-      String[] lines = {
-        SellingUnitOrderingApiTest.by(s.pack(), "5"),
-        SellingUnitOrderingApiTest.by(s.crate(), "2"),
-        SellingUnitOrderingApiTest.by(s.kg(), "0.5")
-      };
-      var expected = List.<Object>of("pack", "pc", "kg");
-      long quote =
-          SellingUnitQuoteApiTest.create(s.base().ben(), lines)
-              .then()
-              .statusCode(201)
-              .extract()
-              .jsonPath()
-              .getLong("id");
-      given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
-      withoutCode(c, "quote_line", "quote_id", quote);
-      long fromQuote = accepted(s.ben(), quote).extract().jsonPath().getLong("id");
-      assertEquals(expected, codes(c, "order_line", "order_id", fromQuote));
-
-      long order = SellingUnitOrderingApiTest.placed(s.ben(), lines);
-      TestSql.execute(
-          c, "UPDATE sales_order SET status = 'delivered', delivered_at = now() WHERE id = ?", order);
-      withoutCode(c, "order_line", "order_id", order);
-      long report =
-          DiscrepancyFixtures.fileAsOwner(
-                  order,
-                  DiscrepancyFixtures.body(
-                      SellingUnitDiscrepancyApiTest.by(s.pack(), "1"),
-                      SellingUnitDiscrepancyApiTest.by(s.crate(), "1"),
-                      SellingUnitDiscrepancyApiTest.by(s.kg(), "0.1")))
-              .then()
-              .statusCode(201)
-              .extract()
-              .jsonPath()
-              .getLong("id");
-      assertEquals(expected, codes(c, "discrepancy_line", "report_id", report));
     }
   }
 }

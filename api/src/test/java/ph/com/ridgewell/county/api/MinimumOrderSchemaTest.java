@@ -44,8 +44,8 @@ class MinimumOrderSchemaTest {
           TestSql.id(
               TestSql.one(
                   c,
-                  "INSERT INTO product(tenant_id,name,unit_id,unit,price) SELECT tenant_id,"
-                      + " 'Rice', id, code, 120 FROM unit WHERE tenant_id = ? AND code = 'kg'"
+                  "INSERT INTO product(tenant_id,name,unit_id) SELECT tenant_id,"
+                      + " 'Rice', id FROM unit WHERE tenant_id = ? AND code = 'kg'"
                       + " RETURNING id",
                   tenant));
       var stored =

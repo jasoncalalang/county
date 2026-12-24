@@ -70,12 +70,12 @@ class ProductUnitApiTest {
     return create(body).then().statusCode(201).extract().jsonPath().getLong("id");
   }
 
-  /** A business's products as {@code "name legacy-code unit-id"}, in the order they were made. */
+  /** A business's products as {@code "name unit-id"}, in the order they were made. */
   private List<String> stored(long tenant) throws SQLException {
     try (Connection c = source.getConnection()) {
       return TestSql.rows(
               c,
-              "SELECT name || ' ' || unit || ' ' || unit_id AS p FROM product WHERE tenant_id = ?"
+              "SELECT name || ' ' || unit_id AS p FROM product WHERE tenant_id = ?"
                   + " ORDER BY id",
               tenant)
           .stream()
@@ -114,9 +114,8 @@ class ProductUnitApiTest {
         .body("unit", is("g"))
         .body("unitId", is((int) s.gram()))
         .body("fractional", is(true));
-    // The code the release before this one reads: whole or not.
     assertEquals(
-        List.of("Siomai pc " + s.tray(), "Saffron kg " + s.gram()), stored(s.tenant()));
+        List.of("Siomai " + s.tray(), "Saffron " + s.gram()), stored(s.tenant()));
     given()
         .basePath("")
         .get("/api/products")
@@ -131,7 +130,7 @@ class ProductUnitApiTest {
         .body("unit", is("g"))
         .body("fractional", is(true));
     save(siomai, body("Siomai", by(s.pack()), "2")).then().statusCode(200).body("unit", is("pack"));
-    assertEquals("Siomai pack " + s.pack(), stored(s.tenant()).getFirst());
+    assertEquals("Siomai " + s.pack(), stored(s.tenant()).getFirst());
   }
 
   // P1: the prices of a tier name each product's unit too.
@@ -183,7 +182,7 @@ class ProductUnitApiTest {
         .statusCode(201)
         .body("unit", is("kilo"))
         .body("unitId", is((int) s.kg()));
-    assertEquals(List.of("Rice kg " + s.kg(), "Sugar kg " + s.kg()), stored(s.tenant()));
+    assertEquals(List.of("Rice " + s.kg(), "Sugar " + s.kg()), stored(s.tenant()));
   }
 
   private static void refused(Response response, String field, String message) {
@@ -246,10 +245,10 @@ class ProductUnitApiTest {
         .body("name", is("Siomai Special"))
         .body("unit", is("Tray"));
     assertEquals(
-        List.of("Siomai Special pc " + s.tray(), "Rice pack " + s.pack()), stored(s.tenant()));
+        List.of("Siomai Special " + s.tray(), "Rice " + s.pack()), stored(s.tenant()));
   }
 
-  // P3: pc and Tray have one legacy code, so only the id shows this change.
+  // P3
   @Test
   @TestSecurity(
       user = "product-unit-ordered",
@@ -280,7 +279,7 @@ class ProductUnitApiTest {
           .statusCode(409)
           .body("detail", is("Unit cannot change after ordering"));
     save(siomai, body("Siomai Special", by(s.tray()), "0")).then().statusCode(200);
-    assertEquals(List.of("Siomai Special pc " + s.tray()), stored(s.tenant()));
+    assertEquals(List.of("Siomai Special " + s.tray()), stored(s.tenant()));
   }
 
   // P5

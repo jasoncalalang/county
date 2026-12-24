@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.ImportKind;
+import ph.com.ridgewell.county.domain.PhilippineMobile;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -42,9 +44,8 @@ public class Imports {
   @Transactional
   public Import products(String subject, List<Requests.Product> rows, UUID idempotencyKey) {
     var caller = tenants.caller(subject);
-    tenants.locked(caller);
-    var known = ImportBatch.byKey(caller.tenantId(), idempotencyKey);
-    if (known.isPresent()) return replay(known.get(), ImportKind.PRODUCTS);
+    var known = known(caller, ImportKind.PRODUCTS, idempotencyKey);
+    if (known.isPresent()) return known.get();
     var errors = refusedProducts(caller.tenantId(), rows);
     if (!errors.isEmpty()) throw Refusal.fields(errors);
     Instant at = Times.now(clock);
@@ -56,27 +57,34 @@ public class Imports {
   @Transactional
   public Import resellers(String subject, List<Requests.Reseller> rows, UUID idempotencyKey) {
     var caller = tenants.caller(subject);
-    tenants.locked(caller);
-    var known = ImportBatch.byKey(caller.tenantId(), idempotencyKey);
-    if (known.isPresent()) return replay(known.get(), ImportKind.RESELLERS);
+    var known = known(caller, ImportKind.RESELLERS, idempotencyKey);
+    if (known.isPresent()) return known.get();
     Map<String, String> errors = new HashMap<>();
+    List<String> mobiles = new ArrayList<>();
     for (int i = 0; i < rows.size(); i++) {
-      String path = "rows[" + i + "].";
       try {
-        resellers.create(subject, rows.get(i).name(), rows.get(i).mobile());
-      } catch (Refusal refusal) {
-        if (refusal.kind() != Refusal.Kind.INVALID) throw refusal;
-        refusal.errors().forEach((field, message) -> errors.put(path + field, message));
+        mobiles.add(PhilippineMobile.normalize(rows.get(i).mobile()));
+      } catch (IllegalArgumentException e) {
+        errors.put("rows[" + i + "].mobile", e.getMessage());
       }
     }
     if (!errors.isEmpty()) throw Refusal.fields(errors);
-    return finish(caller, Times.now(clock), ImportKind.RESELLERS, rows.size(), idempotencyKey);
+    Instant at = Times.now(clock);
+    for (int i = 0; i < rows.size(); i++)
+      resellers.add(caller, at, rows.get(i).name(), mobiles.get(i));
+    return finish(caller, at, ImportKind.RESELLERS, rows.size(), idempotencyKey);
   }
 
-  /** The first answer again. A key spent on the other kind must not show what it created. */
-  private static Import replay(ImportBatch known, ImportKind kind) {
-    if (!known.kind.equals(kind.wire())) throw Refusal.conflict("Idempotency key already used");
-    return new Import(true, new Results.ImportSummary(known.createdCount));
+  /**
+   * Locks the business, then answers again what this key already created, if it did. A key spent on
+   * the other kind must not show what it created.
+   */
+  private Optional<Import> known(Caller caller, ImportKind kind, UUID key) {
+    tenants.locked(caller);
+    var batch = ImportBatch.byKey(caller.tenantId(), key);
+    if (batch.isPresent() && !batch.get().kind.equals(kind.wire()))
+      throw Refusal.conflict("Idempotency key already used");
+    return batch.map(b -> new Import(true, new Results.ImportSummary(b.createdCount)));
   }
 
   /** Keeps the key, so that a retry is answered instead of creating the rows again. */

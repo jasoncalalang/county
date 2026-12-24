@@ -94,10 +94,16 @@ public class Resellers {
   @Transactional
   public Results.Reseller create(String subject, String name, String mobileNumber) {
     var caller = tenants.caller(subject);
-    String mobile = mobile(mobileNumber);
+    return add(caller, Times.now(clock), name, mobile(mobileNumber));
+  }
+
+  /**
+   * Creates and records one reseller of the caller's business, with a link issued at {@code at}, in
+   * the transaction of its service. The mobile number is already in the stored form.
+   */
+  Results.Reseller add(Caller caller, Instant at, String name, String mobile) {
     var reseller = new Reseller();
     reseller.tenantId = caller.tenantId();
-    Instant at = Times.now(clock);
     links.issue(reseller, at);
     reseller.name = name.trim();
     reseller.mobile = mobile;

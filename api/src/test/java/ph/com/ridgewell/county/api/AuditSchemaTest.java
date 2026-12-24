@@ -116,7 +116,8 @@ class AuditSchemaTest {
               "reseller_id bigint",
               "quote_id bigint",
               "staff_user_id bigint",
-              "invitation_id bigint"),
+              "invitation_id bigint",
+              "unit_id bigint"),
           columns(c, "audit_entry"));
       assertEquals(
           List.of(

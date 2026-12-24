@@ -56,6 +56,20 @@ class DiscrepancySchemaTest {
     }
   }
 
+  /** Plan PI9, M3: a migration that fills a column of the lines turns their guard back on. */
+  @Test
+  void theLinesGuardIsOnAfterEveryMigration() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          "O",
+          TestSql.one(
+                  c,
+                  "SELECT tgenabled::text AS v FROM pg_trigger WHERE tgrelid ="
+                      + " 'discrepancy_line'::regclass AND tgname = 'discrepancy_line_append_only'")
+              .get("v"));
+    }
+  }
+
   @Test
   void aReportCannotBeDeletedAndAnUnresolvedOneChangesOnlyByBeingResolved() throws SQLException {
     try (Connection c = source.getConnection()) {

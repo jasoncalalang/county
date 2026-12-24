@@ -100,7 +100,6 @@ final class OrderViews {
                         p.name(),
                         p.unit(),
                         p.fractional(),
-                        p.price(),
                         Quantity.wire(p.minOrderQuantity()),
                         Quantity.wire(p.orderedQuantity()),
                         p.sellingUnits().stream()

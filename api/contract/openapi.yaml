@@ -230,9 +230,6 @@ components:
           description: The base unit's name; both quantities are counted in it
         fractional:
           type: boolean
-        price:
-          type: number
-          description: The reseller's price for one base unit
         minOrderQuantity:
           type: number
           description: Least the reseller must order per delivery date; 0 means none
@@ -380,12 +377,11 @@ components:
           $ref: "#/components/schemas/UUID"
     DiscrepancyLine:
       type: object
+      required:
+      - sellingUnitId
+      - receivedQuantity
       properties:
         sellingUnitId:
-          type: integer
-          format: int64
-          exclusiveMinimum: 0
-        productId:
           type: integer
           format: int64
           exclusiveMinimum: 0
@@ -394,8 +390,6 @@ components:
           maximum: 9999
           minimum: 0
           multipleOf: 0.001
-      required:
-      - receivedQuantity
     DiscrepancyLineView:
       type: object
       properties:
@@ -523,12 +517,11 @@ components:
           maxLength: 254
     Line:
       type: object
+      required:
+      - sellingUnitId
+      - quantity
       properties:
         sellingUnitId:
-          type: integer
-          format: int64
-          exclusiveMinimum: 0
-        productId:
           type: integer
           format: int64
           exclusiveMinimum: 0
@@ -537,8 +530,6 @@ components:
           maximum: 9999
           minimum: 0.001
           multipleOf: 0.001
-      required:
-      - quantity
     LocalDate:
       type: string
       format: date

@@ -137,7 +137,6 @@ public final class Views {
       String name,
       @Schema(description = "The base unit's name; both quantities are counted in it") String unit,
       boolean fractional,
-      @Schema(description = "The reseller's price for one base unit") BigDecimal price,
       @Schema(description = "Least the reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
       @Schema(

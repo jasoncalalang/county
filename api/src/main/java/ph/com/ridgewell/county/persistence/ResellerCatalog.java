@@ -87,7 +87,6 @@ public class ResellerCatalog {
         p.name,
         base.unit(),
         base.fractional(),
-        tierPrices.getOrDefault(base.id(), base.price()),
         p.minOrderQuantity,
         ordered,
         sold.stream()

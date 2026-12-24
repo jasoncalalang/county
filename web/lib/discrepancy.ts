@@ -8,7 +8,7 @@ import type {
   OrderLineView,
 } from "./api-types";
 import { formatDayTime, formatMoney, type Status } from "./format";
-import { itemKey, lineItem, type Item } from "./items";
+import { itemKey, lineItem } from "./items";
 import { parseQuantity, takesFractions } from "./quantity";
 
 export const DISCREPANCY_STATUS_LABEL: Record<DiscrepancyStatus, string> = {
@@ -98,11 +98,6 @@ export function receivedDefaults(lines: OrderedLine[]): Record<string, string> {
   return Object.fromEntries(lines.map((l) => [itemKey(l), String(l.quantity)]));
 }
 
-/** The line a form's key names. A product's number is its first line, as on a page from before selling units. */
-export function findLine<T extends Item>(lines: T[], key: string): T | undefined {
-  return lines.find((line) => itemKey(line) === key || String(line.productId) === key);
-}
-
 /**
  * Builds the request from what was typed. Only lines that differ from the order are sent; a
  * box left at the ordered quantity is a line the report does not mention. Zero is a valid
@@ -116,7 +111,7 @@ export function discrepancyInput(
   const errors: FormErrors = { lines: {} };
   const differing: DiscrepancyInput["lines"] = [];
   for (const [key, typed] of Object.entries(form.received)) {
-    const line = findLine(lines, key);
+    const line = lines.find((l) => itemKey(l) === key);
     if (!line) continue;
     if (typed.trim() === "") {
       errors.lines[key] = BLANK;

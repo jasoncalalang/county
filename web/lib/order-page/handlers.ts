@@ -1,7 +1,7 @@
 // Request handling for the reseller routes under app/order. Kept apart from the route files so
 // the tests can pass a fake fetch.
 import type { CatalogView, LineItem } from "../api-types";
-import { findItem, itemKey, lineItem, rekeyed, sellingUnitsOf, type SoldAs } from "../items";
+import { findItem, itemKey, lineItem, sellingUnitsOf, type SoldAs } from "../items";
 import { parseQuantity } from "../quantity";
 import { resellerApi, type Fetch } from "./api";
 import { base, htmlResponse, inactive, orderId, PRICE_LIST_CACHE, redirect } from "./response";
@@ -23,19 +23,15 @@ type LateErrors = (catalog: CatalogView) => FormState["errors"];
 
 const itemsOf = (catalog: CatalogView) => catalog.products.flatMap(sellingUnitsOf);
 
-/**
- * What was typed and refused, on the rows of the price list as it is now: only a row still on it
- * can carry a link, and what a page from before selling units named by product is on its base unit.
- */
+/** What was refused, on the rows of the price list as it is now: only a row still on it can carry a link. */
 function onRows(state: FormState, catalog: CatalogView): FormState {
   const items = itemsOf(catalog);
-  const quantities = rekeyed(state.quantities, (key) => findItem(items, key));
   const errors = state.errors.map(({ message, key }) => ({ message, key: key && findItem(items, key)?.key }));
-  return { ...state, quantities, errors };
+  return { ...state, errors };
 }
 
-/** What is wrong with a typed quantity, naming the unit where a product can have several rows. */
-const quantityMessage = (error: string, item?: SoldAs) => (item?.sellingUnitId === undefined ? `${error}.` : `${item.name}: ${error}.`);
+/** What is wrong with a typed quantity, naming the unit it is of while that is on the price list. */
+const quantityMessage = (error: string, item?: SoldAs) => (item ? `${item.name}: ${error}.` : `${error}.`);
 
 export async function showPriceList(token: string, fetchImpl?: Fetch, state?: FormState, late?: LateErrors): Promise<Response> {
   const api = resellerApi(fetchImpl);
@@ -61,8 +57,9 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
   const errors: FormState["errors"] = [];
   const lines: (LineItem & { quantity: number })[] = [];
   for (const [name, value] of form.entries()) {
-    // `qs7` is selling unit 7. `q3` is product 3, on a page from before selling units.
-    const key = /^q(s?\d+)$/.exec(name)?.[1];
+    // `qs7` is selling unit 7. Nothing else is a quantity: `q3` was product 3 on pages from before
+    // selling units, and is not selling unit 3.
+    const key = /^q(s\d+)$/.exec(name)?.[1];
     if (!key) continue;
     const typed = String(value).trim();
     quantities[key] = typed;
@@ -81,13 +78,13 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
   const placed = await api.place(token, { lines, note: note || undefined, idempotencyKey });
   if (placed.ok) return redirect(`${base(token)}/orders/${placed.body.id}`);
   if (placed.status === 404) {
-    // A product id that is not in this business is also a 404; tell the two apart by the token.
+    // A selling unit that is not in this business is also a 404; tell the two apart by the token.
     const catalog = await api.catalog(token);
     if (!catalog.ok) return inactive();
     return again([{ message: "Some products are no longer available." }]);
   }
   if (placed.status === 422) {
-    // Field errors are keyed by JSON path into what was sent, e.g. `lines[1].productId`:
+    // Field errors are keyed by JSON path into what was sent, e.g. `lines[1].sellingUnitId`:
     // "Tocino is no longer available". A deactivated product is gone from the fresh price
     // list, so its message stands in the error block with a link only when the row remains.
     const fields = Object.entries(placed.problem.errors ?? {});

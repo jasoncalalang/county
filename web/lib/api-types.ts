@@ -150,8 +150,10 @@ export interface ProductInput {
   minOrderQuantity?: number;
 }
 
-/** What a line sent to the API names: a selling unit, or a product by its base unit. */
-export type LineItem = { sellingUnitId: number } | { productId: number };
+/** What a line sent to the API names. */
+export interface LineItem {
+  sellingUnitId: number;
+}
 
 /** What a file import created (plan PI8). */
 export interface ImportView {
@@ -253,8 +255,8 @@ export interface OrderCountsView {
 }
 
 export interface OrderLineView {
-  /** What was ordered. Absent from an API release before selling units. */
-  sellingUnitId?: number;
+  /** What was ordered. */
+  sellingUnitId: number;
   productId: number;
   productName: string;
   unit: string;
@@ -297,16 +299,13 @@ export interface CatalogProductView {
   unit: string;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
-  price: number;
+  price?: number;
   /** Least the reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
   /** What the reseller has already ordered of it for the delivery date shown. */
   orderedQuantity: number;
-  /**
-   * What it may be ordered by, its base unit first. Absent from an API release before selling
-   * units: then it is ordered by its own unit, at its own price.
-   */
-  sellingUnits?: CatalogSellingUnitView[];
+  /** What it may be ordered by, its base unit first. */
+  sellingUnits: CatalogSellingUnitView[];
 }
 
 export interface CatalogSellingUnitView {
@@ -403,8 +402,8 @@ export interface Problem {
 export type QuoteStatus = "draft" | "sent" | "accepted" | "declined" | "expired" | "cancelled";
 
 export interface QuoteLineView {
-  /** What was ordered. Absent from an API release before selling units. */
-  sellingUnitId?: number;
+  /** What was ordered. */
+  sellingUnitId: number;
   productId: number;
   productName: string;
   unit: string;
@@ -456,8 +455,8 @@ export type DiscrepancyStatus = "open" | "approved" | "declined";
 export type DiscrepancyParty = "owner" | "reseller";
 
 export interface DiscrepancyLineView {
-  /** What was ordered. Absent from an API release before selling units. */
-  sellingUnitId?: number;
+  /** What was ordered. */
+  sellingUnitId: number;
   productId: number;
   productName: string;
   unit: string;

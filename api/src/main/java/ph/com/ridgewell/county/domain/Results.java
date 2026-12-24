@@ -153,7 +153,6 @@ public final class Results {
       String name,
       String unit,
       boolean fractional,
-      BigDecimal price,
       BigDecimal minOrderQuantity,
       BigDecimal orderedQuantity,
       List<CatalogSellingUnit> sellingUnits) {}

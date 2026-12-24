@@ -203,14 +203,9 @@ public final class Inputs {
     }
   }
 
-  /**
-   * A line of an order or a quote, which names one item: a selling unit, or by {@code productId}
-   * the base unit of a product.
-   */
-  @NamesOneItem
+  /** A line of an order or a quote: a selling unit, and how many of it. */
   public record Line(
-      @Positive Long sellingUnitId,
-      @Positive Long productId,
+      @NotNull @Positive Long sellingUnitId,
       @NotNull
           @DecimalMin(value = "0.001", message = "Use at least 0.001")
           @DecimalMax(value = "9999", message = "Use at most 9999")
@@ -218,10 +213,9 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal quantity)
-      implements NamesOneItem.Item {
+          BigDecimal quantity) {
     Requests.Line toRequest() {
-      return new Requests.Line(item(), quantity);
+      return new Requests.Line(new Requests.LineItem.OfSellingUnit(sellingUnitId), quantity);
     }
   }
 
@@ -264,13 +258,11 @@ public final class Inputs {
   public record AcceptQuote(@NotNull UUID idempotencyKey) {}
 
   /**
-   * What was received of one line of the order, by its selling unit, or by {@code productId} the
-   * line by the product's base unit; the ordered quantity and the price come from the order.
+   * What was received of one line of the order, by its selling unit; the ordered quantity and the
+   * price come from the order.
    */
-  @NamesOneItem
   public record DiscrepancyLine(
-      @Positive Long sellingUnitId,
-      @Positive Long productId,
+      @NotNull @Positive Long sellingUnitId,
       @NotNull
           @DecimalMin(value = "0", message = "Use 0 or more")
           @DecimalMax(value = "9999", message = "Use at most 9999")
@@ -278,10 +270,10 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal receivedQuantity)
-      implements NamesOneItem.Item {
+          BigDecimal receivedQuantity) {
     Requests.ReceivedLine toRequest() {
-      return new Requests.ReceivedLine(item(), receivedQuantity);
+      return new Requests.ReceivedLine(
+          new Requests.LineItem.OfSellingUnit(sellingUnitId), receivedQuantity);
     }
   }
 

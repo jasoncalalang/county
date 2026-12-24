@@ -20,12 +20,8 @@ export function tierPricesPath(tierId: number): string {
   return `/price-tiers/${positive(tierId)}/prices`;
 }
 
-/** `/products/{id}/tier-prices/{tierId}`, built from numbers only. */
-export function tierPricePath(productId: number, tierId: number): string {
-  return `/products/${positive(productId)}/tier-prices/${positive(tierId)}`;
-}
-
-function sellingUnitTierPricePath(productId: number, sellingUnitId: number, tierId: number): string {
+/** `/products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}`, built from numbers only. */
+function tierPricePath(productId: number, sellingUnitId: number, tierId: number): string {
   return `/products/${positive(productId)}/selling-units/${positive(sellingUnitId)}/tier-prices/${positive(tierId)}`;
 }
 
@@ -38,17 +34,18 @@ export interface TierRow {
   /** What a label calls it: "Longganisa, Case". */
   name: string;
   productId: number;
-  sellingUnitId?: number;
+  sellingUnitId: number;
   basePrice: number;
   tierPrice: number | null;
   /** Where its tier price is set and cleared. */
   path: string;
 }
 
-/** A row for each unit a product is sold by, its base unit first; one for the product from an older API. */
+/** A row for each unit a product is sold by, its base unit first; none where an older API names no unit. */
 export function tierRows({ id, products }: TierPricesView): TierRow[] {
   return products.flatMap((product) =>
-    [{ ...product, contains: 1 }, ...(product.sellingUnits ?? [])].map(({ sellingUnitId, unit, contains, basePrice, tierPrice }) => {
+    [{ ...product, contains: 1 }, ...(product.sellingUnits ?? [])].flatMap(({ sellingUnitId, unit, contains, basePrice, tierPrice }) => {
+      if (sellingUnitId === undefined) return [];
       const item = { productId: product.productId, productName: product.productName, sellingUnitId };
       return {
         ...item,
@@ -57,7 +54,7 @@ export function tierRows({ id, products }: TierPricesView): TierRow[] {
         unit: unitText({ unit, contains }, product.unit),
         basePrice,
         tierPrice,
-        path: sellingUnitId === undefined ? tierPricePath(item.productId, id) : sellingUnitTierPricePath(item.productId, sellingUnitId, id),
+        path: tierPricePath(item.productId, sellingUnitId, id),
       };
     }),
   );

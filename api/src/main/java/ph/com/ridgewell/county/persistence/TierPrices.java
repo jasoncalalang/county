@@ -79,15 +79,6 @@ public class TierPrices {
         .orElseThrow(Refusal::notFound);
   }
 
-  /** Sets the price of the product's base unit on the tier. */
-  @Transactional
-  public Results.TierPrices setOnProduct(
-      String subject, long productId, long tierId, BigDecimal price) {
-    var caller = tenants.caller(subject);
-    var product = lockedProduct(caller, productId);
-    return set(caller, product, sellingUnits.base(product), tierId, price);
-  }
-
   /** Sets the price of one of the product's selling units on the tier. */
   @Transactional
   public Results.TierPrices setOnSellingUnit(
@@ -95,14 +86,6 @@ public class TierPrices {
     var caller = tenants.caller(subject);
     var product = lockedProduct(caller, productId);
     return set(caller, product, sellingUnits.of(product, sellingUnitId), tierId, price);
-  }
-
-  /** Takes the price of the product's base unit off the tier. */
-  @Transactional
-  public void clearOnProduct(String subject, long productId, long tierId) {
-    var caller = tenants.caller(subject);
-    var product = lockedProduct(caller, productId);
-    clear(caller, product, sellingUnits.base(product), tierId);
   }
 
   /** Takes the price of one of the product's selling units off the tier. */

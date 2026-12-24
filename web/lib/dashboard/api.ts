@@ -112,7 +112,8 @@ export function apiVerbs(call: Call): Verbs {
   };
 }
 
-const transport: Transport = { request, getSession, signOut };
+/** The browser's transport: the relative URL /api and the Auth.js session. */
+export const transport: Transport = { request, getSession, signOut };
 
 export function useApi() {
   const { data } = useSession();

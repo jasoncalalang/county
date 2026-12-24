@@ -4,6 +4,7 @@ import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -138,7 +139,7 @@ public class SellingUnits {
   }
 
   /** The selling unit of the product that has this id, or 404. */
-  private Results.SellingUnit of(Product product, long id) {
+  Results.SellingUnit of(Product product, long id) {
     return of(product).stream().filter(s -> s.id() == id).findFirst().orElseThrow(Refusal::notFound);
   }
 
@@ -186,7 +187,8 @@ public class SellingUnits {
         product.id);
   }
 
-  private Results.SellingUnit base(Product product) {
+  /** The product's base unit: that of its first variant. */
+  Results.SellingUnit base(Product product) {
     return of(product).getFirst();
   }
 
@@ -197,27 +199,34 @@ public class SellingUnits {
 
   /** The same for each of these products of the business, by product. */
   Map<Long, List<Results.SellingUnit>> of(long tenantId, Collection<Long> products) {
-    if (products.isEmpty()) return Map.of();
+    return byProduct(sold(tenantId, " and v.productId in :products").setParameter("products", products));
+  }
+
+  /** The same for every product of the business. */
+  Map<Long, List<Results.SellingUnit>> ofAll(long tenantId) {
+    return byProduct(sold(tenantId, ""));
+  }
+
+  private static Map<Long, List<Results.SellingUnit>> byProduct(TypedQuery<Object[]> sold) {
     Map<Long, List<Results.SellingUnit>> byProduct = new HashMap<>();
-    for (Object[] row :
-        sold(" and v.productId in :products", tenantId, "products", products))
+    for (Object[] row : sold.getResultList())
       byProduct.computeIfAbsent((Long) row[0], id -> new ArrayList<>()).add(view(row));
     return byProduct;
   }
 
   /** The selling units of one variant: its base unit, then the others by id. */
   private static List<Results.SellingUnit> of(ProductVariant variant) {
-    return sold(" and v.id = :variant", variant.tenantId, "variant", variant.id).stream()
+    return sold(variant.tenantId, " and v.id = :variant")
+        .setParameter("variant", variant.id)
+        .getResultStream()
         .map(SellingUnits::view)
         .toList();
   }
 
-  private static List<Object[]> sold(String which, long tenantId, String name, Object value) {
+  private static TypedQuery<Object[]> sold(long tenantId, String which) {
     return SellingUnit.getEntityManager()
         .createQuery(SOLD + which + BASE_FIRST, Object[].class)
-        .setParameter("tenant", tenantId)
-        .setParameter(name, value)
-        .getResultList();
+        .setParameter("tenant", tenantId);
   }
 
   private static Results.SellingUnit view(Object[] row) {

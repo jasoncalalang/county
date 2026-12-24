@@ -161,12 +161,10 @@ public final class Audit {
       return new Target(Kind.PRODUCT, id, null, null, null, null, null, null, null);
     }
 
-    public static Target tierPrice(long productId, long priceTierId) {
-      return new Target(Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, null);
-    }
-
+    /** A selling unit's price under a tier. */
     public static Target tierPrice(long productId, long sellingUnitId, long priceTierId) {
-      throw new UnsupportedOperationException();
+      return new Target(
+          Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, sellingUnitId);
     }
 
     public static Target priceTier(long id) {

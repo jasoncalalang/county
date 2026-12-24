@@ -1420,14 +1420,44 @@ components:
             $ref: "#/components/schemas/TierProductPriceView"
     TierProductPriceView:
       type: object
+      description: "A product's prices on a tier: its base unit's, and those of its\
+        \ bigger units"
       properties:
         productId:
           type: integer
           format: int64
         productName:
           type: string
+        sellingUnitId:
+          type: integer
+          format: int64
+          description: The product's base unit
         unit:
           type: string
+        basePrice:
+          type: number
+        tierPrice:
+          type:
+          - number
+          - "null"
+        sellingUnits:
+          type: array
+          items:
+            $ref: "#/components/schemas/TierSellingUnitPriceView"
+          description: "The bigger units it is sold by, in the order they were added"
+    TierSellingUnitPriceView:
+      type: object
+      description: A bigger unit's prices on a tier
+      properties:
+        sellingUnitId:
+          type: integer
+          format: int64
+        unit:
+          type: string
+        contains:
+          type: integer
+          format: int32
+          description: How many of the product's base unit it holds
         basePrice:
           type: number
         tierPrice:
@@ -2776,6 +2806,83 @@ paths:
         "400":
           description: Bad Request
       summary: Selling Unit
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}:
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: sellingUnitId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: tierId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TierPrice"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TierPricesView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Set Selling Unit Tier Price
+      security:
+      - SecurityScheme: []
+    delete:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: sellingUnitId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: tierId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Clear Selling Unit Tier Price
       security:
       - SecurityScheme: []
   /api/products/{id}/tier-prices/{tierId}:

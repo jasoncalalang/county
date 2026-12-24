@@ -34,11 +34,22 @@ final class CatalogViews {
         t.id(),
         t.name(),
         t.active(),
-        t.products().stream()
+        t.products().stream().map(CatalogViews::tierPrice).toList());
+  }
+
+  private static Views.TierProductPrice tierPrice(Results.TierProductPrice p) {
+    return new Views.TierProductPrice(
+        p.productId(),
+        p.productName(),
+        p.sellingUnitId(),
+        p.unit(),
+        p.basePrice(),
+        p.tierPrice(),
+        p.sellingUnits().stream()
             .map(
-                p ->
-                    new Views.TierProductPrice(
-                        p.productId(), p.productName(), p.unit(), p.basePrice(), p.tierPrice()))
+                s ->
+                    new Views.TierSellingUnitPrice(
+                        s.sellingUnitId(), s.unit(), s.contains(), s.basePrice(), s.tierPrice()))
             .toList());
   }
 

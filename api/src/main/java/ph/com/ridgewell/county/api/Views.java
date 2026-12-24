@@ -138,11 +138,24 @@ public final class Views {
   @Schema(name = "PriceTierView")
   public record PriceTier(long id, String name, boolean active) {}
 
-  @Schema(name = "TierProductPriceView")
+  @Schema(
+      name = "TierProductPriceView",
+      description = "A product's prices on a tier: its base unit's, and those of its bigger units")
   public record TierProductPrice(
       long productId,
       String productName,
+      @Schema(description = "The product's base unit") long sellingUnitId,
       String unit,
+      BigDecimal basePrice,
+      @Schema(nullable = true) BigDecimal tierPrice,
+      @Schema(description = "The bigger units it is sold by, in the order they were added")
+          List<TierSellingUnitPrice> sellingUnits) {}
+
+  @Schema(name = "TierSellingUnitPriceView", description = "A bigger unit's prices on a tier")
+  public record TierSellingUnitPrice(
+      long sellingUnitId,
+      String unit,
+      @Schema(description = "How many of the product's base unit it holds") int contains,
       BigDecimal basePrice,
       @Schema(nullable = true) BigDecimal tierPrice) {}
 

@@ -6,9 +6,8 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 /**
- * One product's price under one tier. Guarded by the product's lock: the owner takes the product's
- * exclusive lock before writing a tier price, so a placement reading it (under the product's share
- * lock) snapshots a committed value, keeping the reseller -> business -> product -> order order.
+ * One product's price under one tier, for the release before selling units: the same as its base
+ * unit's in {@link SellingUnitTierPrice}, and written after it.
  */
 @Entity
 @Table(name = "product_tier_price")
@@ -32,5 +31,21 @@ public class ProductTierPrice extends PanacheEntityBase {
     return find(
             "tenantId = ?1 and productId = ?2 and priceTierId = ?3", tenant, productId, tierId)
         .singleResultOptional();
+  }
+
+  /** Writes the row, whether or not there is one. */
+  static void write(long tenant, long productId, long tierId, BigDecimal price) {
+    var row = of(tenant, productId, tierId).orElseGet(ProductTierPrice::new);
+    row.tenantId = tenant;
+    row.productId = productId;
+    row.priceTierId = tierId;
+    row.price = price;
+    row.persist();
+    flush();
+  }
+
+  /** Deletes the row, if there is one. */
+  static void remove(long tenant, long productId, long tierId) {
+    delete("tenantId = ?1 and productId = ?2 and priceTierId = ?3", tenant, productId, tierId);
   }
 }

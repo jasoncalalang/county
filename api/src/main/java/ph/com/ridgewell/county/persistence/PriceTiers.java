@@ -10,10 +10,8 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
@@ -27,13 +25,8 @@ public class PriceTiers {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
   @Inject Resellers resellers;
+  @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
-
-  /** Every product with its unit's name, active ones first. */
-  private static final String TIER_PRODUCTS =
-      "select p, u.name from Product p"
-          + Unit.OF_PRODUCT
-          + " where p.tenantId = :tenant order by p.active desc, p.id";
 
   @Transactional
   public List<Results.PriceTier> priceTiers(String subject) {
@@ -90,87 +83,134 @@ public class PriceTiers {
     return new Results.PriceTier(t.id, t.name, t.active);
   }
 
+  /** The tier with every product's prices on it, active products first. */
   @Transactional
   public Results.TierPrices tierPrices(String subject, long tierId) {
     long tenant = tenants.of(subject).id;
-    var tier =
-        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(Refusal::notFound);
-    Map<Long, BigDecimal> overrides = new HashMap<>();
-    for (ProductTierPrice p :
-        ProductTierPrice.<ProductTierPrice>list(
-            "tenantId = ?1 and priceTierId = ?2", tenant, tierId)) overrides.put(p.productId, p.price);
+    return prices(tier(tenant, tierId));
+  }
+
+  private Results.TierPrices prices(PriceTier tier) {
+    var prices = SellingUnitTierPrice.onTier(tier.tenantId, tier.id);
+    var sold = sellingUnits.ofAll(tier.tenantId);
     var products =
-        Product.getEntityManager()
-            .createQuery(TIER_PRODUCTS, Object[].class)
-            .setParameter("tenant", tenant)
-            .getResultStream()
-            .map(
-                row -> {
-                  var p = (Product) row[0];
-                  return new Results.TierProductPrice(
-                      p.id, p.name, (String) row[1], p.price, overrides.get(p.id));
-                })
+        Product.<Product>list(
+                "tenantId", Sort.descending("active").and("id"), tier.tenantId)
+            .stream()
+            .map(p -> prices(p, sold.get(p.id), prices))
             .toList();
     return new Results.TierPrices(tier.id, tier.name, tier.active, products);
   }
 
+  /** One product's row: its base unit's prices, with those of its bigger units inside. */
+  private static Results.TierProductPrice prices(
+      Product product, List<Results.SellingUnit> sold, Map<Long, BigDecimal> prices) {
+    var base = sold.getFirst();
+    return new Results.TierProductPrice(
+        product.id,
+        product.name,
+        base.id(),
+        base.unit(),
+        base.price(),
+        prices.get(base.id()),
+        sold.stream()
+            .skip(1)
+            .map(
+                s ->
+                    new Results.TierSellingUnitPrice(
+                        s.id(), s.unit(), s.contains(), s.price(), prices.get(s.id())))
+            .toList());
+  }
+
+  private static PriceTier tier(long tenant, long id) {
+    return PriceTier.inTenant(tenant, id, NONE).orElseThrow(Refusal::notFound);
+  }
+
+  /** Exclusive lock: a placement reading a tier price of the product waits for the edit to commit. */
+  private static Product lockedProduct(Caller caller, long id) {
+    return Product.inTenant(caller.tenantId(), id, PESSIMISTIC_WRITE)
+        .orElseThrow(Refusal::notFound);
+  }
+
+  /** Sets the price of the product's base unit on the tier. */
   @Transactional
   public Results.TierPrices setTierPrice(
-      String subject, long productId, long tierId, BigDecimal unitPrice) {
+      String subject, long productId, long tierId, BigDecimal price) {
     var caller = tenants.caller(subject);
+    var product = lockedProduct(caller, productId);
+    return set(caller, product, sellingUnits.base(product), tierId, price);
+  }
+
+  /** Sets the price of one of the product's selling units on the tier. */
+  @Transactional
+  public Results.TierPrices setSellingUnitTierPrice(
+      String subject, long productId, long sellingUnitId, long tierId, BigDecimal price) {
+    var caller = tenants.caller(subject);
+    var product = lockedProduct(caller, productId);
+    return set(caller, product, sellingUnits.of(product, sellingUnitId), tierId, price);
+  }
+
+  /** Takes the price of the product's base unit off the tier. */
+  @Transactional
+  public void clearTierPrice(String subject, long productId, long tierId) {
+    var caller = tenants.caller(subject);
+    var product = lockedProduct(caller, productId);
+    clear(caller, product, sellingUnits.base(product), tierId);
+  }
+
+  /** Takes the price of one of the product's selling units off the tier. */
+  @Transactional
+  public void clearSellingUnitTierPrice(
+      String subject, long productId, long sellingUnitId, long tierId) {
+    var caller = tenants.caller(subject);
+    var product = lockedProduct(caller, productId);
+    clear(caller, product, sellingUnits.of(product, sellingUnitId), tierId);
+  }
+
+  private Results.TierPrices set(
+      Caller caller, Product product, Results.SellingUnit sellingUnit, long tierId, BigDecimal submitted) {
     long tenant = caller.tenantId();
-    // Exclusive product lock: a placement reading this tier price waits for the edit to commit.
-    Product.inTenant(tenant, productId, PESSIMISTIC_WRITE)
-        .orElseThrow(Refusal::notFound);
-    var tier =
-        PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(Refusal::notFound);
-    BigDecimal price = Money.price(unitPrice);
-    var existing = ProductTierPrice.of(tenant, productId, tierId);
+    var tier = tier(tenant, tierId);
+    BigDecimal price = Money.price(submitted);
+    var existing = SellingUnitTierPrice.of(tenant, sellingUnit.id(), tierId);
     BigDecimal before = existing.map(p -> p.price).orElse(null);
-    var row = existing.orElseGet(ProductTierPrice::new);
+    var row = existing.orElseGet(SellingUnitTierPrice::new);
     row.tenantId = tenant;
-    row.productId = productId;
+    row.sellingUnitId = sellingUnit.id();
     row.priceTierId = tierId;
     row.price = price;
     row.persist();
-    ProductTierPrice.flush();
+    SellingUnitTierPrice.flush();
+    if (isBase(product, sellingUnit)) ProductTierPrice.write(tenant, product.id, tierId, price);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),
         Audit.Action.TIER_PRICE_SET,
-        Audit.Target.tierPrice(productId, tierId),
+        Audit.Target.tierPrice(product.id, sellingUnit.id(), tierId),
         AuditChanges.tierPrice(before, price));
-    return tierPrices(subject, tier.id);
+    return prices(tier);
   }
 
-  @Transactional
-  public void clearTierPrice(String subject, long productId, long tierId) {
-    var caller = tenants.caller(subject);
+  private void clear(
+      Caller caller, Product product, Results.SellingUnit sellingUnit, long tierId) {
     long tenant = caller.tenantId();
-    Product.inTenant(tenant, productId, PESSIMISTIC_WRITE)
-        .orElseThrow(Refusal::notFound);
-    PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(Refusal::notFound);
-    BigDecimal cleared = deleteTierPrice(tenant, productId, tierId).orElse(null);
+    tier(tenant, tierId);
+    var existing = SellingUnitTierPrice.of(tenant, sellingUnit.id(), tierId);
+    BigDecimal cleared = existing.map(p -> p.price).orElse(null);
+    existing.ifPresent(SellingUnitTierPrice::delete);
+    SellingUnitTierPrice.flush();
+    if (isBase(product, sellingUnit)) ProductTierPrice.remove(tenant, product.id, tierId);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),
         Audit.Action.TIER_PRICE_CLEARED,
-        Audit.Target.tierPrice(productId, tierId),
+        Audit.Target.tierPrice(product.id, sellingUnit.id(), tierId),
         AuditChanges.tierPrice(cleared, null));
   }
 
-  /** Deletes the product's price on the tier, if it has one, and says what it was. */
-  private static Optional<BigDecimal> deleteTierPrice(long tenant, long productId, long tierId) {
-    return ProductTierPrice.getEntityManager()
-        .createNativeQuery(
-            "DELETE FROM product_tier_price WHERE tenant_id = ?1 AND product_id = ?2"
-                + " AND price_tier_id = ?3 RETURNING price")
-        .setParameter(1, tenant)
-        .setParameter(2, productId)
-        .setParameter(3, tierId)
-        .getResultStream()
-        .map(price -> (BigDecimal) price)
-        .findFirst();
+  /** Whether this is the unit whose tier prices the release before selling units reads. */
+  private boolean isBase(Product product, Results.SellingUnit sellingUnit) {
+    return sellingUnits.base(product).id() == sellingUnit.id();
   }
 
   /** Puts the reseller on an active tier of the business. */

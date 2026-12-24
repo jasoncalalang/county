@@ -77,8 +77,18 @@ public final class Results {
 
   public record PriceTier(long id, String name, boolean active) {}
 
+  /** A product's prices on a tier: its base unit's, and those of the bigger units it is sold by. */
   public record TierProductPrice(
-      long productId, String productName, String unit, BigDecimal basePrice, BigDecimal tierPrice) {}
+      long productId,
+      String productName,
+      long sellingUnitId,
+      String unit,
+      BigDecimal basePrice,
+      BigDecimal tierPrice,
+      List<TierSellingUnitPrice> sellingUnits) {}
+
+  public record TierSellingUnitPrice(
+      long sellingUnitId, String unit, int contains, BigDecimal basePrice, BigDecimal tierPrice) {}
 
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 

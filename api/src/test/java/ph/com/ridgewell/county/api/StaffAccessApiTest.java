@@ -161,14 +161,13 @@ class StaffAccessApiTest {
                       + " '+639171234567', ?) RETURNING id",
                   tenant,
                   token));
-      long box = UnitFixtures.unit(c, tenant, "box", false);
       return new World(
           tenant,
           product,
           tier,
           reseller,
           UnitFixtures.unit(c, tenant, "crate", false),
-          SellingUnitFixtures.bigger(c, product, box, 12, "1300"));
+          SellingUnitFixtures.base(c, product));
     }
   }
 

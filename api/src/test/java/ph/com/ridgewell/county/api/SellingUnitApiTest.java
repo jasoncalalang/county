@@ -356,4 +356,68 @@ class SellingUnitApiTest {
     edit(ham, second, priced("1300", false)).then().statusCode(200);
     edit(ham, first, priced("2400", true)).then().statusCode(200).body("active", is(true));
   }
+
+  private int entries(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return AuditRows.entries(c, tenant).size();
+    }
+  }
+
+  /** A save on another unit, with another name and price, is refused and leaves everything. */
+  private void theUnitStays(Shop s, long product, long unit) throws SQLException {
+    var before = stored(product);
+    var price = legacyPrice(product);
+    int entries = entries(s.tenant());
+    save(product, body("Renamed", by(unit), "0").replace("120", "99"))
+        .then()
+        .statusCode(409)
+        .contentType("application/problem+json")
+        .body("detail", is("Base unit cannot change while the product has bigger selling units"));
+    assertEquals(before, stored(product));
+    assertEquals(price, legacyPrice(product));
+    assertEquals(entries, entries(s.tenant()));
+    given().basePath("").get("/api/products?q=Renamed").then().body("items.size()", is(0));
+  }
+
+  // U9
+  @Test
+  @TestSecurity(
+      user = "selling-base-fixed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-base-fixed")})
+  void theBaseUnitStaysOnceTheProductHasABiggerUnitRetiredOrNot() throws SQLException {
+    Shop s = shop("selling-base-fixed");
+    long ham = created(body("Hamonado", by(s.pack()), "0"));
+    long big = added(ham, sellingUnit(s.crate(), "24", "2400"));
+    theUnitStays(s, ham, s.pc());
+    // To the very unit the bigger one uses: this refusal, not the index's.
+    theUnitStays(s, ham, s.crate());
+    long rice = created(body("Rice", by(s.kg()), "0"));
+    added(rice, sellingUnit(s.sack(), "25", "1500"));
+    theUnitStays(s, rice, s.pc());
+    edit(ham, big, priced("2400", false)).then().statusCode(200);
+    theUnitStays(s, ham, s.pc());
+    // Everything else about the product still changes.
+    save(ham, body("Hamonado Special", by(s.pack()), "0")).then().statusCode(200);
+  }
+
+  // U9
+  @Test
+  @TestSecurity(
+      user = "selling-base-moves",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-base-moves")})
+  void aProductSoldByItsBaseUnitAloneChangesItAndItsSellingUnitFollows() throws SQLException {
+    Shop s = shop("selling-base-moves");
+    long ham = created(body("Hamonado", by(s.pack()), "0"));
+    long base = base(ham);
+    save(ham, body("Hamonado", by(s.kg()), "0.5").replace("120", "99"))
+        .then()
+        .statusCode(200)
+        .body("unit", is("kg"))
+        .body("unitId", is((int) s.kg()))
+        .body("sellingUnits.id", contains((int) base))
+        .body("sellingUnits.unitId", contains((int) s.kg()));
+    assertEquals(List.of("kg 1 99.00 true"), stored(ham));
+  }
 }

@@ -1,5 +1,5 @@
 import type { AuditArea, AuditEntryView } from "../api-types";
-import { formatClock, formatMoney, formatShortDate, quoteNumber } from "../format";
+import { formatClock, formatLongDate, formatMoney, quoteNumber } from "../format";
 import { WEEKDAYS } from "./business-form";
 
 // The Audit log screen's words (plan PI6): what each entry did, the fields it changed, who made
@@ -98,7 +98,7 @@ const FIELDS: Record<string, { label: string; value: (stored: string) => string 
   order_window_end: { label: "Ordering closes at", value: formatClock },
   restricted_days: { label: "Closed days", value: days },
   day_cutoffs: { label: "Cut-off by day", value: dayCutoffs },
-  blackout_date: { label: "Day without delivery", value: formatShortDate },
+  blackout_date: { label: "Day without delivery", value: formatLongDate },
   reseller_name: { label: "Name", value: text },
   reseller_mobile: { label: "Mobile number", value: text },
 };

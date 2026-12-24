@@ -13,7 +13,7 @@ import {
   type BlackoutErrors,
 } from "@/lib/dashboard/delivery-calendar";
 import { fieldErrors, hasStatus, TRY_AGAIN } from "@/lib/dashboard/errors";
-import { formatClock, formatShortDate } from "@/lib/format";
+import { formatClock, formatLongDate } from "@/lib/format";
 import { useShell } from "./shell";
 import ui from "../../ui.module.css";
 
@@ -180,7 +180,7 @@ function BlackoutsForm({ calendar, onSaved }: { calendar: DeliveryCalendarView; 
           return (
             <li key={blackout.date} className={ui.controls} style={{ justifyContent: "space-between" }}>
               <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                <strong>{formatShortDate(blackout.date)}</strong>
+                <strong>{formatLongDate(blackout.date)}</strong>
                 {blackout.label && <div>{blackout.label}</div>}
                 {warning && (
                   <div className={ui.warnText}>

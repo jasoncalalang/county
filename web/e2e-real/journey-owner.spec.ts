@@ -500,7 +500,38 @@ test("J1.13 keeps a delivery calendar", async () => {
   });
 });
 
-test("J1.14 signs out, and nobody else gets in", async ({ browser }) => {
+test("J1.14 downloads the files and prints a statement", async () => {
+  const orderId = orderUrl.split("/").pop()!;
+  const { deliveryDate } = (await ownerApi(OWNER, `/orders/${orderId}`)).body as { deliveryDate: string };
+
+  await journey.step("Reports, with the line on names and numbers", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Reports", exact: true }).click();
+    await expect(owner.getByText("These files hold your resellers' names and mobile numbers. Keep them safe.")).toBeVisible();
+  });
+
+  await journey.step("Sales by reseller saved for order 1's delivery date", owner, async () => {
+    await owner.getByLabel("From").fill(deliveryDate);
+    await owner.getByLabel("To", { exact: true }).fill(deliveryDate);
+    const saved = owner.waitForEvent("download");
+    await owner.getByRole("button", { name: "Sales by reseller", exact: true }).click();
+    expect((await saved).suggestedFilename()).toBe(`county-sales-by-reseller-${deliveryDate}-to-${deliveryDate}.csv`);
+  });
+
+  await journey.step("Aling Rosa's statement of account for the same day", owner, async () => {
+    await nav(owner).getByRole("link", { name: "Resellers" }).click();
+    await owner.getByRole("table").getByRole("row", { name: /Aling Rosa/ }).getByRole("link", { name: "Statement" }).click();
+    await owner.getByLabel("From").fill(deliveryDate);
+    await owner.getByLabel("To", { exact: true }).fill(deliveryDate);
+    await owner.getByRole("button", { name: "Show", exact: true }).click();
+    const rows = owner.getByRole("main").getByRole("table").locator("tbody tr");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("#1");
+    await expect(rows.first()).toContainText("₱1,880.00");
+    await expect(owner.getByText("THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX")).toBeVisible();
+  });
+});
+
+test("J1.15 signs out, and nobody else gets in", async ({ browser }) => {
   await journey.step("Signed out, back at the sign-in screen", owner, async () => {
     await owner.getByRole("button", { name: "Sign out" }).click();
     await expect(owner).toHaveURL(/\/$/);

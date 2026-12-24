@@ -97,6 +97,10 @@ Each file is a story on its own owner, so tenants never share data.
   shows as text; the Audit log names the owner beside each of the five and shows no number or link; the same files again name every
   line as already there and add nothing, to the lists or to the log; a second owner starts with none of it and imports the same names
   and numbers as their own.
+- `units.spec.ts`: the business's own units (PI9 A). The owner adds Tray and `g`, which takes fractions, on the Units screen and puts a
+  product on each; a reseller (JavaScript off) orders 2 Tray and 0.5 g, and half a Tray posted to the page is 422; after Tray is
+  renamed Flat the order still says 2 Tray and the price list says Flat; the Audit log names both units; a second owner has the
+  three every business starts with and neither of these, and the first owner's unit id is 404 to them, to rename and to sell by.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 

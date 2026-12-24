@@ -42,7 +42,9 @@ public class Variants {
         Product.inTenant(caller.tenantId(), productId, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
     var label = VariantRules.label(input.label());
-    check(label, of(product.tenantId, List.of(productId)).get(productId));
+    var variants = of(product.tenantId, List.of(productId)).get(productId);
+    checkSeen(label, variants.size() + 1);
+    check(label, variants);
     var price = Money.price(input.price());
     var added = add(product, label, price);
     auditLog.record(
@@ -70,8 +72,7 @@ public class Variants {
             .filter(v -> v.id() != id)
             .toList();
     var label = VariantRules.label(input.label());
-    if (!VariantRules.allows(label, others.size() + 1))
-      throw Refusal.field("label", "Give this variant a label: the product has more than one");
+    checkSeen(label, others.size() + 1);
     if (input.active()) checkFree(label, others);
     var before = view(variant);
     variant.label = label;
@@ -96,6 +97,12 @@ public class Variants {
     variant.persist();
     sellingUnits.addBase(product, variant, price);
     return view(variant);
+  }
+
+  /** Refuses an empty label where a product has this many variants, unless that is one. */
+  private static void checkSeen(String label, int variants) {
+    if (!VariantRules.allows(label, variants))
+      throw Refusal.field("label", "Give this variant a label: the product has more than one");
   }
 
   /** Refuses a label that cannot be one more variant's beside those a product has. */

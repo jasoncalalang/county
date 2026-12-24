@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.domain;
 
+import java.util.regex.Pattern;
+
 /** The rules of a product's variants: how many there are, and what a label may be (ADR 0020). */
 public final class VariantRules {
   private VariantRules() {}
@@ -9,9 +11,12 @@ public final class VariantRules {
 
   public static final int MAX_LABEL = 40;
 
-  /** A label as it is stored. */
+  /** Spaces of every kind, controls, and format characters such as the zero-width space. */
+  private static final Pattern UNSEEN = Pattern.compile("[\\p{Z}\\p{Cc}\\p{Cf}]*");
+
+  /** A label as it is stored: trimmed, and empty when there is nothing in it to see. */
   public static String label(String submitted) {
-    return submitted.trim();
+    return UNSEEN.matcher(submitted).matches() ? "" : submitted.trim();
   }
 
   /** Whether one of a product's this many variants may have this label. */

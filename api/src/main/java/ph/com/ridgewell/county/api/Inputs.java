@@ -116,6 +116,15 @@ public final class Inputs {
     }
   }
 
+  /** A saved variant. Its label may be empty while it is the product's only one. */
+  public record Variant(
+      @NotNull @Size(max = VariantRules.MAX_LABEL) @Storable String label,
+      @NotNull Boolean active) {
+    Requests.Variant toRequest() {
+      return new Requests.Variant(label, active);
+    }
+  }
+
   /** The message of a bigger unit that does not contain a whole number of the base unit. */
   private static final String CONTAINS = "Use a whole number from 2 to 1000";
 

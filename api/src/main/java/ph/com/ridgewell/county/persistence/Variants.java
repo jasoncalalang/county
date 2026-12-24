@@ -53,6 +53,43 @@ public class Variants {
     return added;
   }
 
+  /**
+   * Renames, retires or restores a variant. What it is sold by is not changed, and a line already
+   * written keeps the label it had.
+   */
+  @Transactional
+  public Results.Variant update(String subject, long productId, long id, Requests.Variant input) {
+    var caller = tenants.caller(subject);
+    var product =
+        Product.inTenant(caller.tenantId(), productId, PESSIMISTIC_WRITE)
+            .orElseThrow(Refusal::notFound);
+    var variant =
+        ProductVariant.<ProductVariant>find(
+                "tenantId = ?1 and productId = ?2 and id = ?3", product.tenantId, product.id, id)
+            .firstResultOptional()
+            .orElseThrow(Refusal::notFound);
+    var others =
+        of(product.tenantId, List.of(productId)).get(productId).stream()
+            .filter(v -> v.id() != id)
+            .toList();
+    var label = VariantRules.label(input.label());
+    if (!VariantRules.allows(label, others.size() + 1))
+      throw Refusal.field("label", "Give this variant a label: the product has more than one");
+    if (input.active()) checkFree(label, others);
+    var before = view(variant);
+    variant.label = label;
+    variant.active = input.active();
+    ProductVariant.flush();
+    var saved = view(variant);
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.VARIANT_UPDATED,
+        Audit.Target.variant(productId, id),
+        AuditChanges.variant(before, saved));
+    return saved;
+  }
+
   /** Gives a product one more variant, or its first, with its base selling unit at this price. */
   Results.Variant add(Product product, String label, BigDecimal price) {
     var variant = new ProductVariant();
@@ -71,6 +108,11 @@ public class Variants {
           "A product has at most " + VariantRules.MAX_PER_PRODUCT + " variants");
     if (variants.stream().anyMatch(v -> !VariantRules.allows(v.label(), variants.size() + 1)))
       throw Refusal.conflict("Give the existing variant a label first");
+    checkFree(label, variants);
+  }
+
+  /** Refuses a label one of these variants has in use, ignoring case. */
+  private static void checkFree(String label, List<Results.Variant> variants) {
     if (variants.stream().anyMatch(v -> v.active() && v.label().equalsIgnoreCase(label)))
       throw Refusal.conflict("An active variant already has this label");
   }

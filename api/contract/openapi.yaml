@@ -68,6 +68,7 @@ components:
           - selling_unit_created
           - selling_unit_updated
           - variant_created
+          - variant_updated
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -1600,6 +1601,17 @@ components:
           type:
           - string
           - "null"
+    Variant:
+      type: object
+      required:
+      - label
+      - active
+      properties:
+        label:
+          type: string
+          maxLength: 40
+        active:
+          type: boolean
     VariantView:
       type: object
       description: A size or kind a product comes in
@@ -3064,6 +3076,45 @@ paths:
         required: true
       responses:
         "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VariantView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Variant
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/variants/{variantId}:
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Variant"
+        required: true
+      responses:
+        "200":
+          description: OK
           content:
             application/json:
               schema:

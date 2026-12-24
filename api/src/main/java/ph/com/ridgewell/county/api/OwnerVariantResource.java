@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -39,5 +40,15 @@ public class OwnerVariantResource {
     return Response.status(201)
         .entity(CatalogViews.variant(variants.create(subject(), id, input.toRequest())))
         .build();
+  }
+
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("products/{id}/variants/{variantId}")
+  public Views.Variant variant(
+      @PathParam("id") long id,
+      @PathParam("variantId") long variantId,
+      @NotNull @Valid Inputs.Variant input) {
+    return CatalogViews.variant(variants.update(subject(), id, variantId, input.toRequest()));
   }
 }

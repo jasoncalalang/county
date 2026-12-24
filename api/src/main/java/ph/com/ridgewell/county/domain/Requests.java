@@ -56,6 +56,9 @@ public final class Requests {
   /** One more variant of a product: its label, and the price of the product's base unit of it. */
   public record NewVariant(String label, BigDecimal price) {}
 
+  /** A variant's label, empty for none, and whether it is in use. */
+  public record Variant(String label, boolean active) {}
+
   /** A bigger unit to sell a variant by: how many of its base unit it holds, and its price. */
   public record SellingUnit(long variantId, long unitId, int contains, BigDecimal price) {}
 

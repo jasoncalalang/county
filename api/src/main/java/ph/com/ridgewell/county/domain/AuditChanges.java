@@ -71,7 +71,7 @@ public final class AuditChanges {
   }
 
   public static List<Audit.Change> variant(Results.Variant before, Results.Variant after) {
-    throw new UnsupportedOperationException();
+    return diff(values(before), values(after));
   }
 
   /** A tier price before and after; null is no tier price, so the product's base price. */

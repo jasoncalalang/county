@@ -476,6 +476,7 @@ public final class Views {
                 "selling_unit_created",
                 "selling_unit_updated",
                 "variant_created",
+                "variant_updated",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",

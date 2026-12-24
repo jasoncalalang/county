@@ -12,6 +12,9 @@ import java.time.LocalDate;
 public final class ReportRows {
   private ReportRows() {}
 
+  /** The most records a file holds after its header; more is refused, never cut short. */
+  public static final int MAX_ROWS = 20_000;
+
   /** One line of an order, with the line's captured product, unit and price (ADR 0012). */
   public record OrderLine(
       long orderNumber,

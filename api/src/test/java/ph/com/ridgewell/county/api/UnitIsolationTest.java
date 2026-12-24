@@ -128,4 +128,37 @@ class UnitIsolationTest {
     }
     assertEquals(0, products(a.tenant()));
   }
+
+  // I2
+  @Test
+  @TestSecurity(
+      user = "unit-iso-import",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "unit-iso-import")})
+  void anImportOnAUnitOfAnotherBusinessIsRefusedLikeAnUnknownUnitAndWritesNothing()
+      throws SQLException {
+    Shop a = another();
+    Shop b = shop("unit-iso-import", "box");
+    String mine = ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(b.unit()), "0");
+    for (long unit : List.of(a.unit(), 9_999_999L)) {
+      var response =
+          ImportFixtures.postProducts(
+              ImportFixtures.body(
+                  UUID.randomUUID(),
+                  mine,
+                  ProductUnitApiTest.body("Lumpia", ProductUnitApiTest.by(unit), "0.5")));
+      response.then().statusCode(422);
+      assertEquals(
+          java.util.Map.of("rows[1].unitId", "Choose one of your units"),
+          response.jsonPath().getMap("errors"));
+    }
+    assertEquals(0, products(b.tenant()));
+    assertEquals(0, products(a.tenant()));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), ImportFixtures.batches(c, b.tenant()));
+    }
+    ImportFixtures.postProducts(ImportFixtures.body(UUID.randomUUID(), mine))
+        .then()
+        .statusCode(201);
+  }
 }

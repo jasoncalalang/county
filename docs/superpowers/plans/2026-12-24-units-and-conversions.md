@@ -894,7 +894,10 @@ Jason's delegation of 2026-12-03):
     "Unit cannot change after ordering"**, today's words.
 39. **One selling unit takes one change at a time in the dialog**: its price does not open while
     the row saves, and its switch is off while the price is edited. Each change sends the price
-    and answers with the whole selling unit, so two at once could put an old price back.
+    and answers with the whole selling unit, so two at once could put an old price back. That
+    holds only while the dialog stays open: a save still running after Done can be answered after
+    a later one. So the page also reloads its products after each selling unit added or saved, as
+    it does after a saved product (added after the round 2 review).
 
 ### Open for Jason
 

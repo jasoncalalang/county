@@ -70,11 +70,21 @@ public final class Views {
       @Schema(description = "Weekdays, 1 Monday to 7 Sunday, on which orders are not taken")
           List<Integer> restrictedDays) {}
 
+  @Schema(name = "UnitView", description = "One of the business's own units")
+  public record Unit(
+      long id,
+      String name,
+      @Schema(description = "Whether a quantity may have decimals; set once, when the unit is made")
+          boolean fractional,
+      @Schema(description = "A retired unit cannot be picked for a product") boolean active) {}
+
   @Schema(name = "ProductView")
   public record Product(
       long id,
       String name,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
+      long unitId,
+      boolean fractional,
       BigDecimal price,
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
@@ -84,7 +94,8 @@ public final class Views {
   public record CatalogProduct(
       long id,
       String name,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
+      boolean fractional,
       BigDecimal price,
       @Schema(description = "Least the reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
@@ -115,7 +126,7 @@ public final class Views {
   public record TierProductPrice(
       long productId,
       String productName,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
       BigDecimal basePrice,
       @Schema(nullable = true) BigDecimal tierPrice) {}
 
@@ -127,6 +138,7 @@ public final class Views {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       @Schema(description = "Up to three decimals, without trailing zeros") BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
@@ -134,7 +146,7 @@ public final class Views {
   @Schema(name = "OrderItemView", description = "One line of an order, as the order list shows it")
   public record OrderItem(
       String productName,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
       BigDecimal quantity) {}
 
   @Schema(name = "OrderSummaryView")
@@ -299,7 +311,8 @@ public final class Views {
   public record QuoteLine(
       long productId,
       String productName,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
+      boolean fractional,
       @Schema(description = "Up to three decimals, without trailing zeros") BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
@@ -355,7 +368,8 @@ public final class Views {
   public record DiscrepancyLine(
       long productId,
       String productName,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
+      boolean fractional,
       BigDecimal orderedQuantity,
       BigDecimal receivedQuantity,
       BigDecimal price,
@@ -403,6 +417,8 @@ public final class Views {
                 "price_tier_updated",
                 "tier_price_set",
                 "tier_price_cleared",
+                "unit_created",
+                "unit_updated",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -432,6 +448,7 @@ public final class Views {
       @Schema(nullable = true) Long quoteNumber,
       @Schema(nullable = true) String staffName,
       @Schema(nullable = true) Long invitationId,
+      @Schema(nullable = true) String unitName,
       List<AuditChange> changes) {}
 
   @Schema(
@@ -444,6 +461,7 @@ public final class Views {
               enumeration = {
                 "name",
                 "unit",
+                "fractional",
                 "price",
                 "active",
                 "min_order_quantity",

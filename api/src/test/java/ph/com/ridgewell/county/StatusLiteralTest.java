@@ -109,7 +109,6 @@ class StatusLiteralTest {
   void theDomainDefinesTheEnumToTextConversionOnce() throws IOException {
     List<String> definitions = new ArrayList<>();
     for (Path file : javaFiles(DOMAIN)) {
-      if (file.getFileName().toString().equals("Unit.java")) continue;
       List<String> lines = Files.readAllLines(file);
       for (int i = 0; i < lines.size(); i++)
         if (lines.get(i).contains("toLowerCase("))

@@ -1,47 +1,26 @@
 "use client";
 // 6.7 Products: the price list resellers see (functional spec 3.2).
 import Link from "next/link";
-import { useState } from "react";
-import type { ProductInput, ProductView, Unit } from "@/lib/api-types";
+import { useCallback, useState } from "react";
+import type { ProductInput, ProductView, UnitView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
   addProductFailure,
-  minimumInitial,
-  minimumLabel,
   productBody,
-  productChange,
   readProductForm,
   saveProductFailure,
-  validateProductMinimum,
-  validateProductName,
-  validateProductPrice,
   type ProductErrors,
 } from "@/lib/dashboard/product-form";
 import { isOwner } from "@/lib/dashboard/roles";
+import { unitChoices } from "@/lib/dashboard/units";
+import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
-import { formatMoney } from "@/lib/format";
 import { Dialog, DialogActions } from "../_components/dialog";
-import { InlineEdit } from "../_components/inline-edit";
 import { LoadMore } from "../_components/load-more";
+import { ProductCard, ProductRow, type Editing } from "../_components/product-row";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
-
-const UNITS: Unit[] = ["pack", "kg", "pc"];
-
-type EditableField = "name" | "price" | "minimum";
-type Editing = { id: number; field: EditableField | "unit" } | null;
-
-/** What each text cell edits inline: its label, where the editor starts and how it checks. */
-const FIELDS: Record<EditableField, { label: string; initial: (p: ProductView) => string; validate: (p: ProductView) => (value: string) => string | null }> = {
-  name: { label: "Name", initial: (p) => p.name, validate: () => validateProductName },
-  price: { label: "Price", initial: (p) => p.price.toFixed(2), validate: () => validateProductPrice },
-  minimum: {
-    label: "Minimum",
-    initial: minimumInitial,
-    validate: (p) => (value) => validateProductMinimum(value, p.unit),
-  },
-};
 
 export default function ProductsPage() {
   const api = useApi();
@@ -64,6 +43,12 @@ export default function ProductsPage() {
     enabled: api.ready,
     onError: () => toast("Could not load products, try again", "error"),
   });
+  // The API answers staff 403, and they change no unit.
+  const fetchUnits = useCallback(() => api.get<UnitView[]>("/units"), [api]);
+  const { data: units } = useLoad(fetchUnits, {
+    enabled: api.ready && owner,
+    onError: () => toast("Could not load units, try again", "error"),
+  });
 
   async function save(product: ProductView, change: Partial<ProductInput>): Promise<boolean> {
     try {
@@ -79,60 +64,7 @@ export default function ProductsPage() {
     }
   }
 
-  const cell = (p: ProductView, field: EditableField, shown: React.ReactNode) =>
-    !owner ? (
-      shown
-    ) : editing?.id === p.id && editing.field === field ? (
-      <InlineEdit
-        label={`${FIELDS[field].label} of ${p.name}`}
-        initial={FIELDS[field].initial(p)}
-        decimal={field === "price" || (field === "minimum" && p.unit === "kg")}
-        validate={FIELDS[field].validate(p)}
-        onCancel={() => setEditing(null)}
-        onSave={async (v) => {
-          const ok = await save(p, productChange(field, v, p));
-          if (ok) setEditing(null);
-        }}
-      />
-    ) : (
-      <button type="button" className={ui.cellButton} onClick={() => setEditing({ id: p.id, field })}>
-        {shown}
-      </button>
-    );
-
-  const unitCell = (p: ProductView) =>
-    !owner ? (
-      p.unit
-    ) : editing?.id === p.id && editing.field === "unit" ? (
-      <select
-        aria-label={`Unit of ${p.name}`}
-        defaultValue={p.unit}
-        autoFocus
-        onBlur={() => setEditing(null)}
-        onChange={async (e) => {
-          await save(p, { unit: e.target.value as Unit });
-          setEditing(null);
-        }}
-      >
-        {UNITS.map((u) => (
-          <option key={u}>{u}</option>
-        ))}
-      </select>
-    ) : (
-      <button type="button" className={ui.cellButton} onClick={() => setEditing({ id: p.id, field: "unit" })}>
-        {p.unit}
-      </button>
-    );
-
-  const toggle = (p: ProductView) =>
-    !owner ? (
-      <span>{p.active ? "Active" : "Inactive"}</span>
-    ) : (
-      <label className={ui.toggle}>
-        <input type="checkbox" role="switch" checked={p.active} onChange={() => save(p, { active: !p.active })} />
-        {p.active ? "Active" : "Inactive"}
-      </label>
-    );
+  const shared = { units, owner, editing, onEdit: setEditing, onSave: save };
 
   return (
     <>
@@ -142,6 +74,9 @@ export default function ProductsPage() {
           <div className={ui.actions}>
             <Link href="/import" className={ui.secondary}>
               Import
+            </Link>
+            <Link href="/products/units" className={ui.secondary}>
+              Units
             </Link>
             <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
               Add product
@@ -187,28 +122,14 @@ export default function ProductsPage() {
               </thead>
               <tbody>
                 {products.map((p) => (
-                  <tr key={p.id} className={p.active ? undefined : ui.inactiveRow}>
-                    <td>{cell(p, "name", p.name)}</td>
-                    <td>{unitCell(p)}</td>
-                    <td className={ui.right}>{cell(p, "price", formatMoney(p.price))}</td>
-                    <td>{cell(p, "minimum", minimumLabel(p))}</td>
-                    <td>{toggle(p)}</td>
-                  </tr>
+                  <ProductRow key={p.id} product={p} {...shared} />
                 ))}
               </tbody>
             </table>
           </div>
           <ul className={ui.cards}>
             {products.map((p) => (
-              <li key={p.id}>
-                <div className={ui.cardLine}>
-                  <strong className={p.active ? undefined : ui.inactiveName}>{cell(p, "name", p.name)}</strong>
-                  <strong className={ui.num}>{cell(p, "price", formatMoney(p.price))}</strong>
-                </div>
-                <div className={ui.small}>per {unitCell(p)}</div>
-                <div className={ui.small}>Minimum per delivery date: {cell(p, "minimum", minimumLabel(p))}</div>
-                <div className={ui.cardLine}>{toggle(p)}</div>
-              </li>
+              <ProductCard key={p.id} product={p} {...shared} />
             ))}
           </ul>
           <LoadMore more={more} loading={loading} onClick={loadMore} />
@@ -218,6 +139,7 @@ export default function ProductsPage() {
       {owner && (
         <AddProduct
           open={adding}
+          units={units ?? []}
           onClose={() => setAdding(false)}
           onAdded={(p) => {
             reload();
@@ -232,10 +154,12 @@ export default function ProductsPage() {
 
 function AddProduct({
   open,
+  units,
   onClose,
   onAdded,
 }: {
   open: boolean;
+  units: UnitView[];
   onClose: () => void;
   onAdded: (product: ProductView) => void;
 }) {
@@ -246,7 +170,7 @@ function AddProduct({
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const read = readProductForm(new FormData(form));
+    const read = readProductForm(new FormData(form), units);
     setErrors(read.ok ? {} : read.errors);
     if (!read.ok) return;
     setBusy(true);
@@ -274,11 +198,15 @@ function AddProduct({
           <label htmlFor="product-unit" className={ui.label}>
             Unit
           </label>
-          <select id="product-unit" name="unit" defaultValue="pack">
-            {UNITS.map((u) => (
-              <option key={u}>{u}</option>
+          <select id="product-unit" name="unitId" defaultValue="" aria-invalid={Boolean(errors.unit)}>
+            <option value="">Choose a unit</option>
+            {unitChoices(units).map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.label}
+              </option>
             ))}
           </select>
+          {errors.unit && <span className={ui.fieldError}>{errors.unit}</span>}
         </div>
         <div className={ui.field}>
           <label htmlFor="product-price" className={ui.label}>

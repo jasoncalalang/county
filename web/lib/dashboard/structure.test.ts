@@ -73,6 +73,11 @@ describe("dashboard structure", () => {
     expect(matched).toContain("/import");
   });
 
+  it("guards every page under Products, such as the Units screen", () => {
+    expect(guarded).toContain("/products");
+    expect(matched).toContain("/products/:path*");
+  });
+
   it("guards every page under Resellers, such as a reseller's statement", () => {
     expect(guarded).toContain("/resellers");
     expect(matched).toContain("/resellers/:path*");

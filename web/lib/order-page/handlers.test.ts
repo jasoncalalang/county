@@ -19,6 +19,12 @@ const catalog: CatalogView = {
   recentOrders: [],
 };
 
+/** The same two products by units the business made: a Gram takes fractions, a Tray does not. */
+const ownUnits: CatalogView["products"] = [
+  { ...catalog.products[0], unit: "Gram", fractional: true },
+  { ...catalog.products[1], unit: "Tray", fractional: false },
+];
+
 const order: OrderView = {
   id: 41,
   number: 1,
@@ -92,6 +98,27 @@ describe("price list", () => {
 
     expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="q1"/);
     expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="q3"/);
+  });
+
+  test("a product of the business's own unit takes decimals when the unit does", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...catalog, products: ownUnits } });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="q1"/);
+    expect(page).toMatch(/inputmode="numeric"[^>]*step="1"[^>]*id="q3"/);
+  });
+
+  test("markup in a unit's name is shown as text", async () => {
+    const [ham] = catalog.products;
+    routes[`GET /order/${TOKEN}`] = () => ({
+      status: 200,
+      body: { ...catalog, products: [{ ...ham, unit: "<b>x</b>", fractional: false, minOrderQuantity: 2, orderedQuantity: 1 }] },
+    });
+    const page = await (await showPriceList(TOKEN, fakeFetch)).text();
+
+    expect(page).not.toContain("<b>x</b>");
+    expect(page).toContain("&lt;b&gt;x&lt;/b&gt; · ₱120.00 · minimum 2 &lt;b&gt;x&lt;/b&gt; per delivery date");
+    expect(page).toContain("1 &lt;b&gt;x&lt;/b&gt; already ordered");
   });
 
   test("stays within the page budget: under 50 KB with a 2 KB script and 8 KB of CSS", async () => {
@@ -347,6 +374,23 @@ describe("placing an order", () => {
       ],
       idempotencyKey: KEY,
     });
+  });
+
+  test("sends a fraction of the business's own unit when the unit takes one, and marks it when it does not", async () => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...catalog, products: ownUnits } });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({ status: 201, body: order });
+    const taken = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "0.5", q3: "2" }), fakeFetch);
+
+    expect(taken.status).toBe(303);
+    expect(calls.at(-1)?.body).toMatchObject({
+      lines: [
+        { productId: 1, quantity: 0.5 },
+        { productId: 3, quantity: 2 },
+      ],
+    });
+    const refused = await placeOrder(TOKEN, form({ idempotencyKey: KEY, q1: "0.5", q3: "2.5" }), fakeFetch);
+    expect(refused.status).toBe(422);
+    expect(await refused.text()).toContain('<a href="#q3">Enter a whole number from 0 to 9999.</a>');
   });
 
   test("a kg quantity with four decimals marks its row and is not sent", async () => {

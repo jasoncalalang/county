@@ -975,4 +975,48 @@ class DiscrepancyApiTest {
     resolveAsOwner(byReseller.id(), "approve", "{}").then().statusCode(200);
     assertEquals(new Actors(null, owner), actors(s, byReseller));
   }
+
+  // Plan PI9, L3
+  @Test
+  @TestSecurity(
+      user = "disc-own-unit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "disc-own-unit")})
+  void aFractionReceivedOfAWholeLineIsRefusedByTheNameTheLineKept() throws SQLException {
+    Shop s = shop("disc-own-unit");
+    Order o;
+    try (var c = source.getConnection()) {
+      long tray = UnitFixtures.unit(c, s.tenant(), "Tray", false);
+      UnitFixtures.put(c, s.ham(), tray);
+      // As placed on Tray: the trigger gives the line the product's unit's name.
+      o = delivered(c, s, s.rosa(), new DiscrepancyFixtures.Line(s.ham(), "Hamonado", "pc", "10", "120.00"));
+      UnitFixtures.rename(c, tray, "Crate");
+    }
+    String half = body(line(s.ham(), "0.5"));
+    String message = "Hamonado is sold by the Tray, so enter a whole number";
+    refused(fileAsOwner(o.id(), half), "lines[0].receivedQuantity", message);
+    refused(fileAsReseller(s.rosaToken(), o.id(), half), "lines[0].receivedQuantity", message);
+    assertEquals(0, reports(s, o));
+    fileAsOwner(o.id(), body(line(s.ham(), "9"))).then().statusCode(201);
+  }
+
+  // Plan PI9, L4
+  @Test
+  @TestSecurity(
+      user = "disc-line-unit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "disc-line-unit")})
+  void aLineInKgOfAProductNowSoldByThePackTakesAFraction() throws SQLException {
+    Shop s = shop("disc-line-unit");
+    Order o;
+    try (var c = source.getConnection()) {
+      o = delivered(c, s, s.rosa(), new DiscrepancyFixtures.Line(s.ham(), "Hamonado", "kg", "0.5", "120.00"));
+    }
+    fileAsReseller(s.rosaToken(), o.id(), body(line(s.ham(), "0.25")))
+        .then()
+        .statusCode(201)
+        .body("lines[0].unit", is("kg"))
+        .body("lines[0].fractional", is(true))
+        .body("lines[0].receivedQuantity", is(0.25f));
+  }
 }

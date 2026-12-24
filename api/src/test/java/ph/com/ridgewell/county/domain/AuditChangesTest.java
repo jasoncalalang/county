@@ -16,7 +16,7 @@ class AuditChangesTest {
   private static Results.Product product(
       String name, String unit, String price, boolean active, String minimum) {
     return new Results.Product(
-        7, name, unit, new BigDecimal(price), active, new BigDecimal(minimum));
+        7, name, unit, "pack".equals(unit) ? 1 : 2, "kg".equals(unit), new BigDecimal(price), active, new BigDecimal(minimum));
   }
 
   private static final Results.Product HAMONADO = product("Hamonado", "pack", "120.00", true, "0");
@@ -56,6 +56,44 @@ class AuditChangesTest {
         AuditChanges.product(
             product("Tocino", "kg", "120.00", true, "1.5"),
             product("Tocino", "kg", "120", true, "1.500")));
+  }
+
+  private static Results.Product siomai(String name, long unitId, boolean fractional) {
+    return new Results.Product(
+        7, name, "Tray", unitId, fractional, new BigDecimal("120"), true, BigDecimal.ZERO);
+  }
+
+  @Test
+  void aMoveBetweenTwoUnitsOfOneNameIsRecordedAndKeepingTheUnitIsNot() {
+    assertEquals(
+        List.of(
+            new Change(Field.NAME, "Siomai", "Siomai Special"),
+            new Change(Field.UNIT, "Tray", "Tray")),
+        AuditChanges.product(siomai("Siomai", 4, false), siomai("Siomai Special", 5, true)));
+    assertEquals(
+        List.of(), AuditChanges.product(siomai("Siomai", 4, false), siomai("Siomai", 4, false)));
+  }
+
+  @Test
+  void aCreatedUnitRecordsItsNameWhetherItTakesFractionsAndActiveFromNothing() {
+    assertEquals(
+        List.of(
+            new Change(Field.NAME, null, "Tray"),
+            new Change(Field.FRACTIONAL, null, "false"),
+            new Change(Field.ACTIVE, null, "true")),
+        AuditChanges.created(new Results.Unit(4, "Tray", false, true)));
+  }
+
+  @Test
+  void aUnitSaveRecordsOnlyTheFieldsThatDiffer() {
+    var tray = new Results.Unit(4, "Tray", false, true);
+    assertEquals(
+        List.of(new Change(Field.NAME, "Tray", "Crate")),
+        AuditChanges.unit(tray, new Results.Unit(4, "Crate", false, true)));
+    assertEquals(
+        List.of(new Change(Field.ACTIVE, "true", "false")),
+        AuditChanges.unit(tray, new Results.Unit(4, "Tray", false, false)));
+    assertEquals(List.of(), AuditChanges.unit(tray, tray));
   }
 
   private static Results.Business business(

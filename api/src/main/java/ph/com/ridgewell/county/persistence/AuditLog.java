@@ -31,6 +31,7 @@ public class AuditLog {
     entry.quoteId = target.quoteId();
     entry.staffUserId = target.staffUserId();
     entry.invitationId = target.invitationId();
+    entry.unitId = target.unitId();
     entry.persist();
     for (Audit.Change change : changes) {
       var row = new AuditChange();

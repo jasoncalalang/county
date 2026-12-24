@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.persistence;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -12,14 +13,25 @@ import java.util.Map;
 import ph.com.ridgewell.county.domain.Money;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
-import ph.com.ridgewell.county.domain.Unit;
+import ph.com.ridgewell.county.domain.UnitRules;
 
 /** Prices submitted lines for a reseller; shared by placing an order and creating a quote. */
 @ApplicationScoped
 public class Pricing {
-  /** A submitted line priced for a reseller: the product as read under its lock. */
+  @Inject Units units;
+
+  /**
+   * A submitted line priced for a reseller: the product as read under its lock, and the name of
+   * its unit and whether it takes fractions, read once then.
+   */
   record PricedLine(
-      int index, Product product, BigDecimal quantity, BigDecimal price, BigDecimal total) {}
+      int index,
+      Product product,
+      String unitName,
+      boolean fractional,
+      BigDecimal quantity,
+      BigDecimal price,
+      BigDecimal total) {}
 
   record Priced(List<PricedLine> lines, BigDecimal total) {}
 
@@ -49,10 +61,11 @@ public class Pricing {
               .orElseThrow(Refusal::notFound);
       if (!product.active)
         throw Refusal.field(field + ".productId", product.name + " is no longer available");
-      if (!Unit.of(product.unit).allows(line.quantity()))
+      var unit = units.of(product);
+      if (!UnitRules.allows(unit.fractional, line.quantity()))
         throw Refusal.field(
             field + ".quantity",
-            product.name + " is sold by the " + product.unit + ", so enter a whole number");
+            product.name + " is sold by the " + unit.name + ", so enter a whole number");
       // The product's read lock guards the tier price read.
       BigDecimal unitPrice =
           reseller.priceTierId == null
@@ -69,7 +82,9 @@ public class Pricing {
       total = total.add(lineTotal);
       if (total.compareTo(Money.MAXIMUM) > 0)
         throw Refusal.field("lines", "Order total is too large");
-      lines.add(new PricedLine(index, product, line.quantity(), unitPrice, lineTotal));
+      lines.add(
+          new PricedLine(
+              index, product, unit.name, unit.fractional, line.quantity(), unitPrice, lineTotal));
     }
     return new Priced(lines, total);
   }

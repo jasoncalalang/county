@@ -70,18 +70,8 @@ public class Orders {
     windows.check(business, now);
     LocalDate deliveryDate = schedule.of(business, reseller, now).dateFor(now, ZONE);
     minimums.check(reseller, deliveryDate, priced);
-    List<OrderLine> lines = new ArrayList<>();
-    for (var p : priced.lines()) {
-      var saved = new OrderLine();
-      saved.tenantId = reseller.tenantId;
-      saved.productId = p.product().id;
-      saved.productName = p.product().name;
-      saved.unit = p.product().unit;
-      saved.quantity = p.quantity();
-      saved.price = p.price();
-      saved.total = p.total();
-      lines.add(saved);
-    }
+    var lines =
+        priced.lines().stream().map(p -> LineCapture.placed(reseller.tenantId, p)).toList();
     var order = new SalesOrder();
     order.tenantId = reseller.tenantId;
     order.resellerId = reseller.id;
@@ -115,6 +105,11 @@ public class Orders {
     return names;
   }
 
+  /**
+   * What to make for a date: one row per product, under its unit's name of today. Lines whose unit
+   * took fractions where the product's does not, or the other way round, are a row of their own
+   * under the name they kept, so kg is never added to packs.
+   */
   @Transactional
   public Results.ProductionRun production(String subject, String date) {
     LocalDate delivery = date(date);
@@ -122,12 +117,16 @@ public class Orders {
     var lines =
         OrderLine.getEntityManager()
             .createQuery(
-                "select l.productId, p.name, l.unit, sum(l.quantity), count(distinct o.id)"
+                "select l.productId, p.name,"
+                    + " case when l.fractional = u.fractional then u.name else max(l.unitName) end,"
+                    + " sum(l.quantity), count(distinct o.id)"
                     + " from OrderLine l"
                     + " join SalesOrder o on o.id = l.orderId and o.tenantId = l.tenantId"
                     + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
+                    + Unit.OF_PRODUCT
                     + " where o.tenantId = ?1 and o.deliveryDate = ?2 and o.status = ?3"
-                    + " group by l.productId, p.name, l.unit order by l.productId",
+                    + " group by l.productId, p.name, u.name, u.fractional, l.fractional"
+                    + " order by l.productId, l.fractional",
                 Object[].class)
             .setParameter(1, tenant)
             .setParameter(2, delivery)
@@ -196,7 +195,13 @@ public class Orders {
             .map(
                 l ->
                     new Results.OrderLine(
-                        l.productId, l.productName, l.unit, l.quantity, l.price, l.total))
+                        l.productId,
+                        l.productName,
+                        l.unitName,
+                        l.fractional,
+                        l.quantity,
+                        l.price,
+                        l.total))
             .toList(),
         events);
   }

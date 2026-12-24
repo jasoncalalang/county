@@ -13,8 +13,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR 0017: a quantity is above 0 and at most 9999 with up to three decimals, only kg takes a
- * fraction, and a line is price times quantity rounded half up to centavos.
+ * ADR 0017: a quantity is above 0 and at most 9999 with up to three decimals, only a unit
+ * that takes fractions has them (of the first three, kg), and a line is price times quantity rounded half up to centavos.
  */
 @QuarkusTest
 class FractionalQuantityApiTest {
@@ -251,5 +251,74 @@ class FractionalQuantityApiTest {
         .get("/api/production-run?date=" + order.getString("deliveryDate"))
         .then()
         .body("lines.quantity", contains(10, 2));
+  }
+
+  /** A product at 99.99 on a new unit of the business. */
+  private static long onOwnUnit(String name, String unit, boolean fractional) {
+    long id =
+        UnitApiTest.create(UnitApiTest.unit(unit, fractional))
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    return ProductUnitApiTest.created(
+        "{\"name\":\"" + name + "\",\"price\":99.99," + ProductUnitApiTest.by(id) + "}");
+  }
+
+  /** A quote for the shop's one reseller. */
+  private static Response quote(String... lines) {
+    int reseller = given().basePath("").get("/api/resellers").path("items[0].id");
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(
+            "{\"resellerId\":"
+                + reseller
+                + ",\"lines\":["
+                + String.join(",", lines)
+                + "],\"note\":\"\",\"expiresOn\":\"2099-01-01\"}")
+        .post("/api/quotes");
+  }
+
+  // Plan PI9, F1
+  @Test
+  @TestSecurity(
+      user = "fraction-own-whole",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "fraction-own-whole")})
+  void aFractionOfAWholeUnitOfTheBusinessIsRefusedAndTheMessageNamesTheUnit() {
+    var s = shop("09171230109");
+    long siomai = onOwnUnit("Siomai", "Tray", false);
+    for (Response response :
+        new Response[] {
+          place(s, line(s.rice(), "1"), line(siomai, "0.5")),
+          quote(line(s.rice(), "1"), line(siomai, "0.5"))
+        })
+      refused(response, "lines[1].quantity")
+          .body(
+              "errors.'lines[1].quantity'",
+              is("Siomai is sold by the Tray, so enter a whole number"));
+    place(s, line(siomai, "2")).then().statusCode(201).body("total", is(199.98f));
+  }
+
+  // Plan PI9, F2; ADR 0017's half up holds for any unit that takes fractions.
+  @Test
+  @TestSecurity(
+      user = "fraction-own-fractional",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "fraction-own-fractional")})
+  void aFractionalUnitOfTheBusinessTakesAFractionAtPlacementAndInAQuote() {
+    var s = shop("09171230110");
+    long saffron = onOwnUnit("Saffron", "g", true);
+    for (Response response :
+        new Response[] {place(s, line(saffron, "0.5")), quote(line(saffron, "0.5"))})
+      response
+          .then()
+          .statusCode(201)
+          .body("lines[0].quantity", is(0.5f))
+          // 49.995
+          .body("lines[0].total", is(50.0f))
+          .body("total", is(50.0f));
   }
 }

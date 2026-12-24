@@ -25,6 +25,7 @@ public final class Audit {
   public enum Kind {
     PRODUCT,
     TIER_PRICE,
+    UNIT,
     PRICE_TIER,
     RESELLER,
     QUOTE,
@@ -41,6 +42,8 @@ public final class Audit {
     PRICE_TIER_UPDATED(Area.CATALOG, Kind.PRICE_TIER),
     TIER_PRICE_SET(Area.CATALOG, Kind.TIER_PRICE),
     TIER_PRICE_CLEARED(Area.CATALOG, Kind.TIER_PRICE),
+    UNIT_CREATED(Area.CATALOG, Kind.UNIT),
+    UNIT_UPDATED(Area.CATALOG, Kind.UNIT),
     RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_UPDATED(Area.RESELLERS, Kind.RESELLER),
@@ -88,6 +91,8 @@ public final class Audit {
   public enum Field implements Wire {
     NAME,
     UNIT,
+    /** Whether a unit takes fractions; set when it is made and never changed. */
+    FRACTIONAL,
     PRICE,
     ACTIVE,
     MIN_ORDER_QUANTITY,
@@ -144,39 +149,44 @@ public final class Audit {
       Long resellerId,
       Long quoteId,
       Long staffUserId,
-      Long invitationId) {
+      Long invitationId,
+      Long unitId) {
     public static Target product(long id) {
-      return new Target(Kind.PRODUCT, id, null, null, null, null, null);
+      return new Target(Kind.PRODUCT, id, null, null, null, null, null, null);
     }
 
     public static Target tierPrice(long productId, long priceTierId) {
-      return new Target(Kind.TIER_PRICE, productId, priceTierId, null, null, null, null);
+      return new Target(Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null);
     }
 
     public static Target priceTier(long id) {
-      return new Target(Kind.PRICE_TIER, null, id, null, null, null, null);
+      return new Target(Kind.PRICE_TIER, null, id, null, null, null, null, null);
+    }
+
+    public static Target unit(long id) {
+      return new Target(Kind.UNIT, null, null, null, null, null, null, id);
     }
 
     public static Target reseller(long id) {
-      return new Target(Kind.RESELLER, null, null, id, null, null, null);
+      return new Target(Kind.RESELLER, null, null, id, null, null, null, null);
     }
 
     public static Target quote(long id) {
-      return new Target(Kind.QUOTE, null, null, null, id, null, null);
+      return new Target(Kind.QUOTE, null, null, null, id, null, null, null);
     }
 
     public static Target invitation(long id) {
-      return new Target(Kind.INVITATION, null, null, null, null, null, id);
+      return new Target(Kind.INVITATION, null, null, null, null, null, id, null);
     }
 
     /** A staff member, by their user id. */
     public static Target staff(long userId) {
-      return new Target(Kind.STAFF, null, null, null, null, userId, null);
+      return new Target(Kind.STAFF, null, null, null, null, userId, null, null);
     }
 
     /** The business itself, whose id every entry already carries. */
     public static Target business() {
-      return new Target(Kind.BUSINESS, null, null, null, null, null, null);
+      return new Target(Kind.BUSINESS, null, null, null, null, null, null, null);
     }
   }
 }

@@ -137,7 +137,7 @@ public class OrderLists {
             "tenantId = ?1 and orderId in ?2", Sort.by("orderId").and("id"), tenant, ids))
       items
           .computeIfAbsent(l.orderId, k -> new ArrayList<>())
-          .add(new Results.OrderItem(l.productName, l.unit, l.quantity));
+          .add(new Results.OrderItem(l.productName, l.unitName, l.quantity));
     Map<Long, String> names =
         orders.resellerNames(tenant, found.stream().map(o -> o.resellerId).toList());
     return found.stream()

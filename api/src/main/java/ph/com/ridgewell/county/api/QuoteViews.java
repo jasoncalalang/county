@@ -32,6 +32,7 @@ final class QuoteViews {
                         l.productId(),
                         l.productName(),
                         l.unit(),
+                        l.fractional(),
                         Quantity.wire(l.quantity()),
                         l.price(),
                         l.total()))

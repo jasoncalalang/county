@@ -26,7 +26,8 @@ public class AuditLists {
 
   // Every name is joined inside the entry's tenant; a record gone leaves its name null.
   private static final String ENTRIES =
-      "select e, actor.displayName, p.name, t.name, r.name, q.number, staff.displayName"
+      "select e, actor.displayName, p.name, t.name, r.name, q.number, staff.displayName,"
+          + " u.name"
           + " from AuditEntry e"
           + " left join AppUser actor on actor.id = e.actorUserId"
           + " left join Product p on p.tenantId = e.tenantId and p.id = e.productId"
@@ -34,6 +35,7 @@ public class AuditLists {
           + " left join Reseller r on r.tenantId = e.tenantId and r.id = e.resellerId"
           + " left join Quote q on q.tenantId = e.tenantId and q.id = e.quoteId"
           + " left join AppUser staff on staff.id = e.staffUserId"
+          + " left join Unit u on u.tenantId = e.tenantId and u.id = e.unitId"
           + " where e.tenantId = :tenant and e.action in :actions";
   private static final String AFTER = " and e.id < :keyId";
   private static final String ORDER = " order by e.id desc";
@@ -84,6 +86,7 @@ public class AuditLists {
                   (Long) row[5],
                   (String) row[6],
                   e.invitationId,
+                  (String) row[7],
                   changes.getOrDefault(e.id, List.of()));
             })
         .toList();

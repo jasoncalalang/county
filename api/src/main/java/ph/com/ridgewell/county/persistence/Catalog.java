@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
@@ -18,7 +17,7 @@ import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
-import ph.com.ridgewell.county.domain.Unit;
+import ph.com.ridgewell.county.domain.UnitRules;
 
 /** The owner's products. */
 @ApplicationScoped
@@ -26,8 +25,12 @@ public class Catalog {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
   @Inject Tenants tenants;
+  @Inject Units units;
 
-  private static final String PRODUCTS = "from Product p where p.tenantId = :tenant";
+  private static final String PRODUCTS =
+      "select p, u from Product p"
+          + Unit.OF_PRODUCT
+          + " where p.tenantId = :tenant";
   private static final String SEARCH = " and " + Search.matches("p.name");
   private static final String AFTER =
       " and (p.active = :keyActive and p.id > :keyId or p.active < :keyActive)";
@@ -43,7 +46,7 @@ public class Catalog {
         Product.getEntityManager()
             .createQuery(
                 PRODUCTS + (search.isPresent() ? SEARCH : "") + (after.isPresent() ? AFTER : "") + ORDER,
-                Product.class)
+                Object[].class)
             .setParameter("tenant", tenants.of(subject).id)
             .setMaxResults(request.limit() + 1);
     Search.bind(query, search);
@@ -52,8 +55,12 @@ public class Catalog {
     return Paging.page(
         query.getResultList(),
         request.limit(),
-        page -> page.stream().map(Catalog::view).toList(),
-        last -> new Paging.ProductKey(last.active, last.id));
+        page -> page.stream().map(row -> view((Product) row[0], (Unit) row[1])).toList(),
+        last -> key((Product) last[0]));
+  }
+
+  private static Paging.ProductKey key(Product last) {
+    return new Paging.ProductKey(last.active, last.id);
   }
 
   @Transactional
@@ -66,7 +73,7 @@ public class Catalog {
     var product = new Product();
     product.tenantId = caller.tenantId();
     product.active = input.active() == null || input.active();
-    var saved = save(product, input);
+    var saved = save(product, unit(product, input.unit()), input);
     auditLog.record(
         caller,
         at,
@@ -84,12 +91,12 @@ public class Catalog {
     var product =
         Product.inTenant(tenant, id, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
-    var before = view(product);
-    if (!product.unit.equals(input.unit())
-        && OrderLine.count("tenantId = ?1 and productId = ?2", tenant, id) > 0)
+    var before = view(product, units.of(product));
+    var unit = unit(product, input.unit());
+    if (!unit.id.equals(product.unitId) && onALine(product))
       throw Refusal.conflict("Unit cannot change after ordering");
     if (input.active() != null) product.active = input.active();
-    var saved = save(product, input);
+    var saved = save(product, unit, input);
     // Read after the product lock: a save that waited records when it got the row.
     auditLog.recordIfChanged(
         caller,
@@ -100,11 +107,26 @@ public class Catalog {
     return saved;
   }
 
+  /** Whether an order or a quote has a line of the product, whose quantity its unit gave meaning. */
+  private static boolean onALine(Product product) {
+    String lines = "tenantId = ?1 and productId = ?2";
+    return OrderLine.count(lines, product.tenantId, product.id) > 0
+        || QuoteLine.count(lines, product.tenantId, product.id) > 0;
+  }
+
+  /** The unit the input means: one of the business's, retired only if the product is already on it. */
+  private Unit unit(Product product, Requests.UnitChoice choice) {
+    var unit = units.find(product.tenantId, choice).orElseThrow(Refusal::notFound);
+    if (!unit.active && !unit.id.equals(product.unitId))
+      throw Refusal.field("unitId", Units.RETIRED);
+    return unit;
+  }
+
   /** An omitted minimum keeps the stored one (none on a new product); the unit must allow it. */
-  private static BigDecimal minimum(Product product, Requests.Product input) {
+  private static BigDecimal minimum(Product product, Unit unit, Requests.Product input) {
     BigDecimal minimum =
         input.minOrderQuantity() == null ? product.minOrderQuantity : input.minOrderQuantity();
-    minimumRefusal(input.unit(), minimum)
+    minimumRefusal(unit, minimum)
         .ifPresent(
             message -> {
               throw Refusal.field("minOrderQuantity", message);
@@ -113,23 +135,25 @@ public class Catalog {
   }
 
   /** Why a product sold by this unit cannot have this minimum, or nothing when it can. */
-  static Optional<String> minimumRefusal(String unit, BigDecimal minimum) {
-    return Unit.of(unit).allows(minimum)
+  static Optional<String> minimumRefusal(Unit unit, BigDecimal minimum) {
+    return UnitRules.allows(unit.fractional, minimum)
         ? Optional.empty()
-        : Optional.of("Use a whole number: this product is sold by the " + unit);
+        : Optional.of("Use a whole number: this product is sold by the " + unit.name);
   }
 
-  private static Results.Product save(Product product, Requests.Product input) {
-    product.minOrderQuantity = minimum(product, input);
+  private static Results.Product save(Product product, Unit unit, Requests.Product input) {
+    product.minOrderQuantity = minimum(product, unit, input);
     product.name = input.name().trim();
-    product.unit = input.unit();
+    product.unitId = unit.id;
+    product.unit = UnitRules.legacyCode(unit.code, unit.fractional);
     product.price = input.price().setScale(2, RoundingMode.UNNECESSARY);
     product.persist();
     Product.flush();
-    return view(product);
+    return view(product, unit);
   }
 
-  private static Results.Product view(Product p) {
-    return new Results.Product(p.id, p.name, p.unit, p.price, p.active, p.minOrderQuantity);
+  private static Results.Product view(Product p, Unit u) {
+    return new Results.Product(
+        p.id, p.name, u.name, u.id, u.fractional, p.price, p.active, p.minOrderQuantity);
   }
 }

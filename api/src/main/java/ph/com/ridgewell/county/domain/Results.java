@@ -51,10 +51,15 @@ public final class Results {
 
   public record SettingsPreview(LocalDate deliveryDate, LocalTime cutoff, String timeZone) {}
 
+  /** One of a business's own units: its name, and whether it takes fractions (ADR 0017). */
+  public record Unit(long id, String name, boolean fractional, boolean active) {}
+
   public record Product(
       long id,
       String name,
       String unit,
+      long unitId,
+      boolean fractional,
       BigDecimal price,
       boolean active,
       BigDecimal minOrderQuantity) {}
@@ -108,6 +113,7 @@ public final class Results {
       long id,
       String name,
       String unit,
+      boolean fractional,
       BigDecimal price,
       BigDecimal minOrderQuantity,
       BigDecimal orderedQuantity) {}
@@ -116,6 +122,7 @@ public final class Results {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
@@ -196,6 +203,7 @@ public final class Results {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
@@ -238,6 +246,7 @@ public final class Results {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       BigDecimal orderedQuantity,
       BigDecimal receivedQuantity,
       BigDecimal price,
@@ -284,6 +293,7 @@ public final class Results {
       Long quoteNumber,
       String staffName,
       Long invitationId,
+      String unitName,
       List<AuditChange> changes) {}
 
   public record AuditChange(Audit.Field field, String from, String to) {}

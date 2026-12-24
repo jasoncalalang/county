@@ -122,7 +122,8 @@ class OpenApiContractTest {
           "/api/order/{token}",
           "/api/production-run",
           "/api/price-tiers",
-          "/api/price-tiers/{id}/prices"
+          "/api/price-tiers/{id}/prices",
+          "/api/units"
         }) {
       Map<String, Object> schema =
           contract.getMap(
@@ -146,6 +147,38 @@ class OpenApiContractTest {
         "#/components/schemas/PriceTierView",
         contract.getString(
             "paths.'/api/price-tiers'.post.responses.'201'.content.'application/json'.schema.'$ref'"));
+    assertEquals(
+        "#/components/schemas/UnitView",
+        contract.getString(
+            "paths.'/api/units/{id}'.put.responses.'200'.content.'application/json'.schema.'$ref'"));
+    assertEquals(
+        "#/components/schemas/UnitView",
+        contract.getString(
+            "paths.'/api/units'.post.responses.'201'.content.'application/json'.schema.'$ref'"));
+  }
+
+  /** Plan PI9: a unit is the business's own name, so no answer may promise one of the first three. */
+  @Test
+  void noViewSaysAUnitsNameIsOneOfAFixedList() {
+    var contract =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath();
+    Map<String, Map<String, Object>> schemas = contract.getMap("components.schemas");
+    java.util.List<String> limited =
+        schemas.keySet().stream()
+            .filter(name -> name.endsWith("View"))
+            .filter(
+                name ->
+                    contract.get("components.schemas." + name + ".properties.unit.enum") != null)
+            .sorted()
+            .toList();
+    assertEquals(java.util.List.of(), limited);
   }
 
   /** The operations that answer 204 with no body, as {@code "verb path"}. */

@@ -80,12 +80,13 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 30 are `OWNER` only (the 13 before staff,
+verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 33 are `OWNER` only (the 13 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
-`GET /exports/sales-by-product`, `GET /exports/sales-by-date` and `GET /resellers/{id}/statement`, and the two imports:
-`POST /imports/products` and `POST /imports/resellers`). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
+`GET /exports/sales-by-product`, `GET /exports/sales-by-date` and `GET /resellers/{id}/statement`, the two imports:
+`POST /imports/products` and `POST /imports/resellers`, and the three of units: `GET /units`, `POST /units` and
+`PUT /units/{id}`). A caller with no business is `404` on a `MEMBER` or `OWNER` operation, a
 staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -113,25 +114,25 @@ it, or delete the `staff_member` rows first. Neither rollback starts, and H3 doe
 were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
 have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
 
-Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 25 kinds of change
+Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 27 kinds of change
 are recorded (`Audit.Action`: a product's or a price tier's creation and edit, a tier price set or cleared, a reseller's tier,
 creation, edit, block, unblock, link reissue and delivery days, the settings and the ordering hours, the cut-off by day, a day
-without delivery added or removed, a staff invitation, its cancellation, a join and a removal, and a quote's creation, send and
-cancel), each with the actor's user id, the time and, where values changed,
+without delivery added or removed, a staff invitation, its cancellation, a join and a removal, a quote's creation, send and
+cancel, and a unit's creation and edit), each with the actor's user id, the time and, where values changed,
 one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
 replayed import records nothing.
 Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
-action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller and quote
+action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller, quote and unit
 an entry names, and a change's entry, are composite foreign keys inside the entry's business; the actor and a removed staff
 member are plain foreign keys to `app_user`, and the invitation id has no key, since an invitation is deleted when it is
 cancelled or accepted. `GET /audit-log?limit=&after=&area=` is `OWNER` only: `{items, nextCursor}`, newest first by
 entry id, 50 by default and at most 200, `after` the previous page's `nextCursor`; `area` is exactly `catalog`, `resellers`,
 `settings`, `staff` or `quotes`, and anything else, empty included, is 422 on `area`; `q` is ignored. An entry
 (`AuditEntryView`) names the actor by display name and computed role (`owner` or `staff`; the screen shows both, since the
-name is the person's own and can change after the fact), and the product, tier, reseller, quote
+name is the person's own and can change after the fact), and the product, tier, reseller, unit, quote
 number and removed member it refers to by their names now; it lists only the actions and fields this release knows, so entries a
 later release wrote are left out. The rule for new work: every mutation of the contract has a row in `AuditTable` (the test
 fails the build without one), either the actions it records, with its `AuditLog` call in the service's transaction and its
@@ -254,8 +255,8 @@ covered). Placement has no event: `placedAt` records it.
 Fractional quantities (W1, ADR 0017): a line's `quantity` is a decimal above 0 and at most 9999 with up
 to three decimal places, on orders and quotes alike; a fourth decimal, zero, a negative, a non-number
 and an out-of-range value are all 422 keyed `lines[i].quantity`, as is a huge exponent such as `1e400`
-(one too large for the parser to hold is a 400). Only a `kg` product takes a fraction; a fraction of a
-`pack` or `pc` is a 422 on the same key. A line total is the unit price times the quantity, rounded half
+(one too large for the parser to hold is a 400). A product takes a fraction only when its unit does (Units, below);
+a fraction of any other is a 422 on the same key, which names the unit. A line total is the unit price times the quantity, rounded half
 up to centavos, and must come to at least 0.01 and fit `numeric(12,2)`; the order total is the sum of the
 rounded lines, so the lines shown always add up. Quantities leave the API without trailing zeros (`10`,
 `1.5`). An accepted quote copies its lines as captured, never re-rounded. The database holds the quantity
@@ -264,8 +265,41 @@ as `numeric(7,3)` with a `quantity > 0 AND quantity <= 9999` check on `order_lin
 the release that reads decimals: the previous release would read a fractional row truncated (1.5 kg as
 1), so do not serve it beside this one once fractional orders exist.
 
+Units (PI9 PR A, V18 `unit`): what a business sells its products by. Every business starts with `pack`, `kg` and `pc`, and
+the owner adds its own, renames any of them, retires one and restores it. All three operations are `OWNER` only, in
+`OwnerUnitResource`; a staff member sees a unit's name on the products and lines they may read. `GET /units` answers
+`[{id, name, fractional, active}]`, active first, then by name. `POST /units` takes `{name, fractional}` (both required; a name
+is not blank, at most 20 characters as sent, spaces around it counted, and stored trimmed) and is 201; `PUT /units/{id}` takes
+`{name, active}` (the same name; `active` left out keeps the stored state) and is 200, or 404 for an unknown id and another business's. A name an active unit of the business has already, in any case, is 409 ("A record with
+those details already exists"), also when a restore would make two; past 50 units, retired ones counted, a create is 409 ("A business
+has at most 50 units"). `fractional` says whether a quantity may have decimals; it is set when the unit is made and never after,
+because it gives every stored quantity its meaning. There is no delete.
+A product is on one unit. `POST`/`PUT /products` and an import's row name it by `unitId`, or by `unit` with one of the three codes
+the previous dashboard sends (`pack`, `kg`, `pc`: the unit that code began as, whatever it is called now), never by both: neither
+or both is a 422 on `unitId` ("Choose a unit"). An unknown id is 404, a retired unit 422 on `unitId` ("This unit is retired") unless
+the product is on it already, and a change of unit is 409 ("Unit cannot change after ordering") once an order or a quote has a line of
+the product. `ProductView` has `unit` (the name now), `unitId` and `fractional`.
+A line of an order, a quote or a delivery report captures the unit's name and `fractional` when it is written (ADR 0012), and
+the views, the received-quantity rule and the orders file read the line, so a rename changes no document and a quote accepted
+later is judged as it was made. The production run has one row for each product, under its unit's name now; lines that took
+fractions where the unit now does not, or the other way round, are a second row under the name they kept, so kilos are never added to packs.
+Deploy note: V18 is expand-first. `product.unit` and the lines' `unit` (`VARCHAR(4)`, their checks unchanged) stay and are still
+written, for the previous release only: a unit the business made is written as `kg` if it takes fractions, else `pc`. After a rollback
+the previous release, built from H3 on, starts, shows those codes for such units and keeps the whole-number rule from them; it has no Units screen.
+What it writes is completed by triggers, so nothing has to be repaired after the roll forward: a new business gets the three
+units when its transaction commits, a product gets the unit of the code it is saved with, and a line the name of its product's unit
+and whether it takes fractions. That name is the unit's at that moment: if a unit was renamed before the rollback, a delivery
+report it files, or an order it makes from a quote, shows the new name where the order or quote it copies keeps the old one;
+quantities and prices are right. While it runs it lets a product change unit when only a quote names it. The triggers do nothing for this
+release's own writes, and PI10 drops them once no rollback to that release is possible. After a rollback, keep `V18__units.sql`
+unchanged on `main`. During the rollout an open tab of the previous dashboard sends back the unit's name as its code: a product on a
+renamed or new unit is a 422 on `unit` there until the tab is reloaded, and nothing is written. The exception is a unit named exactly
+`pack`, `kg` or `pc` that is not the one that code began as (the seeded pack renamed, then another unit named `pack`): the tab's
+save, of a price for example, is taken for the seeded unit and moves the product to it with a 200, or is the 409 about its unit once
+an order or a quote has a line of the product. So reload every open dashboard after the deploy, before renaming or adding units.
+
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
-means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction of a `pack` or `pc` product is a 422 on
+means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on
 `minOrderQuantity`, also when a save changes only the unit of a product whose stored minimum the new unit does not allow. A
 create or update that leaves it out, or sends `null`, keeps the stored minimum (0 on create), so an older dashboard's save
 never clears one; `0` clears it. A reseller meets a product's minimum with all their non-cancelled orders for the order's
@@ -365,7 +399,8 @@ file: the dashboard reads the CSV and sends typed rows. `POST /imports/products`
 `Inputs.Reseller`) under the same checks, and created by the same code (`Catalog.add`, `Resellers.add`): a product left without
 `active` or a minimum is active with none, and a reseller gets its own link for 90 days. All the rows are created or none is: 201
 `{created}` (`ImportView`). It creates only; nothing that exists is changed. A refusal is a 422 with every refused row
-under its path (`rows[3].price`), no cell repeated: first the form of each row, then the unit's rule for a minimum, a name or number
+under its path (`rows[3].price`), no cell repeated: first the form of each row, then its unit (one of the business's that is not
+retired, `rows[3].unitId`) and that unit's rule for a minimum, a name or number
 that is in the file more than once (on each later row; "This name is in the file more than once"), and one an active product or any
 reseller of the business already has ("An active product already has this name", "Another reseller already has this number"). A name
 is compared without its case; the database's unique indexes decide, so a row another request commits meanwhile is a 409 and nothing
@@ -385,7 +420,7 @@ at most 500 characters and an `idempotencyKey`. The report is a separate record:
 total, status and `paid` flag never change, and nothing is credited or refunded. It copies each line's
 name, unit, ordered quantity and price from the order line, so what the request says about those, about
 the shortfall, the filer or the status is ignored. `receivedQuantity` follows the quantity rule above
-(0 to 9999, up to three decimals, a fraction only of a `kg` product; 0 means nothing arrived) and may
+(0 to 9999, up to three decimals, a fraction only if the order's line took one; 0 means nothing arrived) and may
 exceed the ordered quantity: over-delivery is accepted and gives a negative shortfall. A line equal to
 what was ordered is a 422. A line's shortfall is `(ordered - received) x price` rounded half up to
 centavos with the sign kept, the report's is the sum, and both must fit `numeric(12,2)` (422 on
@@ -508,9 +543,16 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   days are on the reseller row: saving them locks only that row, the first lock of every workflow. The price list reads
   without a lock; the submit dates the order again.
 
+  A business's units (`unit`, PI9) are not a lock target. Adding, renaming, retiring and restoring one take the business row for
+  writing first, as a save of the settings does, and lock nothing else, so two at once cannot both take the last of the 50 places
+  and an entry's before and after are read one change after the other. Nothing else locks a unit: a placement or a quote that runs beside a
+  rename captures the old name or the new one, and a product save beside a retire may still land on the unit, which is what
+  a retire allows a product that was there first. Rows that point at a unit take only a key-share lock on it, which a rename does
+  not conflict with.
+
   `audit_entry` and `audit_change` are not lock targets: the writer inserts them after the change's last lock and nothing
   ever locks, updates or deletes them. Their foreign keys take only key-share locks on the business, the actor's and a removed
-  member's `app_user` rows and the product, price tier, reseller or quote they name, which the changes' own updates
+  member's `app_user` rows and the product, price tier, reseller, quote or unit they name, which the changes' own updates
   (`FOR NO KEY UPDATE`) do not conflict with; `AuditLockApiTest` inserts an entry while a placement holds its business for
   writing and waits for a product.
 

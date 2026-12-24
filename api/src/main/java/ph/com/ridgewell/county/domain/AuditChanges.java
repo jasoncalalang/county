@@ -8,16 +8,18 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * Which stored values a save changed, as the audit log records them: one function per kind of
  * save, over what the service returns before and after it. Only fields that differ are listed, in
- * a fixed order, and equal values give none, except a reseller's tier, which is decided by id
- * ({@link #resellerTier}) and so may record the same name before and after. Values are text as the
+ * a fixed order, and equal values give none, except a reseller's tier and a product's unit, which
+ * are decided by id and so may record the same name before and after. Values are text as the
  * API writes them: money with two decimals, a quantity without trailing zeros,
  * {@code true}/{@code false}, a time as {@code HH:mm} or, with seconds, {@code HH:mm:ss}, weekdays
  * as {@code 1,2,3} ascending; nothing is null.
@@ -29,8 +31,11 @@ public final class AuditChanges {
     return diff(nothing(), values(product));
   }
 
+  /** The ids decide whether the unit changed, since a retired unit and an active one may share a name. */
   public static List<Audit.Change> product(Results.Product before, Results.Product after) {
-    return diff(values(before), values(after));
+    var moved = EnumSet.noneOf(Audit.Field.class);
+    if (before.unitId() != after.unitId()) moved.add(Audit.Field.UNIT);
+    return diff(values(before), values(after), moved);
   }
 
   public static List<Audit.Change> created(Results.PriceTier tier) {
@@ -38,6 +43,14 @@ public final class AuditChanges {
   }
 
   public static List<Audit.Change> priceTier(Results.PriceTier before, Results.PriceTier after) {
+    return diff(values(before), values(after));
+  }
+
+  public static List<Audit.Change> created(Results.Unit unit) {
+    return diff(nothing(), values(unit));
+  }
+
+  public static List<Audit.Change> unit(Results.Unit before, Results.Unit after) {
     return diff(values(before), values(after));
   }
 
@@ -109,6 +122,14 @@ public final class AuditChanges {
     return values;
   }
 
+  private static Map<Audit.Field, String> values(Results.Unit u) {
+    var values = nothing();
+    values.put(Audit.Field.NAME, u.name());
+    values.put(Audit.Field.FRACTIONAL, flag(u.fractional()));
+    values.put(Audit.Field.ACTIVE, flag(u.active()));
+    return values;
+  }
+
   private static Map<Audit.Field, String> values(Results.PriceTier t) {
     var values = nothing();
     values.put(Audit.Field.NAME, t.name());
@@ -146,11 +167,18 @@ public final class AuditChanges {
   /** The fields whose text differs, in the order the fields are declared; a missing one is null. */
   private static List<Audit.Change> diff(
       Map<Audit.Field, String> before, Map<Audit.Field, String> after) {
+    return diff(before, after, EnumSet.noneOf(Audit.Field.class));
+  }
+
+  /** As {@link #diff(Map, Map)}, and also the fields known to have changed under an equal text. */
+  private static List<Audit.Change> diff(
+      Map<Audit.Field, String> before, Map<Audit.Field, String> after, Set<Audit.Field> changed) {
     List<Audit.Change> changes = new ArrayList<>();
     for (Audit.Field field : Audit.Field.values()) {
       String from = before.get(field);
       String to = after.get(field);
-      if (!Objects.equals(from, to)) changes.add(new Audit.Change(field, from, to));
+      if (changed.contains(field) || !Objects.equals(from, to))
+        changes.add(new Audit.Change(field, from, to));
     }
     return changes;
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProductView } from "../api-types";
+import type { ProductView, UnitView } from "../api-types";
 import { ApiError } from "./api";
 import {
   addProductFailure,
@@ -25,12 +25,21 @@ const DECIMAL_MESSAGE = "Enter a number from 0 to 9999, with up to 3 decimals";
 const product = (over: Partial<ProductView> = {}): ProductView => ({
   id: 1,
   name: "Pandesal",
-  unit: "pack",
+  unit: "Pack",
+  unitId: 1,
+  fractional: false,
   price: 120,
   active: true,
   minOrderQuantity: 0,
   ...over,
 });
+
+const PACK = 1;
+const GRAM = 2;
+const units: UnitView[] = [
+  { id: PACK, name: "Pack", fractional: false, active: true },
+  { id: GRAM, name: "Gram", fractional: true, active: true },
+];
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -66,29 +75,28 @@ describe("validateProductPrice", () => {
 
 describe("validateProductMinimum", () => {
   it("reads an empty box, blanks and zero as no minimum", () => {
-    for (const unit of ["pack", "kg", "pc"] as const) {
-      for (const none of ["", "   ", "0", "0.000"]) expect(validateProductMinimum(none, unit)).toBeNull();
+    for (const fractional of [true, false]) {
+      for (const none of ["", "   ", "0", "0.000"]) expect(validateProductMinimum(none, fractional)).toBeNull();
     }
   });
 
-  it("accepts a whole number for every unit and a fraction of a kg", () => {
-    expect(validateProductMinimum("5", "pack")).toBeNull();
-    expect(validateProductMinimum("9999", "pc")).toBeNull();
-    expect(validateProductMinimum("5.0", "kg")).toBeNull();
-    expect(validateProductMinimum("2.5", "kg")).toBeNull();
-    expect(validateProductMinimum("0.001", "kg")).toBeNull();
-    expect(validateProductMinimum("9999", "kg")).toBeNull();
+  it("accepts a whole number for every unit and a fraction where the unit takes one", () => {
+    expect(validateProductMinimum("5", false)).toBeNull();
+    expect(validateProductMinimum("9999", false)).toBeNull();
+    expect(validateProductMinimum("5.0", true)).toBeNull();
+    expect(validateProductMinimum("2.5", true)).toBeNull();
+    expect(validateProductMinimum("0.001", true)).toBeNull();
+    expect(validateProductMinimum("9999", true)).toBeNull();
   });
 
-  it("asks for a whole number when a pack or a piece gets a fraction", () => {
-    expect(validateProductMinimum("2.5", "pack")).toBe(WHOLE_MESSAGE);
-    expect(validateProductMinimum("0.5", "pc")).toBe(WHOLE_MESSAGE);
+  it("asks for a whole number when the unit takes no fractions", () => {
+    expect(validateProductMinimum("2.5", false)).toBe(WHOLE_MESSAGE);
   });
 
   it("refuses a negative, one above 9999, a fourth decimal and text", () => {
     for (const bad of ["-1", "10000", "1.2345", "abc", "1e3", "2,5"]) {
-      expect(validateProductMinimum(bad, "kg")).toBe(DECIMAL_MESSAGE);
-      expect(validateProductMinimum(bad, "pack")).toBe(WHOLE_MESSAGE);
+      expect(validateProductMinimum(bad, true)).toBe(DECIMAL_MESSAGE);
+      expect(validateProductMinimum(bad, false)).toBe(WHOLE_MESSAGE);
     }
   });
 });
@@ -119,69 +127,77 @@ describe("minimumInitial", () => {
 
   it("reads back as the same minimum", () => {
     for (const minOrderQuantity of [0, 5, 2.5, 9999]) {
-      expect(productChange("minimum", minimumInitial({ minOrderQuantity }), { price: 1, unit: "kg", minOrderQuantity: 1 })).toEqual({ minOrderQuantity });
+      expect(productChange("minimum", minimumInitial({ minOrderQuantity }), { price: 1, unit: "Gram", fractional: true, minOrderQuantity: 1 })).toEqual({ minOrderQuantity });
     }
   });
 });
 
 describe("readProductForm", () => {
   it("builds an active product from the name, unit and price", () => {
-    const read = readProductForm(form({ name: "  Pandesal  ", unit: "kg", price: "₱ 1,200.50" }));
-    expect(read).toEqual({ ok: true, input: { name: "Pandesal", unit: "kg", price: 1200.5, active: true, minOrderQuantity: 0 } });
+    const read = readProductForm(form({ name: "  Pandesal  ", unitId: String(GRAM), price: "₱ 1,200.50" }), units);
+    expect(read).toEqual({ ok: true, input: { name: "Pandesal", unitId: GRAM, price: 1200.5, active: true, minOrderQuantity: 0 } });
   });
 
   it("accepts a name of exactly 80 characters", () => {
     const name = "a".repeat(80);
-    expect(readProductForm(form({ name, unit: "pc", price: "5" }))).toMatchObject({ ok: true, input: { name } });
+    expect(readProductForm(form({ name, unitId: String(PACK), price: "5" }), units)).toMatchObject({ ok: true, input: { name } });
   });
 
   it("names the field when the name is missing, blank or too long", () => {
     for (const name of ["", "   ", "a".repeat(81)]) {
-      expect(readProductForm(form({ name, unit: "pack", price: "5" }))).toEqual({ ok: false, errors: { name: NAME_MESSAGE } });
+      expect(readProductForm(form({ name, unitId: String(PACK), price: "5" }), units)).toEqual({ ok: false, errors: { name: NAME_MESSAGE } });
     }
   });
 
   it("names the field when the price does not read", () => {
     for (const price of ["", "abc", "0", "1e5", "1.234", "10000000000"]) {
-      expect(readProductForm(form({ name: "Pandesal", unit: "pack", price }))).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
+      expect(readProductForm(form({ name: "Pandesal", unitId: String(PACK), price }), units)).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
     }
   });
 
   it("reports the name and the price together", () => {
-    expect(readProductForm(form({ name: "", unit: "pack", price: "" }))).toEqual({
+    expect(readProductForm(form({ name: "", unitId: String(PACK), price: "" }), units)).toEqual({
       ok: false,
       errors: { name: NAME_MESSAGE, price: PRICE_MESSAGE },
     });
   });
 
   it("carries the minimum, an empty box being none", () => {
-    const read = readProductForm(form({ name: "Tocino", unit: "kg", price: "320", minOrderQuantity: " 2.5 " }));
-    expect(read).toEqual({ ok: true, input: { name: "Tocino", unit: "kg", price: 320, active: true, minOrderQuantity: 2.5 } });
-    expect(readProductForm(form({ name: "Tocino", unit: "kg", price: "320", minOrderQuantity: "" }))).toMatchObject({
+    const read = readProductForm(form({ name: "Tocino", unitId: String(GRAM), price: "320", minOrderQuantity: " 2.5 " }), units);
+    expect(read).toEqual({ ok: true, input: { name: "Tocino", unitId: GRAM, price: 320, active: true, minOrderQuantity: 2.5 } });
+    expect(readProductForm(form({ name: "Tocino", unitId: String(GRAM), price: "320", minOrderQuantity: "" }), units)).toMatchObject({
       input: { minOrderQuantity: 0 },
     });
-    expect(readProductForm(form({ name: "Tocino", unit: "kg", price: "320" }))).toMatchObject({ input: { minOrderQuantity: 0 } });
+    expect(readProductForm(form({ name: "Tocino", unitId: String(GRAM), price: "320" }), units)).toMatchObject({ input: { minOrderQuantity: 0 } });
   });
 
   it("names the minimum when it does not read for the unit, with the other fields", () => {
-    expect(readProductForm(form({ name: "Pandesal", unit: "pack", price: "5", minOrderQuantity: "2.5" }))).toEqual({
+    expect(readProductForm(form({ name: "Pandesal", unitId: String(PACK), price: "5", minOrderQuantity: "2.5" }), units)).toEqual({
       ok: false,
       errors: { minOrderQuantity: WHOLE_MESSAGE },
     });
-    expect(readProductForm(form({ name: "", unit: "kg", price: "", minOrderQuantity: "10000" }))).toEqual({
+    expect(readProductForm(form({ name: "", unitId: String(GRAM), price: "", minOrderQuantity: "10000" }), units)).toEqual({
       ok: false,
       errors: { name: NAME_MESSAGE, price: PRICE_MESSAGE, minOrderQuantity: DECIMAL_MESSAGE },
     });
   });
 
   it("treats a missing price field like an empty one", () => {
-    expect(readProductForm(form({ name: "Pandesal", unit: "pack" }))).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
+    expect(readProductForm(form({ name: "Pandesal", unitId: String(PACK) }), units)).toEqual({ ok: false, errors: { price: PRICE_MESSAGE } });
   });
 
-  // Today's behaviour, pinned and reported: the unit is passed on as the form sends it.
-  it("passes the unit on without checking it", () => {
-    expect(readProductForm(form({ name: "Pandesal", unit: "crate", price: "5" }))).toMatchObject({ input: { unit: "crate" } });
-    expect(readProductForm(form({ name: "Pandesal", price: "5" }))).toMatchObject({ input: { unit: "null" } });
+  it("asks for a unit when none is chosen, or one that is not on offer", () => {
+    for (const unitId of ["", "9", "abc"]) {
+      expect(readProductForm(form({ name: "Pandesal", unitId, price: "5" }), units)).toEqual({ ok: false, errors: { unit: "Choose a unit" } });
+    }
+    expect(readProductForm(form({ name: "Pandesal", price: "5" }), units)).toEqual({ ok: false, errors: { unit: "Choose a unit" } });
+  });
+
+  it("does not judge a minimum before there is a unit to judge it by", () => {
+    expect(readProductForm(form({ name: "Pandesal", unitId: "", price: "5", minOrderQuantity: "2.5" }), units)).toEqual({
+      ok: false,
+      errors: { unit: "Choose a unit" },
+    });
   });
 });
 
@@ -199,7 +215,7 @@ describe("productChange", () => {
   });
 
   it("changes the minimum to the number typed, an empty box being none", () => {
-    expect(productChange("minimum", "2.5", product({ unit: "kg" }))).toEqual({ minOrderQuantity: 2.5 });
+    expect(productChange("minimum", "2.5", product({ unit: "Gram", fractional: true }))).toEqual({ minOrderQuantity: 2.5 });
     expect(productChange("minimum", " 12 ", product())).toEqual({ minOrderQuantity: 12 });
     expect(productChange("minimum", "", product({ minOrderQuantity: 5 }))).toEqual({ minOrderQuantity: 0 });
     expect(productChange("minimum", "0", product({ minOrderQuantity: 5 }))).toEqual({ minOrderQuantity: 0 });
@@ -207,24 +223,28 @@ describe("productChange", () => {
 
   it("keeps the product's minimum when the text does not read for its unit", () => {
     expect(productChange("minimum", "abc", product({ minOrderQuantity: 5 }))).toEqual({ minOrderQuantity: 5 });
-    expect(productChange("minimum", "2.5", product({ unit: "pack", minOrderQuantity: 5 }))).toEqual({ minOrderQuantity: 5 });
+    expect(productChange("minimum", "2.5", product({ minOrderQuantity: 5 }))).toEqual({ minOrderQuantity: 5 });
+  });
+
+  it("reads a kg product's minimum with decimals when the API does not say what its unit takes", () => {
+    expect(productChange("minimum", "2.5", product({ unit: "kg", fractional: undefined }))).toEqual({ minOrderQuantity: 2.5 });
   });
 });
 
 describe("productBody", () => {
   it("sends the whole product, with the change on top", () => {
-    const body = productBody(product({ name: "Pandesal", unit: "pack", price: 120, active: true }), { price: 130 });
-    expect(body).toEqual({ name: "Pandesal", unit: "pack", price: 130, active: true, minOrderQuantity: 0 });
+    const body = productBody(product({ name: "Pandesal", unitId: GRAM, price: 120, active: true }), { price: 130 });
+    expect(body).toEqual({ name: "Pandesal", unitId: GRAM, price: 130, active: true, minOrderQuantity: 0 });
   });
 
   it("sends the product's own minimum, so a save of another field keeps it", () => {
-    expect(productBody(product({ unit: "kg", minOrderQuantity: 2.5 }), { price: 130 })).toMatchObject({ minOrderQuantity: 2.5 });
-    expect(productBody(product({ unit: "kg", minOrderQuantity: 2.5 }), { minOrderQuantity: 0 })).toMatchObject({ minOrderQuantity: 0 });
+    expect(productBody(product({ minOrderQuantity: 2.5 }), { price: 130 })).toMatchObject({ minOrderQuantity: 2.5 });
+    expect(productBody(product({ minOrderQuantity: 2.5 }), { minOrderQuantity: 0 })).toMatchObject({ minOrderQuantity: 0 });
   });
 
   it("does not send the product's id, and a change of unit or activity wins", () => {
-    const body = productBody(product({ id: 9 }), { unit: "kg", active: false });
-    expect(body).toEqual({ name: "Pandesal", unit: "kg", price: 120, active: false, minOrderQuantity: 0 });
+    const body = productBody(product({ id: 9 }), { unitId: GRAM, active: false });
+    expect(body).toEqual({ name: "Pandesal", unitId: GRAM, price: 120, active: false, minOrderQuantity: 0 });
     expect(body).not.toHaveProperty("id");
   });
 });
@@ -234,14 +254,9 @@ describe("addProductFailure", () => {
     expect(addProductFailure(new ApiError({ status: 409 }))).toEqual({ name: "An active product already has this name." });
   });
 
-  it("puts the API's messages under their fields, the unit's under the name, a body message in the form", () => {
+  it("puts the API's messages under their fields, a body message in the form", () => {
     const error = new ApiError({ status: 422, errors: { name: "Too long", price: "Too high", body: "Malformed" } });
     expect(addProductFailure(error)).toEqual({ name: "Too long", price: "Too high", form: "Malformed" });
-    expect(addProductFailure(new ApiError({ status: 422, errors: { unit: "Unknown unit" } }))).toEqual({
-      name: "Unknown unit",
-      price: undefined,
-      form: undefined,
-    });
   });
 
   it("shows a refused minimum under its own field", () => {
@@ -249,9 +264,14 @@ describe("addProductFailure", () => {
     expect(addProductFailure(error)).toEqual({ minOrderQuantity: "Use up to 3 decimal places and no more than 9999" });
   });
 
-  it("prefers the name's message to the unit's when the API sends both", () => {
-    const error = new ApiError({ status: 422, errors: { name: "Too long", unit: "Unknown unit" } });
-    expect(addProductFailure(error).name).toBe("Too long");
+  it("shows a refused unit under its own field, as this API release or the one before names it", () => {
+    expect(addProductFailure(new ApiError({ status: 422, errors: { unitId: "This unit is retired" } }))).toEqual({ unit: "This unit is retired" });
+    expect(addProductFailure(new ApiError({ status: 422, errors: { unit: "must not be null" } }))).toEqual({ unit: "must not be null" });
+  });
+
+  it("shows the unit's message and the name's together", () => {
+    const error = new ApiError({ status: 422, errors: { name: "Too long", unitId: "This unit is retired" } });
+    expect(addProductFailure(error)).toEqual({ name: "Too long", unit: "This unit is retired" });
   });
 
   it("reads a 409 before any field messages", () => {
@@ -269,7 +289,7 @@ describe("addProductFailure", () => {
 
 describe("saveProductFailure", () => {
   it("says the unit is locked when a unit change meets a 409", () => {
-    expect(saveProductFailure(new ApiError({ status: 409 }), { unit: "kg" })).toBe("This product is in use; its unit cannot change.");
+    expect(saveProductFailure(new ApiError({ status: 409 }), { unitId: GRAM })).toBe("This product is in use; its unit cannot change.");
   });
 
   it("says the name is taken when any other change meets a 409", () => {

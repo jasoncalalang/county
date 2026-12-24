@@ -128,4 +128,42 @@ class PersonalDataLoggingTest {
     }
     assertEquals(List.of(), leaks, "a mobile number reached the log");
   }
+
+  /** Plan PI9, G1: a unit's name is business data, and the index that refuses it would quote it. */
+  @Test
+  @TestSecurity(
+      user = "unit-name-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "unit-name-logs")})
+  void aUnitsNameIsNotWrittenToTheLogWhenItIsMadeRenamedOrRefused() throws Exception {
+    try (Connection c = dataSource.getConnection()) {
+      TestOwners.createBusiness(c, "unit-name-logs");
+    }
+    UnitApiTest.create(UnitApiTest.unit("Lihimtray", false)).then().statusCode(201);
+    UnitApiTest.create(UnitApiTest.unit("LIHIMTRAY", false)).then().statusCode(409);
+    UnitApiTest.create(UnitApiTest.unit("Lihimtray that is too long", false))
+        .then()
+        .statusCode(422);
+    long crate =
+        UnitApiTest.create(UnitApiTest.unit("Crate", false))
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    UnitApiTest.save(crate, UnitApiTest.edit("LIHIMTRAY", true)).then().statusCode(409);
+    UnitApiTest.save(crate, UnitApiTest.edit("Lihimtray that is too long", true))
+        .then()
+        .statusCode(422);
+    UnitApiTest.save(crate, UnitApiTest.edit("Lihimtray two", true)).then().statusCode(200);
+
+    List<String> leaks;
+    synchronized (captured) {
+      leaks =
+          captured.stream()
+              .filter(line -> line.toLowerCase(java.util.Locale.ROOT).contains("lihimtray"))
+              .toList();
+    }
+    assertEquals(List.of(), leaks, "a unit's name reached the log");
+  }
 }

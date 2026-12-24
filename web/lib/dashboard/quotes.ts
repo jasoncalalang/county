@@ -1,7 +1,7 @@
 // Pure helpers for the dashboard's quote screens, kept apart so they can be tested.
-import type { ProductView, QuoteCountsView, QuoteStatus, QuoteView, ResellerView, Unit } from "../api-types";
+import type { ProductView, QuoteCountsView, QuoteStatus, QuoteView, ResellerView } from "../api-types";
 import { manilaDate, quoteNumber } from "../format";
-import { parseQuantity } from "../quantity";
+import { parseQuantity, takesFractions } from "../quantity";
 import { fieldErrors, hasStatus } from "./errors";
 
 export const QUOTE_FILTERS: (QuoteStatus | "all")[] = ["all", "draft", "sent", "accepted", "declined", "expired", "cancelled"];
@@ -67,13 +67,13 @@ export type DraftErrors = Partial<Record<"resellerId" | "lines" | "expiresOn" | 
 export function quoteInput(
   draft: QuoteDraft,
   today: string,
-  units: Record<string, Unit> = {},
+  fractional: Record<string, boolean> = {},
 ): { ok: true; input: { resellerId: number; lines: { productId: number; quantity: number }[]; note?: string; expiresOn: string } } | { ok: false; errors: DraftErrors } {
   const errors: DraftErrors = {};
   const quantities: Record<string, string> = {};
   const lines: { productId: number; quantity: number }[] = [];
   for (const [id, raw] of Object.entries(draft.quantities)) {
-    const parsed = parseQuantity(raw, units[id]);
+    const parsed = parseQuantity(raw, fractional[id]);
     if ("error" in parsed) quantities[id] = parsed.error;
     else if (parsed.quantity !== null) lines.push({ productId: Number(id), quantity: parsed.quantity });
   }
@@ -136,9 +136,9 @@ export function quoteChoices(resellers: ResellerView[], products: ProductView[])
   return { resellers: resellers.filter((r) => r.status !== "blocked"), products: products.filter((p) => p.active) };
 }
 
-/** Each product's unit by its id as text, which `quoteInput` reads quantities against. */
-export function productUnits(products: Pick<ProductView, "id" | "unit">[]): Record<string, Unit> {
-  return Object.fromEntries(products.map((p) => [String(p.id), p.unit]));
+/** Whether each product takes decimals, by its id as text, which `quoteInput` reads quantities against. */
+export function productFractions(products: Pick<ProductView, "id" | "unit" | "fractional">[]): Record<string, boolean> {
+  return Object.fromEntries(products.map((p) => [String(p.id), takesFractions(p)]));
 }
 
 /** What a refused save shows on the form, or null when there is nothing to show (a 401 is already on its way to sign-in). */

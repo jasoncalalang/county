@@ -7,6 +7,7 @@ import {
   orderChips,
   orderHistory,
   previewQuery,
+  runRowKey,
   stepDeliveryDay,
   summarize,
 } from "./orders";
@@ -100,6 +101,18 @@ const placed = {
   cancelledAt: null,
   paidAt: null,
 };
+
+describe("production run", () => {
+  // The API gives a second row to lines that took fractions where the product's unit now does not,
+  // under the name they kept, which can be the name of the unit of today.
+  test("two rows of one product under one unit name have their own keys", () => {
+    const rows = [
+      { productId: 5, unit: "kg" },
+      { productId: 5, unit: "kg" },
+    ];
+    expect(new Set(rows.map(runRowKey)).size).toBe(2);
+  });
+});
 
 const event = (
   at: string,

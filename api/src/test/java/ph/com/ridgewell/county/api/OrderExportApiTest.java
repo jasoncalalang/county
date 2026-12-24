@@ -227,4 +227,42 @@ class OrderExportApiTest {
             + ",\"pack\",1,10.00,10.00,\"'\n+cmd\"",
         records.get(2));
   }
+
+  // Plan PI9, X1
+  @Test
+  @TestSecurity(
+      user = "export-orders-units",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "export-orders-units")})
+  void aLinesUnitIsTheNameItWasOrderedByGuardedLikeAnyText() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, "export-orders-units");
+      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long tray = UnitFixtures.unit(c, tenant, "Tray", false);
+      UnitFixtures.put(c, ham, tray);
+      long rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
+      for (int number = 1; number <= 2; number++) {
+        ReportFixtures.order(
+            c,
+            tenant,
+            rosa,
+            number,
+            "delivered",
+            LocalDate.parse("2026-12-05"),
+            Instant.parse("2026-12-04T02:00:00Z"),
+            true,
+            "",
+            new Line(ham, "Hamonado", "pc", "2", "120.00"));
+        UnitFixtures.rename(c, tray, "=1+1");
+      }
+    }
+    assertEquals(
+        List.of(
+            HEADER,
+            "1,2026-12-04 10:00:00,2026-12-05,delivered,yes,\"Rosa\",\"0917 123 4567\","
+                + "\"Hamonado\",\"Tray\",2,120.00,240.00,\"\"",
+            "2,2026-12-04 10:00:00,2026-12-05,delivered,yes,\"Rosa\",\"0917 123 4567\","
+                + "\"Hamonado\",\"'=1+1\",2,120.00,240.00,\"\""),
+        records(orders("2026-12-01", "2026-12-31")));
+  }
 }

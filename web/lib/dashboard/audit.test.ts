@@ -18,13 +18,14 @@ function entry(fields: Partial<AuditEntryView>): AuditEntryView {
     resellerName: null,
     quoteNumber: null,
     staffName: null,
+    unitName: null,
     invitationId: null,
     changes: [],
     ...fields,
   };
 }
 
-const named = { productName: "Tocino", tierName: "Gold", resellerName: "Aling Rosa", quoteNumber: 7, staffName: "Luz" };
+const named = { productName: "Tocino", tierName: "Gold", resellerName: "Aling Rosa", quoteNumber: 7, staffName: "Luz", unitName: "Tray" };
 
 describe("auditSentence", () => {
   it.each([
@@ -53,6 +54,8 @@ describe("auditSentence", () => {
     ["quote_created", "Created quote #Q7"],
     ["quote_sent", "Sent quote #Q7"],
     ["quote_cancelled", "Cancelled quote #Q7"],
+    ["unit_created", "Added the unit Tray"],
+    ["unit_updated", "Changed the unit Tray"],
   ])("%s reads “%s”", (action, sentence) => {
     expect(auditSentence(entry({ action, ...named }))).toBe(sentence);
   });
@@ -65,6 +68,7 @@ describe("auditSentence", () => {
     expect(auditSentence(entry({ action: "reseller_delivery_days_changed" }))).toBe("Changed the delivery days of a reseller");
     expect(auditSentence(entry({ action: "staff_removed" }))).toBe("Removed a staff member");
     expect(auditSentence(entry({ action: "quote_sent" }))).toBe("Sent a quote");
+    expect(auditSentence(entry({ action: "unit_created" }))).toBe("Added a unit");
   });
 
   it("keeps a name as it is, markup and all: the page renders it as text", () => {
@@ -121,6 +125,13 @@ describe("auditChangeLines", () => {
       "Ordering opens at: none → 8:00 AM",
       "Ordering closes at: 8:00 PM → none",
       "Closed days: none → Sun",
+    ]);
+  });
+
+  it("reads whether a unit takes fractions", () => {
+    expect(lines({ field: "fractional", from: null, to: "true" }, { field: "fractional", from: null, to: "false" })).toEqual([
+      "Takes fractions: none → yes",
+      "Takes fractions: none → no",
     ]);
   });
 

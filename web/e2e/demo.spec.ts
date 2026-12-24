@@ -3061,7 +3061,11 @@ test("statement: opened after Reports, its From and To are its own inputs", asyn
 // or none, and refuses what only it can know. The files are bytes made here, never files on disk.
 const csvFile = (text: string | Buffer, name = "list.csv") => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
 const importSection = (page: Page, kind: "products" | "resellers") => page.getByRole("region", { name: `Import ${kind}` });
-const chooseFile = (section: Locator, text: string | Buffer, name?: string) => section.getByLabel("Choose a CSV file").setInputFiles(csvFile(text, name));
+/** The chooser of a products file opens once the units are there; setInputFiles does not wait for that. */
+async function chooseFile(section: Locator, text: string | Buffer, name?: string) {
+  await expect(section.getByLabel("Choose a CSV file")).toBeEnabled();
+  await section.getByLabel("Choose a CSV file").setInputFiles(csvFile(text, name));
+}
 const importButton = (section: Locator) => section.getByRole("button", { name: "Import", exact: true });
 const THREE_PRODUCTS = 'name,unit,price,minimum\r\nHamonado,pack,120,\r\nTocino,KG,"1,320.50",1.5\r\n=1+1,pc,15,3\r\n';
 
@@ -3099,6 +3103,22 @@ test("import: from Products, the owner picks a file, sees 3 rows, imports them a
   await expect(table.getByRole("row", { name: /=1\+1/ })).toContainText("3 pc");
   expect(addresses.filter((address) => address.includes("import"))).toEqual([expect.stringMatching(/\/api\/imports\/products$/)]);
   expect(errors).toEqual([]);
+});
+
+test("import: a products file names the business's own units, and an unknown one is told which to use", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  expect((await request.post(`${API}/units`, { headers: OWNER, data: { name: "Tray", fractional: false } })).status()).toBe(201);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/import");
+  const section = importSection(page, "products");
+  await chooseFile(section, "name,unit,price\r\nEggs,crate,210\r\n");
+  await expect(section.getByText("Line 2, Unit: Use one of your units: kg, pack, pc, Tray", { exact: true })).toBeVisible();
+  await expect(importButton(section)).toBeDisabled();
+  await chooseFile(section, "name,unit,price\r\nEggs,tray,210\r\n");
+  await importButton(section).click();
+  await expect(section.getByText("Imported 1 product", { exact: true })).toBeVisible();
+  const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  expect(items).toEqual([expect.objectContaining({ name: "Eggs", unit: "Tray", fractional: false })]);
 });
 
 test("import: resellers come in from their own link, and each kind's template is a file the page accepts", async ({ browser, baseURL, request }) => {
@@ -3327,6 +3347,10 @@ test("import: an API from before it answers 404, and the page says so in plain w
   const page = await signedIn(browser, baseURL!);
   const errors = failures(page);
   await page.goto("/import");
+  // It has no units either, so a products file cannot be read.
+  const products = importSection(page, "products");
+  await expect(products.getByText("Could not load units, try again", { exact: true })).toBeVisible();
+  await expect(products.getByLabel("Choose a CSV file")).toBeDisabled();
   const section = importSection(page, "resellers");
   await chooseFile(section, "name,mobile\r\nBen,0917 123 4567\r\n");
   await importButton(section).click();
@@ -3358,4 +3382,150 @@ test("phone: Import fits 390 px with a long file name and a list of errors, and 
     await expectInView(control, what);
   }
   await shot(page, "import-phone");
+});
+
+// Units (plan PI9 A). The owner's own list; it opens from Products and has no link of its own in the navigation.
+const unitRow = (page: Page, name: string) => page.getByRole("table").getByRole("row", { name: new RegExp(`^${name}\\b`) });
+const optionsOf = async (select: Locator) => (await select.getByRole("option").allTextContents()).sort();
+
+async function addUnit(page: Page, name: string, fractional = false): Promise<Locator> {
+  await page.getByRole("button", { name: "Add unit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add unit" });
+  await dialog.getByLabel("Name").fill(name);
+  if (fractional) await dialog.getByLabel("Takes fractions, such as 1.5: weighed or measured goods. This cannot be changed later").check();
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  return dialog;
+}
+
+test("units: the owner adds a Tray, puts a product on it, renames, retires and restores it", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Itlog", "pc", 9]] });
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/products");
+  await page.getByRole("link", { name: "Units", exact: true }).click();
+  await expect(page).toHaveURL(/\/products\/units$/);
+  await expect(page.getByRole("heading", { name: "Units", level: 1 })).toBeVisible();
+  await expect(unitRow(page, "kg")).toContainText("Takes fractions");
+  await expect(unitRow(page, "pack")).toContainText("Whole numbers only");
+  await expect(unitRow(page, "pc")).toBeVisible();
+
+  await addUnit(page, "Tray");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(unitRow(page, "Tray")).toContainText("Whole numbers only");
+  await addUnit(page, "Gram", true);
+  await expect(unitRow(page, "Gram")).toContainText("Takes fractions");
+  const twice = await addUnit(page, "tray");
+  await expect(twice.getByText("Another active unit has that name.")).toBeVisible();
+  await twice.getByLabel("Name").fill("   ");
+  await twice.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(twice.getByText("Use 1 to 20 characters.")).toBeVisible();
+  await twice.getByRole("button", { name: "Cancel" }).click();
+  await shot(page, "units");
+
+  const toProducts = () => page.getByRole("link", { name: "\u2190 Products" }).click();
+  const toUnits = () => page.getByRole("link", { name: "Units", exact: true }).click();
+  const product = page.getByRole("table").getByRole("row", { name: /Itlog/ });
+  await toProducts();
+  await product.getByRole("button", { name: "pc", exact: true }).click();
+  const select = page.getByRole("table").getByLabel("Unit of Itlog");
+  expect(await optionsOf(select)).toEqual(["Gram", "Tray", "kg", "pack", "pc"]);
+  await select.selectOption("Tray");
+  await expect(product.getByRole("button", { name: "Tray", exact: true })).toBeVisible();
+
+  await toUnits();
+  await unitRow(page, "Tray").getByRole("button", { name: "Tray", exact: true }).click();
+  await page.getByRole("table").getByLabel("Name of Tray").fill("Flat");
+  await page.getByRole("table").getByRole("button", { name: "Save" }).click();
+  await expect(unitRow(page, "Flat")).toBeVisible();
+  await expect(unitRow(page, "Tray")).toHaveCount(0);
+  await unitRow(page, "Flat").getByRole("button", { name: "Retire" }).click();
+  await expect(unitRow(page, "Flat")).toContainText("Retired");
+
+  // The product keeps the retired unit; a new product is not offered it.
+  await toProducts();
+  await product.getByRole("button", { name: "Flat", exact: true }).click();
+  expect(await optionsOf(select)).toEqual(["Flat (retired)", "Gram", "kg", "pack", "pc"]);
+  await page.getByRole("button", { name: "Add product" }).click();
+  expect(await optionsOf(page.getByLabel("Unit", { exact: true }))).toEqual(["Choose a unit", "Gram", "kg", "pack", "pc"]);
+  await page.getByRole("dialog", { name: "Add product" }).getByRole("button", { name: "Cancel" }).click();
+
+  await toUnits();
+  await unitRow(page, "Flat").getByRole("button", { name: "Restore" }).click();
+  await expect(unitRow(page, "Flat")).toContainText("Active");
+  expect(errors).toEqual([]);
+});
+
+test("units: markup in a name is text, and a restore whose name is taken by now is refused", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products/units");
+  await addUnit(page, "<i>Box</i>");
+  await expect(page.getByRole("cell", { name: "<i>Box</i>" })).toBeVisible();
+  await expect(page.locator("main i")).toHaveCount(0);
+
+  await unitRow(page, "pack").getByRole("button", { name: "Retire" }).click();
+  await expect(unitRow(page, "pack")).toContainText("Retired");
+  await addUnit(page, "Pack");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await unitRow(page, "pack").getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("Another active unit has that name.")).toBeVisible();
+  await expect(unitRow(page, "pack")).toContainText("Retired");
+});
+
+test("units: staff have no link, /products/units says only the owner can open it, and Products asks for no units", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  expect((await request.get(`${API}/units`, { headers: OWNER })).status()).toBe(403);
+  const page = await signedIn(browser, baseURL!);
+  const { refused } = watch(page);
+  const addresses = apiAddresses(page);
+  await page.goto("/products");
+  const row = page.getByRole("table").getByRole("row", { name: /Tocino/ });
+  await expect(row.getByRole("cell", { name: "kg", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Units", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Could not load units, try again")).toHaveCount(0);
+  await page.goto("/products/units");
+  await expect(page.getByText("Only the owner can open this page")).toBeVisible();
+  expect(addresses.filter((address) => address.includes("/api/units"))).toEqual([]);
+  expect(refused).toEqual([]);
+});
+
+test("units: signed out, /products/units sends you to sign in", async ({ page }) => {
+  await page.goto("/products/units");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("units: an API from before them answers 404, and the page says so in plain words", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/products/units");
+  await expect(page.getByText("Could not load units, try again")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("phone: Units fits 390 px with a name of 20 wide characters, and so does Products with its link", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/units`, { headers: OWNER, data: { name: unbroken("W", 20), fractional: true } })).status()).toBe(201);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  const link = page.getByRole("link", { name: "Units", exact: true });
+  await expect(link).toBeVisible();
+  await expectFits(page, "Products with the Units link");
+  for (const [control, what] of [
+    [link, "Units"],
+    [page.getByRole("link", { name: "Import", exact: true }), "Import"],
+    [page.getByRole("button", { name: "Add product" }), "Add product"],
+  ] as const) {
+    await expectInView(control, what);
+  }
+  await link.click();
+  const card = page.getByRole("listitem").filter({ hasText: unbroken("W", 20) });
+  await expect(card).toBeVisible();
+  await expect(page.getByRole("table")).toBeHidden();
+  await expectFits(page, "Units");
+  await expectInView(card.getByRole("button", { name: "Retire" }), "Retire");
+  await shot(page, "units-phone");
 });

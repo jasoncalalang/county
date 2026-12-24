@@ -5,10 +5,9 @@ import type {
   DiscrepancyStatus,
   DiscrepancyView,
   OrderLineView,
-  Unit,
 } from "./api-types";
 import { formatDayTime, formatMoney, type Status } from "./format";
-import { parseQuantity } from "./quantity";
+import { parseQuantity, takesFractions } from "./quantity";
 
 export const DISCREPANCY_STATUS_LABEL: Record<DiscrepancyStatus, string> = {
   open: "Open",
@@ -29,7 +28,7 @@ export interface FormErrors {
   form?: string;
 }
 
-type OrderedLine = Pick<OrderLineView, "productId" | "unit" | "quantity">;
+type OrderedLine = Pick<OrderLineView, "productId" | "unit" | "fractional" | "quantity">;
 
 const NOTE_LIMIT = 500;
 const BLANK = "Enter the quantity received";
@@ -47,7 +46,7 @@ export function shortfallText(total: number): string {
   return `${formatMoney(Math.abs(total))} ${total > 0 ? "short" : "over"}`;
 }
 
-export function receivedText(line: { orderedQuantity: number; receivedQuantity: number; unit: Unit }): string {
+export function receivedText(line: { orderedQuantity: number; receivedQuantity: number; unit: string }): string {
   return `${line.receivedQuantity} of ${line.orderedQuantity} ${line.unit}`;
 }
 
@@ -116,7 +115,7 @@ export function discrepancyInput(
       errors.lines[String(line.productId)] = BLANK;
       continue;
     }
-    const parsed = parseQuantity(typed, line.unit as Unit);
+    const parsed = parseQuantity(typed, takesFractions(line));
     if ("error" in parsed) errors.lines[String(line.productId)] = parsed.error;
     else if ((parsed.quantity ?? 0) !== line.quantity) differing.push({ productId: line.productId, receivedQuantity: parsed.quantity ?? 0 });
   }

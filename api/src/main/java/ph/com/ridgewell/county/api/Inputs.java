@@ -63,9 +63,27 @@ public final class Inputs {
     }
   }
 
+  /** A new unit. Whether it takes fractions is said once, here. */
+  public record Unit(
+      @NotBlank @Size(max = 20) @Storable String name, @NotNull Boolean fractional) {
+    Requests.Unit toRequest() {
+      return new Requests.Unit(name, fractional);
+    }
+  }
+
+  /** A saved unit. It has no {@code fractional}: a body that carries one changes nothing. */
+  public record UnitEdit(@NotBlank @Size(max = 20) @Storable String name, Boolean active) {
+    Requests.UnitEdit toRequest() {
+      return new Requests.UnitEdit(name, active);
+    }
+  }
+
+  /** A product, whose unit is named once: by {@code unitId}, or by {@code unit}, a code. */
+  @NamesOneUnit
   public record Product(
       @NotBlank @Size(max = 80) @Storable String name,
-      @Pattern(regexp = "pack|kg|pc") @NotNull String unit,
+      @Pattern(regexp = "pack|kg|pc") String unit,
+      @Positive Long unitId,
       @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
           BigDecimal price,
       Boolean active,
@@ -77,7 +95,11 @@ public final class Inputs {
               message = "Use up to 3 decimal places and no more than 9999")
           BigDecimal minOrderQuantity) {
     Requests.Product toRequest() {
-      return new Requests.Product(name, unit, price, active, minOrderQuantity);
+      var choice =
+          unitId == null
+              ? new Requests.UnitChoice.ByCode(unit)
+              : new Requests.UnitChoice.ById(unitId);
+      return new Requests.Product(name, choice, price, active, minOrderQuantity);
     }
   }
 

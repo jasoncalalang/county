@@ -191,4 +191,40 @@ class SalesExportApiTest {
     assertEquals(delivered, sum(file("sales-by-product"), 3, cells -> true));
     assertEquals(delivered, sum(file("sales-by-date"), 2, cells -> true));
   }
+
+  // Plan PI9, R1 and X1
+  @Test
+  @TestSecurity(
+      user = "sales-product-units",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-product-units")})
+  void aProductSoldUnderTwoNamesOfItsUnitIsOneRowUnderTheNameOfTodayGuardedLikeAnyText()
+      throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, "sales-product-units");
+      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long tray = UnitFixtures.unit(c, tenant, "Tray", false);
+      UnitFixtures.put(c, ham, tray);
+      long rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
+      for (int number = 1; number <= 2; number++) {
+        ReportFixtures.order(
+            c,
+            tenant,
+            rosa,
+            number,
+            "delivered",
+            LocalDate.parse("2026-12-05"),
+            Instant.parse("2026-12-04T02:00:00Z"),
+            true,
+            "",
+            new Line(ham, "Hamonado", "pc", "2", "120.00"));
+        UnitFixtures.rename(c, tray, "=1+1");
+      }
+    }
+    assertEquals(
+        List.of(
+            "\"Product\",\"Unit\",\"Quantity\",\"Sales\"",
+            "\"Hamonado\",\"'=1+1\",4,480.00"),
+        file("sales-by-product"));
+  }
 }

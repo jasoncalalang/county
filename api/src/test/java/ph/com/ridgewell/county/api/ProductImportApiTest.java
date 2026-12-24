@@ -105,8 +105,13 @@ class ProductImportApiTest {
             second(product("Nul\\u0000name", "pack", "120")),
             second("{\"unit\":\"pack\",\"price\":120}")));
     refused.put(
-        "rows[1].unit",
-        List.of(second("{\"name\":\"No unit\",\"price\":120}"), second(product("Box", "box", "1"))));
+        "rows[1].unitId",
+        List.of(
+            second("{\"name\":\"No unit\",\"price\":120}"),
+            second("{\"name\":\"Both\",\"unit\":\"pack\",\"unitId\":1,\"price\":120}"),
+            second("{\"name\":\"Zero\",\"unitId\":0,\"price\":120}"),
+            second("{\"name\":\"Text\",\"unitId\":\"tray\",\"price\":120}")));
+    refused.put("rows[1].unit", List.of(second(product("Box", "box", "1"))));
     refused.put(
         "rows[1].price",
         List.of(
@@ -159,6 +164,9 @@ class ProductImportApiTest {
       }
     assertEquals(List.of(), wrong);
     assertEquals(List.of(), stored(tenant));
+    postProducts(second("{\"name\":\"No unit\",\"price\":120}"))
+        .then()
+        .body("errors.'rows[1].unitId'", is("Choose a unit"));
     postProducts(body(UUID.randomUUID())).then().body("errors.rows", is("Send 1 to 500 rows"));
     postProducts(second("{\"name\":\"M\",\"unit\":\"pc\",\"price\":1,\"minOrderQuantity\":0.5}"))
         .then()
@@ -416,5 +424,92 @@ class ProductImportApiTest {
     postProducts(body(UUID.randomUUID(), product("Hamonado", "pack", "120")))
         .then()
         .statusCode(201);
+  }
+
+  /** A row on a unit by its id; {@code minimum} is raw JSON. */
+  private static String onUnit(String name, long unit, String minimum) {
+    return ProductUnitApiTest.body(name, ProductUnitApiTest.by(unit), minimum);
+  }
+
+  /** The two units of a business that imports by unit: Tray, whole, and Bundle, retired. */
+  private record Units(long tenant, long tray, long bundle) {}
+
+  private Units units(String subject) throws SQLException {
+    long tenant = business(subject);
+    try (Connection c = source.getConnection()) {
+      long bundle = UnitFixtures.unit(c, tenant, "Bundle", false);
+      TestSql.execute(
+          c, "UPDATE unit SET active = false WHERE id = ? OR tenant_id = ? AND code = 'pc'", bundle, tenant);
+      return new Units(tenant, UnitFixtures.unit(c, tenant, "Tray", false), bundle);
+    }
+  }
+
+  // Plan PI9, P4
+  @Test
+  @TestSecurity(
+      user = "import-products-units",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-units")})
+  void aRowIsCreatedOnTheUnitItNamesAndRecordedAsASingleCreateIs() throws SQLException {
+    Units u = units("import-products-units");
+    postProducts(
+            body(UUID.randomUUID(), onUnit("Siomai", u.tray(), "2"), product("Rice", "kg", "60")))
+        .then()
+        .statusCode(201);
+    given()
+        .basePath("")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.unit", contains("Tray", "kg"))
+        .body("items.unitId[0]", is((int) u.tray()))
+        .body("items.minOrderQuantity", contains(2, 0));
+    try (Connection c = source.getConnection()) {
+      var entries = AuditRows.entries(c, u.tenant());
+      assertEquals("product_created", entries.getFirst().get("action"));
+      assertEquals(
+          List.of(
+              "name null -> Siomai",
+              "unit null -> Tray",
+              "price null -> 120.00",
+              "active null -> true",
+              "min_order_quantity null -> 2"),
+          AuditRows.changes(c, TestSql.id(entries.getFirst())));
+    }
+  }
+
+  // Plan PI9, P4
+  @Test
+  @TestSecurity(
+      user = "import-products-retired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-retired")})
+  void aRowOnARetiredUnitOrUnderAWholeUnitsMinimumIsNamedWithEveryOtherBadRow()
+      throws SQLException {
+    Units u = units("import-products-retired");
+    var response =
+        postProducts(
+            body(
+                UUID.randomUUID(),
+                onUnit("Siomai", u.tray(), "2"),
+                onUnit("Lumpia", u.bundle(), "0.5"),
+                product("Embutido", "pc", "60"),
+                onUnit("Kikiam", u.tray(), "0.5"),
+                // Its unit is named, and that is all: its name repeats too.
+                onUnit("siomai", u.bundle(), "0")));
+    response.then().statusCode(422).contentType("application/problem+json");
+    String retired = "This unit is retired";
+    assertEquals(
+        Map.of(
+            "rows[1].unitId",
+            retired,
+            "rows[2].unitId",
+            retired,
+            "rows[3].minOrderQuantity",
+            "Use a whole number: this product is sold by the Tray",
+            "rows[4].unitId",
+            retired),
+        response.jsonPath().getMap("errors"));
+    assertEquals(List.of(), stored(u.tenant()));
   }
 }

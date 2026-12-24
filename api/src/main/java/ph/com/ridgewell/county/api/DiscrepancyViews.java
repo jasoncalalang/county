@@ -28,6 +28,7 @@ final class DiscrepancyViews {
                         l.productId(),
                         l.productName(),
                         l.unit(),
+                        l.fractional(),
                         Quantity.wire(l.orderedQuantity()),
                         Quantity.wire(l.receivedQuantity()),
                         l.price(),

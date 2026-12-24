@@ -1,8 +1,6 @@
 // Wire types from api/contract/openapi.yaml. Money arrives as a JSON number.
 import type { Status } from "./format";
 
-export type Unit = "pack" | "kg" | "pc";
-
 /** One page of a list: the rows, and the cursor to ask for the next page with, or null at the end. */
 export interface Page<T> {
   items: T[];
@@ -76,10 +74,35 @@ export interface InvitationInput {
   email: string;
 }
 
+/** One of the business's own units (plan PI9). */
+export interface UnitView {
+  id: number;
+  name: string;
+  /** Whether a quantity may have decimals. Set when the unit is made, never after. */
+  fractional: boolean;
+  /** A retired unit cannot be picked for a product; products already on it keep it. */
+  active: boolean;
+}
+
+export interface UnitInput {
+  name: string;
+  fractional: boolean;
+}
+
+export interface UnitEditInput {
+  name: string;
+  /** Left out, the stored state is kept. */
+  active?: boolean;
+}
+
 export interface ProductView {
   id: number;
   name: string;
-  unit: Unit;
+  /** The unit's name now; an order keeps the name it was placed with. */
+  unit: string;
+  unitId: number;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   price: number;
   active: boolean;
   /** Least a reseller must order per delivery date; 0 means none. */
@@ -88,7 +111,7 @@ export interface ProductView {
 
 export interface ProductInput {
   name: string;
-  unit: Unit;
+  unitId: number;
   price: number;
   active?: boolean;
   /** Left out, the stored minimum is kept. */
@@ -132,7 +155,7 @@ export interface PriceTierInput {
 export interface TierProductPriceView {
   productId: number;
   productName: string;
-  unit: Unit;
+  unit: string;
   basePrice: number;
   tierPrice: number | null;
 }
@@ -146,7 +169,7 @@ export interface TierPricesView {
 
 export interface OrderItemView {
   productName: string;
-  unit: Unit;
+  unit: string;
   quantity: number;
 }
 
@@ -185,6 +208,8 @@ export interface OrderLineView {
   productId: number;
   productName: string;
   unit: string;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   quantity: number;
   price: number;
   total: number;
@@ -219,7 +244,9 @@ export interface OrderView extends Omit<OrderSummaryView, "items"> {
 export interface CatalogProductView {
   id: number;
   name: string;
-  unit: Unit;
+  unit: string;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   price: number;
   /** Least the reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
@@ -314,7 +341,9 @@ export type QuoteStatus = "draft" | "sent" | "accepted" | "declined" | "expired"
 export interface QuoteLineView {
   productId: number;
   productName: string;
-  unit: Unit;
+  unit: string;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   quantity: number;
   price: number;
   total: number;
@@ -363,7 +392,9 @@ export type DiscrepancyParty = "owner" | "reseller";
 export interface DiscrepancyLineView {
   productId: number;
   productName: string;
-  unit: Unit;
+  unit: string;
+  /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
+  fractional?: boolean;
   orderedQuantity: number;
   receivedQuantity: number;
   price: number;
@@ -433,6 +464,7 @@ export interface AuditEntryView {
   resellerName: string | null;
   quoteNumber: number | null;
   staffName: string | null;
+  unitName: string | null;
   invitationId: number | null;
   changes: AuditChangeView[];
 }

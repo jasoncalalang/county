@@ -28,7 +28,7 @@ import ph.com.ridgewell.county.domain.OrderRules.Actor;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
-import ph.com.ridgewell.county.domain.Unit;
+import ph.com.ridgewell.county.domain.UnitRules;
 
 /**
  * Short-delivery reports (ADR 0012). A report is a separate record against a delivered order: it
@@ -266,25 +266,19 @@ public class Discrepancies {
         throw Refusal.field(field + ".productId", "This product is already on another line");
       var from = ordered.get(line.productId());
       if (from == null) throw Refusal.field(field + ".productId", "This product is not on the order");
-      if (!Unit.of(from.unit).allows(line.receivedQuantity()))
+      if (!UnitRules.allows(from.fractional, line.receivedQuantity()))
         throw Refusal.field(
             field + ".receivedQuantity",
-            from.productName + " is sold by the " + from.unit + ", so enter a whole number");
-      var saved = new DiscrepancyLine();
-      saved.tenantId = order.tenantId;
-      saved.productId = from.productId;
-      saved.productName = from.productName;
-      saved.unit = from.unit;
-      saved.orderedQuantity = from.quantity;
-      saved.receivedQuantity = line.receivedQuantity();
-      saved.price = from.price;
+            from.productName + " is sold by the " + from.unitName + ", so enter a whole number");
       try {
-        saved.shortfallTotal =
-            DiscrepancyRules.shortfall(from.quantity, line.receivedQuantity(), from.price);
+        captured.add(
+            LineCapture.received(
+                from,
+                line.receivedQuantity(),
+                DiscrepancyRules.shortfall(from.quantity, line.receivedQuantity(), from.price)));
       } catch (IllegalArgumentException e) {
         throw Refusal.field(field + ".receivedQuantity", e.getMessage());
       }
-      captured.add(saved);
     }
     return captured;
   }
@@ -322,7 +316,8 @@ public class Discrepancies {
                     new Results.DiscrepancyLine(
                         l.productId,
                         l.productName,
-                        l.unit,
+                        l.unitName,
+                        l.fractional,
                         l.orderedQuantity,
                         l.receivedQuantity,
                         l.price,

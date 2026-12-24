@@ -1,6 +1,6 @@
 // The owner's import of products or resellers from a CSV file (plan PI8). The browser reads the
 // file and names every bad line; the API takes typed rows and checks them again.
-import type { ProductInput, Unit } from "../api-types";
+import type { ProductInput, UnitView } from "../api-types";
 import { decodeCsv, MAX_BYTES, TOO_LARGE } from "../csv/decode";
 import { readCsv, type CsvRecord } from "../csv/read";
 import { parseQuantity } from "../quantity";
@@ -50,17 +50,21 @@ const EXAMPLE: Record<ImportKind, string[]> = {
   products: ["Hamonado", "pack", "120.00", "5"],
   resellers: ["Aling Rosa", "0917 123 4567"],
 };
-const UNITS: readonly Unit[] = ["pack", "kg", "pc"];
 /** The API's fields of a row, and the column each is in the file. */
 const FIELD_COLUMN = new Map([
   ["name", "Name"],
+  ["unitId", "Unit"],
+  // As an API release from before units names it.
   ["unit", "Unit"],
   ["price", "Price"],
   ["minOrderQuantity", "Minimum"],
   ["mobile", "Mobile"],
 ]);
 
-export const readProductRows = (text: string): FileRead<ProductInput> => readRows(text, "products", readProduct);
+export function readProductRows(text: string, units: UnitView[]): FileRead<ProductInput> {
+  const active = units.filter((unit) => unit.active);
+  return readRows(text, "products", (cell) => readProduct(cell, active));
+}
 export const readResellerRows = (text: string): FileRead<ResellerRow> => readRows(text, "resellers", readReseller);
 
 function readRows<T>(text: string, kind: ImportKind, readRow: (cells: Cells) => RowRead<T>): FileRead<T> {
@@ -101,21 +105,27 @@ function readRecord<T>({ line, cells }: CsvRecord, header: string[], readRow: (c
   return { errors: Object.entries(read.errors).map(([column, message]) => ({ line, column, message })) };
 }
 
-function readProduct(cell: Cells): RowRead<ProductInput> {
+/** The one unit a cell names, ignoring case, or undefined for none and for two that differ only by case. */
+function unitNamed(cell: string, units: UnitView[]): UnitView | undefined {
+  const named = units.filter((unit) => unit.name.toLowerCase() === cell.toLowerCase());
+  return named.length === 1 ? named[0] : undefined;
+}
+
+function readProduct(cell: Cells, units: UnitView[]): RowRead<ProductInput> {
   const name = cell("name");
-  const unit = UNITS.find((known) => known === cell("unit").toLowerCase());
+  const unit = unitNamed(cell("unit"), units);
   const price = readPrice(cell("price"));
-  const minimum = parseQuantity(cell("minimum"), unit);
+  const minimum = parseQuantity(cell("minimum"), unit?.fractional);
   const errors: Record<string, string> = {};
   const nameError = validateProductName(name);
   if (nameError) errors.Name = nameError;
-  if (!unit) errors.Unit = "Use pack, kg or pc";
+  if (!unit) errors.Unit = `Use one of your units: ${units.map((known) => known.name).join(", ")}`;
   const priceError = validateProductPrice(cell("price"));
   if (priceError) errors.Price = priceError;
-  // Without its unit a minimum cannot be judged: 1.5 is right for kg only.
+  // Without its unit a minimum cannot be judged: 1.5 is right only for one that takes fractions.
   if (unit && "error" in minimum) errors.Minimum = minimum.error;
   if (!unit || price === null || "error" in minimum || nameError) return { errors };
-  return { row: { name, unit, price, active: true, minOrderQuantity: minimum.quantity ?? 0 } };
+  return { row: { name, unitId: unit.id, price, active: true, minOrderQuantity: minimum.quantity ?? 0 } };
 }
 
 function readReseller(cell: Cells): RowRead<ResellerRow> {
@@ -141,16 +151,17 @@ export interface ChosenFile {
   message?: string;
 }
 
-const READERS: Record<ImportKind, (text: string) => FileRead<ProductInput | ResellerRow>> = { products: readProductRows, resellers: readResellerRows };
+const READERS: Record<ImportKind, (text: string, units: UnitView[]) => FileRead<ProductInput | ResellerRow>> = { products: readProductRows, resellers: readResellerRows };
 
-export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, kind: ImportKind, newKey: () => string): Promise<ChosenFile> {
+/** Reads a chosen file; one of products names these units. */
+export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, kind: ImportKind, newKey: () => string, units: UnitView[] = []): Promise<ChosenFile> {
   const refused = (message: string): ChosenFile => ({ count: 0, draft: null, errors: [], message });
   if (file.size > MAX_BYTES) return refused(TOO_LARGE);
   const bytes = await file.arrayBuffer().catch(() => null);
   if (!bytes) return refused("Could not read the file, choose it again");
   const decoded = decodeCsv(new Uint8Array(bytes));
   if ("error" in decoded) return refused(decoded.error);
-  const read = READERS[kind](decoded.text);
+  const read = READERS[kind](decoded.text, units);
   if (read.ok) return { count: read.rows.length, draft: newDraft(read, newKey), errors: [] };
   return { count: read.count, draft: null, errors: read.errors, ...(read.message ? { message: read.message } : {}) };
 }
@@ -158,7 +169,7 @@ export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, k
 /** One section's reads of the files chosen in it. */
 export interface ImportReader {
   /** The file as read, or null when it was dropped, or another was chosen, before the read ended. */
-  read: (file: Pick<File, "size" | "arrayBuffer">) => Promise<ChosenFile | null>;
+  read: (file: Pick<File, "size" | "arrayBuffer">, units?: UnitView[]) => Promise<ChosenFile | null>;
   /** Drops the file whose read is still under way. */
   forget: () => void;
 }
@@ -167,9 +178,9 @@ export interface ImportReader {
 export function importReader(kind: ImportKind, newKey: () => string): ImportReader {
   let latest = 0;
   return {
-    async read(file) {
+    async read(file, units) {
       const mine = ++latest;
-      const chosen = await readImportFile(file, kind, newKey);
+      const chosen = await readImportFile(file, kind, newKey, units);
       return mine === latest ? chosen : null;
     },
     forget() {

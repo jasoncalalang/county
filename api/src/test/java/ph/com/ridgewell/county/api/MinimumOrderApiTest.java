@@ -563,4 +563,28 @@ class MinimumOrderApiTest {
     catalog(rosa).body(productField("Tocino", "orderedQuantity"), is(0));
     catalog(ben).body(productField("Tocino", "orderedQuantity"), is(5));
   }
+
+  // Plan PI9, F1
+  @Test
+  @TestSecurity(
+      user = "minimum-own-unit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "minimum-own-unit")})
+  void aShortOrderIsToldTheMinimumInTheUnitsOwnName() {
+    business();
+    long tray =
+        UnitApiTest.create(UnitApiTest.unit("Tray", false))
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    long siomai =
+        ProductUnitApiTest.created(
+            ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(tray), "5"));
+    var rosa = reseller("Rosa", "09171230299");
+    String date = given().basePath("").get("/api/order/" + rosa.token()).path("deliveryDate");
+    refused(place(rosa, line(siomai, "2")), "lines[0].quantity")
+        .body("errors.'lines[0].quantity'", is(below("Siomai", "5", "Tray", "2", date)));
+  }
 }

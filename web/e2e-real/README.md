@@ -104,7 +104,7 @@ Each file is a story on its own owner, so tenants never share data.
 - `selling-units.spec.ts`: a product by the pack and by a Case of 24 (PI9 B). The owner adds the Case at ₱2,400 in the dialog and prices
   it at ₱2,200 for a tier; a reseller on the tier (JavaScript off) is refused 2 pack against a minimum of 20 and orders 2 pack and 1
   Case at the tier's price; the production run says 26 pack; the order and the owner's report each show two lines; the orders file
-  ends with what the unit contains, the quantity in packs and the base unit; another business is 404 to the unit, the product
+  ends with what the unit contains, the quantity in packs, the base unit and the variant's label; another business is 404 to the unit, the product
   and the selling unit.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.

@@ -80,14 +80,15 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 37 are `OWNER` only (the 13 before staff,
+verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 37 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
 `GET /exports/sales-by-product`, `GET /exports/sales-by-date` and `GET /resellers/{id}/statement`, the two imports:
 `POST /imports/products` and `POST /imports/resellers`, the three of units: `GET /units`, `POST /units` and
-`PUT /units/{id}`, and the four of selling units: `POST /products/{id}/selling-units`,
-`PUT /products/{id}/selling-units/{sellingUnitId}`, and `PUT` and `DELETE` on that path's `/tier-prices/{tierId}`). A caller
+`PUT /units/{id}`, the four of selling units: `POST /products/{id}/selling-units`,
+`PUT /products/{id}/selling-units/{sellingUnitId}`, and `PUT` and `DELETE` on that path's `/tier-prices/{tierId}`, and the two of
+variants: `POST /products/{id}/variants` and `PUT /products/{id}/variants/{variantId}`). A caller
 with no business is `404` on a `MEMBER` or `OWNER` operation, a staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -115,26 +116,27 @@ it, or delete the `staff_member` rows first. Neither rollback starts, and H3 doe
 were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
 have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
 
-Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 29 kinds of change
+Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 31 kinds of change
 are recorded (`Audit.Action`: a product's or a price tier's creation and edit, a tier price set or cleared, a reseller's tier,
 creation, edit, block, unblock, link reissue and delivery days, the settings and the ordering hours, the cut-off by day, a day
 without delivery added or removed, a staff invitation, its cancellation, a join and a removal, a quote's creation, send and
-cancel, a unit's creation and edit, and a selling unit's), each with the actor's user id, the time and, where values changed,
+cancel, and the creation and edit of a unit, a selling unit and a variant), each with the actor's user id, the time and, where values changed,
 one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
 replayed import records nothing.
 Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
-action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller, quote, unit and selling
-unit an entry names, and a change's entry, are composite foreign keys inside the entry's business; the actor and a removed staff
+action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller, quote, unit, selling
+unit and variant an entry names, and a change's entry, are composite foreign keys inside the entry's business; the actor and a removed staff
 member are plain foreign keys to `app_user`, and the invitation id has no key, since an invitation is deleted when it is
 cancelled or accepted. `GET /audit-log?limit=&after=&area=` is `OWNER` only: `{items, nextCursor}`, newest first by
 entry id, 50 by default and at most 200, `after` the previous page's `nextCursor`; `area` is exactly `catalog`, `resellers`,
 `settings`, `staff` or `quotes`, and anything else, empty included, is 422 on `area`; `q` is ignored. An entry
 (`AuditEntryView`) names the actor by display name and computed role (`owner` or `staff`; the screen shows both, since the
 name is the person's own and can change after the fact), and the product, tier, reseller, unit, quote
-number and removed member it refers to by their names now; it lists only the actions and fields this release knows, so entries a
+number and removed member it refers to by their names now, with the label now of the variant it is about (`variantLabel`, also for a
+price of one of its selling units); it lists only the actions and fields this release knows, so entries a
 later release wrote are left out. The rule for new work: every mutation of the contract has a row in `AuditTable` (the test
 fails the build without one), either the actions it records, with its `AuditLog` call in the service's transaction and its
 sentence in `web/lib/dashboard/audit.ts`, or a reason it records none.
@@ -158,7 +160,6 @@ cut-off with these settings and the caller's delivery calendar), `PUT /settings/
 Owner, price tiers (Beyond v1, dashboard screens are web item PI1; see the build plan in
 county-architecture): `GET/POST /price-tiers`, `PUT /price-tiers/{id}`,
 `GET /price-tiers/{id}/prices`, `PUT/DELETE /products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}`,
-`PUT/DELETE /products/{id}/tier-prices/{tierId}` (the base unit's, for a page from before selling units),
 `PUT /resellers/{id}/price-tier`. A reseller on a tier sees and is charged the
 tier price of the selling unit where one is set, else that unit's own price.
 
@@ -276,17 +277,17 @@ is not blank, at most 20 characters as sent, spaces around it counted, and store
 those details already exists"), also when a restore would make two; past 50 units, retired ones counted, a create is 409 ("A business
 has at most 50 units"). `fractional` says whether a quantity may have decimals; it is set when the unit is made and never after,
 because it gives every stored quantity its meaning. There is no delete.
-A product has one base unit, the one it is counted in. `POST`/`PUT /products` and an import's row name it by `unitId`, or by `unit` with one of the three codes
-the previous dashboard sends (`pack`, `kg`, `pc`: the unit that code began as, whatever it is called now), never by both: neither
-or both is a 422 on `unitId` ("Choose a unit"). An unknown id is 404, a retired unit 422 on `unitId` ("This unit is retired") unless
+A product has one base unit, the one it is counted in. `POST`/`PUT /products` and an import's row name it by `unitId`; a
+row without one is a 422 on `unitId` ("Choose a unit"), and a `unit` with one of the codes PI9 still took (`pack`, `kg`, `pc`) is not
+read. An unknown id is 404, a retired unit 422 on `unitId` ("This unit is retired") unless
 the product is on it already, and a change of unit is 409 ("Unit cannot change after ordering") once an order or a quote has a line of
 the product. `ProductView` has `unit` (the name now), `unitId` and `fractional`.
 A line of an order, a quote or a delivery report captures the unit's name and `fractional` when it is written (ADR 0012), and
 the views, the received-quantity rule and the orders file read the line, so a rename changes no document and a quote accepted
-later is judged as it was made. The production run has one row for each product, under its base unit's name now; lines that took
+later is judged as it was made. The production run has one row for each variant, under its product's base unit's name now; lines that took
 fractions where the unit now does not, or the other way round, are a second row under the name they kept, so kilos are never added to packs.
-Deploy note: V18 is expand-first. `product.unit` and the lines' `unit` (`VARCHAR(4)`, their checks unchanged) stay and are still
-written, for the previous release only: a unit the business made is written as `kg` if it takes fractions, else `pc`. After a rollback
+Deploy note: V18 is expand-first. `product.unit` and the lines' `unit` (`VARCHAR(4)`, their checks unchanged) stay, and until PI10 they were
+written, for the release before V18 only: a unit the business made is written as `kg` if it takes fractions, else `pc`. After a rollback
 the release before V18, built from H3 on, starts, shows those codes for such units and keeps the whole-number rule from them; it has no Units screen.
 What it writes is completed by triggers, so nothing has to be repaired after the roll forward: a new business gets the three
 units when its transaction commits, a product gets the unit of the code it is saved with, and a line the name of its product's unit
@@ -300,29 +301,29 @@ renamed or new unit is a 422 on `unit` there until the tab is reloaded, and noth
 save, of a price for example, is taken for the seeded unit and moves the product to it with a 200, or is the 409 about its unit once
 an order or a quote has a line of the product. So reload every open dashboard after the deploy, before renaming or adding units.
 
-Selling units (PI9 PR B, V19 `product_variant`, `selling_unit`, `selling_unit_tier_price`): what one product is sold by. Its base unit is
-one, made with the product at the product's price; the owner adds bigger ones, each containing a whole number of the base unit, 2 to
-1000, with a price of its own (a Case of 24 pack at 2,400). Both operations are `OWNER` only, in `OwnerSellingUnitResource`.
-`POST /products/{id}/selling-units` takes `{unitId, contains, price}` and answers 201 with the selling unit;
+Selling units (PI9 PR B, V19 `product_variant`, `selling_unit`, `selling_unit_tier_price`): what one variant of a product is sold by (Variants,
+below; a product starts with one). The product's base unit is one, made with the variant at the price sent; the owner adds bigger ones, each
+containing a whole number of the base unit, 2 to 1000, with a price of its own (a Case of 24 pack at 2,400). Both operations are `OWNER` only, in `OwnerSellingUnitResource`.
+`POST /products/{id}/selling-units` takes `{variantId, unitId, contains, price}` and answers 201 with the selling unit;
 `PUT /products/{id}/selling-units/{sellingUnitId}` takes `{price, active}` (`active` left out keeps the stored state) and answers
 it. What a selling unit contains and its unit never change; another size is another selling unit, and nothing is deleted. An unknown
-product, unit or selling unit, and another business's, is 404. A unit is a 422 on `unitId` when it is retired, is the base unit, is
-one the product is sold by now, or takes fractions where the base unit does not (half a case of 25 pieces is 12.5 pieces); restoring one
-beside an active one of the same unit is a 422 on `active`. A product has at most 5 selling units, the base and retired ones counted (409).
-`ProductView` lists them as `sellingUnits` (`{id, unitId, unit, fractional, contains, price, active}`), the base first, and its `price` is
-the base's: saving either saves both. Once a product has a bigger unit, a retired one included, its base unit is 409 to change ("Base
+product, variant, unit or selling unit, another business's, and another product's variant are 404. A unit is a 422 on `unitId` when it is retired, is the base unit, is
+one the variant is sold by now, or takes fractions where the base unit does not (half a case of 25 pieces is 12.5 pieces); restoring one
+beside an active one of the same unit is a 422 on `active`. A variant has at most 5 selling units, the base and retired ones counted (409).
+`ProductView` lists them as `sellingUnits` (`{id, variantId, variantLabel, unitId, unit, fractional, contains, price, active}`), by variant and the
+base first. Its `price` is the base's of a product with one variant, and null for a product with several. A price is changed on its
+selling unit only: `PUT /products/{id}` with a `price` is a 422 on `price`. Once any variant has a bigger unit, a retired one included, the product's base unit is 409 to change ("Base
 unit cannot change while the product has bigger selling units"). The base can be retired too: the product is then sold by its bigger units
 only, and with none active it is off the price list.
-A line of an order, a quote or a report names `sellingUnitId`, or `productId` for the product's base unit, as a page from before this
-release does: neither or both is a 422 on `lines[i].sellingUnitId` ("Name one item"), and so is one selling unit on two lines. An order
+A line of an order, a quote or a report names `sellingUnitId`; a line without one, a `productId` or not, is a 422 on
+`lines[i].sellingUnitId`, and so is one selling unit on two lines. An order
 may hold one product by several units, a line each. The price list and the line views carry `sellingUnitId`; an order's and a quote's lines
 capture the unit's name, `fractional`, what it contained and the base unit's name, and the database computes `base_quantity`. A minimum, the
-production run and the sales by product count base units: 1 Case of 24 and 2 pack are 26 pack. The orders file ends each row with what
-the unit contained, the quantity in the base unit and the base unit's name. A tier has a price for each selling unit; the tier's list stays one row per
-product, with the bigger units in `sellingUnits`. Where one selling unit of a product is needed, it is the base of its first variant; a product
-has one variant now, and nothing fails on two.
-Deploy note: V19 is expand-first. `product.price`, `product.unit`, the lines' `unit` and `product_tier_price` are written for the previous
-releases and never read. After a rollback to the release before V19 or V18 that release starts; triggers carry its product, price and tier-price
+production run and the sales by product count base units: 1 Case of 24 and 2 pack are 26 pack. The orders file says in each row what
+the unit contained, the quantity in the base unit and the base unit's name. A tier has a price for each selling unit; the tier's list has a
+row for each variant, with its label, its base unit's prices and its bigger units in `sellingUnits`.
+Deploy note: V19 is expand-first. `product.price`, `product.unit`, the lines' `unit` and `product_tier_price` were written for the
+releases before it until PI10 and never read; nothing writes or reads them now, and PI9-F1 drops them. After a rollback to the release before V19 or V18 that release starts; triggers carry its product, price and tier-price
 writes to the base selling unit and give its lines one, so nothing has to be repaired after the roll forward. While it runs it lists and
 sells only base units, at the base price, also of a product sold by the case only; shows a line of a bigger unit as, say, "2 pc x
 2,400.00" (the money is right, the label is not) and counts it as 2 in minimums and in the production run; answers 409 to a change of the base unit of a
@@ -349,10 +350,29 @@ V20 (PI10) dropped the triggers (`product_has_base`, `product_copy_base`, `tier_
 releases before V19 holds until V20 has run, and none is possible after it. After a rollback, keep `V19__selling_units.sql` unchanged
 on `main`.
 
-Variants (PI10, V20): `product_variant` has a `label` and an `active` flag, a product may have several, and a line has a
-`variant_label`. Deploy note: V20 is expand-first for the release before it (V19), which starts on this schema and whose writes take
+Variants (PI10, V20): the sizes or kinds one product comes in. Every product has at least one, made with it (by an import too) without a
+label; both operations are `OWNER` only, in `OwnerVariantResource`. `POST /products/{id}/variants` takes `{label, price}` and answers 201
+with the variant (`VariantView`: `{id, productId, label, active}`), sold by the product's base unit at that price.
+`PUT /products/{id}/variants/{variantId}` takes `{label, active}`, both required, and answers it. A label is at most 40 characters and stored
+trimmed. It may be empty only while the variant is the product's only one, retired ones counted: an empty one beside others is a 422 on
+`label`, and a second variant is 409 while the first has none ("Give the existing variant a label first"). A label an active variant of the
+product has already, in any case, is 409, also when a restore would make two. A product has at most 20 variants, retired ones counted
+(409), and there is no delete. An unknown product or variant, another business's, and another product's variant are 404.
+A retired variant is neither listed to a reseller nor ordered nor quoted (a 422 on `lines[i].sellingUnitId`), whatever its selling units
+say; a product with no active variant that has an active selling unit is off the price list. What is ordered already stays, and it still
+counts toward the minimum, which is the product's: all its variants count together, in the base unit. The base unit is the product's too, so
+a change of it moves every variant's base selling unit.
+`ProductView` lists them as `variants`, retired ones too. A line of an order, a quote or a report captures the label (`variantLabel`, `""` for
+none; ADR 0012), so a rename changes no document, and a refusal of a line names it ("Hamonado 500 g is no longer available"). The production
+run, the tier's list and the sales by product have a row for each variant under its label now, so a retired variant and an active one with
+one label are two rows; the orders file has the label captured. In both files it is the last column, `Variant`.
+PI10 removed the forms PI9 kept for one release: `productId` on a line, a `unit` code on a product and an import's row, `price` on a
+product's save, the catalog's product `price`, and `PUT`/`DELETE /products/{id}/tier-prices/{tierId}`, which is 404. An open tab of an older dashboard is refused,
+never misread, until it is reloaded. Deploy note: V20 is expand-first for the release before it (V19), which starts on this schema and whose writes take
 the defaults, and the contract step for the older ones, which can no longer write. So the V19 release must be the one running before
 this rolls out, and before a rollback to it the statement in `deploy/README.md` ("Rolling back from the variants release") must run.
+While that release runs it shows a product's variants as rows without labels and sells a retired one unless the statement ran, stores
+lines with no label (they stay so), and its older forms act on the first variant.
 After a rollback, keep `V20__variants.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
@@ -431,9 +451,9 @@ Reports (PI8 PR A; no migration): four CSV files and a reseller's statement of a
 malformed one is a 422 on its name ("Enter a date such as 2026-11-05"), a `to` before `from` or a period of more than 366 days a
 422 on `to` (`domain/Period`, read by `api/Periods`). `GET /exports/orders` is one row per order line of every order due for delivery in
 the period, whatever its status (order, placed at in Manila, delivery date, status, paid, reseller, mobile, product, unit,
-quantity, unit price, line total, note, contains, base quantity, base unit), by delivery date, order number and line. `GET /exports/sales-by-reseller`,
+quantity, unit price, line total, note, contains, base quantity, base unit, variant), by delivery date, order number and line. `GET /exports/sales-by-reseller`,
 `/sales-by-product` and `/sales-by-date` count delivered orders only: by reseller (orders, sales, paid, unpaid; by name, case
-ignored, then id), by product (its current name and base unit, quantity in that unit and sales; by product id) and by delivery date. A file is
+ignored, then id), by product (a row for each variant: the product's current name and base unit, quantity in that unit, sales and the variant's current label; by product id, then variant id) and by delivery date. A file is
 `text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="county-<name>-<from>-to-<to>.csv"` and `nosniff`, written by
 `domain/Csv`: a UTF-8 byte order mark (so Excel reads accents and `₱`), CRLF after every record, a header row, text cells quoted with
 quotes doubled, money with two decimals and a quantity as the API sends it, both bare. A text cell whose first character after any
@@ -473,7 +493,7 @@ schema.
 
 Short-delivery reports (ADR 0012): a delivered order takes one report, filed by its reseller or by the
 owner, listing only the products whose received quantity differs from what was ordered (`lines`, 1 to
-50, each `{sellingUnitId, receivedQuantity}`, or `productId` for the base unit; lines left out arrived as ordered), an optional `note` of
+50, each `{sellingUnitId, receivedQuantity}`; lines left out arrived as ordered), an optional `note` of
 at most 500 characters and an `idempotencyKey`. The report is a separate record: the order's lines,
 total, status and `paid` flag never change, and nothing is credited or refunded. It copies each line's
 name, unit, ordered quantity and price from the order line, so what the request says about those, about
@@ -483,7 +503,7 @@ exceed the ordered quantity: over-delivery is accepted and gives a negative shor
 what was ordered is a 422. A line's shortfall is `(ordered - received) x price` rounded half up to
 centavos with the sign kept, the report's is the sum, and both must fit `numeric(12,2)` (422 on
 `lines[i].receivedQuantity`, or on `lines` for the sum); the figure is information only. An item not on
-the order is a 422 on the field that named it (`lines[i].sellingUnitId` or `lines[i].productId`), "This item is not on the order", whether or not it exists. Filing
+the order is a 422 on `lines[i].sellingUnitId`, "This item is not on the order", whether or not it exists. Filing
 on an order that is not delivered is 409 "Order is now <status>"; a second report on an order is 409
 "This order already has a report". A key replays (200, the same report) only for the same filer on the
 same order; the key of another order or of the other party is 409 "Idempotency key already used" with
@@ -533,8 +553,8 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   in county-architecture. Each service method is one `@Transactional` unit. Tenant
   numbering, order idempotency and state changes use JPA pessimistic locks, always in
   this order: reseller, business, products by ascending id, order. Keep that order in
-  new workflows. A product's selling units and their tier prices are guarded by that product's lock: take
-  it before reading or writing one. Flyway owns the schema; Hibernate never generates or
+  new workflows. A product's variants, their selling units and the tier prices of those are guarded by that product's
+  lock: take it before reading or writing one. Flyway owns the schema; Hibernate never generates or
   alters it, and validates it at start: the API does not start if a mapped table or column is
   missing or has a different type family. It does not check precision, length or constraints.
   Flyway refuses a history it does not recognise, with one exception

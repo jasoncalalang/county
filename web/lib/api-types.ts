@@ -186,6 +186,19 @@ export interface TierProductPriceView {
   unit: string;
   basePrice: number;
   tierPrice: number | null;
+  /** The product's base unit. Absent from an API release before selling units, as is the list. */
+  sellingUnitId?: number;
+  /** The bigger units it is sold by, in the order they were added. */
+  sellingUnits?: TierSellingUnitPriceView[];
+}
+
+/** The two prices of a bigger unit of a product on a price tier. */
+export interface TierSellingUnitPriceView {
+  sellingUnitId: number;
+  unit: string;
+  contains: number;
+  basePrice: number;
+  tierPrice: number | null;
 }
 
 export interface TierPricesView {
@@ -233,6 +246,8 @@ export interface OrderCountsView {
 }
 
 export interface OrderLineView {
+  /** What was ordered. Absent from an API release before selling units. */
+  sellingUnitId?: number;
   productId: number;
   productName: string;
   unit: string;
@@ -367,6 +382,8 @@ export interface Problem {
 export type QuoteStatus = "draft" | "sent" | "accepted" | "declined" | "expired" | "cancelled";
 
 export interface QuoteLineView {
+  /** What was ordered. Absent from an API release before selling units. */
+  sellingUnitId?: number;
   productId: number;
   productName: string;
   unit: string;
@@ -418,6 +435,8 @@ export type DiscrepancyStatus = "open" | "approved" | "declined";
 export type DiscrepancyParty = "owner" | "reseller";
 
 export interface DiscrepancyLineView {
+  /** What was ordered. Absent from an API release before selling units. */
+  sellingUnitId?: number;
   productId: number;
   productName: string;
   unit: string;
@@ -493,6 +512,8 @@ export interface AuditEntryView {
   quoteNumber: number | null;
   staffName: string | null;
   unitName: string | null;
+  /** The unit of the selling unit it is about. Absent from an API release before selling units. */
+  sellingUnitUnit?: string | null;
   invitationId: number | null;
   changes: AuditChangeView[];
 }

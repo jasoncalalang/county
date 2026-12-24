@@ -357,6 +357,24 @@ class SellingUnitApiTest {
     edit(ham, first, priced("2400", true)).then().statusCode(200).body("active", is(true));
   }
 
+  // U7: a retired unit is not added to a product, but what a product was sold by comes back.
+  @Test
+  @TestSecurity(
+      user = "selling-restore-retired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-restore-retired")})
+  void aSellingUnitIsRestoredAlsoWhenItsOwnUnitIsRetiredByNow() throws SQLException {
+    Shop s = shop("selling-restore-retired");
+    long ham = created(body("Hamonado", by(s.pack()), "0"));
+    long big = added(ham, sellingUnit(s.crate(), "24", "2400"));
+    edit(ham, big, priced("2400", false)).then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE unit SET active = false WHERE id = ?", s.crate());
+    }
+    edit(ham, big, priced("2400", true)).then().statusCode(200).body("active", is(true));
+    assertEquals(List.of("pack 1 120.00 true", "Case 24 2400.00 true"), stored(ham));
+  }
+
   private int entries(long tenant) throws SQLException {
     try (Connection c = source.getConnection()) {
       return AuditRows.entries(c, tenant).size();

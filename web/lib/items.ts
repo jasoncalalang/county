@@ -57,3 +57,8 @@ export function sellingUnitsOf({ id: productId, name: productName, sellingUnits,
 export function lineItem(key: string): LineItem {
   return key.startsWith("s") ? { sellingUnitId: Number(key.slice(1)) } : { productId: Number(key) };
 }
+
+/** The item a form's key names. A product's number is its base unit, as on a page from before selling units. */
+export function findItem(items: SoldAs[], key: string): SoldAs | undefined {
+  return items.find((item) => item.key === key || (item.contains === 1 && String(item.productId) === key));
+}

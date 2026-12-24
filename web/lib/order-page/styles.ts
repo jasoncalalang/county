@@ -22,7 +22,9 @@ a{color:var(--accent)}
 .row{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer}
 .row:last-child{border-bottom:0}
 .row span{flex:1}
-.row b{font-weight:600;display:block}
+.row b,.product b{font-weight:600;display:block}
+.product{padding-top:12px}
+.product .small{display:block}
 input[type=number]{width:64px;height:44px;font:inherit;text-align:right;padding:0 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink)}
 .bad input,input.bad{border-color:var(--danger)}
 .bad .small{color:var(--danger)}

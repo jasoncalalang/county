@@ -1,8 +1,8 @@
 // Request handling for the reseller routes under app/order. Kept apart from the route files so
 // the tests can pass a fake fetch.
 import type { CatalogView, LineItem } from "../api-types";
-import { itemKey, lineItem, sellingUnitsOf } from "../items";
-import { parseQuantity, takesFractions } from "../quantity";
+import { findItem, itemKey, lineItem, sellingUnitsOf, type SoldAs } from "../items";
+import { parseQuantity } from "../quantity";
 import { resellerApi, type Fetch } from "./api";
 import { base, htmlResponse, inactive, orderId, PRICE_LIST_CACHE, redirect } from "./response";
 import {
@@ -21,6 +21,26 @@ const CLOSED_MESSAGE = "Ordering is closed. Your order was not placed.";
 /** Messages that depend on the fresh price list, which the page reads anyway. */
 type LateErrors = (catalog: CatalogView) => FormState["errors"];
 
+const itemsOf = (catalog: CatalogView) => catalog.products.flatMap(sellingUnitsOf);
+
+/**
+ * What was typed and refused, on the rows of the price list as it is now: only a row still on it
+ * can carry a link, and what a page from before selling units named by product is on its base unit.
+ */
+function onRows(state: FormState, catalog: CatalogView): FormState {
+  const items = itemsOf(catalog);
+  const quantities: FormState["quantities"] = {};
+  for (const [key, typed] of Object.entries(state.quantities)) {
+    const item = findItem(items, key);
+    if (item) quantities[item.key] = typed;
+  }
+  const errors = state.errors.map(({ message, key }) => ({ message, key: key && findItem(items, key)?.key }));
+  return { ...state, quantities, errors };
+}
+
+/** What is wrong with a typed quantity, naming the unit where a product can have several rows. */
+const quantityMessage = (error: string, item?: SoldAs) => (item?.sellingUnitId === undefined ? `${error}.` : `${item.name}: ${error}.`);
+
 export async function showPriceList(token: string, fetchImpl?: Fetch, state?: FormState, late?: LateErrors): Promise<Response> {
   const api = resellerApi(fetchImpl);
   const [catalog, quotes] = await Promise.all([api.catalog(token), api.quotes(token)]);
@@ -28,11 +48,7 @@ export async function showPriceList(token: string, fetchImpl?: Fetch, state?: Fo
   // The price list still works when the quotes cannot be read; they are left out.
   const offers = quotes.ok ? quotes.body : [];
   if (state && late) state = { ...state, errors: [...state.errors, ...late(catalog.body)] };
-  if (state) {
-    // Only rows still on the price list can carry a link to themselves.
-    const listed = new Set(catalog.body.products.map((p) => String(p.id)));
-    state = { ...state, errors: state.errors.map((e) => (e.key && !listed.has(e.key) ? { message: e.message } : e)) };
-  }
+  if (state) state = onRows(state, catalog.body);
   const page = priceListPage(token, catalog.body, crypto.randomUUID(), state, offers);
   return state?.errors.length ? htmlResponse(page, 422) : htmlResponse(page, 200, PRICE_LIST_CACHE);
 }
@@ -42,9 +58,7 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
   // The units say which rows take decimals; the API applies the same rule again.
   const catalog = await api.catalog(token);
   if (!catalog.ok) return catalog.status === 404 ? inactive() : htmlResponse(unavailablePage(token), 503);
-  const fractional = new Map(
-    catalog.body.products.flatMap((p) => [{ key: String(p.id), fractional: takesFractions(p) }, ...sellingUnitsOf(p)]).map((s) => [s.key, s.fractional]),
-  );
+  const items = itemsOf(catalog.body);
   const note = String(form.get("note") ?? "").slice(0, 500);
   const idempotencyKey = String(form.get("idempotencyKey") ?? "");
   const quantities: Record<string, string> = {};
@@ -56,8 +70,9 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
     if (!key) continue;
     const typed = String(value).trim();
     quantities[key] = typed;
-    const parsed = parseQuantity(typed, fractional.get(key));
-    if ("error" in parsed) errors.push({ key, message: `${parsed.error}.` });
+    const item = findItem(items, key);
+    const parsed = parseQuantity(typed, item?.fractional);
+    if ("error" in parsed) errors.push({ key, message: quantityMessage(parsed.error, item) });
     else if (parsed.quantity !== null) lines.push({ ...lineItem(key), quantity: parsed.quantity });
   }
   const again = (more: FormState["errors"], late?: LateErrors) =>

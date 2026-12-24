@@ -108,8 +108,31 @@ export interface ProductView {
   active: boolean;
   /** Least a reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
-  /** Its base unit first, retired ones too. Absent from an API release before selling units. */
+  /** The sizes or kinds it comes in, retired ones too; one without a label when it has none. Absent from an API release before variants. */
+  variants?: VariantView[];
+  /** What its variants are sold by, each one's base unit first, retired ones too. Absent from an API release before selling units. */
   sellingUnits?: SellingUnitView[];
+}
+
+/** A size or kind a product comes in (plan PI10). */
+export interface VariantView {
+  id: number;
+  productId: number;
+  /** Empty only while it is the product's one variant. */
+  label: string;
+  /** A retired one cannot be ordered. */
+  active: boolean;
+}
+
+export interface NewVariantInput {
+  label: string;
+  /** Of its base selling unit. */
+  price: number;
+}
+
+export interface VariantInput {
+  label: string;
+  active: boolean;
 }
 
 /** A unit a product is sold by, with its own price (plan PI9). */
@@ -117,6 +140,8 @@ export interface SellingUnitView {
   id: number;
   /** The variant of the product that is sold by it. Absent from an API release before variants. */
   variantId?: number;
+  /** That variant's label, empty for none. */
+  variantLabel?: string;
   unitId: number;
   /** The unit's name now. */
   unit: string;

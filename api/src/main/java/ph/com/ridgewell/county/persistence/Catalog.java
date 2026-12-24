@@ -83,7 +83,7 @@ public class Catalog {
     product.active = input.active() == null || input.active();
     var unit = unit(product, input.unit());
     write(product, unit, input);
-    sellingUnits.addBase(product, unit, Money.price(input.price()));
+    variants.add(product, "", Money.price(input.price()));
     var saved = view(product);
     auditLog.record(
         caller,

@@ -5,6 +5,7 @@ import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
@@ -26,6 +27,7 @@ import ph.com.ridgewell.county.domain.VariantRules;
 public class Variants {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
 
   /**
@@ -40,27 +42,26 @@ public class Variants {
             .orElseThrow(Refusal::notFound);
     var label = VariantRules.label(input.label());
     check(label, of(product.tenantId, List.of(productId)).get(productId));
-    var variant = new ProductVariant();
-    variant.tenantId = product.tenantId;
-    variant.productId = product.id;
-    variant.label = label;
-    variant.persist();
-    var base = new SellingUnit();
-    base.tenantId = product.tenantId;
-    base.variantId = variant.id;
-    base.unitId = product.unitId;
-    base.contains = 1;
-    base.price = Money.price(input.price());
-    base.persist();
-    SellingUnit.flush();
-    var added = view(variant);
+    var price = Money.price(input.price());
+    var added = add(product, label, price);
     auditLog.record(
         caller,
         Times.now(clock),
         Audit.Action.VARIANT_CREATED,
         Audit.Target.variant(productId, added.id()),
-        AuditChanges.created(added, base.price));
+        AuditChanges.created(added, price));
     return added;
+  }
+
+  /** Gives a product one more variant, or its first, with its base selling unit at this price. */
+  Results.Variant add(Product product, String label, BigDecimal price) {
+    var variant = new ProductVariant();
+    variant.tenantId = product.tenantId;
+    variant.productId = product.id;
+    variant.label = label;
+    variant.persist();
+    sellingUnits.addBase(product, variant, price);
+    return view(variant);
   }
 
   /** Refuses a label that cannot be one more variant's beside those a product has. */

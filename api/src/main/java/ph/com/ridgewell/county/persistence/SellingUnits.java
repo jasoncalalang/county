@@ -60,21 +60,16 @@ public class SellingUnits {
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
           + " where v.tenantId = :tenant and ";
 
-  /** Gives a new product its variant and its base selling unit, on the product's unit. */
-  Results.SellingUnit addBase(Product product, Unit unit, BigDecimal price) {
-    var variant = new ProductVariant();
-    variant.tenantId = product.tenantId;
-    variant.productId = product.id;
-    variant.persist();
+  /** Gives a new variant its base selling unit, on its product's unit. */
+  void addBase(Product product, ProductVariant variant, BigDecimal price) {
     var base = new SellingUnit();
     base.tenantId = product.tenantId;
     base.variantId = variant.id;
-    base.unitId = unit.id;
+    base.unitId = product.unitId;
     base.contains = 1;
     base.price = price;
     base.persist();
     SellingUnit.flush();
-    return view(base, variant, unit);
   }
 
   /**

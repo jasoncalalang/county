@@ -670,7 +670,8 @@ class StaffAccessApiTest {
         "/api/exports/orders" + period,
         "/api/exports/sales-by-reseller" + period,
         "/api/exports/sales-by-product" + period,
-        "/api/exports/sales-by-date" + period);
+        "/api/exports/sales-by-date" + period,
+        "/api/resellers/" + w.reseller + "/statement" + period);
   }
 
   @Test

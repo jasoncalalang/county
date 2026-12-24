@@ -59,7 +59,8 @@ class OwnerAuthApiTest {
           "get /api/exports/orders",
           "get /api/exports/sales-by-reseller",
           "get /api/exports/sales-by-product",
-          "get /api/exports/sales-by-date");
+          "get /api/exports/sales-by-date",
+          "get /api/resellers/{id}/statement");
 
   /** Every owner operation in the contract, as "verb path". */
   @SuppressWarnings("unchecked")

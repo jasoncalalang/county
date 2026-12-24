@@ -30,14 +30,17 @@ class PeriodParamsApiTest {
 
   /** The operations that take a period, as addresses in the caller's own business. */
   private List<String> reports(String subject) throws SQLException {
+    long reseller;
     try (Connection c = source.getConnection()) {
-      TestOwners.createBusiness(c, subject);
+      long tenant = TestOwners.createBusiness(c, subject);
+      reseller = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
     }
     return List.of(
         "/api/exports/orders",
         "/api/exports/sales-by-reseller",
         "/api/exports/sales-by-product",
-        "/api/exports/sales-by-date");
+        "/api/exports/sales-by-date",
+        "/api/resellers/" + reseller + "/statement");
   }
 
   /** A request with the parameters given; a null value leaves the parameter out. */

@@ -203,6 +203,7 @@ class ResourceStructureTest {
     areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
+    areas.put("resellers/{id}/statement", "OwnerReportResource");
     areas.put("price-tiers", "OwnerPriceTierResource");
     areas.put("products", "OwnerCatalogResource");
     areas.put("production-run", "OwnerCatalogResource");
@@ -296,7 +297,8 @@ class ResourceStructureTest {
             "GET exports/orders",
             "GET exports/sales-by-reseller",
             "GET exports/sales-by-product",
-            "GET exports/sales-by-date"),
+            "GET exports/sales-by-date",
+            "GET resellers/{id}/statement"),
         operations("OwnerReportResource"));
     Class<?> resource = load(API + "OwnerReportResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

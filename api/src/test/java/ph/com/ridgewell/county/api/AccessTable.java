@@ -77,7 +77,8 @@ final class AccessTable {
           "GET exports/orders",
           "GET exports/sales-by-reseller",
           "GET exports/sales-by-product",
-          "GET exports/sales-by-date"
+          "GET exports/sales-by-date",
+          "GET resellers/{id}/statement"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -98,7 +99,8 @@ final class AccessTable {
   /** The query string a read needs to be a valid request, or none. */
   static String validQuery(String operation) {
     if (operation.equals("GET production-run")) return "?date=2026-12-03";
-    if (operation.startsWith("GET exports/")) return "?from=2026-12-01&to=2026-12-31";
+    if (operation.startsWith("GET exports/") || operation.equals("GET resellers/{id}/statement"))
+      return "?from=2026-12-01&to=2026-12-31";
     return "";
   }
 

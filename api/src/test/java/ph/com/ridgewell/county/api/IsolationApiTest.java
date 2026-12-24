@@ -2048,4 +2048,76 @@ class IsolationApiTest {
           .statusCode(404);
     }
   }
+
+  /** Plan PI8, I2: a statement, for a period in December 2026. */
+  private static io.restassured.response.Response statementOf(long reseller) {
+    return given()
+        .basePath("")
+        .get("/api/resellers/" + reseller + "/statement?from=2026-12-01&to=2026-12-31");
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-statement-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-statement-b")})
+  void anotherBusinessesResellerHasTheStatementOfAnUnknownId() throws SQLException {
+    long[] a;
+    long[] b;
+    try (Connection c = dataSource.getConnection()) {
+      a =
+          reportShop(
+              c, "iso-statement-a-" + UUID.randomUUID(), "Aling Ana", "+639175550001", "Ube jam");
+      b = reportShop(c, "iso-statement-b", "Rosa", "+639171234567", "Hamonado");
+    }
+    statementOf(b[1]).then().statusCode(200).body("resellerName", is("Rosa"));
+    var foreign = statementOf(a[1]);
+    var unknown = statementOf(Long.MAX_VALUE);
+    foreign.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(unknown.asString(), foreign.asString());
+    assertFalse(foreign.asString().contains("Aling Ana"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "iso-statement-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-statement-staff")})
+  void aStaffMemberGetsTheSameOwnerOnlyRefusalForAnyResellersStatement() throws SQLException {
+    long[] a;
+    long[] b;
+    try (Connection c = dataSource.getConnection()) {
+      a =
+          reportShop(
+              c,
+              "iso-statement-staff-a-" + UUID.randomUUID(),
+              "Aling Ana",
+              "+639175550001",
+              "Ube jam");
+      b =
+          reportShop(
+              c,
+              "iso-statement-staff-b-" + UUID.randomUUID(),
+              "Rosa",
+              "+639171234567",
+              "Hamonado");
+      TestOwners.addStaff(c, b[0], "iso-statement-staff");
+    }
+    var own = statementOf(b[1]);
+    own.then().statusCode(403).body("detail", is("Only the owner can do this"));
+    assertEquals(own.asString(), statementOf(a[1]).asString());
+    assertEquals(own.asString(), statementOf(Long.MAX_VALUE).asString());
+  }
+
+  @Test
+  void theStatementRefusesNoCredentialAndALinkToken() throws SQLException {
+    Fixture f = fixture("statement-link-" + UUID.randomUUID());
+    statementOf(f.reseller).then().statusCode(401);
+    given()
+        .basePath("")
+        .header("Authorization", "Bearer " + f.token)
+        .get("/api/resellers/" + f.reseller + "/statement?from=2026-12-01&to=2026-12-31")
+        .then()
+        .statusCode(401);
+  }
 }

@@ -61,7 +61,7 @@ function Statement() {
       </div>
       <form className={ui.noPrint} onSubmit={show} noValidate>
         <PeriodFields period={typed} errors={errors} onChange={setTyped}>
-          <button type="submit" className={ui.primary} style={{ marginBottom: 16 }}>
+          <button type="submit" className={ui.primary} style={{ marginTop: 20 }}>
             Show
           </button>
         </PeriodFields>

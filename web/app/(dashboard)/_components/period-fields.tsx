@@ -13,7 +13,7 @@ interface Props {
 
 export function PeriodFields({ period, errors, onChange, children }: Props) {
   return (
-    <fieldset className={ui.controls} style={{ border: 0, margin: 0, padding: 0, alignItems: "end" }}>
+    <fieldset className={ui.controls} style={{ border: 0, margin: 0, padding: 0, alignItems: "start" }}>
       <legend className={ui.label} style={{ marginBottom: 8 }}>
         Delivery dates
       </legend>

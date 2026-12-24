@@ -91,9 +91,10 @@ function OwnerRow({ product, variant, onSaved, onSellingUnits }: RowProps & Acti
   const [refused, setRefused] = useState<string | null>(null);
   const name = lineName(product.name, variant.label);
 
-  /** Resolves with what a refusal says. */
+  /** Resolves with what a refusal says. An earlier refusal of the switch goes: this save may be its remedy. */
   async function save(change: Partial<VariantInput>): Promise<string | undefined> {
     setBusy(true);
+    setRefused(null);
     try {
       onSaved(product.id, await api.put<VariantView>(`/products/${product.id}/variants/${variant.id}`, variantEdit(variant, change)));
       setEditing(false);

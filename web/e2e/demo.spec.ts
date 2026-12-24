@@ -3664,6 +3664,27 @@ test("selling units: a slow answer about one unit leaves what was saved of anoth
   expect((await sent).postDataJSON()).toEqual({ price: 2600, active: false });
 });
 
+test("selling units: one unit takes one change at a time, its price or whether it is sold", async ({ browser, baseURL, request }) => {
+  await caseBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openSellingUnits(page);
+  const kase = sellingUnits(page).getByRole("listitem").filter({ hasText: "1 Case = 24 pack" });
+  const sold = kase.getByRole("switch");
+  const price = kase.getByRole("button", { name: "₱2,400.00" });
+
+  const answer = await holdAnswer(page, "PUT", /\/selling-units\/\d+$/);
+  await sold.click();
+  await expect(price).toBeDisabled();
+  answer();
+  await expect(sold).not.toBeChecked();
+
+  await price.click();
+  await expect(sold).toBeDisabled();
+  await kase.getByRole("button", { name: "Cancel" }).click();
+  await expect(sold).toBeEnabled();
+});
+
 test("selling units: a refusal is said on the form, and markup in a unit's name is text", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, CASE_SEED);
   await addUnits(request, "<i>Box</i>");

@@ -25,7 +25,7 @@ public class Reports {
 
   private static final String ORDER_LINES =
       "select o.number, o.placedAt, o.deliveryDate, o.status, o.paid, r.name, r.mobile,"
-          + " l.productName, l.unit, l.quantity, l.price, l.total, o.note"
+          + " l.productName, l.unitName, l.quantity, l.price, l.total, o.note"
           + " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
@@ -42,13 +42,14 @@ public class Reports {
           + " group by r.id, r.name, r.mobile order by lower(r.name), r.id";
 
   private static final String SALES_BY_PRODUCT =
-      "select p.name, p.unit, sum(l.quantity), sum(l.total)"
+      "select p.name, u.name, sum(l.quantity), sum(l.total)"
           + " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
+          + Unit.OF_PRODUCT
           + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
           + " and o.status = :status"
-          + " group by p.id, p.name, p.unit order by p.id";
+          + " group by p.id, p.name, u.name order by p.id";
 
   private static final String SALES_BY_DATE =
       "select o.deliveryDate, count(o.id), sum(o.total),"

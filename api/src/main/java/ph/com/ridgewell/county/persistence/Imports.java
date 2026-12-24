@@ -108,14 +108,15 @@ public class Imports {
       String name = row.name().trim();
       boolean active = row.active() == null || row.active();
       boolean repeated = active && !activeNames.add(name);
+      var unit = units.find(tenant, row.unit());
       // A row with no minimum gets none, which every unit allows.
       Optional<String> minimum =
           row.minOrderQuantity() == null
               ? Optional.empty()
-              : units
-                  .find(tenant, row.unit())
-                  .flatMap(unit -> Catalog.minimumRefusal(unit, row.minOrderQuantity()));
-      if (minimum.isPresent()) errors.put(path + "minOrderQuantity", minimum.get());
+              : unit.flatMap(u -> Catalog.minimumRefusal(u, row.minOrderQuantity()));
+      if (unit.isEmpty()) errors.put(path + "unitId", "Choose one of your units");
+      else if (!unit.get().active) errors.put(path + "unitId", Units.RETIRED);
+      else if (minimum.isPresent()) errors.put(path + "minOrderQuantity", minimum.get());
       else if (repeated) errors.put(path + "name", "This name is in the file more than once");
       else if (active && Product.activeNamed(tenant, name))
         errors.put(path + "name", "An active product already has this name");

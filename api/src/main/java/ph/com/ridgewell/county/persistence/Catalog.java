@@ -118,7 +118,7 @@ public class Catalog {
   private Unit unit(Product product, Requests.UnitChoice choice) {
     var unit = units.find(product.tenantId, choice).orElseThrow(Refusal::notFound);
     if (!unit.active && !unit.id.equals(product.unitId))
-      throw Refusal.field("unitId", "This unit is retired");
+      throw Refusal.field("unitId", Units.RETIRED);
     return unit;
   }
 

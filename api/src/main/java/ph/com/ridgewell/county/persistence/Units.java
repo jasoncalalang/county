@@ -16,6 +16,9 @@ import ph.com.ridgewell.county.domain.UnitRules;
 /** The units a business sells by: names of its own, each whole or taking fractions (ADR 0017). */
 @ApplicationScoped
 public class Units {
+  /** Why a retired unit is not picked for a product. */
+  static final String RETIRED = "This unit is retired";
+
   @Inject AuditLog auditLog;
   @Inject Clock clock;
   @Inject Tenants tenants;

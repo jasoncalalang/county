@@ -15,11 +15,12 @@ public final class UnitRules {
   }
 
   /**
-   * What the {@code unit} columns of the previous release hold for a unit: the code of a unit every
-   * business started with, else the code that takes the same quantities.
+   * What the {@code unit} columns of the previous release hold for a unit, or for a line in it: the
+   * code of a unit every business started with, else the code that takes the same quantities. That
+   * release judges a quantity by the code alone, so whether it takes fractions comes first.
    */
   public static String legacyCode(String code, boolean fractional) {
-    if (code != null) return code;
-    return fractional ? "kg" : "pc";
+    if (fractional) return "kg";
+    return "pack".equals(code) ? code : "pc";
   }
 }

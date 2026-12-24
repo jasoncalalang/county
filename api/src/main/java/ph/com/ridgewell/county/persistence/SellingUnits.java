@@ -59,6 +59,11 @@ public class SellingUnits {
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
           + " where v.tenantId = :tenant and ";
 
+  private static final String CODES =
+      "select s.id, u.code from SellingUnit s"
+          + " join Unit u on u.tenantId = s.tenantId and u.id = s.unitId"
+          + " where s.tenantId = :tenant and s.id in :ids";
+
   /** Gives a new product its variant and its base selling unit, on the product's unit. */
   Results.SellingUnit addBase(Product product, Unit unit, BigDecimal price) {
     var variant = new ProductVariant();
@@ -164,6 +169,18 @@ public class SellingUnits {
         .setParameter("tenant", tenantId)
         .setParameter("id", id)
         .getResultList();
+  }
+
+  /** The code, if it has one, of the unit of each of these selling units of the business. */
+  Map<Long, String> codes(long tenantId, Collection<Long> sellingUnits) {
+    Map<Long, String> codes = new HashMap<>();
+    for (Object[] row :
+        SellingUnit.getEntityManager()
+            .createQuery(CODES, Object[].class)
+            .setParameter("tenant", tenantId)
+            .setParameter("ids", sellingUnits)
+            .getResultList()) codes.put((Long) row[0], (String) row[1]);
+    return codes;
   }
 
   /** The selling unit of the product that has this id, or 404. */

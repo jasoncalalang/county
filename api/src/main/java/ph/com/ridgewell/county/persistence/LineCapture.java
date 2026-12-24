@@ -1,11 +1,13 @@
 package ph.com.ridgewell.county.persistence;
 
 import java.math.BigDecimal;
+import ph.com.ridgewell.county.domain.UnitRules;
 
 /**
  * The one place a line's captured fields are written: the product's name, the selling unit with its
  * name, whether it takes fractions, what it contains of which base unit, and its price, as they
- * were then (ADR 0012). Nothing updates them.
+ * were then (ADR 0012). Nothing updates them. {@code unit}, the code the release before units reads,
+ * is written from the unit and never from another line's: a later release leaves it empty.
  */
 final class LineCapture {
   private LineCapture() {}
@@ -47,14 +49,14 @@ final class LineCapture {
   }
 
   /** The order's line for a line of the quote it accepts: what was offered, not today's catalog. */
-  static OrderLine accepted(SalesOrder order, QuoteLine from) {
+  static OrderLine accepted(SalesOrder order, QuoteLine from, String code) {
     var line = new OrderLine();
     line.tenantId = from.tenantId;
     line.orderId = order.id;
     line.sellingUnitId = from.sellingUnitId;
     line.productId = from.productId;
     line.productName = from.productName;
-    line.unit = from.unit;
+    line.unit = UnitRules.legacyCode(code, from.fractional);
     line.unitName = from.unitName;
     line.fractional = from.fractional;
     line.contains = from.contains;
@@ -66,13 +68,14 @@ final class LineCapture {
   }
 
   /** A report's line for a line of the order; the report's id is set once it has one. */
-  static DiscrepancyLine received(OrderLine from, BigDecimal received, BigDecimal shortfall) {
+  static DiscrepancyLine received(
+      OrderLine from, String code, BigDecimal received, BigDecimal shortfall) {
     var line = new DiscrepancyLine();
     line.tenantId = from.tenantId;
     line.sellingUnitId = from.sellingUnitId;
     line.productId = from.productId;
     line.productName = from.productName;
-    line.unit = from.unit;
+    line.unit = UnitRules.legacyCode(code, from.fractional);
     line.unitName = from.unitName;
     line.fractional = from.fractional;
     line.contains = from.contains;

@@ -120,4 +120,21 @@ class ImportAuditApiTest {
       assertEquals(List.of("product_created", "product_created"), AuditRows.actions(c, tenant));
     }
   }
+
+  @Test
+  @TestSecurity(
+      user = "import-audit-replay",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-audit-replay")})
+  void theSameProductImportAgainRecordsNothingMore() throws SQLException {
+    long tenant = business("import-audit-replay");
+    String file =
+        ImportFixtures.body(
+            UUID.randomUUID(), ImportFixtures.product("Hamonado", "pack", "120"));
+    ImportFixtures.postProducts(file).then().statusCode(201);
+    ImportFixtures.postProducts(file).then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("product_created"), AuditRows.actions(c, tenant));
+    }
+  }
 }

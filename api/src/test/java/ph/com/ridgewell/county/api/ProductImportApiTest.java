@@ -364,4 +364,57 @@ class ProductImportApiTest {
                 "Use a whole number: this product is sold by the pack"),
         response.jsonPath().getMap("errors"));
   }
+
+  /** The imports a business has finished, as stored. */
+  private List<Map<String, Object>> batches(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ImportFixtures.batches(c, tenant);
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-replay",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-replay")})
+  void theSameKeyAgainIsTheFirstAnswerAndCreatesNothingWhateverTheRows() throws SQLException {
+    long tenant = business("import-products-replay");
+    UUID key = UUID.randomUUID();
+    String file = body(key, product("Hamonado", "pack", "120"), product("Embutido", "pack", "60"));
+    postProducts(file).then().statusCode(201).body("created", is(2));
+    postProducts(file).then().statusCode(200).body("created", is(2)).body("size()", is(1));
+    postProducts(body(key, product("Longganisa", "kg", "95")))
+        .then()
+        .statusCode(200)
+        .body("created", is(2));
+    assertEquals(List.of("Hamonado", "Embutido"), column(stored(tenant), "name"));
+    var batches = batches(tenant);
+    assertEquals(1, batches.size());
+    assertEquals("products", batches.getFirst().get("kind"));
+    assertEquals(key, batches.getFirst().get("idempotency_key"));
+    assertEquals(2, batches.getFirst().get("created_count"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(AuditRows.owner(c, tenant), batches.getFirst().get("created_by_user_id"));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "import-products-other-kind",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-other-kind")})
+  void theKeyOfAnImportOfResellersIsAConflictThatShowsNothing() throws SQLException {
+    long tenant = business("import-products-other-kind");
+    UUID key = UUID.randomUUID();
+    try (Connection c = source.getConnection()) {
+      ImportFixtures.batch(c, tenant, "resellers", key, 7);
+    }
+    var response = postProducts(body(key, product("Hamonado", "pack", "120")));
+    response.then().statusCode(409).body("detail", is("Idempotency key already used"));
+    assertFalse(response.asString().contains("7"), response.asString());
+    assertEquals(List.of(), stored(tenant));
+    postProducts(body(UUID.randomUUID(), product("Hamonado", "pack", "120")))
+        .then()
+        .statusCode(201);
+  }
 }

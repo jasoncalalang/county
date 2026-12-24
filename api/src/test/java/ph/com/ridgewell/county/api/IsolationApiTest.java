@@ -2182,4 +2182,25 @@ class IsolationApiTest {
           .statusCode(404);
     }
   }
+
+  @Test
+  @TestSecurity(
+      user = "iso-import-key-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-import-key-b")})
+  void anotherBusinessesImportKeyIsMyOwnFirstImportAndShowsNothingOfTheirs() throws SQLException {
+    UUID key = UUID.randomUUID();
+    long b;
+    try (Connection c = dataSource.getConnection()) {
+      long a = TestOwners.createBusiness(c, "iso-import-key-a-" + UUID.randomUUID());
+      ImportFixtures.batch(c, a, "products", key, 7);
+      b = TestOwners.createBusiness(c, "iso-import-key-b");
+    }
+    String file = ImportFixtures.body(key, ImportFixtures.product("Hamonado", "pack", "120"));
+    ImportFixtures.postProducts(file).then().statusCode(201).body("created", is(1));
+    ImportFixtures.postProducts(file).then().statusCode(200).body("created", is(1));
+    try (Connection c = dataSource.getConnection()) {
+      assertEquals(1, ImportFixtures.products(c, b).size());
+    }
+  }
 }

@@ -43,4 +43,27 @@ final class ImportFixtures {
   static List<Object> column(List<Map<String, Object>> rows, String name) {
     return rows.stream().map(row -> row.get(name)).toList();
   }
+
+  /** A business's finished imports, oldest first. */
+  static List<Map<String, Object>> batches(Connection c, long tenant) throws SQLException {
+    return TestSql.rows(
+        c,
+        "SELECT kind, idempotency_key, created_count, created_by_user_id, created_at"
+            + " FROM import_batch WHERE tenant_id = ? ORDER BY id",
+        tenant);
+  }
+
+  /** A finished import as stored, by the business's owner. */
+  static void batch(Connection c, long tenant, String kind, UUID key, int count)
+      throws SQLException {
+    TestSql.execute(
+        c,
+        "INSERT INTO import_batch(tenant_id,kind,idempotency_key,created_count,"
+            + "created_by_user_id,created_at) SELECT id, ?, ?, ?, owner_user_id, now()"
+            + " FROM business WHERE id = ?",
+        kind,
+        key,
+        count,
+        tenant);
+  }
 }

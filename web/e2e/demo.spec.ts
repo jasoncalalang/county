@@ -2,7 +2,7 @@
 // replaced by a minted Auth.js session cookie; everything after sign-in is the real web app.
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Response } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { E2E_AUTH_SECRET } from "../playwright.config";
 
@@ -3624,12 +3624,24 @@ async function holdAnswer(page: Page, method: string, path: string | RegExp, opt
   return release;
 }
 
+/** Waits until the page has this answer on screen. */
+async function onScreen(page: Page, answer: Promise<Response>) {
+  await (await answer).finished();
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+}
+
 /** Releases a held answer, and waits until the page has it on screen. */
 async function letIn(page: Page, path: RegExp, release: () => void) {
   const answer = page.waitForResponse(path);
   release();
-  await (await answer).finished();
-  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+  await onScreen(page, answer);
+}
+
+/** Releases the held answer to a save, and waits until the products reloaded for it are on screen. */
+async function letInAndReload(page: Page, path: RegExp, release: () => void) {
+  const rows = page.waitForResponse(listRequests("products"));
+  await letIn(page, path, release);
+  await onScreen(page, rows);
 }
 
 test("selling units: a slow answer about one unit leaves what was saved of another as it is", async ({ browser, baseURL, request }) => {
@@ -3745,6 +3757,55 @@ test("selling units: a slow answer after Done leaves the price saved in the dial
   const sent = page.waitForRequest((r) => r.method() === "PUT");
   await kase.getByRole("switch").click();
   expect((await sent).postDataJSON()).toEqual({ price: 2500, active: true });
+});
+
+test("selling units: a slow answer after Done leaves the rows of a search made meanwhile", async ({ browser, baseURL, request }) => {
+  await caseBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openSellingUnits(page);
+  const answer = await holdAnswer(page, "PUT", SELLING_UNIT, { times: 1 });
+  const dialog = sellingUnits(page);
+  await dialog.getByRole("listitem").filter({ hasText: "1 Case = 24 pack" }).getByRole("switch").click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await search(page, "Search products", "Longg");
+  const row = page.getByRole("table").getByRole("row", { name: /Longganisa/ });
+  await expect(row).toBeVisible();
+
+  await letInAndReload(page, SELLING_UNIT, answer);
+  await expect(row).toBeVisible();
+});
+
+const PRODUCT = /\/products\/\d+$/;
+
+test("products: a slow answer to a save leaves the rows of a search made meanwhile", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "kg", 320], ["Ham", "kg", 400]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  const answer = await holdAnswer(page, "PUT", PRODUCT, { times: 1 });
+  await table.getByRole("row", { name: /Tocino/ }).getByRole("switch").click();
+  await search(page, "Search products", "ham");
+  await expect(table.getByRole("row")).toHaveCount(2); // the header and Ham
+
+  await letInAndReload(page, PRODUCT, answer);
+  await expect(table.getByRole("row", { name: /Ham/ })).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(2);
+});
+
+test("products: a slow answer to a save keeps the rows Load more brought meanwhile", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: NAMES.map((name, i) => [name, "pack", 10 + i]) });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const table = page.getByRole("table");
+  const answer = await holdAnswer(page, "PUT", PRODUCT, { times: 1 });
+  await table.getByRole("row", { name: /Item 01/ }).getByRole("switch").click();
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(table.getByRole("row")).toHaveCount(52); // the header and 51 products
+
+  await letInAndReload(page, PRODUCT, answer);
+  await expect(table.getByRole("row")).toHaveCount(52);
+  await expect(table.getByRole("row", { name: /Item 01/ }).getByRole("switch")).not.toBeChecked();
 });
 
 test("selling units: a refusal is said on the form, and markup in a unit's name is text", async ({ browser, baseURL, request }) => {

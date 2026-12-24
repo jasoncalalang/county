@@ -65,17 +65,7 @@ export async function callApi<T>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  let response = await transport.request(token, method, path, body);
-  if (response.status === 401) {
-    const fresh = await transport.getSession();
-    // One retry, and only with a token other than the one just refused.
-    if (fresh?.idToken && !fresh.error && fresh.idToken !== token) response = await transport.request(fresh.idToken, method, path, body);
-    if (response.status === 401) {
-      await transport.signOut({ redirectTo: "/?reason=expired" });
-      throw new ApiError({ status: 401, detail: "Please sign in again" });
-    }
-  }
-  return parse<T>(response);
+  return parse<T>(await sendApi(transport, token, method, path, body));
 }
 
 /**

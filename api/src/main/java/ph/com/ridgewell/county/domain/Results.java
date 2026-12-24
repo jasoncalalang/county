@@ -130,6 +130,11 @@ public final class Results {
       Long priceTierId,
       List<Integer> deliveryDays) {}
 
+  /** A unit a reseller may order a product by, at the reseller's price. */
+  public record CatalogSellingUnit(
+      long id, String unit, boolean fractional, int contains, BigDecimal price) {}
+
+  /** A product a reseller may order. The minimum and what is ordered are in its base unit. */
   public record CatalogProduct(
       long id,
       String name,
@@ -137,7 +142,8 @@ public final class Results {
       boolean fractional,
       BigDecimal price,
       BigDecimal minOrderQuantity,
-      BigDecimal orderedQuantity) {}
+      BigDecimal orderedQuantity,
+      List<CatalogSellingUnit> sellingUnits) {}
 
   public record OrderLine(
       long productId,

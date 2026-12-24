@@ -219,10 +219,12 @@ components:
           type: string
         unit:
           type: string
+          description: The base unit's name; both quantities are counted in it
         fractional:
           type: boolean
         price:
           type: number
+          description: The reseller's price for one base unit
         minOrderQuantity:
           type: number
           description: Least the reseller must order per delivery date; 0 means none
@@ -230,6 +232,30 @@ components:
           type: number
           description: "What the reseller has already ordered of this product for\
             \ the delivery date, without cancelled orders"
+        sellingUnits:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogSellingUnitView"
+          description: "What it may be ordered by, the base unit first; retired ones\
+            \ are left out"
+    CatalogSellingUnitView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        unit:
+          type: string
+        fractional:
+          type: boolean
+        contains:
+          type: integer
+          format: int32
+          description: How many of the product's base unit it contains; 1 for that
+            unit
+        price:
+          type: number
+          description: The reseller's price for one
     CatalogView:
       type: object
       properties:

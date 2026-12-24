@@ -10,15 +10,14 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
- * The price list a reseller sees through a link: the active products at the reseller's prices,
- * each with its minimum and what the reseller has already ordered for the delivery date shown,
- * and the reseller's recent orders.
+ * The price list a reseller sees through a link: the active products with the units each is sold
+ * by at the reseller's prices, its minimum and what the reseller has already ordered for the
+ * delivery date shown, and the reseller's recent orders.
  */
 @ApplicationScoped
 public class ResellerCatalog {
@@ -27,11 +26,7 @@ public class ResellerCatalog {
   @Inject OrderMinimums minimums;
   @Inject OrderWindows windows;
   @Inject ResellerLinks links;
-
-  private static final String PRODUCTS =
-      "select p, u from Product p"
-          + Unit.OF_PRODUCT
-          + " where p.tenantId = :tenant and p.active = true order by p.id";
+  @Inject SellingUnits sellingUnits;
 
   @Transactional
   public Results.Catalog catalog(String token) {
@@ -54,41 +49,56 @@ public class ResellerCatalog {
   }
 
   private List<Results.CatalogProduct> products(Reseller reseller, LocalDate deliveryDate) {
+    List<Product> active =
+        Product.list("tenantId = ?1 and active = true", Sort.by("id"), reseller.tenantId);
+    // After the products: one added between the two reads has no selling units in an earlier one.
+    var sold = sellingUnits.ofAll(reseller.tenantId);
+    var products =
+        active.stream()
+            .filter(p -> sold.get(p.id).stream().anyMatch(Results.SellingUnit::active))
+            .toList();
     Map<Long, BigDecimal> tierPrices = tierPrices(reseller);
-    List<Object[]> products =
-        Product.getEntityManager()
-            .createQuery(PRODUCTS, Object[].class)
-            .setParameter("tenant", reseller.tenantId)
-            .getResultList();
     Map<Long, BigDecimal> ordered =
-        minimums.ordered(
-            reseller, deliveryDate, products.stream().map(row -> ((Product) row[0]).id).toList());
+        minimums.ordered(reseller, deliveryDate, products.stream().map(p -> p.id).toList());
     return products.stream()
         .map(
-            row -> {
-              var p = (Product) row[0];
-              var u = (Unit) row[1];
-              return new Results.CatalogProduct(
-                  p.id,
-                  p.name,
-                  u.name,
-                  u.fractional,
-                  tierPrices.getOrDefault(p.id, p.price),
-                  p.minOrderQuantity,
-                  ordered.getOrDefault(p.id, BigDecimal.ZERO));
-            })
+            p ->
+                view(p, sold.get(p.id), tierPrices, ordered.getOrDefault(p.id, BigDecimal.ZERO)))
         .toList();
   }
 
-  /** Per-product tier prices for a reseller, empty when the reseller has no tier. */
+  private static Results.CatalogProduct view(
+      Product p,
+      List<Results.SellingUnit> sold,
+      Map<Long, BigDecimal> tierPrices,
+      BigDecimal ordered) {
+    var base = sold.getFirst();
+    return new Results.CatalogProduct(
+        p.id,
+        p.name,
+        base.unit(),
+        base.fractional(),
+        tierPrices.getOrDefault(base.id(), base.price()),
+        p.minOrderQuantity,
+        ordered,
+        sold.stream()
+            .filter(Results.SellingUnit::active)
+            .map(
+                s ->
+                    new Results.CatalogSellingUnit(
+                        s.id(),
+                        s.unit(),
+                        s.fractional(),
+                        s.contains(),
+                        tierPrices.getOrDefault(s.id(), s.price())))
+            .toList());
+  }
+
+  /** The prices of a reseller's tier by selling unit, empty when the reseller has no tier. */
   private static Map<Long, BigDecimal> tierPrices(Reseller reseller) {
-    if (reseller.priceTierId == null) return Map.of();
-    Map<Long, BigDecimal> prices = new HashMap<>();
-    for (ProductTierPrice p :
-        ProductTierPrice.<ProductTierPrice>list(
-            "tenantId = ?1 and priceTierId = ?2", reseller.tenantId, reseller.priceTierId))
-      prices.put(p.productId, p.price);
-    return prices;
+    return reseller.priceTierId == null
+        ? Map.of()
+        : SellingUnitTierPrice.onTier(reseller.tenantId, reseller.priceTierId);
   }
 
   private static List<Results.RecentOrder> recentOrders(Reseller reseller) {

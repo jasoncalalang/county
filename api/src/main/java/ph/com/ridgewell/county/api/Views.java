@@ -106,20 +106,31 @@ public final class Views {
       BigDecimal price,
       @Schema(description = "A retired one cannot be ordered") boolean active) {}
 
+  @Schema(name = "CatalogSellingUnitView")
+  public record CatalogSellingUnit(
+      long id,
+      String unit,
+      boolean fractional,
+      @Schema(description = "How many of the product's base unit it contains; 1 for that unit")
+          int contains,
+      @Schema(description = "The reseller's price for one") BigDecimal price) {}
+
   @Schema(name = "CatalogProductView")
   public record CatalogProduct(
       long id,
       String name,
-      String unit,
+      @Schema(description = "The base unit's name; both quantities are counted in it") String unit,
       boolean fractional,
-      BigDecimal price,
+      @Schema(description = "The reseller's price for one base unit") BigDecimal price,
       @Schema(description = "Least the reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
       @Schema(
               description =
                   "What the reseller has already ordered of this product for the delivery date,"
                       + " without cancelled orders")
-          BigDecimal orderedQuantity) {}
+          BigDecimal orderedQuantity,
+      @Schema(description = "What it may be ordered by, the base unit first; retired ones are left out")
+          List<CatalogSellingUnit> sellingUnits) {}
 
   @Schema(name = "ResellerView")
   public record Reseller(

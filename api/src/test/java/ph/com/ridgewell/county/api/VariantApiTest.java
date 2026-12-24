@@ -2,7 +2,6 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.addTo;
@@ -187,7 +186,6 @@ class VariantApiTest {
         .basePath("")
         .get("/api/products")
         .then()
-        .body("items.sellingUnits.size()", hasItem(2))
         .body("items[0].sellingUnits.unit", contains("pack", "pack"));
     addTo(s.ham(), s.small(), crate).then().statusCode(201);
   }

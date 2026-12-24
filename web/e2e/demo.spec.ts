@@ -3095,6 +3095,7 @@ test("import: resellers come in from their own link, and each kind's template is
     ["resellers", "Imported 1 reseller"],
   ] as const) {
     const section = importSection(page, kind);
+    await expect(section.getByText("The template has one example row: replace it with your own.")).toBeVisible();
     const saved = page.waitForEvent("download");
     await section.getByRole("button", { name: "Download a template" }).click();
     const file = await saved;

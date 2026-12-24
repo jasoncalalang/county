@@ -13,7 +13,6 @@ import {
   sellingUnitFailure,
   sellingUnitInput,
   unitsFor,
-  withSellingUnit,
   type SellingUnitErrors,
 } from "@/lib/dashboard/selling-units";
 import { formatMoney } from "@/lib/format";
@@ -27,7 +26,8 @@ interface Props {
   /** The business's units, or null until they are loaded. */
   units: UnitView[] | null;
   onClose: () => void;
-  onSaved: (product: ProductView) => void;
+  /** One selling unit of the product was added or saved; the others may have changed meanwhile. */
+  onSaved: (productId: number, saved: SellingUnitView) => void;
 }
 
 export function SellingUnitsDialog({ product, units, onClose, onSaved }: Props) {
@@ -62,7 +62,7 @@ function SellingUnitRow({ product, sold, onSaved }: { product: ProductView; sold
   async function save(change: Partial<SellingUnitEditInput>): Promise<string | void> {
     setBusy(true);
     try {
-      onSaved(withSellingUnit(product, await api.put<SellingUnitView>(`/products/${product.id}/selling-units/${sold.id}`, sellingUnitEdit(sold, change))));
+      onSaved(product.id, await api.put<SellingUnitView>(`/products/${product.id}/selling-units/${sold.id}`, sellingUnitEdit(sold, change)));
       setEditing(false);
     } catch (error) {
       const { price, form } = sellingUnitFailure(error);
@@ -122,7 +122,7 @@ function AddSellingUnit({ product, units, onSaved }: { product: ProductView; uni
     if (!read.ok) return;
     setBusy(true);
     try {
-      onSaved(withSellingUnit(product, await api.post<SellingUnitView>(`/products/${product.id}/selling-units`, read.input)));
+      onSaved(product.id, await api.post<SellingUnitView>(`/products/${product.id}/selling-units`, read.input));
       form.reset();
     } catch (error) {
       setErrors(sellingUnitFailure(error));

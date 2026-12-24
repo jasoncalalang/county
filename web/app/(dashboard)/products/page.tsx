@@ -12,6 +12,7 @@ import {
   type ProductErrors,
 } from "@/lib/dashboard/product-form";
 import { isOwner } from "@/lib/dashboard/roles";
+import { withSellingUnit } from "@/lib/dashboard/selling-units";
 import { unitChoices } from "@/lib/dashboard/units";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
@@ -142,7 +143,7 @@ export default function ProductsPage() {
         product={products?.find((p) => p.id === selling) ?? null}
         units={units}
         onClose={() => setSelling(null)}
-        onSaved={(updated) => editProducts((all) => all.map((p) => (p.id === updated.id ? updated : p)))}
+        onSaved={(productId, saved) => editProducts((all) => all.map((p) => (p.id === productId ? withSellingUnit(p, saved) : p)))}
       />
       {owner && (
         <AddProduct

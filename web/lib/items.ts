@@ -1,6 +1,7 @@
 // What an order, a quote or a report can name: a product by one of the units it is sold by (plan
 // PI9). Pages, forms and an API from before selling units name the product alone.
 import type { CatalogSellingUnitView, LineItem } from "./api-types";
+import { takesFractions } from "./quantity";
 
 export interface Item {
   productId: number;
@@ -8,7 +9,7 @@ export interface Item {
 }
 
 /** What a form calls an item: `s7` is selling unit 7, `3` is product 3, and neither reads as the other. */
-export function itemKey({ productId, sellingUnitId }: Item): string {
+export function itemKey({ productId, sellingUnitId }: Partial<Item>): string {
   return sellingUnitId === undefined ? String(productId) : `s${sellingUnitId}`;
 }
 
@@ -41,11 +42,18 @@ interface Product {
   sellingUnits?: (CatalogSellingUnitView & { active?: boolean })[];
 }
 
-export function sellingUnitsOf(_product: Product): SoldAs[] {
-  throw new Error("not built");
+/** What a product can be ordered by, its base unit first; its own unit from an API before selling units. */
+export function sellingUnitsOf({ id: productId, name: productName, sellingUnits, ...own }: Product): SoldAs[] {
+  const sold = sellingUnits?.filter(({ active }) => active !== false).map(({ id, ...unit }) => ({ ...unit, sellingUnitId: id }));
+  return (sold ?? [{ ...own, sellingUnitId: undefined, fractional: takesFractions(own), contains: 1 }]).map(
+    ({ sellingUnitId, unit, fractional, contains, price }) => {
+      const item = { productId, sellingUnitId };
+      return { ...item, key: itemKey(item), name: itemName({ ...item, productName, unit }), unit, fractional, contains, price };
+    },
+  );
 }
 
 /** What a form's key names, for the line that is sent. */
-export function lineItem(_key: string): LineItem {
-  throw new Error("not built");
+export function lineItem(key: string): LineItem {
+  return key.startsWith("s") ? { sellingUnitId: Number(key.slice(1)) } : { productId: Number(key) };
 }

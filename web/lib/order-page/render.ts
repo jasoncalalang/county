@@ -61,11 +61,11 @@ function orderingNotices(catalog: CatalogView): { closed: Html | ""; closesToday
 }
 
 export interface FormState {
-  /** Quantities as typed, by product id. */
+  /** Quantities as typed, by the key of what was ordered. */
   quantities: Record<string, string>;
   note: string;
-  /** Messages for the error block; `productId` links the message to its row. */
-  errors: { message: string; productId?: number }[];
+  /** Messages for the error block; `key` links the message to its row. */
+  errors: { message: string; key?: string }[];
 }
 
 export const EMPTY_FORM: FormState = { quantities: {}, note: "", errors: [] };
@@ -80,11 +80,11 @@ export function priceListPage(
   state: FormState = EMPTY_FORM,
   quotes: QuoteSummaryView[] = [],
 ): string {
-  const bad = new Set(state.errors.flatMap((e) => (e.productId === undefined ? [] : [e.productId])));
+  const bad = new Set(state.errors.flatMap((e) => (e.key === undefined ? [] : [e.key])));
   const errors = state.errors.length
     ? html`<div class="errors" role="alert" id="errors">${state.errors.map(
         (e) =>
-          html`<p>${e.productId === undefined ? e.message : html`<a href="#q${e.productId}">${e.message}</a>`}</p>`,
+          html`<p>${e.key === undefined ? e.message : html`<a href="#q${e.key}">${e.message}</a>`}</p>`,
       )}</div>`
     : "";
 
@@ -96,7 +96,7 @@ export function priceListPage(
 <div class="rows">${catalog.products.map(
         (p) => {
           const attrs = quantityAttrs(takesFractions(p));
-          return html`<label class="row${bad.has(p.id) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b>${productNotes(p)}</span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"${off}></label>`;
+          return html`<label class="row${bad.has(String(p.id)) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b>${productNotes(p)}</span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"${off}></label>`;
         },
       )}</div>
 <label class="block" for="note">Note for your supplier (optional)</label>

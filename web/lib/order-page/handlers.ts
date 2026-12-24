@@ -1,6 +1,7 @@
 // Request handling for the reseller routes under app/order. Kept apart from the route files so
 // the tests can pass a fake fetch.
-import type { CatalogView } from "../api-types";
+import type { CatalogView, LineItem } from "../api-types";
+import { itemKey, lineItem, sellingUnitsOf } from "../items";
 import { parseQuantity, takesFractions } from "../quantity";
 import { resellerApi, type Fetch } from "./api";
 import { base, htmlResponse, inactive, orderId, PRICE_LIST_CACHE, redirect } from "./response";
@@ -29,8 +30,8 @@ export async function showPriceList(token: string, fetchImpl?: Fetch, state?: Fo
   if (state && late) state = { ...state, errors: [...state.errors, ...late(catalog.body)] };
   if (state) {
     // Only rows still on the price list can carry a link to themselves.
-    const listed = new Set(catalog.body.products.map((p) => p.id));
-    state = { ...state, errors: state.errors.map((e) => (e.productId && !listed.has(e.productId) ? { message: e.message } : e)) };
+    const listed = new Set(catalog.body.products.map((p) => String(p.id)));
+    state = { ...state, errors: state.errors.map((e) => (e.key && !listed.has(e.key) ? { message: e.message } : e)) };
   }
   const page = priceListPage(token, catalog.body, crypto.randomUUID(), state, offers);
   return state?.errors.length ? htmlResponse(page, 422) : htmlResponse(page, 200, PRICE_LIST_CACHE);
@@ -41,30 +42,32 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
   // The units say which rows take decimals; the API applies the same rule again.
   const catalog = await api.catalog(token);
   if (!catalog.ok) return catalog.status === 404 ? inactive() : htmlResponse(unavailablePage(token), 503);
-  const fractional = new Map(catalog.body.products.map((p) => [p.id, takesFractions(p)]));
+  const fractional = new Map(
+    catalog.body.products.flatMap((p) => [{ key: String(p.id), fractional: takesFractions(p) }, ...sellingUnitsOf(p)]).map((s) => [s.key, s.fractional]),
+  );
   const note = String(form.get("note") ?? "").slice(0, 500);
-  const key = String(form.get("idempotencyKey") ?? "");
+  const idempotencyKey = String(form.get("idempotencyKey") ?? "");
   const quantities: Record<string, string> = {};
   const errors: FormState["errors"] = [];
-  const lines: { productId: number; quantity: number }[] = [];
+  const lines: (LineItem & { quantity: number })[] = [];
   for (const [name, value] of form.entries()) {
-    const match = /^q(\d+)$/.exec(name);
-    if (!match) continue;
-    const productId = Number(match[1]);
+    // `qs7` is selling unit 7. `q3` is product 3, on a page from before selling units.
+    const key = /^q(s?\d+)$/.exec(name)?.[1];
+    if (!key) continue;
     const typed = String(value).trim();
-    quantities[match[1]] = typed;
-    const parsed = parseQuantity(typed, fractional.get(productId));
-    if ("error" in parsed) errors.push({ productId, message: `${parsed.error}.` });
-    else if (parsed.quantity !== null) lines.push({ productId, quantity: parsed.quantity });
+    quantities[key] = typed;
+    const parsed = parseQuantity(typed, fractional.get(key));
+    if ("error" in parsed) errors.push({ key, message: `${parsed.error}.` });
+    else if (parsed.quantity !== null) lines.push({ ...lineItem(key), quantity: parsed.quantity });
   }
   const again = (more: FormState["errors"], late?: LateErrors) =>
     showPriceList(token, fetchImpl, { quantities, note, errors: [...errors, ...more] }, late);
 
   if (errors.length) return again([]);
   if (lines.length === 0) return again([{ message: "Add at least one product." }]);
-  if (!/^[0-9a-f-]{36}$/i.test(key)) return again([{ message: "Please place your order again." }]);
+  if (!/^[0-9a-f-]{36}$/i.test(idempotencyKey)) return again([{ message: "Please place your order again." }]);
 
-  const placed = await api.place(token, { lines, note: note || undefined, idempotencyKey: key });
+  const placed = await api.place(token, { lines, note: note || undefined, idempotencyKey });
   if (placed.ok) return redirect(`${base(token)}/orders/${placed.body.id}`);
   if (placed.status === 404) {
     // A product id that is not in this business is also a 404; tell the two apart by the token.
@@ -83,8 +86,8 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
     return again(
       fields.map(([path, message]) => {
         const index = /^lines\[(\d+)\]/.exec(path);
-        const productId = index ? lines[Number(index[1])]?.productId : undefined;
-        return { message: message.endsWith(".") ? message : `${message}.`, productId };
+        const line = index ? lines[Number(index[1])] : undefined;
+        return { message: message.endsWith(".") ? message : `${message}.`, key: line && itemKey(line) };
       }),
     );
   }

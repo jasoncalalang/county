@@ -11,6 +11,8 @@ import static ph.com.ridgewell.county.api.ProductUnitApiTest.by;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.created;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.add;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.added;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.edit;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.priced;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
 
 import io.agroal.api.AgroalDataSource;
@@ -107,5 +109,39 @@ class AuditSellingUnitApiTest {
     add(s.ham(), sellingUnit(s.crate(), "24", "2400")).then().statusCode(422);
     add(s.ham(), sellingUnit(s.pack(), "24", "2400")).then().statusCode(422);
     assertEquals(1, entries(s).size());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "audit-selling-updated",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-selling-updated")})
+  void aRepriceAndARetireAreRecordedWithTheChangedFieldOnlyAndTheSameValuesAreNot()
+      throws SQLException {
+    Shop s = shop("audit-selling-updated");
+    long big = added(s.ham(), sellingUnit(s.crate(), "24", "2400"));
+    clock.pin(AT);
+    edit(s.ham(), big, priced("2400.00", true)).then().statusCode(200);
+    assertEquals(1, entries(s).size());
+
+    edit(s.ham(), big, priced("2500", true)).then().statusCode(200);
+    edit(s.ham(), big, priced("2500", false)).then().statusCode(200);
+    var entries = entries(s);
+    assertEquals(3, entries.size());
+    for (var entry : entries.subList(1, 3)) {
+      assertEquals("selling_unit_updated", entry.get("action"));
+      assertEquals(s.ham(), AuditRows.id(entry, "product_id"));
+      assertEquals(big, AuditRows.id(entry, "selling_unit_id"));
+      assertEquals(AT, AuditRows.instant(entry.get("at")));
+    }
+    assertEquals(List.of("price 2400.00 -> 2500.00"), changes(entries.get(1)));
+    assertEquals(List.of("active true -> false"), changes(entries.get(2)));
+
+    // Refused saves write none.
+    long second = added(s.ham(), sellingUnit(s.crate(), "12", "1300"));
+    edit(s.ham(), big, priced("2500", true)).then().statusCode(422);
+    edit(s.ham(), second, priced("0", true)).then().statusCode(422);
+    edit(s.ham(), 9_999_999, priced("5", true)).then().statusCode(404);
+    assertEquals(4, entries(s).size());
   }
 }

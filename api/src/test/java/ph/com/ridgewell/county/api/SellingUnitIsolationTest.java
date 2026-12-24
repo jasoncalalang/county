@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.api;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.add;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.edit;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.priced;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
 
 import io.agroal.api.AgroalDataSource;
@@ -75,5 +77,29 @@ class SellingUnitIsolationTest {
     assertEquals(ofB, stored(b));
     add(b.ham(), sellingUnit(b.crate(), "24", "2400")).then().statusCode(201);
     assertEquals("Case 24 2400.00 true", stored(b).getLast());
+  }
+
+  // I4
+  @Test
+  @TestSecurity(
+      user = "selling-iso-edit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-iso-edit")})
+  void aSellingUnitIsFoundOnlyUnderItsOwnProductInItsOwnBusiness() throws SQLException {
+    Shop a = another();
+    Shop b = shop("selling-iso-edit");
+    long rice;
+    try (Connection c = source.getConnection()) {
+      rice = ReportFixtures.product(c, b.tenant(), "Rice", "kg", "60");
+    }
+    var ofA = stored(a);
+    var ofB = stored(b);
+    notFound(edit(a.ham(), a.big(), priced("1", false)));
+    notFound(edit(b.ham(), a.big(), priced("1", false)));
+    notFound(edit(rice, b.big(), priced("1", false)));
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    edit(b.ham(), b.big(), priced("1400", true)).then().statusCode(200);
+    assertEquals("Box 12 1400.00 true", stored(b).getLast());
   }
 }

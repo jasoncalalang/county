@@ -370,4 +370,15 @@ class AuditChangesTest {
             new Change(Field.ACTIVE, null, "true")),
         AuditChanges.created(crate("2400", true)));
   }
+
+  @Test
+  void aSavedSellingUnitRecordsOnlyTheFieldsThatDiffer() {
+    var before = crate("2400", true);
+    assertEquals(List.of(), AuditChanges.sellingUnit(before, crate("2400.00", true)));
+    assertEquals(
+        List.of(
+            new Change(Field.PRICE, "2400.00", "2500.00"),
+            new Change(Field.ACTIVE, "true", "false")),
+        AuditChanges.sellingUnit(before, crate("2500", false)));
+  }
 }

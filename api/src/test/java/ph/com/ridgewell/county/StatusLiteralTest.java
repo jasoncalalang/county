@@ -33,12 +33,13 @@ class StatusLiteralTest {
   /** A status or actor value in single quotes (JPQL) or double quotes (Java). */
   private static final Pattern LITERAL = Pattern.compile("(['\"])(" + VALUES + ")\\1");
 
-  /** Quoted words that are not statuses: a JPQL property, a table name, a named parameter. */
+  /** Quoted words that are not statuses: a JPQL property, a table name, a named parameter, an input's field. */
   private static final List<Pattern> NOT_A_STATUS =
       List.of(
           Pattern.compile("Sort\\.\\w+\\(\"active\"\\)"),
           Pattern.compile("@Table\\(name = \"reseller\"\\)"),
-          Pattern.compile("params\\.put\\(\"reseller\","));
+          Pattern.compile("params\\.put\\(\"reseller\","),
+          Pattern.compile("Refusal\\.field\\(\"active\","));
 
   private static List<Path> javaFiles(Path directory) throws IOException {
     try (Stream<Path> files = Files.list(directory)) {

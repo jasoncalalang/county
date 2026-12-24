@@ -265,4 +265,95 @@ class SellingUnitApiTest {
         .body("detail", is("A product has at most 5 selling units"));
     assertEquals(five, stored(ham));
   }
+
+  static Response edit(long product, long sellingUnit, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .put("/api/products/" + product + "/selling-units/" + sellingUnit);
+  }
+
+  static String priced(String price, boolean active) {
+    return "{\"price\":" + price + ",\"active\":" + active + "}";
+  }
+
+  // U4
+  @Test
+  @TestSecurity(
+      user = "selling-edit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-edit")})
+  void aSellingUnitIsRepricedAndRetiredAndWhatItContainsNeverChanges() throws SQLException {
+    Shop s = shop("selling-edit");
+    long ham = created(body("Hamonado", by(s.pack()), "0"));
+    long big = added(ham, sellingUnit(s.crate(), "24", "2400"));
+    edit(ham, big, "{\"price\":2500,\"contains\":12,\"unitId\":" + s.pc() + "}")
+        .then()
+        .statusCode(200)
+        .body("id", is((int) big))
+        .body("unit", is("Case"))
+        .body("contains", is(24))
+        .body("price", is(2500.0f))
+        .body("active", is(true));
+    edit(ham, big, priced("2500", false)).then().statusCode(200).body("active", is(false));
+    // Left out, whether it is in use stays.
+    edit(ham, big, "{\"price\":2600}").then().statusCode(200).body("active", is(false));
+    assertEquals(List.of("pack 1 120.00 true", "Case 24 2600.00 false"), stored(ham));
+    assertEquals(new BigDecimal("120.00"), legacyPrice(ham));
+
+    // The base unit's price is the product's, and it can be retired: by the Case only.
+    edit(ham, base(ham), priced("125", false)).then().statusCode(200).body("contains", is(1));
+    assertEquals(List.of("pack 1 125.00 false", "Case 24 2600.00 false"), stored(ham));
+    assertEquals(new BigDecimal("125.00"), legacyPrice(ham));
+    edit(ham, 9_999_999, priced("125", true))
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+    edit(9_999_999, big, priced("125", true))
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+  }
+
+  // U5
+  @Test
+  @TestSecurity(
+      user = "selling-edit-bounds",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-edit-bounds")})
+  void aSavedSellingUnitsPriceIsBoundedAndItsUseIsTrueOrFalse() throws SQLException {
+    Shop s = shop("selling-edit-bounds");
+    long ham = created(body("Hamonado", by(s.pack()), "0"));
+    for (String price : List.of("null", "0", "-5", "1.005", "10000000000", "\"much\""))
+      refused(edit(ham, base(ham), priced(price, false)), "price", null);
+    refused(edit(ham, base(ham), "{\"price\":125,\"active\":\"often\"}"), "active", null);
+    assertEquals(List.of("pack 1 120.00 true"), stored(ham));
+    edit(ham, base(ham), priced("125", true)).then().statusCode(200);
+  }
+
+  // U7
+  @Test
+  @TestSecurity(
+      user = "selling-restore",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-restore")})
+  void aRetiredUnitLeavesItsPlaceAndIsNotRestoredBesideTheOneThatTookIt() throws SQLException {
+    Shop s = shop("selling-restore");
+    long ham = created(body("Hamonado", by(s.pack()), "0"));
+    long first = added(ham, sellingUnit(s.crate(), "24", "2400"));
+    edit(ham, first, priced("2400", false)).then().statusCode(200);
+    long second = added(ham, sellingUnit(s.crate(), "12", "1300"));
+    refused(
+        edit(ham, first, priced("2500", true)),
+        "active",
+        "This product is already sold by this unit");
+    assertEquals(
+        List.of("pack 1 120.00 true", "Case 24 2400.00 false", "Case 12 1300.00 true"),
+        stored(ham));
+    // The one in use is saved as such again, and the first comes back once it is retired.
+    edit(ham, second, priced("1300", true)).then().statusCode(200);
+    edit(ham, second, priced("1300", false)).then().statusCode(200);
+    edit(ham, first, priced("2400", true)).then().statusCode(200).body("active", is(true));
+  }
 }

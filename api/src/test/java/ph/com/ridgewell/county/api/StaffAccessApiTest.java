@@ -839,7 +839,9 @@ class StaffAccessApiTest {
   }
 
   /** Plan PI9, S7: the units a product is sold by. */
-  private static final List<String> SELLING_UNITS = List.of("POST products/{id}/selling-units");
+  private static final List<String> SELLING_UNITS =
+      List.of(
+          "POST products/{id}/selling-units", "PUT products/{id}/selling-units/{sellingUnitId}");
 
   private static Response sellingUnitWalk(World w, String operation) {
     String[] parts = operation.split(" ");

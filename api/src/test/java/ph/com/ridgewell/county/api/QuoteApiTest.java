@@ -421,7 +421,7 @@ class QuoteApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Longganisa\"," + inUnit("pack") + ",\"price\":50,\"active\":false}")
+        .body("{\"name\":\"Longganisa\"," + inUnit("pack") + ",\"active\":false}")
         .put("/api/products/" + s.other())
         .then()
         .statusCode(200);
@@ -806,7 +806,7 @@ class QuoteApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120,\"minOrderQuantity\":5}")
+        .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"minOrderQuantity\":5}")
         .put("/api/products/" + s.product())
         .then()
         .statusCode(200)
@@ -841,7 +841,7 @@ class QuoteApiTest {
               .longValue();
       gram = UnitFixtures.unit(c, tenant, "g", true);
     }
-    String onGrams = "\"name\":\"Hamonado\",\"price\":120,\"unitId\":" + gram;
+    String onGrams = "\"name\":\"Hamonado\",\"unitId\":" + gram;
     long quote = sentQuote(s);
     ProductUnitApiTest.save(s.product(), "{" + onGrams + "}")
         .then()
@@ -849,7 +849,7 @@ class QuoteApiTest {
         .body("detail", is("Unit cannot change after ordering"));
     // A product no quote and no order names still changes.
     ProductUnitApiTest.save(
-            s.other(), "{\"name\":\"Longganisa\",\"price\":50,\"unitId\":" + gram + "}")
+            s.other(), "{\"name\":\"Longganisa\",\"unitId\":" + gram + "}")
         .then()
         .statusCode(200);
     long order =

@@ -156,10 +156,11 @@ class ReviewRegressionTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"New product name\"," + inUnit("pack") + ",\"price\":125}")
+        .body("{\"name\":\"New product name\"," + inUnit("pack") + "}")
         .put("/api/products/" + f.product)
         .then()
         .statusCode(200);
+    CatalogFixtures.savePrice(f.product, "125");
     var second = place(f, 3);
     long secondId = second.getLong("id");
     assertEquals(

@@ -124,10 +124,10 @@ class AuditCatalogApiTest {
       throws SQLException {
     var shop = shop("audit-product-updated");
     clock.pin(AT);
-    String body = "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":135}";
+    String body = "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"minOrderQuantity\":5}";
     putProduct(shop.ham(), body).then().statusCode(200);
     putProduct(shop.ham(), body).then().statusCode(200);
-    putProduct(shop.ham(), "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":135.00}")
+    putProduct(shop.ham(), body.replace("5}", "5.000}"))
         .then()
         .statusCode(200);
     var entries = entries(shop.tenant());
@@ -135,11 +135,11 @@ class AuditCatalogApiTest {
     assertEquals("product_updated", entries.getFirst().get("action"));
     assertEquals(shop.ham(), AuditRows.id(entries.getFirst(), "product_id"));
     assertEquals(AT, at(entries.getFirst()));
-    assertEquals(List.of("price 120.00 -> 135.00"), changes(entries.getFirst()));
+    assertEquals(List.of("min_order_quantity 0 -> 5"), changes(entries.getFirst()));
 
     putProduct(
             shop.ham(),
-            "{\"name\":\"Hamonado Special\"," + inUnit("kg") + ",\"price\":135,\"active\":false,"
+            "{\"name\":\"Hamonado Special\"," + inUnit("kg") + ",\"active\":false,"
                 + "\"minOrderQuantity\":2}")
         .then()
         .statusCode(200);
@@ -150,7 +150,7 @@ class AuditCatalogApiTest {
             "name Hamonado -> Hamonado Special",
             "unit pack -> kg",
             "active true -> false",
-            "min_order_quantity 0 -> 2"),
+            "min_order_quantity 5 -> 2"),
         changes(second));
   }
 
@@ -162,16 +162,16 @@ class AuditCatalogApiTest {
   void aRefusedProductSaveRecordsNothing() throws SQLException {
     var shop = shop("audit-product-refused");
     // 422 at the boundary, and 422 from the service's own rule.
-    putProduct(shop.ham(), "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":0}")
+    putProduct(shop.ham(), "{\"name\":\" \"," + inUnit("pack") + "}")
         .then()
         .statusCode(422);
     putProduct(
             shop.ham(),
-            "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":130,\"minOrderQuantity\":1.5}")
+            "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"minOrderQuantity\":1.5}")
         .then()
         .statusCode(422);
     // 409: the name of another active product.
-    putProduct(shop.ham(), "{\"name\":\"Rice\"," + inUnit("pack") + ",\"price\":130}")
+    putProduct(shop.ham(), "{\"name\":\"Rice\"," + inUnit("pack") + "}")
         .then()
         .statusCode(409);
     api()
@@ -183,16 +183,16 @@ class AuditCatalogApiTest {
     try (Connection c = source.getConnection()) {
       DiscrepancyFixtures.order(c, shop, shop.rosa(), "placed", DiscrepancyFixtures.rice(shop, "2"));
     }
-    putProduct(shop.rice(), "{\"name\":\"Rice\"," + inUnit("pc") + ",\"price\":130}")
+    putProduct(shop.rice(), "{\"name\":\"Rice\"," + inUnit("pc") + "}")
         .then()
         .statusCode(409);
     // 404: no such product.
-    putProduct(Long.MAX_VALUE, "{\"name\":\"Ghost\"," + inUnit("pack") + ",\"price\":130}")
+    putProduct(Long.MAX_VALUE, "{\"name\":\"Ghost\"," + inUnit("pack") + "}")
         .then()
         .statusCode(404);
     assertEquals(List.of(), entries(shop.tenant()));
 
-    putProduct(shop.rice(), "{\"name\":\"Rice\"," + inUnit("kg") + ",\"price\":130}")
+    putProduct(shop.rice(), "{\"name\":\"Red rice\"," + inUnit("kg") + "}")
         .then()
         .statusCode(200);
     assertEquals(1, entries(shop.tenant()).size());
@@ -210,7 +210,7 @@ class AuditCatalogApiTest {
     api()
         .header("X-Actor", owner(other.tenant()))
         .body(
-            "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":150,\"actorUserId\":"
+            "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"minOrderQuantity\":5,\"actorUserId\":"
                 + owner(other.tenant())
                 + ",\"tenantId\":"
                 + other.tenant()
@@ -222,7 +222,7 @@ class AuditCatalogApiTest {
     var entry = entries(shop.tenant()).getFirst();
     assertEquals(owner(shop.tenant()), AuditRows.id(entry, "actor_user_id"));
     assertEquals(AT, at(entry));
-    assertEquals(List.of("price 120.00 -> 150.00"), changes(entry));
+    assertEquals(List.of("min_order_quantity 0 -> 5"), changes(entry));
     assertEquals(List.of(), entries(other.tenant()));
   }
 

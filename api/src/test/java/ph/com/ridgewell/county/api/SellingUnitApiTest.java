@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.body;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.by;
+import static ph.com.ridgewell.county.api.ProductUnitApiTest.change;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.create;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.created;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.save;
@@ -94,10 +95,11 @@ class SellingUnitApiTest {
       user = "selling-base-price",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-base-price")})
-  void aSavedPriceIsTheBaseUnitsAndTheOldReleasesAlike() throws SQLException {
+  void theBaseUnitsPriceIsThatOfAProductWithOneVariant() throws SQLException {
     Shop s = shop("selling-base-price");
     long ham = created(body("Hamonado", by(s.pack()), "0"));
-    save(ham, body("Hamonado", by(s.pack()), "0").replace("120", "130.50"))
+    edit(ham, base(ham), priced("130.50", true)).then().statusCode(200);
+    save(ham, change("Hamonado", by(s.pack()), "0"))
         .then()
         .statusCode(200)
         .body("price", is(130.5f))
@@ -380,11 +382,11 @@ class SellingUnitApiTest {
     }
   }
 
-  /** A save on another unit, with another name and price, is refused and leaves everything. */
+  /** A save on another unit, with another name, is refused and leaves everything. */
   private void theUnitStays(Shop s, long product, long unit) throws SQLException {
     var before = stored(product);
     int entries = entries(s.tenant());
-    save(product, body("Renamed", by(unit), "0").replace("120", "99"))
+    save(product, change("Renamed", by(unit), "0"))
         .then()
         .statusCode(409)
         .contentType("application/problem+json")
@@ -413,7 +415,7 @@ class SellingUnitApiTest {
     edit(ham, big, priced("2400", false)).then().statusCode(200);
     theUnitStays(s, ham, s.pc());
     // Everything else about the product still changes.
-    save(ham, body("Hamonado Special", by(s.pack()), "0")).then().statusCode(200);
+    save(ham, change("Hamonado Special", by(s.pack()), "0")).then().statusCode(200);
   }
 
   // U9: both refusals hold, and the one from before bigger units is the one given.
@@ -440,7 +442,7 @@ class SellingUnitApiTest {
           "",
           new ReportFixtures.Line(ham, "Hamonado", "pack", "2", "120"));
     }
-    save(ham, body("Hamonado", by(s.pc()), "0"))
+    save(ham, change("Hamonado", by(s.pc()), "0"))
         .then()
         .statusCode(409)
         .body("detail", is("Unit cannot change after ordering"));
@@ -456,13 +458,13 @@ class SellingUnitApiTest {
     Shop s = shop("selling-base-moves");
     long ham = created(body("Hamonado", by(s.pack()), "0"));
     long base = base(ham);
-    save(ham, body("Hamonado", by(s.kg()), "0.5").replace("120", "99"))
+    save(ham, change("Hamonado", by(s.kg()), "0.5"))
         .then()
         .statusCode(200)
         .body("unit", is("kg"))
         .body("unitId", is((int) s.kg()))
         .body("sellingUnits.id", contains((int) base))
         .body("sellingUnits.unitId", contains((int) s.kg()));
-    assertEquals(List.of("kg 1 99.00 true"), stored(ham));
+    assertEquals(List.of("kg 1 120.00 true"), stored(ham));
   }
 }

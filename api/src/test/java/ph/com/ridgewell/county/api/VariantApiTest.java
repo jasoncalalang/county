@@ -517,4 +517,36 @@ class VariantApiTest {
       return CatalogFixtures.firstVariant(c, product);
     }
   }
+
+  // V11
+  @Test
+  @TestSecurity(
+      user = "variant-product-price",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-product-price")})
+  void aPriceSentWithAProductIsRefusedAndChangesNothing() throws SQLException {
+    SizeShop s = shop("variant-product-price");
+    String rice = "{\"name\":\"Red rice\"," + CatalogFixtures.inUnit("kg") + ",\"minOrderQuantity\":2";
+    String before = given().basePath("").get("/api/products").asString();
+    for (long product : new long[] {s.rice(), s.ham()})
+      for (String price : List.of("99", "120", "0", "1.005"))
+        refused(
+            ProductUnitApiTest.save(product, rice + ",\"price\":" + price + "}"),
+            "price",
+            "Change a price on its selling unit");
+    assertEquals(before, given().basePath("").get("/api/products").asString());
+
+    ProductUnitApiTest.save(s.rice(), rice + ",\"active\":false}")
+        .then()
+        .statusCode(200)
+        .body("name", is("Red rice"))
+        .body("minOrderQuantity", is(2))
+        .body("active", is(false))
+        .body("sellingUnits.price", contains(99.99f));
+    ProductUnitApiTest.create(rice.replace("Red", "Black") + ",\"price\":61.5}")
+        .then()
+        .statusCode(201)
+        .body("price", is(61.5f))
+        .body("sellingUnits.price", contains(61.5f));
+  }
 }

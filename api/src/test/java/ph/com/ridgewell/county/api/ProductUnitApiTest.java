@@ -39,13 +39,18 @@ class ProductUnitApiTest {
     }
   }
 
-  /** A product body whose unit part is {@code unit}, as JSON members, or none. */
+  /** A new product at 120.00 whose unit part is {@code unit}, as JSON members, or none. */
   static String body(String name, String unit, String minimum) {
+    return change(name, unit, minimum).replaceFirst("\\}$", ",\"price\":120}");
+  }
+
+  /** The same product saved, which has no price of its own. */
+  static String change(String name, String unit, String minimum) {
     return "{\"name\":\""
         + name
         + "\","
         + (unit.isEmpty() ? "" : unit + ",")
-        + "\"price\":120,\"minOrderQuantity\":"
+        + "\"minOrderQuantity\":"
         + minimum
         + "}";
   }
@@ -124,12 +129,12 @@ class ProductUnitApiTest {
         .body("items.unit", contains("Tray", "g"))
         .body("items.unitId", contains((int) s.tray(), (int) s.gram()))
         .body("items.fractional", contains(false, true));
-    save(siomai, body("Siomai", by(s.gram()), "0.5"))
+    save(siomai, change("Siomai", by(s.gram()), "0.5"))
         .then()
         .statusCode(200)
         .body("unit", is("g"))
         .body("fractional", is(true));
-    save(siomai, body("Siomai", by(s.pack()), "2")).then().statusCode(200).body("unit", is("pack"));
+    save(siomai, change("Siomai", by(s.pack()), "2")).then().statusCode(200).body("unit", is("pack"));
     assertEquals("Siomai " + s.pack(), stored(s.tenant()).getFirst());
   }
 
@@ -182,15 +187,15 @@ class ProductUnitApiTest {
     // A unit's code is what a client from before units sent (plan PI10, PU1).
     for (String unitPart : List.of("", "\"unitId\":null", "\"unit\":\"pack\"", "\"unit\":\"box\"")) {
       refused(create(body("Lihim", unitPart, "0")), "unitId", "Choose a unit");
-      refused(save(siomai, body("Lihim", unitPart, "0")), "unitId", "Choose a unit");
+      refused(save(siomai, change("Lihim", unitPart, "0")), "unitId", "Choose a unit");
     }
     for (String id : List.of("0", "-1", "\"tray\"")) {
       refused(create(body("Lihim", "\"unitId\":" + id, "0")), "unitId", null);
-      refused(save(siomai, body("Lihim", "\"unitId\":" + id, "0")), "unitId", null);
+      refused(save(siomai, change("Lihim", "\"unitId\":" + id, "0")), "unitId", null);
     }
     // Unknown, so not found.
     create(body("Lihim", by(9_999_999), "0")).then().statusCode(404).body("detail", is("Not found"));
-    save(siomai, body("Lihim", by(9_999_999), "0"))
+    save(siomai, change("Lihim", by(9_999_999), "0"))
         .then()
         .statusCode(404)
         .body("detail", is("Not found"));
@@ -211,8 +216,8 @@ class ProductUnitApiTest {
     String message = "This unit is retired";
     refused(create(body("Lumpia", by(s.tray()), "0")), "unitId", message);
     refused(create(body("Lumpia", by(s.kg()), "0")), "unitId", message);
-    refused(save(rice, body("Rice", by(s.tray()), "0")), "unitId", message);
-    save(siomai, body("Siomai Special", by(s.tray()), "0"))
+    refused(save(rice, change("Rice", by(s.tray()), "0")), "unitId", message);
+    save(siomai, change("Siomai Special", by(s.tray()), "0"))
         .then()
         .statusCode(200)
         .body("name", is("Siomai Special"))
@@ -247,11 +252,11 @@ class ProductUnitApiTest {
           new ReportFixtures.Line(siomai, "Siomai", "pc", "2", "120"));
     }
     for (long unit : List.of(pc, s.gram()))
-      save(siomai, body("Siomai", by(unit), "0"))
+      save(siomai, change("Siomai", by(unit), "0"))
           .then()
           .statusCode(409)
           .body("detail", is("Unit cannot change after ordering"));
-    save(siomai, body("Siomai Special", by(s.tray()), "0")).then().statusCode(200);
+    save(siomai, change("Siomai Special", by(s.tray()), "0")).then().statusCode(200);
     assertEquals(List.of("Siomai Special " + s.tray()), stored(s.tenant()));
   }
 
@@ -269,9 +274,9 @@ class ProductUnitApiTest {
     long saffron = created(body("Saffron", by(s.gram()), "0.5"));
     // The stored minimum is judged by the new unit.
     refused(
-        save(saffron, "{\"name\":\"Saffron\",\"price\":120," + by(s.tray()) + "}"),
+        save(saffron, "{\"name\":\"Saffron\"," + by(s.tray()) + "}"),
         "minOrderQuantity",
         message);
-    save(saffron, body("Saffron", by(s.tray()), "3")).then().statusCode(200);
+    save(saffron, change("Saffron", by(s.tray()), "3")).then().statusCode(200);
   }
 }

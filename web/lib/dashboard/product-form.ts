@@ -1,4 +1,4 @@
-import type { ProductInput, ProductView, UnitView } from "../api-types";
+import type { ProductInput, ProductView, SellingUnitEditInput, SellingUnitView, UnitView } from "../api-types";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import { parseQuantity, takesFractions } from "../quantity";
 import { readPrice } from "./price";
@@ -81,6 +81,21 @@ export function productBody(product: ProductView, change: Partial<ProductInput>)
     minOrderQuantity: product.minOrderQuantity,
     ...change,
   };
+}
+
+/** The base selling unit of a product with one variant, which has its price; null when each of several has its own. */
+export function basePrice(product: Pick<ProductView, "sellingUnits">): SellingUnitView | null {
+  throw new Error(`not built: ${product}`);
+}
+
+/** The save of a new price typed on a product's row: on its base selling unit. Null when there is none or it does not read. */
+export function basePriceEdit(product: Pick<ProductView, "id" | "sellingUnits">, text: string): { path: string; body: SellingUnitEditInput } | null {
+  throw new Error(`not built: ${product} ${text}`);
+}
+
+/** What a product's row shows as its price: that of its one variant, or how many variants have their own. */
+export function priceCell(product: Pick<ProductView, "sellingUnits">): string {
+  throw new Error(`not built: ${product}`);
 }
 
 /** The messages for a refused add-product request. */

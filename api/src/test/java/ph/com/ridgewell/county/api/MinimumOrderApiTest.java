@@ -52,12 +52,12 @@ class MinimumOrderApiTest {
   }
 
   /** The JSON of a product; {@code minimum} is the raw JSON value, or null to leave it out. */
-  private static String productBody(String name, String unit, String minimum) {
+  private static String productBody(String name, String unit, String price, String minimum) {
     return "{\"name\":\""
         + name
         + "\","
         + inUnit(unit)
-        + ",\"price\":120"
+        + price
         + (minimum == null ? "" : ",\"minOrderQuantity\":" + minimum)
         + "}";
   }
@@ -66,7 +66,7 @@ class MinimumOrderApiTest {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body(productBody(name, unit, minimum))
+        .body(productBody(name, unit, ",\"price\":120", minimum))
         .post("/api/products");
   }
 
@@ -78,7 +78,7 @@ class MinimumOrderApiTest {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body(productBody(name, unit, minimum))
+        .body(productBody(name, unit, "", minimum))
         .put("/api/products/" + id);
   }
 

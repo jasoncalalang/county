@@ -3759,7 +3759,7 @@ test("selling units: a slow answer after Done leaves the price saved in the prod
   await expect(row.getByRole("button", { name: "₱125.00" })).toBeVisible();
   const sent = page.waitForRequest((r) => r.method() === "PUT");
   await row.getByRole("switch").click();
-  expect((await sent).postDataJSON()).toMatchObject({ price: 125, active: false });
+  expect((await sent).postDataJSON()).toEqual({ name: "Longganisa", unitId: 2, active: false, minOrderQuantity: 0 });
 });
 
 test("selling units: a slow answer after Done leaves the price saved in the dialog opened again", async ({ browser, baseURL, request }) => {
@@ -3804,6 +3804,43 @@ test("selling units: a slow answer after Done leaves the rows of a search made m
 });
 
 const PRODUCT = /\/products\/\d+$/;
+
+// Plan PI10, F3: the API refuses a price sent with a product.
+test("products: a name and the switch are saved on the product, a price on its base selling unit", async ({ browser, baseURL, request }) => {
+  await caseBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const sent: { path: string; body: unknown }[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PUT") sent.push({ path: new URL(r.url()).pathname.replace(/\d+/g, "#"), body: r.postDataJSON() });
+  });
+  const row = page.getByRole("table").getByRole("row", { name: /Longganisa/ });
+  await row.getByRole("button", { name: "Longganisa", exact: true }).click();
+  await row.getByLabel("Name of Longganisa").fill("Longganisa Recado");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByRole("button", { name: "Longganisa Recado", exact: true })).toBeVisible();
+  await row.getByRole("switch").click();
+  await expect(row.getByText("Inactive")).toBeVisible();
+  await row.getByRole("switch").click();
+  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "₱110.00" }).click();
+  await row.getByLabel("Price of Longganisa Recado").fill("0");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByText("Enter a price above ₱0.00.")).toBeVisible();
+  await row.getByLabel("Price of Longganisa Recado").fill("125");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByRole("button", { name: "₱125.00" })).toBeVisible();
+
+  const product = { name: "Longganisa Recado", unitId: 2, minOrderQuantity: 0 };
+  expect(sent).toEqual([
+    { path: "/api/products/#", body: { ...product, active: true } },
+    { path: "/api/products/#", body: { ...product, active: false } },
+    { path: "/api/products/#", body: { ...product, active: true } },
+    { path: "/api/products/#/selling-units/#", body: { price: 125 } },
+  ]);
+  await page.reload();
+  await expect(row.getByRole("button", { name: "₱125.00" })).toBeVisible();
+});
 
 test("products: a slow answer to a save leaves the rows of a search made meanwhile", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, { products: [["Tocino", "kg", 320], ["Ham", "kg", 400]] });
@@ -3857,7 +3894,7 @@ test("selling units: a refusal is said on the form, and markup in a unit's name 
 test("selling units: the reseller orders by the Case and by the pack, and the order, a quote and a report each show two lines", async ({ browser, baseURL, request }) => {
   const link = await caseBusiness(request);
   const id = await productIdOf(request, "Longganisa");
-  const minimum = await request.put(`${API}/products/${id}`, { headers: OWNER, data: { name: "Longganisa", unitId: 2, price: 110, minOrderQuantity: 20 } });
+  const minimum = await request.put(`${API}/products/${id}`, { headers: OWNER, data: { name: "Longganisa", unitId: 2, minOrderQuantity: 20 } });
   expect(minimum.status()).toBe(200);
 
   const phone = await browser.newContext({ javaScriptEnabled: false, viewport: { width: PHONE, height: 844 } });

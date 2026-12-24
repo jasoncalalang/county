@@ -77,7 +77,7 @@ class AuditTransactionApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Hamonado Special\"," + inUnit("pack") + ",\"price\":140}")
+        .body("{\"name\":\"Hamonado Special\"," + inUnit("pack") + "}")
         .put("/api/products/" + shop.ham())
         .then()
         .statusCode(200);
@@ -106,7 +106,7 @@ class AuditTransactionApiTest {
                 given()
                     .basePath("")
                     .contentType("application/json")
-                    .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":140}")
+                    .body("{\"name\":\"Hamonado Special\"," + inUnit("pack") + "}")
                     .put("/api/products/" + shop.ham()));
     assertEquals(200, response.statusCode());
     assertEquals(after, lastAt(shop.tenant()));

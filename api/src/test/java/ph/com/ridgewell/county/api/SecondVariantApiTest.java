@@ -86,18 +86,18 @@ class SecondVariantApiTest {
               .body("items[0].price", nullValue())
               .body("items[0].sellingUnits.id", everyUnit);
 
-          String saved = "{\"name\":\"Ham\"," + inUnit("pack") + ",\"price\":125}";
+          String saved = "{\"name\":\"Ham\"," + inUnit("pack") + "}";
           send("PUT", "/api/products/" + s.ham(), saved)
               .then()
               .statusCode(200)
               .body("price", nullValue())
-              .body("sellingUnits.price", contains(125.0f, 2400.0f, 55.0f, 300.0f));
+              .body("sellingUnits.price", contains(120.0f, 2400.0f, 55.0f, 300.0f));
 
           SellingUnitOrderingApiTest.place(s.ben(), by(s.pack(), "2"))
               .then()
               .statusCode(201)
               .body("lines.sellingUnitId", contains(i(s.pack())))
-              .body("total", is(250.0f));
+              .body("total", is(240.0f));
 
           String tierPrice =
               "/api/products/"
@@ -147,12 +147,12 @@ class SecondVariantApiTest {
     withSecondVariants(
         "second-variant-unit",
         (c, s, second) -> {
-          String inPc = "," + inUnit("pc") + ",\"price\":61}";
+          String inPc = "," + inUnit("pc") + "}";
           send("PUT", "/api/products/" + s.rice(), "{\"name\":\"Rice\"" + inPc)
               .then()
               .statusCode(200)
               .body("sellingUnits.unit", contains("pc", "pc"))
-              .body("sellingUnits.price", contains(61.0f, 44.0f));
+              .body("sellingUnits.price", contains(99.99f, 44.0f));
           TestSql.execute(c, "DELETE FROM selling_unit WHERE id = ?", s.crate());
           send("PUT", "/api/products/" + s.ham(), "{\"name\":\"Ham\"" + inPc)
               .then()

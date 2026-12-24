@@ -270,7 +270,11 @@ class VariantSchemaTest {
       CaseShop s = CaseShop.make(c, "variant-legacy");
       String bun = "{\"name\":\"Bun\"," + CatalogFixtures.inUnit("pc") + ",\"price\":6}";
       long product = idOf(saved("POST", "/api/products", bun, 201));
-      saved("PUT", "/api/products/" + product, bun.replace("Bun", "Ube bun"), 200);
+      saved(
+          "PUT",
+          "/api/products/" + product,
+          "{\"name\":\"Ube bun\"," + CatalogFixtures.inUnit("pc") + "}",
+          200);
       String base = CatalogFixtures.basePath(product);
       saved("PUT", base, "{\"price\":7,\"active\":true}", 200);
       saved("PUT", base + "/tier-prices/" + s.gold(), "{\"price\":5}", 200);

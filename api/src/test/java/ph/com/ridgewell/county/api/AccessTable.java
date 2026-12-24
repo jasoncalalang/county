@@ -124,7 +124,8 @@ final class AccessTable {
       case "PUT settings/order-window" -> "{\"restrictedDays\":[]}";
       case "PUT settings/delivery-calendar/cutoffs" -> "{\"cutoffs\":[]}";
       case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[]}";
-      case "POST products", "PUT products/{id}" -> product;
+      case "POST products" -> product;
+      case "PUT products/{id}" -> "{\"name\":\"Walk product\",\"unitId\":1}";
       case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
       case "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->
           "{\"price\":100}";

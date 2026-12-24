@@ -108,16 +108,14 @@ describe("withSellingUnit", () => {
     expect(withSellingUnit(product, sold(12, 4, 6)).sellingUnits?.map((s) => s.id)).toEqual([10, 11, 12]);
     const saved = withSellingUnit(product, { ...sold(11, 2, 24), price: 250 });
     expect(saved.sellingUnits?.map((s) => s.price)).toEqual([100, 250]);
-    expect(saved.price).toBe(100);
   });
 
-  it("gives the product the price of its base unit", () => {
-    expect(withSellingUnit(product, { ...base, price: 115 })).toMatchObject({ price: 115, sellingUnits: [{ id: 10, price: 115 }, { id: 11 }] });
+  it("replaces the base unit, whose price is the product's", () => {
+    expect(withSellingUnit(product, { ...base, price: 115 }).sellingUnits).toMatchObject([{ id: 10, price: 115 }, { id: 11, price: 100 }]);
   });
 
   it("leaves the product it was given as it was", () => {
     withSellingUnit(product, { ...base, price: 115 });
-    expect(product.price).toBe(100);
     expect(product.sellingUnits?.[0].price).toBe(100);
   });
 });

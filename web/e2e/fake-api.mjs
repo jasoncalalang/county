@@ -728,8 +728,9 @@ function saveSellingUnit(res, product, sold, { price, active = sold.active }) {
 }
 /** A product as the API sends it; one from before units names only the code. */
 function productView(p) {
-  const { unitId, fractional, sellingUnits, ...rest } = p;
-  if (!db.legacy) return { ...rest, unitId, fractional, sellingUnits: sellingUnits.map(sellingUnitView) };
+  const { unitId, fractional, ...product } = p;
+  const rest = { ...product, sellingUnits: p.sellingUnits.map(sellingUnitView) };
+  if (!db.legacy) return { ...rest, unitId, fractional };
   return { ...rest, unit: db.units.find((u) => u.id === unitId).code ?? (fractional ? "kg" : "pc") };
 }
 function addProduct(input, unit) {
@@ -1200,12 +1201,13 @@ createServer(async (req, res) => {
       const p = db.products.find((q) => q.id === Number(x[1]));
       if (!p) return problem(res, 404, "Not found");
       const input = await body(req);
+      if (input.price !== undefined) return field(res, "price", "Change a price on its selling unit");
       // Like the API, a minimum left out keeps the stored one.
       const unit = checkedProductUnit(res, input, p);
       if (!unit) return;
       if (unit.id !== p.unitId && p.sellingUnits.length > 1) return problem(res, 409, "Base unit cannot change while the product has bigger selling units");
-      const { name, price, active = p.active, minOrderQuantity = p.minOrderQuantity } = input;
-      return send(res, 200, productView(sell(Object.assign(p, { name, price, active, minOrderQuantity }), unit)));
+      const { name, active = p.active, minOrderQuantity = p.minOrderQuantity } = input;
+      return send(res, 200, productView(sell(Object.assign(p, { name, active, minOrderQuantity }), unit)));
     }
     if ((x = m(/^\/products\/(\d+)\/selling-units(?:\/(\d+))?$/)) && req.method === (x[2] ? "PUT" : "POST")) {
       // An API from before selling units has neither path.

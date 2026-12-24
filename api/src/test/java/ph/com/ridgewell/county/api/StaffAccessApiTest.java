@@ -309,7 +309,7 @@ class StaffAccessApiTest {
         given()
             .basePath("")
             .contentType("application/json")
-            .body(change)
+            .body(change.replace(",\"price\":999", ""))
             .put("/api/products/" + w.product));
     assertEquals(before, everythingOf(w));
   }
@@ -398,11 +398,11 @@ class StaffAccessApiTest {
     given()
         .basePath("")
         .contentType(json)
-        .body("{\"name\":\"Renamed\",\"unitId\":" + w.unit + ",\"price\":999,\"active\":false}")
+        .body("{\"name\":\"Renamed\",\"unitId\":" + w.unit + ",\"active\":false}")
         .put("/api/products/" + w.product)
         .then()
         .statusCode(200)
-        .body("price", equalTo(999.0f));
+        .body("name", equalTo("Renamed"));
     given()
         .basePath("")
         .contentType(json)

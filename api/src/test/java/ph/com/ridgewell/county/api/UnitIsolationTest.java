@@ -117,7 +117,7 @@ class UnitIsolationTest {
         ProductUnitApiTest.created(
             ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(b.unit()), "0"));
     ProductUnitApiTest.save(
-            siomai, ProductUnitApiTest.body("Stolen", ProductUnitApiTest.by(a.unit()), "0"))
+            siomai, ProductUnitApiTest.change("Stolen", ProductUnitApiTest.by(a.unit()), "0"))
         .then()
         .statusCode(404)
         .body("detail", is("Not found"));

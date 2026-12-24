@@ -108,7 +108,7 @@ class IsolationApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Changed\"," + inUnit("pack") + ",\"price\":1,\"active\":false}")
+        .body("{\"name\":\"Changed\"," + inUnit("pack") + ",\"active\":false}")
         .put("/api/products/" + other.product)
         .then()
         .statusCode(404);
@@ -400,7 +400,7 @@ class IsolationApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120,\"active\":false}")
+        .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"active\":false}")
         .put("/api/products/" + f.product)
         .then()
         .statusCode(200);
@@ -611,7 +611,7 @@ class IsolationApiTest {
     Fixture other = fixture("isolation-minimum");
     Fixture a = fixture("minimum-owner-" + UUID.randomUUID());
     String setMinimum =
-        "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120,\"minOrderQuantity\":5}";
+        "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"minOrderQuantity\":5}";
 
     given()
         .basePath("")
@@ -1480,7 +1480,7 @@ class IsolationApiTest {
             given().basePath("").contentType(json).body("{\"name\":\"X\",\"mobile\":\"+639170000001\"}")
                 .put("/api/resellers/" + reseller),
             given().basePath("").post("/api/resellers/" + reseller + "/block"),
-            given().basePath("").contentType(json).body("{\"name\":\"X\",\"unitId\":1,\"price\":1}")
+            given().basePath("").contentType(json).body("{\"name\":\"X\",\"unitId\":1}")
                 .put("/api/products/" + product),
             given().basePath("").contentType(json).body("{\"priceTierId\":null}")
                 .put("/api/resellers/" + reseller + "/price-tier"));
@@ -1759,7 +1759,7 @@ class IsolationApiTest {
     java.util.List<String> found = new java.util.ArrayList<>();
     for (String[] call :
         new String[][] {
-          {"PUT", "/api/products/" + a.ham(), "{\"name\":\"X\"," + inUnit("pack") + ",\"price\":1}"},
+          {"PUT", "/api/products/" + a.ham(), "{\"name\":\"X\"," + inUnit("pack") + "}"},
           {"PUT", basePath(a.ham()) + "/tier-prices/" + aTier, "{\"price\":1}"},
           {"DELETE", basePath(a.ham()) + "/tier-prices/" + aTier, null},
           {"PUT", "/api/price-tiers/" + aTier, "{\"name\":\"X\",\"active\":true}"},

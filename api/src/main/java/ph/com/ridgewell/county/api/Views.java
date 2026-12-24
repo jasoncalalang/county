@@ -411,6 +411,7 @@ public final class Views {
                 "price_tier_updated",
                 "tier_price_set",
                 "tier_price_cleared",
+                "unit_created",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -440,6 +441,7 @@ public final class Views {
       @Schema(nullable = true) Long quoteNumber,
       @Schema(nullable = true) String staffName,
       @Schema(nullable = true) Long invitationId,
+      @Schema(nullable = true) String unitName,
       List<AuditChange> changes) {}
 
   @Schema(
@@ -452,6 +454,7 @@ public final class Views {
               enumeration = {
                 "name",
                 "unit",
+                "fractional",
                 "price",
                 "active",
                 "min_order_quantity",

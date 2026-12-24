@@ -19,6 +19,7 @@ final class AuditViews {
         e.quoteNumber(),
         e.staffName(),
         e.invitationId(),
+        e.unitName(),
         e.changes().stream()
             .map(c -> new Views.AuditChange(c.field().wire(), c.from(), c.to()))
             .toList());

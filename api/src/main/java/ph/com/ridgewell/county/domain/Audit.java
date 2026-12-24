@@ -163,7 +163,7 @@ public final class Audit {
     }
 
     public static Target unit(long id) {
-      throw new UnsupportedOperationException();
+      return new Target(Kind.UNIT, null, null, null, null, null, null, id);
     }
 
     public static Target reseller(long id) {

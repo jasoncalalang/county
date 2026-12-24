@@ -19,6 +19,7 @@ components:
           enum:
           - name
           - unit
+          - fractional
           - price
           - active
           - min_order_quantity
@@ -60,6 +61,7 @@ components:
           - price_tier_updated
           - tier_price_set
           - tier_price_cleared
+          - unit_created
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -114,6 +116,10 @@ components:
           - integer
           - "null"
           format: int64
+        unitName:
+          type:
+          - string
+          - "null"
         changes:
           type: array
           items:
@@ -1369,6 +1375,18 @@ components:
       type: string
       format: uuid
       pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+    Unit:
+      type: object
+      required:
+      - name
+      - fractional
+      properties:
+        name:
+          type: string
+          pattern: \S
+          maxLength: 20
+        fractional:
+          type: boolean
     UnitView:
       description: One of the business's own units
       type: object
@@ -3447,6 +3465,30 @@ paths:
         "403":
           description: Not Allowed
       summary: Units
+      security:
+      - SecurityScheme: []
+    post:
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Unit"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Unit
       security:
       - SecurityScheme: []
 info:

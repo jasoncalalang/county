@@ -28,6 +28,9 @@ public final class Requests {
    */
   public record DayCutoff(int day, String cutoff) {}
 
+  /** A new unit: its name, and whether it takes fractions, which nothing changes afterwards. */
+  public record Unit(String name, boolean fractional) {}
+
   /**
    * A product's name, unit, price and minimum order per delivery date. {@code active} and {@code
    * minOrderQuantity} are null when the caller left them unset: the stored value is kept.

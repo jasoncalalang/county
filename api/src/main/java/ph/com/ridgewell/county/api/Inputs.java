@@ -63,6 +63,14 @@ public final class Inputs {
     }
   }
 
+  /** A new unit. Whether it takes fractions is said once, here. */
+  public record Unit(
+      @NotBlank @Size(max = 20) @Storable String name, @NotNull Boolean fractional) {
+    Requests.Unit toRequest() {
+      return new Requests.Unit(name, fractional);
+    }
+  }
+
   public record Product(
       @NotBlank @Size(max = 80) @Storable String name,
       @Pattern(regexp = "pack|kg|pc") @NotNull String unit,

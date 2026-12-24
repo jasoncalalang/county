@@ -287,6 +287,7 @@ public final class Results {
       Long quoteNumber,
       String staffName,
       Long invitationId,
+      String unitName,
       List<AuditChange> changes) {}
 
   public record AuditChange(Audit.Field field, String from, String to) {}

@@ -164,7 +164,7 @@ class LineUnitNameApiTest {
   private void theTriggers(String state) throws SQLException {
     try (Connection c = source.getConnection()) {
       for (String table : LINE_TABLES)
-        TestSql.execute(c, "ALTER TABLE " + table + " " + state + " TRIGGER line_fill_unit");
+        TestSql.execute(c, "ALTER TABLE " + table + " " + state + " TRIGGER line_fill_item");
     }
   }
 

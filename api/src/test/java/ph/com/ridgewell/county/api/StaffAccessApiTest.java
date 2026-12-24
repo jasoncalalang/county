@@ -147,6 +147,8 @@ class StaffAccessApiTest {
                   "INSERT INTO price_tier(tenant_id,name) VALUES (?, 'Wholesale') RETURNING id",
                   tenant));
       CatalogFixtures.tierPrice(c, tenant, product, tier, "100");
+      long variant = CatalogFixtures.firstVariant(c, product);
+      TestSql.execute(c, "UPDATE product_variant SET label = '250 g' WHERE id = ?", variant);
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       long reseller =
           TestSql.id(
@@ -162,7 +164,7 @@ class StaffAccessApiTest {
           tier,
           reseller,
           UnitFixtures.unit(c, tenant, "crate", false),
-          CatalogFixtures.firstVariant(c, product),
+          variant,
           SellingUnitFixtures.base(c, product));
     }
   }
@@ -846,9 +848,10 @@ class StaffAccessApiTest {
     assertEquals(before, everythingOf(w));
   }
 
-  /** Plan PI9, S7: the units a product is sold by. */
+  /** Plan PI9, S7: the units a product is sold by. Plan PI10, S2: the variants they are of. */
   private static final List<String> SELLING_UNITS =
       List.of(
+          "POST products/{id}/variants",
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
           "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",

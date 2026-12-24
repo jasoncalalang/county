@@ -172,6 +172,7 @@ public class Catalog {
         base.price(),
         p.active,
         p.minOrderQuantity,
+        List.of(),
         sold);
   }
 }

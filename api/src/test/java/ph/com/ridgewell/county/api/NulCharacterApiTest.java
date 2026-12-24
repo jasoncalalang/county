@@ -161,6 +161,24 @@ class NulCharacterApiTest {
 
   @Test
   @TestSecurity(
+      user = "nul-variant",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-variant")})
+  void aVariantsLabelWithANulCharacterIsRefusedOnTheLabel() {
+    business();
+    long product =
+        json("POST", "/api/products", "{\"name\":\"Ham\"," + inUnit("pack") + ",\"price\":120}")
+            .then().statusCode(201).extract().jsonPath().getLong("id");
+    refused(
+        json(
+            "POST",
+            "/api/products/" + product + "/variants",
+            "{\"label\":\"" + BAD + "\",\"price\":120}"),
+        "label");
+  }
+
+  @Test
+  @TestSecurity(
       user = "nul-reseller",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-reseller")})

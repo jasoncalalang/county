@@ -100,10 +100,12 @@ class ProductListApiTest {
     assertEquals(Set.of("items", "nextCursor"), json.getMap("$").keySet());
     assertEquals(3, json.getList("items").size());
     assertNull(json.get("nextCursor"));
-    // The row shape is the one the list had, with the unit's id, its fractions and the selling units.
+    // The row shape is the one the list had, with the unit's id, its fractions, the variants and the
+    // selling units.
     assertEquals(
         Set.of(
-            "id", "name", "unit", "unitId", "fractional", "price", "active", "minOrderQuantity", "sellingUnits"),
+            "id", "name", "unit", "unitId", "fractional", "price", "active", "minOrderQuantity",
+            "variants", "sellingUnits"),
         json.getMap("items[0]").keySet());
   }
 

@@ -27,6 +27,7 @@ public final class Audit {
     TIER_PRICE,
     UNIT,
     SELLING_UNIT,
+    VARIANT,
     PRICE_TIER,
     RESELLER,
     QUOTE,
@@ -47,6 +48,7 @@ public final class Audit {
     UNIT_UPDATED(Area.CATALOG, Kind.UNIT),
     SELLING_UNIT_CREATED(Area.CATALOG, Kind.SELLING_UNIT),
     SELLING_UNIT_UPDATED(Area.CATALOG, Kind.SELLING_UNIT),
+    VARIANT_CREATED(null, null),
     RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_UPDATED(Area.RESELLERS, Kind.RESELLER),
@@ -93,6 +95,8 @@ public final class Audit {
   /** A stored value an entry records the change of. */
   public enum Field implements Wire {
     NAME,
+    /** What a variant of a product is called beside the product's name. */
+    LABEL,
     UNIT,
     /** Whether a unit takes fractions; set when it is made and never changed. */
     FRACTIONAL,
@@ -156,50 +160,56 @@ public final class Audit {
       Long staffUserId,
       Long invitationId,
       Long unitId,
-      Long sellingUnitId) {
+      Long sellingUnitId,
+      Long variantId) {
     public static Target product(long id) {
-      return new Target(Kind.PRODUCT, id, null, null, null, null, null, null, null);
+      return new Target(Kind.PRODUCT, id, null, null, null, null, null, null, null, null);
     }
 
     /** A selling unit's price under a tier. */
     public static Target tierPrice(long productId, long sellingUnitId, long priceTierId) {
       return new Target(
-          Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, sellingUnitId);
+          Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, sellingUnitId, null);
     }
 
     public static Target priceTier(long id) {
-      return new Target(Kind.PRICE_TIER, null, id, null, null, null, null, null, null);
+      return new Target(Kind.PRICE_TIER, null, id, null, null, null, null, null, null, null);
     }
 
     public static Target unit(long id) {
-      return new Target(Kind.UNIT, null, null, null, null, null, null, id, null);
+      return new Target(Kind.UNIT, null, null, null, null, null, null, id, null, null);
     }
 
     /** A unit a product is sold by. */
     public static Target sellingUnit(long productId, long id) {
-      return new Target(Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id);
+      return new Target(Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id, null);
+    }
+
+    /** One of the sizes or kinds a product comes in. */
+    public static Target variant(long productId, long id) {
+      throw new UnsupportedOperationException();
     }
 
     public static Target reseller(long id) {
-      return new Target(Kind.RESELLER, null, null, id, null, null, null, null, null);
+      return new Target(Kind.RESELLER, null, null, id, null, null, null, null, null, null);
     }
 
     public static Target quote(long id) {
-      return new Target(Kind.QUOTE, null, null, null, id, null, null, null, null);
+      return new Target(Kind.QUOTE, null, null, null, id, null, null, null, null, null);
     }
 
     public static Target invitation(long id) {
-      return new Target(Kind.INVITATION, null, null, null, null, null, id, null, null);
+      return new Target(Kind.INVITATION, null, null, null, null, null, id, null, null, null);
     }
 
     /** A staff member, by their user id. */
     public static Target staff(long userId) {
-      return new Target(Kind.STAFF, null, null, null, null, userId, null, null, null);
+      return new Target(Kind.STAFF, null, null, null, null, userId, null, null, null, null);
     }
 
     /** The business itself, whose id every entry already carries. */
     public static Target business() {
-      return new Target(Kind.BUSINESS, null, null, null, null, null, null, null, null);
+      return new Target(Kind.BUSINESS, null, null, null, null, null, null, null, null, null);
     }
   }
 }

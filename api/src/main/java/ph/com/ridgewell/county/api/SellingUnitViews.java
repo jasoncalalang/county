@@ -10,6 +10,7 @@ final class SellingUnitViews {
     return new Views.SellingUnit(
         s.id(),
         s.variantId(),
+        s.variantLabel(),
         s.unitId(),
         s.unit(),
         s.fractional(),

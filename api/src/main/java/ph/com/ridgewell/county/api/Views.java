@@ -89,16 +89,26 @@ public final class Views {
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
+      @Schema(description = "The sizes or kinds it comes in, retired ones too, by id")
+          List<Variant> variants,
       @Schema(
               description =
                   "The units it is sold by: its base unit, whose price is the product's, then the"
                       + " bigger ones in the order they were added")
           List<SellingUnit> sellingUnits) {}
 
+  @Schema(name = "VariantView", description = "A size or kind a product comes in")
+  public record Variant(
+      long id,
+      long productId,
+      @Schema(description = "Empty while it is the product's only one") String label,
+      @Schema(description = "A retired one cannot be ordered") boolean active) {}
+
   @Schema(name = "SellingUnitView", description = "A unit a product is sold by")
   public record SellingUnit(
       long id,
       @Schema(description = "The variant of the product that is sold by it") long variantId,
+      @Schema(description = "That variant's label, empty for none") String variantLabel,
       long unitId,
       String unit,
       boolean fractional,

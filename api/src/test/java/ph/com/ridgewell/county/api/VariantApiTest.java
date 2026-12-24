@@ -2,7 +2,11 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.addTo;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.edit;
@@ -50,6 +54,183 @@ class VariantApiTest {
         .contentType("application/problem+json")
         .body("errors.keySet()", contains(field));
     if (message != null) response.then().body("errors.values()", contains(message));
+  }
+
+  static String newVariant(String label, String price) {
+    return "{\"label\":\"" + label + "\",\"price\":" + price + "}";
+  }
+
+  static Response create(long product, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .post("/api/products/" + product + "/variants");
+  }
+
+  /** A product's variants, as {@code "label active"}. */
+  private List<String> variantsOf(long product) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestSql.rows(
+              c,
+              "SELECT label, active FROM product_variant WHERE product_id = ? ORDER BY id",
+              product)
+          .stream()
+          .map(v -> v.get("label") + " " + v.get("active"))
+          .toList();
+    }
+  }
+
+  private static void conflict(Response response, String detail) {
+    response
+        .then()
+        .statusCode(409)
+        .contentType("application/problem+json")
+        .body("detail", is(detail));
+  }
+
+  // V1
+  @Test
+  @TestSecurity(
+      user = "variant-created",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-created")})
+  void aNewVariantIsSoldByTheProductsBaseUnitAtThePriceSent() throws SQLException {
+    SizeShop s = shop("variant-created");
+    int added =
+        create(s.ham(), newVariant(" 1 kg ", "430.5"))
+            .then()
+            .statusCode(201)
+            .body("keySet()", containsInAnyOrder("id", "productId", "label", "active"))
+            .body("productId", is(i(s.ham())))
+            .body("label", is("1 kg"))
+            .body("active", is(true))
+            .extract()
+            .path("id");
+    assertEquals(List.of("pack 1 430.50 true"), soldBy(added));
+    given()
+        .basePath("")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items[0].variants.id", contains(i(s.small()), i(s.large()), added))
+        .body("items[0].variants.productId", everyItem(is(i(s.ham()))))
+        .body("items[0].variants.label", contains("250 g", "500 g", "1 kg"))
+        .body("items[0].variants.active", everyItem(is(true)))
+        .body("items[0].sellingUnits.variantId", contains(i(s.small()), i(s.large()), added))
+        .body("items[0].sellingUnits.variantLabel", contains("250 g", "500 g", "1 kg"))
+        .body("items[0].sellingUnits.contains", contains(1, 1, 1))
+        .body("items[1].variants.label", contains(""));
+  }
+
+  // V2
+  @Test
+  @TestSecurity(
+      user = "variant-unlabelled",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-unlabelled")})
+  void aSecondVariantWaitsForTheFirstOnesLabel() throws SQLException {
+    SizeShop s = shop("variant-unlabelled");
+    conflict(
+        create(s.rice(), newVariant("5 kg", "300")), "Give the existing variant a label first");
+    assertEquals(List.of(" true"), variantsOf(s.rice()));
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c, "UPDATE product_variant SET label = '1 kg' WHERE product_id = ?", s.rice());
+    }
+    create(s.rice(), newVariant("5 kg", "300")).then().statusCode(201);
+    assertEquals(List.of("1 kg true", "5 kg true"), variantsOf(s.rice()));
+  }
+
+  private static final String SAME_LABEL = "An active variant already has this label";
+
+  // V4
+  @Test
+  @TestSecurity(
+      user = "variant-twin",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-twin")})
+  void aNewVariantHasALabelNoActiveOneHas() throws SQLException {
+    SizeShop s = shop("variant-twin");
+    conflict(create(s.ham(), newVariant("500 G", "230")), SAME_LABEL);
+    conflict(create(s.ham(), newVariant(" 500 g ", "230")), SAME_LABEL);
+    assertEquals(List.of("250 g true", "500 g true"), variantsOf(s.ham()));
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", s.large());
+    }
+    create(s.ham(), newVariant("500 G", "230")).then().statusCode(201);
+    assertEquals(List.of("250 g true", "500 g false", "500 G true"), variantsOf(s.ham()));
+  }
+
+  // V5
+  @Test
+  @TestSecurity(
+      user = "variant-most",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-most")})
+  void aProductHasAtMostTwentyVariantsRetiredOnesIncluded() throws SQLException {
+    SizeShop s = shop("variant-most");
+    try (Connection c = source.getConnection()) {
+      for (int n = 3; n <= 19; n++) CatalogFixtures.variant(c, s.ham(), "Size " + n, "100");
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", s.small());
+    }
+    create(s.ham(), newVariant("Size 20", "100")).then().statusCode(201);
+    conflict(
+        create(s.ham(), newVariant("Size 21", "100")), "A product has at most 20 variants");
+    assertEquals(20, variantsOf(s.ham()).size());
+  }
+
+  /** Bodies of a new variant whose label is refused; no answer may repeat one. */
+  private static final List<String> BAD_LABELS =
+      List.of(
+          "{\"price\":100}",
+          "{\"label\":null,\"price\":100}",
+          newVariant("", "100"),
+          newVariant("   ", "100"),
+          newVariant("q".repeat(41), "100"));
+
+  // V8
+  @Test
+  @TestSecurity(
+      user = "variant-bad-create",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-bad-create")})
+  void aNewVariantNeedsALabelAndAPriceWithinTheirBounds() throws SQLException {
+    SizeShop s = shop("variant-bad-create");
+    for (String body : BAD_LABELS) {
+      refused(create(s.ham(), body), "label", null);
+      create(s.ham(), body).then().body(not(containsString("qqq")));
+    }
+    for (String price : List.of("null", "0", "-7731", "77.125", "10000000000"))
+      refused(create(s.ham(), newVariant("1 kg", price)), "price", null);
+    for (String price : List.of("-7731", "77.125", "10000000000"))
+      create(s.ham(), newVariant("1 kg", price))
+          .then()
+          .body(not(containsString(price.replace("-", ""))));
+    refused(create(s.ham(), "{\"label\":\"1 kg\"}"), "price", null);
+    assertEquals(List.of("250 g true", "500 g true"), variantsOf(s.ham()));
+
+    // The bounds themselves are allowed, and a label is only ever text.
+    create(s.ham(), newVariant("q".repeat(40), "0.01")).then().statusCode(201);
+    create(s.ham(), newVariant("'; --", "9999999999.99")).then().statusCode(201);
+    assertEquals(
+        List.of("250 g true", "500 g true", "q".repeat(40) + " true", "'; -- true"),
+        variantsOf(s.ham()));
+  }
+
+  // V9
+  @Test
+  @TestSecurity(
+      user = "variant-nowhere",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-nowhere")})
+  void aVariantOfAnUnknownProductIsNotFound() throws SQLException {
+    SizeShop s = shop("variant-nowhere");
+    create(9_999_999, newVariant("1 kg", "430"))
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+    create(s.ham(), newVariant("1 kg", "430")).then().statusCode(201);
   }
 
   // V10

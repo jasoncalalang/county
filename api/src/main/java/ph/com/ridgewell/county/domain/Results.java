@@ -63,12 +63,17 @@ public final class Results {
       BigDecimal price,
       boolean active,
       BigDecimal minOrderQuantity,
+      List<Variant> variants,
       List<SellingUnit> sellingUnits) {}
+
+  /** A size or kind a product comes in; its label is empty while it is the only one. */
+  public record Variant(long id, long productId, String label, boolean active) {}
 
   /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
   public record SellingUnit(
       long id,
       long variantId,
+      String variantLabel,
       long unitId,
       String unit,
       boolean fractional,

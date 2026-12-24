@@ -38,6 +38,7 @@ final class AuditTable {
     rows.put("PUT resellers/{id}/price-tier", List.of(Action.RESELLER_TIER_CHANGED));
     rows.put("POST units", List.of(Action.UNIT_CREATED));
     rows.put("PUT units/{id}", List.of(Action.UNIT_UPDATED));
+    rows.put("POST products/{id}/variants", List.of(Action.VARIANT_CREATED));
     rows.put("POST products/{id}/selling-units", List.of(Action.SELLING_UNIT_CREATED));
     rows.put(
         "PUT products/{id}/selling-units/{sellingUnitId}", List.of(Action.SELLING_UNIT_UPDATED));

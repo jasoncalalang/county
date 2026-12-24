@@ -160,8 +160,8 @@ class ResourceStructureTest {
 
   /**
    * The table without the staff and invitation operations that PI5 added to the 41 before it, and
-   * without the audit log, the delivery calendar, the reports, the imports and the units that came
-   * after.
+   * without the audit log, the delivery calendar, the reports, the imports, the units and the
+   * variants that came after.
    */
   private static Map<String, Access> beforePi5() {
     Map<String, Access> before = new TreeMap<>(AccessTable.LEVELS);
@@ -187,6 +187,10 @@ class ResourceStructureTest {
         .keySet()
         .removeIf(
             operation -> operation.matches("[A-Z]+ (units(/.*)?|products/\\{id}/selling-units(/.*)?)"));
+    // And the variants, which PI10 added after that.
+    before
+        .keySet()
+        .removeIf(operation -> operation.matches("[A-Z]+ products/\\{id}/variants(/.*)?"));
     return before;
   }
 
@@ -211,6 +215,7 @@ class ResourceStructureTest {
     areas.put(
         "products/{id}/selling-units/{sellingUnitId}/tier-prices", "OwnerPriceTierResource");
     areas.put("products/{id}/selling-units", "OwnerSellingUnitResource");
+    areas.put("products/{id}/variants", "OwnerVariantResource");
     areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
@@ -347,6 +352,15 @@ class ResourceStructureTest {
             "PUT products/{id}/selling-units/{sellingUnitId}"),
         operations("OwnerSellingUnitResource"));
     Class<?> resource = load(API + "OwnerSellingUnitResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+    for (Method m : resource.getDeclaredMethods())
+      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
+  }
+
+  @Test
+  void theVariantsAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    assertEquals(Set.of("POST products/{id}/variants"), operations("OwnerVariantResource"));
+    Class<?> resource = load(API + "OwnerVariantResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())
       if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());

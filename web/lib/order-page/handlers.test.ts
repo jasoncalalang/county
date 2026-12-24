@@ -621,6 +621,19 @@ describe("the price list of a product sold by more than one unit", () => {
 
     expect(new TextEncoder().encode(await list(products)).length).toBeLessThan(50 * 1024);
   });
+
+  test("50 products of two labelled variants each stay within the page budget", async () => {
+    const products = Array.from({ length: 50 }, (_, i) => ({
+      ...longganisa,
+      id: i + 1,
+      name: `Product ${i + 1} with a longer name`,
+      sellingUnits: [{ ...pack, id: 1000 + i, variantId: 1000 + i, variantLabel: "Hamonado 250 g" }, { ...pack, id: 2000 + i, variantId: 2000 + i, variantLabel: "Hamonado 500 g" }],
+    }));
+    const page = await list(products);
+
+    expect(page.match(/Hamonado 500 g · Pack/g)).toHaveLength(50);
+    expect(new TextEncoder().encode(page).length).toBeLessThan(50 * 1024);
+  });
 });
 
 describe("a refusal on a row of a selling unit", () => {

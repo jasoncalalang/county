@@ -34,3 +34,74 @@ describe("a product whose one variant has no label", () => {
     );
   });
 });
+
+const labels = (markup: string) => [...markup.matchAll(/aria-label="([^"]*)"/g)].map(([, label]) => label);
+const small = { ...pack, id: 18, variantId: 2, variantLabel: "500 g", price: 120 };
+const smallCrate = { ...crate, id: 17, variantId: 2, variantLabel: "500 g", price: 2700 };
+const large = { ...pack, id: 28, variantId: 4, variantLabel: "1 kg", price: 230 };
+
+describe("a labelled variant", () => {
+  test("is one row under the product's name and its label when it is all there is to order", () => {
+    const markup = rows({ sellingUnits: [small] });
+
+    expect(markup).toContain('<b>Longganisa · 500 g</b><span class="small num">pack · ₱120.00 · minimum 20 pack per delivery date</span>');
+    expect(labels(markup)).toEqual(["Quantity of Longganisa · 500 g, pack"]);
+    expect(markup).not.toContain("<fieldset");
+  });
+
+  test("leads each of its rows with its label when it is sold by more units", () => {
+    const markup = rows({ sellingUnits: [small, smallCrate] });
+
+    expect(markup).toContain('<span class="num">500 g · pack · ₱120.00</span>');
+    expect(markup).toContain('<span class="num">500 g · Case of 24 pack · ₱2,700.00</span>');
+    expect(labels(markup)).toEqual(["Quantity of Longganisa · 500 g, pack", "Quantity of Longganisa · 500 g, Case"]);
+  });
+});
+
+describe("a product of several variants", () => {
+  const several = { sellingUnits: [small, smallCrate, large] };
+
+  test("is one group, with its name, minimum and what is ordered said once in its legend", () => {
+    const markup = rows(several);
+
+    expect(markup.match(/<fieldset/g)).toHaveLength(1);
+    expect(markup).toContain(
+      '<legend class="product"><b>Longganisa</b><span class="small num">Minimum 20 pack per delivery date</span><span class="small num">5 pack already ordered</span></legend>',
+    );
+    expect(markup.match(/Minimum|already ordered/g)).toHaveLength(2);
+    expect(markup.endsWith("</label></fieldset>")).toBe(true);
+  });
+
+  test("has a row for each unit of each variant, with its label, unit and price", () => {
+    const markup = rows(several, { quantities: { s28: "3" }, bad: ["s17"] });
+
+    expect([...markup.matchAll(/<span class="num">([^<]*)</g)].map(([, text]) => text)).toEqual([
+      "500 g · pack · ₱120.00",
+      "500 g · Case of 24 pack · ₱2,700.00",
+      "1 kg · pack · ₱230.00",
+    ]);
+    expect(markup).toContain('id="qs28" name="qs28" value="3" data-price="230"');
+    expect(markup).toContain('<label class="row bad" for="qs17">');
+    expect(markup.match(/row bad/g)).toHaveLength(1);
+  });
+
+  test("has no two inputs of one name", () => {
+    expect(labels(rows(several))).toEqual([
+      "Quantity of Longganisa · 500 g, pack",
+      "Quantity of Longganisa · 500 g, Case",
+      "Quantity of Longganisa · 1 kg, pack",
+    ]);
+  });
+
+  test("shows markup in a label as text, in the row and in the input's name", () => {
+    const markup = rows({ sellingUnits: [small, { ...large, variantLabel: '"><img src=x onerror=alert(1)>' }] });
+
+    expect(markup).not.toContain("<img");
+    expect(markup).toContain('<span class="num">&quot;&gt;&lt;img src=x onerror=alert(1)&gt; · pack');
+    expect(markup).toContain('aria-label="Quantity of Longganisa · &quot;&gt;&lt;img src=x onerror=alert(1)&gt;, pack"');
+  });
+
+  test("takes no quantity while ordering is closed", () => {
+    expect(rows(several, { closed: true }).match(/<input[^>]* disabled>/g)).toHaveLength(3);
+  });
+});

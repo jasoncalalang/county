@@ -143,7 +143,11 @@ export default function ProductsPage() {
         product={products?.find((p) => p.id === selling) ?? null}
         units={units}
         onClose={() => setSelling(null)}
-        onSaved={(productId, saved) => editProducts((all) => all.map((p) => (p.id === productId ? withSellingUnit(p, saved) : p)))}
+        onSaved={(productId, saved) => {
+          editProducts((all) => all.map((p) => (p.id === productId ? withSellingUnit(p, saved) : p)));
+          // Reload: the dialog may have been closed since, and a later save answered before this one.
+          reload();
+        }}
       />
       {owner && (
         <AddProduct

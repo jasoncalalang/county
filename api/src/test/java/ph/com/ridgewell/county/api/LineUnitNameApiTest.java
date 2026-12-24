@@ -224,4 +224,52 @@ class LineUnitNameApiTest {
         .body("products.find { it.name == 'Hamonado' }.unit", is("Crate"));
     shows(placed(s), "Crate");
   }
+
+  // L4: rows of the kind the migration leaves, where the line and its product had parted already.
+  @Test
+  @TestSecurity(
+      user = "line-unit-parted",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "line-unit-parted")})
+  void aLineInKgOfAProductNowSoldByThePackStaysInKg() throws SQLException {
+    long order;
+    long quote;
+    DiscrepancyFixtures.Shop s;
+    try (Connection c = source.getConnection()) {
+      s = DiscrepancyFixtures.shop(c, "line-unit-parted");
+      order =
+          DiscrepancyFixtures.order(
+                  c,
+                  s,
+                  s.rosa(),
+                  "placed",
+                  new DiscrepancyFixtures.Line(s.ham(), "Hamonado", "kg", "0.5", "120.00"))
+              .id();
+      quote =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "INSERT INTO quote(tenant_id,reseller_id,number,created_at,expires_on,"
+                      + "delivery_date,total,status,sent_at) VALUES (?,?,1,now(),'2099-01-01',"
+                      + "'2099-01-01',60,'sent',now()) RETURNING id",
+                  s.tenant(),
+                  s.rosa()));
+      TestSql.execute(
+          c,
+          "INSERT INTO quote_line(tenant_id,quote_id,product_id,product_name,unit,quantity,price,"
+              + "total) VALUES (?,?,?,'Hamonado','kg',0.5,120,60)",
+          s.tenant(),
+          quote,
+          s.ham());
+      TestSql.execute(
+          c, "UPDATE business SET next_order_number = 2, next_quote_number = 2 WHERE id = ?", s.tenant());
+    }
+    get("/api/orders/" + order)
+        .body("lines.unit", contains("kg"))
+        .body("lines.fractional", contains(true));
+    accepted(new Shop(s, 0), quote)
+        .body("lines.unit", contains("kg"))
+        .body("lines.fractional", contains(true))
+        .body("lines.quantity", contains(0.5f));
+  }
 }

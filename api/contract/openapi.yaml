@@ -890,6 +890,12 @@ components:
         minOrderQuantity:
           type: number
           description: Least a reseller must order per delivery date; 0 means none
+        sellingUnits:
+          type: array
+          items:
+            $ref: "#/components/schemas/SellingUnitView"
+          description: "The units it is sold by: its base unit, whose price is the\
+            \ product's, then the bigger ones in the order they were added"
     ProductionLineView:
       type: object
       properties:
@@ -1205,6 +1211,30 @@ components:
         note:
           type: string
           maxLength: 500
+    SellingUnitView:
+      type: object
+      description: A unit a product is sold by
+      properties:
+        id:
+          type: integer
+          format: int64
+        unitId:
+          type: integer
+          format: int64
+        unit:
+          type: string
+        fractional:
+          type: boolean
+        contains:
+          type: integer
+          format: int32
+          description: How many of the product's base unit it holds; 1 for the base
+            unit
+        price:
+          type: number
+        active:
+          type: boolean
+          description: A retired one cannot be ordered
     SettingsPreviewView:
       type: object
       properties:

@@ -18,7 +18,7 @@ final class CatalogViews {
         p.price(),
         p.active(),
         Quantity.wire(p.minOrderQuantity()),
-        List.of());
+        p.sellingUnits().stream().map(SellingUnitViews::sellingUnit).toList());
   }
 
   static Views.PriceTier priceTier(Results.PriceTier t) {

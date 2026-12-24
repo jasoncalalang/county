@@ -63,11 +63,7 @@ public class Variants {
     var product =
         Product.inTenant(caller.tenantId(), productId, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
-    var variant =
-        ProductVariant.<ProductVariant>find(
-                "tenantId = ?1 and productId = ?2 and id = ?3", product.tenantId, product.id, id)
-            .firstResultOptional()
-            .orElseThrow(Refusal::notFound);
+    var variant = ProductVariant.of(product, id).orElseThrow(Refusal::notFound);
     var others =
         of(product.tenantId, List.of(productId)).get(productId).stream()
             .filter(v -> v.id() != id)

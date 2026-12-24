@@ -86,7 +86,7 @@ public class SellingUnits {
         units
             .find(tenant, new Requests.UnitChoice.ById(input.unitId()))
             .orElseThrow(Refusal::notFound);
-    var variant = variant(product, input.variantId());
+    var variant = ProductVariant.of(product, input.variantId()).orElseThrow(Refusal::notFound);
     var sold = of(variant);
     check(unit, sold);
     var bigger = new SellingUnit();
@@ -187,14 +187,6 @@ public class SellingUnits {
     if (sold.size() >= SellingUnitRules.MAX_PER_VARIANT)
       throw Refusal.conflict(
           "A variant has at most " + SellingUnitRules.MAX_PER_VARIANT + " selling units");
-  }
-
-  /** The variant of the product that has this id, or 404. */
-  private static ProductVariant variant(Product product, long id) {
-    return ProductVariant.<ProductVariant>find(
-            "tenantId = ?1 and productId = ?2 and id = ?3", product.tenantId, product.id, id)
-        .firstResultOptional()
-        .orElseThrow(Refusal::notFound);
   }
 
   /** Moves a product's base unit to this price, and every base of the product to this unit. */

@@ -12,9 +12,10 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.PriceTiers;
+import ph.com.ridgewell.county.persistence.TierPrices;
 
 /**
- * The owner's price tiers, the tier prices of products, and a reseller's tier. Tenant comes from
+ * The owner's price tiers, the tier prices of selling units, and a reseller's tier. Tenant comes from
  * the verified subject.
  */
 @Path("/")
@@ -24,6 +25,7 @@ import ph.com.ridgewell.county.persistence.PriceTiers;
 public class OwnerPriceTierResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
   @Inject PriceTiers priceTiers;
+  @Inject TierPrices tierPrices;
 
   private String subject() {
     return Subjects.of(identity);
@@ -65,7 +67,7 @@ public class OwnerPriceTierResource {
   @GET
   @Path("price-tiers/{id}/prices")
   public Views.TierPrices tierPrices(@PathParam("id") long id) {
-    return CatalogViews.tierPrices(priceTiers.tierPrices(subject(), id));
+    return CatalogViews.tierPrices(tierPrices.list(subject(), id));
   }
 
   @Requires(Access.OWNER)
@@ -75,7 +77,7 @@ public class OwnerPriceTierResource {
       @PathParam("id") long id,
       @PathParam("tierId") long tierId,
       @jakarta.validation.constraints.NotNull @Valid Inputs.TierPrice input) {
-    return CatalogViews.tierPrices(priceTiers.setTierPrice(subject(), id, tierId, input.price()));
+    return CatalogViews.tierPrices(tierPrices.setOnProduct(subject(), id, tierId, input.price()));
   }
 
   @Requires(Access.OWNER)
@@ -83,7 +85,7 @@ public class OwnerPriceTierResource {
   @Path("products/{id}/tier-prices/{tierId}")
   @APIResponse(responseCode = "204", description = "No Content")
   public Response clearTierPrice(@PathParam("id") long id, @PathParam("tierId") long tierId) {
-    priceTiers.clearTierPrice(subject(), id, tierId);
+    tierPrices.clearOnProduct(subject(), id, tierId);
     return Response.noContent().build();
   }
 
@@ -96,7 +98,7 @@ public class OwnerPriceTierResource {
       @PathParam("tierId") long tierId,
       @jakarta.validation.constraints.NotNull @Valid Inputs.TierPrice input) {
     return CatalogViews.tierPrices(
-        priceTiers.setSellingUnitTierPrice(subject(), id, sellingUnitId, tierId, input.price()));
+        tierPrices.setOnSellingUnit(subject(), id, sellingUnitId, tierId, input.price()));
   }
 
   @Requires(Access.OWNER)
@@ -107,7 +109,7 @@ public class OwnerPriceTierResource {
       @PathParam("id") long id,
       @PathParam("sellingUnitId") long sellingUnitId,
       @PathParam("tierId") long tierId) {
-    priceTiers.clearSellingUnitTierPrice(subject(), id, sellingUnitId, tierId);
+    tierPrices.clearOnSellingUnit(subject(), id, sellingUnitId, tierId);
     return Response.noContent().build();
   }
 

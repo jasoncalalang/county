@@ -12,8 +12,13 @@ export function itemKey({ sellingUnitId }: LineItem): string {
   return `s${sellingUnitId}`;
 }
 
+/** What a product's variant is called: "Longganisa · 500 g", or the name alone for one without a label. */
+export function lineName(productName: string, variantLabel?: string | null): string {
+  return `not built: ${productName} ${variantLabel}`;
+}
+
 /** What a label calls an item: "Longganisa, Case". */
-export function itemName({ productName, unit }: { productName: string; unit: string }): string {
+export function itemName({ productName, unit }: { productName: string; variantLabel?: string | null; unit: string }): string {
   return `${productName}, ${unit}`;
 }
 

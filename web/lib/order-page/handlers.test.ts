@@ -674,6 +674,68 @@ describe("a refusal on a row of a selling unit", () => {
   });
 });
 
+// Plan PI10, W3.
+describe("ordering several variants of a product", () => {
+  const small = { id: 18, variantId: 2, variantLabel: "250 g", unit: "Pack", fractional: false, contains: 1, price: 60 };
+  const large = { id: 28, variantId: 4, variantLabel: "500 g", unit: "Pack", fractional: false, contains: 1, price: 120 };
+  const [longganisa, tocino] = sold.products;
+  const listed = [{ ...longganisa, sellingUnits: [small, large] }, tocino];
+  const place = async (fields: Record<string, string>, answer: ReturnType<Route>, products = listed) => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...sold, products } });
+    routes[`POST /order/${TOKEN}/orders`] = () => answer;
+    return placeOrder(TOKEN, form({ idempotencyKey: KEY, ...fields }), fakeFetch);
+  };
+  const refused = (errors: Record<string, string>) => ({ status: 422, body: { status: 422, detail: "Check the submitted fields", errors } });
+
+  test("sends a line for each row with a quantity", async () => {
+    const response = await place({ qs18: "12", qs28: "7", qs5: "0" }, { status: 201, body: order });
+
+    expect(response.status).toBe(303);
+    expect(calls.at(-1)?.body).toMatchObject({
+      lines: [
+        { sellingUnitId: 18, quantity: 12 },
+        { sellingUnitId: 28, quantity: 7 },
+      ],
+    });
+  });
+
+  test("a refusal on the second line links to the second variant's row and marks it alone", async () => {
+    const page = await (await place({ qs18: "1", qs28: "2" }, refused({ "lines[1].quantity": "must be less than or equal to 9999" }))).text();
+
+    expect(page).toContain('<a href="#qs28">must be less than or equal to 9999.</a>');
+    expect(page).toMatch(/<fieldset>[^]*class="row bad" for="qs28"[^]*<\/fieldset>/);
+    expect(page.match(/class="row bad"/g)).toHaveLength(1);
+  });
+
+  test("a quantity that does not read names the variant", async () => {
+    const page = await (await place({ qs28: "1.5" }, { status: 201, body: order })).text();
+
+    expect(page).toContain('<a href="#qs28">Longganisa · 500 g, Pack: Enter a whole number from 0 to 9999.</a>');
+  });
+
+  test("a minimum the variants are short of together marks the row of each", async () => {
+    const short = "Longganisa has a minimum of 20 Pack per delivery date; this order brings you to 19 Pack for 2026-11-27";
+    const page = await (await place({ qs18: "12", qs28: "7" }, refused({ "lines[0].quantity": short, "lines[1].quantity": short }))).text();
+
+    for (const row of ["qs18", "qs28"]) {
+      expect(page).toContain(`<a href="#${row}">${short}.</a>`);
+      expect(page).toContain(`class="row bad" for="${row}"`);
+    }
+    expect(page).toContain('name="qs18" value="12"');
+    expect(page).toContain('name="qs28" value="7"');
+  });
+
+  test("a variant retired since the page was drawn has its message and no link", async () => {
+    const gone = refused({ "lines[1].sellingUnitId": "Longganisa 500 g is no longer available" });
+    // The page reads the price list again after the refusal; by then the variant is off it.
+    const page = await (await place({ qs18: "1", qs28: "2" }, gone, [{ ...longganisa, sellingUnits: [small] }, tocino])).text();
+
+    expect(page).toContain("<p>Longganisa 500 g is no longer available.</p>");
+    expect(page).toContain("<b>Longganisa · 250 g</b>");
+    expect(page).toContain('name="qs18" value="1"');
+  });
+});
+
 describe("confirmation and cancel", () => {
   test("confirmation shows number, lines, total, note and cancel while placed", async () => {
     const page = await (await showOrder(TOKEN, "41", fakeFetch)).text();

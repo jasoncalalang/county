@@ -93,8 +93,7 @@ public class Catalog {
             .orElseThrow(Refusal::notFound);
     var before = view(product, units.of(product));
     var unit = unit(product, input.unit());
-    if (!unit.id.equals(product.unitId)
-        && OrderLine.count("tenantId = ?1 and productId = ?2", tenant, id) > 0)
+    if (!unit.id.equals(product.unitId) && onALine(product))
       throw Refusal.conflict("Unit cannot change after ordering");
     if (input.active() != null) product.active = input.active();
     var saved = save(product, unit, input);
@@ -106,6 +105,13 @@ public class Catalog {
         Audit.Target.product(id),
         AuditChanges.product(before, saved));
     return saved;
+  }
+
+  /** Whether an order or a quote has a line of the product, whose quantity its unit gave meaning. */
+  private static boolean onALine(Product product) {
+    String lines = "tenantId = ?1 and productId = ?2";
+    return OrderLine.count(lines, product.tenantId, product.id) > 0
+        || QuoteLine.count(lines, product.tenantId, product.id) > 0;
   }
 
   /** The unit the input means: one of the business's, retired only if the product is already on it. */

@@ -4218,3 +4218,43 @@ test("variants: a new quote asks for each size that is sold, and not for a retir
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("row", { name: /3 pack ₱210.00 ₱630.00/ })).toBeVisible();
 });
+
+/** Two packs of 250 g and three of 500 g, as the lines of an order or a quote. */
+async function sizeLines(request: APIRequestContext): Promise<{ sellingUnitId: number; quantity: number }[]> {
+  const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const sold = items.find((product: { name: string }) => product.name === "Longganisa").sellingUnits as { id: number; variantLabel: string }[];
+  return [["250 g", 2] as const, ["500 g", 3] as const].map(([label, quantity]) => ({ sellingUnitId: sold.find((s) => s.variantLabel === label)!.id, quantity }));
+}
+
+/** An order of both sizes, placed through the reseller's link. */
+async function orderSizes(request: APIRequestContext, link: string): Promise<number> {
+  const placed = await request.post(`${resellerApi(link)}/orders`, { data: { idempotencyKey: randomUUID(), lines: await sizeLines(request), note: "" } });
+  expect(placed.status()).toBe(201);
+  return (await placed.json()).id;
+}
+
+test("variants: an order, a quote, the orders list and the production run name the size", async ({ browser, baseURL, request }) => {
+  const link = await variantBusiness(request);
+  const orderId = await orderSizes(request, link);
+  await confirmOrder(request, orderId);
+  const quote = await request.post(`${API}/quotes`, {
+    headers: OWNER,
+    data: { resellerId: await resellerIdOf(request, "Aling Rosa"), expiresOn: "2099-12-31", lines: await sizeLines(request) },
+  });
+  expect(quote.status()).toBe(201);
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  await expect(page.getByText("2 pack Longganisa · 250 g, 3 pack Longganisa · 500 g").filter({ visible: true })).toBeVisible();
+  for (const path of [`/orders/${orderId}`, `/quotes/${(await quote.json()).id}`]) {
+    await page.goto(path);
+    await expect(page.getByRole("row", { name: "Longganisa · 250 g 2 pack ₱110.00 ₱220.00" })).toBeVisible();
+    await expect(page.getByRole("row", { name: "Longganisa · 500 g 3 pack ₱210.00 ₱630.00" })).toBeVisible();
+  }
+  await page.goto("/production-run");
+  await expect(page.getByRole("row", { name: "Longganisa · 250 g pack 2 1" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Longganisa · 500 g pack 3 1" })).toBeVisible();
+  // What is printed is the page.
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("cell", { name: "Longganisa · 500 g" })).toBeVisible();
+});

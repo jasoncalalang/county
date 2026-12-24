@@ -88,6 +88,16 @@ describe("orders list", () => {
     ).toBe("10 pack Hamonado, 5 kg Tocino");
   });
 
+  // Plan PI10, W8.
+  test("an item of a labelled variant reads its label", () => {
+    expect(
+      itemsSummary([
+        { productName: "Longganisa", variantLabel: "500 g", unit: "pack", quantity: 10 },
+        { productName: "Tocino", variantLabel: "", unit: "kg", quantity: 5 },
+      ]),
+    ).toBe("10 pack Longganisa · 500 g, 5 kg Tocino");
+  });
+
   test("the preview query repeats deliveryDays and trims seconds from the cut-off", () => {
     expect(previewQuery("16:00:00", [1, 4])).toBe("cutoff=16%3A00&deliveryDays=1&deliveryDays=4");
   });
@@ -111,6 +121,20 @@ describe("production run", () => {
       { productId: 5, unit: "kg" },
     ];
     expect(new Set(rows.map(runRowKey)).size).toBe(2);
+  });
+
+  // Plan PI10, W8.
+  test("a row's key is its variant, its unit and its position", () => {
+    const sizes = [
+      { productId: 5, variantId: 21, unit: "pack" },
+      { productId: 5, variantId: 22, unit: "pack" },
+    ];
+    expect(sizes.map((row) => runRowKey(row, 0))).toEqual(["21 pack 0", "22 pack 0"]);
+    expect(runRowKey({ ...sizes[0], unit: "kg" }, 0)).toBe("21 kg 0");
+  });
+
+  test("a row from an API release before variants is keyed by its product", () => {
+    expect(runRowKey({ productId: 5, unit: "kg" }, 3)).toBe("5 kg 3");
   });
 });
 

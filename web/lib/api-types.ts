@@ -256,6 +256,8 @@ export interface TierPricesView {
 
 export interface OrderItemView {
   productName: string;
+  /** The label its variant had when it was ordered, empty for none. Absent from an API release before variants. */
+  variantLabel?: string;
   unit: string;
   quantity: number;
 }
@@ -390,6 +392,9 @@ export interface ProductionRunView {
   lines: {
     productId: number;
     productName: string;
+    /** Its variant, by its label now, empty for none. Absent from an API release before variants, as is the label. */
+    variantId?: number;
+    variantLabel?: string;
     unit: string;
     quantity: number;
     orderCount: number;

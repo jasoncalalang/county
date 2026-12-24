@@ -270,6 +270,31 @@ public final class Views {
   public record ProductionRun(
       @Schema(format = "date") String date, List<ProductionLine> lines, long unconfirmedCount) {}
 
+  @Schema(name = "StatementOrderView", description = "A delivered order on a statement")
+  public record StatementOrder(
+      long id,
+      long number,
+      @Schema(format = "date") String deliveryDate,
+      BigDecimal total,
+      boolean paid) {}
+
+  @Schema(
+      name = "StatementView",
+      description = "A reseller's statement of account: their delivered orders of a period")
+  public record Statement(
+      long resellerId,
+      String resellerName,
+      String resellerMobile,
+      @Schema(format = "date") String from,
+      @Schema(format = "date") String to,
+      @Schema(format = "date-time", description = "When the statement was made")
+          String generatedAt,
+      @Schema(description = "Delivered orders by delivery date, then number")
+          List<StatementOrder> orders,
+      @Schema(description = "What the delivered orders come to") BigDecimal delivered,
+      @Schema(description = "The part whose orders are marked paid") BigDecimal paid,
+      @Schema(description = "The rest") BigDecimal unpaid) {}
+
   @Schema(name = "QuoteLineView")
   public record QuoteLine(
       long productId,

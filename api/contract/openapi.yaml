@@ -1223,6 +1223,59 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StaffInvitationView"
+    StatementOrderView:
+      type: object
+      description: A delivered order on a statement
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        deliveryDate:
+          type: string
+          format: date
+        total:
+          type: number
+        paid:
+          type: boolean
+    StatementView:
+      description: "A reseller's statement of account: their delivered orders of a\
+        \ period"
+      type: object
+      properties:
+        resellerId:
+          type: integer
+          format: int64
+        resellerName:
+          type: string
+        resellerMobile:
+          type: string
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        generatedAt:
+          type: string
+          description: When the statement was made
+          format: date-time
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementOrderView"
+          description: "Delivered orders by delivery date, then number"
+        delivered:
+          type: number
+          description: What the delivered orders come to
+        paid:
+          type: number
+          description: The part whose orders are marked paid
+        unpaid:
+          type: number
+          description: The rest
     StatusCountView:
       type: object
       description: The orders that have one status
@@ -2884,6 +2937,46 @@ paths:
         "403":
           description: Not Allowed
       summary: Reissue Link
+      security:
+      - SecurityScheme: []
+  /api/resellers/{id}/statement:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - description: "The first delivery date, included"
+        required: true
+        schema:
+          format: date
+          type: string
+        name: from
+        in: query
+      - description: "The last delivery date, included; the period is at most 366\
+          \ days"
+        required: true
+        schema:
+          format: date
+          type: string
+        name: to
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Statement
       security:
       - SecurityScheme: []
   /api/resellers/{id}/unblock:

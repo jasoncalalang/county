@@ -6,6 +6,7 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
@@ -21,10 +22,11 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.domain.Period;
 import ph.com.ridgewell.county.persistence.Reports;
+import ph.com.ridgewell.county.persistence.Statements;
 
 /**
- * The owner's reports (plan PI8): files of a period of delivery dates. Read only, and only by the
- * owner. Tenant comes from the verified subject; the period is read by {@link Periods}.
+ * The owner's reports (plan PI8): files of a period of delivery dates, and a reseller's statement
+ * of account. Read only, and only by the owner. Tenant comes from the verified subject; the period is read by {@link Periods}.
  */
 @Path("/")
 @Authenticated
@@ -33,6 +35,7 @@ public class OwnerReportResource {
   @Inject SecurityIdentity identity;
   @Context UriInfo uri;
   @Inject Reports reports;
+  @Inject Statements statements;
 
   @Requires(Access.OWNER)
   @GET
@@ -80,6 +83,15 @@ public class OwnerReportResource {
       content = @Content(mediaType = "text/csv", schema = @Schema(type = SchemaType.STRING)))
   public Response salesByDate(@BeanParam Periods.Query period) {
     return file("sales-by-date", reports::salesByDate, ReportCsv::salesByDate);
+  }
+
+  @Requires(Access.OWNER)
+  @GET
+  @Path("resellers/{id}/statement")
+  @Produces("application/json")
+  public Views.Statement statement(@PathParam("id") long id, @BeanParam Periods.Query period) {
+    return ReportViews.statement(
+        statements.statement(Subjects.of(identity), id, Periods.read(uri)));
   }
 
   /** The period read from the raw query, the caller's rows for it, and those rows as a file. */

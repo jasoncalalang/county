@@ -77,7 +77,7 @@ class AuditTransactionApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":140}")
+        .body("{\"name\":\"Hamonado Special\"," + inUnit("pack") + ",\"price\":140}")
         .put("/api/products/" + shop.ham())
         .then()
         .statusCode(200);

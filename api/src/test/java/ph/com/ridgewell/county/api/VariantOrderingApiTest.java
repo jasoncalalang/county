@@ -174,6 +174,33 @@ class VariantOrderingApiTest {
     list(s.ben()).body("products[0].sellingUnits.price", contains(120.0f, 220.0f, 2500.0f));
   }
 
+  // P1
+  @Test
+  @TestSecurity(
+      user = "variant-tier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-tier")})
+  void aTierPriceOfOneVariantIsPaidForThatVariantAlone() throws SQLException {
+    SizeShop s = shop("variant-tier");
+    SellingUnitTierPriceApiTest.set(s.ham(), s.largePack(), s.gold(), "200")
+        .then()
+        .statusCode(200);
+    place(s.rosa(), both(s))
+        .then()
+        .statusCode(201)
+        .body("lines.price", contains(120.0f, 200.0f))
+        .body("total", is(520.0f));
+    SellingUnitQuoteApiTest.create(s.base().rosa(), both(s))
+        .then()
+        .statusCode(201)
+        .body("lines.price", contains(120.0f, 200.0f));
+    place(s.ben(), both(s))
+        .then()
+        .statusCode(201)
+        .body("lines.price", contains(120.0f, 220.0f))
+        .body("total", is(560.0f));
+  }
+
   // V6: a line that is refused says which variant it is of.
   @Test
   void aRefusalNamesTheVariantOfItsLine() throws SQLException {

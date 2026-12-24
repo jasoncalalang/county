@@ -1,6 +1,7 @@
 "use client";
 // A button that saves a file the page fetched (plan PI8): the blob goes to an object URL behind a
-// temporary download anchor, and the URL is revoked once the save has started. One fetch at a time.
+// temporary download anchor, and the URL is revoked 40 seconds after the click (plan SF1). One fetch
+// at a time.
 import { useState } from "react";
 import { saveFile, type SaveTools } from "@/lib/dashboard/save-file";
 import ui from "../../ui.module.css";

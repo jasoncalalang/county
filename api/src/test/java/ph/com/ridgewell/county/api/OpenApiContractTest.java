@@ -157,6 +157,30 @@ class OpenApiContractTest {
             "paths.'/api/units'.post.responses.'201'.content.'application/json'.schema.'$ref'"));
   }
 
+  /** Plan PI9: a unit is the business's own name, so no answer may promise one of the first three. */
+  @Test
+  void noViewSaysAUnitsNameIsOneOfAFixedList() {
+    var contract =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath();
+    Map<String, Map<String, Object>> schemas = contract.getMap("components.schemas");
+    java.util.List<String> limited =
+        schemas.keySet().stream()
+            .filter(name -> name.endsWith("View"))
+            .filter(
+                name ->
+                    contract.get("components.schemas." + name + ".properties.unit.enum") != null)
+            .sorted()
+            .toList();
+    assertEquals(java.util.List.of(), limited);
+  }
+
   /** The operations that answer 204 with no body, as {@code "verb path"}. */
   private static final java.util.List<String> NO_CONTENT =
       java.util.List.of(

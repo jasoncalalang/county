@@ -83,6 +83,8 @@ public final class Views {
       long id,
       String name,
       @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      long unitId,
+      boolean fractional,
       BigDecimal price,
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")

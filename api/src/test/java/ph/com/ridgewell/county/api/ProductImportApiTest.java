@@ -105,8 +105,13 @@ class ProductImportApiTest {
             second(product("Nul\\u0000name", "pack", "120")),
             second("{\"unit\":\"pack\",\"price\":120}")));
     refused.put(
-        "rows[1].unit",
-        List.of(second("{\"name\":\"No unit\",\"price\":120}"), second(product("Box", "box", "1"))));
+        "rows[1].unitId",
+        List.of(
+            second("{\"name\":\"No unit\",\"price\":120}"),
+            second("{\"name\":\"Both\",\"unit\":\"pack\",\"unitId\":1,\"price\":120}"),
+            second("{\"name\":\"Zero\",\"unitId\":0,\"price\":120}"),
+            second("{\"name\":\"Text\",\"unitId\":\"tray\",\"price\":120}")));
+    refused.put("rows[1].unit", List.of(second(product("Box", "box", "1"))));
     refused.put(
         "rows[1].price",
         List.of(
@@ -159,6 +164,9 @@ class ProductImportApiTest {
       }
     assertEquals(List.of(), wrong);
     assertEquals(List.of(), stored(tenant));
+    postProducts(second("{\"name\":\"No unit\",\"price\":120}"))
+        .then()
+        .body("errors.'rows[1].unitId'", is("Choose a unit"));
     postProducts(body(UUID.randomUUID())).then().body("errors.rows", is("Send 1 to 500 rows"));
     postProducts(second("{\"name\":\"M\",\"unit\":\"pc\",\"price\":1,\"minOrderQuantity\":0.5}"))
         .then()

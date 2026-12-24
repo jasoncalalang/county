@@ -16,7 +16,7 @@ class AuditChangesTest {
   private static Results.Product product(
       String name, String unit, String price, boolean active, String minimum) {
     return new Results.Product(
-        7, name, unit, new BigDecimal(price), active, new BigDecimal(minimum));
+        7, name, unit, "pack".equals(unit) ? 1 : 2, "kg".equals(unit), new BigDecimal(price), active, new BigDecimal(minimum));
   }
 
   private static final Results.Product HAMONADO = product("Hamonado", "pack", "120.00", true, "0");

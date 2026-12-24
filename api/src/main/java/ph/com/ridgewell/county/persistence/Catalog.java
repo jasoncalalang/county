@@ -130,6 +130,6 @@ public class Catalog {
   }
 
   private static Results.Product view(Product p) {
-    return new Results.Product(p.id, p.name, p.unit, p.price, p.active, p.minOrderQuantity);
+    return new Results.Product(p.id, p.name, p.unit, 0, false, p.price, p.active, p.minOrderQuantity);
   }
 }

@@ -58,6 +58,8 @@ public final class Results {
       long id,
       String name,
       String unit,
+      long unitId,
+      boolean fractional,
       BigDecimal price,
       boolean active,
       BigDecimal minOrderQuantity) {}

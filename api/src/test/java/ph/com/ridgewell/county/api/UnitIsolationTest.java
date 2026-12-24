@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
@@ -86,9 +87,45 @@ class UnitIsolationTest {
       UnitApiTest.save(a.unit(), body)
           .then()
           .statusCode(404)
-          .body("detail", org.hamcrest.Matchers.is("Not found"));
+          .body("detail", is("Not found"));
     assertEquals(before, stored(a.tenant()));
     UnitApiTest.save(b.unit(), UnitApiTest.edit("crate", true)).then().statusCode(200);
     assertEquals("crate false true -", stored(b.tenant()).getLast());
+  }
+
+  private long products(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestSql.rows(c, "SELECT id FROM product WHERE tenant_id = ?", tenant).size();
+    }
+  }
+
+  // I2
+  @Test
+  @TestSecurity(
+      user = "unit-iso-product",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "unit-iso-product")})
+  void aProductCannotBePutOnAUnitOfAnotherBusiness() throws SQLException {
+    Shop a = another();
+    Shop b = shop("unit-iso-product", "box");
+    ProductUnitApiTest.create(ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(a.unit()), "0"))
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+    assertEquals(0, products(b.tenant()));
+    long siomai =
+        ProductUnitApiTest.created(
+            ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(b.unit()), "0"));
+    ProductUnitApiTest.save(
+            siomai, ProductUnitApiTest.body("Stolen", ProductUnitApiTest.by(a.unit()), "0"))
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+    try (Connection c = source.getConnection()) {
+      var stored = TestSql.one(c, "SELECT id, name, unit_id FROM product WHERE id = ?", siomai);
+      assertEquals("Siomai", stored.get("name"));
+      assertEquals(b.unit(), ((Number) stored.get("unit_id")).longValue());
+    }
+    assertEquals(0, products(a.tenant()));
   }
 }

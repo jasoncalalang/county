@@ -35,10 +35,10 @@ Every work item runs this loop. The agents are in `.claude/agents/`.
 1. **Plan** (`planner`, Fable): writes `docs/superpowers/plans/<date>-<item>.md`
    with scope and non-goals, a threat model, the ordered test list, the commit
    sequence, migrations and OpenAPI changes. No code.
-2. **Build** (`builder`, Sonnet, high effort): works the test list in
+2. **Build** (`builder`, Opus, high effort): works the test list in
    red-green-refactor commits and runs the checks above.
-3. **Review** (`reviewer`, Opus): reviews the branch against the plan and the
-   rules below. Verdict `CLEAN` or `CHANGES` with findings.
+3. **Review** (`reviewer`, Opus, high effort): reviews the branch against the
+   plan and the rules below. Verdict `CLEAN` or `CHANGES` with findings.
 4. **Loop** steps 2 and 3 until the reviewer says `CLEAN`. After 5 rounds
    without `CLEAN`, stop and ask Jason.
 5. **Final review** (`final-reviewer`, Fable): the whole PR against the plan,

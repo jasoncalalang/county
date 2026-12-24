@@ -105,9 +105,9 @@ ends their access at their next call (404), deletes in the same transaction the 
 saw for them (`app_user.email`, trimmed and lower-cased; an invitation to another address of theirs stays open), and keeps their
 name on the events they caused; links they saw keep working until the owner reissues them. Deploy note: rolling back from this release to the previous one while staff exist is not safe (that release
 honours `staff_member` rows, records the owner's user id on a staff member's actions and has no way to remove staff); roll back past
-it, or delete the `staff_member` rows first. Neither rollback starts as configured: an older release does not start on a newer schema
-(Flyway refuses the migrations it does not have), so both wait for the playbook's H3 row; the chart's `maxUnavailable: 0` keeps the
-newer pod serving meanwhile.
+it, or delete the `staff_member` rows first. Neither rollback starts, and H3 does not change that: that release and the ones before it
+were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
+have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
 
 Operations below are named by the area that carries them: `/me`, `POST /tenants`, `GET/PUT /settings`,
 `GET /settings/preview?cutoff=HH:mm&deliveryDays=1&deliveryDays=4`, `PUT /settings/order-window`,
@@ -333,6 +333,13 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   it before reading or writing one. Flyway owns the schema; Hibernate never generates or
   alters it, and validates it at start: the API does not start if a mapped table or column is
   missing or has a different type family. It does not check precision, length or constraints.
+  Flyway refuses a history it does not recognise, with one exception
+  (`quarkus.flyway.ignore-future-migrations=true`): applied migrations newer than the newest
+  one in the image are ignored with a warning, so the previous release starts after a `helm
+  rollback` (ADR 0009). A migration the image lacks below its newest version and a changed
+  checksum still stop the start; `NewerSchemaStartTest` pins this. Releases built before the
+  setting (up to county #42) never start on a schema newer than their own, whatever a rollback
+  note in this file says about them.
 - Added lock targets (ADR 0015 in county-architecture): a row outside those four is
   locked only after every one of the four the workflow takes, and added targets are
   taken in this order. Add a line here in the PR that adds a target.

@@ -1,7 +1,7 @@
 ---
 name: builder
 description: Builds a planned county work item in red-green-refactor commits, or fixes reviewer findings. Use after the planner, and again after each review that is not CLEAN.
-model: sonnet
+model: opus
 effort: high
 ---
 

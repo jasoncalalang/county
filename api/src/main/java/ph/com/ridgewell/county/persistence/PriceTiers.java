@@ -29,6 +29,11 @@ public class PriceTiers {
   @Inject Resellers resellers;
   @Inject Tenants tenants;
 
+  /** Every product with its unit's name, active ones first. */
+  private static final String TIER_PRODUCTS =
+      "select p, u.name from Product p join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
+          + " where p.tenantId = :tenant order by p.active desc, p.id";
+
   @Transactional
   public List<Results.PriceTier> priceTiers(String subject) {
     return PriceTier.<PriceTier>list(
@@ -94,11 +99,16 @@ public class PriceTiers {
         ProductTierPrice.<ProductTierPrice>list(
             "tenantId = ?1 and priceTierId = ?2", tenant, tierId)) overrides.put(p.productId, p.price);
     var products =
-        Product.<Product>list("tenantId", Sort.descending("active").and("id"), tenant).stream()
+        Product.getEntityManager()
+            .createQuery(TIER_PRODUCTS, Object[].class)
+            .setParameter("tenant", tenant)
+            .getResultStream()
             .map(
-                p ->
-                    new Results.TierProductPrice(
-                        p.id, p.name, p.unit, p.price, overrides.get(p.id)))
+                row -> {
+                  var p = (Product) row[0];
+                  return new Results.TierProductPrice(
+                      p.id, p.name, (String) row[1], p.price, overrides.get(p.id));
+                })
             .toList();
     return new Results.TierPrices(tier.id, tier.name, tier.active, products);
   }

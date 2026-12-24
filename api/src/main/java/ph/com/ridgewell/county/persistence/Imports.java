@@ -36,6 +36,7 @@ public class Imports {
   @Inject Clock clock;
   @Inject Resellers resellers;
   @Inject Tenants tenants;
+  @Inject Units units;
 
   /** What an import created, now or, for a replay, when its key was first used. */
   public record Import(boolean replay, Results.ImportSummary summary) {}
@@ -98,7 +99,7 @@ public class Imports {
    * Java's comparison is slightly wider than the index: it also refuses a few pairs the database
    * accepts, such as two names that differ only by a long s for an s or a final sigma for a sigma.
    */
-  private static void checkProducts(long tenant, List<Requests.Product> rows) {
+  private void checkProducts(long tenant, List<Requests.Product> rows) {
     Map<String, String> errors = new HashMap<>();
     Set<String> activeNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
     for (int i = 0; i < rows.size(); i++) {
@@ -111,7 +112,9 @@ public class Imports {
       Optional<String> minimum =
           row.minOrderQuantity() == null
               ? Optional.empty()
-              : Catalog.minimumRefusal(row.unit(), row.minOrderQuantity());
+              : units
+                  .find(tenant, row.unit())
+                  .flatMap(unit -> Catalog.minimumRefusal(unit, row.minOrderQuantity()));
       if (minimum.isPresent()) errors.put(path + "minOrderQuantity", minimum.get());
       else if (repeated) errors.put(path + "name", "This name is in the file more than once");
       else if (active && Product.activeNamed(tenant, name))

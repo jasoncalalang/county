@@ -211,10 +211,6 @@ components:
           type: string
         unit:
           type: string
-          enum:
-          - pack
-          - kg
-          - pc
         price:
           type: number
         minOrderQuantity:
@@ -357,10 +353,6 @@ components:
           type: string
         unit:
           type: string
-          enum:
-          - pack
-          - kg
-          - pc
         orderedQuantity:
           type: number
         receivedQuantity:
@@ -587,10 +579,6 @@ components:
           type: string
         unit:
           type: string
-          enum:
-          - pack
-          - kg
-          - pc
         quantity:
           type: number
     OrderLineView:
@@ -836,7 +824,6 @@ components:
       type: object
       required:
       - name
-      - unit
       - price
       properties:
         name:
@@ -846,6 +833,10 @@ components:
         unit:
           type: string
           pattern: pack|kg|pc
+        unitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         price:
           type: number
           exclusiveMinimum: 0
@@ -881,10 +872,11 @@ components:
           type: string
         unit:
           type: string
-          enum:
-          - pack
-          - kg
-          - pc
+        unitId:
+          type: integer
+          format: int64
+        fractional:
+          type: boolean
         price:
           type: number
         active:
@@ -978,10 +970,6 @@ components:
           type: string
         unit:
           type: string
-          enum:
-          - pack
-          - kg
-          - pc
         quantity:
           type: number
           description: "Up to three decimals, without trailing zeros"
@@ -1362,10 +1350,6 @@ components:
           type: string
         unit:
           type: string
-          enum:
-          - pack
-          - kg
-          - pc
         basePrice:
           type: number
         tierPrice:

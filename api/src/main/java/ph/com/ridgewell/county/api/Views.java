@@ -82,7 +82,7 @@ public final class Views {
   public record Product(
       long id,
       String name,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
       long unitId,
       boolean fractional,
       BigDecimal price,
@@ -94,7 +94,7 @@ public final class Views {
   public record CatalogProduct(
       long id,
       String name,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
       BigDecimal price,
       @Schema(description = "Least the reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
@@ -125,7 +125,7 @@ public final class Views {
   public record TierProductPrice(
       long productId,
       String productName,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
       BigDecimal basePrice,
       @Schema(nullable = true) BigDecimal tierPrice) {}
 
@@ -144,7 +144,7 @@ public final class Views {
   @Schema(name = "OrderItemView", description = "One line of an order, as the order list shows it")
   public record OrderItem(
       String productName,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
       BigDecimal quantity) {}
 
   @Schema(name = "OrderSummaryView")
@@ -309,7 +309,7 @@ public final class Views {
   public record QuoteLine(
       long productId,
       String productName,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
       @Schema(description = "Up to three decimals, without trailing zeros") BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
@@ -365,7 +365,7 @@ public final class Views {
   public record DiscrepancyLine(
       long productId,
       String productName,
-      @Schema(enumeration = {"pack", "kg", "pc"}) String unit,
+      String unit,
       BigDecimal orderedQuantity,
       BigDecimal receivedQuantity,
       BigDecimal price,

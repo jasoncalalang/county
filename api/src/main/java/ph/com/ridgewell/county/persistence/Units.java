@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -61,10 +62,7 @@ public class Units {
   public Results.Unit update(String subject, long id, Requests.UnitEdit input) {
     var caller = tenants.caller(subject);
     tenants.locked(caller);
-    var unit =
-        Unit.<Unit>find("tenantId = ?1 and id = ?2", caller.tenantId(), id)
-            .firstResultOptional()
-            .orElseThrow(Refusal::notFound);
+    var unit = inTenant(caller.tenantId(), id).orElseThrow(Refusal::notFound);
     var before = view(unit);
     if (input.active() != null) unit.active = input.active();
     var saved = save(unit, input.name());
@@ -82,6 +80,24 @@ public class Units {
     unit.persist();
     Unit.flush();
     return view(unit);
+  }
+
+  /** The unit of the business that is meant, retired or not; empty when it has no such unit. */
+  Optional<Unit> find(long tenantId, Requests.UnitChoice choice) {
+    return switch (choice) {
+      case Requests.UnitChoice.ById byId -> inTenant(tenantId, byId.id());
+      case Requests.UnitChoice.ByCode byCode ->
+          Unit.find("tenantId = ?1 and code = ?2", tenantId, byCode.code()).firstResultOptional();
+    };
+  }
+
+  /** The unit a product is sold by, retired or not. */
+  Unit of(Product product) {
+    return inTenant(product.tenantId, product.unitId).orElseThrow();
+  }
+
+  private static Optional<Unit> inTenant(long tenantId, long id) {
+    return Unit.find("tenantId = ?1 and id = ?2", tenantId, id).firstResultOptional();
   }
 
   /** Gives a new business the three units each one starts with. */

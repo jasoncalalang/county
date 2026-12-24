@@ -78,9 +78,12 @@ public final class Inputs {
     }
   }
 
+  /** A product, whose unit is named once: by {@code unitId}, or by {@code unit}, a code. */
+  @NamesOneUnit
   public record Product(
       @NotBlank @Size(max = 80) @Storable String name,
-      @Pattern(regexp = "pack|kg|pc") @NotNull String unit,
+      @Pattern(regexp = "pack|kg|pc") String unit,
+      @Positive Long unitId,
       @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
           BigDecimal price,
       Boolean active,
@@ -92,7 +95,11 @@ public final class Inputs {
               message = "Use up to 3 decimal places and no more than 9999")
           BigDecimal minOrderQuantity) {
     Requests.Product toRequest() {
-      return new Requests.Product(name, unit, price, active, minOrderQuantity);
+      var choice =
+          unitId == null
+              ? new Requests.UnitChoice.ByCode(unit)
+              : new Requests.UnitChoice.ById(unitId);
+      return new Requests.Product(name, choice, price, active, minOrderQuantity);
     }
   }
 

@@ -82,7 +82,7 @@ public class Catalog {
     product.tenantId = caller.tenantId();
     product.active = input.active() == null || input.active();
     var unit = unit(product, input.unitId());
-    write(product, unit, input);
+    write(product, unit, input.name(), input.minOrderQuantity());
     variants.add(product, "", Money.price(input.price()));
     var saved = view(product);
     auditLog.record(
@@ -95,7 +95,7 @@ public class Catalog {
   }
 
   @Transactional
-  public Results.Product updateProduct(String subject, long id, Requests.Product input) {
+  public Results.Product updateProduct(String subject, long id, Requests.ProductEdit input) {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
     // Exclusive lock: a placement reading this product waits for the edit to commit.
@@ -106,8 +106,8 @@ public class Catalog {
     var unit = unit(product, input.unitId());
     if (!unit.id.equals(product.unitId)) checkUnitChange(product, before);
     if (input.active() != null) product.active = input.active();
-    sellingUnits.moveBase(product, unit, Money.price(input.price()));
-    write(product, unit, input);
+    sellingUnits.moveBase(product, unit);
+    write(product, unit, input.name(), input.minOrderQuantity());
     var saved = view(product);
     // Read after the product lock: a save that waited records when it got the row.
     auditLog.recordIfChanged(
@@ -142,9 +142,8 @@ public class Catalog {
   }
 
   /** An omitted minimum keeps the stored one (none on a new product); the unit must allow it. */
-  private static BigDecimal minimum(Product product, Unit unit, Requests.Product input) {
-    BigDecimal minimum =
-        input.minOrderQuantity() == null ? product.minOrderQuantity : input.minOrderQuantity();
+  private static BigDecimal minimum(Product product, Unit unit, BigDecimal input) {
+    BigDecimal minimum = input == null ? product.minOrderQuantity : input;
     minimumRefusal(unit, minimum)
         .ifPresent(
             message -> {
@@ -160,9 +159,9 @@ public class Catalog {
         : Optional.of("Use a whole number: this product is sold by the " + unit.name);
   }
 
-  private static void write(Product product, Unit unit, Requests.Product input) {
-    product.minOrderQuantity = minimum(product, unit, input);
-    product.name = input.name().trim();
+  private static void write(Product product, Unit unit, String name, BigDecimal minimum) {
+    product.minOrderQuantity = minimum(product, unit, minimum);
+    product.name = name.trim();
     product.unitId = unit.id;
     product.persist();
     Product.flush();

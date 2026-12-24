@@ -100,7 +100,7 @@ public class SellingUnits {
   }
 
   /**
-   * Reprices, retires or restores a selling unit, the base unit too: its price is the product's.
+   * Reprices, retires or restores a selling unit, the base unit too, whose price is its variant's.
    * What a selling unit contains and its unit never change; another size is another selling unit.
    */
   @Transactional
@@ -169,21 +169,14 @@ public class SellingUnits {
           "A variant has at most " + SellingUnitRules.MAX_PER_VARIANT + " selling units");
   }
 
-  /** Moves a product's base unit to this price, and every base of the product to this unit. */
-  void moveBase(Product product, Unit unit, BigDecimal price) {
-    SellingUnit.update(
-        "price = ?1 where tenantId = ?2 and id = ?3", price, product.tenantId, base(product).id());
+  /** Moves the base of every variant of a product to this unit. */
+  void moveBase(Product product, Unit unit) {
     SellingUnit.update(
         "unitId = ?1 where tenantId = ?2 and contains = 1 and variantId in"
             + " (select v.id from ProductVariant v where v.tenantId = ?2 and v.productId = ?3)",
         unit.id,
         product.tenantId,
         product.id);
-  }
-
-  /** The product's base unit: that of its first variant. */
-  Results.SellingUnit base(Product product) {
-    return of(product).getFirst();
   }
 
   /**

@@ -45,6 +45,10 @@ public final class Requests {
       Boolean active,
       BigDecimal minOrderQuantity) {}
 
+  /** A product's new name, unit, minimum and whether it is in use; its prices are its selling units'. */
+  public record ProductEdit(
+      String name, long unitId, Boolean active, BigDecimal minOrderQuantity) {}
+
   /** One more variant of a product: its label, and the price of the product's base unit of it. */
   public record NewVariant(String label, BigDecimal price) {}
 

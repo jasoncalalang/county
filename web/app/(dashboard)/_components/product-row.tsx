@@ -1,17 +1,18 @@
 "use client";
 // One product of the Products page, as a table row and as a card on a phone. Both hold the same
 // cells, which edit in place for the owner and are plain text for staff.
-import type { ProductInput, ProductView, UnitView } from "@/lib/api-types";
+import type { ProductEditInput, ProductView, UnitView } from "@/lib/api-types";
 import {
+  basePrice,
   minimumInitial,
   minimumLabel,
+  priceCell,
   productChange,
   validateProductMinimum,
   validateProductName,
   validateProductPrice,
 } from "@/lib/dashboard/product-form";
 import { unitChoices } from "@/lib/dashboard/units";
-import { formatMoney } from "@/lib/format";
 import { takesFractions } from "@/lib/quantity";
 import { InlineEdit } from "./inline-edit";
 import ui from "../../ui.module.css";
@@ -28,23 +29,25 @@ interface Props {
   editing: Editing;
   onEdit: (editing: Editing) => void;
   /** Resolves with whether the change was saved. */
-  onSave: (product: ProductView, change: Partial<ProductInput>) => Promise<boolean>;
+  onSave: (product: ProductView, change: Partial<ProductEditInput>) => Promise<boolean>;
+  /** The same for the price typed on the row, which is saved on the product's selling unit. */
+  onPrice: (product: ProductView, price: string) => Promise<boolean>;
   /** Opens the units the product is sold by. */
   onSellingUnits: (product: ProductView) => void;
 }
 
-/** What each text cell edits inline: its label, where the editor starts and how it checks. */
-const FIELDS: Record<EditableField, { label: string; initial: (p: ProductView) => string; validate: (p: ProductView) => (value: string) => string | null }> = {
-  name: { label: "Name", initial: (p) => p.name, validate: () => validateProductName },
-  price: { label: "Price", initial: (p) => p.price.toFixed(2), validate: () => validateProductPrice },
-  minimum: {
-    label: "Minimum",
-    initial: minimumInitial,
-    validate: (p) => (value) => validateProductMinimum(value, takesFractions(p)),
-  },
-};
+interface TextCellProps extends Props {
+  field: EditableField;
+  label: string;
+  /** Where the editor starts. */
+  initial: string;
+  decimal?: boolean;
+  validate: (value: string) => string | null;
+  save: (value: string) => Promise<boolean>;
+  children: React.ReactNode;
+}
 
-function TextCell({ field, children, product, owner, editing, onEdit, onSave }: Props & { field: EditableField; children: React.ReactNode }) {
+function TextCell({ field, label, initial, decimal = false, validate, save, children, product, owner, editing, onEdit }: TextCellProps) {
   if (!owner) return children;
   if (editing?.id !== product.id || editing.field !== field) {
     return (
@@ -55,13 +58,13 @@ function TextCell({ field, children, product, owner, editing, onEdit, onSave }: 
   }
   return (
     <InlineEdit
-      label={`${FIELDS[field].label} of ${product.name}`}
-      initial={FIELDS[field].initial(product)}
-      decimal={field === "price" || (field === "minimum" && takesFractions(product))}
-      validate={FIELDS[field].validate(product)}
+      label={`${label} of ${product.name}`}
+      initial={initial}
+      decimal={decimal}
+      validate={validate}
       onCancel={() => onEdit(null)}
       onSave={async (value) => {
-        if (await onSave(product, productChange(field, value, product))) onEdit(null);
+        if (await save(value)) onEdit(null);
       }}
     />
   );
@@ -115,21 +118,59 @@ const SellingUnitsButton = ({ product, owner, onSellingUnits }: Props) =>
     </button>
   );
 
-const NameCell = (props: Props) => (
-  <TextCell {...props} field="name">
-    {props.product.name}
-  </TextCell>
-);
-const PriceCell = (props: Props) => (
-  <TextCell {...props} field="price">
-    {formatMoney(props.product.price)}
-  </TextCell>
-);
-const MinimumCell = (props: Props) => (
-  <TextCell {...props} field="minimum">
-    {minimumLabel(props.product)}
-  </TextCell>
-);
+function NameCell(props: Props) {
+  const { product, onSave } = props;
+  return (
+    <TextCell
+      {...props}
+      field="name"
+      label="Name"
+      initial={product.name}
+      validate={validateProductName}
+      save={(value) => onSave(product, productChange("name", value, product))}
+    >
+      {product.name}
+    </TextCell>
+  );
+}
+
+/** A product with several variants has no one price to edit. */
+function PriceCell(props: Props) {
+  const { product, onPrice } = props;
+  const base = basePrice(product);
+  if (!base) return priceCell(product);
+  return (
+    <TextCell
+      {...props}
+      field="price"
+      label="Price"
+      initial={base.price.toFixed(2)}
+      decimal
+      validate={validateProductPrice}
+      save={(value) => onPrice(product, value)}
+    >
+      {priceCell(product)}
+    </TextCell>
+  );
+}
+
+function MinimumCell(props: Props) {
+  const { product, onSave } = props;
+  const fractional = takesFractions(product);
+  return (
+    <TextCell
+      {...props}
+      field="minimum"
+      label="Minimum"
+      initial={minimumInitial(product)}
+      decimal={fractional}
+      validate={(value) => validateProductMinimum(value, fractional)}
+      save={(value) => onSave(product, productChange("minimum", value, product))}
+    >
+      {minimumLabel(product)}
+    </TextCell>
+  );
+}
 
 export function ProductRow(props: Props) {
   return (

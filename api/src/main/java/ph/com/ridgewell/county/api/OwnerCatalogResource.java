@@ -66,7 +66,7 @@ public class OwnerCatalogResource {
   @Path("products/{id}")
   public Views.Product product(
       @PathParam("id") long id,
-      @jakarta.validation.constraints.NotNull @Valid Inputs.Product input) {
+      @jakarta.validation.constraints.NotNull @Valid Inputs.ProductEdit input) {
     return CatalogViews.product(catalog.updateProduct(subject(), id, input.toRequest()));
   }
 

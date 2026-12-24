@@ -103,7 +103,8 @@ export interface ProductView {
   unitId: number;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
-  price: number;
+  /** What one of its base unit costs; null when it has several variants, whose selling units have their own. */
+  price: number | null;
   active: boolean;
   /** Least a reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
@@ -146,6 +147,15 @@ export interface ProductInput {
   unitId: number;
   price: number;
   active?: boolean;
+  /** Left out, the stored minimum is kept. */
+  minOrderQuantity?: number;
+}
+
+/** A saved product: its prices are its selling units'. */
+export interface ProductEditInput {
+  name: string;
+  unitId: number;
+  active: boolean;
   /** Left out, the stored minimum is kept. */
   minOrderQuantity?: number;
 }

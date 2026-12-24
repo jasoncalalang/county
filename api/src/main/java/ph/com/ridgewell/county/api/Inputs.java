@@ -100,6 +100,27 @@ public final class Inputs {
     }
   }
 
+  /**
+   * A saved product. It has no price: a product is priced on its selling units, and a price sent
+   * here is refused rather than ignored.
+   */
+  public record ProductEdit(
+      @NotBlank @Size(max = 80) @Storable String name,
+      @NotNull(message = "Choose a unit") @Positive Long unitId,
+      @Null(message = "Change a price on its selling unit") @Schema(hidden = true) BigDecimal price,
+      Boolean active,
+      @DecimalMin(value = "0", message = "Use 0 or more")
+          @DecimalMax(value = "9999", message = "Use at most 9999")
+          @Digits(
+              integer = 4,
+              fraction = 3,
+              message = "Use up to 3 decimal places and no more than 9999")
+          BigDecimal minOrderQuantity) {
+    Requests.ProductEdit toRequest() {
+      return new Requests.ProductEdit(name, unitId, active, minOrderQuantity);
+    }
+  }
+
   /** One more variant of a product, which starts with the product's base unit at this price. */
   public record NewVariant(
       @NotBlank @Size(max = VariantRules.MAX_LABEL) @Storable String label,

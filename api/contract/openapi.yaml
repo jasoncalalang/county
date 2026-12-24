@@ -929,6 +929,27 @@ components:
           maximum: 9999
           minimum: 0
           multipleOf: 0.001
+    ProductEdit:
+      type: object
+      required:
+      - name
+      - unitId
+      properties:
+        name:
+          type: string
+          pattern: \S
+          maxLength: 80
+        unitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        active:
+          type: boolean
+        minOrderQuantity:
+          type: number
+          maximum: 9999
+          minimum: 0
+          multipleOf: 0.001
     ProductImport:
       type: object
       required:
@@ -2840,7 +2861,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Product"
+              $ref: "#/components/schemas/ProductEdit"
         required: true
       responses:
         "200":

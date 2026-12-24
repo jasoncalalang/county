@@ -60,7 +60,6 @@ export function withSellingUnit(product: ProductView, saved: SellingUnitView): P
   const known = sold.some(({ id }) => id === saved.id);
   return {
     ...product,
-    price: saved.contains === 1 ? saved.price : product.price,
     sellingUnits: known ? sold.map((s) => (s.id === saved.id ? saved : s)) : [...sold, saved],
   };
 }

@@ -2,17 +2,18 @@
 // 6.7 Products: the price list resellers see (functional spec 3.2).
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import type { ProductInput, ProductView, UnitView } from "@/lib/api-types";
+import type { ProductEditInput, ProductView, SellingUnitView, UnitView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
   addProductFailure,
+  basePriceEdit,
   productBody,
   readProductForm,
   saveProductFailure,
   type ProductErrors,
 } from "@/lib/dashboard/product-form";
 import { isOwner } from "@/lib/dashboard/roles";
-import { withSellingUnit } from "@/lib/dashboard/selling-units";
+import { sellingUnitFailure, withSellingUnit } from "@/lib/dashboard/selling-units";
 import { unitChoices } from "@/lib/dashboard/units";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
@@ -53,7 +54,7 @@ export default function ProductsPage() {
     onError: () => toast("Could not load units, try again", "error"),
   });
 
-  async function save(product: ProductView, change: Partial<ProductInput>): Promise<boolean> {
+  async function save(product: ProductView, change: Partial<ProductEditInput>): Promise<boolean> {
     try {
       const updated = await api.put<ProductView>(`/products/${product.id}`, productBody(product, change));
       editProducts((all) => all.map((p) => (p.id === updated.id ? updated : p)));
@@ -67,7 +68,28 @@ export default function ProductsPage() {
     }
   }
 
-  const shared = { units, owner, editing, onEdit: setEditing, onSave: save, onSellingUnits: (p: ProductView) => setSelling(p.id) };
+  /** Puts one selling unit that was added or saved in the product's row. */
+  function showSold(productId: number, saved: SellingUnitView) {
+    editProducts((all) => all.map((p) => (p.id === productId ? withSellingUnit(p, saved) : p)));
+    // Reload: the dialog may have been closed since, and a later save answered before this one.
+    reload();
+  }
+
+  async function savePrice(product: ProductView, text: string): Promise<boolean> {
+    const edit = basePriceEdit(product, text);
+    if (!edit) return false;
+    try {
+      showSold(product.id, await api.put<SellingUnitView>(edit.path, edit.body));
+      return true;
+    } catch (error) {
+      const { price, form } = sellingUnitFailure(error);
+      const message = price ?? form;
+      if (message) toast(message, "error");
+      return false;
+    }
+  }
+
+  const shared = { units, owner, editing, onEdit: setEditing, onSave: save, onPrice: savePrice, onSellingUnits: (p: ProductView) => setSelling(p.id) };
 
   return (
     <>
@@ -143,11 +165,7 @@ export default function ProductsPage() {
         product={products?.find((p) => p.id === selling) ?? null}
         units={units}
         onClose={() => setSelling(null)}
-        onSaved={(productId, saved) => {
-          editProducts((all) => all.map((p) => (p.id === productId ? withSellingUnit(p, saved) : p)));
-          // Reload: the dialog may have been closed since, and a later save answered before this one.
-          reload();
-        }}
+        onSaved={showSold}
       />
       {owner && (
         <AddProduct

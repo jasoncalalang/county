@@ -11,16 +11,16 @@ public final class VariantRules {
 
   /** A label as it is stored. */
   public static String label(String submitted) {
-    throw new UnsupportedOperationException();
+    return submitted.trim();
   }
 
   /** Whether one of a product's this many variants may have this label. */
   public static boolean allows(String label, int variants) {
-    throw new UnsupportedOperationException();
+    return !label.isEmpty() || variants == 1;
   }
 
   /** What a refusal calls a variant of a product. */
   public static String named(String productName, String label) {
-    throw new UnsupportedOperationException();
+    return label.isEmpty() ? productName : productName + " " + label;
   }
 }

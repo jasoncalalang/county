@@ -10,6 +10,10 @@ import jakarta.persistence.*;
 @Entity
 @Table(name = "unit")
 public class Unit extends PanacheEntityBase {
+  /** The unit {@code u} of a product {@code p}, for a query over both. */
+  static final String OF_PRODUCT =
+      " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId";
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   public Long id;

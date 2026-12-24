@@ -29,7 +29,8 @@ public class ResellerCatalog {
   @Inject ResellerLinks links;
 
   private static final String PRODUCTS =
-      "select p, u from Product p join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
+      "select p, u from Product p"
+          + Unit.OF_PRODUCT
           + " where p.tenantId = :tenant and p.active = true order by p.id";
 
   @Transactional

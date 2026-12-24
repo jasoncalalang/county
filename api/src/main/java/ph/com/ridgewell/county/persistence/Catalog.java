@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
@@ -29,7 +28,8 @@ public class Catalog {
   @Inject Units units;
 
   private static final String PRODUCTS =
-      "select p, u from Product p join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
+      "select p, u from Product p"
+          + Unit.OF_PRODUCT
           + " where p.tenantId = :tenant";
   private static final String SEARCH = " and " + Search.matches("p.name");
   private static final String AFTER =

@@ -270,23 +270,15 @@ public class Discrepancies {
         throw Refusal.field(
             field + ".receivedQuantity",
             from.productName + " is sold by the " + from.unit + ", so enter a whole number");
-      var saved = new DiscrepancyLine();
-      saved.tenantId = order.tenantId;
-      saved.productId = from.productId;
-      saved.productName = from.productName;
-      saved.unit = from.unit;
-      saved.unitName = from.unitName;
-      saved.fractional = from.fractional;
-      saved.orderedQuantity = from.quantity;
-      saved.receivedQuantity = line.receivedQuantity();
-      saved.price = from.price;
       try {
-        saved.shortfallTotal =
-            DiscrepancyRules.shortfall(from.quantity, line.receivedQuantity(), from.price);
+        captured.add(
+            LineCapture.received(
+                from,
+                line.receivedQuantity(),
+                DiscrepancyRules.shortfall(from.quantity, line.receivedQuantity(), from.price)));
       } catch (IllegalArgumentException e) {
         throw Refusal.field(field + ".receivedQuantity", e.getMessage());
       }
-      captured.add(saved);
     }
     return captured;
   }

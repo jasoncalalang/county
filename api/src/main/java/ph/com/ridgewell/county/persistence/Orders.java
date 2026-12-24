@@ -70,20 +70,8 @@ public class Orders {
     windows.check(business, now);
     LocalDate deliveryDate = schedule.of(business, reseller, now).dateFor(now, ZONE);
     minimums.check(reseller, deliveryDate, priced);
-    List<OrderLine> lines = new ArrayList<>();
-    for (var p : priced.lines()) {
-      var saved = new OrderLine();
-      saved.tenantId = reseller.tenantId;
-      saved.productId = p.product().id;
-      saved.productName = p.product().name;
-      saved.unit = p.product().unit;
-      saved.unitName = p.unitName();
-      saved.fractional = p.fractional();
-      saved.quantity = p.quantity();
-      saved.price = p.price();
-      saved.total = p.total();
-      lines.add(saved);
-    }
+    var lines =
+        priced.lines().stream().map(p -> LineCapture.placed(reseller.tenantId, p)).toList();
     var order = new SalesOrder();
     order.tenantId = reseller.tenantId;
     order.resellerId = reseller.id;

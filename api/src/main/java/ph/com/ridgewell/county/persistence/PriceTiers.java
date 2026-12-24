@@ -31,7 +31,8 @@ public class PriceTiers {
 
   /** Every product with its unit's name, active ones first. */
   private static final String TIER_PRODUCTS =
-      "select p, u.name from Product p join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
+      "select p, u.name from Product p"
+          + Unit.OF_PRODUCT
           + " where p.tenantId = :tenant order by p.active desc, p.id";
 
   @Transactional

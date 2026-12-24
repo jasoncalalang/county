@@ -120,17 +120,7 @@ public class Quotes {
     q.persist();
     List<QuoteLine> lines = new ArrayList<>();
     for (var p : priced.lines()) {
-      var line = new QuoteLine();
-      line.tenantId = tenant;
-      line.quoteId = q.id;
-      line.productId = p.product().id;
-      line.productName = p.product().name;
-      line.unit = p.product().unit;
-      line.unitName = p.unitName();
-      line.fractional = p.fractional();
-      line.quantity = p.quantity();
-      line.price = p.price();
-      line.total = p.total();
+      var line = LineCapture.quoted(q, p);
       line.persist();
       lines.add(line);
     }
@@ -263,17 +253,7 @@ public class Quotes {
     order.persist();
     List<OrderLine> lines = new ArrayList<>();
     for (var l : quoted) {
-      var line = new OrderLine();
-      line.tenantId = l.tenantId;
-      line.orderId = order.id;
-      line.productId = l.productId;
-      line.productName = l.productName;
-      line.unit = l.unit;
-      line.unitName = l.unitName;
-      line.fractional = l.fractional;
-      line.quantity = l.quantity;
-      line.price = l.price;
-      line.total = l.total;
+      var line = LineCapture.accepted(order, l);
       line.persist();
       lines.add(line);
     }

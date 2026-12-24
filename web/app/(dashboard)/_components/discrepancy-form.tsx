@@ -1,11 +1,12 @@
 "use client";
-// The owner's "Report a short delivery" form: what actually arrived, a box per product starting
+// The owner's "Report a short delivery" form: what actually arrived, a box per line starting
 // at what was ordered. It mounts only while its dialog is open, so each opening starts fresh
 // with a new idempotency key.
 import { useState } from "react";
 import type { DiscrepancyView, OrderView } from "@/lib/api-types";
 import { ApiError, useApi } from "@/lib/dashboard/api";
 import { discrepancyApiErrors, discrepancyInput, receivedDefaults, type FormErrors } from "@/lib/discrepancy";
+import { itemKey, itemName } from "@/lib/items";
 import { quantityAttrs, takesFractions } from "@/lib/quantity";
 import { DialogActions } from "./dialog";
 import { useShell } from "./shell";
@@ -55,11 +56,11 @@ export function DiscrepancyForm({
       <p className={ui.small}>Type what arrived. Leave a product as it is if it arrived as ordered.</p>
       <div className={ui.lineRows} style={{ marginTop: 12 }}>
         {order.lines.map((line) => {
-          const id = String(line.productId);
+          const id = itemKey(line);
           const error = errors.lines[id];
           const attrs = quantityAttrs(takesFractions(line));
           return (
-            <div key={line.productId} className={ui.lineRow}>
+            <div key={id} className={ui.lineRow}>
               <span>
                 <label htmlFor={`received-${id}`}>
                   <strong>{line.productName}</strong>
@@ -82,7 +83,7 @@ export function DiscrepancyForm({
                 min={0}
                 max={9999}
                 step={attrs.step}
-                aria-label={`Received quantity of ${line.productName}`}
+                aria-label={`Received quantity of ${itemName(line)}`}
                 aria-invalid={Boolean(error)}
                 value={received[id] ?? ""}
                 onChange={(e) => setReceived((all) => ({ ...all, [id]: e.target.value }))}

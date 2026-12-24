@@ -8,6 +8,7 @@ import type {
   OrderLineView,
 } from "./api-types";
 import { formatDayTime, formatMoney, type Status } from "./format";
+import { itemKey, lineItem, type Item } from "./items";
 import { parseQuantity, takesFractions } from "./quantity";
 
 export const DISCREPANCY_STATUS_LABEL: Record<DiscrepancyStatus, string> = {
@@ -17,13 +18,13 @@ export const DISCREPANCY_STATUS_LABEL: Record<DiscrepancyStatus, string> = {
 };
 
 export interface ReceivedForm {
-  /** Received quantities as typed, by product id. */
+  /** Received quantities as typed, by the key of what was ordered. */
   received: Record<string, string>;
   note: string;
 }
 
 export interface FormErrors {
-  /** By product id. */
+  /** By the same key. */
   lines: Record<string, string>;
   note?: string;
   form?: string;
@@ -94,7 +95,12 @@ export function resolveBody(note: string): { note?: string } {
 
 /** Every box starts at what was ordered; the reseller changes only what differs. */
 export function receivedDefaults(lines: OrderedLine[]): Record<string, string> {
-  return Object.fromEntries(lines.map((l) => [String(l.productId), String(l.quantity)]));
+  return Object.fromEntries(lines.map((l) => [itemKey(l), String(l.quantity)]));
+}
+
+/** The line a form's key names. A product's number is its first line, as on a page from before selling units. */
+export function findLine<T extends Item>(lines: T[], key: string): T | undefined {
+  return lines.find((line) => itemKey(line) === key || String(line.productId) === key);
 }
 
 /**
@@ -109,16 +115,16 @@ export function discrepancyInput(
 ): { ok: true; input: DiscrepancyInput } | { ok: false; errors: FormErrors } {
   const errors: FormErrors = { lines: {} };
   const differing: DiscrepancyInput["lines"] = [];
-  for (const line of lines) {
-    const typed = form.received[String(line.productId)];
-    if (typed === undefined) continue;
+  for (const [key, typed] of Object.entries(form.received)) {
+    const line = findLine(lines, key);
+    if (!line) continue;
     if (typed.trim() === "") {
-      errors.lines[String(line.productId)] = BLANK;
+      errors.lines[key] = BLANK;
       continue;
     }
     const parsed = parseQuantity(typed, takesFractions(line));
-    if ("error" in parsed) errors.lines[String(line.productId)] = parsed.error;
-    else if ((parsed.quantity ?? 0) !== line.quantity) differing.push({ productId: line.productId, receivedQuantity: parsed.quantity ?? 0 });
+    if ("error" in parsed) errors.lines[key] = parsed.error;
+    else if ((parsed.quantity ?? 0) !== line.quantity) differing.push({ ...lineItem(key), receivedQuantity: parsed.quantity ?? 0 });
   }
   const note = form.note.trim();
   if (note.length > NOTE_LIMIT) errors.note = "Use 500 characters or fewer";
@@ -129,15 +135,14 @@ export function discrepancyInput(
 
 /**
  * Maps the API's field errors onto the form. A path indexes into what was sent, so
- * `lines[1].receivedQuantity` is the second line sent, which `sent` turns back into a product.
+ * `lines[1].receivedQuantity` is the second line sent, which `sent` turns back into its key.
  */
 export function discrepancyApiErrors(fields: Record<string, string>, sent: LineItem[]): FormErrors {
   const errors: FormErrors = { lines: {} };
   for (const [path, message] of Object.entries(fields)) {
     const index = /^lines\[(\d+)\]/.exec(path);
     const item = index ? sent[Number(index[1])] : undefined;
-    const productId = item && "productId" in item ? item.productId : undefined;
-    if (productId !== undefined) errors.lines[String(productId)] = message;
+    if (item) errors.lines[itemKey(item)] = message;
     else if (path === "note") errors.note = message;
     else errors.form ??= message;
   }

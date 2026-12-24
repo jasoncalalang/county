@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TierPricesView } from "../api-types";
 import { ApiError } from "./api";
 import {
+  tierGroups,
   tierIdFromParam,
   tierLoadFailure,
   tierPriceBody,
@@ -214,5 +215,46 @@ describe("a tier's product with two variants", () => {
     [14, [100, 2600, 200, null]],
   ])("loses only the price of the unit %d when that is cleared", (id, left) => {
     expect(tierRows(withoutTierPrice(view, id)).map((row) => row.tierPrice)).toEqual(left);
+  });
+});
+
+// Plan PI10, W6: the variants of a product sit under its name.
+describe("a tier's rows by product", () => {
+  const tier = (products: TierPricesView["products"]): TierPricesView => ({ id: 7, name: "Gold", active: true, products });
+  const row = (productId: number, productName: string, sellingUnitId: number, variantLabel?: string) => ({
+    productId,
+    productName,
+    variantLabel,
+    sellingUnitId,
+    unit: "pack",
+    basePrice: 110,
+    tierPrice: null,
+  });
+  const half = { ...row(1, "Longganisa", 12, "500 g"), sellingUnits: [{ sellingUnitId: 13, unit: "Case", contains: 24, basePrice: 4800, tierPrice: null }] };
+  const shown = (view: TierPricesView) => tierGroups(view).map(({ heading, rows }) => [heading, rows.map((r) => [r.title, r.unit])]);
+
+  it("name a product of several variants once, and each row by its label", () => {
+    expect(shown(tier([row(1, "Longganisa", 11, "250 g"), half, row(2, "Tocino", 14, "")]))).toEqual([
+      ["Longganisa", [["250 g", "pack"], ["500 g", "pack"], ["500 g", "Case of 24 pack"]]],
+      [null, [["Tocino", "pack"]]],
+    ]);
+  });
+
+  it("name the label of a product's one variant too", () => {
+    expect(shown(tier([row(1, "Longganisa", 11, "250 g")]))).toEqual([["Longganisa", [["250 g", "pack"]]]]);
+  });
+
+  it.each(["", undefined])("read as they did for a product whose one variant has the label %j", (label) => {
+    expect(shown(tier([{ ...half, variantLabel: label }]))).toEqual([[null, [["Longganisa", "pack"], ["Longganisa", "Case of 24 pack"]]]]);
+  });
+
+  it("call the price of one by the product, the label and the unit", () => {
+    expect(tierRows(tier([half])).map((r) => r.name)).toEqual(["Longganisa · 500 g, pack", "Longganisa · 500 g, Case"]);
+  });
+
+  it("keep two products of one name apart", () => {
+    const groups = tierGroups(tier([row(1, "Longganisa", 11, "250 g"), row(3, "Longganisa", 15, "250 g")]));
+    expect(new Set(groups.map((g) => g.key)).size).toBe(2);
+    expect(groups.map((g) => g.rows.map((r) => r.sellingUnitId))).toEqual([[11], [15]]);
   });
 });

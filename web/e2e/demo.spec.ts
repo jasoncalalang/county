@@ -4178,3 +4178,25 @@ test("phone: the variants dialog fits 390 px, with a label of 40 wide characters
   await wide.getByRole("button", { name: wideLabel, exact: true }).click();
   await expectInView(dialog.getByRole("button", { name: "Cancel" }), "Cancel of the label editor");
 });
+
+test("variants: a price tier has a product's sizes under its name, and a price for each", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json();
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/price-tiers/${tier.id}`);
+  const table = page.getByRole("table");
+  await expect(table.getByRole("rowheader", { name: "Longganisa" })).toHaveCount(1);
+  await expect(table.getByRole("cell", { name: "Longganisa" })).toHaveCount(0);
+  const half = table.getByRole("row", { name: /^500 g pack/ });
+  await half.getByRole("button", { name: "Base price" }).click();
+  await table.getByLabel("Tier price of Longganisa · 500 g, pack").fill("190");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(half.getByRole("button", { name: "₱190.00" })).toBeVisible();
+  await expect(table.getByRole("row", { name: /^250 g pack/ }).getByRole("button", { name: "Base price" })).toBeVisible();
+
+  await page.setViewportSize({ width: PHONE, height: 844 });
+  await expect(page.getByRole("listitem").getByText("Longganisa", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("listitem").getByText("500 g", { exact: true })).toBeVisible();
+  await expectFits(page, "a price tier with a product of two variants");
+  await shot(page, "tier-variants-phone");
+});

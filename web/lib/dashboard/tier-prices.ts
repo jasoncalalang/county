@@ -60,6 +60,20 @@ export function tierRows({ id, products }: TierPricesView): TierRow[] {
   );
 }
 
+/** A product's rows on a tier. */
+export interface TierGroup {
+  key: number;
+  /** The product's name when its rows are of labelled variants, else null: each row then has the name. */
+  heading: string | null;
+  /** `title` is what the row is called in its group. */
+  rows: (TierRow & { title: string })[];
+}
+
+/** The rows, by product: a product of labelled variants is named once, above them. */
+export function tierGroups(view: TierPricesView): TierGroup[] {
+  return tierRows(view).map((row) => ({ key: row.sellingUnitId, heading: null, rows: [{ ...row, title: row.productName }] }));
+}
+
 export function validateTierPrice(text: string): string | null {
   return tierPriceBody(text) === null ? PRICE_MESSAGE : null;
 }

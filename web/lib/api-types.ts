@@ -227,6 +227,8 @@ export interface PriceTierInput {
 export interface TierProductPriceView {
   productId: number;
   productName: string;
+  /** Its variant's label, empty for none. Absent from an API release before variants, which has a row per product. */
+  variantLabel?: string;
   unit: string;
   basePrice: number;
   tierPrice: number | null;

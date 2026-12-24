@@ -24,6 +24,7 @@ import ph.com.ridgewell.county.domain.UnitRules;
 public class Catalog {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
   @Inject Units units;
 
@@ -74,6 +75,7 @@ public class Catalog {
     product.tenantId = caller.tenantId();
     product.active = input.active() == null || input.active();
     var saved = save(product, unit(product, input.unit()), input);
+    sellingUnits.addBase(product);
     auditLog.record(
         caller,
         at,

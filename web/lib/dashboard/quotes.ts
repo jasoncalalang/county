@@ -1,5 +1,5 @@
 // Pure helpers for the dashboard's quote screens, kept apart so they can be tested.
-import type { ProductView, QuoteCountsView, QuoteStatus, QuoteView, ResellerView } from "../api-types";
+import type { LineItem, ProductView, QuoteCountsView, QuoteStatus, QuoteView, ResellerView } from "../api-types";
 import { manilaDate, quoteNumber } from "../format";
 import { parseQuantity, takesFractions } from "../quantity";
 import { fieldErrors, hasStatus } from "./errors";
@@ -68,10 +68,10 @@ export function quoteInput(
   draft: QuoteDraft,
   today: string,
   fractional: Record<string, boolean> = {},
-): { ok: true; input: { resellerId: number; lines: { productId: number; quantity: number }[]; note?: string; expiresOn: string } } | { ok: false; errors: DraftErrors } {
+): { ok: true; input: { resellerId: number; lines: (LineItem & { quantity: number })[]; note?: string; expiresOn: string } } | { ok: false; errors: DraftErrors } {
   const errors: DraftErrors = {};
   const quantities: Record<string, string> = {};
-  const lines: { productId: number; quantity: number }[] = [];
+  const lines: (LineItem & { quantity: number })[] = [];
   for (const [id, raw] of Object.entries(draft.quantities)) {
     const parsed = parseQuantity(raw, fractional[id]);
     if ("error" in parsed) quantities[id] = parsed.error;
@@ -96,11 +96,12 @@ export function quoteInput(
  * Maps the API's field errors onto the form. Paths index into what was sent, so
  * `lines[1].productId` is the second line sent, which `sent` turns back into a product id.
  */
-export function apiErrors(fields: Record<string, string>, sent: { productId: number }[]): DraftErrors {
+export function apiErrors(fields: Record<string, string>, sent: LineItem[]): DraftErrors {
   const errors: DraftErrors = {};
   for (const [path, message] of Object.entries(fields)) {
     const line = /^lines\[(\d+)\]/.exec(path);
-    const productId = line ? sent[Number(line[1])]?.productId : undefined;
+    const named = line ? sent[Number(line[1])] : undefined;
+    const productId = named && "productId" in named ? named.productId : undefined;
     if (productId !== undefined) errors.quantities = { ...errors.quantities, [String(productId)]: message };
     else if (path === "resellerId" || path === "expiresOn" || path === "note" || path === "lines") errors[path] = message;
     else errors.form = message;
@@ -137,12 +138,12 @@ export function quoteChoices(resellers: ResellerView[], products: ProductView[])
 }
 
 /** Whether each product takes decimals, by its id as text, which `quoteInput` reads quantities against. */
-export function productFractions(products: Pick<ProductView, "id" | "unit" | "fractional">[]): Record<string, boolean> {
+export function productFractions(products: ProductView[]): Record<string, boolean> {
   return Object.fromEntries(products.map((p) => [String(p.id), takesFractions(p)]));
 }
 
 /** What a refused save shows on the form, or null when there is nothing to show (a 401 is already on its way to sign-in). */
-export function quoteSaveFailure(error: unknown, sent: { productId: number }[]): DraftErrors | null {
+export function quoteSaveFailure(error: unknown, sent: LineItem[]): DraftErrors | null {
   const fields = fieldErrors(error);
   if (fields) return apiErrors(fields, sent);
   if (hasStatus(error, 404)) return { form: "That reseller or a product is no longer available. Reload and try again." };

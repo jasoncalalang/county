@@ -442,7 +442,7 @@ export interface QuoteView extends QuoteSummaryView {
 
 export interface QuoteInput {
   resellerId: number;
-  lines: { productId: number; quantity: number }[];
+  lines: (LineItem & { quantity: number })[];
   note?: string;
   /** Last day the reseller can accept, `YYYY-MM-DD` in the business timezone. */
   expiresOn: string;

@@ -71,6 +71,11 @@ describe("productFractions", () => {
     expect(productFractions(products)).toEqual({ "4": true, "12": false, "13": true });
   });
 
+  it("maps each unit a product is sold by, under the unit's own key, without the retired ones", () => {
+    const sold = (id: number, fractional: boolean, active = true) => ({ id, unitId: id, unit: `Unit ${id}`, fractional, contains: id, price: 1, active });
+    expect(productFractions([{ ...product(4, true), sellingUnits: [sold(1, true), sold(2, false), sold(3, true, false)] }])).toEqual({ s1: true, s2: false });
+  });
+
   it("is empty for no products", () => {
     expect(productFractions([])).toEqual({});
   });

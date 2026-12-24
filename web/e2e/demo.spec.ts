@@ -988,13 +988,13 @@ async function productIdOf(request: APIRequestContext, name: string): Promise<nu
   return products.find((p) => p.name === name)!.id;
 }
 
-/** The price of a product's base unit on a tier. */
 /** The selling unit of the product's base unit, which an order's line names. */
 async function baseUnitOf(request: APIRequestContext, name: string): Promise<number> {
   const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
   return items.find((product: { name: string }) => product.name === name).sellingUnits[0].id;
 }
 
+/** Sets the price of a product's base unit on a tier. */
 async function putTierPrice(request: APIRequestContext, productId: number, tierId: number, price: number) {
   const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
   const base = items.find((product: { id: number }) => product.id === productId).sellingUnits[0].id;

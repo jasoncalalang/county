@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { apiErrors, defaultExpiry, quoteChips, quoteHistory, quoteInput, quoteLink, quoteShareMessage } from "./quotes";
+import type { ProductView } from "../api-types";
+import { apiErrors, defaultExpiry, productFractions, quoteChips, quoteHistory, quoteInput, quoteItems, quoteLink, quoteShareMessage } from "./quotes";
 
 const draft = { resellerId: "7", quantities: { s11: "10", s13: "", s14: "0" }, expiresOn: "2026-12-05", note: "" };
 
@@ -136,4 +137,58 @@ test("quoteHistory lists what happened, in order", () => {
     ["Sent", "b"],
     ["Declined", "c"],
   ]);
+});
+
+// Plan PI10, W7: the new-quote form asks for each size of a product by its label.
+describe("quoteItems", () => {
+  const sold = (id: number, variantId: number, variantLabel: string | undefined, unit: string, contains: number, price: number, active = true) => ({
+    id,
+    variantId,
+    variantLabel,
+    unitId: 1,
+    unit,
+    fractional: false,
+    contains,
+    price,
+    active,
+  });
+  const product = (change: Partial<ProductView>): ProductView => ({
+    id: 1,
+    name: "Longganisa",
+    unit: "pack",
+    unitId: 1,
+    price: null,
+    active: true,
+    minOrderQuantity: 0,
+    ...change,
+  });
+  const sizes = product({
+    variants: [
+      { id: 21, productId: 1, label: "250 g", active: true },
+      { id: 22, productId: 1, label: "500 g", active: true },
+      { id: 23, productId: 1, label: "1 kg", active: false },
+    ],
+    sellingUnits: [sold(11, 21, "250 g", "pack", 1, 110), sold(12, 22, "500 g", "pack", 1, 210), sold(13, 22, "500 g", "Case", 24, 4800), sold(14, 23, "1 kg", "pack", 1, 400)],
+  });
+
+  test("name the size in the title and in the quantity's label", () => {
+    expect(quoteItems([sizes]).map(({ key, title, offer, name }) => [key, title, offer, name])).toEqual([
+      ["s11", "Longganisa · 250 g", "pack · ₱110.00", "Longganisa · 250 g, pack"],
+      ["s12", "Longganisa · 500 g", "pack · ₱210.00", "Longganisa · 500 g, pack"],
+      ["s13", "Longganisa · 500 g", "Case of 24 pack · ₱4,800.00", "Longganisa · 500 g, Case"],
+    ]);
+  });
+
+  test("leave out a retired size, though its units are still active", () => {
+    expect(quoteItems([sizes]).map((item) => item.variantId)).not.toContain(23);
+    expect(productFractions([sizes])).toEqual({ s11: false, s12: false, s13: false });
+  });
+
+  test("read as they did for a product without a label, and for an API release before variants", () => {
+    const plain = [sold(11, 21, "", "pack", 1, 110), sold(12, 21, "", "Case", 24, 2400), sold(13, 21, "", "Box", 6, 650, false)];
+    const read = [["Longganisa", "pack · ₱110.00", "Longganisa, pack"], ["Longganisa", "Case of 24 pack · ₱2,400.00", "Longganisa, Case"]];
+    const shown = (p: ProductView) => quoteItems([p]).map(({ title, offer, name }) => [title, offer, name]);
+    expect(shown(product({ variants: [{ id: 21, productId: 1, label: "", active: true }], sellingUnits: plain }))).toEqual(read);
+    expect(shown(product({ sellingUnits: plain.map((s) => ({ ...s, variantId: undefined, variantLabel: undefined })) }))).toEqual(read);
+  });
 });

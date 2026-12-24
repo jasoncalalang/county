@@ -4200,3 +4200,21 @@ test("variants: a price tier has a product's sizes under its name, and a price f
   await expectFits(page, "a price tier with a product of two variants");
   await shot(page, "tier-variants-phone");
 });
+
+test("variants: a new quote asks for each size that is sold, and not for a retired one", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const id = await productIdOf(request, "Longganisa");
+  const added = await request.post(`${API}/products/${id}/variants`, { headers: OWNER, data: { label: "1 kg", price: 400 } });
+  const { id: big } = await added.json();
+  expect((await request.put(`${API}/products/${id}/variants/${big}`, { headers: OWNER, data: { label: "1 kg", active: false } })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/quotes/new");
+  await expect(page.getByText("Longganisa · 250 g", { exact: true })).toBeVisible();
+  await expect(page.getByText("Longganisa · 500 g", { exact: true })).toBeVisible();
+  await expect(page.getByRole("spinbutton")).toHaveCount(2);
+  await expectFits(page, "a new quote with a product of two variants");
+  await page.getByLabel("Reseller", { exact: true }).selectOption({ label: "Aling Rosa" });
+  await page.getByLabel("Quantity of Longganisa · 500 g, pack").fill("3");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("row", { name: /3 pack ₱210.00 ₱630.00/ })).toBeVisible();
+});

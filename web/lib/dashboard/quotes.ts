@@ -1,7 +1,7 @@
 // Pure helpers for the dashboard's quote screens, kept apart so they can be tested.
 import type { LineItem, ProductView, QuoteCountsView, QuoteInput, QuoteStatus, QuoteView, ResellerView } from "../api-types";
 import { manilaDate, quoteNumber } from "../format";
-import { itemKey, lineItem, sellingUnitsOf } from "../items";
+import { itemKey, lineItem, sellingUnitsOf, type SoldAs } from "../items";
 import { parseQuantity } from "../quantity";
 import { fieldErrors, hasStatus } from "./errors";
 
@@ -135,6 +135,14 @@ export function quoteConflictMessage(refusal: string, before: QuoteStatus, now: 
 /** What the new-quote form offers: resellers that are not blocked, products that are active. */
 export function quoteChoices(resellers: ResellerView[], products: ProductView[]): { resellers: ResellerView[]; products: ProductView[] } {
   return { resellers: resellers.filter((r) => r.status !== "blocked"), products: products.filter((p) => p.active) };
+}
+
+/** A quantity the new-quote form asks for: `title` is what is sold and `offer` its unit and price. */
+export type QuoteItem = SoldAs & { title: string; offer: string };
+
+/** What the form offers of these products: each unit of each variant that is sold now. */
+export function quoteItems(products: ProductView[]): QuoteItem[] {
+  return products.flatMap((p) => sellingUnitsOf(p).map((item) => ({ ...item, title: p.name, offer: "" })));
 }
 
 /** Whether each unit the products are sold by takes decimals, by its key, which `quoteInput` reads quantities against. */

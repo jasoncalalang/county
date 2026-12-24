@@ -13,6 +13,7 @@ import {
   validateProductPrice,
 } from "@/lib/dashboard/product-form";
 import { unitChoices } from "@/lib/dashboard/units";
+import { variantsControl } from "@/lib/dashboard/variant-form";
 import { takesFractions } from "@/lib/quantity";
 import { InlineEdit } from "./inline-edit";
 import ui from "../../ui.module.css";
@@ -32,8 +33,10 @@ interface Props {
   onSave: (product: ProductView, change: Partial<ProductEditInput>) => Promise<boolean>;
   /** The same for the price typed on the row, which is saved on the product's selling unit. */
   onPrice: (product: ProductView, price: string) => Promise<boolean>;
-  /** Opens the units the product is sold by. */
-  onSellingUnits: (product: ProductView) => void;
+  /** Opens the units a variant of the product is sold by. An API release before variants names none. */
+  onSellingUnits: (product: ProductView, variantId: number | undefined) => void;
+  /** Opens the variants the product comes in. */
+  onVariants: (product: ProductView) => void;
 }
 
 interface TextCellProps extends Props {
@@ -111,12 +114,37 @@ function ActiveCell({ product, owner, onSave }: Props) {
   );
 }
 
-const SellingUnitsButton = ({ product, owner, onSellingUnits }: Props) =>
-  owner && (
-    <button type="button" className={ui.textButton} aria-label={`Selling units of ${product.name}`} onClick={() => onSellingUnits(product)}>
-      Selling units
-    </button>
+function VariantsButton({ product, owner, onVariants }: Props) {
+  const text = variantsControl(product, owner);
+  return (
+    text && (
+      <button type="button" className={ui.textButton} aria-label={`${text} of ${product.name}`} onClick={() => onVariants(product)}>
+        {text}
+      </button>
+    )
   );
+}
+
+/** What a product of one variant opens. One of several has them behind their number, and each has units of its own. */
+function RowActions(props: Props) {
+  const { product, owner, onSellingUnits } = props;
+  if ((product.variants?.length ?? 1) > 1) return null;
+  return (
+    <span className={ui.actions}>
+      {owner && (
+        <button
+          type="button"
+          className={ui.textButton}
+          aria-label={`Selling units of ${product.name}`}
+          onClick={() => onSellingUnits(product, product.variants?.[0].id)}
+        >
+          Selling units
+        </button>
+      )}
+      <VariantsButton {...props} />
+    </span>
+  );
+}
 
 function NameCell(props: Props) {
   const { product, onSave } = props;
@@ -134,11 +162,11 @@ function NameCell(props: Props) {
   );
 }
 
-/** A product with several variants has no one price to edit. */
+/** A product with several variants has no one price to edit: their number opens them, each with its own. */
 function PriceCell(props: Props) {
   const { product, onPrice } = props;
   const base = basePrice(product);
-  if (!base) return priceCell(product);
+  if (!base) return product.variants ? <VariantsButton {...props} /> : priceCell(product);
   return (
     <TextCell
       {...props}
@@ -178,7 +206,7 @@ export function ProductRow(props: Props) {
       <td>
         <div className={ui.cardLine}>
           <NameCell {...props} />
-          <SellingUnitsButton {...props} />
+          <RowActions {...props} />
         </div>
       </td>
       <td>
@@ -216,7 +244,7 @@ export function ProductCard(props: Props) {
       </div>
       <div className={ui.cardLine}>
         <ActiveCell {...props} />
-        <SellingUnitsButton {...props} />
+        <RowActions {...props} />
       </div>
     </li>
   );

@@ -157,4 +157,58 @@ class ProductionRunApiTest {
       run(c).body("lines.unit", contains("pack")).body("lines.quantity", contains(5));
     }
   }
+
+  /** Places these lines as Ben and confirms the order for today. */
+  private static void ordered(Connection c, CaseShop s, String... lines) throws SQLException {
+    TestSql.execute(
+        c,
+        "UPDATE sales_order SET status = 'confirmed', delivery_date = current_date WHERE id = ?",
+        SellingUnitOrderingApiTest.placed(s.ben(), lines));
+  }
+
+  // Plan PI9, R2
+  @Test
+  @TestSecurity(
+      user = "run-selling-units",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-selling-units")})
+  void whatWasOrderedByTheCaseIsMadeInPacksWithTheRest() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      CaseShop s = CaseShop.make(c, "run-selling-units");
+      ordered(
+          c,
+          s,
+          SellingUnitOrderingApiTest.by(s.crate(), "2"),
+          SellingUnitOrderingApiTest.by(s.pack(), "5"));
+      run(c)
+          .body("lines.productId", contains((int) s.ham()))
+          .body("lines.unit", contains("pack"))
+          .body("lines.quantity", contains(53))
+          .body("lines.orderCount", contains(1));
+    }
+  }
+
+  // Plan PI9, R2: a whole bigger unit of a base that takes fractions.
+  @Test
+  @TestSecurity(
+      user = "run-selling-sacks",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-selling-sacks")})
+  void whatWasOrderedByTheSackIsMadeInKgWithTheRest() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      CaseShop s = CaseShop.make(c, "run-selling-sacks");
+      long sack =
+          SellingUnitFixtures.bigger(
+              c, s.rice(), UnitFixtures.unit(c, s.tenant(), "Sack", false), 25, "2300");
+      ordered(
+          c,
+          s,
+          SellingUnitOrderingApiTest.by(sack, "2"),
+          SellingUnitOrderingApiTest.by(s.kg(), "0.5"));
+      run(c)
+          .body("lines.productId", contains((int) s.rice()))
+          .body("lines.unit", contains("kg"))
+          .body("lines.quantity", contains(50.5f));
+    }
+  }
 }

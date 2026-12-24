@@ -69,11 +69,11 @@ class OrderMinimums {
                 + " has a minimum of "
                 + Quantity.wire(product.minOrderQuantity)
                 + " "
-                + product.unit
+                + line.unitName()
                 + " per delivery date; this order brings you to "
                 + Quantity.wire(already.add(line.quantity()))
                 + " "
-                + product.unit
+                + line.unitName()
                 + " for "
                 + deliveryDate);
     }

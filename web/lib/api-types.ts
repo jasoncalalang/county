@@ -146,6 +146,9 @@ export interface ProductInput {
   minOrderQuantity?: number;
 }
 
+/** What a line sent to the API names: a selling unit, or a product by its base unit. */
+export type LineItem = { sellingUnitId: number } | { productId: number };
+
 /** What a file import created (plan PI8). */
 export interface ImportView {
   created: number;
@@ -295,6 +298,20 @@ export interface CatalogProductView {
   minOrderQuantity: number;
   /** What the reseller has already ordered of it for the delivery date shown. */
   orderedQuantity: number;
+  /**
+   * What it may be ordered by, its base unit first. Absent from an API release before selling
+   * units: then it is ordered by its own unit, at its own price.
+   */
+  sellingUnits?: CatalogSellingUnitView[];
+}
+
+export interface CatalogSellingUnitView {
+  id: number;
+  unit: string;
+  fractional: boolean;
+  /** How many of the product's base unit it holds; 1 for that unit. */
+  contains: number;
+  price: number;
 }
 
 export interface RecentOrderView {

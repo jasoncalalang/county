@@ -497,6 +497,54 @@ describe("placing an order", () => {
   });
 });
 
+// Plan PI9, W10. Selling unit 3 is Longganisa's Pack while product 3 is Tocino, so a number read
+// as the wrong kind of id orders the wrong thing.
+const sold: CatalogView = {
+  ...catalog,
+  products: [
+    {
+      id: 1, name: "Longganisa", unit: "Pack", fractional: false, price: 110, minOrderQuantity: 20, orderedQuantity: 5,
+      sellingUnits: [
+        { id: 3, unit: "Pack", fractional: false, contains: 1, price: 110 },
+        { id: 7, unit: "Case", fractional: false, contains: 24, price: 2400 },
+      ],
+    },
+    {
+      id: 3, name: "Tocino", unit: "Kilo", fractional: true, price: 320, minOrderQuantity: 0, orderedQuantity: 0,
+      sellingUnits: [{ id: 5, unit: "Kilo", fractional: true, contains: 1, price: 320 }],
+    },
+  ],
+};
+
+describe("ordering by a selling unit", () => {
+  const place = async (fields: Record<string, string>) => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: sold });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({ status: 201, body: order });
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, ...fields }), fakeFetch);
+    const sent = calls.find((c) => c.key.startsWith("POST"))?.body as { lines: unknown } | undefined;
+    return { response, lines: sent?.lines };
+  };
+
+  test("a quantity under qs7 is sent as selling unit 7, beside the product's other unit", async () => {
+    const { response, lines } = await place({ qs3: "2", qs7: "1", qs5: "1.5" });
+
+    expect(response.status).toBe(303);
+    expect(lines).toEqual([
+      { sellingUnitId: 3, quantity: 2 },
+      { sellingUnitId: 7, quantity: 1 },
+      { sellingUnitId: 5, quantity: 1.5 },
+    ]);
+  });
+
+  test("a form from before selling units names a product, never the selling unit of that number", async () => {
+    // 1.5 is refused by selling unit 3, a Pack, and taken by product 3, whose base unit is a Kilo.
+    const { response, lines } = await place({ q3: "1.5" });
+
+    expect(response.status).toBe(303);
+    expect(lines).toEqual([{ productId: 3, quantity: 1.5 }]);
+  });
+});
+
 describe("confirmation and cancel", () => {
   test("confirmation shows number, lines, total, note and cancel while placed", async () => {
     const page = await (await showOrder(TOKEN, "41", fakeFetch)).text();

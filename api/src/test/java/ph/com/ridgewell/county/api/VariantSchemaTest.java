@@ -468,9 +468,14 @@ class VariantSchemaTest {
       assertEquals(expected, ids);
       assertEquals(List.of(true, false, false), active(c, kept, off, offAlready));
 
-      assertTrue(after.contains("(1, 2, 3)"), after);
+      // Pasted without the ids it must not run: it would restore other businesses' selling units.
+      var asWritten = c.setSavepoint();
+      assertThrows(SQLException.class, () -> TestSql.execute(c, after), after);
+      c.rollback(asWritten);
+      String placeholder = "<ids kept from the rollback>";
+      assertTrue(after.contains(placeholder), after);
       String theirs = ids.stream().map(Object::toString).collect(Collectors.joining(", "));
-      TestSql.execute(c, after.replace("(1, 2, 3)", "(" + theirs + ")"));
+      TestSql.execute(c, after.replace(placeholder, theirs));
       assertEquals(List.of(true, true, false), active(c, kept, off, offAlready));
       assertEquals(
           ids,

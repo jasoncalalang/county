@@ -224,8 +224,14 @@ describe("variantFailure", () => {
 
 describe("addedNote", () => {
   it("says who pays the new variant's price until it has tier prices", () => {
-    expect(addedNote({ label: "500 g", price: 230 })).toBe(
+    expect(addedNote({ name: "Longganisa", active: true }, { label: "500 g", price: 230 })).toBe(
       "500 g is on sale at ₱230.00. Resellers on a price tier pay this price until you set a tier price.",
+    );
+  });
+
+  it("does not call a variant of a product that is switched off on sale", () => {
+    expect(addedNote({ name: "Longganisa", active: false }, { label: "1 kg", price: 400 })).toBe(
+      "1 kg goes on sale at ₱400.00 when you make Longganisa active. Resellers on a price tier pay this price until you set a tier price.",
     );
   });
 });

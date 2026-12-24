@@ -167,7 +167,7 @@ function AddVariant({ product, onSaved, onAdded }: Actions & { product: ProductV
     setBusy(false);
     if (refused) return setErrors(refused);
     form.reset();
-    setNote(addedNote(read.form.variant));
+    setNote(addedNote(product, read.form.variant));
     onAdded();
   }
 

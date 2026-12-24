@@ -103,7 +103,7 @@ export function variantFailure(error: unknown): VariantErrors {
 }
 
 /** What the screen says after an add: a new variant is on sale at once, at its own price for everyone. */
-export function addedNote({ label, price }: NewVariantInput): string {
+export function addedNote(product: Pick<ProductView, "name" | "active">, { label, price }: NewVariantInput): string {
   return `${label} is on sale at ${formatMoney(price)}. Resellers on a price tier pay this price until you set a tier price.`;
 }
 

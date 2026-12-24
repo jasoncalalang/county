@@ -25,12 +25,7 @@ class ReviewRegressionTest {
   private Fixture fixture(String subject) throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, subject);
-      long product =
-          insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price) VALUES (?, 'Original"
-                  + " name','pack',120) RETURNING id",
-              tenant);
+      long product = CatalogFixtures.product(c, tenant, "Original name", "pack", "120");
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       long reseller =
           insert(

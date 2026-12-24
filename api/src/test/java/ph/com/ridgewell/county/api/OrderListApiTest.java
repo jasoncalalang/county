@@ -57,20 +57,8 @@ class OrderListApiTest {
     String ben = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
     try (var c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, "order-list");
-      hamonado =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Hamonado','pack',120)"
-                      + " RETURNING id",
-                  tenant));
-      tocino =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Tocino','kg',320)"
-                      + " RETURNING id",
-                  tenant));
+      hamonado = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      tocino = CatalogFixtures.product(c, tenant, "Tocino", "kg", "320");
       TestSql.execute(
           c,
           "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Aling Rosa','+639171234567',?)",

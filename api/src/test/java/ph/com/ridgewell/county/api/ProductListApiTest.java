@@ -37,15 +37,7 @@ class ProductListApiTest {
 
   private long product(long tenant, String name, boolean active) throws SQLException {
     try (Connection c = source.getConnection()) {
-      return (Long)
-          TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price,active) VALUES (?,?,'pack',10,?)"
-                      + " RETURNING id",
-                  tenant,
-                  name,
-                  active)
-              .get("id");
+      return CatalogFixtures.product(c, tenant, name, "pack", "10", active, "0");
     }
   }
 

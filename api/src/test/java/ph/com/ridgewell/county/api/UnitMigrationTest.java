@@ -10,8 +10,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -27,11 +25,11 @@ class UnitMigrationTest {
    * after a unit change leaves it.
    */
   static long business(Connection c, String subject) throws SQLException {
-    long tenant = TestOwners.createBusiness(c, subject);
+    long tenant = PreviousReleaseFixtures.business(c, subject);
     long rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
-    long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
-    long rice = ReportFixtures.product(c, tenant, "Rice", "kg", "99.99");
-    long bun = ReportFixtures.product(c, tenant, "Bun", "pc", "6");
+    long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
+    long rice = PreviousReleaseFixtures.product(c, tenant, "Rice", "kg", "99.99");
+    long bun = PreviousReleaseFixtures.product(c, tenant, "Bun", "pc", "6");
     long tier =
         TestSql.id(
             TestSql.one(
@@ -42,18 +40,12 @@ class UnitMigrationTest {
         tenant,
         ham,
         tier);
-    LocalDate day = LocalDate.of(2026, 12, 1);
     long order =
-        ReportFixtures.order(
+        PreviousReleaseFixtures.order(
             c,
             tenant,
             rosa,
             1,
-            "delivered",
-            day,
-            Instant.parse("2026-11-30T01:00:00Z"),
-            false,
-            "",
             new Line(ham, "Hamonado", "pack", "2", "120"),
             new Line(rice, "Rice", "kg", "1.5", "99.99"),
             new Line(bun, "Bun", "kg", "0.5", "6"));

@@ -75,13 +75,14 @@ final class ClockFixtures {
                 expiresOn,
                 status,
                 status));
-    TestSql.execute(
+    CatalogFixtures.quoteLine(
         c,
-        "INSERT INTO quote_line(tenant_id,quote_id,product_id,product_name,unit,quantity,"
-            + "price,total) VALUES (?,?,?,'Hamonado','pack',10,120,1200)",
         s.tenant(),
         id,
-        s.ham());
+        new CatalogFixtures.Item(s.ham(), "Hamonado", "pack"),
+        "10",
+        "120",
+        "1200");
     return id;
   }
 }

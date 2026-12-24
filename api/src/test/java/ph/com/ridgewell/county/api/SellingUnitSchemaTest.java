@@ -204,8 +204,9 @@ class SellingUnitSchemaTest {
   }
 
   private static final String LINE =
-      "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit,selling_unit_id,"
-          + "quantity,contains,price,total) VALUES (?,?,?,'Hamonado','pc',?,?::numeric,?,1,1)";
+      "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit,unit_name,fractional,"
+          + "base_unit_name,selling_unit_id,quantity,contains,price,total) VALUES"
+          + " (?,?,?,'Hamonado','pc','Case',false,'pack',?,?::numeric,?,1,1)";
 
   private static long order(Connection c, Shop s, Line... lines) throws SQLException {
     return ReportFixtures.order(

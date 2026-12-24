@@ -34,12 +34,7 @@ class RefusalRollbackApiTest {
   }
 
   private long inactiveProduct(Connection c, long tenant) throws SQLException {
-    return TestSql.id(
-        TestSql.one(
-            c,
-            "INSERT INTO product(tenant_id,name,unit,price,active) VALUES"
-                + " (?,'Retired','pack',50,false) RETURNING id",
-            tenant));
+    return CatalogFixtures.product(c, tenant, "Retired", "pack", "50", false, "0");
   }
 
   private static String lines(long first, long second) {

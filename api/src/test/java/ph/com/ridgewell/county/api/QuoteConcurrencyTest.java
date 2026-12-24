@@ -119,7 +119,7 @@ class QuoteConcurrencyTest {
         Connection c = source.getConnection()) {
       c.setAutoCommit(false);
       // The owner's product edit holds the product's write lock, uncommitted.
-      TestSql.execute(c, "UPDATE product SET price=150 WHERE id=?", t.product());
+      CatalogFixtures.reprice(c, t.product(), "150");
       String body =
           "{\"resellerId\":"
               + t.reseller()

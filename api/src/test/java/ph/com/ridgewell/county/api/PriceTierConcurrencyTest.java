@@ -31,12 +31,7 @@ class PriceTierConcurrencyTest {
     String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
     try (Connection c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, UUID.randomUUID().toString());
-      long product =
-          ConcurrentOrderingTest.insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Original','pack',120)"
-                  + " RETURNING id",
-              tenant);
+      long product = CatalogFixtures.product(c, tenant, "Original", "pack", "120");
       long tier =
           ConcurrentOrderingTest.insert(
               c, "INSERT INTO price_tier(tenant_id,name) VALUES (?,'Wholesale') RETURNING id", tenant);
@@ -47,13 +42,7 @@ class PriceTierConcurrencyTest {
                   + " RETURNING id",
               tenant,
               token);
-      ConcurrentOrderingTest.insert(
-          c,
-          "INSERT INTO product_tier_price(tenant_id,product_id,price_tier_id,price) VALUES"
-              + " (?,?,?,100) RETURNING tenant_id",
-          tenant,
-          product,
-          tier);
+      CatalogFixtures.tierPrice(c, tenant, product, tier, "100");
       try (var s = c.prepareStatement("UPDATE reseller SET price_tier_id=? WHERE id=?")) {
         s.setLong(1, tier);
         s.setLong(2, reseller);
@@ -76,10 +65,10 @@ class PriceTierConcurrencyTest {
       }
       try (var update =
           c.prepareStatement(
-              "UPDATE product_tier_price SET price=150 WHERE tenant_id=? AND product_id=? AND"
-                  + " price_tier_id=?")) {
+              "UPDATE selling_unit_tier_price SET price=150 WHERE tenant_id=? AND"
+                  + " selling_unit_id=? AND price_tier_id=?")) {
         update.setLong(1, f.tenant());
-        update.setLong(2, f.product());
+        update.setLong(2, SellingUnitFixtures.base(c, f.product()));
         update.setLong(3, f.tier());
         update.executeUpdate();
       }

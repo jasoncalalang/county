@@ -36,12 +36,7 @@ class IsolationApiTest {
   private Fixture fixture(String subject) throws SQLException {
     try (Connection c = dataSource.getConnection()) {
       long tenant = TestOwners.createBusiness(c, subject);
-      long product =
-          insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price) VALUES (?, 'Hamonado','pack',120)"
-                  + " RETURNING id",
-              tenant);
+      long product = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       long reseller =
           insert(
@@ -425,7 +420,7 @@ class IsolationApiTest {
     String date;
     try (Connection c = dataSource.getConnection()) {
       for (Fixture f : new Fixture[] {own, other})
-        TestSql.execute(c, "UPDATE product SET unit='kg' WHERE id=?", f.product);
+        UnitFixtures.put(c, f.product, UnitFixtures.seeded(c, f.tenant, "kg"));
       long mine = placeFraction(own, "0.5");
       long theirs = placeFraction(other, "1.5");
       date = TestSql.one(c, "SELECT delivery_date::text AS d FROM sales_order WHERE id=?", mine)
@@ -648,12 +643,7 @@ class IsolationApiTest {
     // Tenant A's own minimum still refuses A's reseller.
     long gated;
     try (Connection c = dataSource.getConnection()) {
-      gated =
-          insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price,min_order_quantity)"
-                  + " VALUES (?,'Longganisa','pack',50,5) RETURNING id",
-              a.tenant);
+      gated = CatalogFixtures.product(c, a.tenant, "Longganisa", "pack", "50", true, "5");
     }
     given()
         .basePath("")
@@ -855,13 +845,7 @@ class IsolationApiTest {
 
   private long product(long tenant, String name, boolean active) throws SQLException {
     try (Connection c = dataSource.getConnection()) {
-      return insert(
-          c,
-          "INSERT INTO product(tenant_id,name,unit,price,active) VALUES (?,?,'pack',10,?)"
-              + " RETURNING id",
-          tenant,
-          name,
-          active);
+      return CatalogFixtures.product(c, tenant, name, "pack", "10", active, "0");
     }
   }
 

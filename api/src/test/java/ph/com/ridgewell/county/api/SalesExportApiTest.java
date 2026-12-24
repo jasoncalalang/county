@@ -217,7 +217,7 @@ class SalesExportApiTest {
             Instant.parse("2026-12-04T02:00:00Z"),
             true,
             "",
-            new Line(ham, "Hamonado", "pc", "2", "120.00"));
+            new Line(ham, "Hamonado", number == 1 ? "Tray" : "=1+1", "2", "120.00"));
         UnitFixtures.rename(c, tray, "=1+1");
       }
     }

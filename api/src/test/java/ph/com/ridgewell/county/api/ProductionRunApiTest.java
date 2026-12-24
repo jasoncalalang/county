@@ -114,9 +114,9 @@ class ProductionRunApiTest {
       var s = DiscrepancyFixtures.shop(c, "run-renamed-unit");
       long tray = UnitFixtures.unit(c, s.tenant(), "Tray", false);
       UnitFixtures.put(c, s.ham(), tray);
-      confirmed(c, s, "pc", "2");
+      confirmed(c, s, "Tray", "2");
       UnitFixtures.rename(c, tray, "Crate");
-      confirmed(c, s, "pc", "3");
+      confirmed(c, s, "Crate", "3");
       run(c)
           .body("lines.unit", contains("Crate"))
           .body("lines.quantity", contains(5))

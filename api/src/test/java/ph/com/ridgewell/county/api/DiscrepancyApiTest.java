@@ -989,7 +989,7 @@ class DiscrepancyApiTest {
       long tray = UnitFixtures.unit(c, s.tenant(), "Tray", false);
       UnitFixtures.put(c, s.ham(), tray);
       // As placed on Tray: the trigger gives the line the product's unit's name.
-      o = delivered(c, s, s.rosa(), new DiscrepancyFixtures.Line(s.ham(), "Hamonado", "pc", "10", "120.00"));
+      o = delivered(c, s, s.rosa(), new DiscrepancyFixtures.Line(s.ham(), "Hamonado", "Tray", "10", "120.00"));
       UnitFixtures.rename(c, tray, "Crate");
     }
     String half = body(line(s.ham(), "0.5"));

@@ -21,12 +21,7 @@ class ConcurrentOrderingTest {
     long tenant, product;
     try (Connection c = source.getConnection()) {
       tenant = TestOwners.createBusiness(c, UUID.randomUUID().toString());
-      product =
-          insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Product','pack',120)"
-                  + " RETURNING id",
-              tenant);
+      product = CatalogFixtures.product(c, tenant, "Product", "pack", "120");
       insert(
           c,
           "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa','+639171234567',?)"
@@ -100,12 +95,7 @@ class ConcurrentOrderingTest {
     long tenant, product;
     try (Connection c = source.getConnection()) {
       tenant = TestOwners.createBusiness(c, UUID.randomUUID().toString());
-      product =
-          insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Rice','kg',120)"
-                  + " RETURNING id",
-              tenant);
+      product = CatalogFixtures.product(c, tenant, "Rice", "kg", "120");
       insert(
           c,
           "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa','+639171234567',?)"

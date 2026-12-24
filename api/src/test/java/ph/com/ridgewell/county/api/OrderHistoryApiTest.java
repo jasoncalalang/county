@@ -45,13 +45,7 @@ class OrderHistoryApiTest {
           OWNER_NAME,
           OWNER_EMAIL,
           owner);
-      long product =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Hamonado','pack',120)"
-                      + " RETURNING id",
-                  tenant));
+      long product = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       long reseller =
           TestSql.id(

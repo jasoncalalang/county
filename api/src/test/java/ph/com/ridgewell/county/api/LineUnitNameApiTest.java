@@ -250,13 +250,14 @@ class LineUnitNameApiTest {
                       + "'2099-01-01',60,'sent',now()) RETURNING id",
                   s.tenant(),
                   s.rosa()));
-      TestSql.execute(
+      CatalogFixtures.quoteLine(
           c,
-          "INSERT INTO quote_line(tenant_id,quote_id,product_id,product_name,unit,quantity,price,"
-              + "total) VALUES (?,?,?,'Hamonado','kg',0.5,120,60)",
           s.tenant(),
           quote,
-          s.ham());
+          new CatalogFixtures.Item(s.ham(), "Hamonado", "kg"),
+          "0.5",
+          "120",
+          "60");
       TestSql.execute(
           c, "UPDATE business SET next_order_number = 2, next_quote_number = 2 WHERE id = ?", s.tenant());
     }

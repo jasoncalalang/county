@@ -8,8 +8,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +29,7 @@ class PreviousReleaseUnitWritesTest {
   }
 
   private static long business(Connection c) throws SQLException {
-    return TestOwners.createBusiness(c, "unit-shim-" + UUID.randomUUID());
+    return PreviousReleaseFixtures.business(c, "unit-shim-" + UUID.randomUUID());
   }
 
   private static long unitOf(Connection c, long product) throws SQLException {
@@ -56,7 +54,7 @@ class PreviousReleaseUnitWritesTest {
     try (Connection c = source.getConnection()) {
       c.setAutoCommit(false);
       long tenant = business(c);
-      long rice = ReportFixtures.product(c, tenant, "Rice", "kg", "99.99");
+      long rice = PreviousReleaseFixtures.product(c, tenant, "Rice", "kg", "99.99");
       c.commit();
       assertEquals(UnitFixtures.seeded(c, tenant, "kg"), unitOf(c, rice));
       assertEquals(UnitFixtures.SEEDED, UnitFixtures.units(c, tenant));
@@ -68,7 +66,7 @@ class PreviousReleaseUnitWritesTest {
   void anUpdateOfTheCodeAloneMovesTheUnitAndOneOfBothLeavesItAsWritten() throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = business(c);
-      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
       TestSql.execute(c, "UPDATE product SET unit = 'kg', price = 130 WHERE id = ?", ham);
       assertEquals(UnitFixtures.seeded(c, tenant, "kg"), unitOf(c, ham));
       long tray = UnitFixtures.unit(c, tenant, "Tray", false);
@@ -100,16 +98,11 @@ class PreviousReleaseUnitWritesTest {
       Connection c, long tenant, long reseller, int number, long product, String unit)
       throws SQLException {
     long order =
-        ReportFixtures.order(
+        PreviousReleaseFixtures.order(
             c,
             tenant,
             reseller,
             number,
-            "delivered",
-            LocalDate.of(2026, 12, 1),
-            Instant.parse("2026-11-30T01:00:00Z"),
-            false,
-            "",
             new Line(product, "Hamonado", unit, "2", "120"));
     long quote =
         TestSql.id(
@@ -153,7 +146,7 @@ class PreviousReleaseUnitWritesTest {
     try (Connection c = source.getConnection()) {
       long tenant = business(c);
       long rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
-      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
       UnitFixtures.rename(c, UnitFixtures.seeded(c, tenant, "pack"), "Packet");
       sell(c, tenant, rosa, 1, ham, "pack");
       assertEquals(List.of("Packet false", "Packet false", "Packet false"), captured(c, tenant));
@@ -173,7 +166,7 @@ class PreviousReleaseUnitWritesTest {
     try (Connection c = source.getConnection()) {
       long tenant = business(c);
       long rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
-      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
       UnitFixtures.rename(c, UnitFixtures.seeded(c, tenant, "kg"), "Kilo");
       sell(c, tenant, rosa, 1, ham, "kg");
       assertEquals(List.of("Kilo true", "Kilo true", "Kilo true"), captured(c, tenant));

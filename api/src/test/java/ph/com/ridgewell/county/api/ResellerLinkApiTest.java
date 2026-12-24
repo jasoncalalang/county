@@ -177,13 +177,14 @@ class ResellerLinkApiTest {
                       + "current_date + 1,'sent',120,now()) RETURNING id",
                   shop.tenant(),
                   shop.rosa()));
-      TestSql.execute(
+      CatalogFixtures.quoteLine(
           c,
-          "INSERT INTO quote_line(tenant_id,quote_id,product_id,product_name,unit,quantity,"
-              + "price,total) VALUES (?,?,?,'Hamonado','pack',1,120,120)",
           shop.tenant(),
           quote,
-          shop.ham());
+          new CatalogFixtures.Item(shop.ham(), "Hamonado", "pack"),
+          "1",
+          "120",
+          "120");
       UUID usedKey = UUID.randomUUID();
       given()
           .basePath("")

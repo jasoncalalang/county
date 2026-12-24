@@ -132,26 +132,14 @@ class StaffAccessApiTest {
     try (Connection c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, ownerSubject);
       TestOwners.addStaff(c, tenant, staffSubject);
-      long product =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?, 'Hamonado','pack',120)"
-                      + " RETURNING id",
-                  tenant));
+      long product = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
       long tier =
           TestSql.id(
               TestSql.one(
                   c,
                   "INSERT INTO price_tier(tenant_id,name) VALUES (?, 'Wholesale') RETURNING id",
                   tenant));
-      TestSql.execute(
-          c,
-          "INSERT INTO product_tier_price(tenant_id,product_id,price_tier_id,price) VALUES"
-              + " (?,?,?,100)",
-          tenant,
-          product,
-          tier);
+      CatalogFixtures.tierPrice(c, tenant, product, tier, "100");
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       long reseller =
           TestSql.id(

@@ -18,9 +18,6 @@ class MinimumOrderSchemaTest {
 
   private static final String CHECK_VIOLATION = "23514";
   private static final String NUMERIC_OVERFLOW = "22003";
-  private static final String INSERT =
-      "INSERT INTO product(tenant_id,name,unit,price,min_order_quantity)"
-          + " VALUES (?,?,'kg',120,?::numeric)";
 
   @Test
   void theMinimumIsNotNullAndDefaultsToNone() throws SQLException {
@@ -47,7 +44,8 @@ class MinimumOrderSchemaTest {
           TestSql.id(
               TestSql.one(
                   c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Rice','kg',120)"
+                  "INSERT INTO product(tenant_id,name,unit_id,unit,price) SELECT tenant_id,"
+                      + " 'Rice', id, code, 120 FROM unit WHERE tenant_id = ? AND code = 'kg'"
                       + " RETURNING id",
                   tenant));
       var stored =
@@ -72,13 +70,16 @@ class MinimumOrderSchemaTest {
         var refused =
             assertThrows(
                 SQLException.class,
-                () -> TestSql.execute(c, INSERT, tenant, "Rice " + minimum, minimum),
+                () ->
+                    CatalogFixtures.product(
+                        c, tenant, "Rice " + minimum, "kg", "120", true, minimum),
                 minimum);
         assertEquals(refusal[1], refused.getSQLState(), minimum + ": " + refused.getMessage());
       }
       for (String minimum : new String[] {"0", "0.001", "9999"})
-        assertEquals(
-            1, TestSql.execute(c, INSERT, tenant, "Rice " + minimum, minimum), minimum);
+        assertTrue(
+            CatalogFixtures.product(c, tenant, "Rice " + minimum, "kg", "120", true, minimum) > 0,
+            minimum);
     }
   }
 

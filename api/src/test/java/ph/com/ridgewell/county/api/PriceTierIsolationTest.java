@@ -24,12 +24,7 @@ class PriceTierIsolationTest {
   private Fixture fixture(String subject) throws SQLException {
     try (Connection c = dataSource.getConnection()) {
       long tenant = TestOwners.createBusiness(c, subject);
-      long product =
-          ConcurrentOrderingTest.insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price) VALUES (?, 'Hamonado','pack',120)"
-                  + " RETURNING id",
-              tenant);
+      long product = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       long reseller =
           ConcurrentOrderingTest.insert(

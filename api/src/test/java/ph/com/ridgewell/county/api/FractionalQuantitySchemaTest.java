@@ -19,13 +19,7 @@ class FractionalQuantitySchemaTest {
 
   private Rows fixture(Connection c) throws SQLException {
     long tenant = TestOwners.createBusiness(c, "fraction-schema-" + UUID.randomUUID());
-    long product =
-        TestSql.id(
-            TestSql.one(
-                c,
-                "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Rice','kg',120)"
-                    + " RETURNING id",
-                tenant));
+    long product = CatalogFixtures.product(c, tenant, "Rice", "kg", "120");
     long reseller =
         TestSql.id(
             TestSql.one(
@@ -77,20 +71,15 @@ class FractionalQuantitySchemaTest {
   void theDatabaseRefusesAQuantityOutsideTheRule() throws SQLException {
     try (Connection c = source.getConnection()) {
       Rows r = fixture(c);
-      String order =
-          "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit,quantity,price,"
-              + "total) VALUES (?,?,?,'Rice','kg',?::numeric,120,120)";
-      String quote =
-          "INSERT INTO quote_line(tenant_id,quote_id,product_id,product_name,unit,quantity,price,"
-              + "total) VALUES (?,?,?,'Rice','kg',?::numeric,120,120)";
+      var rice = new CatalogFixtures.Item(r.product, "Rice", "kg");
       for (String quantity : new String[] {"0", "-1", "0.0004", "9999.001", "10000", "9999.9995"}) {
         assertThrows(
             SQLException.class,
-            () -> TestSql.execute(c, order, r.tenant, r.order, r.product, quantity),
+            () -> CatalogFixtures.orderLine(c, r.tenant, r.order, rice, quantity, "120", "120"),
             "order_line " + quantity);
         assertThrows(
             SQLException.class,
-            () -> TestSql.execute(c, quote, r.tenant, r.quote, r.product, quantity),
+            () -> CatalogFixtures.quoteLine(c, r.tenant, r.quote, rice, quantity, "120", "120"),
             "quote_line " + quantity);
       }
       assertEquals(
@@ -98,8 +87,12 @@ class FractionalQuantitySchemaTest {
       for (String quantity : new String[] {"0.001", "9999"}) {
         TestSql.execute(c, "DELETE FROM order_line WHERE order_id=?", r.order);
         TestSql.execute(c, "DELETE FROM quote_line WHERE quote_id=?", r.quote);
-        assertEquals(1, TestSql.execute(c, order, r.tenant, r.order, r.product, quantity));
-        assertEquals(1, TestSql.execute(c, quote, r.tenant, r.quote, r.product, quantity));
+        CatalogFixtures.orderLine(c, r.tenant, r.order, rice, quantity, "120", "120");
+        assertEquals(
+            1, TestSql.rows(c, "SELECT id FROM order_line WHERE order_id=?", r.order).size());
+        CatalogFixtures.quoteLine(c, r.tenant, r.quote, rice, quantity, "120", "120");
+        assertEquals(
+            1, TestSql.rows(c, "SELECT id FROM quote_line WHERE quote_id=?", r.quote).size());
       }
     }
   }

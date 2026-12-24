@@ -14,8 +14,6 @@ import jakarta.inject.Inject;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +44,7 @@ class PreviousReleaseCatalogWritesTest {
     try (Connection c = source.getConnection()) {
       c.setAutoCommit(false);
       long tenant = business(c);
-      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
       TestSql.execute(c, "UPDATE product SET price = 130, unit = 'kg' WHERE id = ?", ham);
       c.commit();
       assertEquals(List.of("kg 1 130.00 true"), SellingUnitFixtures.of(c, ham));
@@ -82,7 +80,7 @@ class PreviousReleaseCatalogWritesTest {
   void anUpdateOfThePriceOrTheUnitMovesTheBaseUnits() throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = business(c);
-      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
       long crate = UnitFixtures.unit(c, tenant, "Case", false);
       TestSql.execute(c, "UPDATE product SET unit = 'pc', price = 6 WHERE id = ?", ham);
       assertEquals(List.of("pc 1 6.00 true"), SellingUnitFixtures.of(c, ham));
@@ -108,7 +106,7 @@ class PreviousReleaseCatalogWritesTest {
     String toPc = "UPDATE product SET unit = 'pc', price = 5 WHERE id = ?";
     try (Connection c = source.getConnection()) {
       long tenant = business(c);
-      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
       long big =
           SellingUnitFixtures.bigger(c, ham, UnitFixtures.seeded(c, tenant, "pc"), 24, "2400");
       // Also to the very unit the bigger one uses, which the unique index alone would refuse.
@@ -123,7 +121,7 @@ class PreviousReleaseCatalogWritesTest {
   void aTierPriceOfAProductIsItsBaseUnitsTierPrice() throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = business(c);
-      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
       long base = SellingUnitFixtures.base(c, ham);
       SellingUnitFixtures.bigger(c, ham, UnitFixtures.unit(c, tenant, "Case", false), 24, "2400");
       long gold = SellingUnitFixtures.tier(c, tenant, "Gold");
@@ -142,12 +140,9 @@ class PreviousReleaseCatalogWritesTest {
     }
   }
 
-  private static final LocalDate DAY = LocalDate.of(2026, 12, 28);
-
   private static long order(Connection c, long tenant, long reseller, int number, Line... lines)
       throws SQLException {
-    return ReportFixtures.order(
-        c, tenant, reseller, number, "delivered", DAY, Instant.parse("2026-12-24T01:00:00Z"), false, "", lines);
+    return PreviousReleaseFixtures.order(c, tenant, reseller, number, lines);
   }
 
   /** A quote of one line, by that release's own statement. */
@@ -208,7 +203,7 @@ class PreviousReleaseCatalogWritesTest {
     try (Connection c = source.getConnection()) {
       long tenant = business(c);
       long rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
-      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
       String base = SellingUnitFixtures.base(c, ham) + " Packet 1";
       UnitFixtures.rename(c, UnitFixtures.seeded(c, tenant, "pack"), "Packet");
       SellingUnitFixtures.bigger(c, ham, UnitFixtures.unit(c, tenant, "Case", false), 24, "2400");
@@ -245,7 +240,7 @@ class PreviousReleaseCatalogWritesTest {
     try (Connection c = source.getConnection()) {
       long tenant = business(c);
       long rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
-      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long ham = PreviousReleaseFixtures.product(c, tenant, "Hamonado", "pack", "120");
       long base = SellingUnitFixtures.base(c, ham);
       long crate = UnitFixtures.unit(c, tenant, "Case", false);
       long big = SellingUnitFixtures.bigger(c, ham, crate, 24, "2400");

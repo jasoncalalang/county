@@ -39,7 +39,7 @@ class AuditLockApiTest {
         Connection writer = source.getConnection()) {
       holder.setAutoCommit(false);
       // An owner's price save in flight: the product row is held as the application holds it.
-      TestSql.execute(holder, "UPDATE product SET price = 150 WHERE id = ?", shop.product());
+      CatalogFixtures.reprice(holder, shop.product(), "150");
       Future<io.restassured.response.Response> placement =
           pool.submit(
               () ->

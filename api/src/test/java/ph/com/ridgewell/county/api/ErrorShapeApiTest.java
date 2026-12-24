@@ -36,21 +36,10 @@ class ErrorShapeApiTest {
       long tenant =
           existing.isEmpty() ? TestOwners.createBusiness(c, SUBJECT) : TestSql.id(existing.get(0));
       long product =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,?,'pack',120)"
-                      + " RETURNING id",
-                  tenant,
-                  "Active " + UUID.randomUUID()));
+          CatalogFixtures.product(c, tenant, "Active " + UUID.randomUUID(), "pack", "120");
       long inactive =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price,active) VALUES"
-                      + " (?,?,'pack',120,false) RETURNING id",
-                  tenant,
-                  "Gone " + UUID.randomUUID()));
+          CatalogFixtures.product(
+              c, tenant, "Gone " + UUID.randomUUID(), "pack", "120", false, "0");
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       TestSql.execute(
           c,

@@ -2928,11 +2928,13 @@ test("statement: from a reseller's row, for a typed period, the title, the busin
   await typePeriod(page, "2099-06-01", "2099-06-30");
   await page.getByRole("button", { name: "Show", exact: true }).click();
 
+  // Resellers stays in the page, hidden, after the link is followed: only what is on screen counts.
   const main = page.getByRole("main");
-  await expect(main.getByText("Mon, 1 Jun 2099 to Tue, 30 Jun 2099")).toBeVisible();
-  await expect(main.getByText("Nena's Longganisa", { exact: true })).toBeVisible();
-  await expect(main.getByText(MARKUP, { exact: true })).toBeVisible();
-  await expect(main.getByText("0917 123 4567")).toBeVisible();
+  const shown = (text: string) => main.getByText(text, { exact: true }).filter({ visible: true });
+  await expect(shown("Mon, 1 Jun 2099 to Tue, 30 Jun 2099")).toBeVisible();
+  await expect(shown("Nena's Longganisa")).toBeVisible();
+  await expect(shown(MARKUP)).toBeVisible();
+  await expect(shown("0917 123 4567")).toBeVisible();
   const rows = main.getByRole("table").locator("tbody tr");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("₱49,200.00");

@@ -40,6 +40,15 @@ public class Reports {
           + " and o.status = :status"
           + " group by r.id, r.name, r.mobile order by lower(r.name), r.id";
 
+  private static final String SALES_BY_PRODUCT =
+      "select p.name, p.unit, sum(l.quantity), sum(l.total)"
+          + " from OrderLine l"
+          + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
+          + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
+          + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
+          + " and o.status = :status"
+          + " group by p.id, p.name, p.unit order by p.id";
+
   /**
    * Every line of every order whose delivery date is in the period, whatever its status. More than
    * {@link ReportRows#MAX_ROWS} is refused on {@code to}, never cut short.
@@ -106,6 +115,31 @@ public class Reports {
                   paid,
                   sales.subtract(paid));
             })
+        .toList();
+  }
+
+  /**
+   * Each product on a delivered order in the period, under its current name, in price list order.
+   * More than {@link ReportRows#MAX_ROWS} is refused on {@code to}.
+   */
+  @Transactional
+  public List<ReportRows.ProductSales> salesByProduct(String subject, Period period) {
+    var rows =
+        OrderLine.getEntityManager()
+            .createQuery(SALES_BY_PRODUCT, Object[].class)
+            .setParameter("tenant", tenants.caller(subject).tenantId())
+            .setParameter("from", period.from())
+            .setParameter("to", period.to())
+            .setParameter("status", OrderRules.Status.DELIVERED.wire())
+            .setMaxResults(ReportRows.MAX_ROWS + 1)
+            .getResultList();
+    if (rows.size() > ReportRows.MAX_ROWS)
+      throw Refusal.field("to", "Too many rows for one file: use a shorter period");
+    return rows.stream()
+        .map(
+            r ->
+                new ReportRows.ProductSales(
+                    (String) r[0], (String) r[1], (BigDecimal) r[2], (BigDecimal) r[3]))
         .toList();
   }
 }

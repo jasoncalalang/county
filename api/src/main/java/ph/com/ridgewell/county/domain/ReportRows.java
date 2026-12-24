@@ -39,4 +39,8 @@ public final class ReportRows {
       BigDecimal sales,
       BigDecimal paid,
       BigDecimal unpaid) {}
+
+  /** A product's delivered quantity and sales in the period, under its current name and unit. */
+  public record ProductSales(
+      String productName, String unit, BigDecimal quantity, BigDecimal sales) {}
 }

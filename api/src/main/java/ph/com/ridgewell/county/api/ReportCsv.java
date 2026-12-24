@@ -72,6 +72,22 @@ final class ReportCsv {
             .toList());
   }
 
+  static final List<String> SALES_BY_PRODUCT = List.of("Product", "Unit", "Quantity", "Sales");
+
+  static byte[] salesByProduct(List<ReportRows.ProductSales> rows) {
+    return Csv.file(
+        SALES_BY_PRODUCT,
+        rows.stream()
+            .map(
+                r ->
+                    List.of(
+                        Csv.text(r.productName()),
+                        Csv.text(r.unit()),
+                        Csv.quantity(r.quantity()),
+                        Csv.money(r.sales())))
+            .toList());
+  }
+
   /**
    * The file as a download. Its name is constants and the two validated dates, never a business or
    * reseller name, so nothing a caller typed reaches a header.

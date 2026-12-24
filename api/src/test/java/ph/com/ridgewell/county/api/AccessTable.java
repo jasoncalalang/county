@@ -67,7 +67,8 @@ final class AccessTable {
           "GET staff",
           "POST staff/invitations",
           "DELETE staff/invitations/{id}",
-          "DELETE staff/{id}"
+          "DELETE staff/{id}",
+          "GET audit-log"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }

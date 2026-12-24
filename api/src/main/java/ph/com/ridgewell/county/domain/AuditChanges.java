@@ -1,0 +1,153 @@
+package ph.com.ridgewell.county.domain;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+/**
+ * Which stored values a save changed, as the audit log records them: one function per kind of
+ * save, over what the service returns before and after it. Only fields that differ are listed, in
+ * a fixed order, and equal values give none, except a reseller's tier, which is decided by id
+ * ({@link #resellerTier}) and so may record the same name before and after. Values are text as the
+ * API writes them: money with two decimals, a quantity without trailing zeros,
+ * {@code true}/{@code false}, a time as {@code HH:mm} or, with seconds, {@code HH:mm:ss}, weekdays
+ * as {@code 1,2,3} ascending; nothing is null.
+ */
+public final class AuditChanges {
+  private AuditChanges() {}
+
+  public static List<Audit.Change> created(Results.Product product) {
+    return diff(nothing(), values(product));
+  }
+
+  public static List<Audit.Change> product(Results.Product before, Results.Product after) {
+    return diff(values(before), values(after));
+  }
+
+  public static List<Audit.Change> created(Results.PriceTier tier) {
+    return diff(nothing(), values(tier));
+  }
+
+  public static List<Audit.Change> priceTier(Results.PriceTier before, Results.PriceTier after) {
+    return diff(values(before), values(after));
+  }
+
+  /** A tier price before and after; null is no tier price, so the product's base price. */
+  public static List<Audit.Change> tierPrice(BigDecimal before, BigDecimal after) {
+    return diff(one(Audit.Field.PRICE, money(before)), one(Audit.Field.PRICE, money(after)));
+  }
+
+  /**
+   * A reseller's tier before and after, by id and name; a null id and name is no tier, so base
+   * prices. The ids decide whether it changed, since an inactive tier and an active one may share
+   * a name; the names are what is recorded.
+   */
+  public static List<Audit.Change> resellerTier(
+      Long beforeId, String before, Long afterId, String after) {
+    if (Objects.equals(beforeId, afterId)) return List.of();
+    return List.of(new Audit.Change(Audit.Field.PRICE_TIER, before, after));
+  }
+
+  /** A reseller's name and mobile are personal data: recorded as changed, never with a value. */
+  public static List<Audit.Change> reseller(Results.Reseller before, Results.Reseller after) {
+    List<Audit.Change> changes = new ArrayList<>();
+    if (!before.name().equals(after.name())) changes.add(Audit.Change.changed(Audit.Field.RESELLER_NAME));
+    if (!before.mobile().equals(after.mobile()))
+      changes.add(Audit.Change.changed(Audit.Field.RESELLER_MOBILE));
+    return changes;
+  }
+
+  public static List<Audit.Change> settings(Results.Business before, Results.Business after) {
+    return diff(settingsValues(before), settingsValues(after));
+  }
+
+  public static List<Audit.Change> orderWindow(Results.Business before, Results.Business after) {
+    return diff(windowValues(before), windowValues(after));
+  }
+
+  private static Map<Audit.Field, String> values(Results.Product p) {
+    var values = nothing();
+    values.put(Audit.Field.NAME, p.name());
+    values.put(Audit.Field.UNIT, p.unit());
+    values.put(Audit.Field.PRICE, money(p.price()));
+    values.put(Audit.Field.ACTIVE, flag(p.active()));
+    values.put(Audit.Field.MIN_ORDER_QUANTITY, quantity(p.minOrderQuantity()));
+    return values;
+  }
+
+  private static Map<Audit.Field, String> values(Results.PriceTier t) {
+    var values = nothing();
+    values.put(Audit.Field.NAME, t.name());
+    values.put(Audit.Field.ACTIVE, flag(t.active()));
+    return values;
+  }
+
+  private static Map<Audit.Field, String> settingsValues(Results.Business b) {
+    var values = nothing();
+    values.put(Audit.Field.NAME, b.name());
+    values.put(Audit.Field.CUTOFF, time(b.cutoff()));
+    values.put(Audit.Field.DELIVERY_DAYS, days(b.deliveryDays()));
+    return values;
+  }
+
+  private static Map<Audit.Field, String> windowValues(Results.Business b) {
+    var values = nothing();
+    values.put(Audit.Field.ORDER_WINDOW_START, time(b.orderWindowStart()));
+    values.put(Audit.Field.ORDER_WINDOW_END, time(b.orderWindowEnd()));
+    values.put(Audit.Field.RESTRICTED_DAYS, days(b.restrictedDays()));
+    return values;
+  }
+
+  /** No values: what a created record is compared from. */
+  private static Map<Audit.Field, String> nothing() {
+    return new EnumMap<>(Audit.Field.class);
+  }
+
+  private static Map<Audit.Field, String> one(Audit.Field field, String value) {
+    var values = nothing();
+    values.put(field, value);
+    return values;
+  }
+
+  /** The fields whose text differs, in the order the fields are declared; a missing one is null. */
+  private static List<Audit.Change> diff(
+      Map<Audit.Field, String> before, Map<Audit.Field, String> after) {
+    List<Audit.Change> changes = new ArrayList<>();
+    for (Audit.Field field : Audit.Field.values()) {
+      String from = before.get(field);
+      String to = after.get(field);
+      if (!Objects.equals(from, to)) changes.add(new Audit.Change(field, from, to));
+    }
+    return changes;
+  }
+
+  private static String money(BigDecimal amount) {
+    return amount == null ? null : amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+  }
+
+  private static String quantity(BigDecimal quantity) {
+    return quantity == null ? null : Quantity.wire(quantity).toPlainString();
+  }
+
+  private static String flag(boolean value) {
+    return Boolean.toString(value);
+  }
+
+  /** To the second, as the API answers a time; {@code HH:mm} when the seconds are zero. */
+  private static String time(LocalTime time) {
+    return time == null ? null : time.truncatedTo(ChronoUnit.SECONDS).toString();
+  }
+
+  /** Weekdays ascending, or nothing for none. */
+  private static String days(List<Integer> days) {
+    if (days.isEmpty()) return null;
+    return days.stream().sorted().map(String::valueOf).collect(Collectors.joining(","));
+  }
+}

@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Base64;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.ResellerLink;
@@ -28,10 +29,13 @@ public class ResellerLinks {
         .orElseThrow(Refusal::notFound);
   }
 
-  /** Gives a new reseller its first token and the expiry that goes with it. */
-  void issue(Reseller reseller) {
+  /**
+   * Gives the reseller a new token and the expiry that goes with it, issued at {@code at}: the
+   * instant the caller read once, so the link and the audit entry of the change agree.
+   */
+  void issue(Reseller reseller, Instant at) {
     reseller.token = newToken();
-    reseller.tokenExpiresAt = ResellerLink.expiry(Times.now(clock));
+    reseller.tokenExpiresAt = ResellerLink.expiry(at);
   }
 
   /** A 128-bit random token in 22 URL-safe characters. */

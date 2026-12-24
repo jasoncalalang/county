@@ -58,6 +58,11 @@ describe("dashboard structure", () => {
     expect(matched).toContain("/staff");
   });
 
+  it("guards the Audit log screen's path, whatever pages exist yet", () => {
+    expect(guarded).toContain("/audit-log");
+    expect(matched).toContain("/audit-log");
+  });
+
   it("finds the dashboard pages", () => {
     expect(pages.length).toBeGreaterThanOrEqual(12);
   });

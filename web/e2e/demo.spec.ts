@@ -2436,3 +2436,162 @@ test("an API from before staff: no Staff link, and the set-up screen shows no in
   await expect(page.getByText(/Could not|try again/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Create business" })).toBeVisible();
 });
+
+// The Audit log screen (PI6, E1 to E3). The fake API holds the entries a test seeds, oldest first.
+const SETTINGS_ENTRY = { action: "settings_changed", at: "2026-12-22T06:05:00Z", changes: [{ field: "cutoff", from: "16:00", to: "15:00" }] };
+
+async function seedAudit(request: APIRequestContext) {
+  await freshBusiness(request, STAFF_SEED);
+  const seeded = await request.post(`${API}/__audit`, {
+    data: {
+      entries: [
+        ...Array.from({ length: 49 }, () => SETTINGS_ENTRY),
+        {
+          action: "product_updated",
+          at: "2026-12-23T01:30:00Z",
+          actorName: "Ramon Cruz",
+          actorRole: "staff",
+          productName: MARKUP,
+          changes: [{ field: "price", from: "120.00", to: "130.00" }],
+        },
+        { action: "staff_removed", at: "2026-12-23T02:45:00Z", staffName: "Ramon Cruz" },
+      ],
+    },
+  });
+  expect(seeded.status()).toBe(204);
+}
+
+test("the Audit log: the owner sees who changed what and when, newest first, fifty at a time, by area", async ({ browser, baseURL, request }) => {
+  await seedAudit(request);
+  const page = await signedIn(browser, baseURL!);
+  const alerts: string[] = [];
+  page.on("dialog", (dialog) => {
+    alerts.push(dialog.message());
+    void dialog.dismiss();
+  });
+  const asked: URL[] = [];
+  page.on("request", (r) => new URL(r.url()).pathname === "/api/audit-log" && asked.push(new URL(r.url())));
+
+  await page.goto("/orders");
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Audit log" }).click();
+  await expect(page).toHaveURL(/\/audit-log$/);
+  await expect(page.getByRole("heading", { name: "Audit log", level: 1 })).toBeVisible();
+
+  // Newest first: who, when in Manila, and what, with each changed field on its own line.
+  const rows = page.getByRole("table").locator("tbody tr");
+  await expect(rows).toHaveCount(50);
+  // Who: the name beside the role the API computed, which a person cannot choose; the role alone
+  // when there is no name.
+  const who = (row: number) => rows.nth(row).locator("td").nth(1);
+  await expect(who(0)).toHaveText("Owner");
+  await expect(rows.nth(0)).toContainText("23 Dec");
+  await expect(rows.nth(0)).toContainText("10:45");
+  await expect(rows.nth(0)).toContainText("Removed staff member Ramon Cruz");
+  await expect(who(1)).toHaveText("Ramon Cruz (staff)");
+  await expect(rows.nth(1)).toContainText(`Changed product ${MARKUP}`);
+  await expect(rows.nth(1)).toContainText("Price: ₱120.00 → ₱130.00");
+  await expect(rows.nth(2)).toContainText("Changed the business settings");
+  await expect(rows.nth(2)).toContainText("Cut-off time: 4:00 PM → 3:00 PM");
+  await expect(page.locator("img[src='x']")).toHaveCount(0);
+
+  // The fifty-first is behind Load more.
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(rows).toHaveCount(51);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+
+  // A chip asks the API for its area only.
+  await page.getByRole("group", { name: "Filter by area" }).getByRole("button", { name: "Staff", exact: true }).click();
+  await expect(page).toHaveURL(/\/audit-log\?area=staff$/);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toContainText("Removed staff member Ramon Cruz");
+  expect(asked.at(-1)?.searchParams.get("area")).toBe("staff");
+  await page.getByRole("group", { name: "Filter by area" }).getByRole("button", { name: "All", exact: true }).click();
+  await expect(page).toHaveURL(/\/audit-log$/);
+  await expect(rows).toHaveCount(50);
+  expect(asked.at(-1)?.searchParams.has("area")).toBe(false);
+  expect(alerts).toEqual([]);
+
+  // On a phone the page does not scroll sideways.
+  const phone = await signedIn(browser, baseURL!, 390);
+  await phone.goto("/audit-log");
+  await expect(phone.getByRole("table").locator("tbody tr")).toHaveCount(50);
+  await expectFits(phone, "the Audit log");
+  await phone.context().close();
+});
+
+test("the Audit log: an empty log says so", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/audit-log");
+  await expect(page.getByText("No changes recorded yet.")).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+});
+
+test("the Audit log: staff have no link, and /audit-log says only the owner can open it and asks the API for nothing", async ({ browser, baseURL, request }) => {
+  await seedAudit(request);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  expect((await request.get(`${API}/audit-log`, { headers: OWNER })).status()).toBe(403);
+  const page = await signedIn(browser, baseURL!);
+  const asked: string[] = [];
+  page.on("request", (r) => new URL(r.url()).pathname.startsWith("/api/audit-log") && asked.push(r.url()));
+
+  await page.goto("/orders");
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await expect(nav.getByRole("link", { name: "Orders", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Audit log" })).toHaveCount(0);
+  await page.goto("/audit-log");
+  await expect(page.getByText("Only the owner can open this page")).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
+test("the Audit log: signed out, /audit-log sends you to sign in", async ({ page }) => {
+  await page.goto("/audit-log");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("the Audit log: an API from before staff shows no link, and an owner's API with no log fails the load and shows no rows", async ({ browser, baseURL, request }) => {
+  await seedAudit(request);
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  let page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Audit log" })).toHaveCount(0);
+
+  await seedAudit(request);
+  expect((await request.post(`${API}/__no-audit-log`)).status()).toBe(204);
+  page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Audit log" }).click();
+  await expect(page.getByText("Could not load the audit log, try again")).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByText("No changes recorded yet.")).toHaveCount(0);
+});
+
+// Found by the owner journey with CI's wider font (PI6, E5): a tenth link, Audit log, left the
+// business name no room in the app bar. Every width of the desktop bar keeps the name whole and
+// every link on the screen.
+test("the app bar keeps the business name whole beside every owner link, from 900 px up", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const renamed = { name: "Nena's Longganisa House", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
+  expect((await request.put(`${API}/settings`, { headers: OWNER, data: renamed })).status()).toBe(200);
+  for (const width of [900, 1100, 1280]) {
+    const page = await signedIn(browser, baseURL!, width);
+    await page.goto("/orders");
+    const nav = page.getByRole("navigation", { name: "Dashboard" });
+    await expect(nav.getByRole("link", { name: "Audit log" })).toBeVisible();
+    const name = page.getByRole("banner").getByText("Nena's Longganisa House");
+    await expect(name).toBeVisible();
+    const { scrollWidth, clientWidth } = await name.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(scrollWidth, `the business name needs ${scrollWidth} px and has ${clientWidth} px at ${width} px`).toBeLessThanOrEqual(clientWidth);
+    for (const link of await nav.getByRole("link").all()) {
+      const box = await link.boundingBox();
+      expect(box, `a link is off the bar at ${width} px`).not.toBeNull();
+      expect(box!.x + box!.width, `${await link.innerText()} ends at ${box!.x + box!.width} on a ${width} px screen`).toBeLessThanOrEqual(width);
+    }
+    await expectFits(page, `Orders at ${width} px`);
+    await page.context().close();
+  }
+});

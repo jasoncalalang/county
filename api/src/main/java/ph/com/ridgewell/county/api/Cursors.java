@@ -154,4 +154,8 @@ final class Cursors {
   static final Codec<Paging.QuoteKey> QUOTES =
       new Codec<>(
           "q", 1, key -> List.of(key.number()), parts -> id(parts.get(0)).map(Paging.QuoteKey::new));
+
+  static final Codec<Paging.AuditKey> AUDIT =
+      new Codec<>(
+          "a", 1, key -> List.of(key.id()), parts -> id(parts.get(0)).map(Paging.AuditKey::new));
 }

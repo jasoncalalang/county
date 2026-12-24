@@ -1,0 +1,138 @@
+package ph.com.ridgewell.county.domain;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.Audit.Action;
+import ph.com.ridgewell.county.domain.Audit.Area;
+import ph.com.ridgewell.county.domain.Audit.Change;
+import ph.com.ridgewell.county.domain.Audit.Field;
+import ph.com.ridgewell.county.domain.Audit.Kind;
+import ph.com.ridgewell.county.domain.Audit.Target;
+
+/** The audit log's words: its actions, areas and fields, and what an entry may refer to and hold. */
+class AuditTest {
+  @Test
+  void everyActionHasAnAreaAndTheKindOfRecordItRefersTo() {
+    Map<Area, Integer> perArea = new EnumMap<>(Area.class);
+    for (Action action : Action.values()) {
+      assertNotNull(action.area(), action.name());
+      assertNotNull(action.kind(), action.name());
+      perArea.merge(action.area(), 1, Integer::sum);
+    }
+    assertEquals(21, Action.values().length);
+    assertEquals(
+        Map.of(Area.CATALOG, 6, Area.RESELLERS, 6, Area.SETTINGS, 2, Area.STAFF, 4, Area.QUOTES, 3),
+        perArea);
+  }
+
+  @Test
+  void theActionsReferToTheRecordsOfThePlansTable() {
+    assertEquals(Kind.PRODUCT, Action.PRODUCT_CREATED.kind());
+    assertEquals(Kind.PRODUCT, Action.PRODUCT_UPDATED.kind());
+    assertEquals(Kind.PRICE_TIER, Action.PRICE_TIER_UPDATED.kind());
+    assertEquals(Kind.TIER_PRICE, Action.TIER_PRICE_SET.kind());
+    assertEquals(Kind.TIER_PRICE, Action.TIER_PRICE_CLEARED.kind());
+    assertEquals(Area.RESELLERS, Action.RESELLER_TIER_CHANGED.area());
+    assertEquals(Kind.RESELLER, Action.RESELLER_TIER_CHANGED.kind());
+    assertEquals(Kind.RESELLER, Action.RESELLER_LINK_REISSUED.kind());
+    assertEquals(Kind.BUSINESS, Action.SETTINGS_CHANGED.kind());
+    assertEquals(Kind.BUSINESS, Action.ORDER_WINDOW_CHANGED.kind());
+    assertEquals(Kind.INVITATION, Action.STAFF_INVITED.kind());
+    assertEquals(Kind.INVITATION, Action.STAFF_INVITATION_CANCELLED.kind());
+    assertEquals(Kind.INVITATION, Action.STAFF_JOINED.kind());
+    assertEquals(Kind.STAFF, Action.STAFF_REMOVED.kind());
+    assertEquals(Kind.QUOTE, Action.QUOTE_SENT.kind());
+  }
+
+  @Test
+  void theWireTextOfAnActionAreaAndFieldIsItsLowerCaseName() {
+    for (Action action : Action.values())
+      assertEquals(action.name().toLowerCase(Locale.ROOT), action.wire());
+    for (Area area : Area.values()) assertEquals(area.name().toLowerCase(Locale.ROOT), area.wire());
+    for (Field field : Field.values())
+      assertEquals(field.name().toLowerCase(Locale.ROOT), field.wire());
+    assertEquals("staff_invitation_cancelled", Action.STAFF_INVITATION_CANCELLED.wire());
+    assertEquals("min_order_quantity", Field.MIN_ORDER_QUANTITY.wire());
+  }
+
+  @Test
+  void eachTargetHoldsTheIdsOfItsKindAndNoOther() {
+    var tierPrice = Target.tierPrice(3, 4);
+    assertEquals(Kind.TIER_PRICE, tierPrice.kind());
+    assertEquals(3L, tierPrice.productId());
+    assertEquals(4L, tierPrice.priceTierId());
+    assertNull(tierPrice.resellerId());
+    assertEquals(Kind.PRODUCT, Target.product(5).kind());
+    assertEquals(5L, Target.product(5).productId());
+    assertEquals(6L, Target.priceTier(6).priceTierId());
+    assertEquals(7L, Target.reseller(7).resellerId());
+    assertEquals(8L, Target.quote(8).quoteId());
+    assertEquals(9L, Target.invitation(9).invitationId());
+    assertEquals(10L, Target.staff(10).staffUserId());
+    var business = Target.business();
+    assertEquals(Kind.BUSINESS, business.kind());
+    assertNull(business.productId());
+    assertNull(business.priceTierId());
+    assertNull(business.resellerId());
+    assertNull(business.quoteId());
+    assertNull(business.staffUserId());
+    assertNull(business.invitationId());
+  }
+
+  @Test
+  void anActionRefusesATargetOfAnotherKind() {
+    assertDoesNotThrow(() -> Action.PRODUCT_UPDATED.check(Target.product(1)));
+    assertDoesNotThrow(() -> Action.TIER_PRICE_SET.check(Target.tierPrice(1, 2)));
+    assertDoesNotThrow(() -> Action.SETTINGS_CHANGED.check(Target.business()));
+    assertThrows(
+        IllegalArgumentException.class, () -> Action.PRODUCT_UPDATED.check(Target.reseller(1)));
+    assertThrows(
+        IllegalArgumentException.class, () -> Action.TIER_PRICE_SET.check(Target.product(1)));
+    assertThrows(
+        IllegalArgumentException.class, () -> Action.STAFF_REMOVED.check(Target.invitation(1)));
+    assertThrows(
+        IllegalArgumentException.class, () -> Action.ORDER_WINDOW_CHANGED.check(Target.quote(1)));
+  }
+
+  @Test
+  void aResellersNameAndMobileAreRecordedAsChangedAndCannotCarryAValue() {
+    var name = Change.changed(Field.RESELLER_NAME);
+    assertEquals(Field.RESELLER_NAME, name.field());
+    assertNull(name.from());
+    assertNull(name.to());
+    assertNull(Change.changed(Field.RESELLER_MOBILE).to());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new Change(Field.RESELLER_NAME, "Rosa", "Rosa Cruz"));
+    assertThrows(IllegalArgumentException.class, () -> new Change(Field.RESELLER_NAME, null, "Rosa"));
+    assertThrows(
+        IllegalArgumentException.class, () -> new Change(Field.RESELLER_MOBILE, "+639171234567", null));
+  }
+
+  @Test
+  void aFieldThatCarriesAValueIsNotRecordedAsChangedWithoutOne() {
+    assertThrows(IllegalArgumentException.class, () -> Change.changed(Field.PRICE));
+    assertThrows(IllegalArgumentException.class, () -> new Change(Field.PRICE, null, null));
+    assertDoesNotThrow(() -> new Change(Field.PRICE, null, "120.00"));
+    assertDoesNotThrow(() -> new Change(Field.PRICE, "120.00", null));
+  }
+
+  @Test
+  void aValueIsAtMostEightyCharacters() {
+    String eighty = "a".repeat(80);
+    assertDoesNotThrow(() -> new Change(Field.NAME, eighty, eighty));
+    // Eighty characters that Java counts as 160: the database counts characters, as here.
+    String wide = "\uD83C\uDF5E".repeat(80);
+    assertDoesNotThrow(() -> new Change(Field.NAME, wide, null));
+    assertThrows(IllegalArgumentException.class, () -> new Change(Field.NAME, eighty + "b", "x"));
+    assertThrows(IllegalArgumentException.class, () -> new Change(Field.NAME, "x", eighty + "b"));
+  }
+}

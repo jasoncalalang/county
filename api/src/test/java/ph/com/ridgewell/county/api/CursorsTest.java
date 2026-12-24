@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.OrderRules.Status;
+import ph.com.ridgewell.county.domain.Paging.AuditKey;
 import ph.com.ridgewell.county.domain.Paging.OrderKey;
 import ph.com.ridgewell.county.domain.Paging.ProductKey;
 import ph.com.ridgewell.county.domain.Paging.QuoteKey;
@@ -266,5 +267,34 @@ class CursorsTest {
       assertEquals(Optional.empty(), Cursors.PRODUCTS.decode(cursor));
       assertEquals(Optional.empty(), Cursors.RESELLERS.decode(cursor));
     }
+  }
+
+  @Test
+  void theAuditCodecGivesBackTheKeyItEncodedAndHoldsTheTagAndTheIdOnly() {
+    for (long id : List.of(1L, 51L, Long.MAX_VALUE)) {
+      var key = new AuditKey(id);
+      assertEquals(Optional.of(key), Cursors.AUDIT.decode(Cursors.AUDIT.encode(key)));
+    }
+    assertEquals("[\"a\",51]", unb64(Cursors.AUDIT.encode(new AuditKey(51))));
+  }
+
+  @Test
+  void decodingRefusesWhatIsNotAnAuditCursor() {
+    for (String text :
+        List.of(
+            b64("[\"a\",0]"),
+            b64("[\"a\",-1]"),
+            b64("[\"a\",\"51\"]"),
+            b64("[\"a\",1.5]"),
+            b64("[\"a\",null]"),
+            b64("[\"a\"]"),
+            b64("[\"a\",51,52]"),
+            b64("[\"A\",51]"),
+            b64("[\"a\",99999999999999999999]")))
+      assertEquals(Optional.empty(), Cursors.AUDIT.decode(text), text);
+    assertEquals(Optional.empty(), Cursors.AUDIT.decode(Cursors.QUOTES.encode(new QuoteKey(51))));
+    assertEquals(
+        Optional.empty(), Cursors.AUDIT.decode(Cursors.PRODUCTS.encode(new ProductKey(true, 51))));
+    assertEquals(Optional.empty(), Cursors.QUOTES.decode(Cursors.AUDIT.encode(new AuditKey(51))));
   }
 }

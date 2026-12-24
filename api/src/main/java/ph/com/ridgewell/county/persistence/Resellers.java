@@ -5,11 +5,15 @@ import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -26,6 +30,8 @@ public class Resellers {
   @ConfigProperty(name = "county.public-url")
   String publicUrl;
 
+  @Inject AuditLog auditLog;
+  @Inject Clock clock;
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
 
@@ -86,54 +92,87 @@ public class Resellers {
 
   @Transactional
   public Results.Reseller create(String subject, String name, String mobileNumber) {
-    long tenant = tenants.of(subject).id;
+    var caller = tenants.caller(subject);
     String mobile = mobile(mobileNumber);
     var reseller = new Reseller();
-    reseller.tenantId = tenant;
-    links.issue(reseller);
+    reseller.tenantId = caller.tenantId();
+    Instant at = Times.now(clock);
+    links.issue(reseller, at);
     reseller.name = name.trim();
     reseller.mobile = mobile;
     reseller.persist();
     Reseller.flush();
+    record(caller, at, Audit.Action.RESELLER_CREATED, reseller.id);
     return view(reseller, null);
   }
 
   @Transactional
   public Results.Reseller update(String subject, long id, String name, String mobileNumber) {
-    long tenant = tenants.of(subject).id;
+    var caller = tenants.caller(subject);
     String mobile = mobile(mobileNumber);
-    var reseller = locked(tenant, id);
+    var reseller = locked(caller.tenantId(), id);
+    var before = view(reseller, null);
     reseller.name = name.trim();
     reseller.mobile = mobile;
     Reseller.flush();
-    return view(reseller, null);
+    var after = view(reseller, null);
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.RESELLER_UPDATED,
+        Audit.Target.reseller(id),
+        AuditChanges.reseller(before, after));
+    return after;
   }
 
+  /** Blocks the reseller; blocking one already blocked changes nothing and records nothing. */
   @Transactional
   public Results.Reseller block(String subject, long id) {
-    var reseller = locked(tenants.of(subject).id, id);
+    var caller = tenants.caller(subject);
+    var reseller = locked(caller.tenantId(), id);
+    String before = reseller.status;
     reseller.status = ResellerStatus.BLOCKED.wire();
     Reseller.flush();
+    if (!reseller.status.equals(before))
+      record(caller, Times.now(clock), Audit.Action.RESELLER_BLOCKED, id);
     return view(reseller, null);
   }
 
-  /** Back to active if the reseller has ordered, else invited. The link is not touched. */
+  /**
+   * Back to active if the reseller has ordered, else invited. The link is not touched. Unblocking
+   * one that is not blocked changes nothing and records nothing.
+   */
   @Transactional
   public Results.Reseller unblock(String subject, long id) {
-    var reseller = locked(tenants.of(subject).id, id);
+    var caller = tenants.caller(subject);
+    var reseller = locked(caller.tenantId(), id);
+    String before = reseller.status;
     reseller.status =
         (reseller.hasOrdered ? ResellerStatus.ACTIVE : ResellerStatus.INVITED).wire();
     Reseller.flush();
+    if (!reseller.status.equals(before))
+      record(caller, Times.now(clock), Audit.Action.RESELLER_UNBLOCKED, id);
     return view(reseller, null);
   }
 
-  /** A new token and a fresh 90 days. A blocked reseller stays blocked. */
+  /**
+   * A new token and a fresh 90 days. A blocked reseller stays blocked. The time is read once,
+   * after the reseller's lock, for the link and its entry.
+   */
   @Transactional
   public Results.Reseller reissueLink(String subject, long id) {
-    var reseller = locked(tenants.of(subject).id, id);
-    links.issue(reseller);
+    var caller = tenants.caller(subject);
+    var reseller = locked(caller.tenantId(), id);
+    Instant at = Times.now(clock);
+    links.issue(reseller, at);
     Reseller.flush();
+    record(caller, at, Audit.Action.RESELLER_LINK_REISSUED, id);
     return view(reseller, null);
+  }
+
+  /** An entry for an action on the reseller that records no field. */
+  private void record(Caller caller, Instant at, Audit.Action action, long reseller) {
+    auditLog.record(caller, at, action, Audit.Target.reseller(reseller), List.of());
   }
 
   private static Reseller locked(long tenant, long id) {

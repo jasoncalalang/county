@@ -1,0 +1,174 @@
+package ph.com.ridgewell.county.domain;
+
+/**
+ * The audit log's words (plan PI6): what was done, in which area, to which kind of record, and
+ * which stored values changed. Each is a {@link Wire} enum: the stored and sent text is its
+ * lower-case name. Nothing here holds personal data: a reseller's name and mobile are recorded as
+ * changed, never as values.
+ */
+public final class Audit {
+  private Audit() {}
+
+  /** Most a recorded value may hold, in characters, as the column counts them. */
+  public static final int MAX_VALUE = 80;
+
+  /** The parts of the dashboard an entry belongs to, as the log's filter names them. */
+  public enum Area implements Wire {
+    CATALOG,
+    RESELLERS,
+    SETTINGS,
+    STAFF,
+    QUOTES
+  }
+
+  /** The kind of record an entry refers to. */
+  public enum Kind {
+    PRODUCT,
+    TIER_PRICE,
+    PRICE_TIER,
+    RESELLER,
+    QUOTE,
+    INVITATION,
+    STAFF,
+    BUSINESS
+  }
+
+  /** What was done: one constant per recorded kind of change. */
+  public enum Action implements Wire {
+    PRODUCT_CREATED(Area.CATALOG, Kind.PRODUCT),
+    PRODUCT_UPDATED(Area.CATALOG, Kind.PRODUCT),
+    PRICE_TIER_CREATED(Area.CATALOG, Kind.PRICE_TIER),
+    PRICE_TIER_UPDATED(Area.CATALOG, Kind.PRICE_TIER),
+    TIER_PRICE_SET(Area.CATALOG, Kind.TIER_PRICE),
+    TIER_PRICE_CLEARED(Area.CATALOG, Kind.TIER_PRICE),
+    RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
+    RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
+    RESELLER_UPDATED(Area.RESELLERS, Kind.RESELLER),
+    RESELLER_BLOCKED(Area.RESELLERS, Kind.RESELLER),
+    RESELLER_UNBLOCKED(Area.RESELLERS, Kind.RESELLER),
+    RESELLER_LINK_REISSUED(Area.RESELLERS, Kind.RESELLER),
+    SETTINGS_CHANGED(Area.SETTINGS, Kind.BUSINESS),
+    ORDER_WINDOW_CHANGED(Area.SETTINGS, Kind.BUSINESS),
+    STAFF_INVITED(Area.STAFF, Kind.INVITATION),
+    STAFF_INVITATION_CANCELLED(Area.STAFF, Kind.INVITATION),
+    STAFF_JOINED(Area.STAFF, Kind.INVITATION),
+    STAFF_REMOVED(Area.STAFF, Kind.STAFF),
+    QUOTE_CREATED(Area.QUOTES, Kind.QUOTE),
+    QUOTE_SENT(Area.QUOTES, Kind.QUOTE),
+    QUOTE_CANCELLED(Area.QUOTES, Kind.QUOTE);
+
+    private final Area area;
+    private final Kind kind;
+
+    Action(Area area, Kind kind) {
+      this.area = area;
+      this.kind = kind;
+    }
+
+    public Area area() {
+      return area;
+    }
+
+    public Kind kind() {
+      return kind;
+    }
+
+    /** Refuses a target of another kind than the one this action refers to. */
+    public void check(Target target) {
+      if (target.kind() != kind)
+        throw new IllegalArgumentException(name() + " refers to a " + kind + ", not a " + target.kind());
+    }
+  }
+
+  /** A stored value an entry records the change of. */
+  public enum Field implements Wire {
+    NAME,
+    UNIT,
+    PRICE,
+    ACTIVE,
+    MIN_ORDER_QUANTITY,
+    PRICE_TIER,
+    CUTOFF,
+    DELIVERY_DAYS,
+    ORDER_WINDOW_START,
+    ORDER_WINDOW_END,
+    RESTRICTED_DAYS,
+    /** A reseller's name: personal data, recorded as changed with no value. */
+    RESELLER_NAME,
+    /** A reseller's mobile number: personal data, recorded as changed with no value. */
+    RESELLER_MOBILE;
+
+    /** Whether the change of this field is recorded with its values. */
+    public boolean carriesValue() {
+      return this != RESELLER_NAME && this != RESELLER_MOBILE;
+    }
+  }
+
+  /**
+   * One changed field, as text: what it was and what it became, null for nothing. A field that
+   * carries no value has neither; one that does has at least one.
+   */
+  public record Change(Field field, String from, String to) {
+    public Change {
+      if (field.carriesValue() == (from == null && to == null))
+        throw new IllegalArgumentException(
+            field.carriesValue() ? field + " is recorded with a value" : field + " carries no value");
+      requireShort(from);
+      requireShort(to);
+    }
+
+    /** A field that changed and whose values are not recorded. */
+    public static Change changed(Field field) {
+      return new Change(field, null, null);
+    }
+
+    private static void requireShort(String value) {
+      if (value != null && value.codePointCount(0, value.length()) > MAX_VALUE)
+        throw new IllegalArgumentException("A recorded value is at most " + MAX_VALUE + " characters");
+    }
+  }
+
+  /** The record an entry refers to: the ids of its kind, and null for every other. */
+  public record Target(
+      Kind kind,
+      Long productId,
+      Long priceTierId,
+      Long resellerId,
+      Long quoteId,
+      Long staffUserId,
+      Long invitationId) {
+    public static Target product(long id) {
+      return new Target(Kind.PRODUCT, id, null, null, null, null, null);
+    }
+
+    public static Target tierPrice(long productId, long priceTierId) {
+      return new Target(Kind.TIER_PRICE, productId, priceTierId, null, null, null, null);
+    }
+
+    public static Target priceTier(long id) {
+      return new Target(Kind.PRICE_TIER, null, id, null, null, null, null);
+    }
+
+    public static Target reseller(long id) {
+      return new Target(Kind.RESELLER, null, null, id, null, null, null);
+    }
+
+    public static Target quote(long id) {
+      return new Target(Kind.QUOTE, null, null, null, id, null, null);
+    }
+
+    public static Target invitation(long id) {
+      return new Target(Kind.INVITATION, null, null, null, null, null, id);
+    }
+
+    /** A staff member, by their user id. */
+    public static Target staff(long userId) {
+      return new Target(Kind.STAFF, null, null, null, null, userId, null);
+    }
+
+    /** The business itself, whose id every entry already carries. */
+    public static Target business() {
+      return new Target(Kind.BUSINESS, null, null, null, null, null, null);
+    }
+  }
+}

@@ -18,6 +18,7 @@ import ph.com.ridgewell.county.persistence.*;
 public class OwnerResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
   @Inject Owners owners;
+  @Inject BusinessSettings businessSettings;
   @Inject SettingsPreviews settingsPreviews;
 
   private String subject() {
@@ -36,7 +37,7 @@ public class OwnerResource {
   @Path("settings")
   public Views.Business settings(
       @jakarta.validation.constraints.NotNull @Valid Inputs.Business input) {
-    return BusinessViews.business(owners.saveSettings(subject(), input.toSettings()));
+    return BusinessViews.business(businessSettings.save(subject(), input.toSettings()));
   }
 
   /**

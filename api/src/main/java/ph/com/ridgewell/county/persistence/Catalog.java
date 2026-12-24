@@ -7,7 +7,10 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.util.List;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -17,6 +20,8 @@ import ph.com.ridgewell.county.domain.Unit;
 /** The owner's products. */
 @ApplicationScoped
 public class Catalog {
+  @Inject AuditLog auditLog;
+  @Inject Clock clock;
   @Inject Tenants tenants;
 
   private static final String PRODUCTS = "from Product p where p.tenantId = :tenant";
@@ -50,24 +55,42 @@ public class Catalog {
 
   @Transactional
   public Results.Product createProduct(String subject, Requests.Product input) {
+    var caller = tenants.caller(subject);
     var product = new Product();
-    product.tenantId = tenants.of(subject).id;
+    product.tenantId = caller.tenantId();
     product.active = input.active() == null || input.active();
-    return save(product, input);
+    var saved = save(product, input);
+    auditLog.record(
+        caller,
+        Times.now(clock),
+        Audit.Action.PRODUCT_CREATED,
+        Audit.Target.product(saved.id()),
+        AuditChanges.created(saved));
+    return saved;
   }
 
   @Transactional
   public Results.Product updateProduct(String subject, long id, Requests.Product input) {
-    long tenant = tenants.of(subject).id;
+    var caller = tenants.caller(subject);
+    long tenant = caller.tenantId();
     // Exclusive lock: a placement reading this product waits for the edit to commit.
     var product =
         Product.inTenant(tenant, id, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
+    var before = view(product);
     if (!product.unit.equals(input.unit())
         && OrderLine.count("tenantId = ?1 and productId = ?2", tenant, id) > 0)
       throw Refusal.conflict("Unit cannot change after ordering");
     if (input.active() != null) product.active = input.active();
-    return save(product, input);
+    var saved = save(product, input);
+    // Read after the product lock: a save that waited records when it got the row.
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.PRODUCT_UPDATED,
+        Audit.Target.product(id),
+        AuditChanges.product(before, saved));
+    return saved;
   }
 
   /** An omitted minimum keeps the stored one (none on a new product); the unit must allow it. */

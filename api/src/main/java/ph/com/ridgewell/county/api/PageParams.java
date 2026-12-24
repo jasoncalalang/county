@@ -22,9 +22,16 @@ final class PageParams {
   private static final Pattern WHOLE_NUMBER = Pattern.compile("[0-9]{1,3}");
 
   static <K> Paging.Request<K> read(UriInfo uri, Cursors.Codec<K> codec) {
+    var position = position(uri, codec);
+    return new Paging.Request<>(
+        position.limit(), position.after(), search(raw(uri.getQueryParameters(), "q")));
+  }
+
+  /** The paging parameters of a list that has no search: a `q` is ignored like any unknown one. */
+  static <K> Paging.Request<K> position(UriInfo uri, Cursors.Codec<K> codec) {
     var query = uri.getQueryParameters();
     return new Paging.Request<>(
-        limit(raw(query, "limit")), after(raw(query, "after"), codec), search(raw(query, "q")));
+        limit(raw(query, "limit")), after(raw(query, "after"), codec), Optional.empty());
   }
 
   /** The first value of a parameter, empty text for `name=`, and null when it is absent. */

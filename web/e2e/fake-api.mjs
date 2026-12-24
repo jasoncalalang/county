@@ -8,7 +8,7 @@ const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
 
 function reset() {
-  db = { tenant: null, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
+  db = { tenant: null, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
 }
 reset();
 
@@ -64,6 +64,7 @@ const OWNER_ONLY = [
   ["POST", /^\/staff\/invitations$/],
   ["DELETE", /^\/staff\/invitations\/\d+$/],
   ["DELETE", /^\/staff\/\d+$/],
+  ["GET", /^\/audit-log$/],
 ];
 
 /** Price times quantity in centavos, rounded half up, from integers so floats cannot drift. */
@@ -395,6 +396,25 @@ const QUOTE_LIST = {
 };
 const pesos = (n) => Math.round(n * 100) / 100;
 
+/** The area of each audit log action, as the API files them (plan PI6, section 3). */
+const AUDIT_AREA = [
+  [/^(product|price_tier|tier_price)_/, "catalog"],
+  [/^reseller_/, "resellers"],
+  [/^(settings|order_window)_changed$/, "settings"],
+  [/^staff_/, "staff"],
+  [/^quote_/, "quotes"],
+];
+const auditArea = (action) => AUDIT_AREA.find(([pattern]) => pattern.test(action))?.[1];
+/** The audit log: newest entry first. It has no search. */
+const AUDIT_LIST = {
+  tag: "a",
+  parts: 1,
+  key: (e) => [e.id],
+  fromParts: ([id]) => (Number.isInteger(id) && id >= 1 ? [id] : null),
+  compare: (a, b) => b[0] - a[0],
+  legacy: (a, b) => b.id - a.id,
+};
+
 async function body(req) {
   let text = "";
   for await (const chunk of req) text += chunk;
@@ -438,6 +458,29 @@ createServer(async (req, res) => {
       for (const i of input?.invitations ?? []) db.invitations.push({ id: db.nextId++, email: i.email, invitedAt: now(), expiresAt: i.expiresAt ?? invitationExpiry() });
       return send(res, 204);
     }
+    // Test hook: entries of the audit log, oldest first, until the next reset. Each names at least its
+    // action; who made it is the owner unless it says otherwise.
+    if (req.method === "POST" && path === "/__audit") {
+      for (const e of (await body(req))?.entries ?? []) {
+        db.audit.push({
+          id: db.nextId++,
+          at: e.at ?? now(),
+          action: e.action,
+          actorName: e.actorName ?? null,
+          actorRole: e.actorRole ?? "owner",
+          productName: e.productName ?? null,
+          tierName: e.tierName ?? null,
+          resellerName: e.resellerName ?? null,
+          quoteNumber: e.quoteNumber ?? null,
+          staffName: e.staffName ?? null,
+          invitationId: e.invitationId ?? null,
+          changes: e.changes ?? [],
+        });
+      }
+      return send(res, 204);
+    }
+    // Test hook: this owner's API is a release with no audit log, until the next reset.
+    if (req.method === "POST" && path === "/__no-audit-log") return db.noAuditLog = true, send(res, 204);
     // Test hook: the signed-in person's address, and the businesses that have invited it, until the
     // next reset.
     if (req.method === "POST" && path === "/__invitations") {
@@ -666,6 +709,16 @@ createServer(async (req, res) => {
       if (!db.staff.some((s) => s.id === Number(x[1]))) return problem(res, 404, "Not found");
       db.staff = db.staff.filter((s) => s.id !== Number(x[1]));
       return send(res, 204);
+    }
+    if (path === "/audit-log" && req.method === "GET") {
+      // An API from before staff, or from before the log, has no such path.
+      if (db.legacy || db.noAuditLog) return problem(res, 404, "Not found");
+      const area = url.searchParams.get("area");
+      if (area !== null && !AUDIT_AREA.some(([, name]) => name === area)) return field(res, "area", "Use catalog, resellers, settings, staff or quotes");
+      // The log has no search: a q is ignored like any parameter it does not know.
+      const paging = new URL(url);
+      paging.searchParams.delete("q");
+      return pageOf(res, paging, db.audit.filter((e) => area === null || auditArea(e.action) === area), AUDIT_LIST);
     }
     if (path === "/products") {
       if (req.method === "POST") {

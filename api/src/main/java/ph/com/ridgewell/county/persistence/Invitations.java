@@ -6,10 +6,13 @@ import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Role;
 
 /**
  * The invited person's side of staff invitations (ADR 0022). A person is identified by what the
@@ -18,6 +21,7 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class Invitations {
+  @Inject AuditLog auditLog;
   @Inject Clock clock;
   @Inject Tenants tenants;
   @Inject Identities identities;
@@ -80,7 +84,15 @@ public class Invitations {
     member.invitedByUserId = invitation.invitedByUserId;
     member.joinedAt = at;
     member.persist();
+    long invitationId = invitation.id;
     invitation.delete();
     StaffMember.flush();
+    // No caller could be resolved before the join: the membership just written is the caller.
+    auditLog.record(
+        new Caller(user.id, member.tenantId, Role.STAFF),
+        at,
+        Audit.Action.STAFF_JOINED,
+        Audit.Target.invitation(invitationId),
+        List.of());
   }
 }

@@ -9,6 +9,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
@@ -25,6 +27,7 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class Staff {
+  @Inject AuditLog auditLog;
   @Inject Clock clock;
   @Inject Tenants tenants;
 
@@ -69,9 +72,22 @@ public class Staff {
     lockBusiness(caller.tenantId());
     var existing = StaffInvitation.lockedByAddress(caller.tenantId(), address);
     Instant at = Times.now(clock);
-    if (existing.isPresent()) return new Invited(true, renew(existing.get(), caller.userId(), at));
+    var invited =
+        existing.isPresent()
+            ? new Invited(true, renew(existing.get(), caller.userId(), at))
+            : new Invited(false, addWithRoom(caller, address, at));
+    auditLog.record(
+        caller,
+        at,
+        Audit.Action.STAFF_INVITED,
+        Audit.Target.invitation(invited.invitation().id()),
+        List.of());
+    return invited;
+  }
+
+  private static Results.StaffInvitation addWithRoom(Caller caller, String address, Instant at) {
     requireRoomFor(caller.tenantId());
-    return new Invited(false, add(caller.tenantId(), caller.userId(), address, at));
+    return add(caller.tenantId(), caller.userId(), address, at);
   }
 
   /** The first read of the business row, so concurrent invites count one after the other. */
@@ -108,9 +124,19 @@ public class Staff {
    */
   @Transactional
   public void cancel(String subject, long id) {
-    long tenant = tenants.caller(subject).tenantId();
-    if (StaffInvitation.delete("tenantId = ?1 and id = ?2", tenant, id) == 0)
+    var caller = tenants.caller(subject);
+    if (StaffInvitation.delete("tenantId = ?1 and id = ?2", caller.tenantId(), id) == 0)
       throw Refusal.notFound();
+    cancelled(caller, Times.now(clock), id);
+  }
+
+  private void cancelled(Caller caller, Instant at, long invitation) {
+    auditLog.record(
+        caller,
+        at,
+        Audit.Action.STAFF_INVITATION_CANCELLED,
+        Audit.Target.invitation(invitation),
+        List.of());
   }
 
   /**
@@ -128,11 +154,28 @@ public class Staff {
    */
   @Transactional
   public void remove(String subject, long id) {
-    long tenant = tenants.caller(subject).tenantId();
+    var caller = tenants.caller(subject);
+    long tenant = caller.tenantId();
     long user = deleteMember(tenant, id).orElseThrow(Refusal::notFound);
-    InvitationRules.canonical(AppUser.<AppUser>findById(user).email)
-        .ifPresent(
-            address -> StaffInvitation.delete("tenantId = ?1 and email = ?2", tenant, address));
+    List<Long> withdrawn =
+        InvitationRules.canonical(AppUser.<AppUser>findById(user).email)
+            .map(address -> deleteInvitations(tenant, address))
+            .orElse(List.of());
+    Instant at = Times.now(clock);
+    auditLog.record(caller, at, Audit.Action.STAFF_REMOVED, Audit.Target.staff(user), List.of());
+    for (long invitation : withdrawn) cancelled(caller, at, invitation);
+  }
+
+  /** Deletes the business's invitations for an address and says which they were. */
+  private static List<Long> deleteInvitations(long tenant, String address) {
+    return StaffInvitation.getEntityManager()
+        .createNativeQuery(
+            "DELETE FROM staff_invitation WHERE tenant_id = ?1 AND email = ?2 RETURNING id")
+        .setParameter(1, tenant)
+        .setParameter(2, address)
+        .getResultStream()
+        .map(invitation -> ((Number) invitation).longValue())
+        .toList();
   }
 
   /** Deletes the business's staff row, if there is one, and says whose it was. */

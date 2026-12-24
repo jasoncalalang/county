@@ -103,8 +103,8 @@ test("the orders file ends each line with what the unit contains and the quantit
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Orders", exact: true }).click();
   const [header, ...lines] = (await readFile((await (await saved).path())!, "utf8")).trimEnd().split("\r\n");
-  expect(header).toMatch(/Contains"?,"?Base quantity"?,"?Base unit"?$/);
-  expect(lines.map((line) => line.split(",").slice(-3).join(","))).toEqual(['1,2,"pack"', '24,24,"pack"']);
+  expect(header).toMatch(/Contains"?,"?Base quantity"?,"?Base unit"?,"?Variant"?$/);
+  expect(lines.map((line) => line.split(",").slice(-4).join(","))).toEqual(['1,2,"pack",""', '24,24,"pack",""']);
   await page.context().close();
 });
 

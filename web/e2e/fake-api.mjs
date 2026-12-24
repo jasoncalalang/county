@@ -608,9 +608,9 @@ function exportFile(res, name, period) {
       .filter((o) => inPeriod(o, period))
       .sort(byDelivery)
       .flatMap((o) =>
-        o.lines.map((l) => [o.number, manilaWall(o.placedAt), o.deliveryDate, o.status, o.paid ? "yes" : "no", csvText(reseller(o.resellerId)?.name), csvMobile(reseller(o.resellerId)?.mobile), csvText(l.productName), csvText(l.unit), String(l.quantity), csvMoney(l.price), csvMoney(l.total), csvText(o.note), l.contains, String(threeDecimals(baseQuantity(l))), csvText(l.baseUnit)]),
+        o.lines.map((l) => [o.number, manilaWall(o.placedAt), o.deliveryDate, o.status, o.paid ? "yes" : "no", csvText(reseller(o.resellerId)?.name), csvMobile(reseller(o.resellerId)?.mobile), csvText(l.productName), csvText(l.unit), String(l.quantity), csvMoney(l.price), csvMoney(l.total), csvText(o.note), l.contains, String(threeDecimals(baseQuantity(l))), csvText(l.baseUnit), csvText("")]),
       );
-    return sendCsv(res, name, period, ["Order", "Placed at (Manila)", "Delivery date", "Status", "Paid", "Reseller", "Mobile", "Product", "Unit", "Quantity", "Unit price", "Line total", "Note", "Contains", "Base quantity", "Base unit"], rows);
+    return sendCsv(res, name, period, ["Order", "Placed at (Manila)", "Delivery date", "Status", "Paid", "Reseller", "Mobile", "Product", "Unit", "Quantity", "Unit price", "Line total", "Note", "Contains", "Base quantity", "Base unit", "Variant"], rows);
   }
   if (name === "sales-by-reseller") {
     const rows = salesBy(period, (o) => o.resellerId)
@@ -632,9 +632,9 @@ function exportFile(res, name, period) {
       .sort(([a], [b]) => a - b)
       .map(([id, sold]) => {
         const p = db.products.find((q) => q.id === id);
-        return [csvText(p?.name), csvText(p?.unit), String(Math.round(sold.quantity * 1000) / 1000), csvMoney(sold.sales)];
+        return [csvText(p?.name), csvText(p?.unit), String(Math.round(sold.quantity * 1000) / 1000), csvMoney(sold.sales), csvText("")];
       });
-    return sendCsv(res, name, period, ["Product", "Unit", "Quantity", "Sales"], rows);
+    return sendCsv(res, name, period, ["Product", "Unit", "Quantity", "Sales", "Variant"], rows);
   }
   if (name === "sales-by-date") {
     const rows = salesBy(period, (o) => o.deliveryDate)

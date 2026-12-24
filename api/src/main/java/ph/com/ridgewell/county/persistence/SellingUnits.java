@@ -1,13 +1,24 @@
 package ph.com.ridgewell.county.persistence;
 
+import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
+
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.SellingUnitRules;
 
 /**
  * The units a product is sold by: its base unit, and bigger ones that contain several of it. They
@@ -18,13 +29,21 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class SellingUnits {
-  /** The selling units {@code s} of the products named, each with its unit {@code u}. */
-  private static final String OF_PRODUCTS =
+  @Inject AuditLog auditLog;
+  @Inject Clock clock;
+  @Inject Tenants tenants;
+  @Inject Units units;
+
+  /** Why a unit a product is already sold by is not added or restored. */
+  private static final String ALREADY_SOLD = "This product is already sold by this unit";
+
+  /** The selling units {@code s} of variants {@code v}, each with its unit {@code u}. */
+  private static final String SOLD =
       "select v.productId, s.id, u.id, u.name, u.fractional, s.contains, s.price, s.active"
           + " from ProductVariant v"
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
           + " join Unit u on u.tenantId = s.tenantId and u.id = s.unitId"
-          + " where v.tenantId = :tenant and v.productId in :products";
+          + " where v.tenantId = :tenant";
 
   /** The base unit of a product's first variant. */
   private static final String FIRST_BASE =
@@ -51,6 +70,62 @@ public class SellingUnits {
     return view(base, unit);
   }
 
+  /**
+   * Adds a bigger unit to a product's first variant, under the product's write lock: of two at once
+   * the second sees what the first one added.
+   */
+  @Transactional
+  public Results.SellingUnit add(String subject, long productId, Requests.SellingUnit input) {
+    var caller = tenants.caller(subject);
+    long tenant = caller.tenantId();
+    var product =
+        Product.inTenant(tenant, productId, PESSIMISTIC_WRITE).orElseThrow(Refusal::notFound);
+    var unit =
+        units
+            .find(tenant, new Requests.UnitChoice.ById(input.unitId()))
+            .orElseThrow(Refusal::notFound);
+    var variant = firstVariant(product);
+    var sold = of(variant);
+    check(unit, sold);
+    var bigger = new SellingUnit();
+    bigger.tenantId = tenant;
+    bigger.variantId = variant.id;
+    bigger.unitId = unit.id;
+    bigger.contains = input.contains();
+    bigger.price = input.price().setScale(2, RoundingMode.UNNECESSARY);
+    bigger.persist();
+    SellingUnit.flush();
+    var added = view(bigger, unit);
+    auditLog.record(
+        caller,
+        Times.now(clock),
+        Audit.Action.SELLING_UNIT_CREATED,
+        Audit.Target.sellingUnit(productId, added.id()),
+        AuditChanges.created(added));
+    return added;
+  }
+
+  /** Refuses a unit that cannot be one more bigger unit beside those a variant is sold by. */
+  private static void check(Unit unit, List<Results.SellingUnit> sold) {
+    var base = sold.getFirst();
+    if (!unit.active) throw Refusal.field("unitId", Units.RETIRED);
+    if (base.unitId() == unit.id)
+      throw Refusal.field("unitId", "This is the product's base unit");
+    if (sold.stream().anyMatch(s -> s.active() && s.unitId() == unit.id))
+      throw Refusal.field("unitId", ALREADY_SOLD);
+    if (!SellingUnitRules.fractionsFit(base.fractional(), unit.fractional))
+      throw Refusal.field("unitId", "A unit that takes fractions cannot contain whole units");
+    if (sold.size() >= SellingUnitRules.MAX_PER_PRODUCT)
+      throw Refusal.conflict(
+          "A product has at most " + SellingUnitRules.MAX_PER_PRODUCT + " selling units");
+  }
+
+  private static ProductVariant firstVariant(Product product) {
+    return ProductVariant.<ProductVariant>find(
+            "tenantId = ?1 and productId = ?2 order by id", product.tenantId, product.id)
+        .firstResult();
+  }
+
   /** Moves a product's base unit to this price, and every base of the product to this unit. */
   void moveBase(Product product, Unit unit, BigDecimal price) {
     SellingUnit.update(
@@ -74,27 +149,38 @@ public class SellingUnits {
 
   /** The same for each of these products of the business, by product. */
   Map<Long, List<Results.SellingUnit>> of(long tenantId, Collection<Long> products) {
+    if (products.isEmpty()) return Map.of();
     Map<Long, List<Results.SellingUnit>> byProduct = new HashMap<>();
-    if (products.isEmpty()) return byProduct;
-    SellingUnit.getEntityManager()
-        .createQuery(OF_PRODUCTS + BASE_FIRST, Object[].class)
-        .setParameter("tenant", tenantId)
-        .setParameter("products", products)
-        .getResultList()
-        .forEach(
-            row ->
-                byProduct
-                    .computeIfAbsent((Long) row[0], id -> new ArrayList<>())
-                    .add(
-                        new Results.SellingUnit(
-                            (Long) row[1],
-                            (Long) row[2],
-                            (String) row[3],
-                            (Boolean) row[4],
-                            (Integer) row[5],
-                            (BigDecimal) row[6],
-                            (Boolean) row[7])));
+    for (Object[] row :
+        sold(" and v.productId in :products", tenantId, "products", products))
+      byProduct.computeIfAbsent((Long) row[0], id -> new ArrayList<>()).add(view(row));
     return byProduct;
+  }
+
+  /** The selling units of one variant: its base unit, then the others by id. */
+  private static List<Results.SellingUnit> of(ProductVariant variant) {
+    return sold(" and v.id = :variant", variant.tenantId, "variant", variant.id).stream()
+        .map(SellingUnits::view)
+        .toList();
+  }
+
+  private static List<Object[]> sold(String which, long tenantId, String name, Object value) {
+    return SellingUnit.getEntityManager()
+        .createQuery(SOLD + which + BASE_FIRST, Object[].class)
+        .setParameter("tenant", tenantId)
+        .setParameter(name, value)
+        .getResultList();
+  }
+
+  private static Results.SellingUnit view(Object[] row) {
+    return new Results.SellingUnit(
+        (Long) row[1],
+        (Long) row[2],
+        (String) row[3],
+        (Boolean) row[4],
+        (Integer) row[5],
+        (BigDecimal) row[6],
+        (Boolean) row[7]);
   }
 
   private static Results.SellingUnit view(SellingUnit s, Unit u) {

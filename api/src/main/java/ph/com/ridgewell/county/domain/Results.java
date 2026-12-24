@@ -305,6 +305,7 @@ public final class Results {
       String staffName,
       Long invitationId,
       String unitName,
+      String sellingUnitUnit,
       List<AuditChange> changes) {}
 
   public record AuditChange(Audit.Field field, String from, String to) {}

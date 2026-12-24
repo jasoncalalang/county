@@ -174,7 +174,7 @@ public final class Audit {
 
     /** A unit a product is sold by. */
     public static Target sellingUnit(long productId, long id) {
-      throw new UnsupportedOperationException();
+      return new Target(Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id);
     }
 
     public static Target reseller(long id) {

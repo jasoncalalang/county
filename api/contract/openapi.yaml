@@ -20,6 +20,7 @@ components:
           - name
           - unit
           - fractional
+          - contains
           - price
           - active
           - min_order_quantity
@@ -63,6 +64,7 @@ components:
           - tier_price_cleared
           - unit_created
           - unit_updated
+          - selling_unit_created
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -121,6 +123,11 @@ components:
           type:
           - string
           - "null"
+        sellingUnitUnit:
+          type:
+          - string
+          - "null"
+          description: The unit of the product's selling unit
         changes:
           type: array
           items:
@@ -1211,6 +1218,27 @@ components:
         note:
           type: string
           maxLength: 500
+    SellingUnit:
+      type: object
+      required:
+      - unitId
+      - contains
+      - price
+      properties:
+        unitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        contains:
+          format: int32
+          type: integer
+          multipleOf: 1
+          maximum: 1000
+          minimum: 2
+        price:
+          type: number
+          exclusiveMinimum: 0
+          multipleOf: 0.01
     SellingUnitView:
       type: object
       description: A unit a product is sold by
@@ -2665,6 +2693,38 @@ paths:
         "400":
           description: Bad Request
       summary: Product
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/selling-units:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SellingUnit"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SellingUnitView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Selling Unit
       security:
       - SecurityScheme: []
   /api/products/{id}/tier-prices/{tierId}:

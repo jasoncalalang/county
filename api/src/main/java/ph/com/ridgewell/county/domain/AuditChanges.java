@@ -55,7 +55,7 @@ public final class AuditChanges {
   }
 
   public static List<Audit.Change> created(Results.SellingUnit sellingUnit) {
-    throw new UnsupportedOperationException();
+    return diff(nothing(), values(sellingUnit));
   }
 
   /** A tier price before and after; null is no tier price, so the product's base price. */
@@ -131,6 +131,15 @@ public final class AuditChanges {
     values.put(Audit.Field.NAME, u.name());
     values.put(Audit.Field.FRACTIONAL, flag(u.fractional()));
     values.put(Audit.Field.ACTIVE, flag(u.active()));
+    return values;
+  }
+
+  private static Map<Audit.Field, String> values(Results.SellingUnit s) {
+    var values = nothing();
+    values.put(Audit.Field.UNIT, s.unit());
+    values.put(Audit.Field.CONTAINS, Integer.toString(s.contains()));
+    values.put(Audit.Field.PRICE, money(s.price()));
+    values.put(Audit.Field.ACTIVE, flag(s.active()));
     return values;
   }
 

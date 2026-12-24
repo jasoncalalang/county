@@ -53,6 +53,9 @@ public final class Requests {
       Boolean active,
       BigDecimal minOrderQuantity) {}
 
+  /** A bigger unit to sell a product by: how many of its base unit it holds, and its price. */
+  public record SellingUnit(long unitId, int contains, BigDecimal price) {}
+
   /** A reseller's name and mobile number, the number still as it was typed. */
   public record Reseller(String name, String mobile) {}
 

@@ -32,6 +32,7 @@ public class AuditLog {
     entry.staffUserId = target.staffUserId();
     entry.invitationId = target.invitationId();
     entry.unitId = target.unitId();
+    entry.sellingUnitId = target.sellingUnitId();
     entry.persist();
     for (Audit.Change change : changes) {
       var row = new AuditChange();

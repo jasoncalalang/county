@@ -435,6 +435,7 @@ public final class Views {
                 "tier_price_cleared",
                 "unit_created",
                 "unit_updated",
+                "selling_unit_created",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -465,6 +466,8 @@ public final class Views {
       @Schema(nullable = true) String staffName,
       @Schema(nullable = true) Long invitationId,
       @Schema(nullable = true) String unitName,
+      @Schema(nullable = true, description = "The unit of the product's selling unit")
+          String sellingUnitUnit,
       List<AuditChange> changes) {}
 
   @Schema(
@@ -478,6 +481,7 @@ public final class Views {
                 "name",
                 "unit",
                 "fractional",
+                "contains",
                 "price",
                 "active",
                 "min_order_quantity",

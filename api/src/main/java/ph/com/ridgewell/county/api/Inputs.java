@@ -7,9 +7,11 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Requests;
+import ph.com.ridgewell.county.domain.SellingUnitRules;
 
 public final class Inputs {
   private Inputs() {}
@@ -100,6 +102,28 @@ public final class Inputs {
               ? new Requests.UnitChoice.ByCode(unit)
               : new Requests.UnitChoice.ById(unitId);
       return new Requests.Product(name, choice, price, active, minOrderQuantity);
+    }
+  }
+
+  /** The message of a bigger unit that does not contain a whole number of the base unit. */
+  private static final String CONTAINS = "Use a whole number from 2 to 1000";
+
+  /**
+   * A bigger unit to sell a product by. {@code contains} is read as any number and checked: read as
+   * an integer, 2.5 would be taken as 2.
+   */
+  public record SellingUnit(
+      @NotNull @Positive Long unitId,
+      @NotNull(message = CONTAINS)
+          @Min(value = SellingUnitRules.MIN_CONTAINS, message = CONTAINS)
+          @Max(value = SellingUnitRules.MAX_CONTAINS, message = CONTAINS)
+          @Digits(integer = 4, fraction = 0, message = CONTAINS)
+          @Schema(type = SchemaType.INTEGER, format = "int32")
+          BigDecimal contains,
+      @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
+          BigDecimal price) {
+    Requests.SellingUnit toRequest() {
+      return new Requests.SellingUnit(unitId, contains.intValueExact(), price);
     }
   }
 

@@ -6,7 +6,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -15,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
+import ph.com.ridgewell.county.domain.Money;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -92,7 +92,7 @@ public class SellingUnits {
     bigger.variantId = variant.id;
     bigger.unitId = unit.id;
     bigger.contains = input.contains();
-    bigger.price = input.price().setScale(2, RoundingMode.UNNECESSARY);
+    bigger.price = Money.price(input.price());
     bigger.persist();
     SellingUnit.flush();
     var added = view(bigger, unit);
@@ -120,7 +120,7 @@ public class SellingUnits {
     boolean active = input.active() == null ? before.active() : input.active();
     if (active && !before.active() && soldBesides(tenant, before))
       throw Refusal.field("active", ALREADY_SOLD);
-    BigDecimal price = input.price().setScale(2, RoundingMode.UNNECESSARY);
+    BigDecimal price = Money.price(input.price());
     SellingUnit.update(
         "price = ?1, active = ?2 where tenantId = ?3 and id = ?4", price, active, tenant, id);
     if (base(product).id() == id) {

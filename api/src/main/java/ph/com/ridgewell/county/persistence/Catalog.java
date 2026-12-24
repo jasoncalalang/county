@@ -6,7 +6,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -14,6 +13,7 @@ import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.Money;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -76,7 +76,7 @@ public class Catalog {
     product.active = input.active() == null || input.active();
     var unit = unit(product, input.unit());
     write(product, unit, input);
-    var saved = view(product, List.of(sellingUnits.addBase(product, unit, price(input))));
+    var saved = view(product, List.of(sellingUnits.addBase(product, unit, Money.price(input.price()))));
     auditLog.record(
         caller,
         at,
@@ -101,7 +101,7 @@ public class Catalog {
     if (input.active() != null) product.active = input.active();
     // The selling unit before the product's own copy of its price: the trigger that serves the
     // release before selling units then finds the two equal and does nothing.
-    sellingUnits.moveBase(product, unit, price(input));
+    sellingUnits.moveBase(product, unit, Money.price(input.price()));
     write(product, unit, input);
     var saved = view(product, sellingUnits.of(product));
     // Read after the product lock: a save that waited records when it got the row.
@@ -148,17 +148,13 @@ public class Catalog {
         : Optional.of("Use a whole number: this product is sold by the " + unit.name);
   }
 
-  private static BigDecimal price(Requests.Product input) {
-    return input.price().setScale(2, RoundingMode.UNNECESSARY);
-  }
-
   /** Stores the product, with the unit's code and the price the release before this one reads. */
   private static void write(Product product, Unit unit, Requests.Product input) {
     product.minOrderQuantity = minimum(product, unit, input);
     product.name = input.name().trim();
     product.unitId = unit.id;
     product.unit = UnitRules.legacyCode(unit.code, unit.fractional);
-    product.price = price(input);
+    product.price = Money.price(input.price());
     product.persist();
     Product.flush();
   }

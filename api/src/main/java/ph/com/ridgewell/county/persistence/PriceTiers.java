@@ -9,7 +9,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
@@ -18,6 +17,7 @@ import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.Money;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
 
@@ -124,7 +124,7 @@ public class PriceTiers {
         .orElseThrow(Refusal::notFound);
     var tier =
         PriceTier.inTenant(tenant, tierId, NONE).orElseThrow(Refusal::notFound);
-    BigDecimal price = unitPrice.setScale(2, RoundingMode.UNNECESSARY);
+    BigDecimal price = Money.price(unitPrice);
     var existing = ProductTierPrice.of(tenant, productId, tierId);
     BigDecimal before = existing.map(p -> p.price).orElse(null);
     var row = existing.orElseGet(ProductTierPrice::new);

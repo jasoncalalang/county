@@ -15,7 +15,7 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.Catalog;
-import ph.com.ridgewell.county.persistence.Orders;
+import ph.com.ridgewell.county.persistence.ProductionRuns;
 
 /** The owner's products and the production run. Tenant comes from the verified subject. */
 @Path("/")
@@ -26,7 +26,7 @@ public class OwnerCatalogResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
   @Context UriInfo uri;
   @Inject Catalog catalog;
-  @Inject Orders orders;
+  @Inject ProductionRuns productionRuns;
 
   private String subject() {
     return Subjects.of(identity);
@@ -74,6 +74,6 @@ public class OwnerCatalogResource {
   @GET
   @Path("production-run")
   public Views.ProductionRun production(@QueryParam("date") String date) {
-    return CatalogViews.productionRun(orders.production(subject(), date));
+    return CatalogViews.productionRun(productionRuns.of(subject(), date));
   }
 }

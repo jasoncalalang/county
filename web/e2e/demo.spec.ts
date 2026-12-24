@@ -3011,3 +3011,30 @@ test("phone: Statement fits 390 px with a name of 80 characters without a space"
   await expectInView(page.getByRole("button", { name: "Print" }), "Print");
   await expectInView(page.getByRole("button", { name: "Show", exact: true }), "Show");
 });
+
+// Found by the owner journey on the real stack (J1.14): Next keeps Reports in the page, hidden, after
+// the owner moves on, and both screens named their date inputs period-from and period-to, so the
+// statement's From and To labels could point at Reports' hidden inputs: which ones depends on the
+// order of the two screens in the page, so the test asks for ids that are not shared.
+test("statement: opened after Reports, its From and To are its own inputs", async ({ browser, baseURL, request }) => {
+  await statementBusiness(request, "Aling Rosa");
+  const page = await signedIn(browser, baseURL!);
+  // Resellers first, then Reports, as in the journey: the screen opened later comes first in the page.
+  await page.goto("/resellers");
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await expect(page.getByRole("table").getByRole("row", { name: /Aling Rosa/ })).toBeVisible();
+  await nav.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sales by reseller" })).toBeVisible();
+  await nav.getByRole("link", { name: "Resellers", exact: true }).click();
+  await page.getByRole("table").getByRole("row", { name: /Aling Rosa/ }).getByRole("link", { name: "Statement" }).click();
+  await expect(page.getByRole("heading", { name: "Statement of account" })).toBeVisible();
+  // A label names the first element with its id, so an id the hidden screen also uses can name the hidden input.
+  const ids = await page.evaluate(() => [...document.querySelectorAll("input[id]")].map((input) => input.id));
+  expect(ids.length, "the statement's two dates and Reports' two hidden ones").toBe(4);
+  expect(new Set(ids).size, `ids in the page: ${ids.join(", ")}`).toBe(ids.length);
+  await expect(page.getByLabel("From")).toBeVisible();
+  await expect(page.getByLabel("To", { exact: true })).toBeVisible();
+  await typePeriod(page, "2099-06-01", "2099-06-30");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(page.getByRole("main").getByText("Mon, 1 Jun 2099 to Tue, 30 Jun 2099").filter({ visible: true })).toBeVisible();
+});

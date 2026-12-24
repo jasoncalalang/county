@@ -38,15 +38,16 @@ public class TierPrices {
   }
 
   private Results.TierPrices prices(PriceTier tier) {
-    var prices = SellingUnitTierPrice.onTier(tier.tenantId, tier.id);
+    List<Product> products =
+        Product.list("tenantId", Sort.descending("active").and("id"), tier.tenantId);
+    // After the products: one added between the two reads has no selling units in an earlier one.
     var sold = sellingUnits.ofAll(tier.tenantId);
-    var products =
-        Product.<Product>list(
-                "tenantId", Sort.descending("active").and("id"), tier.tenantId)
-            .stream()
-            .map(p -> prices(p, sold.get(p.id), prices))
-            .toList();
-    return new Results.TierPrices(tier.id, tier.name, tier.active, products);
+    var prices = SellingUnitTierPrice.onTier(tier.tenantId, tier.id);
+    return new Results.TierPrices(
+        tier.id,
+        tier.name,
+        tier.active,
+        products.stream().map(p -> prices(p, sold.get(p.id), prices)).toList());
   }
 
   /** One product's row: its base unit's prices, with those of its bigger units inside. */

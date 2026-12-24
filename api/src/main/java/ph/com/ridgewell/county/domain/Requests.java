@@ -53,8 +53,8 @@ public final class Requests {
       Boolean active,
       BigDecimal minOrderQuantity) {}
 
-  /** A bigger unit to sell a product by: how many of its base unit it holds, and its price. */
-  public record SellingUnit(long unitId, int contains, BigDecimal price) {}
+  /** A bigger unit to sell a variant by: how many of its base unit it holds, and its price. */
+  public record SellingUnit(long variantId, long unitId, int contains, BigDecimal price) {}
 
   /** A selling unit's new price, and whether it is in use; null keeps what is stored. */
   public record SellingUnitEdit(BigDecimal price, Boolean active) {}

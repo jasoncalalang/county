@@ -6,8 +6,8 @@ import { validateProductPrice } from "./product-form";
 export type SellingUnitErrors = { unitId?: string; contains?: string; price?: string; form?: string };
 
 const CONTAINS_MESSAGE = "Use a whole number from 2 to 1000.";
-/** The API's refusal of a selling unit past the most a product has. */
-const FULL = "A product has at most 5 selling units";
+/** The API's refusal of a selling unit past the most a variant has. */
+const FULL = "A variant has at most 5 selling units";
 
 /** "24" to a number from 2 to 1000, else null. */
 function readContains(text: string): number | null {
@@ -29,7 +29,7 @@ export function sellingUnitInput(
   // The field is not named "contains": as an input's name that would shadow the form's own method.
   const contains = readContains(field("quantity"));
   const price = readPrice(field("price"));
-  if (unitId !== null && contains !== null && price !== null) return { ok: true, input: { variantId: undefined, unitId, contains, price } };
+  if (unitId !== null && contains !== null && price !== null) return { ok: true, input: { variantId, unitId, contains, price } };
   const errors: SellingUnitErrors = {};
   if (unitId === null) errors.unitId = "Choose a unit";
   if (contains === null) errors.contains = CONTAINS_MESSAGE;
@@ -50,7 +50,8 @@ export function containsText(product: Pick<ProductView, "unit">, { unit, contain
 
 /** The units a variant sold by these can also be sold by: active, not its base unit, not one it is sold by now. */
 export function unitsFor(sold: SellingUnitView[], units: UnitView[]): UnitView[] {
-  return units.filter(({ active }) => active && sold.length > 0);
+  const taken = new Set(sold.filter(({ active, contains }) => active || contains === 1).map(({ unitId }) => unitId));
+  return units.filter(({ id, active }) => active && !taken.has(id));
 }
 
 /** The product with a selling unit that was added or saved: the API answers with that alone. */

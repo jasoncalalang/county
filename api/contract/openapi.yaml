@@ -1263,10 +1263,15 @@ components:
     SellingUnit:
       type: object
       required:
+      - variantId
       - unitId
       - contains
       - price
       properties:
+        variantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         unitId:
           type: integer
           format: int64

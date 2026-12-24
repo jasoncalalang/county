@@ -113,6 +113,7 @@ public final class Inputs {
    * an integer, 2.5 would be taken as 2.
    */
   public record SellingUnit(
+      @NotNull @Positive Long variantId,
       @NotNull @Positive Long unitId,
       @NotNull(message = CONTAINS)
           @Min(value = SellingUnitRules.MIN_CONTAINS, message = CONTAINS)
@@ -123,7 +124,7 @@ public final class Inputs {
       @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
           BigDecimal price) {
     Requests.SellingUnit toRequest() {
-      return new Requests.SellingUnit(unitId, contains.intValueExact(), price);
+      return new Requests.SellingUnit(variantId, unitId, contains.intValueExact(), price);
     }
   }
 

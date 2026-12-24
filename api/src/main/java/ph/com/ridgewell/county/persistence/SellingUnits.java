@@ -22,8 +22,9 @@ import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
 
 /**
- * The units a product is sold by: its base unit, and bigger ones that contain several of it. They
- * hang on a variant of the product; the base unit of a product is that of its first variant.
+ * The units a product is sold by: each of its variants by its base unit, and by bigger ones that
+ * contain several of it. The base unit is the same for every variant; where one selling unit of a
+ * product is needed, it is the base of its first variant.
  *
  * <p>They are guarded by their product's lock (ADR 0013). They are read as values, never as
  * entities, so that a read after a lock or a save always sees the row as it is stored.
@@ -35,12 +36,12 @@ public class SellingUnits {
   @Inject Tenants tenants;
   @Inject Units units;
 
-  /** Why a unit a product is already sold by is not added or restored. */
-  private static final String ALREADY_SOLD = "This product is already sold by this unit";
+  /** Why a unit a variant is already sold by is not added or restored. */
+  private static final String ALREADY_SOLD = "This variant is already sold by this unit";
 
   /** The selling units {@code s} of variants {@code v}, each with its unit {@code u}. */
   private static final String SOLD =
-      "select v.productId, s.id, u.id, u.name, u.fractional, s.contains, s.price, s.active"
+      "select v.productId, s.id, v.id, u.id, u.name, u.fractional, s.contains, s.price, s.active"
           + " from ProductVariant v"
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
           + " join Unit u on u.tenantId = s.tenantId and u.id = s.unitId"
@@ -52,7 +53,7 @@ public class SellingUnits {
           + " where w.tenantId = v.tenantId and w.productId = v.productId)";
 
   private static final String BASE_FIRST =
-      " order by case when " + FIRST_BASE + " then 0 else 1 end, s.id";
+      " order by v.id, case when s.contains = 1 then 0 else 1 end, s.id";
 
   private static final String ITEM =
       "select v.productId, s.id from ProductVariant v"
@@ -77,7 +78,7 @@ public class SellingUnits {
   }
 
   /**
-   * Adds a bigger unit to a product's first variant, under the product's write lock: of two at once
+   * Adds a bigger unit to a variant of a product, under the product's write lock: of two at once
    * the second sees what the first one added.
    */
   @Transactional
@@ -90,7 +91,7 @@ public class SellingUnits {
         units
             .find(tenant, new Requests.UnitChoice.ById(input.unitId()))
             .orElseThrow(Refusal::notFound);
-    var variant = firstVariant(product);
+    var variant = variant(product, input.variantId());
     var sold = of(variant);
     check(unit, sold);
     var bigger = new SellingUnit();
@@ -188,15 +189,17 @@ public class SellingUnits {
       throw Refusal.field("unitId", ALREADY_SOLD);
     if (!SellingUnitRules.fractionsFit(base.fractional(), unit.fractional))
       throw Refusal.field("unitId", "A unit that takes fractions cannot contain whole units");
-    if (sold.size() >= SellingUnitRules.MAX_PER_PRODUCT)
+    if (sold.size() >= SellingUnitRules.MAX_PER_VARIANT)
       throw Refusal.conflict(
-          "A product has at most " + SellingUnitRules.MAX_PER_PRODUCT + " selling units");
+          "A variant has at most " + SellingUnitRules.MAX_PER_VARIANT + " selling units");
   }
 
-  private static ProductVariant firstVariant(Product product) {
+  /** The variant of the product that has this id, or 404. */
+  private static ProductVariant variant(Product product, long id) {
     return ProductVariant.<ProductVariant>find(
-            "tenantId = ?1 and productId = ?2 order by id", product.tenantId, product.id)
-        .firstResult();
+            "tenantId = ?1 and productId = ?2 and id = ?3", product.tenantId, product.id, id)
+        .firstResultOptional()
+        .orElseThrow(Refusal::notFound);
   }
 
   /** Moves a product's base unit to this price, and every base of the product to this unit. */
@@ -216,7 +219,10 @@ public class SellingUnits {
     return of(product).getFirst();
   }
 
-  /** The selling units of a product, retired ones too: its base unit, then the others by id. */
+  /**
+   * The selling units of a product, retired ones too, by variant: of each its base unit, then the
+   * others by id.
+   */
   List<Results.SellingUnit> of(Product product) {
     return of(product.tenantId, List.of(product.id)).get(product.id);
   }
@@ -256,17 +262,17 @@ public class SellingUnits {
   private static Results.SellingUnit view(Object[] row) {
     return new Results.SellingUnit(
         (Long) row[1],
-        0,
         (Long) row[2],
-        (String) row[3],
-        (Boolean) row[4],
-        (Integer) row[5],
-        (BigDecimal) row[6],
-        (Boolean) row[7]);
+        (Long) row[3],
+        (String) row[4],
+        (Boolean) row[5],
+        (Integer) row[6],
+        (BigDecimal) row[7],
+        (Boolean) row[8]);
   }
 
   private static Results.SellingUnit view(SellingUnit s, Unit u) {
     return new Results.SellingUnit(
-        s.id, 0, u.id, u.name, u.fractional, s.contains, s.price, s.active);
+        s.id, s.variantId, u.id, u.name, u.fractional, s.contains, s.price, s.active);
   }
 }

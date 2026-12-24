@@ -1,18 +1,24 @@
 package ph.com.ridgewell.county.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.addTo;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
 import static ph.com.ridgewell.county.api.VariantApiTest.create;
 import static ph.com.ridgewell.county.api.VariantApiTest.newVariant;
+import static ph.com.ridgewell.county.api.VariantApiTest.save;
+import static ph.com.ridgewell.county.api.VariantApiTest.variant;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /** Changes to one product's variants at once (plan PI10, C1 to C3 and C5): its lock guards them. */
@@ -27,6 +33,30 @@ class VariantConcurrencyTest {
     try (Connection c = source.getConnection()) {
       return SizeShop.make(c, subject);
     }
+  }
+
+  /** The status of a request that had to wait while another transaction held the product. */
+  private int afterTheProduct(long product, Supplier<Response> request) throws Exception {
+    return BlockedRequest.whileHeld(
+            source, holder -> TestSql.rows(holder, PRODUCT, product), true, request)
+        .statusCode();
+  }
+
+  // C1
+  @Test
+  @TestSecurity(
+      user = "variant-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-waits")})
+  void everyChangeOfAVariantWaitsForItsProduct() throws Exception {
+    SizeShop s = shop("variant-waits");
+    assertEquals(201, afterTheProduct(s.ham(), () -> create(s.ham(), newVariant("1 kg", "430"))));
+    assertEquals(
+        200, afterTheProduct(s.ham(), () -> save(s.ham(), s.large(), variant("Half kilo", true))));
+    assertEquals(
+        201,
+        afterTheProduct(
+            s.ham(), () -> addTo(s.ham(), s.large(), sellingUnit(s.crate(), "12", "2500"))));
   }
 
   // C5

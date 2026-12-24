@@ -1,5 +1,5 @@
 // Pure helpers for the dashboard's order screens, kept apart so they can be tested.
-import type { OrderCountsView, OrderEventView, OrderItemView, OrderView } from "../api-types";
+import type { OrderCountsView, OrderEventView, OrderItemView, OrderView, ProductionRunView } from "../api-types";
 import { formatMoney, manilaDate, type Status } from "../format";
 
 const ORDER_STATUSES: Status[] = ["placed", "confirmed", "delivered", "cancelled"];
@@ -41,6 +41,11 @@ export function confirmedFooter(counts: OrderCountsView | null): string | null {
   if (!counts) return null;
   const { count, total } = counts.confirmed;
   return `${count} confirmed ${count === 1 ? "order" : "orders"} · ${formatMoney(total)}`;
+}
+
+/** The React key of a row of the Production run. */
+export function runRowKey(line: Pick<ProductionRunView["lines"][number], "productId" | "unit">): string {
+  return `${line.productId} ${line.unit}`;
 }
 
 /** "10 pack Longganisa Hamonado, 5 kg Tocino", one line per row (UI design 6.3). */

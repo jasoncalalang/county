@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static org.hamcrest.Matchers.hasEntry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.addTo;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
@@ -121,6 +122,44 @@ class VariantConcurrencyTest {
     try (Connection c = source.getConnection()) {
       assertEquals(5, SellingUnitFixtures.ofVariant(c, s.large()).size());
     }
+  }
+
+  // C3
+  @Test
+  @TestSecurity(
+      user = "variant-retire-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-retire-waits")})
+  void aVariantIsRetiredAfterThePlacementThatHoldsItsProduct() throws Exception {
+    SizeShop s = shop("variant-retire-waits");
+    var retired =
+        BlockedRequest.whileHeld(
+            source,
+            // What a placement does: the product is share-locked, then its order is written.
+            placing -> {
+              TestSql.rows(placing, "SELECT id FROM product WHERE id = ? FOR SHARE", s.ham());
+              DiscrepancyFixtures.order(
+                  placing,
+                  s.base(),
+                  s.base().ben(),
+                  "placed",
+                  new DiscrepancyFixtures.Line(s.ham(), "Hamonado", "pack", "2", "120.00"));
+            },
+            true,
+            () -> save(s.ham(), s.small(), variant("250 g", false)));
+    assertEquals(200, retired.statusCode());
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of(s.smallPack()),
+          TestSql.rows(c, "SELECT selling_unit_id FROM order_line WHERE tenant_id = ?", s.tenant())
+              .stream()
+              .map(line -> line.get("selling_unit_id"))
+              .toList());
+    }
+    SellingUnitOrderingApiTest.place(s.ben(), SellingUnitOrderingApiTest.by(s.smallPack(), "1"))
+        .then()
+        .statusCode(422)
+        .body("errors", hasEntry("lines[0].sellingUnitId", "Hamonado 250 g is no longer available"));
   }
 
   // C5

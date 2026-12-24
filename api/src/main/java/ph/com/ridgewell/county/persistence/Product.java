@@ -25,4 +25,9 @@ public class Product extends PanacheEntityBase {
   public static Optional<Product> inTenant(long tenant, long id, LockModeType lock) {
     return find("tenantId = ?1 and id = ?2", tenant, id).withLock(lock).singleResultOptional();
   }
+
+  /** Whether an active product of the tenant has this name in any case, as its index compares. */
+  public static boolean activeNamed(long tenant, String name) {
+    return count("tenantId = ?1 and active = true and lower(name) = lower(?2)", tenant, name) > 0;
+  }
 }

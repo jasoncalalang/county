@@ -73,7 +73,8 @@ final class AccessTable {
           "PUT settings/delivery-calendar/cutoffs",
           "PUT settings/delivery-calendar/blackouts/{date}",
           "DELETE settings/delivery-calendar/blackouts/{date}",
-          "PUT resellers/{id}/delivery-days"
+          "PUT resellers/{id}/delivery-days",
+          "GET exports/orders"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -93,7 +94,9 @@ final class AccessTable {
 
   /** The query string a read needs to be a valid request, or none. */
   static String validQuery(String operation) {
-    return operation.equals("GET production-run") ? "?date=2026-12-03" : "";
+    if (operation.equals("GET production-run")) return "?date=2026-12-03";
+    if (operation.startsWith("GET exports/")) return "?from=2026-12-01&to=2026-12-31";
+    return "";
   }
 
   /** A body the operation accepts, for a caller who is allowed to send it. */

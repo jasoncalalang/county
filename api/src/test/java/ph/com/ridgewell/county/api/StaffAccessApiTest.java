@@ -662,4 +662,45 @@ class StaffAccessApiTest {
       assertEquals(List.of(), AuditRows.entries(c, w.tenant));
     }
   }
+
+  /** Plan PI8, R1: the reports, with a valid period, in the world's business. */
+  private static List<String> reports(World w) {
+    String period = "?from=2026-12-01&to=2026-12-31";
+    return List.of("/api/exports/orders" + period);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-reports",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-reports")})
+  void staffAreRefusedTheReportsWithAValidRequest() throws SQLException {
+    World w = world("access-staff-reports-owner", "access-staff-reports");
+    for (String url : reports(w))
+      refusedAsOwnerOnly(given().basePath("").accept("text/csv").get(url));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-reports",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-reports")})
+  void theOwnerReadsTheReportsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-reports", "access-owner-reports-staff");
+    for (String url : reports(w)) given().basePath("").get(url).then().statusCode(200);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-reports",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-reports")})
+  void aRemovedStaffMemberIsNotFoundOnTheReports() throws SQLException {
+    World w = world("access-removed-reports-owner", "access-removed-reports");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    for (String url : reports(w))
+      given().basePath("").get(url).then().statusCode(404).body("detail", is("Not found"));
+  }
 }

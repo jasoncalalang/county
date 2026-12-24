@@ -119,6 +119,30 @@ class PackageDependencyTest {
     assertEquals(List.of(), mismatches);
   }
 
+  /**
+   * Plan PI8, G1: what a downloaded file is built from. A tenant, a reseller's token or order link
+   * must never be a column, so no row record may carry one.
+   */
+  @Test
+  void noReportRowCarriesATenantATokenOrALink() {
+    Class<?> rows;
+    try {
+      rows = Class.forName("ph.com.ridgewell.county.domain.ReportRows");
+    } catch (ClassNotFoundException e) {
+      rows = null;
+    }
+    assertTrue(rows != null, "domain/ReportRows does not exist");
+    assertFalse(records(rows).isEmpty(), "domain/ReportRows has no records");
+    List<String> offenders = new ArrayList<>();
+    for (Class<?> row : records(rows))
+      for (String component : components(row)) {
+        String name = component.toLowerCase(java.util.Locale.ROOT);
+        if (name.contains("tenant") || name.contains("token") || name.contains("link"))
+          offenders.add(row.getSimpleName() + "." + component);
+      }
+    assertEquals(List.of(), offenders);
+  }
+
   @Test
   void noResultCarriesATenantId() {
     Class<?> results = results();

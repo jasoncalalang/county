@@ -93,8 +93,10 @@ public class Imports {
 
   /**
    * Refuses the file with one message for each row the rules refuse, the first that applies, by the
-   * path of its field. The comparison of names in the file only makes the message specific: the
-   * index on active names decides, so a pair only the database sees as equal is its 409.
+   * path of its field. Java compares the names within the file, to say which row repeats one; the
+   * index on active names decides the rest, so a pair only the database sees as equal is its 409.
+   * Java's comparison is slightly wider than the index: it also refuses a few pairs the database
+   * accepts, such as two names that differ only by a long s for an s or a final sigma for a sigma.
    */
   private static void checkProducts(long tenant, List<Requests.Product> rows) {
     Map<String, String> errors = new HashMap<>();

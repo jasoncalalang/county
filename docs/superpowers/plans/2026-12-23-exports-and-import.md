@@ -188,7 +188,9 @@ The browser reads the file; the API takes typed JSON (decision 11).
 | resellers | `rows[i].mobile` | "This number is in the file more than once" (the normalised number) |
 | resellers | `rows[i].mobile` | "Another reseller already has this number" |
 
-- The Java name comparison only makes the message specific. `unique_active_product` and `UNIQUE
+- The Java name comparison makes the message specific. It is slightly wider than the index: names
+  in one file that differ only by a rare form of a letter, such as a long s for an s, are refused
+  as repeated, though the database would accept both. Past it, `unique_active_product` and `UNIQUE
   (tenant_id, mobile)` decide: a pair only the database sees as equal, or a create that commits
   during the import, is the existing 409 "A record with those details already exists" and the
   import rolls back.
@@ -637,7 +639,10 @@ a follow-up cycle before the PR merges.
     order, a retry of a finished import would be refused as duplicates.
 16. **A duplicate, in the file or against a stored row, is an error on its row, never skipped;
     the unique indexes stay the authority.** Why: a skipped row whose price differs reads as
-    imported; the database, not Java, decides which two names are the same.
+    imported. The database, not Java, decides whether two names are the same, but for the few
+    pairs in one file that only Java sees as equal (the note under "Import (PR B)"): they stay
+    refused, decided by Claude under Jason's delegation of 2026-12-03 after PI8 B's first review,
+    because such names are very unlikely in a Philippine price list.
 17. **No audit entry for a download; an import is one entry per created row, with no entry and
     no action of its own.** Why: PI6 records changes, and only the owner, who reads the log, can
     download. PI6's plan left the import's shape to this item. One entry per row is what a single

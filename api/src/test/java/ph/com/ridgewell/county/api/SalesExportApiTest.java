@@ -138,6 +138,35 @@ class SalesExportApiTest {
         file("sales-by-date"));
   }
 
+  /** Abuse case A8: the names the sales files carry are text cells, guarded like the orders file's. */
+  @Test
+  @TestSecurity(
+      user = "sales-formulas",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-formulas")})
+  void theSalesFilesGuardAResellerOrProductNameThatASpreadsheetWouldEvaluate()
+      throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, "sales-formulas");
+      long minus = ReportFixtures.product(c, tenant, "-2+3", "pack", "10");
+      long evil =
+          ReportFixtures.reseller(
+              c, tenant, "=HYPERLINK(\"http://evil.test\",\"x\")", "+639171234567");
+      ReportFixtures.order(
+          c, tenant, evil, 1, "delivered", LocalDate.parse("2026-12-02"),
+          Instant.parse("2026-12-01T00:00:00Z"), false, "",
+          new Line(minus, "-2+3", "pack", "1", "10"));
+    }
+    assertEquals(
+        List.of(
+            "\"Reseller\",\"Mobile\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "\"'=HYPERLINK(\"\"http://evil.test\"\",\"\"x\"\")\",\"0917 123 4567\",1,10.00,0.00,10.00"),
+        file("sales-by-reseller"));
+    assertEquals(
+        List.of("\"Product\",\"Unit\",\"Quantity\",\"Sales\"", "\"'-2+3\",\"pack\",1,10.00"),
+        file("sales-by-product"));
+  }
+
   /** The sum of one column of a file's records after its header; no cell here holds a comma. */
   private static BigDecimal sum(
       List<String> records, int column, java.util.function.Predicate<String[]> keep) {

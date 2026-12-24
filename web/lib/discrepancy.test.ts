@@ -136,6 +136,49 @@ describe("discrepancyInput", () => {
   });
 });
 
+// Plan PI9, W12. Selling unit 3 is Longganisa's Pack while product 3 is Tocino.
+describe("a report of lines that name a selling unit", () => {
+  const sold = [
+    { sellingUnitId: 3, productId: 1, unit: "Pack", fractional: false, quantity: 2 },
+    { sellingUnitId: 7, productId: 1, unit: "Case", fractional: false, quantity: 1 },
+    { sellingUnitId: 5, productId: 3, unit: "Kilo", fractional: true, quantity: 5 },
+  ];
+  const file = (received: Record<string, string>) => discrepancyInput({ received, note: "" }, sold, KEY);
+
+  test("starts a box for each line, under its own key", () => {
+    expect(receivedDefaults(sold)).toEqual({ s3: "2", s7: "1", s5: "5" });
+  });
+
+  test("sends the line that differs by its selling unit, not the other line of the product", () => {
+    expect(file({ s3: "2", s7: "0", s5: "4.5" })).toMatchObject({
+      ok: true,
+      input: {
+        lines: [
+          { sellingUnitId: 7, receivedQuantity: 0 },
+          { sellingUnitId: 5, receivedQuantity: 4.5 },
+        ],
+      },
+    });
+  });
+
+  test("puts a bad quantity on its own line", () => {
+    expect(file({ s3: "2", s7: "1.5", s5: "5" })).toEqual({ ok: false, errors: { lines: { s7: WHOLE } } });
+  });
+
+  test("reads a form from before selling units by product, and sends it as one", () => {
+    // Product 3's line is a Kilo of 5; selling unit 3's is a Pack of 2.
+    expect(file({ "3": "4.5" })).toMatchObject({ ok: true, input: { lines: [{ productId: 3, receivedQuantity: 4.5 }] } });
+    expect(file({ "3": "5" })).toMatchObject({ ok: false, errors: { form: NOTHING } });
+  });
+
+  test("ties the API's message to the line that was sent", () => {
+    const sent = [{ sellingUnitId: 7 }, { productId: 3 }];
+    expect(discrepancyApiErrors({ "lines[0].sellingUnitId": "Not on the order", "lines[1].receivedQuantity": "Too many" }, sent)).toEqual({
+      lines: { s7: "Not on the order", "3": "Too many" },
+    });
+  });
+});
+
 describe("receivedDefaults", () => {
   test("starts every box at what was ordered", () => {
     expect(receivedDefaults(lines)).toEqual({ "1": "10", "3": "5" });

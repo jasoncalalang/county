@@ -4,6 +4,7 @@ import type {
   DiscrepancyParty,
   DiscrepancyStatus,
   DiscrepancyView,
+  LineItem,
   OrderLineView,
 } from "./api-types";
 import { formatDayTime, formatMoney, type Status } from "./format";
@@ -28,7 +29,7 @@ export interface FormErrors {
   form?: string;
 }
 
-type OrderedLine = Pick<OrderLineView, "productId" | "unit" | "fractional" | "quantity">;
+type OrderedLine = Pick<OrderLineView, "sellingUnitId" | "productId" | "unit" | "fractional" | "quantity">;
 
 const NOTE_LIMIT = 500;
 const BLANK = "Enter the quantity received";
@@ -130,11 +131,12 @@ export function discrepancyInput(
  * Maps the API's field errors onto the form. A path indexes into what was sent, so
  * `lines[1].receivedQuantity` is the second line sent, which `sent` turns back into a product.
  */
-export function discrepancyApiErrors(fields: Record<string, string>, sent: { productId: number }[]): FormErrors {
+export function discrepancyApiErrors(fields: Record<string, string>, sent: LineItem[]): FormErrors {
   const errors: FormErrors = { lines: {} };
   for (const [path, message] of Object.entries(fields)) {
     const index = /^lines\[(\d+)\]/.exec(path);
-    const productId = index ? sent[Number(index[1])]?.productId : undefined;
+    const item = index ? sent[Number(index[1])] : undefined;
+    const productId = item && "productId" in item ? item.productId : undefined;
     if (productId !== undefined) errors.lines[String(productId)] = message;
     else if (path === "note") errors.note = message;
     else errors.form ??= message;

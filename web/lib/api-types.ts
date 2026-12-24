@@ -496,7 +496,7 @@ export interface DiscrepancySummaryView {
 
 /** Only the lines whose received quantity differs from the order are sent. */
 export interface DiscrepancyInput {
-  lines: { productId: number; receivedQuantity: number }[];
+  lines: (LineItem & { receivedQuantity: number })[];
   note?: string;
   idempotencyKey: string;
 }

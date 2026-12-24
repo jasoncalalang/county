@@ -6,43 +6,21 @@ import type { ProductInput, ProductView, UnitView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
   addProductFailure,
-  minimumInitial,
-  minimumLabel,
   productBody,
-  productChange,
   readProductForm,
   saveProductFailure,
-  validateProductMinimum,
-  validateProductName,
-  validateProductPrice,
   type ProductErrors,
 } from "@/lib/dashboard/product-form";
 import { isOwner } from "@/lib/dashboard/roles";
 import { unitChoices } from "@/lib/dashboard/units";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
-import { formatMoney } from "@/lib/format";
-import { takesFractions } from "@/lib/quantity";
 import { Dialog, DialogActions } from "../_components/dialog";
-import { InlineEdit } from "../_components/inline-edit";
 import { LoadMore } from "../_components/load-more";
+import { ProductCard, ProductRow, type Editing } from "../_components/product-row";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
-
-type EditableField = "name" | "price" | "minimum";
-type Editing = { id: number; field: EditableField | "unit" } | null;
-
-/** What each text cell edits inline: its label, where the editor starts and how it checks. */
-const FIELDS: Record<EditableField, { label: string; initial: (p: ProductView) => string; validate: (p: ProductView) => (value: string) => string | null }> = {
-  name: { label: "Name", initial: (p) => p.name, validate: () => validateProductName },
-  price: { label: "Price", initial: (p) => p.price.toFixed(2), validate: () => validateProductPrice },
-  minimum: {
-    label: "Minimum",
-    initial: minimumInitial,
-    validate: (p) => (value) => validateProductMinimum(value, takesFractions(p)),
-  },
-};
 
 export default function ProductsPage() {
   const api = useApi();
@@ -86,63 +64,7 @@ export default function ProductsPage() {
     }
   }
 
-  const cell = (p: ProductView, field: EditableField, shown: React.ReactNode) =>
-    !owner ? (
-      shown
-    ) : editing?.id === p.id && editing.field === field ? (
-      <InlineEdit
-        label={`${FIELDS[field].label} of ${p.name}`}
-        initial={FIELDS[field].initial(p)}
-        decimal={field === "price" || (field === "minimum" && takesFractions(p))}
-        validate={FIELDS[field].validate(p)}
-        onCancel={() => setEditing(null)}
-        onSave={async (v) => {
-          const ok = await save(p, productChange(field, v, p));
-          if (ok) setEditing(null);
-        }}
-      />
-    ) : (
-      <button type="button" className={ui.cellButton} onClick={() => setEditing({ id: p.id, field })}>
-        {shown}
-      </button>
-    );
-
-  const unitCell = (p: ProductView) =>
-    !owner ? (
-      p.unit
-    ) : units && editing?.id === p.id && editing.field === "unit" ? (
-      <select
-        aria-label={`Unit of ${p.name}`}
-        defaultValue={p.unitId}
-        autoFocus
-        onBlur={() => setEditing(null)}
-        onChange={async (e) => {
-          const chosen = units.find((u) => String(u.id) === e.target.value);
-          if (chosen) await save(p, { unitId: chosen.id });
-          setEditing(null);
-        }}
-      >
-        {unitChoices(units, p.unitId).map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.label}
-          </option>
-        ))}
-      </select>
-    ) : (
-      <button type="button" className={ui.cellButton} disabled={!units} onClick={() => setEditing({ id: p.id, field: "unit" })}>
-        {p.unit}
-      </button>
-    );
-
-  const toggle = (p: ProductView) =>
-    !owner ? (
-      <span>{p.active ? "Active" : "Inactive"}</span>
-    ) : (
-      <label className={ui.toggle}>
-        <input type="checkbox" role="switch" checked={p.active} onChange={() => save(p, { active: !p.active })} />
-        {p.active ? "Active" : "Inactive"}
-      </label>
-    );
+  const shared = { units, owner, editing, onEdit: setEditing, onSave: save };
 
   return (
     <>
@@ -200,28 +122,14 @@ export default function ProductsPage() {
               </thead>
               <tbody>
                 {products.map((p) => (
-                  <tr key={p.id} className={p.active ? undefined : ui.inactiveRow}>
-                    <td>{cell(p, "name", p.name)}</td>
-                    <td>{unitCell(p)}</td>
-                    <td className={ui.right}>{cell(p, "price", formatMoney(p.price))}</td>
-                    <td>{cell(p, "minimum", minimumLabel(p))}</td>
-                    <td>{toggle(p)}</td>
-                  </tr>
+                  <ProductRow key={p.id} product={p} {...shared} />
                 ))}
               </tbody>
             </table>
           </div>
           <ul className={ui.cards}>
             {products.map((p) => (
-              <li key={p.id}>
-                <div className={ui.cardLine}>
-                  <strong className={p.active ? undefined : ui.inactiveName}>{cell(p, "name", p.name)}</strong>
-                  <strong className={ui.num}>{cell(p, "price", formatMoney(p.price))}</strong>
-                </div>
-                <div className={ui.small}>per {unitCell(p)}</div>
-                <div className={ui.small}>Minimum per delivery date: {cell(p, "minimum", minimumLabel(p))}</div>
-                <div className={ui.cardLine}>{toggle(p)}</div>
-              </li>
+              <ProductCard key={p.id} product={p} {...shared} />
             ))}
           </ul>
           <LoadMore more={more} loading={loading} onClick={loadMore} />

@@ -45,6 +45,11 @@ function problem(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/problem+json" } });
 }
 
+/** The blob's text with its byte order mark kept: Blob.text() drops a leading mark. */
+async function text(blob: Blob): Promise<string> {
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await blob.arrayBuffer());
+}
+
 async function rejection(call: Promise<unknown>): Promise<ApiError> {
   try {
     await call;
@@ -62,7 +67,7 @@ describe("downloadFile", () => {
   it("asks for CSV with the token and answers the file as a blob", async () => {
     const { fake, sent } = transport([csv()]);
     const blob = await downloadFile(fake, OLD, PATH);
-    expect(await blob.text()).toBe(CSV);
+    expect(await text(blob)).toBe(CSV);
     expect(sent).toEqual([{ token: OLD, method: "GET", path: PATH, accept: "text/csv" }]);
   });
 
@@ -81,7 +86,7 @@ describe("downloadFile", () => {
 
   it("tries once more with a fresh token after a 401", async () => {
     const { fake, sent, calls } = transport([new Response(null, { status: 401 }), csv()]);
-    expect(await (await downloadFile(fake, OLD, PATH)).text()).toBe(CSV);
+    expect(await text(await downloadFile(fake, OLD, PATH))).toBe(CSV);
     expect(sent.map((s) => s.token)).toEqual([OLD, FRESH]);
     expect(sent.map((s) => s.accept)).toEqual(["text/csv", "text/csv"]);
     expect(calls.getSession).toBe(1);

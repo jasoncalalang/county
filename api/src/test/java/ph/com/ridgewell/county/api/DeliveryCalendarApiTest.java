@@ -365,6 +365,27 @@ class DeliveryCalendarApiTest {
         .body("blackouts.openOrders", contains(2));
     assertEquals(before, orders(all));
 
+    // A second placed order on the closed day, added after the count so it stays 2: the owner
+    // confirms and delivers it, and neither action is gated or moves its date.
+    long another;
+    try (Connection c = source.getConnection()) {
+      another =
+          DiscrepancyFixtures.order(c, s, s.rosa(), "placed", DiscrepancyFixtures.ham(s, "1")).id();
+      TestSql.execute(c, "UPDATE sales_order SET delivery_date = '2026-11-17' WHERE id = ?", another);
+    }
+    given()
+        .basePath("")
+        .post("/api/orders/" + another + "/confirm")
+        .then()
+        .statusCode(200)
+        .body("status", is("confirmed"))
+        .body("deliveryDate", is("2026-11-17"));
+    ClockFixtures.json()
+        .body("{\"paid\":false}")
+        .post("/api/orders/" + another + "/deliver")
+        .then()
+        .statusCode(200)
+        .body("deliveryDate", is("2026-11-17"));
     ClockFixtures.json()
         .body("{\"paid\":false}")
         .post("/api/orders/" + confirmed + "/deliver")

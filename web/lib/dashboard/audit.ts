@@ -30,12 +30,13 @@ function called(kind: string, name: string | null): string {
   return name ? `${kind} ${name}` : `a ${kind}`;
 }
 
-type Names = Pick<AuditEntryView, "productName" | "tierName" | "resellerName" | "quoteNumber" | "staffName">;
+type Names = Pick<AuditEntryView, "productName" | "tierName" | "resellerName" | "quoteNumber" | "staffName" | "unitName">;
 
 const product = (e: Names) => called("product", e.productName);
 const tier = (e: Names) => called("price tier", e.tierName);
 const reseller = (e: Names) => called("reseller", e.resellerName);
 const quote = (e: Names) => (e.quoteNumber === null ? "a quote" : `quote ${quoteNumber(e.quoteNumber)}`);
+const unit = (e: Names) => (e.unitName ? `the unit ${e.unitName}` : "a unit");
 
 const SENTENCES: Record<string, (e: Names) => string> = {
   product_created: (e) => `Added ${product(e)}`,
@@ -63,6 +64,8 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   quote_created: (e) => `Created ${quote(e)}`,
   quote_sent: (e) => `Sent ${quote(e)}`,
   quote_cancelled: (e) => `Cancelled ${quote(e)}`,
+  unit_created: (e) => `Added ${unit(e)}`,
+  unit_updated: (e) => `Changed ${unit(e)}`,
 };
 
 /** What the entry did, in one sentence with the names it refers to. */
@@ -72,6 +75,7 @@ export function auditSentence(entry: AuditEntryView): string {
 }
 
 const text = (value: string) => value;
+const yesNo = (stored: string) => (stored === "true" ? "yes" : "no");
 const weekday = (day: string) => WEEKDAYS.find((weekday) => String(weekday.day) === day)?.label ?? day;
 const days = (value: string) => value.split(",").map(weekday).join(", ");
 /** `5=12:00,6=12:00` as `Fri 12:00 PM, Sat 12:00 PM`. */
@@ -89,7 +93,8 @@ const FIELDS: Record<string, { label: string; value: (stored: string) => string 
   name: { label: "Name", value: text },
   unit: { label: "Unit", value: text },
   price: { label: "Price", value: (stored) => formatMoney(Number(stored)) },
-  active: { label: "Active", value: (stored) => (stored === "true" ? "yes" : "no") },
+  active: { label: "Active", value: yesNo },
+  fractional: { label: "Takes fractions", value: yesNo },
   min_order_quantity: { label: "Minimum per delivery date", value: text },
   price_tier: { label: "Price tier", value: text },
   cutoff: { label: "Cut-off time", value: formatClock },

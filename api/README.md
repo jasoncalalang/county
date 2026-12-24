@@ -350,8 +350,10 @@ answers `StatementView` (JSON): the reseller's name and mobile, the period, `gen
 rows), the delivered orders of the period by delivery date then number with their totals and paid flag, and `delivered`, `paid`
 and `unpaid`; another business's reseller and an unknown id are the same 404, and more than 1 000 orders is a 422 on `to`. A
 report records nothing, has no number and never says invoice, receipt, official, TIN or VAT (`ReportWordingTest`); the web's
-Statement page adds the line ADR 0021 PD2 asks for. A refusal is Problem Details as JSON whatever the `Accept`. Addresses hold dates
-and a reseller id only, so no name or number reaches an access log.
+Statement page adds the line ADR 0021 PD2 asks for. A refusal the reports make (a 422, the 403 to staff, a 404, or a 406 for a
+type the operation does not answer) is Problem Details as JSON whatever the `Accept`. A 401 to a caller with no token is not: it
+comes from the authentication layer before the reports' code runs, and on a file it is `text/csv` "Not Authenticated". Addresses
+hold dates and a reseller id only, so no name or number reaches an access log.
 
 Short-delivery reports (ADR 0012): a delivered order takes one report, filed by its reseller or by the
 owner, listing only the products whose received quantity differs from what was ordered (`lines`, 1 to

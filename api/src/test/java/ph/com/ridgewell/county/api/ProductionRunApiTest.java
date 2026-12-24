@@ -83,4 +83,78 @@ class ProductionRunApiTest {
         .body("lines", empty())
         .body("unconfirmedCount", is(1));
   }
+
+  private static void confirmed(
+      Connection c, DiscrepancyFixtures.Shop s, String unit, String quantity) throws SQLException {
+    DiscrepancyFixtures.order(
+        c,
+        s,
+        s.rosa(),
+        "confirmed",
+        new DiscrepancyFixtures.Line(s.ham(), "Hamonado", unit, quantity, "120.00"));
+  }
+
+  private static io.restassured.response.ValidatableResponse run(Connection c) throws SQLException {
+    String date = TestSql.one(c, "SELECT current_date::text AS d").get("d").toString();
+    return given()
+        .basePath("")
+        .get("/api/production-run?date=" + date)
+        .then()
+        .statusCode(200);
+  }
+
+  // Plan PI9, R1
+  @Test
+  @TestSecurity(
+      user = "run-renamed-unit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-renamed-unit")})
+  void aUnitRenamedBetweenTwoOrdersIsOneRowUnderItsNameOfToday() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = DiscrepancyFixtures.shop(c, "run-renamed-unit");
+      long tray = UnitFixtures.unit(c, s.tenant(), "Tray", false);
+      UnitFixtures.put(c, s.ham(), tray);
+      confirmed(c, s, "pc", "2");
+      UnitFixtures.rename(c, tray, "Crate");
+      confirmed(c, s, "pc", "3");
+      run(c)
+          .body("lines.unit", contains("Crate"))
+          .body("lines.quantity", contains(5))
+          .body("lines.orderCount", contains(2));
+    }
+  }
+
+  // Plan PI9, R1 and decision 22: rows the migration leaves, whose line and product had parted.
+  @Test
+  @TestSecurity(
+      user = "run-parted-units",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-parted-units")})
+  void whatWasOrderedInKgIsNeverAddedToPacksAndWholeUnitsAreOneRow() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = DiscrepancyFixtures.shop(c, "run-parted-units");
+      confirmed(c, s, "kg", "0.5");
+      confirmed(c, s, "pack", "3");
+      run(c)
+          .body("lines.productId", contains((int) s.ham(), (int) s.ham()))
+          .body("lines.unit", containsInAnyOrder("pack", "kg"))
+          .body("lines.find { it.unit == 'kg' }.quantity", is(0.5f))
+          .body("lines.find { it.unit == 'pack' }.quantity", is(3));
+    }
+  }
+
+  // Plan PI9, decision 22
+  @Test
+  @TestSecurity(
+      user = "run-two-whole-units",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-two-whole-units")})
+  void linesInAnotherWholeUnitThanTheProductsOfTodayAreInItsOneRow() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = DiscrepancyFixtures.shop(c, "run-two-whole-units");
+      confirmed(c, s, "pc", "2");
+      confirmed(c, s, "pack", "3");
+      run(c).body("lines.unit", contains("pack")).body("lines.quantity", contains(5));
+    }
+  }
 }

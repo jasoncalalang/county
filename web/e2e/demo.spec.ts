@@ -2715,6 +2715,23 @@ test("delivery calendar: an API from before it shows no section, no reseller lin
   expect(errors).toEqual([]);
 });
 
+// The web treats a 404 on Remove as a day already gone, so a fake that answered 404 for a date
+// that is no date would hide a web that sends one (plan SF1, F1).
+test("delivery calendar: the fake API refuses to remove a day whose date is not a date, as the real one does", async ({ request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const remove = (date: string) => request.delete(`${API}/settings/delivery-calendar/blackouts/${date}`, { headers: OWNER });
+  for (const date of ["not-a-date", "2099-02-30"]) {
+    const refused = await remove(date);
+    expect(refused.status(), date).toBe(422);
+    expect((await refused.json()).errors, date).toEqual({ date: "Enter a date such as 2026-11-05" });
+  }
+  expect((await remove("2099-06-14")).status()).toBe(404);
+
+  // Staff are refused before the date is read.
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  expect((await remove("not-a-date")).status()).toBe(403);
+});
+
 test("phone: Settings with seven cut-offs and a day with a note of 80 characters fits 390 px", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, CALENDAR_SEED);
   await pinSaturday(request);

@@ -348,7 +348,9 @@ Both are expand-only (outline 1.3) and each says in its header what the previous
   unique `(variant_id, unit_id) WHERE active`. One base row per product from `product.price`.
 - `selling_unit_tier_price(id, tenant_id, selling_unit_id, price_tier_id, price > 0, UNIQUE
   (tenant_id, selling_unit_id, price_tier_id), composite FKs)`, index by tier; copied from
-  `product_tier_price`.
+  `product_tier_price`, which is locked (`SHARE ROW EXCLUSIVE`) before the copy: the previous
+  release serves while the file runs, and a tier price it wrote between the copy and the mirror
+  trigger would be lost (added after the round 1 review of PR B).
 - The three line tables: `selling_unit_id BIGINT` with its composite FK (nullable until PI10),
   backfilled to the product's base (the report table with its trigger disabled as in A; captured
   `unit_name` and `fractional` are not touched); `contains INTEGER NOT NULL DEFAULT 1 CHECK
@@ -883,6 +885,17 @@ Decided at the final review of PR A, 2026-12-24, the same way (Claude, under Jas
     `line_fill_item` reads the order's line. It stays for an accepted quote: that release links the
     quote to its order after it has written the lines, so a trigger on the line cannot find it.
 
+Decided in the build of PR B and its round 1 review, 2026-12-24, the same way (Claude, under
+Jason's delegation of 2026-12-03):
+
+37. **A selling unit whose own unit is retired by now can be restored.** A retired unit cannot be
+    newly picked, but a product keeps the unit it has, and the same goes for a selling unit.
+38. **When a line and a bigger selling unit both keep a product's base unit, the refusal is
+    "Unit cannot change after ordering"**, today's words.
+39. **One selling unit takes one change at a time in the dialog**: its price does not open while
+    the row saves, and its switch is off while the price is edited. Each change sends the price
+    and answers with the whole selling unit, so two at once could put an old price back.
+
 ### Open for Jason
 
 None blocks the build; each has the default above.
@@ -919,6 +932,8 @@ None blocks the build; each has the default above.
   minimum already refuses on every line of the product. `MigrationScratch` is there to reuse.
   Test fixtures that insert a business or a product by SQL rely on the shim today and must write
   units, a variant and a base themselves.
+- PI10's build also runs the real-stack tier after each green commit that changes the order page.
+  In PR B it ran only at the end, and older specs of that tier were red for several commits.
 - PI11: `base_quantity` on `order_line` is the committed and delivered figure; every write under a
   product already takes its lock.
 

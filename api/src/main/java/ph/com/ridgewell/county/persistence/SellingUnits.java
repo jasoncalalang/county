@@ -41,7 +41,7 @@ public class SellingUnits {
 
   /** The selling units {@code s} of variants {@code v}, each with its unit {@code u}. */
   private static final String SOLD =
-      "select v.productId, s.id, v.id, u.id, u.name, u.fractional, s.contains, s.price, s.active"
+      "select v.productId, s.id, v.id, v.label, u.id, u.name, u.fractional, s.contains, s.price, s.active"
           + " from ProductVariant v"
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
           + " join Unit u on u.tenantId = s.tenantId and u.id = s.unitId"
@@ -74,7 +74,7 @@ public class SellingUnits {
     base.price = price;
     base.persist();
     SellingUnit.flush();
-    return view(base, unit);
+    return view(base, variant, unit);
   }
 
   /**
@@ -102,7 +102,7 @@ public class SellingUnits {
     bigger.price = Money.price(input.price());
     bigger.persist();
     SellingUnit.flush();
-    var added = view(bigger, unit);
+    var added = view(bigger, variant, unit);
     auditLog.record(
         caller,
         Times.now(clock),
@@ -263,17 +263,17 @@ public class SellingUnits {
     return new Results.SellingUnit(
         (Long) row[1],
         (Long) row[2],
-        "",
-        (Long) row[3],
-        (String) row[4],
-        (Boolean) row[5],
-        (Integer) row[6],
-        (BigDecimal) row[7],
-        (Boolean) row[8]);
+        (String) row[3],
+        (Long) row[4],
+        (String) row[5],
+        (Boolean) row[6],
+        (Integer) row[7],
+        (BigDecimal) row[8],
+        (Boolean) row[9]);
   }
 
-  private static Results.SellingUnit view(SellingUnit s, Unit u) {
+  private static Results.SellingUnit view(SellingUnit s, ProductVariant v, Unit u) {
     return new Results.SellingUnit(
-        s.id, s.variantId, "", u.id, u.name, u.fractional, s.contains, s.price, s.active);
+        s.id, v.id, v.label, u.id, u.name, u.fractional, s.contains, s.price, s.active);
   }
 }

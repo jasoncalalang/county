@@ -12,6 +12,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
+import ph.com.ridgewell.county.domain.VariantRules;
 
 public final class Inputs {
   private Inputs() {}
@@ -102,6 +103,16 @@ public final class Inputs {
               ? new Requests.UnitChoice.ByCode(unit)
               : new Requests.UnitChoice.ById(unitId);
       return new Requests.Product(name, choice, price, active, minOrderQuantity);
+    }
+  }
+
+  /** One more variant of a product, which starts with the product's base unit at this price. */
+  public record NewVariant(
+      @NotBlank @Size(max = VariantRules.MAX_LABEL) @Storable String label,
+      @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
+          BigDecimal price) {
+    Requests.NewVariant toRequest() {
+      return new Requests.NewVariant(label, price);
     }
   }
 

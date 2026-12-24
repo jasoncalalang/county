@@ -475,6 +475,7 @@ public final class Views {
                 "unit_updated",
                 "selling_unit_created",
                 "selling_unit_updated",
+                "variant_created",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -507,6 +508,8 @@ public final class Views {
       @Schema(nullable = true) String unitName,
       @Schema(nullable = true, description = "The unit of the product's selling unit")
           String sellingUnitUnit,
+      @Schema(nullable = true, description = "The label of the product's variant, empty for none")
+          String variantLabel,
       List<AuditChange> changes) {}
 
   @Schema(
@@ -518,6 +521,7 @@ public final class Views {
       @Schema(
               enumeration = {
                 "name",
+                "label",
                 "unit",
                 "fractional",
                 "contains",

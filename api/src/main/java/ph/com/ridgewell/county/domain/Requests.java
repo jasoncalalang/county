@@ -53,6 +53,9 @@ public final class Requests {
       Boolean active,
       BigDecimal minOrderQuantity) {}
 
+  /** One more variant of a product: its label, and the price of the product's base unit of it. */
+  public record NewVariant(String label, BigDecimal price) {}
+
   /** A bigger unit to sell a variant by: how many of its base unit it holds, and its price. */
   public record SellingUnit(long variantId, long unitId, int contains, BigDecimal price) {}
 

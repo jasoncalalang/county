@@ -65,7 +65,9 @@ public final class AuditChanges {
 
   /** A new variant, with the price its base selling unit starts at. */
   public static List<Audit.Change> created(Results.Variant variant, BigDecimal price) {
-    throw new UnsupportedOperationException();
+    var values = values(variant);
+    values.put(Audit.Field.PRICE, money(price));
+    return diff(nothing(), values);
   }
 
   /** A tier price before and after; null is no tier price, so the product's base price. */
@@ -150,6 +152,13 @@ public final class AuditChanges {
     values.put(Audit.Field.CONTAINS, Integer.toString(s.contains()));
     values.put(Audit.Field.PRICE, money(s.price()));
     values.put(Audit.Field.ACTIVE, flag(s.active()));
+    return values;
+  }
+
+  private static Map<Audit.Field, String> values(Results.Variant v) {
+    var values = nothing();
+    values.put(Audit.Field.LABEL, v.label());
+    values.put(Audit.Field.ACTIVE, flag(v.active()));
     return values;
   }
 

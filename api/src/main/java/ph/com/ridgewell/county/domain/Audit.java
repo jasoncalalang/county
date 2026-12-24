@@ -48,7 +48,7 @@ public final class Audit {
     UNIT_UPDATED(Area.CATALOG, Kind.UNIT),
     SELLING_UNIT_CREATED(Area.CATALOG, Kind.SELLING_UNIT),
     SELLING_UNIT_UPDATED(Area.CATALOG, Kind.SELLING_UNIT),
-    VARIANT_CREATED(null, null),
+    VARIANT_CREATED(Area.CATALOG, Kind.VARIANT),
     RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_UPDATED(Area.RESELLERS, Kind.RESELLER),
@@ -187,7 +187,7 @@ public final class Audit {
 
     /** One of the sizes or kinds a product comes in. */
     public static Target variant(long productId, long id) {
-      throw new UnsupportedOperationException();
+      return new Target(Kind.VARIANT, productId, null, null, null, null, null, null, null, id);
     }
 
     public static Target reseller(long id) {

@@ -28,6 +28,7 @@ public class Catalog {
   @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
   @Inject Units units;
+  @Inject Variants variants;
 
   private static final String PRODUCTS = "select p from Product p where p.tenantId = :tenant";
   private static final String SEARCH = " and " + Search.matches("p.name");
@@ -60,8 +61,14 @@ public class Catalog {
   }
 
   private List<Results.Product> views(long tenant, List<Product> page) {
-    var sold = sellingUnits.of(tenant, page.stream().map(p -> p.id).toList());
-    return page.stream().map(p -> view(p, sold.get(p.id))).toList();
+    var ids = page.stream().map(p -> p.id).toList();
+    var made = variants.of(tenant, ids);
+    var sold = sellingUnits.of(tenant, ids);
+    return page.stream().map(p -> view(p, made.get(p.id), sold.get(p.id))).toList();
+  }
+
+  private Results.Product view(Product product) {
+    return views(product.tenantId, List.of(product)).getFirst();
   }
 
   @Transactional
@@ -76,7 +83,8 @@ public class Catalog {
     product.active = input.active() == null || input.active();
     var unit = unit(product, input.unit());
     write(product, unit, input);
-    var saved = view(product, List.of(sellingUnits.addBase(product, unit, Money.price(input.price()))));
+    sellingUnits.addBase(product, unit, Money.price(input.price()));
+    var saved = view(product);
     auditLog.record(
         caller,
         at,
@@ -94,13 +102,13 @@ public class Catalog {
     var product =
         Product.inTenant(tenant, id, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
-    var before = view(product, sellingUnits.of(product));
+    var before = view(product);
     var unit = unit(product, input.unit());
     if (!unit.id.equals(product.unitId)) checkUnitChange(product, before);
     if (input.active() != null) product.active = input.active();
     sellingUnits.moveBase(product, unit, Money.price(input.price()));
     write(product, unit, input);
-    var saved = view(product, sellingUnits.of(product));
+    var saved = view(product);
     // Read after the product lock: a save that waited records when it got the row.
     auditLog.recordIfChanged(
         caller,
@@ -161,7 +169,8 @@ public class Catalog {
   }
 
   /** A product with its selling units; its unit and its price are those of the first, its base. */
-  private static Results.Product view(Product p, List<Results.SellingUnit> sold) {
+  private static Results.Product view(
+      Product p, List<Results.Variant> variants, List<Results.SellingUnit> sold) {
     var base = sold.getFirst();
     return new Results.Product(
         p.id,
@@ -172,7 +181,7 @@ public class Catalog {
         base.price(),
         p.active,
         p.minOrderQuantity,
-        List.of(),
+        variants,
         sold);
   }
 }

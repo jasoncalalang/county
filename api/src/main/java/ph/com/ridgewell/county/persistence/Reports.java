@@ -31,6 +31,15 @@ public class Reports {
           + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
           + " order by o.deliveryDate, o.number, l.id";
 
+  private static final String SALES_BY_RESELLER =
+      "select r.name, r.mobile, count(o.id), sum(o.total),"
+          + " sum(case when o.paid = true then o.total else 0 end)"
+          + " from SalesOrder o"
+          + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
+          + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
+          + " and o.status = :delivered"
+          + " group by r.id, r.name, r.mobile order by lower(r.name), r.id";
+
   /**
    * Every line of every order whose delivery date is in the period, whatever its status. More than
    * {@link ReportRows#MAX_ROWS} is refused on {@code to}, never cut short.
@@ -64,6 +73,39 @@ public class Reports {
                     (BigDecimal) r[10],
                     (BigDecimal) r[11],
                     (String) r[12]))
+        .toList();
+  }
+
+  /**
+   * Each reseller with a delivered order in the period, by name as the database orders it, then
+   * id. More than {@link ReportRows#MAX_ROWS} is refused on {@code to}.
+   */
+  @Transactional
+  public List<ReportRows.ResellerSales> salesByReseller(String subject, Period period) {
+    var rows =
+        SalesOrder.getEntityManager()
+            .createQuery(SALES_BY_RESELLER, Object[].class)
+            .setParameter("tenant", tenants.caller(subject).tenantId())
+            .setParameter("from", period.from())
+            .setParameter("to", period.to())
+            .setParameter("delivered", OrderRules.Status.DELIVERED.wire())
+            .setMaxResults(ReportRows.MAX_ROWS + 1)
+            .getResultList();
+    if (rows.size() > ReportRows.MAX_ROWS)
+      throw Refusal.field("to", "Too many rows for one file: use a shorter period");
+    return rows.stream()
+        .map(
+            r -> {
+              var sales = (BigDecimal) r[3];
+              var paid = (BigDecimal) r[4];
+              return new ReportRows.ResellerSales(
+                  (String) r[0],
+                  (String) r[1],
+                  ((Number) r[2]).longValue(),
+                  sales,
+                  paid,
+                  sales.subtract(paid));
+            })
         .toList();
   }
 }

@@ -30,4 +30,13 @@ public final class ReportRows {
       BigDecimal unitPrice,
       BigDecimal lineTotal,
       String note) {}
+
+  /** A reseller's delivered orders in the period: how many, what they come to, and paid or not. */
+  public record ResellerSales(
+      String resellerName,
+      String resellerMobile,
+      long orders,
+      BigDecimal sales,
+      BigDecimal paid,
+      BigDecimal unpaid) {}
 }

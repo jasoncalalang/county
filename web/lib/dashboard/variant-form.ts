@@ -102,9 +102,10 @@ export function variantFailure(error: unknown): VariantErrors {
   return { label, price, form: Object.values(others)[0] };
 }
 
-/** What the screen says after an add: a new variant is on sale at once, at its own price for everyone. */
+/** What the screen says after an add: a new variant is on sale as soon as its product is, at its own price for everyone. */
 export function addedNote(product: Pick<ProductView, "name" | "active">, { label, price }: NewVariantInput): string {
-  return `${label} is on sale at ${formatMoney(price)}. Resellers on a price tier pay this price until you set a tier price.`;
+  const sold = product.active ? `is on sale at ${formatMoney(price)}` : `goes on sale at ${formatMoney(price)} when you make ${product.name} active`;
+  return `${label} ${sold}. Resellers on a price tier pay this price until you set a tier price.`;
 }
 
 /**

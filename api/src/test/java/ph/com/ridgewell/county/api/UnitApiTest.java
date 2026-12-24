@@ -226,16 +226,21 @@ class UnitApiTest {
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "units-no-echo")})
   void aRefusalDoesNotRepeatTheName() throws SQLException {
-    business("units-no-echo");
+    long tray = tray(business("units-no-echo"));
     create(unit("Lihim", false)).then().statusCode(201);
-    for (var response :
-        List.of(
-            create(unit("lihim", false)),
-            create(unit("Lihim" + "x".repeat(20), false)),
-            create("{\"name\":\"Lihim\",\"fractional\":\"perhaps\"}")))
-      assertFalse(
-          response.asString().toLowerCase(java.util.Locale.ROOT).contains("lihim"),
-          response.asString());
+    noEcho(409, create(unit("lihim", false)));
+    noEcho(422, create(unit("Lihim" + "x".repeat(20), false)));
+    noEcho(422, create("{\"name\":\"Lihim\",\"fractional\":\"perhaps\"}"));
+    noEcho(409, save(tray, edit("lihim", true)));
+    noEcho(422, save(tray, edit("Lihim" + "x".repeat(20), true)));
+    noEcho(422, save(tray, "{\"name\":\"Lihim\",\"active\":\"perhaps\"}"));
+  }
+
+  private static void noEcho(int status, Response response) {
+    response.then().statusCode(status);
+    assertFalse(
+        response.asString().toLowerCase(java.util.Locale.ROOT).contains("lihim"),
+        response.asString());
   }
 
   private long tray(long tenant) throws SQLException {

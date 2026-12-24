@@ -135,7 +135,7 @@ class PersonalDataLoggingTest {
       user = "unit-name-logs",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "unit-name-logs")})
-  void aUnitsNameIsNotWrittenToTheLogWhenItIsMadeOrRefused() throws Exception {
+  void aUnitsNameIsNotWrittenToTheLogWhenItIsMadeRenamedOrRefused() throws Exception {
     try (Connection c = dataSource.getConnection()) {
       TestOwners.createBusiness(c, "unit-name-logs");
     }
@@ -144,6 +144,18 @@ class PersonalDataLoggingTest {
     UnitApiTest.create(UnitApiTest.unit("Lihimtray that is too long", false))
         .then()
         .statusCode(422);
+    long crate =
+        UnitApiTest.create(UnitApiTest.unit("Crate", false))
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    UnitApiTest.save(crate, UnitApiTest.edit("LIHIMTRAY", true)).then().statusCode(409);
+    UnitApiTest.save(crate, UnitApiTest.edit("Lihimtray that is too long", true))
+        .then()
+        .statusCode(422);
+    UnitApiTest.save(crate, UnitApiTest.edit("Lihimtray two", true)).then().statusCode(200);
 
     List<String> leaks;
     synchronized (captured) {

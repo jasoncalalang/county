@@ -4299,3 +4299,25 @@ test("variants: the Audit log names the size a change is about, as text", async 
   await expect(page.getByText(`Changed the unit Case of product Longganisa · ${MARKUP}`).filter({ visible: true })).toBeVisible();
   await expect(page.getByText(`Label: none → ${MARKUP}`).filter({ visible: true })).toHaveCount(2);
 });
+
+test("variants: the link to the price tiers leaves the dialog behind, and Back opens it again", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+  await variants(page).getByLabel("Label of the new variant").fill("1 kg");
+  await variants(page).getByLabel("Price per pack").fill("400");
+  await variants(page).getByRole("button", { name: "Add", exact: true }).click();
+  await variants(page).getByRole("link", { name: "Price tiers" }).click();
+  await expect(page.getByRole("heading", { name: "Price tiers", level: 1 })).toBeVisible();
+  // The router keeps the page it left. A modal dialog still open on it would take every click.
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll("dialog:modal").length), "modal dialogs left open").toBe(0);
+  await page.getByRole("link", { name: "Prices", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name: "Gold", level: 1 })).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(variants(page)).toBeVisible();
+  await variants(page).getByRole("button", { name: "Done" }).click();
+  await expect(variants(page)).toHaveCount(0);
+});

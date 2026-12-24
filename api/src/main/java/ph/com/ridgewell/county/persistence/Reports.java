@@ -37,7 +37,7 @@ public class Reports {
           + " from SalesOrder o"
           + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
           + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
-          + " and o.status = :delivered"
+          + " and o.status = :status"
           + " group by r.id, r.name, r.mobile order by lower(r.name), r.id";
 
   /**
@@ -88,7 +88,7 @@ public class Reports {
             .setParameter("tenant", tenants.caller(subject).tenantId())
             .setParameter("from", period.from())
             .setParameter("to", period.to())
-            .setParameter("delivered", OrderRules.Status.DELIVERED.wire())
+            .setParameter("status", OrderRules.Status.DELIVERED.wire())
             .setMaxResults(ReportRows.MAX_ROWS + 1)
             .getResultList();
     if (rows.size() > ReportRows.MAX_ROWS)

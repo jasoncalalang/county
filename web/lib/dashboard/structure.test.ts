@@ -68,6 +68,11 @@ describe("dashboard structure", () => {
     expect(matched).toContain("/reports");
   });
 
+  it("guards the Import screen's path, whatever pages exist yet", () => {
+    expect(guarded).toContain("/import");
+    expect(matched).toContain("/import");
+  });
+
   it("guards every page under Resellers, such as a reseller's statement", () => {
     expect(guarded).toContain("/resellers");
     expect(matched).toContain("/resellers/:path*");

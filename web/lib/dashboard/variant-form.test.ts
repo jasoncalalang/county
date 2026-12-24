@@ -243,6 +243,11 @@ describe("variantsControl", () => {
     expect(variantsControl(productOf(variant(1, "250 g")), false)).toBe("Variants");
   });
 
+  it("opens a sole variant without a label for staff once it is retired, or nothing says why it is not sold", () => {
+    expect(variantsControl(productOf(variant(1, "", false)), false)).toBe("Variants");
+    expect(variantsControl(productOf(variant(1, "", false)), true)).toBe("Variants");
+  });
+
   it("is not there for a product from an API before variants", () => {
     expect(variantsControl(older, true)).toBeNull();
   });

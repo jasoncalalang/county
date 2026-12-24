@@ -22,6 +22,7 @@ const NAV: NavItem[] = [
   { href: "/settings", label: "Settings", ownerOnly: true },
   { href: "/staff", label: "Staff", ownerOnly: true, roleNamed: true },
   { href: "/audit-log", label: "Audit log", ownerOnly: true, roleNamed: true },
+  { href: "/reports", label: "Reports", ownerOnly: true, roleNamed: true },
 ];
 
 /**

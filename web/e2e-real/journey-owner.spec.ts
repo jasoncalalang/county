@@ -520,8 +520,9 @@ test("J1.14 downloads the files and prints a statement", async () => {
   await journey.step("Aling Rosa's statement of account for the same day", owner, async () => {
     await nav(owner).getByRole("link", { name: "Resellers" }).click();
     await owner.getByRole("table").getByRole("row", { name: /Aling Rosa/ }).getByRole("link", { name: "Statement" }).click();
-    await owner.getByLabel("From").fill(deliveryDate);
-    await owner.getByLabel("To", { exact: true }).fill(deliveryDate);
+    // Reports stays in the page, hidden, with its own two dates.
+    await owner.getByLabel("From").filter({ visible: true }).fill(deliveryDate);
+    await owner.getByLabel("To", { exact: true }).filter({ visible: true }).fill(deliveryDate);
     await owner.getByRole("button", { name: "Show", exact: true }).click();
     const rows = owner.getByRole("main").getByRole("table").locator("tbody tr");
     await expect(rows).toHaveCount(1);

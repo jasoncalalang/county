@@ -2811,9 +2811,10 @@ function apiAddresses(page: Page) {
   return addresses;
 }
 
+/** The two dates of the screen on view: a screen left earlier stays in the page, hidden, with its own. */
 async function typePeriod(page: Page, from: string, to: string) {
-  await page.getByLabel("From").fill(from);
-  await page.getByLabel("To", { exact: true }).fill(to);
+  await page.getByLabel("From").filter({ visible: true }).fill(from);
+  await page.getByLabel("To", { exact: true }).filter({ visible: true }).fill(to);
 }
 
 test("reports: each button saves its file for the typed period, with the byte order mark, and no address holds a name or a number", async ({ browser, baseURL, request }) => {
@@ -3032,8 +3033,8 @@ test("statement: opened after Reports, its From and To are its own inputs", asyn
   const ids = await page.evaluate(() => [...document.querySelectorAll("input[id]")].map((input) => input.id));
   expect(ids.length, "the statement's two dates and Reports' two hidden ones").toBe(4);
   expect(new Set(ids).size, `ids in the page: ${ids.join(", ")}`).toBe(ids.length);
-  await expect(page.getByLabel("From")).toBeVisible();
-  await expect(page.getByLabel("To", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("From").filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByLabel("To", { exact: true }).filter({ visible: true })).toHaveCount(1);
   await typePeriod(page, "2099-06-01", "2099-06-30");
   await page.getByRole("button", { name: "Show", exact: true }).click();
   await expect(page.getByRole("main").getByText("Mon, 1 Jun 2099 to Tue, 30 Jun 2099").filter({ visible: true })).toBeVisible();

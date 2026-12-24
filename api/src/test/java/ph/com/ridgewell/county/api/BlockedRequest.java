@@ -54,15 +54,16 @@ final class BlockedRequest {
   /**
    * Runs {@code work} in a transaction that stays open, starts the request, waits until PostgreSQL
    * shows the request blocked by that transaction, then commits it or rolls it back and returns
-   * the response. It does not move the clock: the test pins it first.
+   * the response. It does not move the clock: the test pins it first. The request can be any other
+   * work that has to wait, such as a migration.
    */
-  static Response whileHeld(
-      DataSource source, Held work, boolean commit, Supplier<Response> request) throws Exception {
+  static <T> T whileHeld(DataSource source, Held work, boolean commit, Supplier<T> request)
+      throws Exception {
     ExecutorService pool = Executors.newSingleThreadExecutor();
     try (Connection holder = source.getConnection()) {
       holder.setAutoCommit(false);
       work.work(holder);
-      Future<Response> response = pool.submit(request::get);
+      Future<T> response = pool.submit(request::get);
       awaitBlockedBy(source, holderPid(holder));
       if (commit) holder.commit();
       else holder.rollback();

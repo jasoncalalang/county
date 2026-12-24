@@ -18,17 +18,21 @@ import javax.sql.DataSource;
 /**
  * A schema of its own with the migrations up to one of them, so a test can put rows there and then
  * run that migration over them. The suite's schema is migrated while it is empty and never shows a
- * missing backfill. Everything happens in one transaction, which {@link #close} rolls back.
+ * missing backfill. Everything happens in one transaction, which {@link #close} rolls back, unless
+ * {@link #commit} is called so that another connection can write while the migration runs.
  */
 final class MigrationScratch implements AutoCloseable {
   private static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
   private static final Pattern FILE = Pattern.compile("V(\\d+)__(\\w+)\\.sql");
 
   private final Connection connection;
+  private final String schema;
   private final Path migration;
+  private boolean committed;
 
-  private MigrationScratch(Connection connection, Path migration) {
+  private MigrationScratch(Connection connection, String schema, Path migration) {
     this.connection = connection;
+    this.schema = schema;
     this.migration = migration;
   }
 
@@ -50,9 +54,9 @@ final class MigrationScratch implements AutoCloseable {
       c.setAutoCommit(false);
       String schema = "migration_" + UUID.randomUUID().toString().replace("-", "");
       TestSql.execute(c, "CREATE SCHEMA " + schema);
-      TestSql.execute(c, "SET LOCAL search_path TO " + schema);
+      enter(c, schema);
       for (Path file : earlier) run(c, file);
-      return new MigrationScratch(c, wanted);
+      return new MigrationScratch(c, schema, wanted);
     } catch (SQLException | IOException | RuntimeException e) {
       undo(c);
       throw e;
@@ -64,6 +68,22 @@ final class MigrationScratch implements AutoCloseable {
     return connection;
   }
 
+  /** Commits what is there, for {@link #join}; {@link #close} then drops the schema. */
+  void commit() throws SQLException {
+    connection.commit();
+    committed = true;
+    enter(connection, schema);
+  }
+
+  /** Puts another connection's open transaction in this schema. */
+  void join(Connection other) throws SQLException {
+    enter(other, schema);
+  }
+
+  private static void enter(Connection c, String schema) throws SQLException {
+    TestSql.execute(c, "SET LOCAL search_path TO " + schema);
+  }
+
   /** Runs the migration over what is there. */
   void migrate() throws SQLException, IOException {
     run(connection, migration);
@@ -71,7 +91,13 @@ final class MigrationScratch implements AutoCloseable {
 
   @Override
   public void close() throws SQLException {
-    undo(connection);
+    try (connection) {
+      connection.rollback();
+      if (committed) {
+        TestSql.execute(connection, "DROP SCHEMA " + schema + " CASCADE");
+        connection.commit();
+      }
+    }
   }
 
   private static void undo(Connection c) throws SQLException {

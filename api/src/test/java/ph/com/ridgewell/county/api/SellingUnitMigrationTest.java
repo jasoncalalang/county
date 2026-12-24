@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -84,6 +85,49 @@ class SellingUnitMigrationTest {
               SQLException.class,
               () -> TestSql.execute(c, "UPDATE discrepancy_line SET contains = 2"));
       assertTrue(refusal.getMessage().contains("append-only"), refusal.toString());
+    }
+  }
+
+  private static MigrationScratch migrated(MigrationScratch scratch) {
+    try {
+      scratch.migrate();
+      return scratch;
+    } catch (SQLException | IOException e) {
+      throw new AssertionError("the migration failed", e);
+    }
+  }
+
+  // ADR 0009: the previous release serves while this file runs. What it has saved, added and
+  // cleared but not yet committed is waited for, not copied as it was.
+  @Test
+  void theTierPricesThePreviousReleaseIsWritingWhileTheMigrationRunsAreNotLost() throws Exception {
+    try (var scratch = MigrationScratch.before(source, "selling_units")) {
+      Connection c = scratch.connection();
+      long tenant = UnitMigrationTest.business(c, "running");
+      SellingUnitFixtures.tier(c, tenant, "Silver");
+      SellingUnitFixtures.tier(c, tenant, "Bronze");
+      String price =
+          "INSERT INTO product_tier_price(tenant_id,product_id,price_tier_id,price) SELECT"
+              + " p.tenant_id, p.id, g.id, ?::numeric FROM product p JOIN price_tier g ON"
+              + " g.tenant_id = p.tenant_id WHERE p.name = 'Hamonado' AND g.name = ?";
+      TestSql.execute(c, price, "90", "Bronze");
+      scratch.commit();
+
+      BlockedRequest.whileHeld(
+          source,
+          previous -> {
+            scratch.join(previous);
+            TestSql.execute(previous, "UPDATE product_tier_price SET price = 80 WHERE price = 99");
+            TestSql.execute(previous, price, "70", "Silver");
+            TestSql.execute(previous, "DELETE FROM product_tier_price WHERE price = 90");
+          },
+          true,
+          () -> migrated(scratch));
+
+      String stored = "SELECT g.name || ' ' || t.price AS v FROM %s t JOIN price_tier g ON g.id ="
+          + " t.price_tier_id ORDER BY t.price DESC";
+      for (String table : List.of("product_tier_price", "selling_unit_tier_price"))
+        assertEquals(List.of("Gold 80.00", "Silver 70.00"), column(c, stored.formatted(table)), table);
     }
   }
 }

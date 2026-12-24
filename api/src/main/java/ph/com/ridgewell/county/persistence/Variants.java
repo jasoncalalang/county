@@ -132,7 +132,8 @@ public class Variants {
 
   /** The ids of the business's retired variants, which are neither listed nor ordered. */
   Set<Long> retired(long tenantId) {
-    return ProductVariant.<ProductVariant>stream("tenantId = ?1 and active = false", tenantId)
+    return ProductVariant.<ProductVariant>list("tenantId = ?1 and active = false", tenantId)
+        .stream()
         .map(v -> v.id)
         .collect(Collectors.toSet());
   }

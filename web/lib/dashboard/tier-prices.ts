@@ -1,4 +1,5 @@
-import type { TierPricesView } from "../api-types";
+import type { TierPricesView, TierProductPriceView } from "../api-types";
+import { itemKey, itemName, unitText } from "../items";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { readPrice } from "./price";
 
@@ -24,6 +25,44 @@ export function tierPricePath(productId: number, tierId: number): string {
   return `/products/${positive(productId)}/tier-prices/${positive(tierId)}`;
 }
 
+function sellingUnitTierPricePath(productId: number, sellingUnitId: number, tierId: number): string {
+  return `/products/${positive(productId)}/selling-units/${positive(sellingUnitId)}/tier-prices/${positive(tierId)}`;
+}
+
+/** One price of a product on a tier: that of a unit it is sold by. */
+export interface TierRow {
+  key: string;
+  productName: string;
+  /** The unit, and what it contains when it is a bigger one: "Case of 24 Pack". */
+  unit: string;
+  /** What a label calls it: "Longganisa, Case". */
+  name: string;
+  productId: number;
+  sellingUnitId?: number;
+  basePrice: number;
+  tierPrice: number | null;
+  /** Where its tier price is set and cleared. */
+  path: string;
+}
+
+/** A row for each unit a product is sold by, its base unit first; one for the product from an older API. */
+export function tierRows({ id, products }: TierPricesView): TierRow[] {
+  return products.flatMap((product) =>
+    [{ ...product, contains: 1 }, ...(product.sellingUnits ?? [])].map(({ sellingUnitId, unit, contains, basePrice, tierPrice }) => {
+      const item = { productId: product.productId, productName: product.productName, sellingUnitId };
+      return {
+        ...item,
+        key: itemKey(item),
+        name: itemName({ ...item, unit }),
+        unit: unitText({ unit, contains }, product.unit),
+        basePrice,
+        tierPrice,
+        path: sellingUnitId === undefined ? tierPricePath(item.productId, id) : sellingUnitTierPricePath(item.productId, sellingUnitId, id),
+      };
+    }),
+  );
+}
+
 export function validateTierPrice(text: string): string | null {
   return tierPriceBody(text) === null ? PRICE_MESSAGE : null;
 }
@@ -34,9 +73,13 @@ export function tierPriceBody(text: string): { price: number } | null {
   return price === null ? null : { price };
 }
 
-/** The view with that product's tier price cleared: the API answers a clear with no body. */
-export function withoutTierPrice(view: TierPricesView, productId: number): TierPricesView {
-  return { ...view, products: view.products.map((p) => (p.productId === productId ? { ...p, tierPrice: null } : p)) };
+/** The view with one tier price cleared, that of the product's own unit or of a bigger one: the API answers a clear with no body. */
+export function withoutTierPrice(view: TierPricesView, productId: number, sellingUnitId?: number): TierPricesView {
+  const cleared = (product: TierProductPriceView): TierProductPriceView =>
+    product.sellingUnits?.some((s) => s.sellingUnitId === sellingUnitId)
+      ? { ...product, sellingUnits: product.sellingUnits.map((s) => (s.sellingUnitId === sellingUnitId ? { ...s, tierPrice: null } : s)) }
+      : { ...product, tierPrice: null };
+  return { ...view, products: view.products.map((p) => (p.productId === productId ? cleared(p) : p)) };
 }
 
 /** Whether a failed load means the tier is not there, or only that the owner should try again. */

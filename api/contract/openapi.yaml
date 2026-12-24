@@ -20,6 +20,7 @@ components:
           - name
           - unit
           - fractional
+          - contains
           - price
           - active
           - min_order_quantity
@@ -63,6 +64,8 @@ components:
           - tier_price_cleared
           - unit_created
           - unit_updated
+          - selling_unit_created
+          - selling_unit_updated
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -121,6 +124,11 @@ components:
           type:
           - string
           - "null"
+        sellingUnitUnit:
+          type:
+          - string
+          - "null"
+          description: The unit of the product's selling unit
         changes:
           type: array
           items:
@@ -211,10 +219,12 @@ components:
           type: string
         unit:
           type: string
+          description: The base unit's name; both quantities are counted in it
         fractional:
           type: boolean
         price:
           type: number
+          description: The reseller's price for one base unit
         minOrderQuantity:
           type: number
           description: Least the reseller must order per delivery date; 0 means none
@@ -222,6 +232,30 @@ components:
           type: number
           description: "What the reseller has already ordered of this product for\
             \ the delivery date, without cancelled orders"
+        sellingUnits:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogSellingUnitView"
+          description: "What it may be ordered by, the base unit first; retired ones\
+            \ are left out"
+    CatalogSellingUnitView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        unit:
+          type: string
+        fractional:
+          type: boolean
+        contains:
+          type: integer
+          format: int32
+          description: How many of the product's base unit it contains; 1 for that
+            unit
+        price:
+          type: number
+          description: The reseller's price for one
     CatalogView:
       type: object
       properties:
@@ -332,10 +366,11 @@ components:
           $ref: "#/components/schemas/UUID"
     DiscrepancyLine:
       type: object
-      required:
-      - productId
-      - receivedQuantity
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         productId:
           type: integer
           format: int64
@@ -345,9 +380,14 @@ components:
           maximum: 9999
           minimum: 0
           multipleOf: 0.001
+      required:
+      - receivedQuantity
     DiscrepancyLineView:
       type: object
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
         productId:
           type: integer
           format: int64
@@ -465,10 +505,11 @@ components:
           maxLength: 254
     Line:
       type: object
-      required:
-      - productId
-      - quantity
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         productId:
           type: integer
           format: int64
@@ -478,6 +519,8 @@ components:
           maximum: 9999
           minimum: 0.001
           multipleOf: 0.001
+      required:
+      - quantity
     LocalDate:
       type: string
       format: date
@@ -588,6 +631,9 @@ components:
     OrderLineView:
       type: object
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
         productId:
           type: integer
           format: int64
@@ -890,6 +936,12 @@ components:
         minOrderQuantity:
           type: number
           description: Least a reseller must order per delivery date; 0 means none
+        sellingUnits:
+          type: array
+          items:
+            $ref: "#/components/schemas/SellingUnitView"
+          description: "The units it is sold by: its base unit, whose price is the\
+            \ product's, then the bigger ones in the order they were added"
     ProductionLineView:
       type: object
       properties:
@@ -969,6 +1021,9 @@ components:
     QuoteLineView:
       type: object
       properties:
+        sellingUnitId:
+          type: integer
+          format: int64
         productId:
           type: integer
           format: int64
@@ -1205,6 +1260,62 @@ components:
         note:
           type: string
           maxLength: 500
+    SellingUnit:
+      type: object
+      required:
+      - unitId
+      - contains
+      - price
+      properties:
+        unitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        contains:
+          format: int32
+          type: integer
+          multipleOf: 1
+          maximum: 1000
+          minimum: 2
+        price:
+          type: number
+          exclusiveMinimum: 0
+          multipleOf: 0.01
+    SellingUnitEdit:
+      type: object
+      required:
+      - price
+      properties:
+        price:
+          type: number
+          exclusiveMinimum: 0
+          multipleOf: 0.01
+        active:
+          type: boolean
+    SellingUnitView:
+      type: object
+      description: A unit a product is sold by
+      properties:
+        id:
+          type: integer
+          format: int64
+        unitId:
+          type: integer
+          format: int64
+        unit:
+          type: string
+        fractional:
+          type: boolean
+        contains:
+          type: integer
+          format: int32
+          description: How many of the product's base unit it holds; 1 for the base
+            unit
+        price:
+          type: number
+        active:
+          type: boolean
+          description: A retired one cannot be ordered
     SettingsPreviewView:
       type: object
       properties:
@@ -1350,14 +1461,44 @@ components:
             $ref: "#/components/schemas/TierProductPriceView"
     TierProductPriceView:
       type: object
+      description: "A product's prices on a tier: its base unit's, and those of its\
+        \ bigger units"
       properties:
         productId:
           type: integer
           format: int64
         productName:
           type: string
+        sellingUnitId:
+          type: integer
+          format: int64
+          description: The product's base unit
         unit:
           type: string
+        basePrice:
+          type: number
+        tierPrice:
+          type:
+          - number
+          - "null"
+        sellingUnits:
+          type: array
+          items:
+            $ref: "#/components/schemas/TierSellingUnitPriceView"
+          description: "The bigger units it is sold by, in the order they were added"
+    TierSellingUnitPriceView:
+      type: object
+      description: A bigger unit's prices on a tier
+      properties:
+        sellingUnitId:
+          type: integer
+          format: int64
+        unit:
+          type: string
+        contains:
+          type: integer
+          format: int32
+          description: How many of the product's base unit it holds
         basePrice:
           type: number
         tierPrice:
@@ -2635,6 +2776,154 @@ paths:
         "400":
           description: Bad Request
       summary: Product
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/selling-units:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SellingUnit"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SellingUnitView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Selling Unit
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/selling-units/{sellingUnitId}:
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: sellingUnitId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SellingUnitEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SellingUnitView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Selling Unit
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}:
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: sellingUnitId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: tierId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TierPrice"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TierPricesView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Set Selling Unit Tier Price
+      security:
+      - SecurityScheme: []
+    delete:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: sellingUnitId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: tierId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Clear Selling Unit Tier Price
       security:
       - SecurityScheme: []
   /api/products/{id}/tier-prices/{tierId}:

@@ -22,8 +22,8 @@ import ph.com.ridgewell.county.domain.Refusal;
 @ApplicationScoped
 class OrderMinimums {
   /**
-   * What the reseller has ordered of each product for the date, without cancelled orders. A
-   * product with no order is absent.
+   * What the reseller has ordered of each product for the date, in its base unit, without cancelled
+   * orders. A product with no order is absent.
    */
   Map<Long, BigDecimal> ordered(
       Reseller reseller, LocalDate deliveryDate, Collection<Long> productIds) {
@@ -32,7 +32,7 @@ class OrderMinimums {
     List<Object[]> rows =
         OrderLine.getEntityManager()
             .createQuery(
-                "select l.productId, sum(l.quantity)"
+                "select l.productId, sum(l.baseQuantity)"
                     + " from OrderLine l"
                     + " join SalesOrder o on o.id = l.orderId and o.tenantId = l.tenantId"
                     + " where o.tenantId = ?1 and o.resellerId = ?2 and o.deliveryDate = ?3"
@@ -50,30 +50,34 @@ class OrderMinimums {
   }
 
   /**
-   * Refuses the order when a line on it leaves its product under the minimum, naming every such
-   * line as submitted so the reseller fixes them in one round trip.
+   * Refuses the order when it leaves a product under the minimum, naming every line of that product
+   * as submitted so the reseller fixes them in one round trip. A product's lines count together,
+   * in its base unit.
    */
   void check(Reseller reseller, LocalDate deliveryDate, Pricing.Priced priced) {
     var withMinimum =
         priced.lines().stream().filter(l -> l.product().minOrderQuantity.signum() > 0).toList();
-    Map<Long, BigDecimal> ordered =
-        ordered(reseller, deliveryDate, withMinimum.stream().map(l -> l.product().id).toList());
+    Map<Long, BigDecimal> submitted = new HashMap<>();
+    for (var line : withMinimum)
+      submitted.merge(line.product().id, line.baseQuantity(), BigDecimal::add);
+    Map<Long, BigDecimal> ordered = ordered(reseller, deliveryDate, submitted.keySet());
     Map<String, String> shortLines = new LinkedHashMap<>();
     for (var line : withMinimum) {
       var product = line.product();
       BigDecimal already = ordered.getOrDefault(product.id, BigDecimal.ZERO);
-      if (!MinimumOrder.met(product.minOrderQuantity, already, line.quantity()))
+      BigDecimal now = submitted.get(product.id);
+      if (!MinimumOrder.met(product.minOrderQuantity, already, now))
         shortLines.put(
             "lines[" + line.index() + "].quantity",
             product.name
                 + " has a minimum of "
                 + Quantity.wire(product.minOrderQuantity)
                 + " "
-                + line.unitName()
+                + line.baseUnitName()
                 + " per delivery date; this order brings you to "
-                + Quantity.wire(already.add(line.quantity()))
+                + Quantity.wire(already.add(now))
                 + " "
-                + line.unitName()
+                + line.baseUnitName()
                 + " for "
                 + deliveryDate);
     }

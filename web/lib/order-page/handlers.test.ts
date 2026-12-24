@@ -497,6 +497,168 @@ describe("placing an order", () => {
   });
 });
 
+// Plan PI9, W10. Selling unit 3 is Longganisa's Pack while product 3 is Tocino, so a number read
+// as the wrong kind of id orders the wrong thing.
+const sold: CatalogView = {
+  ...catalog,
+  products: [
+    {
+      id: 1, name: "Longganisa", unit: "Pack", fractional: false, price: 110, minOrderQuantity: 20, orderedQuantity: 5,
+      sellingUnits: [
+        { id: 3, unit: "Pack", fractional: false, contains: 1, price: 110 },
+        { id: 7, unit: "Case", fractional: false, contains: 24, price: 2400 },
+      ],
+    },
+    {
+      id: 3, name: "Tocino", unit: "Kilo", fractional: true, price: 320, minOrderQuantity: 0, orderedQuantity: 0,
+      sellingUnits: [{ id: 5, unit: "Kilo", fractional: true, contains: 1, price: 320 }],
+    },
+  ],
+};
+
+describe("ordering by a selling unit", () => {
+  const place = async (fields: Record<string, string>) => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: sold });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({ status: 201, body: order });
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, ...fields }), fakeFetch);
+    const sent = calls.find((c) => c.key.startsWith("POST"))?.body as { lines: unknown } | undefined;
+    return { response, lines: sent?.lines };
+  };
+
+  test("a quantity under qs7 is sent as selling unit 7, beside the product's other unit", async () => {
+    const { response, lines } = await place({ qs3: "2", qs7: "1", qs5: "1.5" });
+
+    expect(response.status).toBe(303);
+    expect(lines).toEqual([
+      { sellingUnitId: 3, quantity: 2 },
+      { sellingUnitId: 7, quantity: 1 },
+      { sellingUnitId: 5, quantity: 1.5 },
+    ]);
+  });
+
+  test("a form from before selling units names a product, never the selling unit of that number", async () => {
+    // 1.5 is refused by selling unit 3, a Pack, and taken by product 3, whose base unit is a Kilo.
+    const { response, lines } = await place({ q3: "1.5" });
+
+    expect(response.status).toBe(303);
+    expect(lines).toEqual([{ productId: 3, quantity: 1.5 }]);
+  });
+});
+
+// Plan PI9, W11.
+describe("the price list of a product sold by more than one unit", () => {
+  const [longganisa, tocino] = sold.products;
+  const [pack, kase] = longganisa.sellingUnits!;
+  const list = async (products: CatalogView["products"]) => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...sold, products } });
+    return (await showPriceList(TOKEN, fakeFetch)).text();
+  };
+
+  test("has the product once and a row for each unit, with what it holds, its price and its label", async () => {
+    const page = await list([longganisa]);
+
+    expect(page.match(/<b>Longganisa<\/b>/g)).toHaveLength(1);
+    expect(page.match(/<label class="row/g)).toHaveLength(2);
+    expect(page).toContain("Pack · ₱110.00");
+    expect(page).toContain("Case of 24 Pack · ₱2,400.00");
+    expect(page).toMatch(/id="qs3" name="qs3" value="0" data-price="110" aria-label="Quantity of Longganisa, Pack"/);
+    expect(page).toMatch(/id="qs7" name="qs7" value="0" data-price="2400" aria-label="Quantity of Longganisa, Case"/);
+    expect(page).not.toContain('name="q1"');
+  });
+
+  test("says the minimum and what is already ordered once, in the base unit", async () => {
+    const page = await list([longganisa]);
+
+    expect(page.match(/20 Pack per delivery date/g)).toHaveLength(1);
+    expect(page.match(/5 Pack already ordered/g)).toHaveLength(1);
+  });
+
+  test("a product sold only by its base unit keeps its one row, under its name", async () => {
+    const page = await list([{ ...tocino, minOrderQuantity: 2 }]);
+
+    expect(page.match(/<label class="row/g)).toHaveLength(1);
+    expect(page).toContain("<b>Tocino</b>");
+    expect(page).toContain("Kilo · ₱320.00 · minimum 2 Kilo per delivery date");
+    expect(page).toMatch(/inputmode="decimal"[^>]*step="0.001"[^>]*id="qs5"/);
+    expect(page).toContain('aria-label="Quantity of Tocino, Kilo"');
+  });
+
+  test("a product sold by the case only says what the case holds", async () => {
+    const page = await list([{ ...longganisa, sellingUnits: [kase] }]);
+
+    expect(page.match(/<label class="row/g)).toHaveLength(1);
+    expect(page).toContain("Case of 24 Pack · ₱2,400.00");
+    expect(page).toContain("20 Pack per delivery date");
+    expect(page).not.toContain('name="qs3"');
+  });
+
+  test("markup in a unit's or a product's name is shown as text, in the label too", async () => {
+    const page = await list([{ ...longganisa, name: "<i>Ham</i>", unit: "<b>x</b>", sellingUnits: [pack, { ...kase, unit: '"><img src=x>' }] }]);
+
+    expect(page).not.toMatch(/<i>Ham|<b>x<\/b>|<img/);
+    expect(page).toContain("&quot;&gt;&lt;img src=x&gt; of 24 &lt;b&gt;x&lt;/b&gt;");
+    expect(page).toContain('aria-label="Quantity of &lt;i&gt;Ham&lt;/i&gt;, &quot;&gt;&lt;img src=x&gt;"');
+  });
+
+  test("50 products sold by two units each stay within the page budget", async () => {
+    const products = Array.from({ length: 50 }, (_, i) => ({
+      ...longganisa,
+      id: i + 1,
+      name: `Product ${i + 1} with a longer name`,
+      sellingUnits: [{ ...pack, id: 1000 + i }, { ...kase, id: 2000 + i }],
+    }));
+
+    expect(new TextEncoder().encode(await list(products)).length).toBeLessThan(50 * 1024);
+  });
+});
+
+describe("a refusal on a row of a selling unit", () => {
+  const refused = async (fields: Record<string, string>, errors?: Record<string, string>, products = sold.products) => {
+    routes[`GET /order/${TOKEN}`] = () => ({ status: 200, body: { ...sold, products } });
+    routes[`POST /order/${TOKEN}/orders`] = () => ({ status: 422, body: { status: 422, detail: "Check the submitted fields", errors } });
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, ...fields }), fakeFetch);
+    expect(response.status).toBe(422);
+    return response.text();
+  };
+
+  test("names the unit, links to its row and marks only that one, with what was typed kept", async () => {
+    const page = await refused({ qs3: "2", qs7: "1.5" });
+
+    expect(page).toContain('<a href="#qs7">Longganisa, Case: Enter a whole number from 0 to 9999.</a>');
+    expect(page).toContain('class="row bad" for="qs7"');
+    expect(page.match(/class="row bad"/g)).toHaveLength(1);
+    expect(page).toContain('name="qs3" value="2"');
+    expect(page).toContain('name="qs7" value="1.5"');
+  });
+
+  test("ties the API's message to the row of the line it is about", async () => {
+    const page = await refused({ qs3: "0", qs5: "1", qs7: "1" }, { "lines[1].quantity": "Longganisa has a minimum of 48 Pack" });
+
+    expect(page).toContain('<a href="#qs7">Longganisa has a minimum of 48 Pack.</a>');
+    expect(page).toContain('class="row bad" for="qs7"');
+  });
+
+  test("a unit retired since the page was drawn has its message and no link", async () => {
+    const [longganisa] = sold.products;
+    const page = await refused(
+      { qs7: "1" },
+      { "lines[0].sellingUnitId": "Longganisa by the Case is no longer available" },
+      [{ ...longganisa, sellingUnits: longganisa.sellingUnits!.slice(0, 1) }],
+    );
+
+    expect(page).toContain("<p>Longganisa by the Case is no longer available.</p>");
+  });
+
+  test("a form from before selling units comes back on the row of the product's base unit", async () => {
+    const page = await refused({ q1: "3", q3: "1.2345" });
+
+    expect(page).toContain('<a href="#qs5">Tocino, Kilo: Enter a number from 0 to 9999, with up to 3 decimals.</a>');
+    expect(page).toContain('class="row bad" for="qs5"');
+    expect(page).toContain('name="qs5" value="1.2345"');
+    expect(page).toContain('name="qs3" value="3"');
+  });
+});
+
 describe("confirmation and cancel", () => {
   test("confirmation shows number, lines, total, note and cancel while placed", async () => {
     const page = await (await showOrder(TOKEN, "41", fakeFetch)).text();

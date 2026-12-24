@@ -21,10 +21,13 @@ public class OrderLine extends PanacheEntityBase {
   @Column(name = "product_id")
   public long productId;
 
+  @Column(name = "selling_unit_id")
+  public long sellingUnitId;
+
   @Column(name = "product_name")
   public String productName;
 
-  /** The code the release before units reads; only written and copied. */
+  /** The code the release before units reads; only written. */
   public String unit;
 
   @Column(name = "unit_name")
@@ -33,7 +36,18 @@ public class OrderLine extends PanacheEntityBase {
   /** Whether the line's unit took fractions: its quantities are judged by this alone. */
   public boolean fractional;
 
+  /** How many of the product's base unit one of the line's unit contained. */
+  public int contains;
+
+  @Column(name = "base_unit_name")
+  public String baseUnitName;
+
   public BigDecimal quantity;
+
+  /** The quantity in the product's base unit, which the database computes. */
+  @Column(name = "base_quantity", insertable = false, updatable = false)
+  public BigDecimal baseQuantity;
+
   public BigDecimal price;
   public BigDecimal total;
 }

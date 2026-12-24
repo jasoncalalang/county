@@ -26,7 +26,7 @@ class UnitMigrationTest {
    * report with a line of each; every line of the pc product still says kg, as a quote accepted
    * after a unit change leaves it.
    */
-  private static long business(Connection c, String subject) throws SQLException {
+  static long business(Connection c, String subject) throws SQLException {
     long tenant = TestOwners.createBusiness(c, subject);
     long rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
     long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");

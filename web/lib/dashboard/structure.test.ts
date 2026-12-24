@@ -104,6 +104,14 @@ describe("dashboard structure", () => {
   });
 });
 
+// Plan PI9, W14: an order by the Case and by the Pack has two lines of one product, so its id is no
+// key for a line. React would only warn, and only in development; lineKey is the key.
+describe("the rows of an order, a quote and a report", () => {
+  it.each(files.map((file) => [file.name, file] as const))("%s keys no line by its product", (_name, file) => {
+    expect(file.text).not.toMatch(/key=\{line\.productId\}/);
+  });
+});
+
 // A removed staff member must lose access at the next request, so nothing about membership may be
 // kept in the sign-in session: the Auth.js files know a Google token and nothing of a role or a
 // business (ADR 0022, decision 3).

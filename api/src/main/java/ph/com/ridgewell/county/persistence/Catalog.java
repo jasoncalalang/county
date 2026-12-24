@@ -6,13 +6,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.Money;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -24,13 +25,11 @@ import ph.com.ridgewell.county.domain.UnitRules;
 public class Catalog {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
   @Inject Units units;
 
-  private static final String PRODUCTS =
-      "select p, u from Product p"
-          + Unit.OF_PRODUCT
-          + " where p.tenantId = :tenant";
+  private static final String PRODUCTS = "select p from Product p where p.tenantId = :tenant";
   private static final String SEARCH = " and " + Search.matches("p.name");
   private static final String AFTER =
       " and (p.active = :keyActive and p.id > :keyId or p.active < :keyActive)";
@@ -40,14 +39,15 @@ public class Catalog {
   @Transactional
   public Results.Page<Results.Product, Paging.ProductKey> products(
       String subject, Paging.Request<Paging.ProductKey> request) {
+    long tenant = tenants.of(subject).id;
     var after = request.after();
     var search = request.search();
     var query =
         Product.getEntityManager()
             .createQuery(
                 PRODUCTS + (search.isPresent() ? SEARCH : "") + (after.isPresent() ? AFTER : "") + ORDER,
-                Object[].class)
-            .setParameter("tenant", tenants.of(subject).id)
+                Product.class)
+            .setParameter("tenant", tenant)
             .setMaxResults(request.limit() + 1);
     Search.bind(query, search);
     after.ifPresent(
@@ -55,12 +55,13 @@ public class Catalog {
     return Paging.page(
         query.getResultList(),
         request.limit(),
-        page -> page.stream().map(row -> view((Product) row[0], (Unit) row[1])).toList(),
-        last -> key((Product) last[0]));
+        page -> views(tenant, page),
+        last -> new Paging.ProductKey(last.active, last.id));
   }
 
-  private static Paging.ProductKey key(Product last) {
-    return new Paging.ProductKey(last.active, last.id);
+  private List<Results.Product> views(long tenant, List<Product> page) {
+    var sold = sellingUnits.of(tenant, page.stream().map(p -> p.id).toList());
+    return page.stream().map(p -> view(p, sold.get(p.id))).toList();
   }
 
   @Transactional
@@ -73,7 +74,9 @@ public class Catalog {
     var product = new Product();
     product.tenantId = caller.tenantId();
     product.active = input.active() == null || input.active();
-    var saved = save(product, unit(product, input.unit()), input);
+    var unit = unit(product, input.unit());
+    write(product, unit, input);
+    var saved = view(product, List.of(sellingUnits.addBase(product, unit, Money.price(input.price()))));
     auditLog.record(
         caller,
         at,
@@ -91,12 +94,15 @@ public class Catalog {
     var product =
         Product.inTenant(tenant, id, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
-    var before = view(product, units.of(product));
+    var before = view(product, sellingUnits.of(product));
     var unit = unit(product, input.unit());
-    if (!unit.id.equals(product.unitId) && onALine(product))
-      throw Refusal.conflict("Unit cannot change after ordering");
+    if (!unit.id.equals(product.unitId)) checkUnitChange(product, before);
     if (input.active() != null) product.active = input.active();
-    var saved = save(product, unit, input);
+    // The selling unit before the product's own copy of its price: the trigger that serves the
+    // release before selling units then finds the two equal and does nothing.
+    sellingUnits.moveBase(product, unit, Money.price(input.price()));
+    write(product, unit, input);
+    var saved = view(product, sellingUnits.of(product));
     // Read after the product lock: a save that waited records when it got the row.
     auditLog.recordIfChanged(
         caller,
@@ -105,6 +111,13 @@ public class Catalog {
         Audit.Target.product(id),
         AuditChanges.product(before, saved));
     return saved;
+  }
+
+  /** Refuses another unit once a line or a bigger selling unit, in use or not, counts in this one. */
+  private static void checkUnitChange(Product product, Results.Product before) {
+    if (onALine(product)) throw Refusal.conflict("Unit cannot change after ordering");
+    if (before.sellingUnits().stream().anyMatch(s -> s.contains() > 1))
+      throw Refusal.conflict("Base unit cannot change while the product has bigger selling units");
   }
 
   /** Whether an order or a quote has a line of the product, whose quantity its unit gave meaning. */
@@ -141,19 +154,29 @@ public class Catalog {
         : Optional.of("Use a whole number: this product is sold by the " + unit.name);
   }
 
-  private static Results.Product save(Product product, Unit unit, Requests.Product input) {
+  /** Stores the product, with the unit's code and the price the release before this one reads. */
+  private static void write(Product product, Unit unit, Requests.Product input) {
     product.minOrderQuantity = minimum(product, unit, input);
     product.name = input.name().trim();
     product.unitId = unit.id;
     product.unit = UnitRules.legacyCode(unit.code, unit.fractional);
-    product.price = input.price().setScale(2, RoundingMode.UNNECESSARY);
+    product.price = Money.price(input.price());
     product.persist();
     Product.flush();
-    return view(product, unit);
   }
 
-  private static Results.Product view(Product p, Unit u) {
+  /** A product with its selling units; its unit and its price are those of the first, its base. */
+  private static Results.Product view(Product p, List<Results.SellingUnit> sold) {
+    var base = sold.getFirst();
     return new Results.Product(
-        p.id, p.name, u.name, u.id, u.fractional, p.price, p.active, p.minOrderQuantity);
+        p.id,
+        p.name,
+        base.unit(),
+        base.unitId(),
+        base.fractional(),
+        base.price(),
+        p.active,
+        p.minOrderQuantity,
+        sold);
   }
 }

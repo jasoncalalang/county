@@ -126,7 +126,7 @@ class StaffAccessApiTest {
   }
 
   /** One business with something of each kind an owner-only operation changes, and a staff member. */
-  record World(long tenant, long product, long tier, long reseller, long unit) {}
+  record World(long tenant, long product, long tier, long reseller, long unit, long sellingUnit) {}
 
   private World world(String ownerSubject, String staffSubject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -162,7 +162,12 @@ class StaffAccessApiTest {
                   tenant,
                   token));
       return new World(
-          tenant, product, tier, reseller, UnitFixtures.unit(c, tenant, "crate", false));
+          tenant,
+          product,
+          tier,
+          reseller,
+          UnitFixtures.unit(c, tenant, "crate", false),
+          SellingUnitFixtures.base(c, product));
     }
   }
 
@@ -180,7 +185,10 @@ class StaffAccessApiTest {
               "delivery_blackout",
               "cutoff_override",
               "import_batch",
-              "unit"))
+              "unit",
+              "product_variant",
+              "selling_unit",
+              "selling_unit_tier_price"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -616,7 +624,9 @@ class StaffAccessApiTest {
   private static String urlIn(World w, Operation operation, long invitation, long colleague) {
     String path = operation.path();
     if (path.startsWith("/api/products/"))
-      return path.replace("{id}", String.valueOf(w.product)).replace("{tierId}", String.valueOf(w.tier));
+      return path.replace("{id}", String.valueOf(w.product))
+          .replace("{sellingUnitId}", String.valueOf(w.sellingUnit))
+          .replace("{tierId}", String.valueOf(w.tier));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
     if (path.startsWith("/api/units/")) return path.replace("{id}", String.valueOf(w.unit));
     if (path.startsWith("/api/resellers/")) return path.replace("{id}", String.valueOf(w.reseller));
@@ -824,6 +834,72 @@ class StaffAccessApiTest {
     String before = everythingOf(w);
     for (String operation : UNITS)
       unitWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  /** Plan PI9, S7: the units a product is sold by. */
+  private static final List<String> SELLING_UNITS =
+      List.of(
+          "POST products/{id}/selling-units",
+          "PUT products/{id}/selling-units/{sellingUnitId}",
+          "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
+          "DELETE products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}");
+
+  private static Response sellingUnitWalk(World w, String operation) {
+    String[] parts = operation.split(" ");
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(
+            AccessTable.validBody(operation).replace("\"unitId\":1,", "\"unitId\":" + w.unit + ","))
+        .request(
+            parts[0],
+            "/api/"
+                + parts[1]
+                    .replace("{id}", String.valueOf(w.product))
+                    .replace("{sellingUnitId}", String.valueOf(w.sellingUnit))
+                    .replace("{tierId}", String.valueOf(w.tier)));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-selling",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-selling")})
+  void staffAreRefusedTheSellingUnitsAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-selling-owner", "access-staff-selling");
+    String before = everythingOf(w);
+    for (String operation : SELLING_UNITS) refusedAsOwnerOnly(sellingUnitWalk(w, operation));
+    assertEquals(before, everythingOf(w));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-selling",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-selling")})
+  void theOwnerMakesTheSellingUnitCallsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-selling", "access-owner-selling-staff");
+    for (String operation : SELLING_UNITS)
+      sellingUnitWalk(w, operation).then().statusCode(is(oneOf(200, 201, 204)));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-selling",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-selling")})
+  void aRemovedStaffMemberIsNotFoundOnTheSellingUnits() throws SQLException {
+    World w = world("access-removed-selling-owner", "access-removed-selling");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (String operation : SELLING_UNITS)
+      sellingUnitWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
 }

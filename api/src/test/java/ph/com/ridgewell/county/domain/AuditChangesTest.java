@@ -16,7 +16,7 @@ class AuditChangesTest {
   private static Results.Product product(
       String name, String unit, String price, boolean active, String minimum) {
     return new Results.Product(
-        7, name, unit, "pack".equals(unit) ? 1 : 2, "kg".equals(unit), new BigDecimal(price), active, new BigDecimal(minimum));
+        7, name, unit, "pack".equals(unit) ? 1 : 2, "kg".equals(unit), new BigDecimal(price), active, new BigDecimal(minimum), List.of());
   }
 
   private static final Results.Product HAMONADO = product("Hamonado", "pack", "120.00", true, "0");
@@ -60,7 +60,7 @@ class AuditChangesTest {
 
   private static Results.Product siomai(String name, long unitId, boolean fractional) {
     return new Results.Product(
-        7, name, "Tray", unitId, fractional, new BigDecimal("120"), true, BigDecimal.ZERO);
+        7, name, "Tray", unitId, fractional, new BigDecimal("120"), true, BigDecimal.ZERO, List.of());
   }
 
   @Test
@@ -354,5 +354,31 @@ class AuditChangesTest {
         List.of(),
         AuditChanges.resellerDays(tueFri, reseller("Rosa Cruz", "+639181234567", List.of(2, 5))));
     assertEquals(List.of(), AuditChanges.resellerDays(none, none));
+  }
+
+  private static Results.SellingUnit crate(String price, boolean active) {
+    return new Results.SellingUnit(9, 5, "Case", false, 24, new BigDecimal(price), active);
+  }
+
+  @Test
+  void aNewSellingUnitRecordsItsUnitWhatItContainsItsPriceAndThatItIsInUse() {
+    assertEquals(
+        List.of(
+            new Change(Field.UNIT, null, "Case"),
+            new Change(Field.CONTAINS, null, "24"),
+            new Change(Field.PRICE, null, "2400.00"),
+            new Change(Field.ACTIVE, null, "true")),
+        AuditChanges.created(crate("2400", true)));
+  }
+
+  @Test
+  void aSavedSellingUnitRecordsOnlyTheFieldsThatDiffer() {
+    var before = crate("2400", true);
+    assertEquals(List.of(), AuditChanges.sellingUnit(before, crate("2400.00", true)));
+    assertEquals(
+        List.of(
+            new Change(Field.PRICE, "2400.00", "2500.00"),
+            new Change(Field.ACTIVE, "true", "false")),
+        AuditChanges.sellingUnit(before, crate("2500", false)));
   }
 }

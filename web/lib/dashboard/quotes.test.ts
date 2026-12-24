@@ -61,6 +61,34 @@ describe("quoteInput", () => {
   });
 });
 
+// Plan PI9, W12: a line of a quote names a selling unit.
+describe("a quote of a product sold by more than one unit", () => {
+  const quantities = { s11: "2", s12: "1", "3": "4" };
+
+  test("sends a line for each unit, by its own id, and a product by its id only where an older API names no unit", () => {
+    const checked = quoteInput({ ...draft, quantities }, "2026-11-28");
+    expect(checked.ok && checked.input.lines).toEqual([
+      { productId: 3, quantity: 4 },
+      { sellingUnitId: 11, quantity: 2 },
+      { sellingUnitId: 12, quantity: 1 },
+    ]);
+  });
+
+  test("marks the row of the unit at fault, and no other row of the product", () => {
+    expect(quoteInput({ ...draft, quantities: { ...quantities, s12: "1.5" } }, "2026-11-28", { s11: true, s12: false })).toEqual({
+      ok: false,
+      errors: { quantities: { s12: "Enter a whole number from 0 to 9999" } },
+    });
+  });
+
+  test("puts the API's message on the unit that was sent", () => {
+    const sent = [{ sellingUnitId: 11 }, { sellingUnitId: 12 }, { productId: 11 }];
+    expect(apiErrors({ "lines[1].sellingUnitId": "No longer available", "lines[2].quantity": "Too many" }, sent)).toEqual({
+      quantities: { s12: "No longer available", "11": "Too many" },
+    });
+  });
+});
+
 test("apiErrors puts a line's message on its product", () => {
   const sent = [{ productId: 1 }, { productId: 3 }];
   expect(apiErrors({ "lines[1].quantity": "Too many", expiresOn: "Choose today or a later day", x: "?" }, sent)).toEqual({

@@ -191,7 +191,9 @@ test("R3: another owner cannot see or reach a tier, its prices, or an assignment
   // A's data is as it was.
   expect((await ownerApi(A, "/price-tiers")).body).toEqual([{ id: aTier, name: "A Suki", active: true }]);
   const prices = (await ownerApi(A, `/price-tiers/${aTier}/prices`)).body;
-  expect(prices.products).toEqual([{ productId: aProduct, productName: "A Tocino", unit: "kg", basePrice: 320, tierPrice: 300 }]);
+  expect(prices.products).toEqual([
+    { productId: aProduct, productName: "A Tocino", unit: "kg", basePrice: 320, tierPrice: 300, sellingUnitId: expect.any(Number), sellingUnits: [] },
+  ]);
   const resellers = (await ownerApi(A, "/resellers")).body.items;
   expect(resellers.find((r: { id: number }) => r.id === aReseller.id).priceTierId).toBe(aTier);
   // B's own data is untouched too.

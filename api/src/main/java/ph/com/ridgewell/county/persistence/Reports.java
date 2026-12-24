@@ -25,7 +25,8 @@ public class Reports {
 
   private static final String ORDER_LINES =
       "select o.number, o.placedAt, o.deliveryDate, o.status, o.paid, r.name, r.mobile,"
-          + " l.productName, l.unitName, l.quantity, l.price, l.total, o.note"
+          + " l.productName, l.unitName, l.quantity, l.price, l.total, o.note,"
+          + " l.contains, l.baseQuantity, l.baseUnitName"
           + " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
@@ -42,7 +43,7 @@ public class Reports {
           + " group by r.id, r.name, r.mobile order by lower(r.name), r.id";
 
   private static final String SALES_BY_PRODUCT =
-      "select p.name, u.name, sum(l.quantity), sum(l.total)"
+      "select p.name, u.name, sum(l.baseQuantity), sum(l.total)"
           + " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
@@ -81,7 +82,10 @@ public class Reports {
                     (BigDecimal) r[9],
                     (BigDecimal) r[10],
                     (BigDecimal) r[11],
-                    (String) r[12]))
+                    (String) r[12],
+                    (Integer) r[13],
+                    (BigDecimal) r[14],
+                    (String) r[15]))
         .toList();
   }
 
@@ -108,7 +112,8 @@ public class Reports {
   }
 
   /**
-   * Each product on a delivered order in the period, under its current name, in price list order.
+   * Each product on a delivered order in the period, under its current name and in its base unit, in
+   * price list order.
    * More than {@link ReportRows#MAX_ROWS} is refused on {@code to}.
    */
   @Transactional

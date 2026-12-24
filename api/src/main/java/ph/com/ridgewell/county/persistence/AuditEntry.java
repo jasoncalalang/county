@@ -47,4 +47,7 @@ public class AuditEntry extends PanacheEntityBase {
 
   @Column(name = "unit_id")
   public Long unitId;
+
+  @Column(name = "selling_unit_id")
+  public Long sellingUnitId;
 }

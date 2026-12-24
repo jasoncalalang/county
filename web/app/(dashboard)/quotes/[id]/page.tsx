@@ -7,6 +7,7 @@ import { useCallback, useState } from "react";
 import type { QuoteView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
+import { lineKey } from "@/lib/dashboard/lines";
 import { quoteActionMessage, quoteConflictMessage, quoteHistory, quoteLink, quoteShareMessage } from "@/lib/dashboard/quotes";
 import { findReseller } from "@/lib/dashboard/resellers";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -154,8 +155,8 @@ export default function QuoteDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {quote.lines.map((line) => (
-                  <tr key={line.productId}>
+                {quote.lines.map((line, index) => (
+                  <tr key={lineKey(line, index)}>
                     <td>{line.productName}</td>
                     <td className={ui.right}>
                       {line.quantity} {line.unit}

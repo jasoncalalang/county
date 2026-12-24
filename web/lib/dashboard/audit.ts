@@ -30,21 +30,25 @@ function called(kind: string, name: string | null): string {
   return name ? `${kind} ${name}` : `a ${kind}`;
 }
 
-type Names = Pick<AuditEntryView, "productName" | "tierName" | "resellerName" | "quoteNumber" | "staffName" | "unitName">;
+type Names = Pick<AuditEntryView, "productName" | "tierName" | "resellerName" | "quoteNumber" | "staffName" | "unitName" | "sellingUnitUnit">;
 
 const product = (e: Names) => called("product", e.productName);
 const tier = (e: Names) => called("price tier", e.tierName);
 const reseller = (e: Names) => called("reseller", e.resellerName);
 const quote = (e: Names) => (e.quoteNumber === null ? "a quote" : `quote ${quoteNumber(e.quoteNumber)}`);
-const unit = (e: Names) => (e.unitName ? `the unit ${e.unitName}` : "a unit");
+const theUnit = (name?: string | null) => (name ? `the unit ${name}` : "a unit");
+const unit = (e: Names) => theUnit(e.unitName);
+const sellingUnit = (e: Names) => theUnit(e.sellingUnitUnit);
+/** Which of a product's prices: an entry from before selling units names none. */
+const price = (e: Names) => (e.sellingUnitUnit ? `the ${e.sellingUnitUnit} price` : "the price");
 
 const SENTENCES: Record<string, (e: Names) => string> = {
   product_created: (e) => `Added ${product(e)}`,
   product_updated: (e) => `Changed ${product(e)}`,
   price_tier_created: (e) => `Added ${tier(e)}`,
   price_tier_updated: (e) => `Changed ${tier(e)}`,
-  tier_price_set: (e) => `Set the price of ${product(e)} for ${tier(e)}`,
-  tier_price_cleared: (e) => `Cleared the price of ${product(e)} for ${tier(e)}`,
+  tier_price_set: (e) => `Set ${price(e)} of ${product(e)} for ${tier(e)}`,
+  tier_price_cleared: (e) => `Cleared ${price(e)} of ${product(e)} for ${tier(e)}`,
   reseller_tier_changed: (e) => `Changed the price tier of ${reseller(e)}`,
   reseller_created: (e) => `Added ${reseller(e)}`,
   reseller_updated: (e) => `Changed ${reseller(e)}`,
@@ -66,6 +70,8 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   quote_cancelled: (e) => `Cancelled ${quote(e)}`,
   unit_created: (e) => `Added ${unit(e)}`,
   unit_updated: (e) => `Changed ${unit(e)}`,
+  selling_unit_created: (e) => `Added ${sellingUnit(e)} to ${product(e)}`,
+  selling_unit_updated: (e) => `Changed ${sellingUnit(e)} of ${product(e)}`,
 };
 
 /** What the entry did, in one sentence with the names it refers to. */
@@ -95,6 +101,7 @@ const FIELDS: Record<string, { label: string; value: (stored: string) => string 
   price: { label: "Price", value: (stored) => formatMoney(Number(stored)) },
   active: { label: "Active", value: yesNo },
   fractional: { label: "Takes fractions", value: yesNo },
+  contains: { label: "Contains", value: text },
   min_order_quantity: { label: "Minimum per delivery date", value: text },
   price_tier: { label: "Price tier", value: text },
   cutoff: { label: "Cut-off time", value: formatClock },

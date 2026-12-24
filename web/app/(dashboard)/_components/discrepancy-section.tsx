@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import type { DiscrepancyView, OrderView } from "@/lib/api-types";
 import { ApiError, useApi } from "@/lib/dashboard/api";
+import { lineKey } from "@/lib/dashboard/lines";
 import {
   canFile,
   canResolve,
@@ -180,8 +181,8 @@ export function DiscrepancySection({ order }: { order: Pick<OrderView, "id" | "n
             </tr>
           </thead>
           <tbody>
-            {report.lines.map((line) => (
-              <tr key={line.productId}>
+            {report.lines.map((line, index) => (
+              <tr key={lineKey(line, index)}>
                 <td>{line.productName}</td>
                 <td className={ui.right}>{receivedText(line)}</td>
                 <td className={ui.right}>{shortfallText(line.shortfallTotal)}</td>

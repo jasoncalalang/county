@@ -62,12 +62,33 @@ public final class Results {
       boolean fractional,
       BigDecimal price,
       boolean active,
-      BigDecimal minOrderQuantity) {}
+      BigDecimal minOrderQuantity,
+      List<SellingUnit> sellingUnits) {}
+
+  /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
+  public record SellingUnit(
+      long id,
+      long unitId,
+      String unit,
+      boolean fractional,
+      int contains,
+      BigDecimal price,
+      boolean active) {}
 
   public record PriceTier(long id, String name, boolean active) {}
 
+  /** A product's prices on a tier: its base unit's, and those of the bigger units it is sold by. */
   public record TierProductPrice(
-      long productId, String productName, String unit, BigDecimal basePrice, BigDecimal tierPrice) {}
+      long productId,
+      String productName,
+      long sellingUnitId,
+      String unit,
+      BigDecimal basePrice,
+      BigDecimal tierPrice,
+      List<TierSellingUnitPrice> sellingUnits) {}
+
+  public record TierSellingUnitPrice(
+      long sellingUnitId, String unit, int contains, BigDecimal basePrice, BigDecimal tierPrice) {}
 
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 
@@ -109,6 +130,11 @@ public final class Results {
       Long priceTierId,
       List<Integer> deliveryDays) {}
 
+  /** A unit a reseller may order a product by, at the reseller's price. */
+  public record CatalogSellingUnit(
+      long id, String unit, boolean fractional, int contains, BigDecimal price) {}
+
+  /** A product a reseller may order. The minimum and what is ordered are in its base unit. */
   public record CatalogProduct(
       long id,
       String name,
@@ -116,9 +142,11 @@ public final class Results {
       boolean fractional,
       BigDecimal price,
       BigDecimal minOrderQuantity,
-      BigDecimal orderedQuantity) {}
+      BigDecimal orderedQuantity,
+      List<CatalogSellingUnit> sellingUnits) {}
 
   public record OrderLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,
@@ -200,6 +228,7 @@ public final class Results {
       List<RecentOrder> recentOrders) {}
 
   public record QuoteLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,
@@ -243,6 +272,7 @@ public final class Results {
       List<QuoteLine> lines) {}
 
   public record DiscrepancyLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,
@@ -294,6 +324,7 @@ public final class Results {
       String staffName,
       Long invitationId,
       String unitName,
+      String sellingUnitUnit,
       List<AuditChange> changes) {}
 
   public record AuditChange(Audit.Field field, String from, String to) {}

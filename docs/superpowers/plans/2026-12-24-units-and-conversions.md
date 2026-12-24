@@ -154,8 +154,10 @@ every response that shows a unit.
 ### Rules (`domain`, pure)
 
 - `UnitRules` (A): `MAX_UNITS = 50`; `allows(boolean fractional, BigDecimal quantity)` (the body of
-  today's `Unit.allows`); `legacyCode(String code, boolean fractional)` (`code`, else `kg` or
-  `pc`). `domain/Unit` (the enum) is deleted in A once nothing reads it.
+  today's `Unit.allows`); `legacyCode(String code, boolean fractional)` (`kg` if
+  `fractional`, whatever the code; else `pack` for that code, else `pc`. Built so in B: the
+  previous release judges a quantity by the code alone). `domain/Unit` (the enum) is deleted in A
+  once nothing reads it.
 - `SellingUnitRules` (B): `MIN_CONTAINS = 2`, `MAX_CONTAINS = 1000`, `MAX_PER_PRODUCT = 5`;
   `fractionsFit(boolean baseFractional, boolean unitFractional)` (false only for a fractional unit
   over a whole base).
@@ -228,8 +230,9 @@ PR B:
   tier's price list out of `PriceTiers` (218 lines), now per selling unit. The list stays one row
   per product with the bigger units nested. The two product-level operations stay in the contract
   and mean the base selling unit.
-- `Pricing` hands out priced selling units: `PricedLine(index, product, sellingUnit, unitName,
-  fractional, baseUnitName, quantity, price, total)`. Price: the reseller's tier price for that
+- `Pricing` hands out priced selling units: `PricedLine(index, product, sellingUnit,
+  baseUnitName, code, quantity, price, total)`; the line's unit name and `fractional` are read from
+  `sellingUnit`, and `code` is what `legacyCode` needs. Price: the reseller's tier price for that
   selling unit, else its own. It refuses a retired selling unit and an inactive product ("no
   longer available").
 - `OrderMinimums`: sums `baseQuantity`; this order counts each product's lines together; the
@@ -279,8 +282,10 @@ PR B:
   `@Positive Long unitId`; `unit` stays `pack|kg|pc` but optional (`@NotNull` goes). Exactly one
   of the two: a body with neither, or with both, is 422 on the key `unitId`, "Choose a unit"
   (`rows[i].unitId` in an import; decision 31). A `unit` outside the three stays 422 on `unit`.
-- `Inputs`, B: `SellingUnit(@NotNull @Positive Long unitId, @NotNull @Min(2) @Max(1000) Integer
-  contains, price as a product's)`; `SellingUnitEdit(price, Boolean active)`. `Inputs.Line` and
+- `Inputs`, B: `SellingUnit(@NotNull @Positive Long unitId, @NotNull @Min(2) @Max(1000)
+  @Digits(integer = 4, fraction = 0) BigDecimal contains, price as a product's)` (a `BigDecimal`
+  because an `Integer` would read 2.5 as 2; the contract still says integer);
+  `SellingUnitEdit(price, Boolean active)`. `Inputs.Line` and
   `Inputs.DiscrepancyLine` gain `@Positive Long sellingUnitId`; `productId` stays `@Positive` and
   becomes optional; exactly one of the two, else 422 on `lines[i].sellingUnitId`, "Name one
   item". The `productId` form is removed by PI10.
@@ -348,7 +353,9 @@ Both are expand-only (outline 1.3) and each says in its header what the previous
   unique `(variant_id, unit_id) WHERE active`. One base row per product from `product.price`.
 - `selling_unit_tier_price(id, tenant_id, selling_unit_id, price_tier_id, price > 0, UNIQUE
   (tenant_id, selling_unit_id, price_tier_id), composite FKs)`, index by tier; copied from
-  `product_tier_price`.
+  `product_tier_price`, which is locked (`SHARE ROW EXCLUSIVE`) before the copy: the previous
+  release serves while the file runs, and a tier price it wrote between the copy and the mirror
+  trigger would be lost (added after the round 1 review of PR B).
 - The three line tables: `selling_unit_id BIGINT` with its composite FK (nullable until PI10),
   backfilled to the product's base (the report table with its trigger disabled as in A; captured
   `unit_name` and `fractional` are not touched); `contains INTEGER NOT NULL DEFAULT 1 CHECK
@@ -577,7 +584,7 @@ operation.
 
 | # | Behaviour | Class | Fails first because |
 |---|---|---|---|
-| D1 | `UnitRules.allows`: a whole unit refuses 1.5 and takes 2 and 2.000; a fractional one takes 0.001. `legacyCode`: the code, else `kg` or `pc`. `UnitTest`'s cases are all here | `domain/UnitRulesTest` (new) | stub |
+| D1 | `UnitRules.allows`: a whole unit refuses 1.5 and takes 2 and 2.000; a fractional one takes 0.001. `legacyCode`: `kg` for a fractional unit, else `pack` for that code, else `pc`. `UnitTest`'s cases are all here | `domain/UnitRulesTest` (new) | stub |
 | M1 | `unit` exists with its columns; the three line tables have `unit_name` and `fractional`; refused: a 21-character or untrimmed name, a `code` outside the three, a second row of one code, two active rows whose names differ only by case, a product pointing at another tenant's unit | `api/UnitSchemaTest` (new) | no table |
 | MG1 | The backfill, on rows that exist before the file runs. `MigrationScratch` (new test helper: a new schema, the migration files run in order up to a version, as `IdentityPersistenceTest.migrationPreservesExistingBusinessesAndCreatesUsableUserSequence` does) is built at the version before, with two businesses, products in pack, kg and pc, a tier price, and an order, a quote and a report line of each unit, one line's `unit` not its product's. After the file: each business has the three units; each product its `unit_id`; each line `unit_name` and `fractional` from its own `unit`; the report lines are filled and `discrepancy_line` still refuses an update | `api/UnitMigrationTest` (new) | the file is not there (`assertNotNull`) |
 | M2 | With the PI8 release's own statements: a business inserted alone has the three units at commit; a product inserted with `unit = 'kg'` and no `unit_id` gets the seeded kg; an update of `unit` alone moves `unit_id`; an update of both leaves `unit_id` as written; each of the three line inserts gets the product's unit's name and `fractional` from its `unit`; a `kg` line of a product now on pack gets the seeded kg's name and `true` | `api/PreviousReleaseUnitWritesTest` (new) | no trigger |
@@ -883,6 +890,20 @@ Decided at the final review of PR A, 2026-12-24, the same way (Claude, under Jas
     `line_fill_item` reads the order's line. It stays for an accepted quote: that release links the
     quote to its order after it has written the lines, so a trigger on the line cannot find it.
 
+Decided in the build of PR B and its round 1 review, 2026-12-24, the same way (Claude, under
+Jason's delegation of 2026-12-03):
+
+37. **A selling unit whose own unit is retired by now can be restored.** A retired unit cannot be
+    newly picked, but a product keeps the unit it has, and the same goes for a selling unit.
+38. **When a line and a bigger selling unit both keep a product's base unit, the refusal is
+    "Unit cannot change after ordering"**, today's words.
+39. **One selling unit takes one change at a time in the dialog**: its price does not open while
+    the row saves, and its switch is off while the price is edited. Each change sends the price
+    and answers with the whole selling unit, so two at once could put an old price back. That
+    holds only while the dialog stays open: a save still running after Done can be answered after
+    a later one. So the page also reloads its products after each selling unit added or saved, as
+    it does after a saved product (added after the round 2 review).
+
 ### Open for Jason
 
 None blocks the build; each has the default above.
@@ -919,6 +940,8 @@ None blocks the build; each has the default above.
   minimum already refuses on every line of the product. `MigrationScratch` is there to reuse.
   Test fixtures that insert a business or a product by SQL rely on the shim today and must write
   units, a variant and a base themselves.
+- PI10's build also runs the real-stack tier after each green commit that changes the order page.
+  In PR B it ran only at the end, and older specs of that tier were red for several commits.
 - PI11: `base_quantity` on `order_line` is the committed and delivered figure; every write under a
   product already takes its lock.
 

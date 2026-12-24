@@ -4,7 +4,7 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 import java.util.Optional;
 
-/** A named per-reseller price tier. Its per-product prices live in {@link ProductTierPrice}. */
+/** A named per-reseller price tier. Its prices live in {@link SellingUnitTierPrice}. */
 @Entity
 @Table(name = "price_tier")
 public class PriceTier extends PanacheEntityBase {

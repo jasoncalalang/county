@@ -88,22 +88,49 @@ public final class Views {
       BigDecimal price,
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
-          BigDecimal minOrderQuantity) {}
+          BigDecimal minOrderQuantity,
+      @Schema(
+              description =
+                  "The units it is sold by: its base unit, whose price is the product's, then the"
+                      + " bigger ones in the order they were added")
+          List<SellingUnit> sellingUnits) {}
+
+  @Schema(name = "SellingUnitView", description = "A unit a product is sold by")
+  public record SellingUnit(
+      long id,
+      long unitId,
+      String unit,
+      boolean fractional,
+      @Schema(description = "How many of the product's base unit it holds; 1 for the base unit")
+          int contains,
+      BigDecimal price,
+      @Schema(description = "A retired one cannot be ordered") boolean active) {}
+
+  @Schema(name = "CatalogSellingUnitView")
+  public record CatalogSellingUnit(
+      long id,
+      String unit,
+      boolean fractional,
+      @Schema(description = "How many of the product's base unit it contains; 1 for that unit")
+          int contains,
+      @Schema(description = "The reseller's price for one") BigDecimal price) {}
 
   @Schema(name = "CatalogProductView")
   public record CatalogProduct(
       long id,
       String name,
-      String unit,
+      @Schema(description = "The base unit's name; both quantities are counted in it") String unit,
       boolean fractional,
-      BigDecimal price,
+      @Schema(description = "The reseller's price for one base unit") BigDecimal price,
       @Schema(description = "Least the reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
       @Schema(
               description =
                   "What the reseller has already ordered of this product for the delivery date,"
                       + " without cancelled orders")
-          BigDecimal orderedQuantity) {}
+          BigDecimal orderedQuantity,
+      @Schema(description = "What it may be ordered by, the base unit first; retired ones are left out")
+          List<CatalogSellingUnit> sellingUnits) {}
 
   @Schema(name = "ResellerView")
   public record Reseller(
@@ -122,11 +149,24 @@ public final class Views {
   @Schema(name = "PriceTierView")
   public record PriceTier(long id, String name, boolean active) {}
 
-  @Schema(name = "TierProductPriceView")
+  @Schema(
+      name = "TierProductPriceView",
+      description = "A product's prices on a tier: its base unit's, and those of its bigger units")
   public record TierProductPrice(
       long productId,
       String productName,
+      @Schema(description = "The product's base unit") long sellingUnitId,
       String unit,
+      BigDecimal basePrice,
+      @Schema(nullable = true) BigDecimal tierPrice,
+      @Schema(description = "The bigger units it is sold by, in the order they were added")
+          List<TierSellingUnitPrice> sellingUnits) {}
+
+  @Schema(name = "TierSellingUnitPriceView", description = "A bigger unit's prices on a tier")
+  public record TierSellingUnitPrice(
+      long sellingUnitId,
+      String unit,
+      @Schema(description = "How many of the product's base unit it holds") int contains,
       BigDecimal basePrice,
       @Schema(nullable = true) BigDecimal tierPrice) {}
 
@@ -135,6 +175,7 @@ public final class Views {
 
   @Schema(name = "OrderLineView")
   public record OrderLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,
@@ -309,6 +350,7 @@ public final class Views {
 
   @Schema(name = "QuoteLineView")
   public record QuoteLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,
@@ -366,6 +408,7 @@ public final class Views {
 
   @Schema(name = "DiscrepancyLineView")
   public record DiscrepancyLine(
+      long sellingUnitId,
       long productId,
       String productName,
       String unit,
@@ -419,6 +462,8 @@ public final class Views {
                 "tier_price_cleared",
                 "unit_created",
                 "unit_updated",
+                "selling_unit_created",
+                "selling_unit_updated",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -449,6 +494,8 @@ public final class Views {
       @Schema(nullable = true) String staffName,
       @Schema(nullable = true) Long invitationId,
       @Schema(nullable = true) String unitName,
+      @Schema(nullable = true, description = "The unit of the product's selling unit")
+          String sellingUnitUnit,
       List<AuditChange> changes) {}
 
   @Schema(
@@ -462,6 +509,7 @@ public final class Views {
                 "name",
                 "unit",
                 "fractional",
+                "contains",
                 "price",
                 "active",
                 "min_order_quantity",

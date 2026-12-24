@@ -25,6 +25,7 @@ final class DiscrepancyViews {
             .map(
                 l ->
                     new Views.DiscrepancyLine(
+                        l.sellingUnitId(),
                         l.productId(),
                         l.productName(),
                         l.unit(),

@@ -4,11 +4,14 @@ import {
   canFile,
   discrepancyApiErrors,
   discrepancyInput,
+  findLine,
   receivedDefaults,
   resolveBody,
   canResolve,
   type FormErrors,
 } from "../discrepancy";
+import type { OrderLineView } from "../api-types";
+import { rekeyed } from "../items";
 import { resellerApi, type Fetch } from "./api";
 import { confirmResolvePage, reportFormPage, reportPage, type ReportFormState } from "./discrepancy-render";
 import { confirmationPage, unavailablePage } from "./render";
@@ -18,6 +21,12 @@ const reportUrl = (token: string, id: number) => `${base(token)}/orders/${id}/di
 const noErrors = (): FormErrors => ({ lines: {} });
 
 type Options = { state?: ReportFormState; notice?: string; status?: number };
+
+/** What was typed and refused, each on the box of its line: a page from before selling units named products. */
+function onLines({ received, note, errors }: ReportFormState, lines: OrderLineView[]): ReportFormState {
+  const byLine = (values: Record<string, string>) => rekeyed(values, (key) => findLine(lines, key));
+  return { received: byLine(received), note, errors: { ...errors, lines: byLine(errors.lines) } };
+}
 
 /**
  * The order's report, or the form for one, or why neither: read both fresh and show what is
@@ -34,7 +43,7 @@ async function render(token: string, id: number, fetchImpl: Fetch | undefined, o
     return htmlResponse(confirmationPage(token, order.body, "Only a delivered order can be reported."), 409);
   }
   const { state } = options;
-  const form = state ?? { received: receivedDefaults(order.body.lines), note: "", errors: noErrors() };
+  const form = state ? onLines(state, order.body.lines) : { received: receivedDefaults(order.body.lines), note: "", errors: noErrors() };
   const page = reportFormPage(token, order.body, crypto.randomUUID(), form);
   if (options.status || state) return htmlResponse(page, options.status ?? 422);
   return htmlResponse(page, 200, PRICE_LIST_CACHE);
@@ -55,15 +64,16 @@ export async function fileDiscrepancy(token: string, rawId: string, form: FormDa
 
   const received: Record<string, string> = {};
   for (const [name, value] of form.entries()) {
-    const match = /^r(\d+)$/.exec(name);
-    if (match) received[match[1]] = String(value);
+    // `rs7` is selling unit 7. `r3` is product 3, on a page from before selling units.
+    const key = /^r(s?\d+)$/.exec(name)?.[1];
+    if (key) received[key] = String(value);
   }
   const note = String(form.get("note") ?? "").slice(0, 500);
-  const key = String(form.get("idempotencyKey") ?? "");
+  const idempotencyKey = String(form.get("idempotencyKey") ?? "");
   const again = (errors: FormErrors, status?: number) => render(token, id, fetchImpl, { state: { received, note, errors }, status });
 
-  if (!/^[0-9a-f-]{36}$/i.test(key)) return again({ lines: {}, form: "Please report the problem again." });
-  const input = discrepancyInput({ received, note }, order.body.lines, key);
+  if (!/^[0-9a-f-]{36}$/i.test(idempotencyKey)) return again({ lines: {}, form: "Please report the problem again." });
+  const input = discrepancyInput({ received, note }, order.body.lines, idempotencyKey);
   if (!input.ok) return again(input.errors);
 
   const filed = await api.fileReport(token, id, input.input);

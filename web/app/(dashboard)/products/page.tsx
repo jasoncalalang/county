@@ -12,12 +12,14 @@ import {
   type ProductErrors,
 } from "@/lib/dashboard/product-form";
 import { isOwner } from "@/lib/dashboard/roles";
+import { withSellingUnit } from "@/lib/dashboard/selling-units";
 import { unitChoices } from "@/lib/dashboard/units";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { LoadMore } from "../_components/load-more";
 import { ProductCard, ProductRow, type Editing } from "../_components/product-row";
+import { SellingUnitsDialog } from "../_components/selling-units-dialog";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
 import ui from "../../ui.module.css";
@@ -28,6 +30,7 @@ export default function ProductsPage() {
   const owner = isOwner(role);
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
+  const [selling, setSelling] = useState<number | null>(null);
 
   const {
     rows: products,
@@ -64,7 +67,7 @@ export default function ProductsPage() {
     }
   }
 
-  const shared = { units, owner, editing, onEdit: setEditing, onSave: save };
+  const shared = { units, owner, editing, onEdit: setEditing, onSave: save, onSellingUnits: (p: ProductView) => setSelling(p.id) };
 
   return (
     <>
@@ -136,6 +139,16 @@ export default function ProductsPage() {
         </>
       )}
 
+      <SellingUnitsDialog
+        product={products?.find((p) => p.id === selling) ?? null}
+        units={units}
+        onClose={() => setSelling(null)}
+        onSaved={(productId, saved) => {
+          editProducts((all) => all.map((p) => (p.id === productId ? withSellingUnit(p, saved) : p)));
+          // Reload: the dialog may have been closed since, and a later save answered before this one.
+          reload();
+        }}
+      />
       {owner && (
         <AddProduct
           open={adding}

@@ -463,7 +463,13 @@ class ProductImportApiTest {
         .statusCode(200)
         .body("items.unit", contains("Tray", "kg"))
         .body("items.unitId[0]", is((int) u.tray()))
-        .body("items.minOrderQuantity", contains(2, 0));
+        .body("items.minOrderQuantity", contains(2, 0))
+        // Plan PI9, U1
+        .body("items[0].sellingUnits.unit", contains("Tray"))
+        .body("items[0].sellingUnits.contains", contains(1))
+        .body("items[0].sellingUnits.price", contains(120.0f))
+        .body("items[1].sellingUnits.unit", contains("kg"))
+        .body("items[1].sellingUnits.price", contains(60.0f));
     try (Connection c = source.getConnection()) {
       var entries = AuditRows.entries(c, u.tenant());
       assertEquals("product_created", entries.getFirst().get("action"));

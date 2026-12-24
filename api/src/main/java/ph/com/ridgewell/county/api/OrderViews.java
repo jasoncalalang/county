@@ -28,6 +28,7 @@ final class OrderViews {
             .map(
                 l ->
                     new Views.OrderLine(
+                        l.sellingUnitId(),
                         l.productId(),
                         l.productName(),
                         l.unit(),
@@ -99,7 +100,13 @@ final class OrderViews {
                         p.fractional(),
                         p.price(),
                         Quantity.wire(p.minOrderQuantity()),
-                        Quantity.wire(p.orderedQuantity())))
+                        Quantity.wire(p.orderedQuantity()),
+                        p.sellingUnits().stream()
+                            .map(
+                                u ->
+                                    new Views.CatalogSellingUnit(
+                                        u.id(), u.unit(), u.fractional(), u.contains(), u.price()))
+                            .toList()))
             .toList(),
         c.recentOrders().stream()
             .map(

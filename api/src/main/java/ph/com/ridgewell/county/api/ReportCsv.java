@@ -29,7 +29,10 @@ final class ReportCsv {
           "Quantity",
           "Unit price",
           "Line total",
-          "Note");
+          "Note",
+          "Contains",
+          "Base quantity",
+          "Base unit");
 
   static final List<String> SALES_BY_RESELLER =
       List.of("Reseller", "Mobile", "Orders", "Sales", "Paid", "Unpaid");
@@ -57,7 +60,10 @@ final class ReportCsv {
                 Csv.quantity(l.quantity()),
                 Csv.money(l.unitPrice()),
                 Csv.money(l.lineTotal()),
-                Csv.text(l.note())));
+                Csv.text(l.note()),
+                Integer.toString(l.contains()),
+                Csv.quantity(l.baseQuantity()),
+                Csv.text(l.baseUnit())));
   }
 
   static byte[] salesByReseller(List<ReportRows.ResellerSales> rows) {

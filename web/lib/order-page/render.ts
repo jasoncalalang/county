@@ -1,10 +1,10 @@
 // The reseller's pages (interface design, section 7). Every page is a full HTML document with
 // the stylesheet and the optional script inlined; every action is a link or a form post.
-import type { CatalogProductView, CatalogView, DiscrepancyView, OrderView, QuoteStatus, QuoteSummaryView, QuoteView } from "../api-types";
+import type { CatalogView, DiscrepancyView, OrderView, QuoteStatus, QuoteSummaryView, QuoteView } from "../api-types";
 import { DISCREPANCY_STATUS_LABEL } from "../discrepancy";
 import { formatClock, formatMoney, formatShortDate, manilaClock, manilaDate, QUOTE_STATUS_LABEL, quoteNumber, STATUS_LABEL, type Status } from "../format";
-import { quantityAttrs, takesFractions } from "../quantity";
 import { html, raw, type Html } from "./html";
+import { productRows } from "./product-rows";
 import { ORDER_PAGE_SCRIPT } from "./script";
 import { ORDER_PAGE_CSS } from "./styles";
 
@@ -33,13 +33,6 @@ function cancelForm(token: string, order: { id: number; number: number }, back: 
   return html`<form method="post" action="${orderPath(token, order.id)}/cancel" data-confirm="Cancel order #${order.number}?"><input type="hidden" name="back" value="${back}"><button class="text danger" type="submit">${back === "list" ? "Cancel" : "Cancel order"}</button></form>`;
 }
 
-/** What a price-list row says under the name: unit, price, the minimum, and what is already ordered. */
-function productNotes(p: CatalogProductView): Html {
-  const minimum = p.minOrderQuantity > 0 ? ` · minimum ${p.minOrderQuantity} ${p.unit} per delivery date` : "";
-  const ordered = p.orderedQuantity > 0 ? html`<span class="small num">${p.orderedQuantity} ${p.unit} already ordered</span>` : "";
-  return html`<span class="small num">${p.unit} · ${formatMoney(p.price)}${minimum}</span>${ordered}`;
-}
-
 /** `Tue, 8 Dec at 8:00 AM`, in Manila time. */
 function formatOpensAt(iso: string): string {
   return `${formatShortDate(manilaDate(new Date(iso)))} at ${formatClock(manilaClock(iso))}`;
@@ -61,11 +54,11 @@ function orderingNotices(catalog: CatalogView): { closed: Html | ""; closesToday
 }
 
 export interface FormState {
-  /** Quantities as typed, by product id. */
+  /** Quantities as typed, by the key of what was ordered. */
   quantities: Record<string, string>;
   note: string;
-  /** Messages for the error block; `productId` links the message to its row. */
-  errors: { message: string; productId?: number }[];
+  /** Messages for the error block; `key` links the message to its row. */
+  errors: { message: string; key?: string }[];
 }
 
 export const EMPTY_FORM: FormState = { quantities: {}, note: "", errors: [] };
@@ -80,11 +73,11 @@ export function priceListPage(
   state: FormState = EMPTY_FORM,
   quotes: QuoteSummaryView[] = [],
 ): string {
-  const bad = new Set(state.errors.flatMap((e) => (e.productId === undefined ? [] : [e.productId])));
+  const bad = new Set(state.errors.flatMap((e) => (e.key === undefined ? [] : [e.key])));
   const errors = state.errors.length
     ? html`<div class="errors" role="alert" id="errors">${state.errors.map(
         (e) =>
-          html`<p>${e.productId === undefined ? e.message : html`<a href="#q${e.productId}">${e.message}</a>`}</p>`,
+          html`<p>${e.key === undefined ? e.message : html`<a href="#q${e.key}">${e.message}</a>`}</p>`,
       )}</div>`
     : "";
 
@@ -93,12 +86,7 @@ export function priceListPage(
   const form = catalog.products.length
     ? html`<form method="post" action="${orderPath(token)}" id="order">
 <input type="hidden" name="idempotencyKey" value="${idempotencyKey}">
-<div class="rows">${catalog.products.map(
-        (p) => {
-          const attrs = quantityAttrs(takesFractions(p));
-          return html`<label class="row${bad.has(p.id) ? " bad" : ""}" for="q${p.id}"><span><b>${p.name}</b>${productNotes(p)}</span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="q${p.id}" name="q${p.id}" value="${state.quantities[String(p.id)] ?? "0"}" data-price="${p.price}" aria-label="Quantity of ${p.name}"${off}></label>`;
-        },
-      )}</div>
+<div class="rows">${catalog.products.map((p) => productRows(p, { quantities: state.quantities, bad, closed: orderingClosed(catalog) }))}</div>
 <label class="block" for="note">Note for your supplier (optional)</label>
 <textarea id="note" name="note" maxlength="500" rows="3"${off}>${state.note}</textarea>
 <div class="bar"><p class="total num" id="total" aria-live="polite" hidden></p><button class="primary" type="submit"${off}>Place order</button></div>

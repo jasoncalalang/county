@@ -10,7 +10,8 @@ import { defaultExpiry, productFractions, quoteChoices, quoteInput, quoteSaveFai
 import { formatMoney, manilaDate, quoteNumber } from "@/lib/format";
 import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
-import { quantityAttrs, takesFractions } from "@/lib/quantity";
+import { sellingUnitsOf, unitText } from "@/lib/items";
+import { quantityAttrs } from "@/lib/quantity";
 import { Placeholder, useShell } from "../../_components/shell";
 import ui from "../../../ui.module.css";
 
@@ -108,18 +109,18 @@ export default function NewQuotePage() {
             sending.
           </p>
           <div className={ui.lineRows}>
-            {products.map((p) => {
-              const error = errors.quantities?.[String(p.id)];
-              const attrs = quantityAttrs(takesFractions(p));
+            {products.flatMap((p) => sellingUnitsOf(p).map((item) => {
+              const error = errors.quantities?.[item.key];
+              const attrs = quantityAttrs(item.fractional);
               return (
-                <div key={p.id} className={ui.lineRow}>
+                <div key={item.key} className={ui.lineRow}>
                   <span>
-                    <label htmlFor={`qty-${p.id}`}>
+                    <label htmlFor={`qty-${item.key}`}>
                       <strong>{p.name}</strong>
                     </label>
                     <br />
                     <span className={`${ui.small} ${ui.num}`}>
-                      {p.unit} · {formatMoney(p.price)}
+                      {unitText(item, p.unit)} · {formatMoney(item.price)}
                     </span>
                     {error && (
                       <>
@@ -129,21 +130,21 @@ export default function NewQuotePage() {
                     )}
                   </span>
                   <input
-                    id={`qty-${p.id}`}
+                    id={`qty-${item.key}`}
                     type="number"
                     inputMode={attrs.inputMode}
                     min={0}
                     max={9999}
                     step={attrs.step}
                     placeholder="0"
-                    aria-label={`Quantity of ${p.name}`}
+                    aria-label={`Quantity of ${item.name}`}
                     aria-invalid={Boolean(error)}
-                    value={quantities[String(p.id)] ?? ""}
-                    onChange={(e) => setQuantities((all) => ({ ...all, [String(p.id)]: e.target.value }))}
+                    value={quantities[item.key] ?? ""}
+                    onChange={(e) => setQuantities((all) => ({ ...all, [item.key]: e.target.value }))}
                   />
                 </div>
               );
-            })}
+            }))}
           </div>
           {errors.lines && (
             <p className={ui.fieldError} role="alert" style={{ marginTop: -8, marginBottom: 16 }}>

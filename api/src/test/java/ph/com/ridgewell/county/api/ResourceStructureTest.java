@@ -183,7 +183,10 @@ class ResourceStructureTest {
     // And the imports, which PI8 added with them.
     before.keySet().removeIf(operation -> operation.matches("[A-Z]+ imports(/.*)?"));
     // And the units, which PI9 added after that.
-    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ units(/.*)?"));
+    before
+        .keySet()
+        .removeIf(
+            operation -> operation.matches("[A-Z]+ (units(/.*)?|products/\\{id}/selling-units(/.*)?)"));
     return before;
   }
 
@@ -205,6 +208,9 @@ class ResourceStructureTest {
 
   private static Map<String, String> areas() {
     Map<String, String> areas = new LinkedHashMap<>();
+    areas.put(
+        "products/{id}/selling-units/{sellingUnitId}/tier-prices", "OwnerPriceTierResource");
+    areas.put("products/{id}/selling-units", "OwnerSellingUnitResource");
     areas.put("products/{id}/tier-prices", "OwnerPriceTierResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
@@ -334,6 +340,19 @@ class ResourceStructureTest {
   }
 
   @Test
+  void theSellingUnitsAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    assertEquals(
+        Set.of(
+            "POST products/{id}/selling-units",
+            "PUT products/{id}/selling-units/{sellingUnitId}"),
+        operations("OwnerSellingUnitResource"));
+    Class<?> resource = load(API + "OwnerSellingUnitResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+    for (Method m : resource.getDeclaredMethods())
+      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
+  }
+
+  @Test
   void theInvitedPersonsInvitationsAreOnlyInTheInvitationResource() {
     assertEquals(
         Set.of("GET invitations", "POST invitations/{id}/accept"), operations("InvitationResource"));
@@ -374,6 +393,8 @@ class ResourceStructureTest {
             "GET price-tiers/{id}/prices",
             "PUT products/{id}/tier-prices/{tierId}",
             "DELETE products/{id}/tier-prices/{tierId}",
+            "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
+            "DELETE products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
             "PUT resellers/{id}/price-tier"),
         operations("OwnerPriceTierResource"));
   }

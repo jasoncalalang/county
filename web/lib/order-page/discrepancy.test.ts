@@ -275,6 +275,84 @@ describe("filing a report", () => {
   });
 });
 
+// Plan PI9, W12: Case and Pack of one product are two lines, and product 3's number is also that
+// of a selling unit of another product.
+describe("a report on an order by the case and by the pack", () => {
+  const sold: OrderView = {
+    ...order,
+    lines: [
+      { sellingUnitId: 3, productId: 1, productName: "Longganisa", unit: "Pack", fractional: false, quantity: 2, price: 110, total: 220 },
+      { sellingUnitId: 7, productId: 1, productName: "Longganisa", unit: "Case", fractional: false, quantity: 1, price: 2400, total: 2400 },
+      { sellingUnitId: 5, productId: 3, productName: "Tocino", unit: "Kilo", fractional: true, quantity: 5, price: 320, total: 1600 },
+    ],
+  };
+  const file = async (fields: Record<string, string>) => {
+    const response = await fileDiscrepancy(TOKEN, "41", form({ idempotencyKey: KEY, note: "", ...fields }), fakeFetch);
+    return { status: response.status, page: await response.text(), sent: posted(`POST ${D}`)[0]?.body as { lines: unknown } | undefined };
+  };
+
+  beforeEach(() => {
+    routes[`GET ${O}`] = () => ({ status: 200, body: sold });
+    routes[`POST ${D}`] = () => ({ status: 201, body: report });
+  });
+
+  test("has a box for each line, named by its selling unit and labelled with its unit", async () => {
+    const page = await (await showDiscrepancy(TOKEN, "41", fakeFetch)).text();
+
+    expect(page).toMatch(/id="rs3" name="rs3" value="2" aria-label="Received quantity of Longganisa, Pack"/);
+    expect(page).toMatch(/id="rs7" name="rs7" value="1" aria-label="Received quantity of Longganisa, Case"/);
+    expect(page).toMatch(/step="0.001"[^>]*id="rs5" name="rs5" value="5"/);
+    expect(page).toContain("Ordered 1 Case");
+  });
+
+  test("sends what is typed under rs7 as selling unit 7", async () => {
+    const { status, sent } = await file({ rs3: "2", rs7: "0", rs5: "5" });
+
+    expect(status).toBe(303);
+    expect(sent?.lines).toEqual([{ sellingUnitId: 7, receivedQuantity: 0 }]);
+  });
+
+  test("a form from before selling units names a product, never the selling unit of that number", async () => {
+    const { status, sent } = await file({ r3: "4.5" });
+
+    expect(status).toBe(303);
+    expect(sent?.lines).toEqual([{ productId: 3, receivedQuantity: 4.5 }]);
+  });
+
+  test("a bad quantity names the unit, links to its box and keeps what was typed", async () => {
+    const { status, page } = await file({ rs3: "1", rs7: "0.5", rs5: "5" });
+
+    expect(status).toBe(422);
+    expect(page).toContain('<a href="#rs7">Longganisa, Case: Enter a whole number from 0 to 9999.</a>');
+    expect(page.match(/class="row bad"/g)).toHaveLength(1);
+    expect(page).toContain('name="rs7" value="0.5"');
+    expect(page).toContain('name="rs3" value="1"');
+  });
+
+  test("a refused form from before selling units comes back on the product's first line", async () => {
+    const { page } = await file({ r1: "0.5", r3: "4.5" });
+
+    expect(page).toContain('<a href="#rs3">Longganisa, Pack: Enter a whole number from 0 to 9999.</a>');
+    expect(page).toContain('name="rs3" value="0.5"');
+    expect(page).toContain('name="rs5" value="4.5"');
+  });
+
+  test("the API's message on a line comes back on that line", async () => {
+    routes[`POST ${D}`] = () => ({ status: 422, body: { status: 422, errors: { "lines[0].sellingUnitId": "This item is not on the order" } } });
+    const { page } = await file({ rs3: "2", rs7: "0", rs5: "5" });
+
+    expect(page).toContain('<a href="#rs7">Longganisa, Case: This item is not on the order.</a>');
+  });
+
+  test("markup in a unit's name is shown as text in the label", async () => {
+    routes[`GET ${O}`] = () => ({ status: 200, body: { ...sold, lines: [{ ...sold.lines[1], unit: '"><img src=x>' }] } });
+    const page = await (await showDiscrepancy(TOKEN, "41", fakeFetch)).text();
+
+    expect(page).not.toContain("<img");
+    expect(page).toContain('aria-label="Received quantity of Longganisa, &quot;&gt;&lt;img src=x&gt;"');
+  });
+});
+
 describe("the report", () => {
   test("a report the reseller filed shows the lines, shortfall and note, and waits for the supplier", async () => {
     routes[`GET ${D}`] = () => ({ status: 200, body: report });

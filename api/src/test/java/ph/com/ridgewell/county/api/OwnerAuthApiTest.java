@@ -65,7 +65,11 @@ class OwnerAuthApiTest {
           "post /api/imports/resellers",
           "get /api/units",
           "post /api/units",
-          "put /api/units/{id}");
+          "put /api/units/{id}",
+          "post /api/products/{id}/selling-units",
+          "put /api/products/{id}/selling-units/{sellingUnitId}",
+          "put /api/products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
+          "delete /api/products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}");
 
   /** Every owner operation in the contract, as "verb path". */
   @SuppressWarnings("unchecked")

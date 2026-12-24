@@ -72,7 +72,7 @@ test("a new link expires in 90 days, then reads as expired and answers 404, also
   const viaApi = await fetch(`${API_URL}/order/${token}/orders`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ lines: [{ productId: Number(product.slice(1)), quantity: 1 }], idempotencyKey: key }),
+    body: JSON.stringify({ lines: [{ sellingUnitId: Number(product.slice("qs".length)), quantity: 1 }], idempotencyKey: key }),
   });
   expect(viaApi.status).toBe(404);
   await reseller.context().close();

@@ -29,6 +29,8 @@ interface Props {
   onEdit: (editing: Editing) => void;
   /** Resolves with whether the change was saved. */
   onSave: (product: ProductView, change: Partial<ProductInput>) => Promise<boolean>;
+  /** Opens the units the product is sold by. */
+  onSellingUnits: (product: ProductView) => void;
 }
 
 /** What each text cell edits inline: its label, where the editor starts and how it checks. */
@@ -106,6 +108,13 @@ function ActiveCell({ product, owner, onSave }: Props) {
   );
 }
 
+const SellingUnitsButton = ({ product, owner, onSellingUnits }: Props) =>
+  owner && (
+    <button type="button" className={ui.textButton} aria-label={`Selling units of ${product.name}`} onClick={() => onSellingUnits(product)}>
+      Selling units
+    </button>
+  );
+
 const NameCell = (props: Props) => (
   <TextCell {...props} field="name">
     {props.product.name}
@@ -126,7 +135,10 @@ export function ProductRow(props: Props) {
   return (
     <tr className={props.product.active ? undefined : ui.inactiveRow}>
       <td>
-        <NameCell {...props} />
+        <div className={ui.cardLine}>
+          <NameCell {...props} />
+          <SellingUnitsButton {...props} />
+        </div>
       </td>
       <td>
         <UnitCell {...props} />
@@ -163,6 +175,7 @@ export function ProductCard(props: Props) {
       </div>
       <div className={ui.cardLine}>
         <ActiveCell {...props} />
+        <SellingUnitsButton {...props} />
       </div>
     </li>
   );

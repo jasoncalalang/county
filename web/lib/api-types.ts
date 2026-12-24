@@ -107,6 +107,34 @@ export interface ProductView {
   active: boolean;
   /** Least a reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
+  /** Its base unit first, retired ones too. Absent from an API release before selling units. */
+  sellingUnits?: SellingUnitView[];
+}
+
+/** A unit a product is sold by, with its own price (plan PI9). */
+export interface SellingUnitView {
+  id: number;
+  unitId: number;
+  /** The unit's name now. */
+  unit: string;
+  fractional: boolean;
+  /** How many of the product's base unit it holds; 1 for the base unit itself. */
+  contains: number;
+  price: number;
+  /** A retired one cannot be ordered. */
+  active: boolean;
+}
+
+export interface SellingUnitInput {
+  unitId: number;
+  contains: number;
+  price: number;
+}
+
+export interface SellingUnitEditInput {
+  price: number;
+  /** Left out, the stored state is kept. */
+  active?: boolean;
 }
 
 export interface ProductInput {
@@ -117,6 +145,9 @@ export interface ProductInput {
   /** Left out, the stored minimum is kept. */
   minOrderQuantity?: number;
 }
+
+/** What a line sent to the API names: a selling unit, or a product by its base unit. */
+export type LineItem = { sellingUnitId: number } | { productId: number };
 
 /** What a file import created (plan PI8). */
 export interface ImportView {
@@ -156,6 +187,19 @@ export interface TierProductPriceView {
   productId: number;
   productName: string;
   unit: string;
+  basePrice: number;
+  tierPrice: number | null;
+  /** The product's base unit. Absent from an API release before selling units, as is the list. */
+  sellingUnitId?: number;
+  /** The bigger units it is sold by, in the order they were added. */
+  sellingUnits?: TierSellingUnitPriceView[];
+}
+
+/** The two prices of a bigger unit of a product on a price tier. */
+export interface TierSellingUnitPriceView {
+  sellingUnitId: number;
+  unit: string;
+  contains: number;
   basePrice: number;
   tierPrice: number | null;
 }
@@ -205,6 +249,8 @@ export interface OrderCountsView {
 }
 
 export interface OrderLineView {
+  /** What was ordered. Absent from an API release before selling units. */
+  sellingUnitId?: number;
   productId: number;
   productName: string;
   unit: string;
@@ -252,6 +298,20 @@ export interface CatalogProductView {
   minOrderQuantity: number;
   /** What the reseller has already ordered of it for the delivery date shown. */
   orderedQuantity: number;
+  /**
+   * What it may be ordered by, its base unit first. Absent from an API release before selling
+   * units: then it is ordered by its own unit, at its own price.
+   */
+  sellingUnits?: CatalogSellingUnitView[];
+}
+
+export interface CatalogSellingUnitView {
+  id: number;
+  unit: string;
+  fractional: boolean;
+  /** How many of the product's base unit it holds; 1 for that unit. */
+  contains: number;
+  price: number;
 }
 
 export interface RecentOrderView {
@@ -339,6 +399,8 @@ export interface Problem {
 export type QuoteStatus = "draft" | "sent" | "accepted" | "declined" | "expired" | "cancelled";
 
 export interface QuoteLineView {
+  /** What was ordered. Absent from an API release before selling units. */
+  sellingUnitId?: number;
   productId: number;
   productName: string;
   unit: string;
@@ -380,7 +442,7 @@ export interface QuoteView extends QuoteSummaryView {
 
 export interface QuoteInput {
   resellerId: number;
-  lines: { productId: number; quantity: number }[];
+  lines: (LineItem & { quantity: number })[];
   note?: string;
   /** Last day the reseller can accept, `YYYY-MM-DD` in the business timezone. */
   expiresOn: string;
@@ -390,6 +452,8 @@ export type DiscrepancyStatus = "open" | "approved" | "declined";
 export type DiscrepancyParty = "owner" | "reseller";
 
 export interface DiscrepancyLineView {
+  /** What was ordered. Absent from an API release before selling units. */
+  sellingUnitId?: number;
   productId: number;
   productName: string;
   unit: string;
@@ -432,7 +496,7 @@ export interface DiscrepancySummaryView {
 
 /** Only the lines whose received quantity differs from the order are sent. */
 export interface DiscrepancyInput {
-  lines: { productId: number; receivedQuantity: number }[];
+  lines: (LineItem & { receivedQuantity: number })[];
   note?: string;
   idempotencyKey: string;
 }
@@ -465,6 +529,8 @@ export interface AuditEntryView {
   quoteNumber: number | null;
   staffName: string | null;
   unitName: string | null;
+  /** The unit of the selling unit it is about. Absent from an API release before selling units. */
+  sellingUnitUnit?: string | null;
   invitationId: number | null;
   changes: AuditChangeView[];
 }

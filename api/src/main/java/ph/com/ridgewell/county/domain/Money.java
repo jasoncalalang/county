@@ -15,6 +15,11 @@ public final class Money {
 
   private Money() {}
 
+  /** A submitted price as it is stored, with two decimals; one with more is refused, not rounded. */
+  public static BigDecimal price(BigDecimal submitted) {
+    return submitted.setScale(2, RoundingMode.UNNECESSARY);
+  }
+
   /** Quantity is above 0 and at most 9999 with up to three decimals; the line is at least 0.01. */
   public static BigDecimal line(BigDecimal price, BigDecimal quantity) {
     if (price == null || price.signum() <= 0 || price.compareTo(MAXIMUM) > 0)
@@ -28,7 +33,7 @@ public final class Money {
           "Quantity must be above 0 and at most 9999, with up to three decimals");
     final BigDecimal centavos;
     try {
-      centavos = price.setScale(2, RoundingMode.UNNECESSARY);
+      centavos = price(price);
     } catch (ArithmeticException e) {
       throw new IllegalArgumentException("Price must have no fractions of a centavo", e);
     }

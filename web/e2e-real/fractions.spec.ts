@@ -50,7 +50,7 @@ test("a half pack is refused with 422 by the order page and by the API, and no o
   const direct = await fetch(`${API_URL}/order/${token}/orders`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ lines: [{ productId: Number(pack.slice(1)), quantity: 1.5 }], idempotencyKey: crypto.randomUUID() }),
+    body: JSON.stringify({ lines: [{ sellingUnitId: Number(pack.slice("qs".length)), quantity: 1.5 }], idempotencyKey: crypto.randomUUID() }),
   });
   expect(direct.status).toBe(422);
   expect(direct.headers.get("content-type")).toContain("application/problem+json");

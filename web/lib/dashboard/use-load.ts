@@ -22,7 +22,7 @@ export function useLoad<T>(fetch: () => Promise<T>, { enabled = true, onError, p
     failed.current = onError;
   });
 
-  const reload = useCallback(async () => {
+  const load = useCallback(async () => {
     if (!enabled) return;
     requests.current += 1;
     await performLoad({
@@ -36,11 +36,18 @@ export function useLoad<T>(fetch: () => Promise<T>, { enabled = true, onError, p
   }, [enabled, fetch]);
 
   useEffect(() => {
-    reload();
+    load();
     if (!pollMs) return;
-    const timer = setInterval(reload, pollMs);
+    const timer = setInterval(load, pollMs);
     return () => clearInterval(timer);
-  }, [reload, pollMs]);
+  }, [load, pollMs]);
+
+  const latestLoad = useRef(load);
+  useEffect(() => {
+    latestLoad.current = load;
+  });
+  /** Load again what the page asks for by now, also when called from a render before the last one. */
+  const reload = useCallback(() => latestLoad.current(), []);
 
   /** Change the data the page holds, e.g. after the owner saves a row. */
   const edit = useCallback((change: (data: T | null) => T | null) => dispatch({ type: "edit", edit: change }), []);

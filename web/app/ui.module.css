@@ -814,6 +814,32 @@ button:disabled {
 .lineRow input[aria-invalid="true"] {
   border-color: var(--danger);
 }
+/* The units a product is sold by, in their dialog: the price and the switch wrap below a long name. */
+.sellingUnits {
+  list-style: none;
+  margin: 12px 0 16px;
+  padding: 0;
+}
+.sellingUnits > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sellingUnits > li > :first-child {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sellingUnits .inlineEdit {
+  flex-wrap: wrap;
+}
+.sellingUnits .inlineEdit input {
+  flex: 1 1 120px;
+  min-width: 0;
+}
 .field textarea {
   min-height: 88px;
   font: inherit;

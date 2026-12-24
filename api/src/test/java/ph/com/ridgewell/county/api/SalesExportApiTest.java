@@ -227,4 +227,30 @@ class SalesExportApiTest {
             "\"Hamonado\",\"'=1+1\",4,480.00"),
         file("sales-by-product"));
   }
+
+  // Plan PI9, X3
+  @Test
+  @TestSecurity(
+      user = "sales-product-selling",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-product-selling")})
+  void aProductSoldByTheCaseAndByThePackIsOneRowInPacks() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      CaseShop s = CaseShop.make(c, "sales-product-selling");
+      long order =
+          SellingUnitOrderingApiTest.placed(
+              s.ben(),
+              SellingUnitOrderingApiTest.by(s.crate(), "2"),
+              SellingUnitOrderingApiTest.by(s.pack(), "5"));
+      TestSql.execute(
+          c,
+          "UPDATE sales_order SET status = 'delivered', delivered_at = now(), delivery_date ="
+              + " '2026-12-05' WHERE id = ?",
+          order);
+    }
+    assertEquals(
+        List.of(
+            "\"Product\",\"Unit\",\"Quantity\",\"Sales\"", "\"Hamonado\",\"pack\",53,5400.00"),
+        file("sales-by-product"));
+  }
 }

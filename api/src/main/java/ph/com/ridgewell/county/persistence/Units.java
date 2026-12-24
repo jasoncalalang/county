@@ -94,11 +94,6 @@ public class Units {
     };
   }
 
-  /** The unit a product is sold by, retired or not. */
-  Unit of(Product product) {
-    return inTenant(product.tenantId, product.unitId).orElseThrow();
-  }
-
   private static Optional<Unit> inTenant(long tenantId, long id) {
     return Unit.find("tenantId = ?1 and id = ?2", tenantId, id).firstResultOptional();
   }

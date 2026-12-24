@@ -7,9 +7,11 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Requests;
+import ph.com.ridgewell.county.domain.SellingUnitRules;
 
 public final class Inputs {
   private Inputs() {}
@@ -103,6 +105,38 @@ public final class Inputs {
     }
   }
 
+  /** The message of a bigger unit that does not contain a whole number of the base unit. */
+  private static final String CONTAINS = "Use a whole number from 2 to 1000";
+
+  /**
+   * A bigger unit to sell a product by. {@code contains} is read as any number and checked: read as
+   * an integer, 2.5 would be taken as 2.
+   */
+  public record SellingUnit(
+      @NotNull @Positive Long unitId,
+      @NotNull(message = CONTAINS)
+          @Min(value = SellingUnitRules.MIN_CONTAINS, message = CONTAINS)
+          @Max(value = SellingUnitRules.MAX_CONTAINS, message = CONTAINS)
+          @Digits(integer = 4, fraction = 0, message = CONTAINS)
+          @Schema(type = SchemaType.INTEGER, format = "int32")
+          BigDecimal contains,
+      @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
+          BigDecimal price) {
+    Requests.SellingUnit toRequest() {
+      return new Requests.SellingUnit(unitId, contains.intValueExact(), price);
+    }
+  }
+
+  /** A saved selling unit. A body that carries a unit or what it contains changes neither. */
+  public record SellingUnitEdit(
+      @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
+          BigDecimal price,
+      Boolean active) {
+    Requests.SellingUnitEdit toRequest() {
+      return new Requests.SellingUnitEdit(price, active);
+    }
+  }
+
   /** The message of an import with too few or too many rows. */
   private static final String IMPORT_ROWS = "Send 1 to 500 rows";
 
@@ -148,8 +182,14 @@ public final class Inputs {
     }
   }
 
+  /**
+   * A line of an order or a quote, which names one item: a selling unit, or by {@code productId}
+   * the base unit of a product.
+   */
+  @NamesOneItem
   public record Line(
-      @NotNull @Positive Long productId,
+      @Positive Long sellingUnitId,
+      @Positive Long productId,
       @NotNull
           @DecimalMin(value = "0.001", message = "Use at least 0.001")
           @DecimalMax(value = "9999", message = "Use at most 9999")
@@ -157,9 +197,10 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal quantity) {
+          BigDecimal quantity)
+      implements NamesOneItem.Item {
     Requests.Line toRequest() {
-      return new Requests.Line(productId, quantity);
+      return new Requests.Line(item(), quantity);
     }
   }
 
@@ -201,9 +242,14 @@ public final class Inputs {
 
   public record AcceptQuote(@NotNull UUID idempotencyKey) {}
 
-  /** What was received of one product; the ordered quantity and the price come from the order. */
+  /**
+   * What was received of one line of the order, by its selling unit, or by {@code productId} the
+   * line by the product's base unit; the ordered quantity and the price come from the order.
+   */
+  @NamesOneItem
   public record DiscrepancyLine(
-      @NotNull @Positive Long productId,
+      @Positive Long sellingUnitId,
+      @Positive Long productId,
       @NotNull
           @DecimalMin(value = "0", message = "Use 0 or more")
           @DecimalMax(value = "9999", message = "Use at most 9999")
@@ -211,9 +257,10 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal receivedQuantity) {
+          BigDecimal receivedQuantity)
+      implements NamesOneItem.Item {
     Requests.ReceivedLine toRequest() {
-      return new Requests.ReceivedLine(productId, receivedQuantity);
+      return new Requests.ReceivedLine(item(), receivedQuantity);
     }
   }
 

@@ -26,6 +26,7 @@ public final class Audit {
     PRODUCT,
     TIER_PRICE,
     UNIT,
+    SELLING_UNIT,
     PRICE_TIER,
     RESELLER,
     QUOTE,
@@ -44,6 +45,8 @@ public final class Audit {
     TIER_PRICE_CLEARED(Area.CATALOG, Kind.TIER_PRICE),
     UNIT_CREATED(Area.CATALOG, Kind.UNIT),
     UNIT_UPDATED(Area.CATALOG, Kind.UNIT),
+    SELLING_UNIT_CREATED(Area.CATALOG, Kind.SELLING_UNIT),
+    SELLING_UNIT_UPDATED(Area.CATALOG, Kind.SELLING_UNIT),
     RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_UPDATED(Area.RESELLERS, Kind.RESELLER),
@@ -93,6 +96,8 @@ public final class Audit {
     UNIT,
     /** Whether a unit takes fractions; set when it is made and never changed. */
     FRACTIONAL,
+    /** How many of the product's base unit a selling unit holds; never changed. */
+    CONTAINS,
     PRICE,
     ACTIVE,
     MIN_ORDER_QUANTITY,
@@ -150,43 +155,51 @@ public final class Audit {
       Long quoteId,
       Long staffUserId,
       Long invitationId,
-      Long unitId) {
+      Long unitId,
+      Long sellingUnitId) {
     public static Target product(long id) {
-      return new Target(Kind.PRODUCT, id, null, null, null, null, null, null);
+      return new Target(Kind.PRODUCT, id, null, null, null, null, null, null, null);
     }
 
-    public static Target tierPrice(long productId, long priceTierId) {
-      return new Target(Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null);
+    /** A selling unit's price under a tier. */
+    public static Target tierPrice(long productId, long sellingUnitId, long priceTierId) {
+      return new Target(
+          Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, sellingUnitId);
     }
 
     public static Target priceTier(long id) {
-      return new Target(Kind.PRICE_TIER, null, id, null, null, null, null, null);
+      return new Target(Kind.PRICE_TIER, null, id, null, null, null, null, null, null);
     }
 
     public static Target unit(long id) {
-      return new Target(Kind.UNIT, null, null, null, null, null, null, id);
+      return new Target(Kind.UNIT, null, null, null, null, null, null, id, null);
+    }
+
+    /** A unit a product is sold by. */
+    public static Target sellingUnit(long productId, long id) {
+      return new Target(Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id);
     }
 
     public static Target reseller(long id) {
-      return new Target(Kind.RESELLER, null, null, id, null, null, null, null);
+      return new Target(Kind.RESELLER, null, null, id, null, null, null, null, null);
     }
 
     public static Target quote(long id) {
-      return new Target(Kind.QUOTE, null, null, null, id, null, null, null);
+      return new Target(Kind.QUOTE, null, null, null, id, null, null, null, null);
     }
 
     public static Target invitation(long id) {
-      return new Target(Kind.INVITATION, null, null, null, null, null, id, null);
+      return new Target(Kind.INVITATION, null, null, null, null, null, id, null, null);
     }
 
     /** A staff member, by their user id. */
     public static Target staff(long userId) {
-      return new Target(Kind.STAFF, null, null, null, null, userId, null, null);
+      return new Target(Kind.STAFF, null, null, null, null, userId, null, null, null);
     }
 
     /** The business itself, whose id every entry already carries. */
     public static Target business() {
-      return new Target(Kind.BUSINESS, null, null, null, null, null, null, null);
+      return new Target(Kind.BUSINESS, null, null, null, null, null, null, null, null);
     }
   }
 }

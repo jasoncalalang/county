@@ -4258,3 +4258,23 @@ test("variants: an order, a quote, the orders list and the production run name t
   await page.emulateMedia({ media: "print" });
   await expect(page.getByRole("cell", { name: "Longganisa · 500 g" })).toBeVisible();
 });
+
+test("variants: the owner reports a short delivery of one size, and the report names it", async ({ browser, baseURL, request }) => {
+  const link = await variantBusiness(request);
+  const orderId = await orderSizes(request, link);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto(`/orders/${orderId}`);
+  await page.getByRole("button", { name: "Report a short delivery" }).click();
+  const form = page.getByRole("dialog", { name: "Report a short delivery" });
+  await expect(form.getByRole("spinbutton")).toHaveCount(2);
+  await expect(form.getByText("Longganisa · 250 g", { exact: true })).toBeVisible();
+  await expect(form.getByText("Longganisa · 500 g", { exact: true })).toBeVisible();
+  await form.getByLabel("Received quantity of Longganisa · 250 g, pack").fill("1");
+  await form.getByLabel("Received quantity of Longganisa · 500 g, pack").fill("1");
+  await form.getByRole("button", { name: "File report" }).click();
+  const report = page.getByRole("region", { name: "Delivery report" });
+  await expect(report.getByRole("row", { name: "Longganisa · 250 g 1 of 2 pack ₱110.00 short" })).toBeVisible();
+  await expect(report.getByRole("row", { name: "Longganisa · 500 g 1 of 3 pack ₱420.00 short" })).toBeVisible();
+});

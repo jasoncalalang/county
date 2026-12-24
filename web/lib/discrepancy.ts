@@ -98,6 +98,18 @@ export function receivedDefaults(lines: OrderedLine[]): Record<string, string> {
   return Object.fromEntries(lines.map((l) => [itemKey(l), String(l.quantity)]));
 }
 
+/** What the owner's form says of a line: `title` over its box, `ordered` under that, and `label` on the box itself. */
+export interface ReceivedRow {
+  key: string;
+  title: string;
+  ordered: string;
+  label: string;
+}
+
+export function receivedRow(line: Pick<OrderLineView, "sellingUnitId" | "productName" | "variantLabel" | "unit" | "quantity">): ReceivedRow {
+  return { key: itemKey(line), title: line.productName, ordered: "", label: "" };
+}
+
 /**
  * Builds the request from what was typed. Only lines that differ from the order are sent; a
  * box left at the ordered quantity is a line the report does not mention. Zero is a valid

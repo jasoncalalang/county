@@ -27,7 +27,9 @@ test("the owner's Audit log names who changed what, newest first", async ({ brow
 
   // The owner changes a price, blocks a reseller and moves the cut-off; the staff member reissues a link.
   const product = (await ownerApi(OWNER, "/products")).body.items.find((p: { id: number }) => p.id === tocino);
-  expect((await ownerApi(OWNER, `/products/${tocino}`, { method: "PUT", body: { ...product, price: 300 } })).status).toBe(200);
+  // A save names the unit once: by its id, not by the name the view also gives.
+  const repriced = { name: product.name, unitId: product.unitId, price: 300, active: product.active, minOrderQuantity: product.minOrderQuantity };
+  expect((await ownerApi(OWNER, `/products/${tocino}`, { method: "PUT", body: repriced })).status).toBe(200);
   expect((await ownerApi(OWNER, `/resellers/${rosa.id}/block`, { method: "POST" })).status).toBe(200);
   const settings = { name: BUSINESS, cutoff: "15:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
   expect((await ownerApi(OWNER, "/settings", { method: "PUT", body: settings })).status).toBe(200);

@@ -354,7 +354,7 @@ Variants (PI10, V20): the sizes or kinds one product comes in. Every product has
 label; both operations are `OWNER` only, in `OwnerVariantResource`. `POST /products/{id}/variants` takes `{label, price}` and answers 201
 with the variant (`VariantView`: `{id, productId, label, active}`), sold by the product's base unit at that price.
 `PUT /products/{id}/variants/{variantId}` takes `{label, active}`, both required, and answers it. A label is at most 40 characters and stored
-trimmed. It may be empty only while the variant is the product's only one, retired ones counted: an empty one beside others is a 422 on
+trimmed; one with nothing to see in it, such as a no-break or a zero-width space, is stored as empty. It may be empty only while the variant is the product's only one, retired ones counted: an empty one beside others is a 422 on
 `label`, and a second variant is 409 while the first has none ("Give the existing variant a label first"). A label an active variant of the
 product has already, in any case, is 409, also when a restore would make two. A product has at most 20 variants, retired ones counted
 (409), and there is no delete. An unknown product or variant, another business's, and another product's variant are 404.

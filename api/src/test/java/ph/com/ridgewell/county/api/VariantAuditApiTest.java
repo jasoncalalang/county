@@ -137,6 +137,42 @@ class VariantAuditApiTest {
     assertEquals(2, entries(s).size());
   }
 
+  // AU4
+  @Test
+  @TestSecurity(
+      user = "variant-audit-prices",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-audit-prices")})
+  void aPriceChangeOfASellingUnitAndOnATierShowsWhichVariantItIsOf() throws SQLException {
+    SizeShop s = shop("variant-audit-prices");
+    SellingUnitApiTest.edit(s.ham(), s.largePack(), SellingUnitApiTest.priced("230", true))
+        .then()
+        .statusCode(200);
+    SellingUnitTierPriceApiTest.set(s.ham(), s.largePack(), s.gold(), "200")
+        .then()
+        .statusCode(200);
+    SellingUnitTierPriceApiTest.clear(s.ham(), s.largePack(), s.gold()).then().statusCode(204);
+    SellingUnitTierPriceApiTest.set(s.rice(), s.kg(), s.gold(), "90").then().statusCode(200);
+    save(s.ham(), s.large(), variant("Half kilo", true)).then().statusCode(200);
+    given()
+        .basePath("")
+        .get("/api/audit-log?area=catalog")
+        .then()
+        .statusCode(200)
+        .body(
+            "items.action",
+            contains(
+                "variant_updated",
+                "tier_price_set",
+                "tier_price_cleared",
+                "tier_price_set",
+                "selling_unit_updated"))
+        .body(
+            "items.variantLabel",
+            contains("Half kilo", "", "Half kilo", "Half kilo", "Half kilo"))
+        .body("items.sellingUnitUnit", contains(null, "kg", "pack", "pack", "pack"));
+  }
+
   private String name(long product) throws SQLException {
     try (Connection c = source.getConnection()) {
       return (String) TestSql.one(c, "SELECT name FROM product WHERE id = ?", product).get("name");

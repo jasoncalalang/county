@@ -1,0 +1,30 @@
+package ph.com.ridgewell.county.domain;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+
+/**
+ * The rows a downloaded file is built from (plan PI8). They are not {@link Results}: a file has no
+ * view to mirror, so its exact header and records are pinned by the tests. No row carries a
+ * tenant, a reseller's token or an order link.
+ */
+public final class ReportRows {
+  private ReportRows() {}
+
+  /** One line of an order, with the line's captured product, unit and price (ADR 0012). */
+  public record OrderLine(
+      long orderNumber,
+      Instant placedAt,
+      LocalDate deliveryDate,
+      OrderRules.Status status,
+      boolean paid,
+      String resellerName,
+      String resellerMobile,
+      String productName,
+      String unit,
+      BigDecimal quantity,
+      BigDecimal unitPrice,
+      BigDecimal lineTotal,
+      String note) {}
+}

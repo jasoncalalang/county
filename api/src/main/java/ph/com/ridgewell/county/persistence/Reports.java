@@ -1,0 +1,61 @@
+package ph.com.ridgewell.county.persistence;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.Period;
+import ph.com.ridgewell.county.domain.ReportRows;
+import ph.com.ridgewell.county.domain.Wire;
+
+/**
+ * The rows of the owner's downloaded files, for a period of delivery dates (plan PI8). Each file is
+ * one parameterised query inside the caller's tenant, which comes from the verified subject. It
+ * reads only and takes no lock.
+ */
+@ApplicationScoped
+public class Reports {
+  @Inject Tenants tenants;
+
+  private static final String ORDER_LINES =
+      "select o.number, o.placedAt, o.deliveryDate, o.status, o.paid, r.name, r.mobile,"
+          + " l.productName, l.unit, l.quantity, l.price, l.total, o.note"
+          + " from OrderLine l"
+          + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
+          + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
+          + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
+          + " order by o.deliveryDate, o.number, l.id";
+
+  /** Every line of every order delivered in the period, whatever its status. */
+  @Transactional
+  public List<ReportRows.OrderLine> orderLines(String subject, Period period) {
+    return OrderLine.getEntityManager()
+        .createQuery(ORDER_LINES, Object[].class)
+        .setParameter("tenant", tenants.caller(subject).tenantId())
+        .setParameter("from", period.from())
+        .setParameter("to", period.to())
+        .getResultList()
+        .stream()
+        .map(
+            r ->
+                new ReportRows.OrderLine(
+                    (Long) r[0],
+                    (Instant) r[1],
+                    (LocalDate) r[2],
+                    Wire.parse(OrderRules.Status.class, (String) r[3]),
+                    (Boolean) r[4],
+                    (String) r[5],
+                    (String) r[6],
+                    (String) r[7],
+                    (String) r[8],
+                    (BigDecimal) r[9],
+                    (BigDecimal) r[10],
+                    (BigDecimal) r[11],
+                    (String) r[12]))
+        .toList();
+  }
+}

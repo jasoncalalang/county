@@ -36,8 +36,9 @@ const product = (e: Names) => called("product", e.productName);
 const tier = (e: Names) => called("price tier", e.tierName);
 const reseller = (e: Names) => called("reseller", e.resellerName);
 const quote = (e: Names) => (e.quoteNumber === null ? "a quote" : `quote ${quoteNumber(e.quoteNumber)}`);
-const unit = (e: Names) => (e.unitName ? `the unit ${e.unitName}` : "a unit");
-const sellingUnit = (e: Names) => (e.sellingUnitUnit ? `the unit ${e.sellingUnitUnit}` : "a unit");
+const theUnit = (name?: string | null) => (name ? `the unit ${name}` : "a unit");
+const unit = (e: Names) => theUnit(e.unitName);
+const sellingUnit = (e: Names) => theUnit(e.sellingUnitUnit);
 /** Which of a product's prices: an entry from before selling units names none. */
 const price = (e: Names) => (e.sellingUnitUnit ? `the ${e.sellingUnitUnit} price` : "the price");
 

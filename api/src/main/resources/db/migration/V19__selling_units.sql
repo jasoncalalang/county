@@ -50,6 +50,10 @@ INSERT INTO product_variant (tenant_id, product_id) SELECT tenant_id, id FROM pr
 INSERT INTO selling_unit (tenant_id, variant_id, unit_id, contains, price)
   SELECT v.tenant_id, v.id, p.unit_id, 1, p.price
     FROM product_variant v JOIN product p ON p.id = v.product_id ORDER BY v.id;
+-- The previous release serves while this runs, so its tier prices wait from here until this commits
+-- with the trigger that mirrors them: one between the copy and the trigger would be lost. The other
+-- tables copied from are locked by the foreign key to product and by their own ALTER TABLE.
+LOCK TABLE product_tier_price IN SHARE ROW EXCLUSIVE MODE;
 INSERT INTO selling_unit_tier_price (tenant_id, selling_unit_id, price_tier_id, price)
   SELECT t.tenant_id, s.id, t.price_tier_id, t.price
     FROM product_tier_price t

@@ -230,4 +230,47 @@ class ResellerImportApiTest {
           List.of("resellers", "products"), column(ImportFixtures.batches(c, tenant), "kind"));
     }
   }
+
+  private static final String REPEATED = "This number is in the file more than once";
+  private static final String TAKEN = "Another reseller already has this number";
+
+  @Test
+  @TestSecurity(
+      user = "import-resellers-numbers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-resellers-numbers")})
+  void aNumberRepeatedInAnySpellingOrAlreadyTakenIsRefusedOnItsRowAndNothingIsCreated()
+      throws SQLException {
+    long tenant = business("import-resellers-numbers");
+    try (Connection c = source.getConnection()) {
+      ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
+    }
+    var response =
+        postResellers(
+            body(
+                UUID.randomUUID(),
+                reseller("Ana", "0917 555 0001"),
+                reseller("Rosa again", "9171234567"),
+                reseller("Ben", "639175550001"),
+                reseller("Carla", "12345"),
+                reseller("Dan", "0917-123-4567"),
+                reseller("Ana", "09175550003")));
+    response.then().statusCode(422);
+    assertEquals(
+        Map.of(
+            "rows[1].mobile", TAKEN,
+            "rows[2].mobile", REPEATED,
+            "rows[3].mobile", "Enter a Philippine mobile number",
+            "rows[4].mobile", REPEATED),
+        response.jsonPath().getMap("errors"));
+    for (String cell : List.of("555", "123", "Rosa", "Ben"))
+      assertFalse(response.asString().contains(cell), "the answer repeats " + cell);
+    assertEquals(List.of("Rosa"), column(stored(tenant), "name"));
+    // Two resellers may share a name.
+    postResellers(
+            body(
+                UUID.randomUUID(), reseller("Ana", "09175550001"), reseller("Ana", "09175550003")))
+        .then()
+        .statusCode(201);
+  }
 }

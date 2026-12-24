@@ -6,6 +6,7 @@ import { useCallback, useState } from "react";
 import type { OrderView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
+import { lineKey } from "@/lib/dashboard/lines";
 import { orderHistory } from "@/lib/dashboard/orders";
 import { findReseller } from "@/lib/dashboard/resellers";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -83,8 +84,8 @@ export default function OrderDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {order.lines.map((line) => (
-                  <tr key={line.productId}>
+                {order.lines.map((line, index) => (
+                  <tr key={lineKey(line, index)}>
                     <td>{line.productName}</td>
                     <td className={ui.right}>
                       {line.quantity} {line.unit}

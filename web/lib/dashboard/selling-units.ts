@@ -23,7 +23,8 @@ export function validateContains(text: string): string | null {
 export function sellingUnitInput(data: FormData): { ok: true; input: SellingUnitInput } | { ok: false; errors: SellingUnitErrors } {
   const field = (name: string) => String(data.get(name) ?? "");
   const unitId = /^[1-9]\d{0,14}$/.test(field("unitId")) ? Number(field("unitId")) : null;
-  const contains = readContains(field("contains"));
+  // The field is not named "contains": as an input's name that would shadow the form's own method.
+  const contains = readContains(field("quantity"));
   const price = readPrice(field("price"));
   if (unitId !== null && contains !== null && price !== null) return { ok: true, input: { unitId, contains, price } };
   const errors: SellingUnitErrors = {};
@@ -50,9 +51,15 @@ export function unitsFor(product: Pick<ProductView, "unitId" | "sellingUnits">, 
   return units.filter(({ id, active }) => active && id !== product.unitId && !taken.has(id));
 }
 
-/** The product with a selling unit that was added or saved. */
-export function withSellingUnit(_product: ProductView, _saved: SellingUnitView): ProductView {
-  throw new Error("not built");
+/** The product with a selling unit that was added or saved: the API answers with that alone. */
+export function withSellingUnit(product: ProductView, saved: SellingUnitView): ProductView {
+  const sold = product.sellingUnits ?? [];
+  const known = sold.some(({ id }) => id === saved.id);
+  return {
+    ...product,
+    price: saved.contains === 1 ? saved.price : product.price,
+    sellingUnits: known ? sold.map((s) => (s.id === saved.id ? saved : s)) : [...sold, saved],
+  };
 }
 
 /** What a refused add or save shows: on its field, or on the form; nothing for a 401, already on its way to sign-in. */

@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import type { TierPricesView, TierProductPriceView } from "@/lib/api-types";
+import type { TierPricesView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
   tierIdFromParam,
   tierLoadFailure,
   tierPriceBody,
   tierPriceFailure,
-  tierPricePath,
   tierPricesPath,
+  tierRows,
   validateTierPrice,
   withoutTierPrice,
+  type TierRow,
 } from "@/lib/dashboard/tier-prices";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatMoney } from "@/lib/format";
@@ -42,7 +43,7 @@ function NotFound() {
 function TierEditor({ tierId }: { tierId: number }) {
   const api = useApi();
   const { toast } = useShell();
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const fetchPrices = useCallback(() => api.get<TierPricesView>(tierPricesPath(tierId)), [api, tierId]);
@@ -63,11 +64,11 @@ function TierEditor({ tierId }: { tierId: number }) {
   };
 
   /** Saves the price; resolves with the API's message for the field when it refused the price. */
-  async function save(product: TierProductPriceView, text: string): Promise<string | void> {
+  async function save(row: TierRow, text: string): Promise<string | void> {
     const body = tierPriceBody(text);
     if (!body) return;
     try {
-      replace(await api.put<TierPricesView>(tierPricePath(product.productId, tierId), body));
+      replace(await api.put<TierPricesView>(row.path, body));
       setEditing(null);
     } catch (failure) {
       const refused = tierPriceFailure(failure);
@@ -76,11 +77,11 @@ function TierEditor({ tierId }: { tierId: number }) {
     }
   }
 
-  async function clear(product: TierProductPriceView) {
+  async function clear(row: TierRow) {
     setBusy(true);
     try {
-      await api.delete(tierPricePath(product.productId, tierId));
-      edit((current) => current && withoutTierPrice(current, product.productId));
+      await api.delete(row.path);
+      edit((current) => current && withoutTierPrice(current, row.productId, row.sellingUnitId));
     } catch (failure) {
       report(tierPriceFailure(failure));
     } finally {
@@ -91,10 +92,11 @@ function TierEditor({ tierId }: { tierId: number }) {
   if (error && tierLoadFailure(error) === "missing") return <NotFound />;
   if (!view) return <Placeholder />;
 
-  const tierPrice = (p: TierProductPriceView) =>
-    editing === p.productId ? (
+  const rows = tierRows(view);
+  const tierPrice = (p: TierRow) =>
+    editing === p.key ? (
       <InlineEdit
-        label={`Tier price of ${p.productName}`}
+        label={`Tier price of ${p.name}`}
         initial={p.tierPrice?.toFixed(2) ?? ""}
         decimal
         validate={validateTierPrice}
@@ -103,7 +105,7 @@ function TierEditor({ tierId }: { tierId: number }) {
       />
     ) : (
       <div className={ui.actions}>
-        <button type="button" className={ui.cellButton} onClick={() => setEditing(p.productId)}>
+        <button type="button" className={ui.cellButton} onClick={() => setEditing(p.key)}>
           {p.tierPrice === null ? "Base price" : formatMoney(p.tierPrice)}
         </button>
         {p.tierPrice !== null && (
@@ -124,7 +126,7 @@ function TierEditor({ tierId }: { tierId: number }) {
       </div>
       {!view.active && <p className={ui.notice}>Retired. Resellers already on it keep these prices until you move them.</p>}
 
-      {view.products.length === 0 ? (
+      {rows.length === 0 ? (
         <div className={ui.empty}>
           <h2 className={ui.heading}>No products yet</h2>
           <p>Add what you sell and its price.</p>
@@ -149,8 +151,8 @@ function TierEditor({ tierId }: { tierId: number }) {
                 </tr>
               </thead>
               <tbody>
-                {view.products.map((p) => (
-                  <tr key={p.productId}>
+                {rows.map((p) => (
+                  <tr key={p.key}>
                     <td>{p.productName}</td>
                     <td>{p.unit}</td>
                     <td className={ui.right}>{formatMoney(p.basePrice)}</td>
@@ -161,8 +163,8 @@ function TierEditor({ tierId }: { tierId: number }) {
             </table>
           </div>
           <ul className={ui.cards}>
-            {view.products.map((p) => (
-              <li key={p.productId}>
+            {rows.map((p) => (
+              <li key={p.key}>
                 <div className={ui.cardLine}>
                   <strong>{p.productName}</strong>
                   <span className={ui.small}>per {p.unit}</span>

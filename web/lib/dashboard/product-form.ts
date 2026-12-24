@@ -1,9 +1,9 @@
-import type { ProductInput, ProductView, Unit } from "../api-types";
+import type { ProductInput, ProductView, Unit, UnitView } from "../api-types";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import { parseQuantity } from "../quantity";
 import { readPrice } from "./price";
 
-export type ProductErrors = { name?: string; price?: string; minOrderQuantity?: string; form?: string };
+export type ProductErrors = { name?: string; unit?: string; price?: string; minOrderQuantity?: string; form?: string };
 
 const NAME_MESSAGE = "Use 1 to 80 characters.";
 const PRICE_MESSAGE = "Enter a price above ₱0.00.";
@@ -18,7 +18,7 @@ export function validateProductPrice(value: string): string | null {
 }
 
 /** Empty and 0 are no minimum; kg takes up to three decimals, the other units whole numbers. */
-export function validateProductMinimum(value: string, unit: Unit): string | null {
+export function validateProductMinimum(value: string, unit: string | boolean): string | null {
   const read = parseQuantity(value, unit === "kg");
   return "error" in read ? read.error : null;
 }
@@ -34,7 +34,8 @@ export function minimumInitial(product: Pick<ProductView, "minOrderQuantity">): 
 }
 
 /** Reads the add-product form into a request, or the messages for the fields that do not check. */
-export function readProductForm(data: FormData): { ok: true; input: ProductInput } | { ok: false; errors: ProductErrors } {
+export function readProductForm(data: FormData, units?: UnitView[]): { ok: true; input: ProductInput } | { ok: false; errors: ProductErrors } {
+  void units;
   const name = String(data.get("name") ?? "").trim();
   const unit = String(data.get("unit")) as Unit;
   const price = readPrice(String(data.get("price") ?? ""));
@@ -51,7 +52,7 @@ export function readProductForm(data: FormData): { ok: true; input: ProductInput
 type EditableField = "name" | "price" | "minimum";
 
 /** What each inline edit changes. A price or minimum that does not read changes nothing. */
-const CHANGES: Record<EditableField, (value: string, product: Pick<ProductView, "price" | "unit" | "minOrderQuantity">) => Partial<ProductInput>> = {
+const CHANGES: Record<EditableField, (value: string, product: Pick<ProductView, "price" | "unit" | "fractional" | "minOrderQuantity">) => Partial<ProductInput>> = {
   name: (value) => ({ name: value.trim() }),
   price: (value, product) => ({ price: readPrice(value) ?? product.price }),
   minimum: (value, product) => {
@@ -64,7 +65,7 @@ const CHANGES: Record<EditableField, (value: string, product: Pick<ProductView, 
 export function productChange(
   field: EditableField,
   value: string,
-  product: Pick<ProductView, "price" | "unit" | "minOrderQuantity">,
+  product: Pick<ProductView, "price" | "unit" | "fractional" | "minOrderQuantity">,
 ): Partial<ProductInput> {
   return CHANGES[field](value, product);
 }
@@ -73,7 +74,7 @@ export function productChange(
 export function productBody(product: ProductView, change: Partial<ProductInput>): ProductInput {
   return {
     name: product.name,
-    unit: product.unit,
+    unit: product.unit as Unit,
     price: product.price,
     active: product.active,
     minOrderQuantity: product.minOrderQuantity,

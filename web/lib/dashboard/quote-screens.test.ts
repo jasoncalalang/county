@@ -43,6 +43,7 @@ const product = (id: number, active: boolean, unit: ProductView["unit"] = "pack"
   id,
   name: `Product ${id}`,
   unit,
+  unitId: 1,
   price: 10,
   active,
   minOrderQuantity: 0,

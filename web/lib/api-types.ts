@@ -100,7 +100,9 @@ export interface UnitEditInput {
 export interface ProductView {
   id: number;
   name: string;
-  unit: Unit;
+  /** The unit's name now; an order keeps the name it was placed with. */
+  unit: string;
+  unitId: number;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
   price: number;
@@ -111,7 +113,8 @@ export interface ProductView {
 
 export interface ProductInput {
   name: string;
-  unit: Unit;
+  unit?: Unit;
+  unitId?: number;
   price: number;
   active?: boolean;
   /** Left out, the stored minimum is kept. */

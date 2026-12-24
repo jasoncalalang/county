@@ -8,7 +8,13 @@ const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
 
 function reset() {
-  db = { tenant: null, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map() };
+  // The three units every business starts with; `code` is what a client from before units sends.
+  const units = [
+    { id: 1, code: "kg", name: "kg", fractional: true, active: true },
+    { id: 2, code: "pack", name: "pack", fractional: false, active: true },
+    { id: 3, code: "pc", name: "pc", fractional: false, active: true },
+  ];
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map() };
 }
 reset();
 
@@ -66,6 +72,9 @@ const invitationExpiry = () => new Date(Date.now() + INVITATION_DAYS * 86_400_00
 
 /** The operations the API answers a staff member with 403 (ADR 0022). */
 const OWNER_ONLY = [
+  ["GET", /^\/units$/],
+  ["POST", /^\/units$/],
+  ["PUT", /^\/units\/\d+$/],
   ["POST", /^\/products$/],
   ["POST", /^\/imports\/(products|resellers)$/],
   ["PUT", /^\/products\/\d+$/],
@@ -96,11 +105,11 @@ const OWNER_ONLY = [
 /** Price times quantity in centavos, rounded half up, from integers so floats cannot drift. */
 const lineTotal = (price, quantity) => Math.floor((Math.round(price * 100) * Math.round(quantity * 1000) + 500) / 1000) / 100;
 const sumTotals = (lines) => lines.reduce((cents, l) => cents + Math.round(l.total * 100), 0) / 100;
-/** Up to three decimals, above 0 and at most 9999, whole unless the product is sold by the kg. */
+/** Up to three decimals, above 0 and at most 9999, whole unless the product's unit takes fractions. */
 function quantityProblem(product, quantity) {
   if (typeof quantity !== "number" || !(quantity > 0) || quantity > 9999) return "Enter a quantity from 0.001 to 9999";
   if (Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 1e-6) return "Use up to three decimals";
-  if (product.unit !== "kg" && !Number.isInteger(quantity)) return `${product.name} is sold by the ${product.unit}, so enter a whole number`;
+  if (!product.fractional && !Number.isInteger(quantity)) return `${product.name} is sold by the ${product.unit}, so enter a whole number`;
   if (lineTotal(product.price, quantity) < 0.01) return "A line must come to at least 0.01";
   return null;
 }
@@ -286,12 +295,13 @@ function fileReport(res, o, filedBy, input) {
     const path = `lines[${i}].receivedQuantity`;
     if (typeof received !== "number" || !(received >= 0) || received > 9999) return field(res, path, "Enter a quantity from 0 to 9999");
     if (Math.abs(received * 1000 - Math.round(received * 1000)) > 1e-6) return field(res, path, "Use up to three decimals");
-    if (ordered.unit !== "kg" && !Number.isInteger(received)) return field(res, path, `${ordered.productName} is sold by the ${ordered.unit}, so enter a whole number`);
+    if (!ordered.fractional && !Number.isInteger(received)) return field(res, path, `${ordered.productName} is sold by the ${ordered.unit}, so enter a whole number`);
     if (received === ordered.quantity) return field(res, path, "Received quantity matches what was ordered");
     lines.push({
       productId: ordered.productId,
       productName: ordered.productName,
       unit: ordered.unit,
+      fractional: ordered.fractional,
       orderedQuantity: ordered.quantity,
       receivedQuantity: received,
       price: ordered.price,
@@ -413,6 +423,7 @@ const PRODUCT_LIST = {
   fromParts: ([active, id]) => (typeof active === "boolean" && Number.isInteger(id) && id >= 1 ? [active, id] : null),
   compare: (a, b) => Number(b[0]) - Number(a[0]) || a[1] - b[1],
   legacy: (a, b) => Number(b.active) - Number(a.active) || a.id - b.id,
+  view: (p) => productView(p),
 };
 
 /** The number a search names, as the API reads it: `12`, `#12`, or with the quote prefix `Q12` or `#Q12`. */
@@ -447,7 +458,7 @@ const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
 const AUDIT_AREA = [
-  [/^(product|price_tier|tier_price)_/, "catalog"],
+  [/^(product|price_tier|tier_price|unit)_/, "catalog"],
   [/^reseller_/, "resellers"],
   [/^((settings|order_window|day_cutoffs)_changed|delivery_blackout_(set|removed))$/, "settings"],
   [/^staff_/, "staff"],
@@ -578,9 +589,45 @@ function normalMobile(typed) {
   const digits = String(typed).replace(/[\s-]/g, "").replace(/^\+?63|^0/, "");
   return /^9\d{9}$/.test(digits) ? `+63${digits}` : null;
 }
-function addProduct(input) {
-  const p = { id: db.nextId++, name: input.name, unit: input.unit, price: input.price, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0 };
-  db.products.push(p);
+const MAX_UNITS = 50;
+/** Active units first, then by name, as the API lists them. */
+const unitViews = () =>
+  [...db.units]
+    .sort((a, b) => Number(b.active) - Number(a.active) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1))
+    .map(({ id, name, fractional, active }) => ({ id, name, fractional, active }));
+function checkedUnit(res, input, current) {
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  if (!name) return field(res, "name", "must not be blank"), null;
+  if (name.length > 20) return field(res, "name", "size must be between 0 and 20"), null;
+  const active = input.active ?? current?.active ?? true;
+  if (active && db.units.some((u) => u !== current && u.active && u.name.toLowerCase() === name.toLowerCase())) {
+    return problem(res, 409, "A record with those details already exists"), null;
+  }
+  return { name, active };
+}
+/** The unit an input names by id, or by the code of a client from before units. */
+const unitNamed = (input) => db.units.find((u) => (input.unitId === undefined ? u.code === input.unit : u.id === input.unitId));
+/** Puts a product on a unit: its name now and whether it takes fractions come with it. */
+const sell = (product, unit) => Object.assign(product, { unitId: unit.id, unit: unit.name, fractional: unit.fractional });
+/** The unit a product's input names; null once its refusal is sent. A retired one only stays where it is. */
+function checkedProductUnit(res, input, current) {
+  // An API from before units reads the code only.
+  if (db.legacy && input.unit === undefined) return field(res, "unit", "must not be null"), null;
+  if ((input.unit === undefined) === (input.unitId === undefined)) return field(res, "unitId", "Choose a unit"), null;
+  const unit = unitNamed(input);
+  if (!unit) return problem(res, 404, "Not found"), null;
+  if (!unit.active && unit.id !== current?.unitId) return field(res, "unitId", "This unit is retired"), null;
+  return unit;
+}
+/** A product as the API sends it; one from before units names only the code. */
+function productView(p) {
+  if (!db.legacy) return p;
+  const { unitId, fractional, ...rest } = p;
+  return { ...rest, unit: db.units.find((u) => u.id === unitId).code ?? (fractional ? "kg" : "pc") };
+}
+function addProduct(input, unit) {
+  const p = { id: db.nextId++, name: input.name, price: input.price, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0 };
+  db.products.push(sell(p, unit));
   return p;
 }
 function addReseller(name, mobile) {
@@ -598,6 +645,9 @@ const IMPORT_RULES = {
     names.forEach((name, i) => {
       if (names.indexOf(name) < i) errors[`rows[${i}].name`] = "This name is in the file more than once";
       else if (db.products.some((p) => p.active && p.name.toLowerCase() === name)) errors[`rows[${i}].name`] = "An active product already has this name";
+      const unit = unitNamed(rows[i]);
+      if (!unit) errors[`rows[${i}].unitId`] = "Choose one of your units";
+      else if (!unit.active) errors[`rows[${i}].unitId`] = "This unit is retired";
     });
     return errors;
   },
@@ -619,7 +669,7 @@ function importRows(res, kind, { idempotencyKey, rows }) {
   const errors = IMPORT_RULES[kind](rows);
   if (Object.keys(errors).length) return problem(res, 422, "Check the submitted fields", errors);
   for (const row of rows) {
-    if (kind === "products") addProduct(row);
+    if (kind === "products") addProduct(row, unitNamed(row));
     else addReseller(row.name, normalMobile(row.mobile));
   }
   const answer = { created: rows.length };
@@ -783,7 +833,7 @@ createServer(async (req, res) => {
           closesAt: window.closesAt,
           products: db.products
             .filter((p) => p.active)
-            .map((p) => ({ id: p.id, name: p.name, unit: p.unit, price: priceFor(reseller, p), minOrderQuantity: p.minOrderQuantity, orderedQuantity: orderedFor(reseller, dateFor(reseller), p.id) })),
+            .map((p) => ({ id: p.id, name: p.name, unit: p.unit, fractional: p.fractional, price: priceFor(reseller, p), minOrderQuantity: p.minOrderQuantity, orderedQuantity: orderedFor(reseller, dateFor(reseller), p.id) })),
           recentOrders: db.orders
             .filter((o) => o.resellerId === reseller.id)
             .reverse()
@@ -803,7 +853,7 @@ createServer(async (req, res) => {
           const bad = quantityProblem(p, line.quantity);
           if (bad) return field(res, `lines[${i}].quantity`, bad);
           const price = priceFor(reseller, p);
-          lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
+          lines.push({ productId: p.id, productName: p.name, unit: p.unit, fractional: p.fractional, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
         }
         // After the lines are checked and before the minimums, as the API does; a replay returned above.
         if (!orderWindow().open) return problem(res, 422, "Ordering is closed");
@@ -1007,9 +1057,30 @@ createServer(async (req, res) => {
       if (db.legacy) return problem(res, 404, "Not found");
       return importRows(res, x[1], await body(req));
     }
+    if (/^\/units(\/|$)/.test(path)) {
+      // An API from before units has none of these paths.
+      if (db.legacy) return problem(res, 404, "Not found");
+      if (path === "/units" && req.method === "GET") return send(res, 200, unitViews());
+      const current = (x = m(/^\/units\/(\d+)$/)) && db.units.find((u) => u.id === Number(x[1]));
+      if (x && !current) return problem(res, 404, "Not found");
+      const input = await body(req);
+      const checked = checkedUnit(res, input, current);
+      if (!checked) return;
+      if (current) {
+        Object.assign(current, checked);
+        for (const p of db.products.filter((p) => p.unitId === current.id)) sell(p, current);
+        return send(res, 200, unitViews().find((u) => u.id === current.id));
+      }
+      if (db.units.length >= MAX_UNITS) return problem(res, 409, `A business has at most ${MAX_UNITS} units`);
+      const unit = { id: db.units.length + 1, code: null, name: checked.name, fractional: input.fractional === true, active: true };
+      db.units.push(unit);
+      return send(res, 201, unitViews().find((u) => u.id === unit.id));
+    }
     if (path === "/products") {
       if (req.method === "POST") {
-        return send(res, 201, addProduct(await body(req)));
+        const input = await body(req);
+        const unit = checkedProductUnit(res, input);
+        return unit && send(res, 201, productView(addProduct(input, unit)));
       }
       return pageOf(res, url, db.products, PRODUCT_LIST);
     }
@@ -1018,8 +1089,10 @@ createServer(async (req, res) => {
       if (!p) return problem(res, 404, "Not found");
       const input = await body(req);
       // Like the API, a minimum left out keeps the stored one.
-      Object.assign(p, input, { minOrderQuantity: input.minOrderQuantity ?? p.minOrderQuantity });
-      return send(res, 200, p);
+      const unit = checkedProductUnit(res, input, p);
+      if (!unit) return;
+      const { name, price, active = p.active, minOrderQuantity = p.minOrderQuantity } = input;
+      return send(res, 200, productView(sell(Object.assign(p, { name, price, active, minOrderQuantity }), unit)));
     }
     if (path === "/resellers") {
       if (req.method === "POST") {
@@ -1147,7 +1220,7 @@ createServer(async (req, res) => {
         const bad = quantityProblem(p, line.quantity);
         if (bad) return field(res, `lines[${i}].quantity`, bad);
         const price = priceFor(r, p);
-        lines.push({ productId: p.id, productName: p.name, unit: p.unit, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
+        lines.push({ productId: p.id, productName: p.name, unit: p.unit, fractional: p.fractional, quantity: line.quantity, price, total: lineTotal(price, line.quantity) });
       }
       const q = {
         id: db.nextId++,

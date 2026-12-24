@@ -1,8 +1,6 @@
 // Wire types from api/contract/openapi.yaml. Money arrives as a JSON number.
 import type { Status } from "./format";
 
-export type Unit = "pack" | "kg" | "pc";
-
 /** One page of a list: the rows, and the cursor to ask for the next page with, or null at the end. */
 export interface Page<T> {
   items: T[];
@@ -113,8 +111,7 @@ export interface ProductView {
 
 export interface ProductInput {
   name: string;
-  unit?: Unit;
-  unitId?: number;
+  unitId: number;
   price: number;
   active?: boolean;
   /** Left out, the stored minimum is kept. */

@@ -1,8 +1,8 @@
 "use client";
 // One kind's import (plan PI8): choose a file, see how many rows it has and every wrong line, and
 // import all of it or none. A new file gets a new key; a second try of the same file keeps its own.
-import { useId, useRef, useState } from "react";
-import type { ImportView } from "@/lib/api-types";
+import { useCallback, useId, useRef, useState } from "react";
+import type { ImportView, UnitView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
   errorLabel,
@@ -17,6 +17,7 @@ import {
   type ChosenFile,
   type ImportKind,
 } from "@/lib/dashboard/import";
+import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
 import { DownloadButton } from "./download-button";
 
@@ -29,6 +30,10 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [imported, setImported] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A products file names the business's units, so it is read once they are here.
+  const named = kind === "products";
+  const fetchUnits = useCallback(() => api.get<UnitView[]>("/units"), [api]);
+  const { data: units, error: noUnits } = useLoad(fetchUnits, { enabled: api.ready && named });
 
   /** Nothing to import, neither the file on the screen nor one still being read. */
   function drop() {
@@ -45,7 +50,7 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
   async function choose(file: File | undefined) {
     setImported(null);
     drop();
-    const read = file && (await reader.read(file));
+    const read = file && (await reader.read(file, units ?? []));
     if (read) setChosen(read);
   }
 
@@ -78,12 +83,13 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
           id={`${id}-file`}
           type="file"
           accept=".csv,text/csv"
-          disabled={busy}
+          disabled={busy || (named && !units)}
           onClick={clear}
           onChange={(e) => choose(e.target.files?.[0])}
         />
       </div>
       <div role="status">
+        {!units && Boolean(noUnits) && <p className={ui.dangerText}>Could not load units, try again</p>}
         {chosen && chosen.count > 0 && <p>{rowCount(chosen.count)}</p>}
         {chosen?.message && <p className={ui.dangerText}>{chosen.message}</p>}
         {imported && <p>{imported}</p>}

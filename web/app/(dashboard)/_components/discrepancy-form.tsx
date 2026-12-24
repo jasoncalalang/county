@@ -3,10 +3,10 @@
 // at what was ordered. It mounts only while its dialog is open, so each opening starts fresh
 // with a new idempotency key.
 import { useState } from "react";
-import type { DiscrepancyView, OrderView, Unit } from "@/lib/api-types";
+import type { DiscrepancyView, OrderView } from "@/lib/api-types";
 import { ApiError, useApi } from "@/lib/dashboard/api";
 import { discrepancyApiErrors, discrepancyInput, receivedDefaults, type FormErrors } from "@/lib/discrepancy";
-import { quantityAttrs } from "@/lib/quantity";
+import { quantityAttrs, takesFractions } from "@/lib/quantity";
 import { DialogActions } from "./dialog";
 import { useShell } from "./shell";
 import ui from "../../ui.module.css";
@@ -57,7 +57,7 @@ export function DiscrepancyForm({
         {order.lines.map((line) => {
           const id = String(line.productId);
           const error = errors.lines[id];
-          const attrs = quantityAttrs(line.unit as Unit);
+          const attrs = quantityAttrs(takesFractions(line));
           return (
             <div key={line.productId} className={ui.lineRow}>
               <span>

@@ -1,8 +1,8 @@
 // The reseller's short-delivery pages: the form, the report and the confirmation that comes
 // before approving or declining. Every value from the API or the form goes through `html`.
-import type { DiscrepancyView, OrderView, Unit } from "../api-types";
+import type { DiscrepancyView, OrderView } from "../api-types";
 import { canResolve, partyLabel, receivedText, reportTimeline, shortfallText, type FormErrors } from "../discrepancy";
-import { quantityAttrs } from "../quantity";
+import { quantityAttrs, takesFractions } from "../quantity";
 import { html, type Html } from "./html";
 import { orderPath, page, reportBadge } from "./render";
 
@@ -40,7 +40,7 @@ export function reportFormPage(token: string, order: OrderView, idempotencyKey: 
 ${block}<form method="post" action="${reportPath(token, order.id)}" id="report">
 <input type="hidden" name="idempotencyKey" value="${idempotencyKey}">
 <div class="rows">${order.lines.map((l) => {
-      const attrs = quantityAttrs(l.unit as Unit);
+      const attrs = quantityAttrs(takesFractions(l));
       const bad = Boolean(errors.lines[String(l.productId)]);
       return html`<label class="row${bad ? " bad" : ""}" for="r${l.productId}"><span><b>${l.productName}</b><span class="small num">Ordered ${l.quantity} ${l.unit}</span></span><input type="number" inputmode="${attrs.inputMode}" min="0" max="9999" step="${attrs.step}" id="r${l.productId}" name="r${l.productId}" value="${state.received[String(l.productId)] ?? String(l.quantity)}" aria-label="Received quantity of ${l.productName}"></label>`;
     })}</div>

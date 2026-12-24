@@ -1,7 +1,7 @@
 // Request handling for the reseller routes under app/order. Kept apart from the route files so
 // the tests can pass a fake fetch.
-import type { CatalogView, Unit } from "../api-types";
-import { parseQuantity } from "../quantity";
+import type { CatalogView } from "../api-types";
+import { parseQuantity, takesFractions } from "../quantity";
 import { resellerApi, type Fetch } from "./api";
 import { base, htmlResponse, inactive, orderId, PRICE_LIST_CACHE, redirect } from "./response";
 import {
@@ -41,7 +41,7 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
   // The units say which rows take decimals; the API applies the same rule again.
   const catalog = await api.catalog(token);
   if (!catalog.ok) return catalog.status === 404 ? inactive() : htmlResponse(unavailablePage(token), 503);
-  const units = new Map(catalog.body.products.map((p) => [p.id, p.unit as Unit]));
+  const fractional = new Map(catalog.body.products.map((p) => [p.id, takesFractions(p)]));
   const note = String(form.get("note") ?? "").slice(0, 500);
   const key = String(form.get("idempotencyKey") ?? "");
   const quantities: Record<string, string> = {};
@@ -53,7 +53,7 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
     const productId = Number(match[1]);
     const typed = String(value).trim();
     quantities[match[1]] = typed;
-    const parsed = parseQuantity(typed, units.get(productId));
+    const parsed = parseQuantity(typed, fractional.get(productId));
     if ("error" in parsed) errors.push({ productId, message: `${parsed.error}.` });
     else if (parsed.quantity !== null) lines.push({ productId, quantity: parsed.quantity });
   }

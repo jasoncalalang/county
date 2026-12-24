@@ -6,11 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import type { ProductView, QuoteView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { defaultExpiry, productUnits, quoteChoices, quoteInput, quoteSaveFailure, type DraftErrors } from "@/lib/dashboard/quotes";
+import { defaultExpiry, productFractions, quoteChoices, quoteInput, quoteSaveFailure, type DraftErrors } from "@/lib/dashboard/quotes";
 import { formatMoney, manilaDate, quoteNumber } from "@/lib/format";
 import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
-import { quantityAttrs } from "@/lib/quantity";
+import { quantityAttrs, takesFractions } from "@/lib/quantity";
 import { Placeholder, useShell } from "../../_components/shell";
 import ui from "../../../ui.module.css";
 
@@ -42,7 +42,7 @@ export default function NewQuotePage() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const checked = quoteInput({ resellerId, quantities, expiresOn, note }, manilaDate(new Date()), productUnits(products ?? []));
+    const checked = quoteInput({ resellerId, quantities, expiresOn, note }, manilaDate(new Date()), productFractions(products ?? []));
     if (!checked.ok) {
       setErrors(checked.errors);
       return;
@@ -110,7 +110,7 @@ export default function NewQuotePage() {
           <div className={ui.lineRows}>
             {products.map((p) => {
               const error = errors.quantities?.[String(p.id)];
-              const attrs = quantityAttrs(p.unit);
+              const attrs = quantityAttrs(takesFractions(p));
               return (
                 <div key={p.id} className={ui.lineRow}>
                   <span>

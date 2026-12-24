@@ -19,7 +19,7 @@ export function validateProductPrice(value: string): string | null {
 
 /** Empty and 0 are no minimum; kg takes up to three decimals, the other units whole numbers. */
 export function validateProductMinimum(value: string, unit: Unit): string | null {
-  const read = parseQuantity(value, unit);
+  const read = parseQuantity(value, unit === "kg");
   return "error" in read ? read.error : null;
 }
 
@@ -38,7 +38,7 @@ export function readProductForm(data: FormData): { ok: true; input: ProductInput
   const name = String(data.get("name") ?? "").trim();
   const unit = String(data.get("unit")) as Unit;
   const price = readPrice(String(data.get("price") ?? ""));
-  const minimum = parseQuantity(String(data.get("minOrderQuantity") ?? ""), unit);
+  const minimum = parseQuantity(String(data.get("minOrderQuantity") ?? ""), unit === "kg");
   const errors: ProductErrors = {};
   const nameError = validateProductName(name);
   if (nameError) errors.name = nameError;
@@ -55,7 +55,7 @@ const CHANGES: Record<EditableField, (value: string, product: Pick<ProductView, 
   name: (value) => ({ name: value.trim() }),
   price: (value, product) => ({ price: readPrice(value) ?? product.price }),
   minimum: (value, product) => {
-    const minimum = parseQuantity(value, product.unit);
+    const minimum = parseQuantity(value, product.unit === "kg");
     return { minOrderQuantity: "error" in minimum ? product.minOrderQuantity : (minimum.quantity ?? 0) };
   },
 };

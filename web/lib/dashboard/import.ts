@@ -105,7 +105,7 @@ function readProduct(cell: Cells): RowRead<ProductInput> {
   const name = cell("name");
   const unit = UNITS.find((known) => known === cell("unit").toLowerCase());
   const price = readPrice(cell("price"));
-  const minimum = parseQuantity(cell("minimum"), unit);
+  const minimum = parseQuantity(cell("minimum"), unit === "kg");
   const errors: Record<string, string> = {};
   const nameError = validateProductName(name);
   if (nameError) errors.Name = nameError;

@@ -84,7 +84,7 @@ timeout covers it.
 | Task | Action |
 |---|---|
 | Release | Merge to `main`. The pipeline builds, tests, pushes the images and deploys. |
-| Roll back | `helm rollback county -n county-demo` (`helm history county -n county-demo` lists releases). The previous image starts on the current schema: Flyway ignores the applied migrations newer than its own (`quarkus.flyway.ignore-future-migrations=true`), runs none, and warns at every such start: `Schema "public" has a version (N) that is newer than the latest available migration (M) !`. Nothing is undone: the newer tables, columns and their data stay, and the previous code does not use them (ADR 0009 rules 1 and 2). The previous image validates the current schema when it starts, so a migration that removes, renames or changes the type family of a column it maps blocks the rollback (ADR 0009 rule 2). A start is not proof that the previous release works: a constraint, or a NOT NULL column without a default, added by the newer release is not checked at start, and it can fail the previous release's writes. ADR 0009 rule 2 forbids such a migration. Nothing at start or in CI enforces it; read what the plan of the release being left says about a rollback. A rollback also brings back the previous release's behaviour: read the deploy note of the release being left in `api/README.md` first. Leaving the units release (V18): the previous one shows `kg` or `pc` for a unit the business made and has no Units screen; triggers complete what it writes, so nothing needs repair after the roll forward. Leaving the selling units release (V19): the previous one sells only base units and shows a line of a bigger unit under the wrong label; run the three queries of `api/README.md`'s Selling units note first and act on what they find. ADR 0009 promises one release back; an older image starts under the same checks, but no rule keeps the schema usable by it. An image built before this setting (up to county #42) never starts on a schema newer than its own; do not set `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS` to force one, because the release before county #42 is not safe on the staff tables. A migration in the database that the image lacks below its own newest version, and a changed checksum, still stop the start. So after a rollback, revert the bad release's code on `main` but keep its applied migration files there unchanged. An edited one stops the start of the next release built from `main`, because its checksum no longer matches. A deleted one stops the first later release that adds a migration. |
+| Roll back | `helm rollback county -n county-demo` (`helm history county -n county-demo` lists releases). The previous image starts on the current schema: Flyway ignores the applied migrations newer than its own (`quarkus.flyway.ignore-future-migrations=true`), runs none, and warns at every such start: `Schema "public" has a version (N) that is newer than the latest available migration (M) !`. Nothing is undone: the newer tables, columns and their data stay, and the previous code does not use them (ADR 0009 rules 1 and 2). The previous image validates the current schema when it starts, so a migration that removes, renames or changes the type family of a column it maps blocks the rollback (ADR 0009 rule 2). A start is not proof that the previous release works: a constraint, or a NOT NULL column without a default, added by the newer release is not checked at start, and it can fail the previous release's writes. ADR 0009 rule 2 forbids such a migration. Nothing at start or in CI enforces it; read what the plan of the release being left says about a rollback. A rollback also brings back the previous release's behaviour: read the deploy note of the release being left in `api/README.md` first. Leaving the units release (V18): the previous one shows `kg` or `pc` for a unit the business made and has no Units screen; triggers complete what it writes, so nothing needs repair after the roll forward. Leaving the selling units release (V19): the previous one sells only base units and shows a line of a bigger unit under the wrong label; run the three queries of `api/README.md`'s Selling units note first and act on what they find. Leaving the variants release (V20): the previous one is the selling units release and no older one; run the statement under "Rolling back from the variants release" below first. ADR 0009 promises one release back; an older image starts under the same checks, but no rule keeps the schema usable by it. An image built before this setting (up to county #42) never starts on a schema newer than its own; do not set `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS` to force one, because the release before county #42 is not safe on the staff tables. A migration in the database that the image lacks below its own newest version, and a changed checksum, still stop the start. So after a rollback, revert the bad release's code on `main` but keep its applied migration files there unchanged. An edited one stops the start of the next release built from `main`, because its checksum no longer matches. A deleted one stops the first later release that adds a migration. |
 | Read logs | `kubectl -n county-demo logs deploy/county-api -f` |
 | Rotate a secret | Recreate it, then restart what reads it (below). |
 
@@ -99,6 +99,37 @@ kubectl -n county-demo rollout restart deployment/county-api deployment/county-w
 Rotating `county-postgres` also needs the database role's password changed to match
 (`ALTER ROLE county PASSWORD ...` through `kubectl exec` into `county-postgres-0`), and then a restart of
 postgres as well. Rotate in that order: change the role, update the Secret, restart.
+
+### Rolling back from the variants release
+
+The variants release (V20) is the contract step of the units and the selling units releases (V18, V19). **Before
+it rolls out, the selling units release (V19) must be the one running**, with no pod of an older release left and
+no rollback to one intended: on V20's schema an older release cannot create a product or place an order. On an
+empty database, as for the first install, there is no older pod and one deploy carries everything.
+
+One release back works: the selling units release starts on this schema and its writes are whole. It does not know
+a retired variant, so it would sell one. Before that rollback, run this once and keep the ids it returns:
+
+<!-- variants-rollback:begin -->
+```sql
+-- Retires the selling units of retired variants, which the previous release would sell.
+UPDATE selling_unit s SET active = FALSE FROM product_variant v
+  WHERE v.tenant_id = s.tenant_id AND v.id = s.variant_id AND s.active AND NOT v.active
+  RETURNING s.id;
+```
+<!-- variants-rollback:end -->
+
+After rolling forward again, restore exactly those, with the ids kept in place of `1, 2, 3`:
+
+<!-- variants-rollforward:begin -->
+```sql
+-- Restores them. Their variants are still retired, so none of them is sold.
+UPDATE selling_unit SET active = TRUE WHERE id IN (1, 2, 3);
+```
+<!-- variants-rollforward:end -->
+
+It fails, and changes nothing, if a variant was given the same unit again in between: retire that one first, or
+leave its id out.
 
 ### Backups and restore
 

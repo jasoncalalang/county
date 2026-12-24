@@ -292,9 +292,9 @@ What it writes is completed by triggers, so nothing has to be repaired after the
 units when its transaction commits, a product gets the unit of the code it is saved with, and a line the name of its product's unit
 and whether it takes fractions. That name is the unit's at that moment: if a unit was renamed before the rollback, a delivery
 report it files, or an order it makes from a quote, shows the new name where the order or quote it copies keeps the old one;
-quantities and prices are right. While it runs it lets a product change unit when only a quote names it. The triggers do nothing for this
-release's own writes, and PI10 drops them once no rollback to that release is possible. After a rollback, keep `V18__units.sql`
-unchanged on `main`. During the rollout an open tab of the previous dashboard sends back the unit's name as its code: a product on a
+quantities and prices are right. While it runs it lets a product change unit when only a quote names it. The triggers did nothing for this
+release's own writes, and V20 (PI10) dropped them: a rollback to the release before V18 is no longer possible. After a rollback, keep
+`V18__units.sql` unchanged on `main`. During the rollout an open tab of the previous dashboard sends back the unit's name as its code: a product on a
 renamed or new unit is a 422 on `unit` there until the tab is reloaded, and nothing is written. The exception is a unit named exactly
 `pack`, `kg` or `pc` that is not the one that code began as (the seeded pack renamed, then another unit named `pack`): the tab's
 save, of a price for example, is taken for the seeded unit and moves the product to it with a 200, or is the 409 about its unit once
@@ -344,9 +344,16 @@ SELECT p.tenant_id, p.id, p.name FROM product p WHERE p.active AND NOT EXISTS (S
   WHERE v.product_id = p.id) ORDER BY 1, 2;
 ```
 
-PI10 drops the triggers (`product_has_base`, `product_copy_base`, `tier_price_mirror`, `line_fill_item`), the function
-`county_base_selling_unit` and, with V18's triggers, their function `county_seed_units` once no rollback to those releases
-is possible. After a rollback, keep `V19__selling_units.sql` unchanged on `main`.
+V20 (PI10) dropped the triggers (`product_has_base`, `product_copy_base`, `tier_price_mirror`, `line_fill_item`), the function
+`county_base_selling_unit` and, with V18's triggers, their function `county_seed_units`: what this note says about a rollback to the
+releases before V19 holds until V20 has run, and none is possible after it. After a rollback, keep `V19__selling_units.sql` unchanged
+on `main`.
+
+Variants (PI10, V20): `product_variant` has a `label` and an `active` flag, a product may have several, and a line has a
+`variant_label`. Deploy note: V20 is expand-first for the release before it (V19), which starts on this schema and whose writes take
+the defaults, and the contract step for the older ones, which can no longer write. So the V19 release must be the one running before
+this rolls out, and before a rollback to it the statement in `deploy/README.md` ("Rolling back from the variants release") must run.
+After a rollback, keep `V20__variants.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
 means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on

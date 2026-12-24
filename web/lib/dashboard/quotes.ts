@@ -1,7 +1,8 @@
 // Pure helpers for the dashboard's quote screens, kept apart so they can be tested.
-import type { LineItem, ProductView, QuoteCountsView, QuoteStatus, QuoteView, ResellerView } from "../api-types";
+import type { LineItem, ProductView, QuoteCountsView, QuoteInput, QuoteStatus, QuoteView, ResellerView } from "../api-types";
 import { manilaDate, quoteNumber } from "../format";
-import { parseQuantity, takesFractions } from "../quantity";
+import { itemKey, lineItem, sellingUnitsOf } from "../items";
+import { parseQuantity } from "../quantity";
 import { fieldErrors, hasStatus } from "./errors";
 
 export const QUOTE_FILTERS: (QuoteStatus | "all")[] = ["all", "draft", "sent", "accepted", "declined", "expired", "cancelled"];
@@ -49,14 +50,14 @@ export function quoteShareMessage(
 
 export interface QuoteDraft {
   resellerId: string;
-  /** Quantities as typed, by product id. */
+  /** Quantities as typed, by the key of what is offered. */
   quantities: Record<string, string>;
   expiresOn: string;
   note: string;
 }
 
 export type DraftErrors = Partial<Record<"resellerId" | "lines" | "expiresOn" | "note" | "form", string>> & {
-  /** By product id. */
+  /** By the same key. */
   quantities?: Record<string, string>;
 };
 
@@ -68,14 +69,14 @@ export function quoteInput(
   draft: QuoteDraft,
   today: string,
   fractional: Record<string, boolean> = {},
-): { ok: true; input: { resellerId: number; lines: (LineItem & { quantity: number })[]; note?: string; expiresOn: string } } | { ok: false; errors: DraftErrors } {
+): { ok: true; input: QuoteInput } | { ok: false; errors: DraftErrors } {
   const errors: DraftErrors = {};
   const quantities: Record<string, string> = {};
   const lines: (LineItem & { quantity: number })[] = [];
-  for (const [id, raw] of Object.entries(draft.quantities)) {
-    const parsed = parseQuantity(raw, fractional[id]);
-    if ("error" in parsed) quantities[id] = parsed.error;
-    else if (parsed.quantity !== null) lines.push({ productId: Number(id), quantity: parsed.quantity });
+  for (const [key, raw] of Object.entries(draft.quantities)) {
+    const parsed = parseQuantity(raw, fractional[key]);
+    if ("error" in parsed) quantities[key] = parsed.error;
+    else if (parsed.quantity !== null) lines.push({ ...lineItem(key), quantity: parsed.quantity });
   }
   if (Object.keys(quantities).length) errors.quantities = quantities;
   else if (lines.length === 0) errors.lines = "Add at least one product";
@@ -94,15 +95,14 @@ export function quoteInput(
 
 /**
  * Maps the API's field errors onto the form. Paths index into what was sent, so
- * `lines[1].productId` is the second line sent, which `sent` turns back into a product id.
+ * `lines[1].sellingUnitId` is the second line sent, which `sent` turns back into its key.
  */
 export function apiErrors(fields: Record<string, string>, sent: LineItem[]): DraftErrors {
   const errors: DraftErrors = {};
   for (const [path, message] of Object.entries(fields)) {
     const line = /^lines\[(\d+)\]/.exec(path);
-    const named = line ? sent[Number(line[1])] : undefined;
-    const productId = named && "productId" in named ? named.productId : undefined;
-    if (productId !== undefined) errors.quantities = { ...errors.quantities, [String(productId)]: message };
+    const item = line ? sent[Number(line[1])] : undefined;
+    if (item) errors.quantities = { ...errors.quantities, [itemKey(item)]: message };
     else if (path === "resellerId" || path === "expiresOn" || path === "note" || path === "lines") errors[path] = message;
     else errors.form = message;
   }
@@ -137,9 +137,9 @@ export function quoteChoices(resellers: ResellerView[], products: ProductView[])
   return { resellers: resellers.filter((r) => r.status !== "blocked"), products: products.filter((p) => p.active) };
 }
 
-/** Whether each product takes decimals, by its id as text, which `quoteInput` reads quantities against. */
+/** Whether each unit the products are sold by takes decimals, by its key, which `quoteInput` reads quantities against. */
 export function productFractions(products: ProductView[]): Record<string, boolean> {
-  return Object.fromEntries(products.map((p) => [String(p.id), takesFractions(p)]));
+  return Object.fromEntries(products.flatMap(sellingUnitsOf).map(({ key, fractional }) => [key, fractional]));
 }
 
 /** What a refused save shows on the form, or null when there is nothing to show (a 401 is already on its way to sign-in). */

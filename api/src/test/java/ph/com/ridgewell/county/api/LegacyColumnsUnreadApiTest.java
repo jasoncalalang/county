@@ -123,4 +123,19 @@ class LegacyColumnsUnreadApiTest {
               });
         });
   }
+
+  @Test
+  @TestSecurity(
+      user = "legacy-unit-moved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "legacy-unit-moved")})
+  void aNewBaseUnitReachesTheSellingUnitWithNoHelpFromTheMirrors() throws SQLException {
+    unmirrored(
+        c -> {
+          TestOwners.createBusiness(c, "legacy-unit-moved");
+          long ham = ProductUnitApiTest.created(ham("120"));
+          ProductUnitApiTest.save(ham, ham("99").replace("pack", "kg")).then().statusCode(200);
+          assertEquals(List.of("kg 1 99.00 true"), SellingUnitFixtures.of(c, ham));
+        });
+  }
 }

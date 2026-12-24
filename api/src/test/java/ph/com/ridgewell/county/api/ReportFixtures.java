@@ -28,14 +28,7 @@ final class ReportFixtures {
 
   static long product(Connection c, long tenant, String name, String unit, String price)
       throws SQLException {
-    return TestSql.id(
-        TestSql.one(
-            c,
-            "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,?,?,?::numeric) RETURNING id",
-            tenant,
-            name,
-            unit,
-            price));
+    return CatalogFixtures.product(c, tenant, name, unit, price);
   }
 
   static long reseller(Connection c, long tenant, String name, String mobile) throws SQLException {
@@ -88,18 +81,14 @@ final class ReportFixtures {
                 paid,
                 UUID.randomUUID()));
     for (Line line : lines)
-      TestSql.execute(
+      CatalogFixtures.orderLine(
           c,
-          "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit,quantity,price,"
-              + "total) VALUES (?,?,?,?,?,?::numeric,?::numeric,?)",
           tenant,
           id,
-          line.product(),
-          line.name(),
-          line.unit(),
+          new CatalogFixtures.Item(line.product(), line.name(), line.unit()),
           line.quantity(),
           line.price(),
-          line.total());
+          line.total().toPlainString());
     TestSql.execute(
         c,
         "UPDATE business SET next_order_number = greatest(next_order_number, ?) WHERE id = ?",

@@ -81,6 +81,17 @@ final class BlockedRequest {
   static java.util.List<Response> whileHeldByAll(
       DataSource source, Held work, boolean commit, java.util.List<Supplier<Response>> requests)
       throws Exception {
+    return whileHeldByAll(source, work, holder -> {}, commit, requests);
+  }
+
+  /** The same, with more work in the holder's transaction once every request waits for it. */
+  static java.util.List<Response> whileHeldByAll(
+      DataSource source,
+      Held work,
+      Held onceTheyWait,
+      boolean commit,
+      java.util.List<Supplier<Response>> requests)
+      throws Exception {
     ExecutorService pool = Executors.newFixedThreadPool(requests.size());
     try (Connection holder = source.getConnection()) {
       holder.setAutoCommit(false);
@@ -88,6 +99,7 @@ final class BlockedRequest {
       java.util.List<Future<Response>> sent = new java.util.ArrayList<>();
       for (Supplier<Response> request : requests) sent.add(pool.submit(request::get));
       awaitBlockedBy(source, holderPid(holder), requests.size());
+      onceTheyWait.work(holder);
       if (commit) holder.commit();
       else holder.rollback();
       java.util.List<Response> responses = new java.util.ArrayList<>();

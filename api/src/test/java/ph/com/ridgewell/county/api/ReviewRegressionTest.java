@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -25,12 +27,7 @@ class ReviewRegressionTest {
   private Fixture fixture(String subject) throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, subject);
-      long product =
-          insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price) VALUES (?, 'Original"
-                  + " name','pack',120) RETURNING id",
-              tenant);
+      long product = CatalogFixtures.product(c, tenant, "Original name", "pack", "120");
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       long reseller =
           insert(
@@ -58,8 +55,8 @@ class ReviewRegressionTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"lines\":[{\"productId\":"
-                + f.product
+            "{\"lines\":[{"
+                + baseOf(f.product)
                 + ",\"quantity\":"
                 + quantity
                 + "}],\"idempotencyKey\":\""
@@ -159,10 +156,11 @@ class ReviewRegressionTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"New product name\",\"unit\":\"pack\",\"price\":125}")
+        .body("{\"name\":\"New product name\"," + inUnit("pack") + "}")
         .put("/api/products/" + f.product)
         .then()
         .statusCode(200);
+    CatalogFixtures.savePrice(f.product, "125");
     var second = place(f, 3);
     long secondId = second.getLong("id");
     assertEquals(

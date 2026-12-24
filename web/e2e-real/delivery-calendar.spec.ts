@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Browser } from "@playwright/test";
 import { formatLongDate, formatShortDate } from "../lib/format";
 import { API_URL } from "./env";
-import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
+import { addProductApi, addResellerApi, baseSellingUnitApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -16,7 +16,7 @@ const OWNER = "calendar-story-owner";
 const WEEKDAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 let link = "";
 let token = "";
-let product = 0;
+let sellingUnitId = 0;
 
 /** The date the API gives an order the reseller places now, as `YYYY-MM-DD`. */
 async function dateNow(): Promise<string> {
@@ -39,7 +39,7 @@ const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:
 
 test("set up a business with a product and a reseller", async () => {
   await createBusinessApi(OWNER, "Calendar Story Foods");
-  product = await addProductApi(OWNER, "Longganisa Hamonado", "pack", 120);
+  sellingUnitId = await baseSellingUnitApi(OWNER, await addProductApi(OWNER, "Longganisa Hamonado", "pack", 120));
   link = (await addResellerApi(OWNER, "Aling Rosa", "0917 123 4567")).orderLink;
   token = link.split("/order/")[1];
 });
@@ -65,7 +65,7 @@ test("a closed day moves the reseller's date, and a post naming it is dated afte
   const posted = await fetch(`${API_URL}/order/${token}/orders`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ lines: [{ productId: product, quantity: 1 }], idempotencyKey: randomUUID(), deliveryDate: first }),
+    body: JSON.stringify({ lines: [{ sellingUnitId, quantity: 1 }], idempotencyKey: randomUUID(), deliveryDate: first }),
   });
   expect(posted.status).toBe(201);
   const order = (await posted.json()) as { id: number; deliveryDate: string };

@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
@@ -25,7 +27,7 @@ class FractionalQuantityApiTest {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"" + name + "\",\"unit\":\"" + unit + "\",\"price\":" + price + "}")
+        .body("{\"name\":\"" + name + "\"," + inUnit(unit) + ",\"price\":" + price + "}")
         .post("/api/products")
         .then()
         .statusCode(201)
@@ -61,7 +63,7 @@ class FractionalQuantityApiTest {
   }
 
   private static String line(long product, String quantity) {
-    return "{\"productId\":" + product + ",\"quantity\":" + quantity + "}";
+    return "{" + baseOf(product) + ",\"quantity\":" + quantity + "}";
   }
 
   private static Response place(Shop s, String... lines) {

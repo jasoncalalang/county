@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { ProductView, UnitView } from "../api-types";
+import type { ProductView, SellingUnitView, UnitView } from "../api-types";
 import { ApiError } from "./api";
 import {
   addProductFailure,
+  basePrice,
+  basePriceEdit,
   minimumInitial,
   minimumLabel,
+  priceCell,
   productBody,
   productChange,
   readProductForm,
@@ -127,7 +130,7 @@ describe("minimumInitial", () => {
 
   it("reads back as the same minimum", () => {
     for (const minOrderQuantity of [0, 5, 2.5, 9999]) {
-      expect(productChange("minimum", minimumInitial({ minOrderQuantity }), { price: 1, unit: "Gram", fractional: true, minOrderQuantity: 1 })).toEqual({ minOrderQuantity });
+      expect(productChange("minimum", minimumInitial({ minOrderQuantity }), product({ unit: "Gram", fractional: true, minOrderQuantity: 1 }))).toEqual({ minOrderQuantity });
     }
   });
 });
@@ -206,14 +209,6 @@ describe("productChange", () => {
     expect(productChange("name", "  Pan de coco ", product())).toEqual({ name: "Pan de coco" });
   });
 
-  it("changes the price to what readPrice reads", () => {
-    expect(productChange("price", "₱130.50", product())).toEqual({ price: 130.5 });
-  });
-
-  it("keeps the product's price when the text does not read", () => {
-    expect(productChange("price", "abc", product({ price: 120 }))).toEqual({ price: 120 });
-  });
-
   it("changes the minimum to the number typed, an empty box being none", () => {
     expect(productChange("minimum", "2.5", product({ unit: "Gram", fractional: true }))).toEqual({ minOrderQuantity: 2.5 });
     expect(productChange("minimum", " 12 ", product())).toEqual({ minOrderQuantity: 12 });
@@ -231,21 +226,54 @@ describe("productChange", () => {
   });
 });
 
+// Plan PI10, F2: a product's price is changed on its selling unit, never by saving the product.
 describe("productBody", () => {
-  it("sends the whole product, with the change on top", () => {
-    const body = productBody(product({ name: "Pandesal", unitId: GRAM, price: 120, active: true }), { price: 130 });
-    expect(body).toEqual({ name: "Pandesal", unitId: GRAM, price: 130, active: true, minOrderQuantity: 0 });
+  it("sends the whole product without its price, with the change on top", () => {
+    const body = productBody(product({ name: "Pandesal", unitId: GRAM, price: 120, active: true }), { name: "Ensaymada" });
+    expect(body).toEqual({ name: "Ensaymada", unitId: GRAM, active: true, minOrderQuantity: 0 });
   });
 
   it("sends the product's own minimum, so a save of another field keeps it", () => {
-    expect(productBody(product({ minOrderQuantity: 2.5 }), { price: 130 })).toMatchObject({ minOrderQuantity: 2.5 });
+    expect(productBody(product({ minOrderQuantity: 2.5 }), { name: "Ensaymada" })).toMatchObject({ minOrderQuantity: 2.5 });
     expect(productBody(product({ minOrderQuantity: 2.5 }), { minOrderQuantity: 0 })).toMatchObject({ minOrderQuantity: 0 });
   });
 
-  it("does not send the product's id, and a change of unit or activity wins", () => {
-    const body = productBody(product({ id: 9 }), { unitId: GRAM, active: false });
-    expect(body).toEqual({ name: "Pandesal", unitId: GRAM, price: 120, active: false, minOrderQuantity: 0 });
-    expect(body).not.toHaveProperty("id");
+  it("does not send the product's id or price, and a change of unit or activity wins", () => {
+    expect(productBody(product({ id: 9 }), { unitId: GRAM, active: false })).toEqual({ name: "Pandesal", unitId: GRAM, active: false, minOrderQuantity: 0 });
+  });
+});
+
+describe("the price on a product's row", () => {
+  const sold = (id: number, variantId: number, contains: number, price: number): SellingUnitView => ({
+    id,
+    variantId,
+    unitId: contains,
+    unit: contains === 1 ? "Pack" : "Case",
+    fractional: false,
+    contains,
+    price,
+    active: true,
+  });
+  const one = product({ id: 3, sellingUnits: [sold(21, 8, 1, 110), sold(22, 8, 24, 2400)] });
+  const two = product({ id: 3, sellingUnits: [sold(21, 8, 1, 110), sold(22, 8, 24, 2400), sold(23, 9, 1, 215)] });
+
+  it("is that of the base unit when the product has one variant", () => {
+    expect(basePrice(one)).toEqual(sold(21, 8, 1, 110));
+    expect(priceCell(one)).toBe("₱110.00");
+  });
+
+  it("is no price, only how many variants there are, when each has its own", () => {
+    expect(basePrice(two)).toBeNull();
+    expect(priceCell(two)).toBe("2 variants");
+  });
+
+  it("is saved on the base selling unit, whose state it leaves to what is stored", () => {
+    expect(basePriceEdit(one, " ₱115.50 ")).toEqual({ path: "/products/3/selling-units/21", body: { price: 115.5 } });
+  });
+
+  it("is not saved when it does not read, or when there are several", () => {
+    for (const text of ["", "abc", "0", "1.234"]) expect(basePriceEdit(one, text)).toBeNull();
+    expect(basePriceEdit(two, "115")).toBeNull();
   });
 });
 
@@ -298,14 +326,14 @@ describe("saveProductFailure", () => {
   });
 
   it("reads a 409 before any field messages", () => {
-    expect(saveProductFailure(new ApiError({ status: 409, errors: { price: "Too high" } }), { price: 5 })).toBe(
+    expect(saveProductFailure(new ApiError({ status: 409, errors: { price: "Too high" } }), { name: "Pandesal" })).toBe(
       "Another active product has that name.",
     );
   });
 
   it("shows the first field message the API gave", () => {
     const error = new ApiError({ status: 422, errors: { price: "Too high", name: "Too long" } });
-    expect(saveProductFailure(error, { price: 5 })).toBe("Too high");
+    expect(saveProductFailure(error, { name: "Pandesal" })).toBe("Too high");
   });
 
   // Passes when written: the first field message is already what is shown.
@@ -315,12 +343,12 @@ describe("saveProductFailure", () => {
   });
 
   it("says nothing on a 401: the owner is already on the way to sign in", () => {
-    expect(saveProductFailure(new ApiError({ status: 401 }), { price: 5 })).toBeNull();
+    expect(saveProductFailure(new ApiError({ status: 401 }), { active: false })).toBeNull();
   });
 
   it("asks to try again for anything else", () => {
-    expect(saveProductFailure(new ApiError({ status: 500 }), { price: 5 })).toBe("Could not save, try again");
-    expect(saveProductFailure(new ApiError({ status: 422 }), { price: 5 })).toBe("Could not save, try again");
-    expect(saveProductFailure(new TypeError("fetch failed"), { price: 5 })).toBe("Could not save, try again");
+    expect(saveProductFailure(new ApiError({ status: 500 }), { active: false })).toBe("Could not save, try again");
+    expect(saveProductFailure(new ApiError({ status: 422 }), { active: false })).toBe("Could not save, try again");
+    expect(saveProductFailure(new TypeError("fetch failed"), { active: false })).toBe("Could not save, try again");
   });
 });

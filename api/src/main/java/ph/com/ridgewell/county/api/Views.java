@@ -85,19 +85,33 @@ public final class Views {
       String unit,
       long unitId,
       boolean fractional,
-      BigDecimal price,
+      @Schema(
+              nullable = true,
+              description = "The price of its base unit; null when it comes in several variants")
+          BigDecimal price,
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
+      @Schema(description = "The sizes or kinds it comes in, retired ones too, by id")
+          List<Variant> variants,
       @Schema(
               description =
-                  "The units it is sold by: its base unit, whose price is the product's, then the"
-                      + " bigger ones in the order they were added")
+                  "The units its variants are sold by: of each its base unit, then the bigger ones"
+                      + " in the order they were added")
           List<SellingUnit> sellingUnits) {}
+
+  @Schema(name = "VariantView", description = "A size or kind a product comes in")
+  public record Variant(
+      long id,
+      long productId,
+      @Schema(description = "Empty while it is the product's only one") String label,
+      @Schema(description = "A retired one cannot be ordered") boolean active) {}
 
   @Schema(name = "SellingUnitView", description = "A unit a product is sold by")
   public record SellingUnit(
       long id,
+      @Schema(description = "The variant of the product that is sold by it") long variantId,
+      @Schema(description = "That variant's label, empty for none") String variantLabel,
       long unitId,
       String unit,
       boolean fractional,
@@ -109,6 +123,8 @@ public final class Views {
   @Schema(name = "CatalogSellingUnitView")
   public record CatalogSellingUnit(
       long id,
+      long variantId,
+      @Schema(description = "That variant's label, empty for none") String variantLabel,
       String unit,
       boolean fractional,
       @Schema(description = "How many of the product's base unit it contains; 1 for that unit")
@@ -121,7 +137,6 @@ public final class Views {
       String name,
       @Schema(description = "The base unit's name; both quantities are counted in it") String unit,
       boolean fractional,
-      @Schema(description = "The reseller's price for one base unit") BigDecimal price,
       @Schema(description = "Least the reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
       @Schema(
@@ -151,11 +166,13 @@ public final class Views {
 
   @Schema(
       name = "TierProductPriceView",
-      description = "A product's prices on a tier: its base unit's, and those of its bigger units")
+      description = "A variant's prices on a tier: its base unit's, and those of its bigger units")
   public record TierProductPrice(
       long productId,
       String productName,
-      @Schema(description = "The product's base unit") long sellingUnitId,
+      long variantId,
+      @Schema(description = "That variant's label, empty for none") String variantLabel,
+      @Schema(description = "The variant's base unit") long sellingUnitId,
       String unit,
       BigDecimal basePrice,
       @Schema(nullable = true) BigDecimal tierPrice,
@@ -173,11 +190,15 @@ public final class Views {
   @Schema(name = "TierPricesView")
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 
+  private static final String CAPTURED_LABEL =
+      "The label the product's variant had when it was ordered or offered, empty for none";
+
   @Schema(name = "OrderLineView")
   public record OrderLine(
       long sellingUnitId,
       long productId,
       String productName,
+      @Schema(description = CAPTURED_LABEL) String variantLabel,
       String unit,
       boolean fractional,
       @Schema(description = "Up to three decimals, without trailing zeros") BigDecimal quantity,
@@ -187,6 +208,7 @@ public final class Views {
   @Schema(name = "OrderItemView", description = "One line of an order, as the order list shows it")
   public record OrderItem(
       String productName,
+      @Schema(description = CAPTURED_LABEL) String variantLabel,
       String unit,
       BigDecimal quantity) {}
 
@@ -315,6 +337,8 @@ public final class Views {
   public record ProductionLine(
       long productId,
       String productName,
+      long variantId,
+      @Schema(description = "That variant's label, empty for none") String variantLabel,
       String unit,
       @Schema(description = "Sum of the confirmed lines, up to three decimals") BigDecimal quantity,
       long orderCount) {}
@@ -353,6 +377,7 @@ public final class Views {
       long sellingUnitId,
       long productId,
       String productName,
+      @Schema(description = CAPTURED_LABEL) String variantLabel,
       String unit,
       boolean fractional,
       @Schema(description = "Up to three decimals, without trailing zeros") BigDecimal quantity,
@@ -411,6 +436,7 @@ public final class Views {
       long sellingUnitId,
       long productId,
       String productName,
+      @Schema(description = CAPTURED_LABEL) String variantLabel,
       String unit,
       boolean fractional,
       BigDecimal orderedQuantity,
@@ -464,6 +490,8 @@ public final class Views {
                 "unit_updated",
                 "selling_unit_created",
                 "selling_unit_updated",
+                "variant_created",
+                "variant_updated",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -496,6 +524,8 @@ public final class Views {
       @Schema(nullable = true) String unitName,
       @Schema(nullable = true, description = "The unit of the product's selling unit")
           String sellingUnitUnit,
+      @Schema(nullable = true, description = "The label of the product's variant, empty for none")
+          String variantLabel,
       List<AuditChange> changes) {}
 
   @Schema(
@@ -507,6 +537,7 @@ public final class Views {
       @Schema(
               enumeration = {
                 "name",
+                "label",
                 "unit",
                 "fractional",
                 "contains",

@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 import static ph.com.ridgewell.county.api.DiscrepancyFixtures.fileAsOwner;
 import static ph.com.ridgewell.county.api.DiscrepancyFixtures.readAsOwner;
 
@@ -44,7 +45,7 @@ class LineUnitNameApiTest {
   }
 
   private static String line(long product, String quantity) {
-    return "{\"productId\":" + product + ",\"quantity\":" + quantity + "}";
+    return "{" + baseOf(product) + ",\"quantity\":" + quantity + "}";
   }
 
   private static String lines(Shop s) {
@@ -117,7 +118,7 @@ class LineUnitNameApiTest {
     try (Connection c = source.getConnection()) {
       return TestSql.rows(
               c,
-              "SELECT unit_name || ' ' || fractional || ' ' || unit AS u FROM "
+              "SELECT unit_name || ' ' || fractional AS u FROM "
                   + table
                   + " WHERE "
                   + parent
@@ -158,36 +159,20 @@ class LineUnitNameApiTest {
     shows(readAsOwner(order).then().statusCode(200), "Tray");
   }
 
-  private void theTriggers(String state) throws SQLException {
-    try (Connection c = source.getConnection()) {
-      SellingUnitFixtures.lineTriggers(c, state);
-    }
-  }
-
-  // L1: written by this release itself, and the old column still gets a code it allows.
+  // L1
   @Test
   @TestSecurity(
       user = "line-unit-stored",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "line-unit-stored")})
-  void everyLineIsStoredWithTheNameAndTheFractionsWithNoHelpFromTheOldReleasesTrigger()
-      throws SQLException {
+  void everyLineIsStoredWithTheNameAndTheFractions() throws SQLException {
     Shop s = shop("line-unit-stored");
-    long order;
-    long quote;
-    long accepted;
-    long report;
-    theTriggers("DISABLE");
-    try {
-      order = id(placed(s));
-      quote = id(quoted(s));
-      post("/api/quotes/" + quote + "/send");
-      accepted = id(accepted(s, quote));
-      report = id(reported(s, order));
-    } finally {
-      theTriggers("ENABLE");
-    }
-    var expected = List.of("Tray false pc", "g true kg");
+    long order = id(placed(s));
+    long quote = id(quoted(s));
+    post("/api/quotes/" + quote + "/send");
+    long accepted = id(accepted(s, quote));
+    long report = id(reported(s, order));
+    var expected = List.of("Tray false", "g true");
     assertEquals(expected, stored("order_line", "order_id", order));
     assertEquals(expected, stored("quote_line", "quote_id", quote));
     assertEquals(expected, stored("order_line", "order_id", accepted));
@@ -250,13 +235,14 @@ class LineUnitNameApiTest {
                       + "'2099-01-01',60,'sent',now()) RETURNING id",
                   s.tenant(),
                   s.rosa()));
-      TestSql.execute(
+      CatalogFixtures.quoteLine(
           c,
-          "INSERT INTO quote_line(tenant_id,quote_id,product_id,product_name,unit,quantity,price,"
-              + "total) VALUES (?,?,?,'Hamonado','kg',0.5,120,60)",
           s.tenant(),
           quote,
-          s.ham());
+          new CatalogFixtures.Item(s.ham(), "Hamonado", "kg"),
+          "0.5",
+          "120",
+          "60");
       TestSql.execute(
           c, "UPDATE business SET next_order_number = 2, next_quote_number = 2 WHERE id = ?", s.tenant());
     }

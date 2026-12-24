@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -119,12 +120,12 @@ class QuoteConcurrencyTest {
         Connection c = source.getConnection()) {
       c.setAutoCommit(false);
       // The owner's product edit holds the product's write lock, uncommitted.
-      TestSql.execute(c, "UPDATE product SET price=150 WHERE id=?", t.product());
+      CatalogFixtures.reprice(c, t.product(), "150");
       String body =
           "{\"resellerId\":"
               + t.reseller()
-              + ",\"lines\":[{\"productId\":"
-              + t.product()
+              + ",\"lines\":[{"
+              + baseOf(t.product())
               + ",\"quantity\":2}],\"expiresOn\":\""
               + LocalDate.now().plusDays(3)
               + "\"}";

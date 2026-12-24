@@ -22,8 +22,9 @@ import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
 
 /**
- * The units a product is sold by: its base unit, and bigger ones that contain several of it. They
- * hang on a variant of the product; the base unit of a product is that of its first variant.
+ * The units a product is sold by: each of its variants by its base unit, and by bigger ones that
+ * contain several of it. The base unit is the same for every variant; where one selling unit of a
+ * product is needed, it is the base of its first variant.
  *
  * <p>They are guarded by their product's lock (ADR 0013). They are read as values, never as
  * entities, so that a read after a lock or a save always sees the row as it is stored.
@@ -35,54 +36,39 @@ public class SellingUnits {
   @Inject Tenants tenants;
   @Inject Units units;
 
-  /** Why a unit a product is already sold by is not added or restored. */
-  private static final String ALREADY_SOLD = "This product is already sold by this unit";
+  /** Why a unit a variant is already sold by is not added or restored. */
+  private static final String ALREADY_SOLD = "This variant is already sold by this unit";
 
   /** The selling units {@code s} of variants {@code v}, each with its unit {@code u}. */
   private static final String SOLD =
-      "select v.productId, s.id, u.id, u.name, u.fractional, s.contains, s.price, s.active"
+      "select v.productId, s.id, v.id, v.label, u.id, u.name, u.fractional, s.contains, s.price, s.active"
           + " from ProductVariant v"
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
           + " join Unit u on u.tenantId = s.tenantId and u.id = s.unitId"
           + " where v.tenantId = :tenant";
 
-  /** The base unit of a product's first variant. */
-  private static final String FIRST_BASE =
-      "s.contains = 1 and v.id = (select min(w.id) from ProductVariant w"
-          + " where w.tenantId = v.tenantId and w.productId = v.productId)";
-
   private static final String BASE_FIRST =
-      " order by case when " + FIRST_BASE + " then 0 else 1 end, s.id";
+      " order by v.id, case when s.contains = 1 then 0 else 1 end, s.id";
 
-  private static final String ITEM =
-      "select v.productId, s.id from ProductVariant v"
+  private static final String PRODUCT_OF =
+      "select v.productId from ProductVariant v"
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
-          + " where v.tenantId = :tenant and ";
+          + " where v.tenantId = :tenant and s.id = :id";
 
-  private static final String CODES =
-      "select s.id, u.code from SellingUnit s"
-          + " join Unit u on u.tenantId = s.tenantId and u.id = s.unitId"
-          + " where s.tenantId = :tenant and s.id in :ids";
-
-  /** Gives a new product its variant and its base selling unit, on the product's unit. */
-  Results.SellingUnit addBase(Product product, Unit unit, BigDecimal price) {
-    var variant = new ProductVariant();
-    variant.tenantId = product.tenantId;
-    variant.productId = product.id;
-    variant.persist();
+  /** Gives a new variant its base selling unit, on its product's unit. */
+  void addBase(Product product, ProductVariant variant, BigDecimal price) {
     var base = new SellingUnit();
     base.tenantId = product.tenantId;
     base.variantId = variant.id;
-    base.unitId = unit.id;
+    base.unitId = product.unitId;
     base.contains = 1;
     base.price = price;
     base.persist();
     SellingUnit.flush();
-    return view(base, unit);
   }
 
   /**
-   * Adds a bigger unit to a product's first variant, under the product's write lock: of two at once
+   * Adds a bigger unit to a variant of a product, under the product's write lock: of two at once
    * the second sees what the first one added.
    */
   @Transactional
@@ -91,11 +77,8 @@ public class SellingUnits {
     long tenant = caller.tenantId();
     var product =
         Product.inTenant(tenant, productId, PESSIMISTIC_WRITE).orElseThrow(Refusal::notFound);
-    var unit =
-        units
-            .find(tenant, new Requests.UnitChoice.ById(input.unitId()))
-            .orElseThrow(Refusal::notFound);
-    var variant = firstVariant(product);
+    var unit = units.find(tenant, input.unitId()).orElseThrow(Refusal::notFound);
+    var variant = ProductVariant.of(product, input.variantId()).orElseThrow(Refusal::notFound);
     var sold = of(variant);
     check(unit, sold);
     var bigger = new SellingUnit();
@@ -106,7 +89,7 @@ public class SellingUnits {
     bigger.price = Money.price(input.price());
     bigger.persist();
     SellingUnit.flush();
-    var added = view(bigger, unit);
+    var added = view(bigger, variant, unit);
     auditLog.record(
         caller,
         Times.now(clock),
@@ -117,7 +100,7 @@ public class SellingUnits {
   }
 
   /**
-   * Reprices, retires or restores a selling unit, the base unit too: its price is the product's.
+   * Reprices, retires or restores a selling unit, the base unit too, whose price is its variant's.
    * What a selling unit contains and its unit never change; another size is another selling unit.
    */
   @Transactional
@@ -134,10 +117,6 @@ public class SellingUnits {
     BigDecimal price = Money.price(input.price());
     SellingUnit.update(
         "price = ?1, active = ?2 where tenantId = ?3 and id = ?4", price, active, tenant, id);
-    if (base(product).id() == id) {
-      product.price = price;
-      Product.flush();
-    }
     var saved = of(product, id);
     auditLog.recordIfChanged(
         caller,
@@ -148,39 +127,15 @@ public class SellingUnits {
     return saved;
   }
 
-  /** A selling unit and its product, by id: what never changes, so no lock is needed. */
-  record Item(long productId, long sellingUnitId) {}
-
-  /** What a line of the business names, or 404. */
-  Item resolve(long tenantId, Requests.LineItem named) {
-    var found =
-        switch (named) {
-          case Requests.LineItem.OfSellingUnit sellingUnit ->
-              items(tenantId, "s.id = :id", sellingUnit.id());
-          case Requests.LineItem.BaseOf base ->
-              items(tenantId, "v.productId = :id and " + FIRST_BASE, base.productId());
-        };
-    return found.stream().findFirst().orElseThrow(Refusal::notFound);
-  }
-
-  private static List<Item> items(long tenantId, String which, long id) {
+  /** The product a selling unit of the business is of, which never changes, so no lock is needed; or 404. */
+  long productOf(long tenantId, long id) {
     return SellingUnit.getEntityManager()
-        .createQuery(ITEM + which, Item.class)
+        .createQuery(PRODUCT_OF, Long.class)
         .setParameter("tenant", tenantId)
         .setParameter("id", id)
-        .getResultList();
-  }
-
-  /** The code, if it has one, of the unit of each of these selling units of the business. */
-  Map<Long, String> codes(long tenantId, Collection<Long> sellingUnits) {
-    Map<Long, String> codes = new HashMap<>();
-    for (Object[] row :
-        SellingUnit.getEntityManager()
-            .createQuery(CODES, Object[].class)
-            .setParameter("tenant", tenantId)
-            .setParameter("ids", sellingUnits)
-            .getResultList()) codes.put((Long) row[0], (String) row[1]);
-    return codes;
+        .getResultStream()
+        .findFirst()
+        .orElseThrow(Refusal::notFound);
   }
 
   /** The selling unit of the product that has this id, or 404. */
@@ -209,21 +164,13 @@ public class SellingUnits {
       throw Refusal.field("unitId", ALREADY_SOLD);
     if (!SellingUnitRules.fractionsFit(base.fractional(), unit.fractional))
       throw Refusal.field("unitId", "A unit that takes fractions cannot contain whole units");
-    if (sold.size() >= SellingUnitRules.MAX_PER_PRODUCT)
+    if (sold.size() >= SellingUnitRules.MAX_PER_VARIANT)
       throw Refusal.conflict(
-          "A product has at most " + SellingUnitRules.MAX_PER_PRODUCT + " selling units");
+          "A variant has at most " + SellingUnitRules.MAX_PER_VARIANT + " selling units");
   }
 
-  private static ProductVariant firstVariant(Product product) {
-    return ProductVariant.<ProductVariant>find(
-            "tenantId = ?1 and productId = ?2 order by id", product.tenantId, product.id)
-        .firstResult();
-  }
-
-  /** Moves a product's base unit to this price, and every base of the product to this unit. */
-  void moveBase(Product product, Unit unit, BigDecimal price) {
-    SellingUnit.update(
-        "price = ?1 where tenantId = ?2 and id = ?3", price, product.tenantId, base(product).id());
+  /** Moves the base of every variant of a product to this unit. */
+  void moveBase(Product product, Unit unit) {
     SellingUnit.update(
         "unitId = ?1 where tenantId = ?2 and contains = 1 and variantId in"
             + " (select v.id from ProductVariant v where v.tenantId = ?2 and v.productId = ?3)",
@@ -232,12 +179,10 @@ public class SellingUnits {
         product.id);
   }
 
-  /** The product's base unit: that of its first variant. */
-  Results.SellingUnit base(Product product) {
-    return of(product).getFirst();
-  }
-
-  /** The selling units of a product, retired ones too: its base unit, then the others by id. */
+  /**
+   * The selling units of a product, retired ones too, by variant: of each its base unit, then the
+   * others by id.
+   */
   List<Results.SellingUnit> of(Product product) {
     return of(product.tenantId, List.of(product.id)).get(product.id);
   }
@@ -279,14 +224,16 @@ public class SellingUnits {
         (Long) row[1],
         (Long) row[2],
         (String) row[3],
-        (Boolean) row[4],
-        (Integer) row[5],
-        (BigDecimal) row[6],
-        (Boolean) row[7]);
+        (Long) row[4],
+        (String) row[5],
+        (Boolean) row[6],
+        (Integer) row[7],
+        (BigDecimal) row[8],
+        (Boolean) row[9]);
   }
 
-  private static Results.SellingUnit view(SellingUnit s, Unit u) {
+  private static Results.SellingUnit view(SellingUnit s, ProductVariant v, Unit u) {
     return new Results.SellingUnit(
-        s.id, u.id, u.name, u.fractional, s.contains, s.price, s.active);
+        s.id, v.id, v.label, u.id, u.name, u.fractional, s.contains, s.price, s.active);
   }
 }

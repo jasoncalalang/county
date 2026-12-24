@@ -81,7 +81,7 @@ function TierEditor({ tierId }: { tierId: number }) {
     setBusy(true);
     try {
       await api.delete(row.path);
-      edit((current) => current && withoutTierPrice(current, row.productId, row.sellingUnitId));
+      edit((current) => current && withoutTierPrice(current, row.sellingUnitId));
     } catch (failure) {
       report(tierPriceFailure(failure));
     } finally {

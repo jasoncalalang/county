@@ -30,8 +30,17 @@ final class UnitFixtures {
     TestSql.execute(c, "UPDATE unit SET name = ? WHERE id = ?", name, unit);
   }
 
-  /** Puts a product on a unit as the API does: the unit's id, and the code the old release reads. */
+  /**
+   * Puts a product on a unit as the API does: every base selling unit, then the product's unit and
+   * the code the old release reads.
+   */
   static void put(Connection c, long product, long unit) throws SQLException {
+    TestSql.execute(
+        c,
+        "UPDATE selling_unit s SET unit_id = ? FROM product_variant v WHERE v.id = s.variant_id"
+            + " AND v.product_id = ? AND s.contains = 1",
+        unit,
+        product);
     TestSql.execute(
         c,
         "UPDATE product SET unit_id = u.id, unit = coalesce(u.code, CASE WHEN u.fractional THEN"

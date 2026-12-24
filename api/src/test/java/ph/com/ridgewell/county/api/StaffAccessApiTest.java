@@ -126,32 +126,29 @@ class StaffAccessApiTest {
   }
 
   /** One business with something of each kind an owner-only operation changes, and a staff member. */
-  record World(long tenant, long product, long tier, long reseller, long unit, long sellingUnit) {}
+  record World(
+      long tenant,
+      long product,
+      long tier,
+      long reseller,
+      long unit,
+      long variant,
+      long sellingUnit) {}
 
   private World world(String ownerSubject, String staffSubject) throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, ownerSubject);
       TestOwners.addStaff(c, tenant, staffSubject);
-      long product =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?, 'Hamonado','pack',120)"
-                      + " RETURNING id",
-                  tenant));
+      long product = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
       long tier =
           TestSql.id(
               TestSql.one(
                   c,
                   "INSERT INTO price_tier(tenant_id,name) VALUES (?, 'Wholesale') RETURNING id",
                   tenant));
-      TestSql.execute(
-          c,
-          "INSERT INTO product_tier_price(tenant_id,product_id,price_tier_id,price) VALUES"
-              + " (?,?,?,100)",
-          tenant,
-          product,
-          tier);
+      CatalogFixtures.tierPrice(c, tenant, product, tier, "100");
+      long variant = CatalogFixtures.firstVariant(c, product);
+      TestSql.execute(c, "UPDATE product_variant SET label = '250 g' WHERE id = ?", variant);
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       long reseller =
           TestSql.id(
@@ -167,8 +164,13 @@ class StaffAccessApiTest {
           tier,
           reseller,
           UnitFixtures.unit(c, tenant, "crate", false),
+          variant,
           SellingUnitFixtures.base(c, product));
     }
+  }
+
+  private static String sellingUnitPath(World w) {
+    return "/api/products/" + w.product + "/selling-units/" + w.sellingUnit;
   }
 
   /** Everything an owner-only operation could change, as JSON text, to compare before and after. */
@@ -297,7 +299,9 @@ class StaffAccessApiTest {
     World w = world("access-staff-products-owner", "access-staff-products");
     String before = everythingOf(w);
     String change =
-        "{\"name\":\"Renamed\",\"unit\":\"kg\",\"price\":999,\"active\":false,"
+        "{\"name\":\"Renamed\",\"unitId\":"
+            + w.unit
+            + ",\"price\":999,\"active\":false,"
             + "\"minOrderQuantity\":5}";
     refusedAsOwnerOnly(
         given().basePath("").contentType("application/json").body(change).post("/api/products"));
@@ -305,7 +309,7 @@ class StaffAccessApiTest {
         given()
             .basePath("")
             .contentType("application/json")
-            .body(change)
+            .body(change.replace(",\"price\":999", ""))
             .put("/api/products/" + w.product));
     assertEquals(before, everythingOf(w));
   }
@@ -329,9 +333,9 @@ class StaffAccessApiTest {
             .basePath("")
             .contentType(json)
             .body("{\"price\":1}")
-            .put("/api/products/" + w.product + "/tier-prices/" + w.tier));
+            .put(sellingUnitPath(w) + "/tier-prices/" + w.tier));
     refusedAsOwnerOnly(
-        given().basePath("").delete("/api/products/" + w.product + "/tier-prices/" + w.tier));
+        given().basePath("").delete(sellingUnitPath(w) + "/tier-prices/" + w.tier));
     refusedAsOwnerOnly(
         given()
             .basePath("")
@@ -394,11 +398,11 @@ class StaffAccessApiTest {
     given()
         .basePath("")
         .contentType(json)
-        .body("{\"name\":\"Renamed\",\"unit\":\"kg\",\"price\":999,\"active\":false}")
+        .body("{\"name\":\"Renamed\",\"unitId\":" + w.unit + ",\"active\":false}")
         .put("/api/products/" + w.product)
         .then()
         .statusCode(200)
-        .body("price", equalTo(999.0f));
+        .body("name", equalTo("Renamed"));
     given()
         .basePath("")
         .contentType(json)
@@ -625,6 +629,7 @@ class StaffAccessApiTest {
     String path = operation.path();
     if (path.startsWith("/api/products/"))
       return path.replace("{id}", String.valueOf(w.product))
+          .replace("{variantId}", String.valueOf(w.variant))
           .replace("{sellingUnitId}", String.valueOf(w.sellingUnit))
           .replace("{tierId}", String.valueOf(w.tier));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
@@ -730,11 +735,18 @@ class StaffAccessApiTest {
   private static final List<String> IMPORTS =
       List.of("POST imports/products", "POST imports/resellers");
 
-  private static Response importWalk(String operation) {
+  /** The operation's valid body, naming a unit the world's business has. */
+  private static String ofTheWorld(World w, String operation) {
+    return AccessTable.validBody(operation)
+        .replace("\"variantId\":1,", "\"variantId\":" + w.variant + ",")
+        .replace("\"unitId\":1,", "\"unitId\":" + w.unit + ",");
+  }
+
+  private static Response importWalk(World w, String operation) {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body(AccessTable.validBody(operation))
+        .body(ofTheWorld(w, operation))
         .post("/api/" + operation.replace("POST ", ""));
   }
 
@@ -746,7 +758,7 @@ class StaffAccessApiTest {
   void staffAreRefusedTheImportsAndNothingIsWritten() throws SQLException {
     World w = world("access-staff-imports-owner", "access-staff-imports");
     String before = everythingOf(w);
-    for (String operation : IMPORTS) refusedAsOwnerOnly(importWalk(operation));
+    for (String operation : IMPORTS) refusedAsOwnerOnly(importWalk(w, operation));
     assertEquals(before, everythingOf(w));
     try (Connection c = source.getConnection()) {
       assertEquals(List.of(), AuditRows.entries(c, w.tenant));
@@ -762,7 +774,7 @@ class StaffAccessApiTest {
     World w = world("access-owner-imports", "access-owner-imports-staff");
     String before = everythingOf(w);
     for (String operation : IMPORTS)
-      importWalk(operation).then().statusCode(201).body("created", is(1));
+      importWalk(w, operation).then().statusCode(201).body("created", is(1));
     assertNotEquals(before, everythingOf(w));
   }
 
@@ -778,7 +790,7 @@ class StaffAccessApiTest {
     }
     String before = everythingOf(w);
     for (String operation : IMPORTS)
-      importWalk(operation).then().statusCode(404).body("detail", is("Not found"));
+      importWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
 
@@ -837,9 +849,11 @@ class StaffAccessApiTest {
     assertEquals(before, everythingOf(w));
   }
 
-  /** Plan PI9, S7: the units a product is sold by. */
+  /** Plan PI9, S7: the units a product is sold by. Plan PI10, S2: the variants they are of. */
   private static final List<String> SELLING_UNITS =
       List.of(
+          "POST products/{id}/variants",
+          "PUT products/{id}/variants/{variantId}",
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
           "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
@@ -850,13 +864,13 @@ class StaffAccessApiTest {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body(
-            AccessTable.validBody(operation).replace("\"unitId\":1,", "\"unitId\":" + w.unit + ","))
+        .body(ofTheWorld(w, operation))
         .request(
             parts[0],
             "/api/"
                 + parts[1]
                     .replace("{id}", String.valueOf(w.product))
+                    .replace("{variantId}", String.valueOf(w.variant))
                     .replace("{sellingUnitId}", String.valueOf(w.sellingUnit))
                     .replace("{tierId}", String.valueOf(w.tier)));
   }

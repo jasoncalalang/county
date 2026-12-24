@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -32,12 +33,7 @@ class QuoteIsolationTest {
   /** A business with one product and two resellers. */
   static Tenant tenant(Connection c, String subject) throws SQLException {
     long tenant = TestOwners.createBusiness(c, subject);
-    long product =
-        ConcurrentOrderingTest.insert(
-            c,
-            "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Hamonado','pack',120)"
-                + " RETURNING id",
-            tenant);
+    long product = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
     String token = token();
     long reseller =
         ConcurrentOrderingTest.insert(
@@ -69,13 +65,8 @@ class QuoteIsolationTest {
             number,
             LocalDate.now().plusDays(7),
             LocalDate.now().plusDays(1));
-    ConcurrentOrderingTest.insert(
-        c,
-        "INSERT INTO quote_line(tenant_id,quote_id,product_id,product_name,unit,quantity,price,"
-            + "total) VALUES (?,?,?,'Hamonado','pack',2,120,240) RETURNING id",
-        t.id(),
-        quote,
-        t.product());
+    CatalogFixtures.quoteLine(
+        c, t.id(), quote, new CatalogFixtures.Item(t.product(), "Hamonado", "pack"), "2", "120", "240");
     return quote;
   }
 
@@ -112,8 +103,8 @@ class QuoteIsolationTest {
         .body(
             "{\"resellerId\":"
                 + a.reseller()
-                + ",\"lines\":[{\"productId\":"
-                + b.product()
+                + ",\"lines\":[{"
+                + baseOf(b.product())
                 + ",\"quantity\":1}],\"expiresOn\":\""
                 + LocalDate.now().plusDays(3)
                 + "\"}")
@@ -127,8 +118,8 @@ class QuoteIsolationTest {
         .body(
             "{\"resellerId\":"
                 + b.reseller()
-                + ",\"lines\":[{\"productId\":"
-                + a.product()
+                + ",\"lines\":[{"
+                + baseOf(a.product())
                 + ",\"quantity\":1}],\"expiresOn\":\""
                 + LocalDate.now().plusDays(3)
                 + "\"}")

@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -22,7 +23,7 @@ import org.junit.jupiter.api.Test;
  */
 @QuarkusTest
 class RefusalRollbackApiTest {
-  private static final long NO_SUCH_PRODUCT = 987_654_321L;
+  private static final String NO_SUCH_SELLING_UNIT = "\"sellingUnitId\":987654321";
 
   @Inject AgroalDataSource source;
 
@@ -34,20 +35,11 @@ class RefusalRollbackApiTest {
   }
 
   private long inactiveProduct(Connection c, long tenant) throws SQLException {
-    return TestSql.id(
-        TestSql.one(
-            c,
-            "INSERT INTO product(tenant_id,name,unit,price,active) VALUES"
-                + " (?,'Retired','pack',50,false) RETURNING id",
-            tenant));
+    return CatalogFixtures.product(c, tenant, "Retired", "pack", "50", false, "0");
   }
 
-  private static String lines(long first, long second) {
-    return "[{\"productId\":"
-        + first
-        + ",\"quantity\":1},{\"productId\":"
-        + second
-        + ",\"quantity\":1}]";
+  private static String lines(long first, String second) {
+    return "[{" + baseOf(first) + ",\"quantity\":1},{" + second + ",\"quantity\":1}]";
   }
 
   private void assertNoOrderRows(Connection c, DiscrepancyFixtures.Shop s) throws SQLException {
@@ -69,7 +61,7 @@ class RefusalRollbackApiTest {
           .contentType("application/json")
           .body(
               "{\"lines\":"
-                  + lines(s.ham(), NO_SUCH_PRODUCT)
+                  + lines(s.ham(), NO_SUCH_SELLING_UNIT)
                   + ",\"idempotencyKey\":\""
                   + UUID.randomUUID()
                   + "\"}")
@@ -91,14 +83,14 @@ class RefusalRollbackApiTest {
           .contentType("application/json")
           .body(
               "{\"lines\":"
-                  + lines(s.ham(), retired)
+                  + lines(s.ham(), baseOf(retired))
                   + ",\"idempotencyKey\":\""
                   + UUID.randomUUID()
                   + "\"}")
           .post("/api/order/" + s.rosaToken() + "/orders")
           .then()
           .statusCode(422)
-          .body("errors.'lines[1].productId'", is("Retired is no longer available"));
+          .body("errors.'lines[1].sellingUnitId'", is("Retired is no longer available"));
       assertNoOrderRows(c, s);
     }
   }
@@ -127,7 +119,7 @@ class RefusalRollbackApiTest {
               "{\"resellerId\":"
                   + s.rosa()
                   + ",\"lines\":"
-                  + lines(s.ham(), NO_SUCH_PRODUCT)
+                  + lines(s.ham(), NO_SUCH_SELLING_UNIT)
                   + ",\"expiresOn\":\"2099-01-01\"}")
           .post("/api/quotes")
           .then()
@@ -153,12 +145,12 @@ class RefusalRollbackApiTest {
               "{\"resellerId\":"
                   + s.rosa()
                   + ",\"lines\":"
-                  + lines(s.ham(), retired)
+                  + lines(s.ham(), baseOf(retired))
                   + ",\"expiresOn\":\"2099-01-01\"}")
           .post("/api/quotes")
           .then()
           .statusCode(422)
-          .body("errors.'lines[1].productId'", is("Retired is no longer available"));
+          .body("errors.'lines[1].sellingUnitId'", is("Retired is no longer available"));
       assertNoQuoteRows(c, s);
     }
   }

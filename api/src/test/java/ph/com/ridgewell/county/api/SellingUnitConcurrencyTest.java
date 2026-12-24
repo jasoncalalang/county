@@ -78,7 +78,7 @@ class SellingUnitConcurrencyTest {
     assertEquals(List.of(201, 422), statuses(responses));
     var loser = responses.stream().filter(r -> r.statusCode() == 422).findFirst().orElseThrow();
     assertEquals(
-        java.util.Map.of("unitId", "This product is already sold by this unit"),
+        java.util.Map.of("unitId", "This variant is already sold by this unit"),
         loser.jsonPath().getMap("errors"));
     assertEquals(2, sold(s.ham()));
   }

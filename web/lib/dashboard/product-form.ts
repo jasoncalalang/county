@@ -1,6 +1,7 @@
-import type { ProductInput, ProductView, UnitView } from "../api-types";
-import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import type { ProductEditInput, ProductInput, ProductView, SellingUnitEditInput, SellingUnitView, UnitView } from "../api-types";
+import { formatMoney } from "../format";
 import { parseQuantity, takesFractions } from "../quantity";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import { readPrice } from "./price";
 
 export type ProductErrors = { name?: string; unit?: string; price?: string; minOrderQuantity?: string; form?: string };
@@ -50,37 +51,57 @@ export function readProductForm(data: FormData, units: UnitView[]): { ok: true; 
   return { ok: true, input: { name, unitId: unit.id, price, active: true, minOrderQuantity: minimum.quantity ?? 0 } };
 }
 
-type EditableField = "name" | "price" | "minimum";
+type EditableField = "name" | "minimum";
 
-/** What each inline edit changes. A price or minimum that does not read changes nothing. */
-const CHANGES: Record<EditableField, (value: string, product: Pick<ProductView, "price" | "unit" | "fractional" | "minOrderQuantity">) => Partial<ProductInput>> = {
+/** What each inline edit of the product changes. A minimum that does not read changes nothing. */
+const CHANGES: Record<EditableField, (value: string, product: Pick<ProductView, "unit" | "fractional" | "minOrderQuantity">) => Partial<ProductEditInput>> = {
   name: (value) => ({ name: value.trim() }),
-  price: (value, product) => ({ price: readPrice(value) ?? product.price }),
   minimum: (value, product) => {
     const minimum = parseQuantity(value, takesFractions(product));
     return { minOrderQuantity: "error" in minimum ? product.minOrderQuantity : (minimum.quantity ?? 0) };
   },
 };
 
-/** What an inline edit of the name, price or minimum changes. */
+/** What an inline edit of the name or minimum changes. */
 export function productChange(
   field: EditableField,
   value: string,
-  product: Pick<ProductView, "price" | "unit" | "fractional" | "minOrderQuantity">,
-): Partial<ProductInput> {
+  product: Pick<ProductView, "unit" | "fractional" | "minOrderQuantity">,
+): Partial<ProductEditInput> {
   return CHANGES[field](value, product);
 }
 
 /** The whole product with the change on top: the API replaces the product, it does not patch it. */
-export function productBody(product: ProductView, change: Partial<ProductInput>): ProductInput {
+export function productBody(product: ProductView, change: Partial<ProductEditInput>): ProductEditInput {
   return {
     name: product.name,
     unitId: product.unitId,
-    price: product.price,
     active: product.active,
     minOrderQuantity: product.minOrderQuantity,
     ...change,
   };
+}
+
+/** The base selling unit of each variant of a product. */
+const basesOf = ({ sellingUnits = [] }: Pick<ProductView, "sellingUnits">) => sellingUnits.filter(({ contains }) => contains === 1);
+
+/** The base selling unit of a product with one variant, which has its price; null when each of several has its own. */
+export function basePrice(product: Pick<ProductView, "sellingUnits">): SellingUnitView | null {
+  const bases = basesOf(product);
+  return bases.length === 1 ? bases[0] : null;
+}
+
+/** The save of a new price typed on a product's row: on its base selling unit. Null when there is none or it does not read. */
+export function basePriceEdit(product: Pick<ProductView, "id" | "sellingUnits">, text: string): { path: string; body: SellingUnitEditInput } | null {
+  const base = basePrice(product);
+  const price = readPrice(text);
+  return base && price !== null ? { path: `/products/${product.id}/selling-units/${base.id}`, body: { price } } : null;
+}
+
+/** What a product's row shows as its price: that of its one variant, or how many variants have their own. */
+export function priceCell(product: Pick<ProductView, "sellingUnits">): string {
+  const base = basePrice(product);
+  return base ? formatMoney(base.price) : `${basesOf(product).length} variants`;
 }
 
 /** The messages for a refused add-product request. */
@@ -92,7 +113,7 @@ export function addProductFailure(error: unknown): ProductErrors {
 }
 
 /** The toast for a refused save, or null when there is nothing to say (a 401 is already on its way to sign-in). */
-export function saveProductFailure(error: unknown, change: Partial<ProductInput>): string | null {
+export function saveProductFailure(error: unknown, change: Partial<ProductEditInput>): string | null {
   // GUESS: the API does not say which products have orders, so the unit is editable until
   // the API refuses with 409 "Unit cannot change after ordering".
   if (hasStatus(error, 409)) return change.unitId ? "This product is in use; its unit cannot change." : "Another active product has that name.";

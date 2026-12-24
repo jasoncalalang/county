@@ -3,7 +3,7 @@
 // and each change, newest first. The staff member's own read of the log is 403, and a second
 // owner's log is empty.
 import { expect, test } from "@playwright/test";
-import { addProductApi, addResellerApi, createBusinessApi, ownerApi, signedIn, type TokenClaims } from "./support";
+import { addProductApi, addResellerApi, baseSellingUnitApi, createBusinessApi, ownerApi, signedIn, type TokenClaims } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -26,10 +26,8 @@ test("the owner's Audit log names who changed what, newest first", async ({ brow
   expect((await ownerApi(MEMBER, `/invitations/${invitation.id}/accept`, { method: "POST", claims: MEMBER_CLAIMS })).status).toBe(204);
 
   // The owner changes a price, blocks a reseller and moves the cut-off; the staff member reissues a link.
-  const product = (await ownerApi(OWNER, "/products")).body.items.find((p: { id: number }) => p.id === tocino);
-  // A save names the unit once: by its id, not by the name the view also gives.
-  const repriced = { name: product.name, unitId: product.unitId, price: 300, active: product.active, minOrderQuantity: product.minOrderQuantity };
-  expect((await ownerApi(OWNER, `/products/${tocino}`, { method: "PUT", body: repriced })).status).toBe(200);
+  const base = await baseSellingUnitApi(OWNER, tocino);
+  expect((await ownerApi(OWNER, `/products/${tocino}/selling-units/${base}`, { method: "PUT", body: { price: 300 } })).status).toBe(200);
   expect((await ownerApi(OWNER, `/resellers/${rosa.id}/block`, { method: "POST" })).status).toBe(200);
   const settings = { name: BUSINESS, cutoff: "15:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
   expect((await ownerApi(OWNER, "/settings", { method: "PUT", body: settings })).status).toBe(200);
@@ -49,7 +47,7 @@ test("the owner's Audit log names who changed what, newest first", async ({ brow
     ["Luz Santos (staff)", "Reissued the order link of reseller Ka Bert"],
     ["E2E Owner (owner)", "Changed the business settings", "Cut-off time: 4:00 PM → 3:00 PM"],
     ["E2E Owner (owner)", "Blocked reseller Aling Rosa"],
-    ["E2E Owner (owner)", "Changed product Tocino", "Price: ₱320.00 → ₱300.00"],
+    ["E2E Owner (owner)", "Changed the unit kg of product Tocino", "Price: ₱320.00 → ₱300.00"],
     ["Luz Santos (staff)", "Joined as staff"],
     ["E2E Owner (owner)", "Invited a staff member"],
     ["E2E Owner (owner)", "Added reseller Ka Bert"],

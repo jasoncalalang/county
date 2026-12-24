@@ -44,7 +44,6 @@ public class Quotes {
   @Inject Orders orders;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
-  @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
 
   public record Acceptance(boolean replay, Results.Order order) {}
@@ -253,9 +252,8 @@ public class Quotes {
     order.idempotencyKey = idempotencyKey;
     order.persist();
     List<OrderLine> lines = new ArrayList<>();
-    var codes = sellingUnits.codes(q.tenantId, quoted.stream().map(l -> l.sellingUnitId).toList());
     for (var l : quoted) {
-      var line = LineCapture.accepted(order, l, codes.get(l.sellingUnitId));
+      var line = LineCapture.accepted(order, l);
       line.persist();
       lines.add(line);
     }
@@ -312,6 +310,7 @@ public class Quotes {
                         l.sellingUnitId,
                         l.productId,
                         l.productName,
+                        l.variantLabel,
                         l.unitName,
                         l.fractional,
                         l.quantity,

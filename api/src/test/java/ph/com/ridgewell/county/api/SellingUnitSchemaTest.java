@@ -69,7 +69,7 @@ class SellingUnitSchemaTest {
     try (Connection c = source.getConnection()) {
       assertEquals(
           List.of("id bigint not null", "tenant_id bigint not null", "product_id bigint not null"),
-          columns(c, "product_variant", "."));
+          columns(c, "product_variant", "id$"));
       assertEquals(
           List.of(
               "id bigint not null",
@@ -92,14 +92,14 @@ class SellingUnitSchemaTest {
       for (String table : List.of("order_line", "quote_line"))
         assertEquals(
             List.of(
-                "selling_unit_id bigint",
+                "selling_unit_id bigint not null",
                 "contains integer not null",
                 "base_quantity numeric generated",
-                "base_unit_name character varying(20)"),
+                "base_unit_name character varying(20) not null"),
             columns(c, table, added),
             table);
       assertEquals(
-          List.of("selling_unit_id bigint", "contains integer not null"),
+          List.of("selling_unit_id bigint not null", "contains integer not null"),
           columns(c, "discrepancy_line", added));
       assertEquals(
           List.of("selling_unit_id bigint"), columns(c, "audit_entry", "^selling_unit_id$"));
@@ -124,15 +124,14 @@ class SellingUnitSchemaTest {
   }
 
   @Test
-  void aProductHasOneVariantWithOneBaseAndIsSoldOnceByEachUnit() throws SQLException {
+  void aVariantHasOneBaseAndIsSoldOnceByEachUnitAndAProductHasSeveralVariants()
+      throws SQLException {
     try (Connection c = source.getConnection()) {
       Shop s = shop(c);
-      refused(
-          c,
-          "product_variant_one_per_product",
-          "INSERT INTO product_variant(tenant_id,product_id) VALUES (?,?)",
-          s.tenant(),
-          s.ham());
+      long second = CatalogFixtures.variant(c, s.ham(), "500 g", "220");
+      assertEquals(
+          List.of("pack 1 120.00 true", "pack 1 220.00 true"), SellingUnitFixtures.of(c, s.ham()));
+      SellingUnitFixtures.sold(c, second, s.caseUnit(), 24, "5000");
       refused(c, "one_base_selling_unit", INSERT, s.tenant(), s.caseUnit(), 1, "100", true, s.base());
       TestSql.execute(c, INSERT, s.tenant(), s.caseUnit(), 24, "2400", true, s.base());
       refused(
@@ -204,8 +203,9 @@ class SellingUnitSchemaTest {
   }
 
   private static final String LINE =
-      "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit,selling_unit_id,"
-          + "quantity,contains,price,total) VALUES (?,?,?,'Hamonado','pc',?,?::numeric,?,1,1)";
+      "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit_name,fractional,"
+          + "base_unit_name,selling_unit_id,quantity,contains,price,total) VALUES"
+          + " (?,?,?,'Hamonado','Case',false,'pack',?,?::numeric,?,1,1)";
 
   private static long order(Connection c, Shop s, Line... lines) throws SQLException {
     return ReportFixtures.order(

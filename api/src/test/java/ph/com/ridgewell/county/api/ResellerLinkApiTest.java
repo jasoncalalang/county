@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -64,8 +65,8 @@ class ResellerLinkApiTest {
   }
 
   private static String place(long product, UUID key) {
-    return "{\"lines\":[{\"productId\":"
-        + product
+    return "{\"lines\":[{"
+        + baseOf(product)
         + ",\"quantity\":1}],\"idempotencyKey\":\""
         + key
         + "\"}";
@@ -177,13 +178,14 @@ class ResellerLinkApiTest {
                       + "current_date + 1,'sent',120,now()) RETURNING id",
                   shop.tenant(),
                   shop.rosa()));
-      TestSql.execute(
+      CatalogFixtures.quoteLine(
           c,
-          "INSERT INTO quote_line(tenant_id,quote_id,product_id,product_name,unit,quantity,"
-              + "price,total) VALUES (?,?,?,'Hamonado','pack',1,120,120)",
           shop.tenant(),
           quote,
-          shop.ham());
+          new CatalogFixtures.Item(shop.ham(), "Hamonado", "pack"),
+          "1",
+          "120",
+          "120");
       UUID usedKey = UUID.randomUUID();
       given()
           .basePath("")

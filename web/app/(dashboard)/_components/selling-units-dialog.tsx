@@ -31,16 +31,17 @@ interface Props {
 }
 
 export function SellingUnitsDialog({ product, units, onClose, onSaved }: Props) {
+  const sold = product?.sellingUnits ?? [];
   return (
     <Dialog open={product !== null} title={product ? `Selling units of ${product.name}` : ""} onClose={onClose}>
       {product && (
         <>
           <ul className={ui.sellingUnits}>
-            {(product.sellingUnits ?? []).map((sold) => (
-              <SellingUnitRow key={sold.id} product={product} sold={sold} onSaved={onSaved} />
+            {sold.map((one) => (
+              <SellingUnitRow key={one.id} product={product} sold={one} onSaved={onSaved} />
             ))}
           </ul>
-          {units && <AddSellingUnit product={product} units={unitsFor(product, units)} onSaved={onSaved} />}
+          {units && <AddSellingUnit product={product} variantId={sold[0]?.variantId} units={unitsFor(sold, units)} onSaved={onSaved} />}
           <DialogActions>
             <button type="button" className={ui.secondary} onClick={onClose}>
               Done
@@ -109,7 +110,14 @@ function SellingUnitRow({ product, sold, onSaved }: { product: ProductView; sold
   );
 }
 
-function AddSellingUnit({ product, units, onSaved }: { product: ProductView; units: UnitView[]; onSaved: Props["onSaved"] }) {
+interface AddProps {
+  product: ProductView;
+  variantId: number | undefined;
+  units: UnitView[];
+  onSaved: Props["onSaved"];
+}
+
+function AddSellingUnit({ product, variantId, units, onSaved }: AddProps) {
   const api = useApi();
   const [errors, setErrors] = useState<SellingUnitErrors>({});
   const [busy, setBusy] = useState(false);
@@ -117,7 +125,7 @@ function AddSellingUnit({ product, units, onSaved }: { product: ProductView; uni
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const read = sellingUnitInput(new FormData(form));
+    const read = sellingUnitInput(variantId, new FormData(form));
     setErrors(read.ok ? {} : read.errors);
     if (!read.ok) return;
     setBusy(true);

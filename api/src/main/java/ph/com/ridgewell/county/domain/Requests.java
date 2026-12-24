@@ -34,27 +34,29 @@ public final class Requests {
   /** A unit's new name, and whether it is in use; null keeps what is stored. */
   public record UnitEdit(String name, Boolean active) {}
 
-  /** How a product names its unit: by id, or by the code of one a business starts with. */
-  public sealed interface UnitChoice {
-    record ById(long id) implements UnitChoice {}
-
-    /** The form from before units had ids; PI10 removes it. */
-    record ByCode(String code) implements UnitChoice {}
-  }
-
   /**
    * A product's name, unit, price and minimum order per delivery date. {@code active} and {@code
    * minOrderQuantity} are null when the caller left them unset: the stored value is kept.
    */
   public record Product(
       String name,
-      UnitChoice unit,
+      long unitId,
       BigDecimal price,
       Boolean active,
       BigDecimal minOrderQuantity) {}
 
-  /** A bigger unit to sell a product by: how many of its base unit it holds, and its price. */
-  public record SellingUnit(long unitId, int contains, BigDecimal price) {}
+  /** A product's new name, unit, minimum and whether it is in use; its prices are its selling units'. */
+  public record ProductEdit(
+      String name, long unitId, Boolean active, BigDecimal minOrderQuantity) {}
+
+  /** One more variant of a product: its label, and the price of the product's base unit of it. */
+  public record NewVariant(String label, BigDecimal price) {}
+
+  /** A variant's label, empty for none, and whether it is in use. */
+  public record Variant(String label, boolean active) {}
+
+  /** A bigger unit to sell a variant by: how many of its base unit it holds, and its price. */
+  public record SellingUnit(long variantId, long unitId, int contains, BigDecimal price) {}
 
   /** A selling unit's new price, and whether it is in use; null keeps what is stored. */
   public record SellingUnitEdit(BigDecimal price, Boolean active) {}
@@ -62,31 +64,11 @@ public final class Requests {
   /** A reseller's name and mobile number, the number still as it was typed. */
   public record Reseller(String name, String mobile) {}
 
-  /** What a line names; a refusal of it is given on the field that named it. */
-  public sealed interface LineItem {
-    String field();
+  /** How many of a selling unit an order or a quote has. */
+  public record Line(long sellingUnitId, BigDecimal quantity) {}
 
-    record OfSellingUnit(long id) implements LineItem {
-      @Override
-      public String field() {
-        return "sellingUnitId";
-      }
-    }
-
-    /** The product's base unit: the form from before selling units had ids; PI10 removes it. */
-    record BaseOf(long productId) implements LineItem {
-      @Override
-      public String field() {
-        return "productId";
-      }
-    }
-  }
-
-  /** A quantity of an item on an order or a quote, counted in the item's own unit. */
-  public record Line(LineItem item, BigDecimal quantity) {}
-
-  /** What was received of one item of a delivered order, counted in the item's own unit. */
-  public record ReceivedLine(LineItem item, BigDecimal receivedQuantity) {}
+  /** How many of a selling unit of a delivered order were received. */
+  public record ReceivedLine(long sellingUnitId, BigDecimal receivedQuantity) {}
 
   /**
    * The claims of the request's verified ID token that can claim a staff invitation: {@code email},

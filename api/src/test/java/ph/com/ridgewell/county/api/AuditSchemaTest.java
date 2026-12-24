@@ -30,13 +30,7 @@ class AuditSchemaTest {
     long tenant = TestOwners.createBusiness(c, "audit-schema-" + UUID.randomUUID());
     long owner =
         TestSql.id(TestSql.one(c, "SELECT owner_user_id AS id FROM business WHERE id = ?", tenant));
-    long product =
-        TestSql.id(
-            TestSql.one(
-                c,
-                "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Hamonado','pack',120)"
-                    + " RETURNING id",
-                tenant));
+    long product = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
     long tier =
         TestSql.id(
             TestSql.one(
@@ -118,7 +112,8 @@ class AuditSchemaTest {
               "staff_user_id bigint",
               "invitation_id bigint",
               "unit_id bigint",
-              "selling_unit_id bigint"),
+              "selling_unit_id bigint",
+              "variant_id bigint"),
           columns(c, "audit_entry"));
       assertEquals(
           List.of(

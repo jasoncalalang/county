@@ -157,13 +157,13 @@ class AuditUnitApiTest {
 
     // Still on the retired unit: nothing changed.
     ProductUnitApiTest.save(
-            siomai, ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(old), "0"))
+            siomai, ProductUnitApiTest.change("Siomai", ProductUnitApiTest.by(old), "0"))
         .then()
         .statusCode(200);
     assertEquals(before, entries(tenant).size());
 
     ProductUnitApiTest.save(
-            siomai, ProductUnitApiTest.body("Siomai", ProductUnitApiTest.by(tray), "0"))
+            siomai, ProductUnitApiTest.change("Siomai", ProductUnitApiTest.by(tray), "0"))
         .then()
         .statusCode(200)
         .body("fractional", is(true));

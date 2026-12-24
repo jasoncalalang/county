@@ -16,7 +16,7 @@ class AuditChangesTest {
   private static Results.Product product(
       String name, String unit, String price, boolean active, String minimum) {
     return new Results.Product(
-        7, name, unit, "pack".equals(unit) ? 1 : 2, "kg".equals(unit), new BigDecimal(price), active, new BigDecimal(minimum), List.of());
+        7, name, unit, "pack".equals(unit) ? 1 : 2, "kg".equals(unit), new BigDecimal(price), active, new BigDecimal(minimum), List.of(), List.of());
   }
 
   private static final Results.Product HAMONADO = product("Hamonado", "pack", "120.00", true, "0");
@@ -60,7 +60,7 @@ class AuditChangesTest {
 
   private static Results.Product siomai(String name, long unitId, boolean fractional) {
     return new Results.Product(
-        7, name, "Tray", unitId, fractional, new BigDecimal("120"), true, BigDecimal.ZERO, List.of());
+        7, name, "Tray", unitId, fractional, new BigDecimal("120"), true, BigDecimal.ZERO, List.of(), List.of());
   }
 
   @Test
@@ -357,7 +357,8 @@ class AuditChangesTest {
   }
 
   private static Results.SellingUnit crate(String price, boolean active) {
-    return new Results.SellingUnit(9, 5, "Case", false, 24, new BigDecimal(price), active);
+    return new Results.SellingUnit(
+        9, 3, "500 g", 5, "Case", false, 24, new BigDecimal(price), active);
   }
 
   @Test
@@ -380,5 +381,31 @@ class AuditChangesTest {
             new Change(Field.PRICE, "2400.00", "2500.00"),
             new Change(Field.ACTIVE, "true", "false")),
         AuditChanges.sellingUnit(before, crate("2500", false)));
+  }
+
+  private static Results.Variant variant(String label, boolean active) {
+    return new Results.Variant(3, 7, label, active);
+  }
+
+  @Test
+  void aNewVariantRecordsItsLabelItsPriceAndThatItIsInUse() {
+    assertEquals(
+        List.of(
+            new Change(Field.LABEL, null, "500 g"),
+            new Change(Field.PRICE, null, "220.00"),
+            new Change(Field.ACTIVE, null, "true")),
+        AuditChanges.created(variant("500 g", true), new BigDecimal("220")));
+  }
+
+  @Test
+  void aSavedVariantRecordsOnlyTheFieldsThatDiffer() {
+    var before = variant("500 g", true);
+    assertEquals(List.of(), AuditChanges.variant(before, variant("500 g", true)));
+    assertEquals(
+        List.of(new Change(Field.LABEL, "500 g", "Half kilo")),
+        AuditChanges.variant(before, variant("Half kilo", true)));
+    assertEquals(
+        List.of(new Change(Field.LABEL, "500 g", ""), new Change(Field.ACTIVE, "true", "false")),
+        AuditChanges.variant(before, variant("", false)));
   }
 }

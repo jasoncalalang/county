@@ -5,10 +5,11 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
+import static ph.com.ridgewell.county.api.CatalogFixtures.unitId;
 import static ph.com.ridgewell.county.api.ImportFixtures.body;
 import static ph.com.ridgewell.county.api.ImportFixtures.column;
 import static ph.com.ridgewell.county.api.ImportFixtures.postProducts;
-import static ph.com.ridgewell.county.api.ImportFixtures.product;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -56,7 +57,7 @@ class ProductImportApiTest {
             body(
                 UUID.randomUUID(),
                 product("  Hamonado ", "pack", "120"),
-                "{\"name\":\"Longganisa\",\"unit\":\"kg\",\"price\":95.5,\"minOrderQuantity\":1.5}",
+                "{\"name\":\"Longganisa\"," + inUnit("kg") + ",\"price\":95.5,\"minOrderQuantity\":1.5}",
                 product("Embutido", "pc", "0.01")))
         .then()
         .statusCode(201)
@@ -75,21 +76,28 @@ class ProductImportApiTest {
     assertEquals(List.of("120.00", "95.50", "0.01"), column(stored(tenant), "price"));
   }
 
-  private static final String GOOD = product("Good", "pack", "120");
+  private static String product(String name, String unit, String price) {
+    return ImportFixtures.product(name, unitId(unit), price);
+  }
+
+  private static String good() {
+    return product("Good", "pack", "120");
+  }
 
   /** A file whose second row is {@code row}. */
   private static String second(String row) {
-    return body(UUID.randomUUID(), GOOD, row);
+    return body(UUID.randomUUID(), good(), row);
   }
 
   /** Every body B2 refuses, by the key of its error. */
   private static Map<String, List<String>> refusals() {
-    String rows = "\"rows\":[" + GOOD + "]";
+    String rows = "\"rows\":[" + good() + "]";
     Map<String, List<String>> refused = new LinkedHashMap<>();
     refused.put(
         "idempotencyKey", List.of("{" + rows + "}", "{\"idempotencyKey\":\"key-1\"," + rows + "}"));
     List<String> tooMany = new ArrayList<>();
-    for (int i = 0; i < 501; i++) tooMany.add(product("Row " + i, "pack", "1"));
+    long pack = unitId("pack");
+    for (int i = 0; i < 501; i++) tooMany.add(ImportFixtures.product("Row " + i, pack, "1"));
     refused.put(
         "rows",
         List.of(
@@ -103,19 +111,18 @@ class ProductImportApiTest {
             second(product("  ", "pack", "120")),
             second(product("x".repeat(81), "pack", "120")),
             second(product("Nul\\u0000name", "pack", "120")),
-            second("{\"unit\":\"pack\",\"price\":120}")));
+            second("{" + inUnit("pack") + ",\"price\":120}")));
     refused.put(
         "rows[1].unitId",
         List.of(
             second("{\"name\":\"No unit\",\"price\":120}"),
-            second("{\"name\":\"Both\",\"unit\":\"pack\",\"unitId\":1,\"price\":120}"),
+            second("{\"name\":\"Code\",\"unit\":\"pack\",\"price\":120}"),
             second("{\"name\":\"Zero\",\"unitId\":0,\"price\":120}"),
             second("{\"name\":\"Text\",\"unitId\":\"tray\",\"price\":120}")));
-    refused.put("rows[1].unit", List.of(second(product("Box", "box", "1"))));
     refused.put(
         "rows[1].price",
         List.of(
-            second("{\"name\":\"No price\",\"unit\":\"pack\"}"),
+            second("{\"name\":\"No price\"," + inUnit("pack") + "}"),
             second(product("Zero", "pack", "0")),
             second(product("Negative", "pack", "-5")),
             second(product("Centavos", "pack", "1.005")),
@@ -124,15 +131,15 @@ class ProductImportApiTest {
     refused.put(
         "rows[1].active",
         List.of(
-            second("{\"name\":\"Active\",\"unit\":\"pack\",\"price\":1,\"active\":\"perhaps\"}")));
+            second("{\"name\":\"Active\"," + inUnit("pack") + ",\"price\":1,\"active\":\"perhaps\"}")));
     List<String> minimums = new ArrayList<>();
     for (String[] each :
         new String[][] {{"kg", "-1"}, {"kg", "10000"}, {"kg", "1.0005"}, {"pack", "0.5"}})
       minimums.add(
           second(
-              "{\"name\":\"Minimum\",\"unit\":\""
-                  + each[0]
-                  + "\",\"price\":1,\"minOrderQuantity\":"
+              "{\"name\":\"Minimum\","
+                  + inUnit(each[0])
+                  + ",\"price\":1,\"minOrderQuantity\":"
                   + each[1]
                   + "}"));
     refused.put("rows[1].minOrderQuantity", minimums);
@@ -168,11 +175,33 @@ class ProductImportApiTest {
         .then()
         .body("errors.'rows[1].unitId'", is("Choose a unit"));
     postProducts(body(UUID.randomUUID())).then().body("errors.rows", is("Send 1 to 500 rows"));
-    postProducts(second("{\"name\":\"M\",\"unit\":\"pc\",\"price\":1,\"minOrderQuantity\":0.5}"))
+    postProducts(second("{\"name\":\"M\"," + inUnit("pc") + ",\"price\":1,\"minOrderQuantity\":0.5}"))
         .then()
         .body(
             "errors.'rows[1].minOrderQuantity'",
             is("Use a whole number: this product is sold by the pc"));
+  }
+
+  // Plan PI10, PU1: a file read by a page from before units names each row's unit by its code.
+  @Test
+  @TestSecurity(
+      user = "import-products-code",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-code")})
+  void aRowWithTheCodeOfAUnitIsRefusedOnItsUnitAndNoRowIsCreated() throws SQLException {
+    long tenant = business("import-products-code");
+    postProducts(
+            body(
+                UUID.randomUUID(), "{\"name\":\"Code\",\"unit\":\"pack\",\"price\":120}", good()))
+        .then()
+        .statusCode(422)
+        .body("errors", is(Map.of("rows[0].unitId", "Choose a unit")));
+    assertEquals(List.of(), stored(tenant));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), ImportFixtures.batches(c, tenant));
+      assertEquals(
+          List.of(), TestSql.rows(c, "SELECT id FROM audit_entry WHERE tenant_id = ?", tenant));
+    }
   }
 
   @Test
@@ -183,7 +212,8 @@ class ProductImportApiTest {
   void fiveHundredRowsAreAccepted() throws SQLException {
     long tenant = business("import-products-most");
     List<String> rows = new ArrayList<>();
-    for (int i = 0; i < 500; i++) rows.add(product("Row " + i, "pack", "1"));
+    long pack = unitId("pack");
+    for (int i = 0; i < 500; i++) rows.add(ImportFixtures.product("Row " + i, pack, "1"));
     postProducts(body(UUID.randomUUID(), rows.toArray(String[]::new)))
         .then()
         .statusCode(201)
@@ -214,9 +244,9 @@ class ProductImportApiTest {
         postProducts(
             body(
                 UUID.randomUUID(),
-                "{\"name\":\"Secret one\",\"unit\":\"pack\",\"price\":1,\"minOrderQuantity\":0.25}",
+                "{\"name\":\"Secret one\"," + inUnit("pack") + ",\"price\":1,\"minOrderQuantity\":0.25}",
                 product("Good secret", "pack", "120"),
-                "{\"name\":\"Secret two\",\"unit\":\"pc\",\"price\":1,\"minOrderQuantity\":7.75}"));
+                "{\"name\":\"Secret two\"," + inUnit("pc") + ",\"price\":1,\"minOrderQuantity\":7.75}"));
     rules.then().statusCode(422);
     assertEquals(
         java.util.Set.of("rows[0].minOrderQuantity", "rows[2].minOrderQuantity"),
@@ -241,7 +271,7 @@ class ProductImportApiTest {
                 + UUID.randomUUID()
                 + "\","
                 + extra
-                + ",\"rows\":[{\"name\":\"Mine\",\"unit\":\"pack\",\"price\":1,"
+                + ",\"rows\":[{\"name\":\"Mine\"," + inUnit("pack") + ",\"price\":1,"
                 + extra
                 + "}]}")
         .then()
@@ -270,7 +300,7 @@ class ProductImportApiTest {
   private static final String TAKEN = "An active product already has this name";
 
   private static String inactive(String name) {
-    return "{\"name\":\"" + name + "\",\"unit\":\"pack\",\"price\":1,\"active\":false}";
+    return "{\"name\":\"" + name + "\"," + inUnit("pack") + ",\"price\":1,\"active\":false}";
   }
 
   @Test
@@ -361,7 +391,7 @@ class ProductImportApiTest {
                 UUID.randomUUID(),
                 product("Hamonado", "pack", "120"),
                 product("Hamonado", "pack", "120"),
-                "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":1,"
+                "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":1,"
                     + "\"minOrderQuantity\":0.5}"));
     response.then().statusCode(422);
     assertEquals(
@@ -517,5 +547,45 @@ class ProductImportApiTest {
             retired),
         response.jsonPath().getMap("errors"));
     assertEquals(List.of(), stored(u.tenant()));
+  }
+
+  // Plan PI10, G1
+  @Test
+  @TestSecurity(
+      user = "import-products-variant",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-variant")})
+  void anImportedProductHasOneVariantWithoutALabelAndCanBeOrdered() throws SQLException {
+    long tenant = business("import-products-variant");
+    String row = product("Hamonado", "pack", "120");
+    postProducts(
+            body(
+                UUID.randomUUID(),
+                row.replace("}", ",\"variant\":\"250 g\",\"variants\":[{\"label\":\"500 g\"}]}")))
+        .then()
+        .statusCode(201);
+    var imported =
+        given()
+            .basePath("")
+            .get("/api/products")
+            .then()
+            .statusCode(200)
+            .body("items[0].variants.label", contains(""))
+            .body("items[0].variants.active", contains(true))
+            .body("items[0].sellingUnits.unit", contains("pack"))
+            .extract()
+            .jsonPath();
+    String token;
+    try (Connection c = source.getConnection()) {
+      token =
+          ReportFixtures.token(c, ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567"));
+    }
+    SellingUnitOrderingApiTest.place(
+            token,
+            SellingUnitOrderingApiTest.by(imported.getLong("items[0].sellingUnits[0].id"), "2"))
+        .then()
+        .statusCode(201)
+        .body("lines.variantLabel", contains(""))
+        .body("total", is(240.0f));
   }
 }

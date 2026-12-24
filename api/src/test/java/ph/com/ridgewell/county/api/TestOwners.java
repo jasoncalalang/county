@@ -7,7 +7,7 @@ public final class TestOwners {
   private TestOwners() {}
 
   /** A user known by this Google subject, with no business and no staff row. */
-  private static long createUser(Connection c, String subject) throws SQLException {
+  static long createUser(Connection c, String subject) throws SQLException {
     long user;
     try (var s = c.prepareStatement("INSERT INTO app_user DEFAULT VALUES RETURNING id");
         var r = s.executeQuery()) {
@@ -25,17 +25,7 @@ public final class TestOwners {
   }
 
   public static long createBusiness(Connection c, String subject) throws SQLException {
-    long user = createUser(c, subject);
-    try (var s =
-        c.prepareStatement(
-            "INSERT INTO business(owner_user_id,name,cutoff,delivery_days) VALUES (?, 'Fixture"
-                + " business', '16:00', ARRAY[1,2,3,4,5,6,7]) RETURNING id")) {
-      s.setLong(1, user);
-      try (var r = s.executeQuery()) {
-        r.next();
-        return r.getLong(1);
-      }
-    }
+    return CatalogFixtures.business(c, createUser(c, subject));
   }
 
   /**

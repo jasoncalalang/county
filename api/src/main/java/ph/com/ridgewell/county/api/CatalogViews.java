@@ -18,7 +18,12 @@ final class CatalogViews {
         p.price(),
         p.active(),
         Quantity.wire(p.minOrderQuantity()),
+        p.variants().stream().map(CatalogViews::variant).toList(),
         p.sellingUnits().stream().map(SellingUnitViews::sellingUnit).toList());
+  }
+
+  static Views.Variant variant(Results.Variant v) {
+    return new Views.Variant(v.id(), v.productId(), v.label(), v.active());
   }
 
   static Views.PriceTier priceTier(Results.PriceTier t) {
@@ -41,6 +46,8 @@ final class CatalogViews {
     return new Views.TierProductPrice(
         p.productId(),
         p.productName(),
+        p.variantId(),
+        p.variantLabel(),
         p.sellingUnitId(),
         p.unit(),
         p.basePrice(),
@@ -62,6 +69,8 @@ final class CatalogViews {
                     new Views.ProductionLine(
                         l.productId(),
                         l.productName(),
+                        l.variantId(),
+                        l.variantLabel(),
                         l.unit(),
                         Quantity.wire(l.quantity()),
                         l.orderCount()))

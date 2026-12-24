@@ -27,11 +27,12 @@ public class QuoteLine extends PanacheEntityBase {
   @Column(name = "product_name")
   public String productName;
 
-  /** The code the release before units reads; only written. */
-  public String unit;
-
   @Column(name = "unit_name")
   public String unitName;
+
+  /** The variant's label as it was then, empty for none. */
+  @Column(name = "variant_label")
+  public String variantLabel;
 
   /** Whether the line's unit took fractions: its quantities are judged by this alone. */
   public boolean fractional;

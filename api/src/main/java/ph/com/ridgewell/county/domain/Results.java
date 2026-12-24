@@ -54,6 +54,7 @@ public final class Results {
   /** One of a business's own units: its name, and whether it takes fractions (ADR 0017). */
   public record Unit(long id, String name, boolean fractional, boolean active) {}
 
+  /** A product; its price is null when it comes in several variants, each with its own. */
   public record Product(
       long id,
       String name,
@@ -63,11 +64,17 @@ public final class Results {
       BigDecimal price,
       boolean active,
       BigDecimal minOrderQuantity,
+      List<Variant> variants,
       List<SellingUnit> sellingUnits) {}
+
+  /** A size or kind a product comes in; its label is empty while it is the only one. */
+  public record Variant(long id, long productId, String label, boolean active) {}
 
   /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
   public record SellingUnit(
       long id,
+      long variantId,
+      String variantLabel,
       long unitId,
       String unit,
       boolean fractional,
@@ -77,10 +84,12 @@ public final class Results {
 
   public record PriceTier(long id, String name, boolean active) {}
 
-  /** A product's prices on a tier: its base unit's, and those of the bigger units it is sold by. */
+  /** A variant's prices on a tier: its base unit's, and those of the bigger units it is sold by. */
   public record TierProductPrice(
       long productId,
       String productName,
+      long variantId,
+      String variantLabel,
       long sellingUnitId,
       String unit,
       BigDecimal basePrice,
@@ -93,7 +102,13 @@ public final class Results {
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 
   public record ProductionLine(
-      long productId, String productName, String unit, BigDecimal quantity, long orderCount) {}
+      long productId,
+      String productName,
+      long variantId,
+      String variantLabel,
+      String unit,
+      BigDecimal quantity,
+      long orderCount) {}
 
   public record ProductionRun(LocalDate date, List<ProductionLine> lines, long unconfirmedCount) {}
 
@@ -132,7 +147,13 @@ public final class Results {
 
   /** A unit a reseller may order a product by, at the reseller's price. */
   public record CatalogSellingUnit(
-      long id, String unit, boolean fractional, int contains, BigDecimal price) {}
+      long id,
+      long variantId,
+      String variantLabel,
+      String unit,
+      boolean fractional,
+      int contains,
+      BigDecimal price) {}
 
   /** A product a reseller may order. The minimum and what is ordered are in its base unit. */
   public record CatalogProduct(
@@ -140,7 +161,6 @@ public final class Results {
       String name,
       String unit,
       boolean fractional,
-      BigDecimal price,
       BigDecimal minOrderQuantity,
       BigDecimal orderedQuantity,
       List<CatalogSellingUnit> sellingUnits) {}
@@ -149,13 +169,15 @@ public final class Results {
       long sellingUnitId,
       long productId,
       String productName,
+      String variantLabel,
       String unit,
       boolean fractional,
       BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
 
-  public record OrderItem(String productName, String unit, BigDecimal quantity) {}
+  public record OrderItem(
+      String productName, String variantLabel, String unit, BigDecimal quantity) {}
 
   public record OrderSummary(
       long id,
@@ -231,6 +253,7 @@ public final class Results {
       long sellingUnitId,
       long productId,
       String productName,
+      String variantLabel,
       String unit,
       boolean fractional,
       BigDecimal quantity,
@@ -275,6 +298,7 @@ public final class Results {
       long sellingUnitId,
       long productId,
       String productName,
+      String variantLabel,
       String unit,
       boolean fractional,
       BigDecimal orderedQuantity,
@@ -325,6 +349,7 @@ public final class Results {
       Long invitationId,
       String unitName,
       String sellingUnitUnit,
+      String variantLabel,
       List<AuditChange> changes) {}
 
   public record AuditChange(Audit.Field field, String from, String to) {}

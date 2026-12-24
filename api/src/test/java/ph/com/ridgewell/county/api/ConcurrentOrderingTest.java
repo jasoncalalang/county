@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -21,12 +22,7 @@ class ConcurrentOrderingTest {
     long tenant, product;
     try (Connection c = source.getConnection()) {
       tenant = TestOwners.createBusiness(c, UUID.randomUUID().toString());
-      product =
-          insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Product','pack',120)"
-                  + " RETURNING id",
-              tenant);
+      product = CatalogFixtures.product(c, tenant, "Product", "pack", "120");
       insert(
           c,
           "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa','+639171234567',?)"
@@ -100,12 +96,7 @@ class ConcurrentOrderingTest {
     long tenant, product;
     try (Connection c = source.getConnection()) {
       tenant = TestOwners.createBusiness(c, UUID.randomUUID().toString());
-      product =
-          insert(
-              c,
-              "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Rice','kg',120)"
-                  + " RETURNING id",
-              tenant);
+      product = CatalogFixtures.product(c, tenant, "Rice", "kg", "120");
       insert(
           c,
           "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa','+639171234567',?)"
@@ -148,8 +139,8 @@ class ConcurrentOrderingTest {
   }
 
   static String body(long product, String quantity, UUID key) {
-    return "{\"lines\":[{\"productId\":"
-        + product
+    return "{\"lines\":[{"
+        + baseOf(product)
         + ",\"quantity\":"
         + quantity
         + "}],\"idempotencyKey\":\""
@@ -158,8 +149,8 @@ class ConcurrentOrderingTest {
   }
 
   static String body(long product, int quantity, UUID key) {
-    return "{\"lines\":[{\"productId\":"
-        + product
+    return "{\"lines\":[{"
+        + baseOf(product)
         + ",\"quantity\":"
         + quantity
         + "}],\"idempotencyKey\":\""

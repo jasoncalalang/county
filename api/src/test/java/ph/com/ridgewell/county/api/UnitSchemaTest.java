@@ -54,7 +54,7 @@ class UnitSchemaTest {
               "active boolean not null",
               "code character varying(4)"),
           columns(c, "unit", "."));
-      assertEquals(List.of("unit_id bigint"), columns(c, "product", "^unit_id$"));
+      assertEquals(List.of("unit_id bigint not null"), columns(c, "product", "^unit_id$"));
       assertEquals(List.of("unit_id bigint"), columns(c, "audit_entry", "^unit_id$"));
     }
   }
@@ -64,7 +64,7 @@ class UnitSchemaTest {
     try (Connection c = source.getConnection()) {
       for (String table : List.of("order_line", "quote_line", "discrepancy_line"))
         assertEquals(
-            List.of("unit_name character varying(20)", "fractional boolean"),
+            List.of("unit_name character varying(20) not null", "fractional boolean not null"),
             columns(c, table, "^(unit_name|fractional)$"),
             table);
     }

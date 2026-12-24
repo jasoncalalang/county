@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.persistence;
 
 import static jakarta.persistence.LockModeType.NONE;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.toList;
 
 import io.quarkus.panache.common.Sort;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -9,8 +11,10 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
@@ -30,7 +34,7 @@ public class TierPrices {
   @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
 
-  /** The tier with every product's prices on it, active products first. */
+  /** The tier with the prices of every product's variants on it, active products first. */
   @Transactional
   public Results.TierPrices list(String subject, long tierId) {
     long tenant = tenants.of(subject).id;
@@ -47,16 +51,28 @@ public class TierPrices {
         tier.id,
         tier.name,
         tier.active,
-        products.stream().map(p -> prices(p, sold.get(p.id), prices)).toList());
+        products.stream()
+            .flatMap(p -> byVariant(sold.get(p.id)).map(units -> prices(p, units, prices)))
+            .toList());
   }
 
-  /** One product's row: its base unit's prices, with those of its bigger units inside. */
+  /** What a product is sold by, a list for each of its variants: they come variant by variant. */
+  private static Stream<List<Results.SellingUnit>> byVariant(List<Results.SellingUnit> sold) {
+    return sold.stream()
+        .collect(groupingBy(Results.SellingUnit::variantId, LinkedHashMap::new, toList()))
+        .values()
+        .stream();
+  }
+
+  /** One variant's row: its base unit's prices, with those of its bigger units inside. */
   private static Results.TierProductPrice prices(
       Product product, List<Results.SellingUnit> sold, Map<Long, BigDecimal> prices) {
     var base = sold.getFirst();
     return new Results.TierProductPrice(
         product.id,
         product.name,
+        base.variantId(),
+        base.variantLabel(),
         base.id(),
         base.unit(),
         base.price(),
@@ -74,53 +90,19 @@ public class TierPrices {
     return PriceTier.inTenant(tenant, id, NONE).orElseThrow(Refusal::notFound);
   }
 
-  private static Product lockedProduct(Caller caller, long id) {
+  /** The product, locked for writing. */
+  private static Product locked(Caller caller, long id) {
     return Product.inTenant(caller.tenantId(), id, PESSIMISTIC_WRITE)
         .orElseThrow(Refusal::notFound);
   }
 
-  /** Sets the price of the product's base unit on the tier. */
-  @Transactional
-  public Results.TierPrices setOnProduct(
-      String subject, long productId, long tierId, BigDecimal price) {
-    var caller = tenants.caller(subject);
-    var product = lockedProduct(caller, productId);
-    return set(caller, product, sellingUnits.base(product), tierId, price);
-  }
-
   /** Sets the price of one of the product's selling units on the tier. */
   @Transactional
-  public Results.TierPrices setOnSellingUnit(
-      String subject, long productId, long sellingUnitId, long tierId, BigDecimal price) {
+  public Results.TierPrices set(
+      String subject, long productId, long sellingUnitId, long tierId, BigDecimal submitted) {
     var caller = tenants.caller(subject);
-    var product = lockedProduct(caller, productId);
-    return set(caller, product, sellingUnits.of(product, sellingUnitId), tierId, price);
-  }
-
-  /** Takes the price of the product's base unit off the tier. */
-  @Transactional
-  public void clearOnProduct(String subject, long productId, long tierId) {
-    var caller = tenants.caller(subject);
-    var product = lockedProduct(caller, productId);
-    clear(caller, product, sellingUnits.base(product), tierId);
-  }
-
-  /** Takes the price of one of the product's selling units off the tier. */
-  @Transactional
-  public void clearOnSellingUnit(
-      String subject, long productId, long sellingUnitId, long tierId) {
-    var caller = tenants.caller(subject);
-    var product = lockedProduct(caller, productId);
-    clear(caller, product, sellingUnits.of(product, sellingUnitId), tierId);
-  }
-
-  private Results.TierPrices set(
-      Caller caller,
-      Product product,
-      Results.SellingUnit sellingUnit,
-      long tierId,
-      BigDecimal submitted) {
     long tenant = caller.tenantId();
+    var sellingUnit = sellingUnits.of(locked(caller, productId), sellingUnitId);
     var tier = tier(tenant, tierId);
     BigDecimal price = Money.price(submitted);
     var existing = SellingUnitTierPrice.of(tenant, sellingUnit.id(), tierId);
@@ -132,35 +114,31 @@ public class TierPrices {
     row.price = price;
     row.persist();
     SellingUnitTierPrice.flush();
-    if (isBase(product, sellingUnit)) ProductTierPrice.write(tenant, product.id, tierId, price);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),
         Audit.Action.TIER_PRICE_SET,
-        Audit.Target.tierPrice(product.id, sellingUnit.id(), tierId),
+        Audit.Target.tierPrice(productId, sellingUnit.id(), tierId),
         AuditChanges.tierPrice(before, price));
     return prices(tier);
   }
 
-  private void clear(
-      Caller caller, Product product, Results.SellingUnit sellingUnit, long tierId) {
+  /** Takes the price of one of the product's selling units off the tier. */
+  @Transactional
+  public void clear(String subject, long productId, long sellingUnitId, long tierId) {
+    var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
+    var sellingUnit = sellingUnits.of(locked(caller, productId), sellingUnitId);
     tier(tenant, tierId);
     var existing = SellingUnitTierPrice.of(tenant, sellingUnit.id(), tierId);
     BigDecimal cleared = existing.map(p -> p.price).orElse(null);
     existing.ifPresent(SellingUnitTierPrice::delete);
     SellingUnitTierPrice.flush();
-    if (isBase(product, sellingUnit)) ProductTierPrice.remove(tenant, product.id, tierId);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),
         Audit.Action.TIER_PRICE_CLEARED,
-        Audit.Target.tierPrice(product.id, sellingUnit.id(), tierId),
+        Audit.Target.tierPrice(productId, sellingUnit.id(), tierId),
         AuditChanges.tierPrice(cleared, null));
-  }
-
-  /** Whether this is the unit whose tier prices the release before selling units reads. */
-  private boolean isBase(Product product, Results.SellingUnit sellingUnit) {
-    return sellingUnits.base(product).id() == sellingUnit.id();
   }
 }

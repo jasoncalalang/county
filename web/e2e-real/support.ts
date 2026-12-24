@@ -67,11 +67,19 @@ export async function createBusinessApi(sub: string, name: string): Promise<void
   expect(created.status).toBe(201);
 }
 
-/** Adds a product through the API and returns its id. */
+/** Adds a product, by the name of one of the business's units, through the API and returns its id. */
 export async function addProductApi(sub: string, name: string, unit: string, price: number): Promise<number> {
-  const created = await ownerApi(sub, "/products", { method: "POST", body: { name, unit, price } });
+  const units = (await ownerApi(sub, "/units")).body as { id: number; name: string }[];
+  const unitId = units.find((each) => each.name === unit)!.id;
+  const created = await ownerApi(sub, "/products", { method: "POST", body: { name, unitId, price } });
   expect(created.status).toBe(201);
   return created.body.id;
+}
+
+/** The selling unit a product is counted in: what a line orders and where its price is. */
+export async function baseSellingUnitApi(sub: string, productId: number): Promise<number> {
+  const products = (await ownerApi(sub, "/products")).body.items as { id: number; sellingUnits: { id: number; contains: number }[] }[];
+  return products.find((product) => product.id === productId)!.sellingUnits.find((unit) => unit.contains === 1)!.id;
 }
 
 /** Adds a reseller through the API and returns its id and order link. */

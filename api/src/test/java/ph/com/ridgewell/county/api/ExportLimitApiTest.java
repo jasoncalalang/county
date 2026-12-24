@@ -57,10 +57,16 @@ class ExportLimitApiTest {
           ReportRows.MAX_ROWS / 2);
       TestSql.execute(
           c,
-          "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit,quantity,price,"
-              + "total) SELECT o.tenant_id, o.id, p.id, p.name, 'pack', 1, 10, 10 FROM sales_order"
-              + " o JOIN product p ON p.tenant_id = o.tenant_id WHERE o.tenant_id = ?",
+          "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,selling_unit_id,"
+              + "unit_name,fractional,base_unit_name,quantity,price,total) SELECT o.tenant_id,"
+              + " o.id, p.id, p.name, s.id, 'pack', false, 'pack', 1, 10, 10 FROM"
+              + " sales_order o JOIN product p ON p.tenant_id = o.tenant_id JOIN product_variant v"
+              + " ON v.product_id = p.id JOIN selling_unit s ON s.variant_id = v.id WHERE"
+              + " o.tenant_id = ?",
           tenant);
+      // What autovacuum does after so many rows: on the statistics of before them the planner reads
+      // every line of the business again for each order.
+      TestSql.execute(c, "ANALYZE sales_order, order_line");
     }
     var full = orders();
     full.then().statusCode(200);

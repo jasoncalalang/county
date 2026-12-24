@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { API_URL } from "./env";
-import { addProductApi, addResellerApi, createBusinessApi, ownerApi, signedIn } from "./support";
+import { addProductApi, addResellerApi, baseSellingUnitApi, createBusinessApi, ownerApi, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -46,14 +46,14 @@ async function reportsFor(page: Page) {
 
 test("set up: a reseller named like a formula orders with a note like one, and the owner delivers", async () => {
   await createBusinessApi(OWNER, "Reports Story Foods");
-  const product = await addProductApi(OWNER, "Longganisa Hamonado", "pack", 120);
+  const sellingUnitId = await baseSellingUnitApi(OWNER, await addProductApi(OWNER, "Longganisa Hamonado", "pack", 120));
   const reseller = await addResellerApi(OWNER, NAME, "0917 123 4567");
   resellerId = reseller.id;
   const token = reseller.orderLink.split("/order/")[1];
   const posted = await fetch(`${API_URL}/order/${token}/orders`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ lines: [{ productId: product, quantity: 10 }], idempotencyKey: randomUUID(), note: NOTE }),
+    body: JSON.stringify({ lines: [{ sellingUnitId, quantity: 10 }], idempotencyKey: randomUUID(), note: NOTE }),
   });
   expect(posted.status).toBe(201);
   const order = (await posted.json()) as { id: number; number: number; deliveryDate: string };
@@ -77,7 +77,7 @@ test("the orders file guards both cells, and the three sales files agree", async
   const byReseller = await download(owner, "Sales by reseller");
   expect(byReseller.records.slice(1)).toEqual([`${quoted(`'${NAME}`)},${quoted("0917 123 4567")},1,1200.00,0.00,1200.00`]);
   const byProduct = await download(owner, "Sales by product");
-  expect(byProduct.records.slice(1)).toEqual([`${quoted("Longganisa Hamonado")},${quoted("pack")},10,1200.00`]);
+  expect(byProduct.records.slice(1)).toEqual([`${quoted("Longganisa Hamonado")},${quoted("pack")},10,1200.00,${quoted("")}`]);
   const byDate = await download(owner, "Sales by delivery date");
   expect(byDate.records.slice(1)).toEqual([`${date},1,1200.00,0.00,1200.00`]);
   await owner.context().close();

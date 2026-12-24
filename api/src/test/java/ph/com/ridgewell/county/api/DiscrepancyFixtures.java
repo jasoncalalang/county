@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.restassured.response.Response;
 import java.math.BigDecimal;
@@ -38,19 +39,6 @@ final class DiscrepancyFixtures {
     return UUID.randomUUID().toString().replace("-", "").substring(0, 22);
   }
 
-  private static long product(Connection c, long tenant, String name, String unit, String price)
-      throws SQLException {
-    return TestSql.id(
-        TestSql.one(
-            c,
-            "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,?,?,?::numeric)"
-                + " RETURNING id",
-            tenant,
-            name,
-            unit,
-            price));
-  }
-
   private static long reseller(Connection c, long tenant, String name, String mobile, String token)
       throws SQLException {
     return TestSql.id(
@@ -69,10 +57,10 @@ final class DiscrepancyFixtures {
     String benToken = token();
     return new Shop(
         tenant,
-        product(c, tenant, "Hamonado", "pack", "120.00"),
-        product(c, tenant, "Rice", "kg", "99.99"),
-        product(c, tenant, "Saffron", "kg", "4000000000.00"),
-        product(c, tenant, "Truffle", "kg", "4000000000.00"),
+        CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120.00"),
+        CatalogFixtures.product(c, tenant, "Rice", "kg", "99.99"),
+        CatalogFixtures.product(c, tenant, "Saffron", "kg", "4000000000.00"),
+        CatalogFixtures.product(c, tenant, "Truffle", "kg", "4000000000.00"),
         reseller(c, tenant, "Rosa", "+639171234567", rosaToken),
         rosaToken,
         reseller(c, tenant, "Ben", "+639171234568", benToken),
@@ -126,20 +114,17 @@ final class DiscrepancyFixtures {
                 UUID.randomUUID(),
                 status));
     for (Line l : lines)
-      TestSql.execute(
+      CatalogFixtures.orderLine(
           c,
-          "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit,quantity,price,"
-              + "total) VALUES (?,?,?,?,?,?::numeric,?::numeric,?::numeric)",
           s.tenant(),
           id,
-          l.product(),
-          l.name(),
-          l.unit(),
+          new CatalogFixtures.Item(l.product(), l.name(), l.unit()),
           l.quantity(),
           l.price(),
           new BigDecimal(l.price())
               .multiply(new BigDecimal(l.quantity()))
-              .setScale(2, RoundingMode.HALF_UP));
+              .setScale(2, RoundingMode.HALF_UP)
+              .toPlainString());
     return new Order(id, number);
   }
 
@@ -159,7 +144,7 @@ final class DiscrepancyFixtures {
   }
 
   static String line(long product, String received) {
-    return "{\"productId\":" + product + ",\"receivedQuantity\":" + received + "}";
+    return "{" + baseOf(product) + ",\"receivedQuantity\":" + received + "}";
   }
 
   static String body(UUID key, String note, String... lines) {
@@ -235,14 +220,15 @@ final class DiscrepancyFixtures {
                 o.id(),
                 filedBy,
                 UUID.randomUUID()));
-    TestSql.execute(
+    CatalogFixtures.discrepancyLine(
         c,
-        "INSERT INTO discrepancy_line(tenant_id,report_id,product_id,product_name,unit,"
-            + "ordered_quantity,received_quantity,price,shortfall_total) VALUES"
-            + " (?,?,?,'Hamonado','pack',10,8,120.00,240.00)",
         s.tenant(),
         report,
-        s.ham());
+        new CatalogFixtures.Item(s.ham(), "Hamonado", "pack"),
+        "10",
+        "8",
+        "120.00",
+        "240.00");
     return report;
   }
 }

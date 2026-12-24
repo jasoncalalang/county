@@ -17,8 +17,8 @@ import {
 
 const KEY = "0b6f2c1e-8a3d-4f5b-9c7e-1d2e3f4a5b6c";
 const lines = [
-  { productId: 1, unit: "pack" as const, quantity: 10 },
-  { productId: 3, unit: "kg" as const, quantity: 5 },
+  { sellingUnitId: 11, productId: 1, unit: "pack" as const, quantity: 10 },
+  { sellingUnitId: 13, productId: 3, unit: "kg" as const, quantity: 5 },
 ];
 
 const WHOLE = "Enter a whole number from 0 to 9999";
@@ -28,97 +28,97 @@ const BLANK = "Enter the quantity received";
 
 describe("discrepancyInput", () => {
   test("sends only the lines that differ from the order", () => {
-    const result = discrepancyInput({ received: { "1": "8", "3": "5" }, note: "" }, lines, KEY);
+    const result = discrepancyInput({ received: { s11: "8", s13: "5" }, note: "" }, lines, KEY);
 
-    expect(result).toEqual({ ok: true, input: { lines: [{ productId: 1, receivedQuantity: 8 }], idempotencyKey: KEY } });
+    expect(result).toEqual({ ok: true, input: { lines: [{ sellingUnitId: 11, receivedQuantity: 8 }], idempotencyKey: KEY } });
   });
 
   test("zero means nothing arrived, more than ordered is over-delivery, a kg line takes decimals", () => {
-    const result = discrepancyInput({ received: { "1": "0", "3": "5.25" }, note: "" }, lines, KEY);
+    const result = discrepancyInput({ received: { s11: "0", s13: "5.25" }, note: "" }, lines, KEY);
 
     expect(result).toEqual({
       ok: true,
       input: {
         lines: [
-          { productId: 1, receivedQuantity: 0 },
-          { productId: 3, receivedQuantity: 5.25 },
+          { sellingUnitId: 11, receivedQuantity: 0 },
+          { sellingUnitId: 13, receivedQuantity: 5.25 },
         ],
         idempotencyKey: KEY,
       },
     });
-    const over = discrepancyInput({ received: { "1": "12", "3": "5" }, note: "" }, lines, KEY);
-    expect(over).toMatchObject({ ok: true, input: { lines: [{ productId: 1, receivedQuantity: 12 }] } });
+    const over = discrepancyInput({ received: { s11: "12", s13: "5" }, note: "" }, lines, KEY);
+    expect(over).toMatchObject({ ok: true, input: { lines: [{ sellingUnitId: 11, receivedQuantity: 12 }] } });
   });
 
   test("a line of the business's own unit takes decimals when the unit does", () => {
     const own = [
-      { productId: 4, unit: "Gram", fractional: true, quantity: 2 },
-      { productId: 5, unit: "Tray", fractional: false, quantity: 2 },
+      { sellingUnitId: 14, productId: 4, unit: "Gram", fractional: true, quantity: 2 },
+      { sellingUnitId: 15, productId: 5, unit: "Tray", fractional: false, quantity: 2 },
     ];
 
-    expect(discrepancyInput({ received: { "4": "1.5", "5": "1" }, note: "" }, own, KEY)).toMatchObject({
+    expect(discrepancyInput({ received: { s14: "1.5", s15: "1" }, note: "" }, own, KEY)).toMatchObject({
       ok: true,
       input: {
         lines: [
-          { productId: 4, receivedQuantity: 1.5 },
-          { productId: 5, receivedQuantity: 1 },
+          { sellingUnitId: 14, receivedQuantity: 1.5 },
+          { sellingUnitId: 15, receivedQuantity: 1 },
         ],
       },
     });
-    expect(discrepancyInput({ received: { "4": "1.2345", "5": "1.5" }, note: "" }, own, KEY)).toEqual({
+    expect(discrepancyInput({ received: { s14: "1.2345", s15: "1.5" }, note: "" }, own, KEY)).toEqual({
       ok: false,
-      errors: { lines: { "4": DECIMAL, "5": WHOLE } },
+      errors: { lines: { s14: DECIMAL, s15: WHOLE } },
     });
   });
 
   test("a quantity written differently but equal to the order is not a difference", () => {
-    expect(discrepancyInput({ received: { "1": "10", "3": "5.000" }, note: "" }, lines, KEY)).toEqual({
+    expect(discrepancyInput({ received: { s11: "10", s13: "5.000" }, note: "" }, lines, KEY)).toEqual({
       ok: false,
       errors: { lines: {}, form: NOTHING },
     });
   });
 
   test("the note is trimmed and left out when empty", () => {
-    const withNote = discrepancyInput({ received: { "1": "8" }, note: "  two were crushed \n" }, lines, KEY);
+    const withNote = discrepancyInput({ received: { s11: "8" }, note: "  two were crushed \n" }, lines, KEY);
     expect(withNote).toMatchObject({ ok: true, input: { note: "two were crushed" } });
-    const blank = discrepancyInput({ received: { "1": "8" }, note: "   " }, lines, KEY);
+    const blank = discrepancyInput({ received: { s11: "8" }, note: "   " }, lines, KEY);
     expect(blank).toMatchObject({ ok: true });
     expect("note" in (blank as { input: object }).input).toBe(false);
   });
 
   test("a product that is not on the order is ignored", () => {
-    const result = discrepancyInput({ received: { "1": "8", "99": "4" }, note: "" }, lines, KEY);
+    const result = discrepancyInput({ received: { s11: "8", s99: "4" }, note: "" }, lines, KEY);
 
-    expect(result).toMatchObject({ ok: true, input: { lines: [{ productId: 1, receivedQuantity: 8 }] } });
+    expect(result).toMatchObject({ ok: true, input: { lines: [{ sellingUnitId: 11, receivedQuantity: 8 }] } });
   });
 
   test("each bad quantity gets its own message, all at once, and nothing is sent", () => {
     const result = discrepancyInput(
-      { received: { "1": "1.5", "3": "4.1234" }, note: "" },
+      { received: { s11: "1.5", s13: "4.1234" }, note: "" },
       lines,
       KEY,
     );
 
-    expect(result).toEqual({ ok: false, errors: { lines: { "1": WHOLE, "3": DECIMAL } } });
+    expect(result).toEqual({ ok: false, errors: { lines: { s11: WHOLE, s13: DECIMAL } } });
   });
 
   test("a blank box, text and a number above 9999 are refused", () => {
-    expect(discrepancyInput({ received: { "1": "", "3": "abc" }, note: "" }, lines, KEY)).toEqual({
+    expect(discrepancyInput({ received: { s11: "", s13: "abc" }, note: "" }, lines, KEY)).toEqual({
       ok: false,
-      errors: { lines: { "1": BLANK, "3": DECIMAL } },
+      errors: { lines: { s11: BLANK, s13: DECIMAL } },
     });
-    expect(discrepancyInput({ received: { "1": "10000" }, note: "" }, lines, KEY)).toEqual({
+    expect(discrepancyInput({ received: { s11: "10000" }, note: "" }, lines, KEY)).toEqual({
       ok: false,
-      errors: { lines: { "1": WHOLE } },
+      errors: { lines: { s11: WHOLE } },
     });
-    expect(discrepancyInput({ received: { "1": "-1" }, note: "" }, lines, KEY)).toEqual({
+    expect(discrepancyInput({ received: { s11: "-1" }, note: "" }, lines, KEY)).toEqual({
       ok: false,
-      errors: { lines: { "1": WHOLE } },
+      errors: { lines: { s11: WHOLE } },
     });
   });
 
   test("when nothing differs the form says so, once", () => {
-    expect(discrepancyInput({ received: { "1": "10", "3": "5" }, note: "" }, lines, KEY)).toEqual({
+    expect(discrepancyInput({ received: { s11: "10", s13: "5" }, note: "" }, lines, KEY)).toEqual({
       ok: false,
       errors: { lines: {}, form: NOTHING },
     });
@@ -129,10 +129,10 @@ describe("discrepancyInput", () => {
   });
 
   test("a note over 500 characters is refused", () => {
-    const result = discrepancyInput({ received: { "1": "8" }, note: "x".repeat(501) }, lines, KEY);
+    const result = discrepancyInput({ received: { s11: "8" }, note: "x".repeat(501) }, lines, KEY);
 
     expect(result).toEqual({ ok: false, errors: { lines: {}, note: "Use 500 characters or fewer" } });
-    expect(discrepancyInput({ received: { "1": "8" }, note: "x".repeat(500) }, lines, KEY)).toMatchObject({ ok: true });
+    expect(discrepancyInput({ received: { s11: "8" }, note: "x".repeat(500) }, lines, KEY)).toMatchObject({ ok: true });
   });
 });
 
@@ -165,41 +165,39 @@ describe("a report of lines that name a selling unit", () => {
     expect(file({ s3: "2", s7: "1.5", s5: "5" })).toEqual({ ok: false, errors: { lines: { s7: WHOLE } } });
   });
 
-  test("reads a form from before selling units by product, and sends it as one", () => {
-    // Product 3's line is a Kilo of 5; selling unit 3's is a Pack of 2.
-    expect(file({ "3": "4.5" })).toMatchObject({ ok: true, input: { lines: [{ productId: 3, receivedQuantity: 4.5 }] } });
-    expect(file({ "3": "5" })).toMatchObject({ ok: false, errors: { form: NOTHING } });
+  test("leaves out a number that is no line's key, though it is a product's", () => {
+    expect(file({ "3": "4.5" })).toEqual({ ok: false, errors: { lines: {}, form: NOTHING } });
   });
 
   test("ties the API's message to the line that was sent", () => {
-    const sent = [{ sellingUnitId: 7 }, { productId: 3 }];
+    const sent = [{ sellingUnitId: 7 }, { sellingUnitId: 5 }];
     expect(discrepancyApiErrors({ "lines[0].sellingUnitId": "Not on the order", "lines[1].receivedQuantity": "Too many" }, sent)).toEqual({
-      lines: { s7: "Not on the order", "3": "Too many" },
+      lines: { s7: "Not on the order", s5: "Too many" },
     });
   });
 });
 
 describe("receivedDefaults", () => {
   test("starts every box at what was ordered", () => {
-    expect(receivedDefaults(lines)).toEqual({ "1": "10", "3": "5" });
-    expect(receivedDefaults([{ productId: 4, unit: "kg", quantity: 1.5 }])).toEqual({ "4": "1.5" });
+    expect(receivedDefaults(lines)).toEqual({ s11: "10", s13: "5" });
+    expect(receivedDefaults([{ sellingUnitId: 14, productId: 4, unit: "kg", quantity: 1.5 }])).toEqual({ s14: "1.5" });
   });
 });
 
 describe("discrepancyApiErrors", () => {
-  const sent = [{ productId: 1 }, { productId: 3 }];
+  const sent = [{ sellingUnitId: 11 }, { sellingUnitId: 13 }];
 
   test("a line error goes back to the product it was sent for", () => {
     expect(
       discrepancyApiErrors(
         {
           "lines[1].receivedQuantity": "Received quantity matches what was ordered",
-          "lines[0].productId": "This product is not on the order",
+          "lines[0].sellingUnitId": "This item is not on the order",
         },
         sent,
       ),
     ).toEqual({
-      lines: { "3": "Received quantity matches what was ordered", "1": "This product is not on the order" },
+      lines: { s13: "Received quantity matches what was ordered", s11: "This item is not on the order" },
     });
   });
 

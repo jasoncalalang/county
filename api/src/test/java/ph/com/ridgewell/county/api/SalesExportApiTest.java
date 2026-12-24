@@ -116,9 +116,9 @@ class SalesExportApiTest {
     world("sales-by-product");
     assertEquals(
         List.of(
-            "\"Product\",\"Unit\",\"Quantity\",\"Sales\"",
-            "\"Hamonado\",\"pack\",4,390.00",
-            "\"Longganisa\",\"kg\",1.833,183.29"),
+            "\"Product\",\"Unit\",\"Quantity\",\"Sales\",\"Variant\"",
+            "\"Hamonado\",\"pack\",4,390.00,\"\"",
+            "\"Longganisa\",\"kg\",1.833,183.29,\"\""),
         file("sales-by-product"));
   }
 
@@ -163,7 +163,7 @@ class SalesExportApiTest {
             "\"'=HYPERLINK(\"\"http://evil.test\"\",\"\"x\"\")\",\"0917 123 4567\",1,10.00,0.00,10.00"),
         file("sales-by-reseller"));
     assertEquals(
-        List.of("\"Product\",\"Unit\",\"Quantity\",\"Sales\"", "\"'-2+3\",\"pack\",1,10.00"),
+        List.of("\"Product\",\"Unit\",\"Quantity\",\"Sales\",\"Variant\"", "\"'-2+3\",\"pack\",1,10.00,\"\""),
         file("sales-by-product"));
   }
 
@@ -217,14 +217,14 @@ class SalesExportApiTest {
             Instant.parse("2026-12-04T02:00:00Z"),
             true,
             "",
-            new Line(ham, "Hamonado", "pc", "2", "120.00"));
+            new Line(ham, "Hamonado", number == 1 ? "Tray" : "=1+1", "2", "120.00"));
         UnitFixtures.rename(c, tray, "=1+1");
       }
     }
     assertEquals(
         List.of(
-            "\"Product\",\"Unit\",\"Quantity\",\"Sales\"",
-            "\"Hamonado\",\"'=1+1\",4,480.00"),
+            "\"Product\",\"Unit\",\"Quantity\",\"Sales\",\"Variant\"",
+            "\"Hamonado\",\"'=1+1\",4,480.00,\"\""),
         file("sales-by-product"));
   }
 
@@ -250,7 +250,45 @@ class SalesExportApiTest {
     }
     assertEquals(
         List.of(
-            "\"Product\",\"Unit\",\"Quantity\",\"Sales\"", "\"Hamonado\",\"pack\",53,5400.00"),
+            "\"Product\",\"Unit\",\"Quantity\",\"Sales\",\"Variant\"", "\"Hamonado\",\"pack\",53,5400.00,\"\""),
+        file("sales-by-product"));
+  }
+
+  // Plan PI10, R3 and R4
+  @Test
+  @TestSecurity(
+      user = "sales-variants",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-variants")})
+  void eachVariantIsARowUnderItsLabelOfTodayAlsoBesideARetiredOneOfTheSameLabel()
+      throws SQLException {
+    try (Connection c = source.getConnection()) {
+      SizeShop s = SizeShop.make(c, "sales-variants");
+      long crate = SellingUnitFixtures.sold(c, s.small(), s.crate(), 24, "2700");
+      long order =
+          SellingUnitOrderingApiTest.placed(
+              s.ben(),
+              SellingUnitOrderingApiTest.by(s.kg(), "1.5"),
+              SellingUnitOrderingApiTest.by(s.largePack(), "3"),
+              SellingUnitOrderingApiTest.by(crate, "1"),
+              SellingUnitOrderingApiTest.by(s.smallPack(), "2"));
+      TestSql.execute(
+          c,
+          "UPDATE sales_order SET status = 'delivered', delivered_at = now(), delivery_date ="
+              + " '2026-12-05' WHERE id = ?",
+          order);
+      TestSql.execute(
+          c,
+          "UPDATE product_variant SET label = '=1+1', active = id <> ? WHERE product_id = ?",
+          s.small(),
+          s.ham());
+    }
+    assertEquals(
+        List.of(
+            "\"Product\",\"Unit\",\"Quantity\",\"Sales\",\"Variant\"",
+            "\"Hamonado\",\"pack\",26,2940.00,\"'=1+1\"",
+            "\"Hamonado\",\"pack\",3,660.00,\"'=1+1\"",
+            "\"Rice\",\"kg\",1.5,149.99,\"\""),
         file("sales-by-product"));
   }
 }

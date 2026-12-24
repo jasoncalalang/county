@@ -108,7 +108,7 @@ public class Imports {
       String name = row.name().trim();
       boolean active = row.active() == null || row.active();
       boolean repeated = active && !activeNames.add(name);
-      var unit = units.find(tenant, row.unit());
+      var unit = units.find(tenant, row.unitId());
       // A row with no minimum gets none, which every unit allows.
       Optional<String> minimum =
           row.minOrderQuantity() == null

@@ -28,6 +28,7 @@ public class Catalog {
   @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
   @Inject Units units;
+  @Inject Variants variants;
 
   private static final String PRODUCTS = "select p from Product p where p.tenantId = :tenant";
   private static final String SEARCH = " and " + Search.matches("p.name");
@@ -60,8 +61,14 @@ public class Catalog {
   }
 
   private List<Results.Product> views(long tenant, List<Product> page) {
-    var sold = sellingUnits.of(tenant, page.stream().map(p -> p.id).toList());
-    return page.stream().map(p -> view(p, sold.get(p.id))).toList();
+    var ids = page.stream().map(p -> p.id).toList();
+    var made = variants.of(tenant, ids);
+    var sold = sellingUnits.of(tenant, ids);
+    return page.stream().map(p -> view(p, made.get(p.id), sold.get(p.id))).toList();
+  }
+
+  private Results.Product view(Product product) {
+    return views(product.tenantId, List.of(product)).getFirst();
   }
 
   @Transactional
@@ -74,9 +81,10 @@ public class Catalog {
     var product = new Product();
     product.tenantId = caller.tenantId();
     product.active = input.active() == null || input.active();
-    var unit = unit(product, input.unit());
-    write(product, unit, input);
-    var saved = view(product, List.of(sellingUnits.addBase(product, unit, Money.price(input.price()))));
+    var unit = unit(product, input.unitId());
+    write(product, unit, input.name(), input.minOrderQuantity());
+    variants.add(product, "", Money.price(input.price()));
+    var saved = view(product);
     auditLog.record(
         caller,
         at,
@@ -87,22 +95,20 @@ public class Catalog {
   }
 
   @Transactional
-  public Results.Product updateProduct(String subject, long id, Requests.Product input) {
+  public Results.Product updateProduct(String subject, long id, Requests.ProductEdit input) {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
     // Exclusive lock: a placement reading this product waits for the edit to commit.
     var product =
         Product.inTenant(tenant, id, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
-    var before = view(product, sellingUnits.of(product));
-    var unit = unit(product, input.unit());
+    var before = view(product);
+    var unit = unit(product, input.unitId());
     if (!unit.id.equals(product.unitId)) checkUnitChange(product, before);
     if (input.active() != null) product.active = input.active();
-    // The selling unit before the product's own copy of its price: the trigger that serves the
-    // release before selling units then finds the two equal and does nothing.
-    sellingUnits.moveBase(product, unit, Money.price(input.price()));
-    write(product, unit, input);
-    var saved = view(product, sellingUnits.of(product));
+    sellingUnits.moveBase(product, unit);
+    write(product, unit, input.name(), input.minOrderQuantity());
+    var saved = view(product);
     // Read after the product lock: a save that waited records when it got the row.
     auditLog.recordIfChanged(
         caller,
@@ -127,18 +133,17 @@ public class Catalog {
         || QuoteLine.count(lines, product.tenantId, product.id) > 0;
   }
 
-  /** The unit the input means: one of the business's, retired only if the product is already on it. */
-  private Unit unit(Product product, Requests.UnitChoice choice) {
-    var unit = units.find(product.tenantId, choice).orElseThrow(Refusal::notFound);
+  /** One of the business's units, retired only if the product is already on it. */
+  private Unit unit(Product product, long id) {
+    var unit = units.find(product.tenantId, id).orElseThrow(Refusal::notFound);
     if (!unit.active && !unit.id.equals(product.unitId))
       throw Refusal.field("unitId", Units.RETIRED);
     return unit;
   }
 
   /** An omitted minimum keeps the stored one (none on a new product); the unit must allow it. */
-  private static BigDecimal minimum(Product product, Unit unit, Requests.Product input) {
-    BigDecimal minimum =
-        input.minOrderQuantity() == null ? product.minOrderQuantity : input.minOrderQuantity();
+  private static BigDecimal minimum(Product product, Unit unit, BigDecimal input) {
+    BigDecimal minimum = input == null ? product.minOrderQuantity : input;
     minimumRefusal(unit, minimum)
         .ifPresent(
             message -> {
@@ -154,19 +159,20 @@ public class Catalog {
         : Optional.of("Use a whole number: this product is sold by the " + unit.name);
   }
 
-  /** Stores the product, with the unit's code and the price the release before this one reads. */
-  private static void write(Product product, Unit unit, Requests.Product input) {
-    product.minOrderQuantity = minimum(product, unit, input);
-    product.name = input.name().trim();
+  private static void write(Product product, Unit unit, String name, BigDecimal minimum) {
+    product.minOrderQuantity = minimum(product, unit, minimum);
+    product.name = name.trim();
     product.unitId = unit.id;
-    product.unit = UnitRules.legacyCode(unit.code, unit.fractional);
-    product.price = Money.price(input.price());
     product.persist();
     Product.flush();
   }
 
-  /** A product with its selling units; its unit and its price are those of the first, its base. */
-  private static Results.Product view(Product p, List<Results.SellingUnit> sold) {
+  /**
+   * A product with its variants and selling units. Its unit is that of any base; its price is its
+   * variant's, and none once there are several, each with its own.
+   */
+  private static Results.Product view(
+      Product p, List<Results.Variant> variants, List<Results.SellingUnit> sold) {
     var base = sold.getFirst();
     return new Results.Product(
         p.id,
@@ -174,9 +180,10 @@ public class Catalog {
         base.unit(),
         base.unitId(),
         base.fractional(),
-        base.price(),
+        variants.size() == 1 ? base.price() : null,
         p.active,
         p.minOrderQuantity,
+        variants,
         sold);
   }
 }

@@ -18,6 +18,7 @@ components:
           type: string
           enum:
           - name
+          - label
           - unit
           - fractional
           - contains
@@ -66,6 +67,8 @@ components:
           - unit_updated
           - selling_unit_created
           - selling_unit_updated
+          - variant_created
+          - variant_updated
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -129,6 +132,11 @@ components:
           - string
           - "null"
           description: The unit of the product's selling unit
+        variantLabel:
+          type:
+          - string
+          - "null"
+          description: "The label of the product's variant, empty for none"
         changes:
           type: array
           items:
@@ -222,9 +230,6 @@ components:
           description: The base unit's name; both quantities are counted in it
         fractional:
           type: boolean
-        price:
-          type: number
-          description: The reseller's price for one base unit
         minOrderQuantity:
           type: number
           description: Least the reseller must order per delivery date; 0 means none
@@ -244,6 +249,12 @@ components:
         id:
           type: integer
           format: int64
+        variantId:
+          type: integer
+          format: int64
+        variantLabel:
+          type: string
+          description: "That variant's label, empty for none"
         unit:
           type: string
         fractional:
@@ -366,12 +377,11 @@ components:
           $ref: "#/components/schemas/UUID"
     DiscrepancyLine:
       type: object
+      required:
+      - sellingUnitId
+      - receivedQuantity
       properties:
         sellingUnitId:
-          type: integer
-          format: int64
-          exclusiveMinimum: 0
-        productId:
           type: integer
           format: int64
           exclusiveMinimum: 0
@@ -380,8 +390,6 @@ components:
           maximum: 9999
           minimum: 0
           multipleOf: 0.001
-      required:
-      - receivedQuantity
     DiscrepancyLineView:
       type: object
       properties:
@@ -393,6 +401,10 @@ components:
           format: int64
         productName:
           type: string
+        variantLabel:
+          type: string
+          description: "The label the product's variant had when it was ordered or\
+            \ offered, empty for none"
         unit:
           type: string
         fractional:
@@ -505,12 +517,11 @@ components:
           maxLength: 254
     Line:
       type: object
+      required:
+      - sellingUnitId
+      - quantity
       properties:
         sellingUnitId:
-          type: integer
-          format: int64
-          exclusiveMinimum: 0
-        productId:
           type: integer
           format: int64
           exclusiveMinimum: 0
@@ -519,8 +530,6 @@ components:
           maximum: 9999
           minimum: 0.001
           multipleOf: 0.001
-      required:
-      - quantity
     LocalDate:
       type: string
       format: date
@@ -545,6 +554,20 @@ components:
           enum:
           - owner
           - staff
+    NewVariant:
+      type: object
+      required:
+      - label
+      - price
+      properties:
+        label:
+          type: string
+          pattern: \S
+          maxLength: 40
+        price:
+          type: number
+          exclusiveMinimum: 0
+          multipleOf: 0.01
     OpenInvitationView:
       type: object
       properties:
@@ -624,6 +647,10 @@ components:
       properties:
         productName:
           type: string
+        variantLabel:
+          type: string
+          description: "The label the product's variant had when it was ordered or\
+            \ offered, empty for none"
         unit:
           type: string
         quantity:
@@ -639,6 +666,10 @@ components:
           format: int64
         productName:
           type: string
+        variantLabel:
+          type: string
+          description: "The label the product's variant had when it was ordered or\
+            \ offered, empty for none"
         unit:
           type: string
         fractional:
@@ -876,15 +907,13 @@ components:
       type: object
       required:
       - name
+      - unitId
       - price
       properties:
         name:
           type: string
           pattern: \S
           maxLength: 80
-        unit:
-          type: string
-          pattern: pack|kg|pc
         unitId:
           type: integer
           format: int64
@@ -893,6 +922,27 @@ components:
           type: number
           exclusiveMinimum: 0
           multipleOf: 0.01
+        active:
+          type: boolean
+        minOrderQuantity:
+          type: number
+          maximum: 9999
+          minimum: 0
+          multipleOf: 0.001
+    ProductEdit:
+      type: object
+      required:
+      - name
+      - unitId
+      properties:
+        name:
+          type: string
+          pattern: \S
+          maxLength: 80
+        unitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         active:
           type: boolean
         minOrderQuantity:
@@ -930,18 +980,26 @@ components:
         fractional:
           type: boolean
         price:
-          type: number
+          type:
+          - number
+          - "null"
+          description: The price of its base unit; null when it comes in several variants
         active:
           type: boolean
         minOrderQuantity:
           type: number
           description: Least a reseller must order per delivery date; 0 means none
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/VariantView"
+          description: "The sizes or kinds it comes in, retired ones too, by id"
         sellingUnits:
           type: array
           items:
             $ref: "#/components/schemas/SellingUnitView"
-          description: "The units it is sold by: its base unit, whose price is the\
-            \ product's, then the bigger ones in the order they were added"
+          description: "The units its variants are sold by: of each its base unit,\
+            \ then the bigger ones in the order they were added"
     ProductionLineView:
       type: object
       properties:
@@ -950,6 +1008,12 @@ components:
           format: int64
         productName:
           type: string
+        variantId:
+          type: integer
+          format: int64
+        variantLabel:
+          type: string
+          description: "That variant's label, empty for none"
         unit:
           type: string
         quantity:
@@ -1029,6 +1093,10 @@ components:
           format: int64
         productName:
           type: string
+        variantLabel:
+          type: string
+          description: "The label the product's variant had when it was ordered or\
+            \ offered, empty for none"
         unit:
           type: string
         fractional:
@@ -1263,10 +1331,15 @@ components:
     SellingUnit:
       type: object
       required:
+      - variantId
       - unitId
       - contains
       - price
       properties:
+        variantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         unitId:
           type: integer
           format: int64
@@ -1299,6 +1372,13 @@ components:
         id:
           type: integer
           format: int64
+        variantId:
+          type: integer
+          format: int64
+          description: The variant of the product that is sold by it
+        variantLabel:
+          type: string
+          description: "That variant's label, empty for none"
         unitId:
           type: integer
           format: int64
@@ -1461,7 +1541,7 @@ components:
             $ref: "#/components/schemas/TierProductPriceView"
     TierProductPriceView:
       type: object
-      description: "A product's prices on a tier: its base unit's, and those of its\
+      description: "A variant's prices on a tier: its base unit's, and those of its\
         \ bigger units"
       properties:
         productId:
@@ -1469,10 +1549,16 @@ components:
           format: int64
         productName:
           type: string
+        variantId:
+          type: integer
+          format: int64
+        variantLabel:
+          type: string
+          description: "That variant's label, empty for none"
         sellingUnitId:
           type: integer
           format: int64
-          description: The product's base unit
+          description: The variant's base unit
         unit:
           type: string
         basePrice:
@@ -1562,6 +1648,33 @@ components:
           type:
           - string
           - "null"
+    Variant:
+      type: object
+      required:
+      - label
+      - active
+      properties:
+        label:
+          type: string
+          maxLength: 40
+        active:
+          type: boolean
+    VariantView:
+      type: object
+      description: A size or kind a product comes in
+      properties:
+        id:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        label:
+          type: string
+          description: Empty while it is the product's only one
+        active:
+          type: boolean
+          description: A retired one cannot be ordered
   securitySchemes:
     SecurityScheme:
       type: openIdConnect
@@ -2760,7 +2873,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Product"
+              $ref: "#/components/schemas/ProductEdit"
         required: true
       responses:
         "200":
@@ -2926,7 +3039,39 @@ paths:
       summary: Clear Selling Unit Tier Price
       security:
       - SecurityScheme: []
-  /api/products/{id}/tier-prices/{tierId}:
+  /api/products/{id}/variants:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewVariant"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VariantView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Variant
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/variants/{variantId}:
     put:
       tags:
       - Owner Resource
@@ -2937,7 +3082,7 @@ paths:
         schema:
           type: integer
           format: int64
-      - name: tierId
+      - name: variantId
         in: path
         required: true
         schema:
@@ -2947,7 +3092,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/TierPrice"
+              $ref: "#/components/schemas/Variant"
         required: true
       responses:
         "200":
@@ -2955,40 +3100,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TierPricesView"
+                $ref: "#/components/schemas/VariantView"
         "401":
           description: Not Authorized
         "403":
           description: Not Allowed
         "400":
           description: Bad Request
-      summary: Set Tier Price
-      security:
-      - SecurityScheme: []
-    delete:
-      tags:
-      - Owner Resource
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - name: tierId
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "204":
-          description: No Content
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      summary: Clear Tier Price
+      summary: Variant
       security:
       - SecurityScheme: []
   /api/quotes:

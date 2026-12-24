@@ -76,13 +76,14 @@ class MinimumOrderConcurrencyTest {
                   s.rosa(),
                   DELIVERY,
                   UUID.randomUUID()));
-      TestSql.execute(
+      CatalogFixtures.orderLine(
           holder,
-          "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit,quantity,price,"
-              + "total) VALUES (?,?,?,'Hamonado','pack',5,120.00,600.00)",
           s.tenant(),
           order,
-          s.ham());
+          new CatalogFixtures.Item(s.ham(), "Hamonado", "pack"),
+          "5",
+          "120.00",
+          "600.00");
     };
   }
 

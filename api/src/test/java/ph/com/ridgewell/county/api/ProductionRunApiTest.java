@@ -114,9 +114,9 @@ class ProductionRunApiTest {
       var s = DiscrepancyFixtures.shop(c, "run-renamed-unit");
       long tray = UnitFixtures.unit(c, s.tenant(), "Tray", false);
       UnitFixtures.put(c, s.ham(), tray);
-      confirmed(c, s, "pc", "2");
+      confirmed(c, s, "Tray", "2");
       UnitFixtures.rename(c, tray, "Crate");
-      confirmed(c, s, "pc", "3");
+      confirmed(c, s, "Crate", "3");
       run(c)
           .body("lines.unit", contains("Crate"))
           .body("lines.quantity", contains(5))
@@ -159,11 +159,11 @@ class ProductionRunApiTest {
   }
 
   /** Places these lines as Ben and confirms the order for today. */
-  private static void ordered(Connection c, CaseShop s, String... lines) throws SQLException {
+  private static void ordered(Connection c, String ben, String... lines) throws SQLException {
     TestSql.execute(
         c,
         "UPDATE sales_order SET status = 'confirmed', delivery_date = current_date WHERE id = ?",
-        SellingUnitOrderingApiTest.placed(s.ben(), lines));
+        SellingUnitOrderingApiTest.placed(ben, lines));
   }
 
   // Plan PI9, R2
@@ -177,7 +177,7 @@ class ProductionRunApiTest {
       CaseShop s = CaseShop.make(c, "run-selling-units");
       ordered(
           c,
-          s,
+          s.ben(),
           SellingUnitOrderingApiTest.by(s.crate(), "2"),
           SellingUnitOrderingApiTest.by(s.pack(), "5"));
       run(c)
@@ -202,13 +202,88 @@ class ProductionRunApiTest {
               c, s.rice(), UnitFixtures.unit(c, s.tenant(), "Sack", false), 25, "2300");
       ordered(
           c,
-          s,
+          s.ben(),
           SellingUnitOrderingApiTest.by(sack, "2"),
           SellingUnitOrderingApiTest.by(s.kg(), "0.5"));
       run(c)
           .body("lines.productId", contains((int) s.rice()))
           .body("lines.unit", contains("kg"))
           .body("lines.quantity", contains(50.5f));
+    }
+  }
+
+  private static void label(Connection c, long variant, String label) throws SQLException {
+    TestSql.execute(c, "UPDATE product_variant SET label = ? WHERE id = ?", label, variant);
+  }
+
+  // Plan PI10, R1
+  @Test
+  @TestSecurity(
+      user = "run-variants",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-variants")})
+  void eachVariantIsMadeOnItsOwnLineUnderItsLabelOfToday() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      SizeShop s = SizeShop.make(c, "run-variants");
+      long crate = SellingUnitFixtures.sold(c, s.small(), s.crate(), 24, "2700");
+      ordered(
+          c,
+          s.ben(),
+          SellingUnitOrderingApiTest.by(s.kg(), "1.5"),
+          SellingUnitOrderingApiTest.by(s.largePack(), "3"),
+          SellingUnitOrderingApiTest.by(crate, "1"),
+          SellingUnitOrderingApiTest.by(s.smallPack(), "2"));
+      label(c, s.small(), "Small");
+      run(c)
+          .body("lines.productId", contains((int) s.ham(), (int) s.ham(), (int) s.rice()))
+          .body("lines.variantId[0..1]", contains((int) s.small(), (int) s.large()))
+          .body("lines.variantLabel", contains("Small", "500 g", ""))
+          .body("lines.unit", contains("pack", "pack", "kg"))
+          .body("lines.quantity", contains(26, 3, 1.5f))
+          .body("lines.orderCount", contains(1, 1, 1));
+    }
+  }
+
+  // Plan PI10, R1, on PI9's decision 22
+  @Test
+  @TestSecurity(
+      user = "run-variant-parted",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-variant-parted")})
+  void whatOneVariantWasOrderedByInKgIsNeverAddedToItsPacksOrToAnothers() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      SizeShop s = SizeShop.make(c, "run-variant-parted");
+      ordered(c, s.ben(), SellingUnitOrderingApiTest.by(s.largePack(), "4"));
+      confirmed(c, s.base(), "kg", "0.5");
+      confirmed(c, s.base(), "pack", "3");
+      run(c)
+          .body(
+              "lines.variantId", contains((int) s.small(), (int) s.small(), (int) s.large()))
+          .body("lines.unit", contains("pack", "kg", "pack"))
+          .body("lines.quantity", contains(3, 0.5f, 4));
+    }
+  }
+
+  // Plan PI10, R1
+  @Test
+  @TestSecurity(
+      user = "run-variant-twins",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-variant-twins")})
+  void aRetiredVariantIsNotAddedToTheActiveOneWithItsLabel() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      SizeShop s = SizeShop.make(c, "run-variant-twins");
+      ordered(
+          c,
+          s.ben(),
+          SellingUnitOrderingApiTest.by(s.largePack(), "5"),
+          SellingUnitOrderingApiTest.by(s.smallPack(), "2"));
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", s.small());
+      label(c, s.large(), "250 g");
+      run(c)
+          .body("lines.variantId", contains((int) s.small(), (int) s.large()))
+          .body("lines.variantLabel", contains("250 g", "250 g"))
+          .body("lines.quantity", contains(2, 5));
     }
   }
 }

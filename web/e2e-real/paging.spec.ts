@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { API_URL } from "./env";
-import { addProductApi, addResellerApi, createBusinessApi, ownerApi, signedIn } from "./support";
+import { addProductApi, addResellerApi, baseSellingUnitApi, createBusinessApi, ownerApi, signedIn } from "./support";
 
 const ALICE = "paging-alice";
 const BOB = "paging-bob";
@@ -77,12 +77,12 @@ test("50 products and Load more, a search of products and of resellers, and a se
 const CARLA = "paging-carla";
 
 /** Straight to the API under a reseller's link, as the order page does. */
-async function orderThroughLink(link: string, productId: number) {
+async function orderThroughLink(link: string, sellingUnitId: number) {
   const token = link.split("/order/")[1];
   const placed = await fetch(`${API_URL}/order/${token}/orders`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ lines: [{ productId, quantity: 1 }], note: "", idempotencyKey: randomUUID() }),
+    body: JSON.stringify({ lines: [{ sellingUnitId, quantity: 1 }], note: "", idempotencyKey: randomUUID() }),
   });
   expect(placed.status).toBe(201);
 }
@@ -94,15 +94,15 @@ test("51 orders for one date: the chips say 51 over 50 rows, a search finds by r
   const cutoff = `${String(manila.getUTCHours()).padStart(2, "0")}:${String(manila.getUTCMinutes()).padStart(2, "0")}`;
   const settings = (await ownerApi(CARLA, "/settings")).body as { name: string; deliveryDays: number[] };
   expect((await ownerApi(CARLA, "/settings", { method: "PUT", body: { name: settings.name, cutoff, deliveryDays: settings.deliveryDays } })).status).toBe(200);
-  const productId = await addProductApi(CARLA, "Longganisa Hamonado", "pack", 120);
+  const sellingUnitId = await baseSellingUnitApi(CARLA, await addProductApi(CARLA, "Longganisa Hamonado", "pack", 120));
   const rosa = await addResellerApi(CARLA, "Carla Rosa", "0917 000 4444");
   const tomas = await addResellerApi(CARLA, "Carla Tomas", "0917 000 5555");
-  for (let i = 0; i < 50; i += 1) await orderThroughLink(rosa.orderLink, productId);
-  await orderThroughLink(tomas.orderLink, productId);
+  for (let i = 0; i < 50; i += 1) await orderThroughLink(rosa.orderLink, sellingUnitId);
+  await orderThroughLink(tomas.orderLink, sellingUnitId);
   // Quotes #Q1 and #Q3 for Rosa, #Q2 for Tomas.
   const expiresOn = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date(Date.now() + 7 * 86_400_000));
   for (const reseller of [rosa, tomas, rosa]) {
-    const made = await ownerApi(CARLA, "/quotes", { method: "POST", body: { resellerId: reseller.id, lines: [{ productId, quantity: 1 }], expiresOn } });
+    const made = await ownerApi(CARLA, "/quotes", { method: "POST", body: { resellerId: reseller.id, lines: [{ sellingUnitId, quantity: 1 }], expiresOn } });
     expect(made.status).toBe(201);
   }
 

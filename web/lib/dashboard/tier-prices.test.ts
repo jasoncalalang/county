@@ -6,7 +6,6 @@ import {
   tierLoadFailure,
   tierPriceBody,
   tierPriceFailure,
-  tierPricePath,
   tierPricesPath,
   tierRows,
   validateTierPrice,
@@ -35,16 +34,13 @@ describe("tierIdFromParam", () => {
   );
 });
 
-describe("tierPricesPath and tierPricePath", () => {
-  it("build the two paths from numbers", () => {
+describe("tierPricesPath", () => {
+  it("is built from a number", () => {
     expect(tierPricesPath(7)).toBe("/price-tiers/7/prices");
-    expect(tierPricePath(3, 7)).toBe("/products/3/tier-prices/7");
   });
 
-  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])("throw for %s", (bad) => {
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])("throws for %s", (bad) => {
     expect(() => tierPricesPath(bad)).toThrow(RangeError);
-    expect(() => tierPricePath(bad, 7)).toThrow(RangeError);
-    expect(() => tierPricePath(3, bad)).toThrow(RangeError);
   });
 });
 
@@ -105,14 +101,14 @@ describe("withoutTierPrice", () => {
     name: "Suki",
     active: true,
     products: [
-      { productId: 1, productName: "Hamonado", unit: "pack", basePrice: 120, tierPrice: 100 },
-      { productId: 2, productName: "Tocino", unit: "kg", basePrice: 320, tierPrice: 300 },
-      { productId: 3, productName: "Recado", unit: "pack", basePrice: 110, tierPrice: null },
+      { productId: 1, productName: "Hamonado", sellingUnitId: 11, unit: "pack", basePrice: 120, tierPrice: 100 },
+      { productId: 2, productName: "Tocino", sellingUnitId: 12, unit: "kg", basePrice: 320, tierPrice: 300 },
+      { productId: 3, productName: "Recado", sellingUnitId: 13, unit: "pack", basePrice: 110, tierPrice: null },
     ],
   };
 
-  it("nulls only that product's tier price and returns a new view", () => {
-    const cleared = withoutTierPrice(view, 2);
+  it("nulls only that selling unit's tier price and returns a new view", () => {
+    const cleared = withoutTierPrice(view, 12);
     expect(cleared).not.toBe(view);
     expect(cleared.products.map((p) => p.tierPrice)).toEqual([100, null, null]);
     expect(cleared.products.map((p) => p.basePrice)).toEqual([120, 320, 110]);
@@ -120,7 +116,7 @@ describe("withoutTierPrice", () => {
   });
 
   it("leaves the view it was given as it was", () => {
-    withoutTierPrice(view, 2);
+    withoutTierPrice(view, 12);
     expect(view.products[1].tierPrice).toBe(300);
   });
 });
@@ -157,17 +153,66 @@ describe("a tier's products sold by more than one unit", () => {
     ]);
   });
 
-  it("have one row a product, on the product's own path, from an API before selling units", () => {
+  // Plan PI10, T1: a tier price is of a unit a product is sold by, never of the product as a whole.
+  it("have no row without the unit whose price it is", () => {
     const old: TierPricesView = { ...view, products: [{ productId: 2, productName: "Tocino", unit: "kg", basePrice: 320, tierPrice: 300 }] };
-    expect(tierRows(old)).toEqual([
-      { key: "2", productName: "Tocino", unit: "kg", name: "Tocino", productId: 2, sellingUnitId: undefined, basePrice: 320, tierPrice: 300, path: "/products/2/tier-prices/7" },
-    ]);
+    expect(tierRows(old)).toEqual([]);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])("have no path from the number %s", (bad) => {
+    expect(() => tierRows({ ...view, id: bad })).toThrow(RangeError);
+    expect(() => tierRows({ ...view, products: [{ ...view.products[1], productId: bad }] })).toThrow(RangeError);
+    expect(() => tierRows({ ...view, products: [{ ...view.products[1], sellingUnitId: bad }] })).toThrow(RangeError);
   });
 
   it("lose only the price of the unit that was cleared", () => {
     const prices = (cleared: TierPricesView) => tierRows(cleared).map((row) => row.tierPrice);
-    expect(prices(withoutTierPrice(view, 1, 12))).toEqual([100, null, null, null]);
-    expect(prices(withoutTierPrice(view, 1, 11))).toEqual([null, 2200, null, null]);
+    expect(prices(withoutTierPrice(view, 12))).toEqual([100, null, null, null]);
+    expect(prices(withoutTierPrice(view, 11))).toEqual([null, 2200, null, null]);
     expect(prices(view)).toEqual([100, 2200, null, null]);
+  });
+});
+
+// Plan PI10, F4: a tier has a row for each variant of a product, so two rows may carry one product id.
+describe("a tier's product with two variants", () => {
+  const view: TierPricesView = {
+    id: 7,
+    name: "Gold",
+    active: true,
+    products: [
+      {
+        productId: 1,
+        productName: "Hamonado",
+        sellingUnitId: 11,
+        unit: "pack",
+        basePrice: 120,
+        tierPrice: 100,
+        sellingUnits: [{ sellingUnitId: 12, unit: "Case", contains: 24, basePrice: 2700, tierPrice: 2600 }],
+      },
+      {
+        productId: 1,
+        productName: "Hamonado",
+        sellingUnitId: 13,
+        unit: "pack",
+        basePrice: 220,
+        tierPrice: 200,
+        sellingUnits: [{ sellingUnitId: 14, unit: "Case", contains: 12, basePrice: 2500, tierPrice: 2400 }],
+      },
+    ],
+  };
+
+  it("has rows with keys and paths of their own", () => {
+    expect(tierRows(view).map(({ key, path }) => [key, path])).toEqual(
+      [11, 12, 13, 14].map((id) => [`s${id}`, `/products/1/selling-units/${id}/tier-prices/7`]),
+    );
+  });
+
+  it.each([
+    [11, [null, 2600, 200, 2400]],
+    [12, [100, null, 200, 2400]],
+    [13, [100, 2600, null, 2400]],
+    [14, [100, 2600, 200, null]],
+  ])("loses only the price of the unit %d when that is cleared", (id, left) => {
+    expect(tierRows(withoutTierPrice(view, id)).map((row) => row.tierPrice)).toEqual(left);
   });
 });

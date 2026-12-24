@@ -105,7 +105,7 @@ class SellingUnitQuoteApiTest {
     given().basePath("").get("/api/quotes").then().body("items", empty());
   }
 
-  // Q2: with the trigger that fills an old release's lines off.
+  // Q2
   @Test
   @TestSecurity(
       user = "selling-quote-accepted",
@@ -115,31 +115,26 @@ class SellingUnitQuoteApiTest {
       throws SQLException {
     CaseShop s = shop("selling-quote-accepted");
     try (Connection c = source.getConnection()) {
-      SellingUnitFixtures.lineTriggers(c, "DISABLE");
-      try {
-        long quote =
-            create(s.base().rosa(), by(s.crate(), "2"))
-                .then()
-                .statusCode(201)
-                .extract()
-                .jsonPath()
-                .getLong("id");
-        given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
-        TestSql.execute(
-            c, "UPDATE selling_unit SET price = 1, active = false WHERE id = ?", s.crate());
-        TestSql.execute(
-            c, "UPDATE selling_unit_tier_price SET price = 1 WHERE tenant_id = ?", s.tenant());
-        String offered = "/api/order/" + s.rosa() + "/quotes/" + quote;
-        theLineIsTwoCases(s, given().basePath("").get(offered)).statusCode(200);
-        var accepted =
-            post(offered + "/accept", "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}");
-        theLineIsTwoCases(s, accepted).statusCode(201);
-        assertEquals(
-            List.of(s.crate() + " Case 24 48.000 pack pc"),
-            SellingUnitOrderingApiTest.stored(c, accepted.jsonPath().getLong("id")));
-      } finally {
-        SellingUnitFixtures.lineTriggers(c, "ENABLE");
-      }
+      long quote =
+          create(s.base().rosa(), by(s.crate(), "2"))
+              .then()
+              .statusCode(201)
+              .extract()
+              .jsonPath()
+              .getLong("id");
+      given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
+      TestSql.execute(
+          c, "UPDATE selling_unit SET price = 1, active = false WHERE id = ?", s.crate());
+      TestSql.execute(
+          c, "UPDATE selling_unit_tier_price SET price = 1 WHERE tenant_id = ?", s.tenant());
+      String offered = "/api/order/" + s.rosa() + "/quotes/" + quote;
+      theLineIsTwoCases(s, given().basePath("").get(offered)).statusCode(200);
+      var accepted =
+          post(offered + "/accept", "{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}");
+      theLineIsTwoCases(s, accepted).statusCode(201);
+      assertEquals(
+          List.of(s.crate() + " Case 24 48.000 pack"),
+          SellingUnitOrderingApiTest.stored(c, accepted.jsonPath().getLong("id")));
     }
   }
 }

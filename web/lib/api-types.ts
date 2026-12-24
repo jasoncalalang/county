@@ -103,7 +103,8 @@ export interface ProductView {
   unitId: number;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
-  price: number;
+  /** What one of its base unit costs; null when it has several variants, whose selling units have their own. */
+  price: number | null;
   active: boolean;
   /** Least a reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
@@ -114,6 +115,8 @@ export interface ProductView {
 /** A unit a product is sold by, with its own price (plan PI9). */
 export interface SellingUnitView {
   id: number;
+  /** The variant of the product that is sold by it. Absent from an API release before variants. */
+  variantId?: number;
   unitId: number;
   /** The unit's name now. */
   unit: string;
@@ -126,6 +129,8 @@ export interface SellingUnitView {
 }
 
 export interface SellingUnitInput {
+  /** The variant it is for. An API release before variants knows none and reads none. */
+  variantId: number | undefined;
   unitId: number;
   contains: number;
   price: number;
@@ -146,8 +151,19 @@ export interface ProductInput {
   minOrderQuantity?: number;
 }
 
-/** What a line sent to the API names: a selling unit, or a product by its base unit. */
-export type LineItem = { sellingUnitId: number } | { productId: number };
+/** A saved product: its prices are its selling units'. */
+export interface ProductEditInput {
+  name: string;
+  unitId: number;
+  active: boolean;
+  /** Left out, the stored minimum is kept. */
+  minOrderQuantity?: number;
+}
+
+/** What a line sent to the API names. */
+export interface LineItem {
+  sellingUnitId: number;
+}
 
 /** What a file import created (plan PI8). */
 export interface ImportView {
@@ -189,7 +205,7 @@ export interface TierProductPriceView {
   unit: string;
   basePrice: number;
   tierPrice: number | null;
-  /** The product's base unit. Absent from an API release before selling units, as is the list. */
+  /** The base unit of the variant this row is for. Absent from an API release before selling units, as is the list. */
   sellingUnitId?: number;
   /** The bigger units it is sold by, in the order they were added. */
   sellingUnits?: TierSellingUnitPriceView[];
@@ -249,8 +265,8 @@ export interface OrderCountsView {
 }
 
 export interface OrderLineView {
-  /** What was ordered. Absent from an API release before selling units. */
-  sellingUnitId?: number;
+  /** What was ordered. */
+  sellingUnitId: number;
   productId: number;
   productName: string;
   unit: string;
@@ -293,16 +309,12 @@ export interface CatalogProductView {
   unit: string;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
-  price: number;
   /** Least the reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
   /** What the reseller has already ordered of it for the delivery date shown. */
   orderedQuantity: number;
-  /**
-   * What it may be ordered by, its base unit first. Absent from an API release before selling
-   * units: then it is ordered by its own unit, at its own price.
-   */
-  sellingUnits?: CatalogSellingUnitView[];
+  /** What it may be ordered by, its base unit first. */
+  sellingUnits: CatalogSellingUnitView[];
 }
 
 export interface CatalogSellingUnitView {
@@ -399,8 +411,8 @@ export interface Problem {
 export type QuoteStatus = "draft" | "sent" | "accepted" | "declined" | "expired" | "cancelled";
 
 export interface QuoteLineView {
-  /** What was ordered. Absent from an API release before selling units. */
-  sellingUnitId?: number;
+  /** What was ordered. */
+  sellingUnitId: number;
   productId: number;
   productName: string;
   unit: string;
@@ -452,8 +464,8 @@ export type DiscrepancyStatus = "open" | "approved" | "declined";
 export type DiscrepancyParty = "owner" | "reseller";
 
 export interface DiscrepancyLineView {
-  /** What was ordered. Absent from an API release before selling units. */
-  sellingUnitId?: number;
+  /** What was ordered. */
+  sellingUnitId: number;
   productId: number;
   productName: string;
   unit: string;

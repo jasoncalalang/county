@@ -42,24 +42,24 @@ class SellingUnitTierPriceApiTest {
     }
   }
 
+  private static int i(long id) {
+    return Math.toIntExact(id);
+  }
+
   private static String path(long product, long sellingUnit, long tier) {
     return "/api/products/" + product + "/selling-units/" + sellingUnit + "/tier-prices/" + tier;
   }
 
   static Response set(long product, long sellingUnit, long tier, String price) {
-    return put(path(product, sellingUnit, tier), price);
-  }
-
-  static Response clear(long product, long sellingUnit, long tier) {
-    return given().basePath("").delete(path(product, sellingUnit, tier));
-  }
-
-  private static Response put(String path, String price) {
     return given()
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":" + price + "}")
-        .put(path);
+        .put(path(product, sellingUnit, tier));
+  }
+
+  static Response clear(long product, long sellingUnit, long tier) {
+    return given().basePath("").delete(path(product, sellingUnit, tier));
   }
 
   private static Response prices(long tier) {
@@ -75,28 +75,19 @@ class SellingUnitTierPriceApiTest {
     }
   }
 
-  private List<String> legacy(long product, long tier) throws SQLException {
-    try (Connection c = source.getConnection()) {
-      return SellingUnitFixtures.legacyTierPrices(c, product).stream()
-          .map(row -> row.replace(tier + " ", ""))
-          .toList();
-    }
-  }
-
   // TP1
   @Test
   @TestSecurity(
       user = "selling-tier-case",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-case")})
-  void aBiggerUnitHasATierPriceOfItsOwnAndTheOldReleasesTableKnowsNothingOfIt()
+  void aBiggerUnitHasATierPriceOfItsOwn()
       throws SQLException {
     Shop s = shop("selling-tier-case");
     set(s.ham(), s.crate(), s.tier(), "2200").then().statusCode(200).body("id", is((int) s.tier()));
     assertEquals(List.of(s.crate() + " 2200.00"), stored(s.ham(), s.tier()));
     set(s.ham(), s.crate(), s.tier(), "2100").then().statusCode(200);
     assertEquals(List.of(s.crate() + " 2100.00"), stored(s.ham(), s.tier()));
-    assertEquals(List.of(), legacy(s.ham(), s.tier()));
     clear(s.ham(), s.crate(), s.tier()).then().statusCode(204);
     clear(s.ham(), s.crate(), s.tier()).then().statusCode(204);
     assertEquals(List.of(), stored(s.ham(), s.tier()));
@@ -108,7 +99,7 @@ class SellingUnitTierPriceApiTest {
       user = "selling-tier-list",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-list")})
-  void theTiersListHasOneRowForEachProductWithItsBiggerUnitsInside() throws SQLException {
+  void theTiersListHasOneRowForAProductOfOneVariantWithItsBiggerUnitsInside() throws SQLException {
     Shop s = shop("selling-tier-list");
     set(s.ham(), s.pack(), s.tier(), "100").then().statusCode(200);
     set(s.ham(), s.crate(), s.tier(), "2200")
@@ -119,6 +110,7 @@ class SellingUnitTierPriceApiTest {
         .then()
         .statusCode(200)
         .body("products.productId", contains((int) s.ham(), (int) s.rice()))
+        .body("products.variantLabel", contains("", ""))
         .body("products.sellingUnitId", contains((int) s.pack(), (int) s.kg()))
         .body("products.unit", contains("pack", "kg"))
         .body("products.basePrice", contains(120.0f, 60.0f))
@@ -138,28 +130,58 @@ class SellingUnitTierPriceApiTest {
         .body("products[0].sellingUnits[0].tierPrice", nullValue());
   }
 
-  // TP1: the base unit's by either path, in both homes; a bigger unit's stays.
+  // Plan PI10, P2
+  @Test
+  @TestSecurity(
+      user = "selling-tier-variants",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-variants")})
+  void theTiersListHasOneRowForEachVariantWithItsOwnUnitsInside() throws SQLException {
+    SizeShop s;
+    long small;
+    long large;
+    try (Connection c = source.getConnection()) {
+      s = SizeShop.make(c, "selling-tier-variants");
+      small = SellingUnitFixtures.sold(c, s.small(), s.crate(), 24, "2700");
+      large = SellingUnitFixtures.sold(c, s.large(), s.crate(), 12, "2500");
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", s.small());
+    }
+    set(s.ham(), s.largePack(), s.gold(), "200").then().statusCode(200);
+    set(s.ham(), small, s.gold(), "2600").then().statusCode(200);
+    prices(s.gold())
+        .then()
+        .statusCode(200)
+        .body("products.productId[0..2]", contains(i(s.ham()), i(s.ham()), i(s.rice())))
+        .body("products.productName[0..1]", contains("Hamonado", "Hamonado"))
+        .body("products.variantId[0..1]", contains(i(s.small()), i(s.large())))
+        .body("products.variantLabel[0..2]", contains("250 g", "500 g", ""))
+        .body(
+            "products.sellingUnitId[0..2]",
+            contains(i(s.smallPack()), i(s.largePack()), i(s.kg())))
+        .body("products.basePrice[0..1]", contains(120.0f, 220.0f))
+        .body("products.tierPrice[0..1]", contains(null, 200.0f))
+        .body("products[0].sellingUnits.sellingUnitId", contains(i(small)))
+        .body("products[0].sellingUnits.tierPrice", contains(2600.0f))
+        .body("products[1].sellingUnits.sellingUnitId", contains(i(large)))
+        .body("products[1].sellingUnits.tierPrice", contains(nullValue()));
+  }
+
+  // TP1
   @Test
   @TestSecurity(
       user = "selling-tier-base",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-base")})
-  void theProductsTierPriceIsItsBaseUnitsByEitherPathAndIsInBothHomes() throws SQLException {
+  void aBaseUnitsTierPriceIsSetAndClearedBesideABiggerUnits() throws SQLException {
     Shop s = shop("selling-tier-base");
     set(s.ham(), s.crate(), s.tier(), "2200").then().statusCode(200);
-    String ofProduct = "/api/products/" + s.ham() + "/tier-prices/" + s.tier();
-    String ofBase = path(s.ham(), s.pack(), s.tier());
-    for (String path : List.of(ofProduct, ofBase)) {
-      for (String price : List.of("100.00", "99.00")) {
-        put(path, price).then().statusCode(200);
-        assertEquals(
-            List.of(s.crate() + " 2200.00", s.pack() + " " + price), stored(s.ham(), s.tier()));
-        assertEquals(List.of(price), legacy(s.ham(), s.tier()));
-      }
-      given().basePath("").delete(path).then().statusCode(204);
-      assertEquals(List.of(s.crate() + " 2200.00"), stored(s.ham(), s.tier()));
-      assertEquals(List.of(), legacy(s.ham(), s.tier()));
+    for (String price : List.of("100.00", "99.00")) {
+      set(s.ham(), s.pack(), s.tier(), price).then().statusCode(200);
+      assertEquals(
+          List.of(s.crate() + " 2200.00", s.pack() + " " + price), stored(s.ham(), s.tier()));
     }
+    clear(s.ham(), s.pack(), s.tier()).then().statusCode(204);
+    assertEquals(List.of(s.crate() + " 2200.00"), stored(s.ham(), s.tier()));
   }
 
   // TP2

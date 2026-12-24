@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -63,7 +64,7 @@ class DuplicateRecordsApiTest {
         .statusCode(200)
         .body("items.find { it.id == " + ben + " }.mobile", equalTo("+639181234567"));
 
-    String product = "{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":120}";
+    String product = "{\"name\":\"Hamonado\"," + inUnit("pack") + ",\"price\":120}";
     api()
         .body(product)
         .post("/api/products")

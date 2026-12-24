@@ -13,14 +13,4 @@ public final class UnitRules {
   public static boolean allows(boolean fractional, BigDecimal quantity) {
     return fractional || quantity.stripTrailingZeros().scale() <= 0;
   }
-
-  /**
-   * What the {@code unit} columns of the previous release hold for a unit, or for a line in it: the
-   * code of a unit every business started with, else the code that takes the same quantities. That
-   * release judges a quantity by the code alone, so whether it takes fractions comes first.
-   */
-  public static String legacyCode(String code, boolean fractional) {
-    if (fractional) return "kg";
-    return "pack".equals(code) ? code : "pc";
-  }
 }

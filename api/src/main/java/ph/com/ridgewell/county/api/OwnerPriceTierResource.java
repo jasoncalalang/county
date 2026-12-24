@@ -72,25 +72,6 @@ public class OwnerPriceTierResource {
 
   @Requires(Access.OWNER)
   @PUT
-  @Path("products/{id}/tier-prices/{tierId}")
-  public Views.TierPrices setTierPrice(
-      @PathParam("id") long id,
-      @PathParam("tierId") long tierId,
-      @jakarta.validation.constraints.NotNull @Valid Inputs.TierPrice input) {
-    return CatalogViews.tierPrices(tierPrices.setOnProduct(subject(), id, tierId, input.price()));
-  }
-
-  @Requires(Access.OWNER)
-  @DELETE
-  @Path("products/{id}/tier-prices/{tierId}")
-  @APIResponse(responseCode = "204", description = "No Content")
-  public Response clearTierPrice(@PathParam("id") long id, @PathParam("tierId") long tierId) {
-    tierPrices.clearOnProduct(subject(), id, tierId);
-    return Response.noContent().build();
-  }
-
-  @Requires(Access.OWNER)
-  @PUT
   @Path("products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}")
   public Views.TierPrices setSellingUnitTierPrice(
       @PathParam("id") long id,
@@ -98,7 +79,7 @@ public class OwnerPriceTierResource {
       @PathParam("tierId") long tierId,
       @jakarta.validation.constraints.NotNull @Valid Inputs.TierPrice input) {
     return CatalogViews.tierPrices(
-        tierPrices.setOnSellingUnit(subject(), id, sellingUnitId, tierId, input.price()));
+        tierPrices.set(subject(), id, sellingUnitId, tierId, input.price()));
   }
 
   @Requires(Access.OWNER)
@@ -109,7 +90,7 @@ public class OwnerPriceTierResource {
       @PathParam("id") long id,
       @PathParam("sellingUnitId") long sellingUnitId,
       @PathParam("tierId") long tierId) {
-    tierPrices.clearOnSellingUnit(subject(), id, sellingUnitId, tierId);
+    tierPrices.clear(subject(), id, sellingUnitId, tierId);
     return Response.noContent().build();
   }
 

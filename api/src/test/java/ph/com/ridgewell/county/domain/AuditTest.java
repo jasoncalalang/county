@@ -27,9 +27,9 @@ class AuditTest {
       assertNotNull(action.kind(), action.name());
       perArea.merge(action.area(), 1, Integer::sum);
     }
-    assertEquals(29, Action.values().length);
+    assertEquals(31, Action.values().length);
     assertEquals(
-        Map.of(Area.CATALOG, 10, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
+        Map.of(Area.CATALOG, 12, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
         perArea);
   }
 
@@ -46,6 +46,10 @@ class AuditTest {
     assertEquals(Kind.SELLING_UNIT, Action.SELLING_UNIT_CREATED.kind());
     assertEquals(Area.CATALOG, Action.SELLING_UNIT_UPDATED.area());
     assertEquals(Kind.SELLING_UNIT, Action.SELLING_UNIT_UPDATED.kind());
+    assertEquals(Area.CATALOG, Action.VARIANT_CREATED.area());
+    assertEquals(Kind.VARIANT, Action.VARIANT_CREATED.kind());
+    assertEquals(Area.CATALOG, Action.VARIANT_UPDATED.area());
+    assertEquals(Kind.VARIANT, Action.VARIANT_UPDATED.kind());
     assertEquals(Area.RESELLERS, Action.RESELLER_TIER_CHANGED.area());
     assertEquals(Kind.RESELLER, Action.RESELLER_TIER_CHANGED.kind());
     assertEquals(Kind.RESELLER, Action.RESELLER_LINK_REISSUED.kind());
@@ -103,6 +107,10 @@ class AuditTest {
     assertEquals(13L, sellingUnit.sellingUnitId());
     assertNull(sellingUnit.unitId());
     assertNull(unit.sellingUnitId());
+    var variant = Target.variant(12, 15);
+    assertEquals(new Target(Kind.VARIANT, 12L, null, null, null, null, null, null, null, 15L), variant);
+    assertNull(sellingUnit.variantId());
+    assertNull(tierPrice.variantId());
     var business = Target.business();
     assertEquals(Kind.BUSINESS, business.kind());
     assertNull(business.unitId());
@@ -126,6 +134,12 @@ class AuditTest {
     assertDoesNotThrow(() -> Action.UNIT_CREATED.check(Target.unit(1)));
     assertThrows(
         IllegalArgumentException.class, () -> Action.UNIT_CREATED.check(Target.product(1)));
+    assertThrows(
+        IllegalArgumentException.class, () -> Action.VARIANT_CREATED.check(Target.product(1)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Action.VARIANT_CREATED.check(Target.sellingUnit(1, 2)));
+    assertDoesNotThrow(() -> Action.VARIANT_CREATED.check(Target.variant(1, 2)));
     assertThrows(
         IllegalArgumentException.class, () -> Action.STAFF_REMOVED.check(Target.invitation(1)));
     assertThrows(

@@ -27,7 +27,7 @@ class OrderExportApiTest {
   static final String HEADER =
       "\"Order\",\"Placed at (Manila)\",\"Delivery date\",\"Status\",\"Paid\",\"Reseller\","
           + "\"Mobile\",\"Product\",\"Unit\",\"Quantity\",\"Unit price\",\"Line total\",\"Note\","
-          + "\"Contains\",\"Base quantity\",\"Base unit\"";
+          + "\"Contains\",\"Base quantity\",\"Base unit\",\"Variant\"";
 
   private static Response orders(String from, String to) {
     return given()
@@ -98,11 +98,11 @@ class OrderExportApiTest {
         List.of(
             HEADER,
             "1,2026-12-04 10:05:09,2026-12-05,placed,no,\"Rosa\",\"0917 123 4567\",\"Hamonado\","
-                + "\"pack\",2,120.00,240.00,\"\",1,2,\"pack\"",
+                + "\"pack\",2,120.00,240.00,\"\",1,2,\"pack\",\"\"",
             "2,2026-12-05 14:00:00,2026-12-06,delivered,yes,\"Ben\",\"0918 123 4567\","
-                + "\"Hamonado\",\"pack\",1,120.00,120.00,\"Gate 2\",1,1,\"pack\"",
+                + "\"Hamonado\",\"pack\",1,120.00,120.00,\"Gate 2\",1,1,\"pack\",\"\"",
             "2,2026-12-05 14:00:00,2026-12-06,delivered,yes,\"Ben\",\"0918 123 4567\","
-                + "\"Longganisa\",\"kg\",1.5,99.99,149.99,\"Gate 2\",1,1.5,\"kg\""),
+                + "\"Longganisa\",\"kg\",1.5,99.99,149.99,\"Gate 2\",1,1.5,\"kg\",\"\""),
         records(response));
     String bytes = ReportFixtures.text(response.asByteArray());
     assertFalse(bytes.contains(rosaToken));
@@ -218,14 +218,14 @@ class OrderExportApiTest {
             + reseller
             + ",\"0917 123 4567\","
             + product
-            + ",\"pack\",1,10.00,10.00,\"'@SUM(1+1)\",1,1,\"pack\"",
+            + ",\"pack\",1,10.00,10.00,\"'@SUM(1+1)\",1,1,\"pack\",\"\"",
         records.get(1));
     assertEquals(
         "2,2026-12-01 08:00:00,2026-12-03,placed,no,"
             + reseller
             + ",\"0917 123 4567\","
             + product
-            + ",\"pack\",1,10.00,10.00,\"'\n+cmd\",1,1,\"pack\"",
+            + ",\"pack\",1,10.00,10.00,\"'\n+cmd\",1,1,\"pack\",\"\"",
         records.get(2));
   }
 
@@ -253,7 +253,7 @@ class OrderExportApiTest {
             Instant.parse("2026-12-04T02:00:00Z"),
             true,
             "",
-            new Line(ham, "Hamonado", "pc", "2", "120.00"));
+            new Line(ham, "Hamonado", number == 1 ? "Tray" : "=1+1", "2", "120.00"));
         UnitFixtures.rename(c, tray, "=1+1");
       }
     }
@@ -261,9 +261,9 @@ class OrderExportApiTest {
         List.of(
             HEADER,
             "1,2026-12-04 10:00:00,2026-12-05,delivered,yes,\"Rosa\",\"0917 123 4567\","
-                + "\"Hamonado\",\"Tray\",2,120.00,240.00,\"\",1,2,\"Tray\"",
+                + "\"Hamonado\",\"Tray\",2,120.00,240.00,\"\",1,2,\"Tray\",\"\"",
             "2,2026-12-04 10:00:00,2026-12-05,delivered,yes,\"Rosa\",\"0917 123 4567\","
-                + "\"Hamonado\",\"'=1+1\",2,120.00,240.00,\"\",1,2,\"'=1+1\""),
+                + "\"Hamonado\",\"'=1+1\",2,120.00,240.00,\"\",1,2,\"'=1+1\",\"\""),
         records(orders("2026-12-01", "2026-12-31")));
   }
 
@@ -292,11 +292,43 @@ class OrderExportApiTest {
     assertEquals(HEADER, before.getFirst());
     assertEquals(
         List.of(
-            "\"Hamonado\",\"pack\",5,120.00,600.00,\"\",1,5,\"pack\"",
-            "\"Hamonado\",\"Case\",2,2400.00,4800.00,\"\",24,48,\"pack\""),
+            "\"Hamonado\",\"pack\",5,120.00,600.00,\"\",1,5,\"pack\",\"\"",
+            "\"Hamonado\",\"Case\",2,2400.00,4800.00,\"\",24,48,\"pack\",\"\""),
         before.stream().skip(1).map(r -> r.substring(r.indexOf("\"Hamonado\""))).toList());
     try (Connection c = source.getConnection()) {
       UnitFixtures.rename(c, UnitFixtures.seeded(c, s.tenant(), "pack"), "packet");
+    }
+    assertEquals(before, records(orders(day, day)));
+  }
+
+  // Plan PI10, R2 and R4
+  @Test
+  @TestSecurity(
+      user = "export-orders-variants",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "export-orders-variants")})
+  void aLineEndsWithTheLabelItsVariantHadGuardedLikeAnyText() throws SQLException {
+    SizeShop s;
+    try (Connection c = source.getConnection()) {
+      s = SizeShop.make(c, "export-orders-variants");
+      TestSql.execute(c, "UPDATE product_variant SET label = '=1+1' WHERE id = ?", s.large());
+    }
+    String day =
+        SellingUnitOrderingApiTest.place(
+                s.ben(),
+                SellingUnitOrderingApiTest.by(s.smallPack(), "2"),
+                SellingUnitOrderingApiTest.by(s.largePack(), "3"))
+            .then()
+            .statusCode(201)
+            .extract()
+            .path("deliveryDate");
+    var before = records(orders(day, day));
+    assertEquals(HEADER, before.getFirst());
+    assertEquals(
+        List.of("1,2,\"pack\",\"250 g\"", "1,3,\"pack\",\"'=1+1\""),
+        before.stream().skip(1).map(r -> r.substring(r.indexOf(",\"\",") + 4)).toList());
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE product_variant SET label = 'Small' WHERE id = ?", s.small());
     }
     assertEquals(before, records(orders(day, day)));
   }

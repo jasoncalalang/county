@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -45,13 +46,7 @@ class OrderHistoryApiTest {
           OWNER_NAME,
           OWNER_EMAIL,
           owner);
-      long product =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Hamonado','pack',120)"
-                      + " RETURNING id",
-                  tenant));
+      long product = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       long reseller =
           TestSql.id(
@@ -74,8 +69,8 @@ class OrderHistoryApiTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"lines\":[{\"productId\":"
-                + s.product
+            "{\"lines\":[{"
+                + baseOf(s.product)
                 + ",\"quantity\":1}],\"idempotencyKey\":\""
                 + key
                 + "\"}")
@@ -456,8 +451,8 @@ class OrderHistoryApiTest {
             .basePath("")
             .contentType("application/json")
             .body(
-                "{\"lines\":[{\"productId\":"
-                    + s.product
+                "{\"lines\":[{"
+                    + baseOf(s.product)
                     + ",\"quantity\":1}],\"idempotencyKey\":\""
                     + key
                     + "\"}")

@@ -19,12 +19,7 @@ final class ListFixtures {
   private static final AtomicLong MOBILES = new AtomicLong(1_000_000);
 
   static long product(Connection c, long tenant, String name) throws SQLException {
-    return TestSql.id(
-        TestSql.one(
-            c,
-            "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,?,'pack',10) RETURNING id",
-            tenant,
-            name));
+    return CatalogFixtures.product(c, tenant, name, "pack", "10");
   }
 
   static Reseller reseller(Connection c, long tenant, String name) throws SQLException {
@@ -79,14 +74,14 @@ final class ListFixtures {
                 status,
                 total,
                 UUID.randomUUID()));
-    TestSql.execute(
+    CatalogFixtures.orderLine(
         c,
-        "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,unit,quantity,price,"
-            + "total) VALUES (?,?,?,?,'pack',2,10,20)",
         tenant,
         id,
-        product,
-        "Line of order " + number);
+        new CatalogFixtures.Item(product, "Line of order " + number, "pack"),
+        "2",
+        "10",
+        "20");
     TestSql.execute(
         c,
         "UPDATE business SET next_order_number = greatest(next_order_number, ?) WHERE id = ?",

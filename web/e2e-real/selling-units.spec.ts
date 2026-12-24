@@ -103,8 +103,8 @@ test("the orders file ends each line with what the unit contains and the quantit
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Orders", exact: true }).click();
   const [header, ...lines] = (await readFile((await (await saved).path())!, "utf8")).trimEnd().split("\r\n");
-  expect(header).toMatch(/Contains"?,"?Base quantity"?,"?Base unit"?$/);
-  expect(lines.map((line) => line.split(",").slice(-3).join(","))).toEqual(['1,2,"pack"', '24,24,"pack"']);
+  expect(header).toMatch(/Contains"?,"?Base quantity"?,"?Base unit"?,"?Variant"?$/);
+  expect(lines.map((line) => line.split(",").slice(-4).join(","))).toEqual(['1,2,"pack",""', '24,24,"pack",""']);
   await page.context().close();
 });
 
@@ -113,7 +113,7 @@ test("another business cannot sell, price or order by this one's Case", async ()
   const own = await addProductApi(OTHER, "Tocino", "pack", 100);
   const [kase] = (await ownerApi(OWNER, "/units")).body.filter((unit: { name: string }) => unit.name === "Case");
   const [, sold] = (await ownerApi(OWNER, "/products")).body.items[0].sellingUnits;
-  const added = { unitId: kase.id, contains: 24, price: 1 };
+  const added = { variantId: sold.variantId, unitId: kase.id, contains: 24, price: 1 };
   expect((await ownerApi(OTHER, `/products/${own}/selling-units`, { method: "POST", body: added })).status).toBe(404);
   expect((await ownerApi(OTHER, `/products/${productId}/selling-units`, { method: "POST", body: added })).status).toBe(404);
   expect((await ownerApi(OTHER, `/products/${productId}/selling-units/${sold.id}`, { method: "PUT", body: { price: 1 } })).status).toBe(404);

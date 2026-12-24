@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 import static ph.com.ridgewell.county.api.DiscrepancyFixtures.*;
 
 import io.agroal.api.AgroalDataSource;
@@ -63,7 +65,7 @@ class NulCharacterApiTest {
         json(
             "POST",
             "/api/order/" + s.rosaToken() + "/orders",
-            "{\"lines\":[{\"productId\":" + s.ham() + ",\"quantity\":1}],\"note\":\"x" + NUL
+            "{\"lines\":[{" + baseOf(s.ham()) + ",\"quantity\":1}],\"note\":\"x" + NUL
                 + "y\",\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}"),
         "note");
   }
@@ -79,7 +81,7 @@ class NulCharacterApiTest {
         json(
             "POST",
             "/api/quotes",
-            "{\"resellerId\":" + s.rosa() + ",\"lines\":[{\"productId\":" + s.ham()
+            "{\"resellerId\":" + s.rosa() + ",\"lines\":[{" + baseOf(s.ham())
                 + ",\"quantity\":1}],\"note\":\"x" + NUL + "y\",\"expiresOn\":\""
                 + LocalDate.now().plusDays(3) + "\"}"),
         "note");
@@ -149,12 +151,37 @@ class NulCharacterApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-product")})
   void aProductNameWithANulCharacterIsRefusedOnTheName() {
     business();
-    String rest = ",\"unit\":\"pack\",\"price\":120}";
+    String rest = "," + inUnit("pack") + ",\"price\":120}";
     refused(json("POST", "/api/products", "{\"name\":\"" + BAD + "\"" + rest), "name");
     long product =
         json("POST", "/api/products", "{\"name\":\"Ham\"" + rest)
             .then().statusCode(201).extract().jsonPath().getLong("id");
-    refused(json("PUT", "/api/products/" + product, "{\"name\":\"" + BAD + "\"" + rest), "name");
+    String saved = "{\"name\":\"" + BAD + "\"," + inUnit("pack") + "}";
+    refused(json("PUT", "/api/products/" + product, saved), "name");
+  }
+
+  @Test
+  @TestSecurity(
+      user = "nul-variant",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-variant")})
+  void aVariantsLabelWithANulCharacterIsRefusedOnTheLabel() {
+    business();
+    long product =
+        json("POST", "/api/products", "{\"name\":\"Ham\"," + inUnit("pack") + ",\"price\":120}")
+            .then().statusCode(201).extract().jsonPath().getLong("id");
+    refused(
+        json(
+            "POST",
+            "/api/products/" + product + "/variants",
+            "{\"label\":\"" + BAD + "\",\"price\":120}"),
+        "label");
+    refused(
+        json(
+            "PUT",
+            "/api/products/" + product + "/variants/" + CatalogFixtures.firstVariant(product),
+            "{\"label\":\"" + BAD + "\",\"active\":true}"),
+        "label");
   }
 
   @Test

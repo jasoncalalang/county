@@ -1,6 +1,6 @@
 package ph.com.ridgewell.county.domain;
 
-/** The rules of the units one product is sold by: how much a bigger unit contains, and how many. */
+/** The rules of the units one variant is sold by: how much a bigger unit contains, and how many. */
 public final class SellingUnitRules {
   private SellingUnitRules() {}
 
@@ -9,8 +9,8 @@ public final class SellingUnitRules {
 
   public static final int MAX_CONTAINS = 1000;
 
-  /** Most selling units a product has, its base unit and retired ones included. */
-  public static final int MAX_PER_PRODUCT = 5;
+  /** Most selling units a variant has, its base unit and retired ones included. */
+  public static final int MAX_PER_VARIANT = 5;
 
   /**
    * Whether a unit can be a bigger unit of a base unit: half a box of 25 pieces is 12.5 pieces,

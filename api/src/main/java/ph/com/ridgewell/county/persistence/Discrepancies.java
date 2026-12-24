@@ -28,6 +28,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.UnitRules;
+import ph.com.ridgewell.county.domain.VariantRules;
 
 /**
  * Short-delivery reports (ADR 0012). A report is a separate record against a delivered order: it
@@ -44,7 +45,6 @@ public class Discrepancies {
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
   @Inject Orders orders;
-  @Inject SellingUnits sellingUnits;
 
   public record Filing(boolean replay, Results.Discrepancy report) {}
 
@@ -255,8 +255,6 @@ public class Discrepancies {
     List<OrderLine> ordered =
         OrderLine.list(
             "tenantId = ?1 and orderId = ?2", Sort.by("id"), order.tenantId, order.id);
-    var codes =
-        sellingUnits.codes(order.tenantId, ordered.stream().map(l -> l.sellingUnitId).toList());
     Set<Long> seen = new HashSet<>();
     List<DiscrepancyLine> captured = new ArrayList<>();
     for (int i = 0; i < submitted.size(); i++) {
@@ -264,23 +262,22 @@ public class Discrepancies {
       var line = submitted.get(i);
       var from =
           ordered.stream()
-              .filter(l -> names(line.item(), l))
+              .filter(l -> l.sellingUnitId == line.sellingUnitId())
               .findFirst()
               .orElseThrow(
-                  () ->
-                      Refusal.field(
-                          field + line.item().field(), "This item is not on the order"));
+                  () -> Refusal.field(field + "sellingUnitId", "This item is not on the order"));
       if (!seen.add(from.sellingUnitId))
         throw Refusal.field(field + "sellingUnitId", "This item is already on another line");
       if (!UnitRules.allows(from.fractional, line.receivedQuantity()))
         throw Refusal.field(
             field + "receivedQuantity",
-            from.productName + " is sold by the " + from.unitName + ", so enter a whole number");
+            VariantRules.named(from.productName, from.variantLabel)
+                + " is sold by the "
+                + from.unitName + ", so enter a whole number");
       try {
         captured.add(
             LineCapture.received(
                 from,
-                codes.get(from.sellingUnitId),
                 line.receivedQuantity(),
                 DiscrepancyRules.shortfall(from.quantity, line.receivedQuantity(), from.price)));
       } catch (IllegalArgumentException e) {
@@ -288,15 +285,6 @@ public class Discrepancies {
       }
     }
     return captured;
-  }
-
-  /** Whether this is the line of the order that is meant. */
-  private static boolean names(Requests.LineItem item, OrderLine line) {
-    return switch (item) {
-      case Requests.LineItem.OfSellingUnit sellingUnit -> line.sellingUnitId == sellingUnit.id();
-      case Requests.LineItem.BaseOf base ->
-          line.productId == base.productId() && line.contains == 1;
-    };
   }
 
   private static BigDecimal total(List<DiscrepancyLine> lines) {
@@ -333,6 +321,7 @@ public class Discrepancies {
                         l.sellingUnitId,
                         l.productId,
                         l.productName,
+                        l.variantLabel,
                         l.unitName,
                         l.fractional,
                         l.orderedQuantity,

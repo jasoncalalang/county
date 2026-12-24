@@ -26,7 +26,7 @@ public class Reports {
   private static final String ORDER_LINES =
       "select o.number, o.placedAt, o.deliveryDate, o.status, o.paid, r.name, r.mobile,"
           + " l.productName, l.unitName, l.quantity, l.price, l.total, o.note,"
-          + " l.contains, l.baseQuantity, l.baseUnitName"
+          + " l.contains, l.baseQuantity, l.baseUnitName, l.variantLabel"
           + " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
@@ -43,14 +43,15 @@ public class Reports {
           + " group by r.id, r.name, r.mobile order by lower(r.name), r.id";
 
   private static final String SALES_BY_PRODUCT =
-      "select p.name, u.name, sum(l.baseQuantity), sum(l.total)"
+      "select p.name, u.name, sum(l.baseQuantity), sum(l.total), v.label"
           + " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
+          + ProductVariant.OF_ORDER_LINE
           + Unit.OF_PRODUCT
           + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
           + " and o.status = :status"
-          + " group by p.id, p.name, u.name order by p.id";
+          + " group by p.id, p.name, u.name, v.id, v.label order by p.id, v.id";
 
   private static final String SALES_BY_DATE =
       "select o.deliveryDate, count(o.id), sum(o.total),"
@@ -85,7 +86,8 @@ public class Reports {
                     (String) r[12],
                     (Integer) r[13],
                     (BigDecimal) r[14],
-                    (String) r[15]))
+                    (String) r[15],
+                    (String) r[16]))
         .toList();
   }
 
@@ -112,9 +114,9 @@ public class Reports {
   }
 
   /**
-   * Each product on a delivered order in the period, under its current name and in its base unit, in
-   * price list order.
-   * More than {@link ReportRows#MAX_ROWS} is refused on {@code to}.
+   * Each variant on a delivered order in the period, under its product's current name and its own
+   * current label, in the product's base unit and in price list order. More than {@link
+   * ReportRows#MAX_ROWS} is refused on {@code to}.
    */
   @Transactional
   public List<ReportRows.ProductSales> salesByProduct(String subject, Period period) {
@@ -122,7 +124,11 @@ public class Reports {
         .map(
             r ->
                 new ReportRows.ProductSales(
-                    (String) r[0], (String) r[1], (BigDecimal) r[2], (BigDecimal) r[3]))
+                    (String) r[0],
+                    (String) r[1],
+                    (BigDecimal) r[2],
+                    (BigDecimal) r[3],
+                    (String) r[4]))
         .toList();
   }
 

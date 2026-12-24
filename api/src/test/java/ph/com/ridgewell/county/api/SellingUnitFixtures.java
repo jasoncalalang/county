@@ -19,19 +19,31 @@ final class SellingUnitFixtures {
             product));
   }
 
-  /** A bigger unit of a product, active; its id. */
+  /** The id of a variant's selling unit that contains 1. */
+  static long baseOf(Connection c, long variant) throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c, "SELECT id FROM selling_unit WHERE variant_id = ? AND contains = 1", variant));
+  }
+
+  /** A bigger unit of a product's first variant, active; its id. */
   static long bigger(Connection c, long product, long unit, int contains, String price)
+      throws SQLException {
+    return sold(c, CatalogFixtures.firstVariant(c, product), unit, contains, price);
+  }
+
+  /** A bigger unit of a variant, active; its id. */
+  static long sold(Connection c, long variant, long unit, int contains, String price)
       throws SQLException {
     return TestSql.id(
         TestSql.one(
             c,
             "INSERT INTO selling_unit(tenant_id,variant_id,unit_id,contains,price) SELECT"
-                + " tenant_id, id, ?, ?, ?::numeric FROM product_variant WHERE product_id = ?"
-                + " ORDER BY id LIMIT 1 RETURNING id",
+                + " tenant_id, id, ?, ?, ?::numeric FROM product_variant WHERE id = ? RETURNING id",
             unit,
             contains,
             price,
-            product));
+            variant));
   }
 
   static void retire(Connection c, long sellingUnit) throws SQLException {
@@ -40,13 +52,24 @@ final class SellingUnitFixtures {
 
   /** A product's units as {@code "name contains price active"}, in the order they were made. */
   static List<String> of(Connection c, long product) throws SQLException {
+    return units(c, "v.product_id", product);
+  }
+
+  /** The same of one of its variants. */
+  static List<String> ofVariant(Connection c, long variant) throws SQLException {
+    return units(c, "v.id", variant);
+  }
+
+  private static List<String> units(Connection c, String owner, long id) throws SQLException {
     return TestSql.rows(
             c,
             "SELECT u.name || ' ' || s.contains || ' ' || s.price || ' ' || s.active AS s"
                 + " FROM selling_unit s JOIN product_variant v ON v.tenant_id = s.tenant_id AND"
                 + " v.id = s.variant_id JOIN unit u ON u.tenant_id = s.tenant_id AND"
-                + " u.id = s.unit_id WHERE v.product_id = ? ORDER BY s.id",
-            product)
+                + " u.id = s.unit_id WHERE "
+                + owner
+                + " = ? ORDER BY s.id",
+            id)
         .stream()
         .map(row -> (String) row.get("s"))
         .toList();
@@ -99,14 +122,5 @@ final class SellingUnitFixtures {
   /** What a line captured of its unit: the selling unit, its name and what it contains. */
   static String captured(Map<String, Object> line) {
     return line.get("selling_unit_id") + " " + line.get("unit_name") + " " + line.get("contains");
-  }
-
-  private static final List<String> LINE_TABLES =
-      List.of("order_line", "quote_line", "discrepancy_line");
-
-  /** Turns the triggers that complete the lines of the release before selling units off or on. */
-  static void lineTriggers(Connection c, String state) throws SQLException {
-    for (String table : LINE_TABLES)
-      TestSql.execute(c, "ALTER TABLE " + table + " " + state + " TRIGGER line_fill_item");
   }
 }

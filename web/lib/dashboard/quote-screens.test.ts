@@ -66,9 +66,8 @@ describe("quoteChoices", () => {
 });
 
 describe("productFractions", () => {
-  it("maps each product's id, as text, to whether its unit takes fractions", () => {
-    const products = [{ ...product(4, true), fractional: true }, { ...product(12, true), fractional: false }, product(13, true, "kg")];
-    expect(productFractions(products)).toEqual({ "4": true, "12": false, "13": true });
+  it("has nothing for a product that comes without selling units", () => {
+    expect(productFractions([{ ...product(4, true), fractional: true }, product(13, true, "kg")])).toEqual({});
   });
 
   it("maps each unit a product is sold by, under the unit's own key, without the retired ones", () => {
@@ -82,11 +81,11 @@ describe("productFractions", () => {
 });
 
 describe("quoteSaveFailure", () => {
-  const sent = [{ productId: 4 }, { productId: 9 }];
+  const sent = [{ sellingUnitId: 4 }, { sellingUnitId: 9 }];
 
   it("puts the API's field messages where quoteInput's go, by the line that was sent", () => {
     const error = new ApiError({ status: 422, errors: { "lines[1].quantity": "Too many", resellerId: "Unknown reseller" } });
-    expect(quoteSaveFailure(error, sent)).toEqual({ quantities: { "9": "Too many" }, resellerId: "Unknown reseller" });
+    expect(quoteSaveFailure(error, sent)).toEqual({ quantities: { s9: "Too many" }, resellerId: "Unknown reseller" });
   });
 
   it("reads field messages before a 404", () => {

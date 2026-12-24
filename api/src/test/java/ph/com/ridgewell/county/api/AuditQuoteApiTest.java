@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -43,8 +44,8 @@ class AuditQuoteApiTest {
         .body(
             "{\"resellerId\":"
                 + shop.rosa()
-                + ",\"lines\":[{\"productId\":"
-                + shop.ham()
+                + ",\"lines\":[{"
+                + baseOf(shop.ham())
                 + ",\"quantity\":2}],\"note\":\"\",\"expiresOn\":\"2026-12-30\"}")
         .post("/api/quotes");
   }

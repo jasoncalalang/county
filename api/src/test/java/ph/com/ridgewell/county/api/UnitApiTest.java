@@ -91,22 +91,14 @@ class UnitApiTest {
       user = "units-new-business",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "units-new-business")})
-  void aBusinessTheApiMakesStartsWithTheThreeWithNoHelpFromTheOldReleasesTrigger()
-      throws SQLException {
-    try (Connection c = source.getConnection()) {
-      TestSql.execute(c, "ALTER TABLE business DISABLE TRIGGER business_seed_units");
-      try {
-        given()
-            .basePath("")
-            .contentType("application/json")
-            .body(AccessTable.validBody("POST tenants"))
-            .post("/api/tenants")
-            .then()
-            .statusCode(201);
-      } finally {
-        TestSql.execute(c, "ALTER TABLE business ENABLE TRIGGER business_seed_units");
-      }
-    }
+  void aBusinessTheApiMakesStartsWithTheThree() {
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body(AccessTable.validBody("POST tenants"))
+        .post("/api/tenants")
+        .then()
+        .statusCode(201);
     units()
         .then()
         .statusCode(200)

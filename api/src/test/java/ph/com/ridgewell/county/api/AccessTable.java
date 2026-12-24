@@ -56,8 +56,6 @@ final class AccessTable {
           "POST price-tiers",
           "PUT price-tiers/{id}",
           "GET price-tiers/{id}/prices",
-          "PUT products/{id}/tier-prices/{tierId}",
-          "DELETE products/{id}/tier-prices/{tierId}",
           "PUT resellers/{id}/price-tier",
           "PUT resellers/{id}",
           "POST resellers/{id}/block",
@@ -84,6 +82,8 @@ final class AccessTable {
           "GET units",
           "POST units",
           "PUT units/{id}",
+          "POST products/{id}/variants",
+          "PUT products/{id}/variants/{variantId}",
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
           "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
@@ -116,7 +116,7 @@ final class AccessTable {
   /** A body the operation accepts, for a caller who is allowed to send it. */
   static String validBody(String operation) {
     String business = "{\"name\":\"Walk\",\"cutoff\":\"16:00\",\"deliveryDays\":[1,2,3]}";
-    String product = "{\"name\":\"Walk product\",\"unit\":\"pack\",\"price\":120}";
+    String product = "{\"name\":\"Walk product\",\"unitId\":1,\"price\":120}";
     String tier = "{\"name\":\"Walk tier\"}";
     String reseller = "{\"name\":\"Walk reseller\",\"mobile\":\"+639171234567\"}";
     return switch (operation) {
@@ -124,31 +124,34 @@ final class AccessTable {
       case "PUT settings/order-window" -> "{\"restrictedDays\":[]}";
       case "PUT settings/delivery-calendar/cutoffs" -> "{\"cutoffs\":[]}";
       case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[]}";
-      case "POST products", "PUT products/{id}" -> product;
+      case "POST products" -> product;
+      case "PUT products/{id}" -> "{\"name\":\"Walk product\",\"unitId\":1}";
       case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
-      case "PUT products/{id}/tier-prices/{tierId}",
-          "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->
+      case "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->
           "{\"price\":100}";
       case "PUT resellers/{id}/price-tier" -> "{\"priceTierId\":1}";
       case "POST resellers", "PUT resellers/{id}" -> reseller;
       case "POST staff/invitations" -> "{\"email\":\"walk.invite@gmail.com\"}";
       case "POST orders/{id}/deliver" -> "{\"paid\":true}";
       case "POST quotes" ->
-          "{\"resellerId\":1,\"lines\":[{\"productId\":1,\"quantity\":1}],\"note\":\"\","
+          "{\"resellerId\":1,\"lines\":[{\"sellingUnitId\":1,\"quantity\":1}],\"note\":\"\","
               + "\"expiresOn\":\"2030-01-01\"}";
       case "POST orders/{id}/discrepancy" ->
-          "{\"lines\":[{\"productId\":1,\"receivedQuantity\":1}],\"note\":\"\","
+          "{\"lines\":[{\"sellingUnitId\":1,\"receivedQuantity\":1}],\"note\":\"\","
               + "\"idempotencyKey\":\""
               + UUID.randomUUID()
               + "\"}";
       case "POST units" -> "{\"name\":\"Walk unit\",\"fractional\":false}";
       case "PUT units/{id}" -> "{\"name\":\"Walked unit\",\"active\":true}";
+      case "POST products/{id}/variants" -> "{\"label\":\"Walk 500 g\",\"price\":220}";
+      case "PUT products/{id}/variants/{variantId}" -> "{\"label\":\"Walk 1 kg\",\"active\":true}";
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
-      case "POST products/{id}/selling-units" -> "{\"unitId\":1,\"contains\":6,\"price\":700}";
+      case "POST products/{id}/selling-units" ->
+          "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";
       // One row whose name and number no other body here uses, and a key of its own.
       case "POST imports/products" ->
           ImportFixtures.body(
-              UUID.randomUUID(), ImportFixtures.product("Walk import", "pack", "120"));
+              UUID.randomUUID(), ImportFixtures.product("Walk import", 1, "120"));
       case "POST imports/resellers" ->
           ImportFixtures.body(
               UUID.randomUUID(), ImportFixtures.reseller("Walk import reseller", "09179998877"));

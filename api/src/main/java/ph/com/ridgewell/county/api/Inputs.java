@@ -12,6 +12,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
+import ph.com.ridgewell.county.domain.VariantRules;
 
 public final class Inputs {
   private Inputs() {}
@@ -80,12 +81,10 @@ public final class Inputs {
     }
   }
 
-  /** A product, whose unit is named once: by {@code unitId}, or by {@code unit}, a code. */
-  @NamesOneUnit
+  /** A product, on one of the business's units. */
   public record Product(
       @NotBlank @Size(max = 80) @Storable String name,
-      @Pattern(regexp = "pack|kg|pc") String unit,
-      @Positive Long unitId,
+      @NotNull(message = "Choose a unit") @Positive Long unitId,
       @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
           BigDecimal price,
       Boolean active,
@@ -97,11 +96,47 @@ public final class Inputs {
               message = "Use up to 3 decimal places and no more than 9999")
           BigDecimal minOrderQuantity) {
     Requests.Product toRequest() {
-      var choice =
-          unitId == null
-              ? new Requests.UnitChoice.ByCode(unit)
-              : new Requests.UnitChoice.ById(unitId);
-      return new Requests.Product(name, choice, price, active, minOrderQuantity);
+      return new Requests.Product(name, unitId, price, active, minOrderQuantity);
+    }
+  }
+
+  /**
+   * A saved product. It has no price: a product is priced on its selling units, and a price sent
+   * here is refused rather than ignored.
+   */
+  public record ProductEdit(
+      @NotBlank @Size(max = 80) @Storable String name,
+      @NotNull(message = "Choose a unit") @Positive Long unitId,
+      @Null(message = "Change a price on its selling unit") @Schema(hidden = true) BigDecimal price,
+      Boolean active,
+      @DecimalMin(value = "0", message = "Use 0 or more")
+          @DecimalMax(value = "9999", message = "Use at most 9999")
+          @Digits(
+              integer = 4,
+              fraction = 3,
+              message = "Use up to 3 decimal places and no more than 9999")
+          BigDecimal minOrderQuantity) {
+    Requests.ProductEdit toRequest() {
+      return new Requests.ProductEdit(name, unitId, active, minOrderQuantity);
+    }
+  }
+
+  /** One more variant of a product, which starts with the product's base unit at this price. */
+  public record NewVariant(
+      @NotBlank @Size(max = VariantRules.MAX_LABEL) @Storable String label,
+      @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
+          BigDecimal price) {
+    Requests.NewVariant toRequest() {
+      return new Requests.NewVariant(label, price);
+    }
+  }
+
+  /** A saved variant. Its label may be empty while it is the product's only one. */
+  public record Variant(
+      @NotNull @Size(max = VariantRules.MAX_LABEL) @Storable String label,
+      @NotNull Boolean active) {
+    Requests.Variant toRequest() {
+      return new Requests.Variant(label, active);
     }
   }
 
@@ -113,6 +148,7 @@ public final class Inputs {
    * an integer, 2.5 would be taken as 2.
    */
   public record SellingUnit(
+      @NotNull @Positive Long variantId,
       @NotNull @Positive Long unitId,
       @NotNull(message = CONTAINS)
           @Min(value = SellingUnitRules.MIN_CONTAINS, message = CONTAINS)
@@ -123,7 +159,7 @@ public final class Inputs {
       @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2)
           BigDecimal price) {
     Requests.SellingUnit toRequest() {
-      return new Requests.SellingUnit(unitId, contains.intValueExact(), price);
+      return new Requests.SellingUnit(variantId, unitId, contains.intValueExact(), price);
     }
   }
 
@@ -182,14 +218,9 @@ public final class Inputs {
     }
   }
 
-  /**
-   * A line of an order or a quote, which names one item: a selling unit, or by {@code productId}
-   * the base unit of a product.
-   */
-  @NamesOneItem
+  /** A line of an order or a quote: a selling unit, and how many of it. */
   public record Line(
-      @Positive Long sellingUnitId,
-      @Positive Long productId,
+      @NotNull @Positive Long sellingUnitId,
       @NotNull
           @DecimalMin(value = "0.001", message = "Use at least 0.001")
           @DecimalMax(value = "9999", message = "Use at most 9999")
@@ -197,10 +228,9 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal quantity)
-      implements NamesOneItem.Item {
+          BigDecimal quantity) {
     Requests.Line toRequest() {
-      return new Requests.Line(item(), quantity);
+      return new Requests.Line(sellingUnitId, quantity);
     }
   }
 
@@ -243,13 +273,11 @@ public final class Inputs {
   public record AcceptQuote(@NotNull UUID idempotencyKey) {}
 
   /**
-   * What was received of one line of the order, by its selling unit, or by {@code productId} the
-   * line by the product's base unit; the ordered quantity and the price come from the order.
+   * What was received of one line of the order, by its selling unit; the ordered quantity and the
+   * price come from the order.
    */
-  @NamesOneItem
   public record DiscrepancyLine(
-      @Positive Long sellingUnitId,
-      @Positive Long productId,
+      @NotNull @Positive Long sellingUnitId,
       @NotNull
           @DecimalMin(value = "0", message = "Use 0 or more")
           @DecimalMax(value = "9999", message = "Use at most 9999")
@@ -257,10 +285,9 @@ public final class Inputs {
               integer = 4,
               fraction = 3,
               message = "Use up to 3 decimal places and no more than 9999")
-          BigDecimal receivedQuantity)
-      implements NamesOneItem.Item {
+          BigDecimal receivedQuantity) {
     Requests.ReceivedLine toRequest() {
-      return new Requests.ReceivedLine(item(), receivedQuantity);
+      return new Requests.ReceivedLine(sellingUnitId, receivedQuantity);
     }
   }
 

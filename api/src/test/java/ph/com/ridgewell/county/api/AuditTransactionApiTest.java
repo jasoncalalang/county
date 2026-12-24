@@ -3,6 +3,9 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
+import static ph.com.ridgewell.county.api.CatalogFixtures.basePath;
+import static ph.com.ridgewell.county.api.CatalogFixtures.inUnit;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -13,7 +16,6 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.AfterEach;
@@ -75,7 +77,7 @@ class AuditTransactionApiTest {
     given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":140}")
+        .body("{\"name\":\"Hamonado Special\"," + inUnit("pack") + "}")
         .put("/api/products/" + shop.ham())
         .then()
         .statusCode(200);
@@ -104,7 +106,7 @@ class AuditTransactionApiTest {
                 given()
                     .basePath("")
                     .contentType("application/json")
-                    .body("{\"name\":\"Hamonado\",\"unit\":\"pack\",\"price\":140}")
+                    .body("{\"name\":\"Hamonado Special\"," + inUnit("pack") + "}")
                     .put("/api/products/" + shop.ham()));
     assertEquals(200, response.statusCode());
     assertEquals(after, lastAt(shop.tenant()));
@@ -130,15 +132,16 @@ class AuditTransactionApiTest {
         .basePath("")
         .contentType("application/json")
         .body("{\"price\":100}")
-        .put("/api/products/" + shop.ham() + "/tier-prices/" + tier)
+        .put(basePath(shop.ham()) + "/tier-prices/" + tier)
         .then()
         .statusCode(200);
     assertEquals(
         1,
         writers(
                 shop.tenant(),
-                "SELECT xmin::text AS x FROM product_tier_price WHERE product_id = ? AND"
-                    + " price_tier_id = ?",
+                "SELECT t.xmin::text AS x FROM selling_unit_tier_price t JOIN selling_unit s ON"
+                    + " s.id = t.selling_unit_id JOIN product_variant v ON v.id = s.variant_id"
+                    + " WHERE v.product_id = ? AND t.price_tier_id = ?",
                 shop.ham(),
                 tier)
             .size());
@@ -268,8 +271,8 @@ class AuditTransactionApiTest {
             .body(
                 "{\"resellerId\":"
                     + shop.rosa()
-                    + ",\"lines\":[{\"productId\":"
-                    + shop.ham()
+                    + ",\"lines\":[{"
+                    + baseOf(shop.ham())
                     + ",\"quantity\":1}],\"note\":\"\",\"expiresOn\":\"2099-01-01\"}")
             .post("/api/quotes")
             .then()

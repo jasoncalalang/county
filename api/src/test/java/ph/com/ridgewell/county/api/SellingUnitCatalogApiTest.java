@@ -41,11 +41,11 @@ class SellingUnitCatalogApiTest {
     }
     list(s.ben())
         .body("products.id", contains(i(s.ham()), i(s.rice())))
-        .body("products[0].price", is(120.0f))
         .body("products[0].unit", is("pack"))
         .body(
             "products[0].sellingUnits[0].keySet()",
-            containsInAnyOrder("id", "unit", "fractional", "contains", "price"))
+            containsInAnyOrder(
+                "id", "variantId", "variantLabel", "unit", "fractional", "contains", "price"))
         .body("products[0].sellingUnits.id", contains(i(s.pack()), i(s.crate()), i(box)))
         .body("products[0].sellingUnits.unit", contains("pack", "Case", "Box"))
         .body("products[0].sellingUnits.fractional", contains(false, false, false))
@@ -55,7 +55,6 @@ class SellingUnitCatalogApiTest {
         .body("products[1].sellingUnits.fractional", contains(true));
     // The tier's price for the pack says nothing about the Case, which is never 24 of it.
     list(s.rosa())
-        .body("products[0].price", is(100.0f))
         .body("products[0].sellingUnits.price", contains(100.0f, 2400.0f, 700.0f));
     try (Connection c = source.getConnection()) {
       SellingUnitFixtures.tierPrice(c, s.tenant(), s.crate(), s.gold(), "2200");

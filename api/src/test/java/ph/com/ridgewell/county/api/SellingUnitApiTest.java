@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.body;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.by;
+import static ph.com.ridgewell.county.api.ProductUnitApiTest.change;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.create;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.created;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.save;
@@ -17,7 +18,6 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
-import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -50,14 +50,6 @@ class SellingUnitApiTest {
   private List<String> stored(long product) throws SQLException {
     try (Connection c = source.getConnection()) {
       return SellingUnitFixtures.of(c, product);
-    }
-  }
-
-  /** The price the release before selling units reads. */
-  private BigDecimal legacyPrice(long product) throws SQLException {
-    try (Connection c = source.getConnection()) {
-      return (BigDecimal)
-          TestSql.one(c, "SELECT price FROM product WHERE id = ?", product).get("price");
     }
   }
 
@@ -103,17 +95,17 @@ class SellingUnitApiTest {
       user = "selling-base-price",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-base-price")})
-  void aSavedPriceIsTheBaseUnitsAndTheOldReleasesAlike() throws SQLException {
+  void theBaseUnitsPriceIsThatOfAProductWithOneVariant() throws SQLException {
     Shop s = shop("selling-base-price");
     long ham = created(body("Hamonado", by(s.pack()), "0"));
-    save(ham, body("Hamonado", by(s.pack()), "0").replace("120", "130.50"))
+    edit(ham, base(ham), priced("130.50", true)).then().statusCode(200);
+    save(ham, change("Hamonado", by(s.pack()), "0"))
         .then()
         .statusCode(200)
         .body("price", is(130.5f))
         .body("sellingUnits.price", contains(130.5f))
         .body("sellingUnits.unit", contains("pack"));
     assertEquals(List.of("pack 1 130.50 true"), stored(ham));
-    assertEquals(new BigDecimal("130.50"), legacyPrice(ham));
   }
 
   /** The body of a new selling unit; {@code contains} and {@code price} are JSON values. */
@@ -121,7 +113,16 @@ class SellingUnitApiTest {
     return "{\"unitId\":" + unit + ",\"contains\":" + contains + ",\"price\":" + price + "}";
   }
 
+  /** Adds one to the variant the product was made with. */
   static Response add(long product, String body) {
+    return addTo(product, CatalogFixtures.firstVariant(product), body);
+  }
+
+  static Response addTo(long product, long variant, String body) {
+    return post(product, "{\"variantId\":" + variant + "," + body.substring(1));
+  }
+
+  static Response post(long product, String body) {
     return given()
         .basePath("")
         .contentType("application/json")
@@ -229,7 +230,7 @@ class SellingUnitApiTest {
         .then()
         .statusCode(404)
         .body("detail", is("Not found"));
-    add(9_999_999, sellingUnit(s.crate(), "24", "2400"))
+    addTo(9_999_999, CatalogFixtures.firstVariant(ham), sellingUnit(s.crate(), "24", "2400"))
         .then()
         .statusCode(404)
         .body("detail", is("Not found"));
@@ -238,7 +239,7 @@ class SellingUnitApiTest {
     refused(
         add(ham, sellingUnit(s.crate(), "12", "1200")),
         "unitId",
-        "This product is already sold by this unit");
+        "This variant is already sold by this unit");
     assertEquals(List.of("pack 1 120.00 true", "Case 24 2400.00 true"), stored(ham));
   }
 
@@ -248,7 +249,7 @@ class SellingUnitApiTest {
       user = "selling-many",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-many")})
-  void aProductHasAtMostFiveSellingUnitsRetiredOnesToo() throws SQLException {
+  void aVariantHasAtMostFiveSellingUnitsRetiredOnesToo() throws SQLException {
     Shop s = shop("selling-many");
     long ham = created(body("Hamonado", by(s.pack()), "0"));
     try (Connection c = source.getConnection()) {
@@ -264,7 +265,7 @@ class SellingUnitApiTest {
         .then()
         .statusCode(409)
         .contentType("application/problem+json")
-        .body("detail", is("A product has at most 5 selling units"));
+        .body("detail", is("A variant has at most 5 selling units"));
     assertEquals(five, stored(ham));
   }
 
@@ -302,12 +303,10 @@ class SellingUnitApiTest {
     // Left out, whether it is in use stays.
     edit(ham, big, "{\"price\":2600}").then().statusCode(200).body("active", is(false));
     assertEquals(List.of("pack 1 120.00 true", "Case 24 2600.00 false"), stored(ham));
-    assertEquals(new BigDecimal("120.00"), legacyPrice(ham));
 
     // The base unit's price is the product's, and it can be retired: by the Case only.
     edit(ham, base(ham), priced("125", false)).then().statusCode(200).body("contains", is(1));
     assertEquals(List.of("pack 1 125.00 false", "Case 24 2600.00 false"), stored(ham));
-    assertEquals(new BigDecimal("125.00"), legacyPrice(ham));
     edit(ham, 9_999_999, priced("125", true))
         .then()
         .statusCode(404)
@@ -349,7 +348,7 @@ class SellingUnitApiTest {
     refused(
         edit(ham, first, priced("2500", true)),
         "active",
-        "This product is already sold by this unit");
+        "This variant is already sold by this unit");
     assertEquals(
         List.of("pack 1 120.00 true", "Case 24 2400.00 false", "Case 12 1300.00 true"),
         stored(ham));
@@ -383,18 +382,16 @@ class SellingUnitApiTest {
     }
   }
 
-  /** A save on another unit, with another name and price, is refused and leaves everything. */
+  /** A save on another unit, with another name, is refused and leaves everything. */
   private void theUnitStays(Shop s, long product, long unit) throws SQLException {
     var before = stored(product);
-    var price = legacyPrice(product);
     int entries = entries(s.tenant());
-    save(product, body("Renamed", by(unit), "0").replace("120", "99"))
+    save(product, change("Renamed", by(unit), "0"))
         .then()
         .statusCode(409)
         .contentType("application/problem+json")
         .body("detail", is("Base unit cannot change while the product has bigger selling units"));
     assertEquals(before, stored(product));
-    assertEquals(price, legacyPrice(product));
     assertEquals(entries, entries(s.tenant()));
     given().basePath("").get("/api/products?q=Renamed").then().body("items.size()", is(0));
   }
@@ -418,7 +415,7 @@ class SellingUnitApiTest {
     edit(ham, big, priced("2400", false)).then().statusCode(200);
     theUnitStays(s, ham, s.pc());
     // Everything else about the product still changes.
-    save(ham, body("Hamonado Special", by(s.pack()), "0")).then().statusCode(200);
+    save(ham, change("Hamonado Special", by(s.pack()), "0")).then().statusCode(200);
   }
 
   // U9: both refusals hold, and the one from before bigger units is the one given.
@@ -445,7 +442,7 @@ class SellingUnitApiTest {
           "",
           new ReportFixtures.Line(ham, "Hamonado", "pack", "2", "120"));
     }
-    save(ham, body("Hamonado", by(s.pc()), "0"))
+    save(ham, change("Hamonado", by(s.pc()), "0"))
         .then()
         .statusCode(409)
         .body("detail", is("Unit cannot change after ordering"));
@@ -461,13 +458,13 @@ class SellingUnitApiTest {
     Shop s = shop("selling-base-moves");
     long ham = created(body("Hamonado", by(s.pack()), "0"));
     long base = base(ham);
-    save(ham, body("Hamonado", by(s.kg()), "0.5").replace("120", "99"))
+    save(ham, change("Hamonado", by(s.kg()), "0.5"))
         .then()
         .statusCode(200)
         .body("unit", is("kg"))
         .body("unitId", is((int) s.kg()))
         .body("sellingUnits.id", contains((int) base))
         .body("sellingUnits.unitId", contains((int) s.kg()));
-    assertEquals(List.of("kg 1 99.00 true"), stored(ham));
+    assertEquals(List.of("kg 1 120.00 true"), stored(ham));
   }
 }

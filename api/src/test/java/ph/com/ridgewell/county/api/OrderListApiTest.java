@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static ph.com.ridgewell.county.api.CatalogFixtures.baseOf;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -57,20 +58,8 @@ class OrderListApiTest {
     String ben = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
     try (var c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, "order-list");
-      hamonado =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Hamonado','pack',120)"
-                      + " RETURNING id",
-                  tenant));
-      tocino =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "INSERT INTO product(tenant_id,name,unit,price) VALUES (?,'Tocino','kg',320)"
-                      + " RETURNING id",
-                  tenant));
+      hamonado = CatalogFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      tocino = CatalogFixtures.product(c, tenant, "Tocino", "kg", "320");
       TestSql.execute(
           c,
           "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Aling Rosa','+639171234567',?)",
@@ -85,12 +74,12 @@ class OrderListApiTest {
     String date =
         place(
             rosa,
-            "[{\"productId\":"
-                + tocino
-                + ",\"quantity\":5},{\"productId\":"
-                + hamonado
+            "[{"
+                + baseOf(tocino)
+                + ",\"quantity\":5},{"
+                + baseOf(hamonado)
                 + ",\"quantity\":10}]");
-    place(ben, "[{\"productId\":" + hamonado + ",\"quantity\":20}]");
+    place(ben, "[{" + baseOf(hamonado) + ",\"quantity\":20}]");
 
     given()
         .basePath("")
@@ -374,8 +363,8 @@ class OrderListApiTest {
         .basePath("")
         .contentType("application/json")
         .body(
-            "{\"lines\":[{\"productId\":"
-                + s.product()
+            "{\"lines\":[{"
+                + baseOf(s.product())
                 + ",\"quantity\":1}],\"idempotencyKey\":\""
                 + UUID.randomUUID()
                 + "\"}")

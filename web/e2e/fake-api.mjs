@@ -8,13 +8,13 @@ const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
 
 function reset() {
-  // The three units every business starts with; `code` is what a client from before units sends.
+  // The three units every business starts with; `code` is what an API from before units names them by.
   const units = [
     { id: 1, code: "kg", name: "kg", fractional: true, active: true },
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map() };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map() };
 }
 reset();
 
@@ -85,8 +85,6 @@ const OWNER_ONLY = [
   ["POST", /^\/price-tiers$/],
   ["PUT", /^\/price-tiers\/\d+$/],
   ["GET", /^\/price-tiers\/\d+\/prices$/],
-  ["PUT", /^\/products\/\d+\/tier-prices\/\d+$/],
-  ["DELETE", /^\/products\/\d+\/tier-prices\/\d+$/],
   ["PUT", /^\/resellers\/\d+\/price-tier$/],
   ["PUT", /^\/resellers\/\d+$/],
   ["POST", /^\/resellers\/\d+\/(block|unblock)$/],
@@ -124,21 +122,21 @@ function quantityProblem(product, sold, quantity) {
 // ids too: a client that takes one for the other is caught.
 const unitOf = (sold) => db.units.find((u) => u.id === sold.unitId);
 const baseOf = (product) => product.sellingUnits[0];
-const sellingUnitView = (s) => ({ id: s.id, unitId: s.unitId, unit: unitOf(s).name, fractional: unitOf(s).fractional, contains: s.contains, price: s.price, active: s.active });
-const newSellingUnit = (unitId, contains, price) => ({ id: db.nextSellingUnit++, unitId, contains, price, active: true });
+const sellingUnitView = (s) => ({ id: s.id, variantId: s.variantId, unitId: s.unitId, unit: unitOf(s).name, fractional: unitOf(s).fractional, contains: s.contains, price: s.price, active: s.active });
+const newSellingUnit = (variantId, unitId, contains, price) => ({ id: db.nextSellingUnit++, variantId, unitId, contains, price, active: true });
 const sellingUnitAt = (productId, id) => db.products.find((p) => p.id === Number(productId))?.sellingUnits.find((s) => s.id === Number(id));
 
-/** The product and the selling unit a line names, or null once its refusal is sent: one of the two ids, and each item once. */
+/** The product and the selling unit a line names, or null once its refusal is sent: each item once. */
 function itemOf(res, line, i, before) {
   const at = `lines[${i}].sellingUnitId`;
-  if ((line.sellingUnitId === undefined) === (line.productId === undefined)) return field(res, at, "Name one item"), null;
-  const product = db.products.find((p) => (line.productId === undefined ? p.sellingUnits.some((s) => s.id === line.sellingUnitId) : p.id === line.productId));
+  if (line.sellingUnitId === undefined) return field(res, at, "must not be null"), null;
+  const product = db.products.find((p) => p.sellingUnits.some((s) => s.id === line.sellingUnitId));
   if (!product) return problem(res, 404, "Not found"), null;
-  const sold = line.productId === undefined ? product.sellingUnits.find((s) => s.id === line.sellingUnitId) : baseOf(product);
+  const sold = product.sellingUnits.find((s) => s.id === line.sellingUnitId);
   if (before.some((l) => l.sellingUnitId === sold.id)) return field(res, at, "This item is already on another line"), null;
   if (!product.active || !sold.active) {
     const what = product.active ? `${product.name} by the ${unitOf(sold).name}` : product.name;
-    return field(res, `lines[${i}].${line.productId === undefined ? "sellingUnitId" : "productId"}`, `${what} is no longer available`), null;
+    return field(res, at, `${what} is no longer available`), null;
   }
   return { product, sold };
 }
@@ -162,7 +160,6 @@ function lineView(line) {
   const view = { ...line };
   delete view.contains;
   delete view.baseUnit;
-  if (db.legacy) delete view.sellingUnitId;
   return view;
 }
 /** What a line comes to in the product's base unit. */
@@ -341,11 +338,9 @@ function fileReport(res, o, filedBy, input) {
   if (reportFor(o)) return problem(res, 409, "This order already has a report");
   const lines = [];
   for (const [i, line] of input.lines.entries()) {
-    if ((line.sellingUnitId === undefined) === (line.productId === undefined)) return field(res, `lines[${i}].sellingUnitId`, "Name one item");
-    // A product is its line by the base unit.
-    const named = line.sellingUnitId === undefined ? "productId" : "sellingUnitId";
-    const ordered = o.lines.find((l) => l[named] === line[named] && (named === "sellingUnitId" || l.contains === 1));
-    if (!ordered) return field(res, `lines[${i}].${named}`, "This item is not on the order");
+    if (line.sellingUnitId === undefined) return field(res, `lines[${i}].sellingUnitId`, "must not be null");
+    const ordered = o.lines.find((l) => l.sellingUnitId === line.sellingUnitId);
+    if (!ordered) return field(res, `lines[${i}].sellingUnitId`, "This item is not on the order");
     if (lines.some((l) => l.sellingUnitId === ordered.sellingUnitId)) return field(res, `lines[${i}].sellingUnitId`, "This item is already on another line");
     const received = line.receivedQuantity;
     const path = `lines[${i}].receivedQuantity`;
@@ -434,7 +429,7 @@ const priceProblem = (price) =>
       ? "numeric value out of bounds (<10 digits>.<2 digits> expected)"
       : null;
 
-/** A tier's prices beside the base prices, active products first, as the API answers. */
+/** A tier's prices beside the base prices, active products first, a row for each variant, as the API answers. */
 const tierPricesView = (tier) => ({
   id: tier.id,
   name: tier.name,
@@ -444,6 +439,7 @@ const tierPricesView = (tier) => ({
     .map((p) => ({
       productId: p.id,
       productName: p.name,
+      ...(db.legacy ? {} : { variantId: baseOf(p).variantId, variantLabel: "" }),
       ...tierPriceView(baseOf(p), tier),
       ...(db.legacy ? {} : { sellingUnits: p.sellingUnits.slice(1).map((s) => ({ ...tierPriceView(s, tier), contains: s.contains })) }),
     })),
@@ -612,9 +608,9 @@ function exportFile(res, name, period) {
       .filter((o) => inPeriod(o, period))
       .sort(byDelivery)
       .flatMap((o) =>
-        o.lines.map((l) => [o.number, manilaWall(o.placedAt), o.deliveryDate, o.status, o.paid ? "yes" : "no", csvText(reseller(o.resellerId)?.name), csvMobile(reseller(o.resellerId)?.mobile), csvText(l.productName), csvText(l.unit), String(l.quantity), csvMoney(l.price), csvMoney(l.total), csvText(o.note), l.contains, String(threeDecimals(baseQuantity(l))), csvText(l.baseUnit)]),
+        o.lines.map((l) => [o.number, manilaWall(o.placedAt), o.deliveryDate, o.status, o.paid ? "yes" : "no", csvText(reseller(o.resellerId)?.name), csvMobile(reseller(o.resellerId)?.mobile), csvText(l.productName), csvText(l.unit), String(l.quantity), csvMoney(l.price), csvMoney(l.total), csvText(o.note), l.contains, String(threeDecimals(baseQuantity(l))), csvText(l.baseUnit), csvText("")]),
       );
-    return sendCsv(res, name, period, ["Order", "Placed at (Manila)", "Delivery date", "Status", "Paid", "Reseller", "Mobile", "Product", "Unit", "Quantity", "Unit price", "Line total", "Note", "Contains", "Base quantity", "Base unit"], rows);
+    return sendCsv(res, name, period, ["Order", "Placed at (Manila)", "Delivery date", "Status", "Paid", "Reseller", "Mobile", "Product", "Unit", "Quantity", "Unit price", "Line total", "Note", "Contains", "Base quantity", "Base unit", "Variant"], rows);
   }
   if (name === "sales-by-reseller") {
     const rows = salesBy(period, (o) => o.resellerId)
@@ -636,9 +632,9 @@ function exportFile(res, name, period) {
       .sort(([a], [b]) => a - b)
       .map(([id, sold]) => {
         const p = db.products.find((q) => q.id === id);
-        return [csvText(p?.name), csvText(p?.unit), String(Math.round(sold.quantity * 1000) / 1000), csvMoney(sold.sales)];
+        return [csvText(p?.name), csvText(p?.unit), String(Math.round(sold.quantity * 1000) / 1000), csvMoney(sold.sales), csvText("")];
       });
-    return sendCsv(res, name, period, ["Product", "Unit", "Quantity", "Sales"], rows);
+    return sendCsv(res, name, period, ["Product", "Unit", "Quantity", "Sales", "Variant"], rows);
   }
   if (name === "sales-by-date") {
     const rows = salesBy(period, (o) => o.deliveryDate)
@@ -687,8 +683,7 @@ function checkedUnit(res, input, current) {
   }
   return { name, active };
 }
-/** The unit an input names by id, or by the code of a client from before units. */
-const unitNamed = (input) => db.units.find((u) => (input.unitId === undefined ? u.code === input.unit : u.id === input.unitId));
+const unitNamed = (input) => db.units.find((u) => u.id === input.unitId);
 /** Puts a product and its base selling unit on a unit: its name now and whether it takes fractions come with it. */
 function sell(product, unit) {
   Object.assign(baseOf(product), { unitId: unit.id, price: product.price });
@@ -696,28 +691,28 @@ function sell(product, unit) {
 }
 /** The unit a product's input names; null once its refusal is sent. A retired one only stays where it is. */
 function checkedProductUnit(res, input, current) {
-  // An API from before units reads the code only.
-  if (db.legacy && input.unit === undefined) return field(res, "unit", "must not be null"), null;
-  if ((input.unit === undefined) === (input.unitId === undefined)) return field(res, "unitId", "Choose a unit"), null;
+  if (input.unitId === undefined) return field(res, "unitId", "Choose a unit"), null;
   const unit = unitNamed(input);
   if (!unit) return problem(res, 404, "Not found"), null;
   if (!unit.active && unit.id !== current?.unitId) return field(res, "unitId", "This unit is retired"), null;
   return unit;
 }
 const MAX_SELLING_UNITS = 5;
-/** Adds a bigger unit to a product, by the API's rules. */
-function addSellingUnit(res, product, { unitId, contains, price }) {
+/** Adds a bigger unit to a variant of a product, by the API's rules. */
+function addSellingUnit(res, product, { variantId, unitId, contains, price }) {
+  if (!Number.isInteger(variantId)) return field(res, "variantId", "must not be null");
   const unit = db.units.find((u) => u.id === unitId);
-  if (!unit) return problem(res, 404, "Not found");
+  const ofVariant = product.sellingUnits.filter((s) => s.variantId === variantId);
+  if (!unit || ofVariant.length === 0) return problem(res, 404, "Not found");
   const badPrice = priceProblem(price);
   if (badPrice) return field(res, "price", badPrice);
   if (!Number.isInteger(contains) || contains < 2 || contains > 1000) return field(res, "contains", "Use a whole number from 2 to 1000");
   if (!unit.active) return field(res, "unitId", "This unit is retired");
   if (unit.id === product.unitId) return field(res, "unitId", "This is the product's base unit");
-  if (product.sellingUnits.some((s) => s.active && s.unitId === unit.id)) return field(res, "unitId", "This product is already sold by this unit");
+  if (ofVariant.some((s) => s.active && s.unitId === unit.id)) return field(res, "unitId", "This variant is already sold by this unit");
   if (unit.fractional && !product.fractional) return field(res, "unitId", "A unit that takes fractions cannot contain whole units");
-  if (product.sellingUnits.length >= MAX_SELLING_UNITS) return problem(res, 409, `A product has at most ${MAX_SELLING_UNITS} selling units`);
-  const added = newSellingUnit(unit.id, contains, price);
+  if (ofVariant.length >= MAX_SELLING_UNITS) return problem(res, 409, `A variant has at most ${MAX_SELLING_UNITS} selling units`);
+  const added = newSellingUnit(variantId, unit.id, contains, price);
   product.sellingUnits.push(added);
   return send(res, 201, sellingUnitView(added));
 }
@@ -725,8 +720,8 @@ function addSellingUnit(res, product, { unitId, contains, price }) {
 function saveSellingUnit(res, product, sold, { price, active = sold.active }) {
   const badPrice = priceProblem(price);
   if (badPrice) return field(res, "price", badPrice);
-  if (active && !sold.active && product.sellingUnits.some((s) => s.active && s.unitId === sold.unitId)) {
-    return field(res, "active", "This product is already sold by this unit");
+  if (active && !sold.active && product.sellingUnits.some((s) => s.active && s.variantId === sold.variantId && s.unitId === sold.unitId)) {
+    return field(res, "active", "This variant is already sold by this unit");
   }
   Object.assign(sold, { price, active });
   if (sold === baseOf(product)) product.price = price;
@@ -734,12 +729,13 @@ function saveSellingUnit(res, product, sold, { price, active = sold.active }) {
 }
 /** A product as the API sends it; one from before units names only the code. */
 function productView(p) {
-  const { unitId, fractional, sellingUnits, ...rest } = p;
-  if (!db.legacy) return { ...rest, unitId, fractional, sellingUnits: sellingUnits.map(sellingUnitView) };
+  const { unitId, fractional, ...product } = p;
+  const rest = { ...product, sellingUnits: p.sellingUnits.map(sellingUnitView) };
+  if (!db.legacy) return { ...rest, unitId, fractional };
   return { ...rest, unit: db.units.find((u) => u.id === unitId).code ?? (fractional ? "kg" : "pc") };
 }
 function addProduct(input, unit) {
-  const p = { id: db.nextId++, name: input.name, price: input.price, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, sellingUnits: [newSellingUnit(unit.id, 1, input.price)] };
+  const p = { id: db.nextId++, name: input.name, price: input.price, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, sellingUnits: [newSellingUnit(db.nextVariant++, unit.id, 1, input.price)] };
   db.products.push(sell(p, unit));
   return p;
 }
@@ -759,7 +755,8 @@ const IMPORT_RULES = {
       if (names.indexOf(name) < i) errors[`rows[${i}].name`] = "This name is in the file more than once";
       else if (db.products.some((p) => p.active && p.name.toLowerCase() === name)) errors[`rows[${i}].name`] = "An active product already has this name";
       const unit = unitNamed(rows[i]);
-      if (!unit) errors[`rows[${i}].unitId`] = "Choose one of your units";
+      if (rows[i].unitId === undefined) errors[`rows[${i}].unitId`] = "Choose a unit";
+      else if (!unit) errors[`rows[${i}].unitId`] = "Choose one of your units";
       else if (!unit.active) errors[`rows[${i}].unitId`] = "This unit is retired";
     });
     return errors;
@@ -953,10 +950,9 @@ createServer(async (req, res) => {
               name: p.name,
               unit: p.unit,
               fractional: p.fractional,
-              price: priceFor(reseller, baseOf(p)),
               minOrderQuantity: p.minOrderQuantity,
               orderedQuantity: orderedFor(reseller, dateFor(reseller), p.id),
-              ...(db.legacy ? {} : { sellingUnits: p.sellingUnits.filter((s) => s.active).map((s) => ({ id: s.id, unit: unitOf(s).name, fractional: unitOf(s).fractional, contains: s.contains, price: priceFor(reseller, s) })) }),
+              sellingUnits: p.sellingUnits.filter((s) => s.active).map((s) => ({ id: s.id, unit: unitOf(s).name, fractional: unitOf(s).fractional, contains: s.contains, price: priceFor(reseller, s) })),
             })),
           recentOrders: db.orders
             .filter((o) => o.resellerId === reseller.id)
@@ -1206,12 +1202,13 @@ createServer(async (req, res) => {
       const p = db.products.find((q) => q.id === Number(x[1]));
       if (!p) return problem(res, 404, "Not found");
       const input = await body(req);
+      if (input.price !== undefined) return field(res, "price", "Change a price on its selling unit");
       // Like the API, a minimum left out keeps the stored one.
       const unit = checkedProductUnit(res, input, p);
       if (!unit) return;
       if (unit.id !== p.unitId && p.sellingUnits.length > 1) return problem(res, 409, "Base unit cannot change while the product has bigger selling units");
-      const { name, price, active = p.active, minOrderQuantity = p.minOrderQuantity } = input;
-      return send(res, 200, productView(sell(Object.assign(p, { name, price, active, minOrderQuantity }), unit)));
+      const { name, active = p.active, minOrderQuantity = p.minOrderQuantity } = input;
+      return send(res, 200, productView(sell(Object.assign(p, { name, active, minOrderQuantity }), unit)));
     }
     if ((x = m(/^\/products\/(\d+)\/selling-units(?:\/(\d+))?$/)) && req.method === (x[2] ? "PUT" : "POST")) {
       // An API from before selling units has neither path.
@@ -1254,11 +1251,6 @@ createServer(async (req, res) => {
     if ((x = m(/^\/price-tiers\/(\d+)\/prices$/))) {
       const tier = db.tiers.find((t) => t.id === Number(x[1]));
       return tier ? send(res, 200, tierPricesView(tier)) : problem(res, 404, "Not found");
-    }
-    // A product's own tier price is that of its base unit.
-    if ((x = m(/^\/products\/(\d+)\/tier-prices\/(\d+)$/)) && ["PUT", "DELETE"].includes(req.method)) {
-      const product = db.products.find((p) => p.id === Number(x[1]));
-      return putTierPrice(req, res, product && baseOf(product), db.tiers.find((t) => t.id === Number(x[2])));
     }
     if ((x = m(/^\/products\/(\d+)\/selling-units\/(\d+)\/tier-prices\/(\d+)$/)) && ["PUT", "DELETE"].includes(req.method)) {
       if (db.legacy) return problem(res, 404, "Not found");

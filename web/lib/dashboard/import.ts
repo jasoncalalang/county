@@ -1,9 +1,10 @@
 // The owner's import of products or resellers from a CSV file (plan PI8). The browser reads the
 // file and names every bad line; the API takes typed rows and checks them again.
 import type { ProductInput, Unit } from "../api-types";
+import { decodeCsv, MAX_BYTES, TOO_LARGE } from "../csv/decode";
 import { readCsv, type CsvRecord } from "../csv/read";
 import { parseQuantity } from "../quantity";
-import { hasStatus, unexpectedFailure } from "./errors";
+import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { readPrice } from "./price";
 import { validateProductName, validateProductPrice } from "./product-form";
 
@@ -140,13 +141,30 @@ export interface ChosenFile {
   message?: string;
 }
 
+const READERS: Record<ImportKind, (text: string) => FileRead<ProductInput | ResellerRow>> = { products: readProductRows, resellers: readResellerRows };
+
 export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, kind: ImportKind, newKey: () => string): Promise<ChosenFile> {
-  throw new Error(`not implemented: ${file.size} ${kind} ${typeof newKey}`);
+  const refused = (message: string): ChosenFile => ({ count: 0, draft: null, errors: [], message });
+  if (file.size > MAX_BYTES) return refused(TOO_LARGE);
+  const bytes = await file.arrayBuffer().catch(() => null);
+  if (!bytes) return refused("Could not read the file, choose it again");
+  const decoded = decodeCsv(new Uint8Array(bytes));
+  if ("error" in decoded) return refused(decoded.error);
+  const read = READERS[kind](decoded.text);
+  if (read.ok) return { count: read.rows.length, draft: newDraft(read, newKey), errors: [] };
+  return { count: read.count, draft: null, errors: read.errors, ...(read.message ? { message: read.message } : {}) };
 }
 
 /** The file after the API refused the import: the lines it named, else what to say. */
 export function refusedImport(chosen: ChosenFile, error: unknown): ChosenFile {
-  throw new Error(`not implemented: ${chosen.count} ${String(error)}`);
+  const { count, draft } = chosen;
+  const fields = fieldErrors(error);
+  if (fields && draft) {
+    const named = importErrors(fields, draft.lines);
+    return { count, draft: named.errors.length ? null : draft, ...named };
+  }
+  const message = importFailure(error);
+  return { count, draft, errors: [], ...(message ? { message } : {}) };
 }
 
 export const importPath = (kind: ImportKind): string => `/imports/${kind}`;
@@ -175,7 +193,7 @@ export function importErrors(fields: Record<string, string>, lines: number[]): {
 export function importFailure(error: unknown): string | null {
   if (hasStatus(error, 401, 403)) return unexpectedFailure(error);
   if (hasStatus(error, 409)) return "A row was added somewhere else just now. Import again to see which";
-  if (hasStatus(error, 413)) return "The file is larger than 1 MB";
+  if (hasStatus(error, 413)) return TOO_LARGE;
   return "Could not import, try again";
 }
 

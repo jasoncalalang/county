@@ -19,7 +19,7 @@ final class LineCapture {
     line.sellingUnitId = p.sellingUnit().id();
     line.productId = p.product().id;
     line.productName = p.product().name;
-    line.unit = p.legacyUnit();
+    line.unit = UnitRules.legacyCode(p.code(), p.sellingUnit().fractional());
     line.unitName = p.sellingUnit().unit();
     line.fractional = p.sellingUnit().fractional();
     line.contains = p.sellingUnit().contains();
@@ -37,7 +37,7 @@ final class LineCapture {
     line.sellingUnitId = p.sellingUnit().id();
     line.productId = p.product().id;
     line.productName = p.product().name;
-    line.unit = p.legacyUnit();
+    line.unit = UnitRules.legacyCode(p.code(), p.sellingUnit().fractional());
     line.unitName = p.sellingUnit().unit();
     line.fractional = p.sellingUnit().fractional();
     line.contains = p.sellingUnit().contains();

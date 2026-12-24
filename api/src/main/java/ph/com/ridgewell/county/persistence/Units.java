@@ -94,12 +94,6 @@ public class Units {
     };
   }
 
-  /** The code the release before units knows a unit of the business by. */
-  String legacyCode(long tenantId, long id) {
-    var unit = inTenant(tenantId, id).orElseThrow();
-    return UnitRules.legacyCode(unit.code, unit.fractional);
-  }
-
   private static Optional<Unit> inTenant(long tenantId, long id) {
     return Unit.find("tenantId = ?1 and id = ?2", tenantId, id).firstResultOptional();
   }

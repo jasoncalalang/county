@@ -18,7 +18,10 @@ public final class ReportRows {
   /** The most orders a statement lists; more is refused, never cut short. */
   public static final int MAX_STATEMENT_ORDERS = 1_000;
 
-  /** One line of an order, with the line's captured product, unit and price (ADR 0012). */
+  /**
+   * One line of an order, with the line's captured product, unit and price, and what that unit
+   * contained of which base unit (ADR 0012).
+   */
   public record OrderLine(
       long orderNumber,
       Instant placedAt,
@@ -32,7 +35,10 @@ public final class ReportRows {
       BigDecimal quantity,
       BigDecimal unitPrice,
       BigDecimal lineTotal,
-      String note) {}
+      String note,
+      int contains,
+      BigDecimal baseQuantity,
+      String baseUnit) {}
 
   /** A reseller's delivered orders in the period: how many, what they come to, and paid or not. */
   public record ResellerSales(

@@ -21,6 +21,9 @@ a{color:var(--accent)}
 .rows{background:var(--surface);border:1px solid var(--border);border-radius:10px;margin:16px 0;padding:0 16px}
 .row{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 0;border-bottom:1px solid var(--border);cursor:pointer}
 .row:last-child{border-bottom:0}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+fieldset:not(:last-child) .row:last-child{border-bottom:1px solid var(--border)}
+legend{padding:0}
 .row span{flex:1}
 .row b,.product b{font-weight:600;display:block}
 .product{padding-top:12px}

@@ -74,36 +74,19 @@ public class TierPrices {
     return PriceTier.inTenant(tenant, id, NONE).orElseThrow(Refusal::notFound);
   }
 
-  private static Product lockedProduct(Caller caller, long id) {
+  /** The product, locked for writing. */
+  private static Product locked(Caller caller, long id) {
     return Product.inTenant(caller.tenantId(), id, PESSIMISTIC_WRITE)
         .orElseThrow(Refusal::notFound);
   }
 
   /** Sets the price of one of the product's selling units on the tier. */
   @Transactional
-  public Results.TierPrices setOnSellingUnit(
-      String subject, long productId, long sellingUnitId, long tierId, BigDecimal price) {
+  public Results.TierPrices set(
+      String subject, long productId, long sellingUnitId, long tierId, BigDecimal submitted) {
     var caller = tenants.caller(subject);
-    var product = lockedProduct(caller, productId);
-    return set(caller, product, sellingUnits.of(product, sellingUnitId), tierId, price);
-  }
-
-  /** Takes the price of one of the product's selling units off the tier. */
-  @Transactional
-  public void clearOnSellingUnit(
-      String subject, long productId, long sellingUnitId, long tierId) {
-    var caller = tenants.caller(subject);
-    var product = lockedProduct(caller, productId);
-    clear(caller, product, sellingUnits.of(product, sellingUnitId), tierId);
-  }
-
-  private Results.TierPrices set(
-      Caller caller,
-      Product product,
-      Results.SellingUnit sellingUnit,
-      long tierId,
-      BigDecimal submitted) {
     long tenant = caller.tenantId();
+    var sellingUnit = sellingUnits.of(locked(caller, productId), sellingUnitId);
     var tier = tier(tenant, tierId);
     BigDecimal price = Money.price(submitted);
     var existing = SellingUnitTierPrice.of(tenant, sellingUnit.id(), tierId);
@@ -119,14 +102,17 @@ public class TierPrices {
         caller,
         Times.now(clock),
         Audit.Action.TIER_PRICE_SET,
-        Audit.Target.tierPrice(product.id, sellingUnit.id(), tierId),
+        Audit.Target.tierPrice(productId, sellingUnit.id(), tierId),
         AuditChanges.tierPrice(before, price));
     return prices(tier);
   }
 
-  private void clear(
-      Caller caller, Product product, Results.SellingUnit sellingUnit, long tierId) {
+  /** Takes the price of one of the product's selling units off the tier. */
+  @Transactional
+  public void clear(String subject, long productId, long sellingUnitId, long tierId) {
+    var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
+    var sellingUnit = sellingUnits.of(locked(caller, productId), sellingUnitId);
     tier(tenant, tierId);
     var existing = SellingUnitTierPrice.of(tenant, sellingUnit.id(), tierId);
     BigDecimal cleared = existing.map(p -> p.price).orElse(null);
@@ -136,7 +122,7 @@ public class TierPrices {
         caller,
         Times.now(clock),
         Audit.Action.TIER_PRICE_CLEARED,
-        Audit.Target.tierPrice(product.id, sellingUnit.id(), tierId),
+        Audit.Target.tierPrice(productId, sellingUnit.id(), tierId),
         AuditChanges.tierPrice(cleared, null));
   }
 }

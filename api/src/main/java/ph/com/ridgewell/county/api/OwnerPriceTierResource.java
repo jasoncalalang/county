@@ -79,7 +79,7 @@ public class OwnerPriceTierResource {
       @PathParam("tierId") long tierId,
       @jakarta.validation.constraints.NotNull @Valid Inputs.TierPrice input) {
     return CatalogViews.tierPrices(
-        tierPrices.setOnSellingUnit(subject(), id, sellingUnitId, tierId, input.price()));
+        tierPrices.set(subject(), id, sellingUnitId, tierId, input.price()));
   }
 
   @Requires(Access.OWNER)
@@ -90,7 +90,7 @@ public class OwnerPriceTierResource {
       @PathParam("id") long id,
       @PathParam("sellingUnitId") long sellingUnitId,
       @PathParam("tierId") long tierId) {
-    tierPrices.clearOnSellingUnit(subject(), id, sellingUnitId, tierId);
+    tierPrices.clear(subject(), id, sellingUnitId, tierId);
     return Response.noContent().build();
   }
 

@@ -8,11 +8,15 @@ public final class UnitRules {
 
   /** Whether a unit takes this quantity: a whole number, or any when the unit takes fractions. */
   public static boolean allows(boolean fractional, BigDecimal quantity) {
-    throw new UnsupportedOperationException();
+    return fractional || quantity.stripTrailingZeros().scale() <= 0;
   }
 
-  /** What the previous release's {@code unit} column holds for a unit: its own code, if it has one. */
+  /**
+   * What the {@code unit} columns of the previous release hold for a unit: the code of a unit every
+   * business started with, else the code that takes the same quantities.
+   */
   public static String legacyCode(String code, boolean fractional) {
-    throw new UnsupportedOperationException();
+    if (code != null) return code;
+    return fractional ? "kg" : "pc";
   }
 }

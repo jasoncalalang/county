@@ -288,7 +288,9 @@ written, for the previous release only: a unit the business made is written as `
 the previous release, built from H3 on, starts, shows those codes for such units and keeps the whole-number rule from them; it has no Units screen.
 What it writes is completed by triggers, so nothing has to be repaired after the roll forward: a new business gets the three
 units when its transaction commits, a product gets the unit of the code it is saved with, and a line the name of its product's unit
-and whether it takes fractions. While it runs it lets a product change unit when only a quote names it. The triggers do nothing for this
+and whether it takes fractions. That name is the unit's at that moment: if a unit was renamed before the rollback, a delivery
+report it files, or an order it makes from a quote, shows the new name where the order or quote it copies keeps the old one;
+quantities and prices are right. While it runs it lets a product change unit when only a quote names it. The triggers do nothing for this
 release's own writes, and PI10 drops them once no rollback to that release is possible. After a rollback, keep `V18__units.sql`
 unchanged on `main`. During the rollout an open tab of the previous dashboard sends back the unit's name as its code: a product on a
 renamed or new unit is a 422 on `unit` there until the tab is reloaded, and nothing is written. The exception is a unit named exactly

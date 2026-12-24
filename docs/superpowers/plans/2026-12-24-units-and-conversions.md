@@ -546,7 +546,7 @@ that adds its operation.
 | Reseller page rendered by B, posted to the web before B (rollback) | No `q` field is found: "Add at least one product", and the old form is shown | Nothing is written |
 | Open tab of the old Price tier page, new API (B) | One row per product, as before; it sets and clears the base selling unit's price. Bigger units appear after a reload | `products` is one row per product (TP1) |
 | New web, API before B | The order page renders one row per product from the old fields and submits `productId`; the selling-unit dialog is 404 "try again" | `sellingUnitsOf` |
-| Rollback from A to PI8's release | It starts (H3; nothing it maps changed). It writes `unit` and the triggers fill `unit_id`, `unit_name` and `fractional`. It shows `pc` or `kg` for a tenant-made unit and keeps the whole-number rule from that. It lets a unit change while only a quote names the product; the line then written still captures its own name and `fractional` | M2 |
+| Rollback from A to PI8's release | It starts (H3; nothing it maps changed). It writes `unit` and the triggers fill `unit_id`, `unit_name` and `fractional`. It shows `pc` or `kg` for a tenant-made unit and keeps the whole-number rule from that. It lets a unit change while only a quote names the product; the line then written still captures its own name and `fractional`. A report line or an accepted quote's order line that it writes takes the unit's name of that moment, not the one its order or quote captured (decision 36) | M2 |
 | Rollback from B to A's or PI8's release | It starts. Its product, price and tier-price writes reach the selling units by trigger; its lines get the base selling unit. It lists and sells only base units, at the base price, and a product whose base selling unit was retired ("by the case only") is orderable by the base unit again, since it knows only `product.active`. A base unit change of a product with bigger units is its 409. A line of a bigger unit shows as, say, "2 pc × ₱2,400.00" (money right, label not); its minimum and production run count that line as 2 | M6, M7; deploy note |
 | The same, a delivery report | It finds an order's lines by product, so on an order with Case and Pack of one product only the last line can be reported. The report line it writes takes the selling unit, name and `contains` of that order line, so a Case line is filed as Case | M6; deploy note |
 | The same, with a sent quote that holds a bigger selling unit | Accepted on the old release it becomes a base-unit line at the quoted price; a quote with two selling units of one product is refused 409 | Deploy note: cancel such quotes before rolling back |
@@ -871,6 +871,18 @@ Decided at the refresh of 2026-12-24, the same way (Claude, under Jason's delega
     PI8 B's promise holds: every refused row in one answer, and nothing created. A row whose unit
     is refused gets no second message about its minimum, which cannot be judged without a unit.
 
+Decided at the final review of PR A, 2026-12-24, the same way (Claude, under Jason's delegation of
+2026-12-03):
+
+36. **A line the previous release copies during a rollback may show the unit's new name.** That
+    release copies no `unit_name`, so `line_fill_unit` takes the name the product's unit has at
+    that moment. An order placed as Tray, the unit renamed to Flat, a rollback, a report filed:
+    the report says Flat and the order Tray. The same holds for the order line of a quote it
+    accepts. Only the label differs: quantity and price are copied, and `fractional` comes from the
+    line's own code. PR A keeps this, as M2 specifies. PR B settles it for reports, where
+    `line_fill_item` reads the order's line. It stays for an accepted quote: that release links the
+    quote to its order after it has written the lines, so a trigger on the line cannot find it.
+
 ### Open for Jason
 
 None blocks the build; each has the default above.
@@ -885,8 +897,11 @@ None blocks the build; each has the default above.
 - After a rollback from B, a sent quote holding a bigger selling unit is mislabelled or refused
   when accepted on the old release. The deploy note says to cancel such quotes first. Is that
   acceptable, or should B wait until no rollback is expected?
-- The functional spec in `county-architecture` still lists `pack`, `kg`, `pc` as the units; it is
-  not edited here.
+- The v1 functional spec (3.2) and the v1 design (the Product row) still give `pack`, `kg` and `pc`
+  as the units. Each exists twice: here in `docs/superpowers/specs/`
+  (`2026-10-31-county-v1-functional-spec.md`, `2026-10-16-county-v1-design.md`) and in
+  `county-architecture/design/` (`2026-10-31-v1-functional-spec.md`, `2026-10-16-v1-design.md`).
+  None of the four is edited here. Should they be updated, or stay as the record of v1?
 
 ## 7. Playbook row
 

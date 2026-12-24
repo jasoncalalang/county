@@ -22,9 +22,10 @@ const blackoutPath = (date: string) => `/settings/delivery-calendar/blackouts/${
 
 /**
  * The delivery calendar on Settings (plan PI7): a cut-off per weekday and days without delivery.
- * Not shown when the API has no calendar (an older release answers 404).
+ * Not shown when the API has no calendar (an older release answers 404). `onChanged` runs after
+ * each save, so the page can ask again for the date an order placed now gets.
  */
-export function DeliveryCalendarForm() {
+export function DeliveryCalendarForm({ onChanged }: { onChanged: () => void }) {
   const api = useApi();
   const { toast } = useShell();
   const [calendar, setCalendar] = useState<DeliveryCalendarView | null>(null);
@@ -41,13 +42,17 @@ export function DeliveryCalendarForm() {
   }, [api, toast]);
 
   if (!calendar) return null;
+  const saved = (next: DeliveryCalendarView) => {
+    setCalendar(next);
+    onChanged();
+  };
   return (
     <section aria-labelledby="delivery-calendar-heading" style={{ marginTop: 32 }}>
       <h2 id="delivery-calendar-heading" className={ui.heading}>
         Delivery calendar
       </h2>
-      <CutoffsForm calendar={calendar} onSaved={setCalendar} />
-      <BlackoutsForm calendar={calendar} onSaved={setCalendar} />
+      <CutoffsForm calendar={calendar} onSaved={saved} />
+      <BlackoutsForm calendar={calendar} onSaved={saved} />
     </section>
   );
 }

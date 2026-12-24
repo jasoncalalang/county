@@ -100,7 +100,7 @@ function Settings() {
         </div>
       </form>
       <OrderWindowForm />
-      <DeliveryCalendarForm />
+      <DeliveryCalendarForm onChanged={askPreview} />
     </div>
   );
 }

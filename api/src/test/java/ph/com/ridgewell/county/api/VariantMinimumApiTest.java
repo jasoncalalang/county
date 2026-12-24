@@ -70,4 +70,19 @@ class VariantMinimumApiTest {
         Map.of("lines[0].quantity", under(20, 19), "lines[1].quantity", under(20, 19)));
     place(s.ben(), by(s.smallPack(), "12"), by(s.largePack(), "8"), rice).then().statusCode(201);
   }
+
+  // N2
+  @Test
+  void anEarlierOrderOfOneVariantAndACaseOfAnotherMeetTheMinimumTogether() throws SQLException {
+    SizeShop s = shop("variant-minimum-earlier");
+    long crate;
+    try (Connection c = source.getConnection()) {
+      crate = SellingUnitFixtures.sold(c, s.large(), s.crate(), 24, "5000");
+    }
+    place(s.ben(), by(s.smallPack(), "10")).then().statusCode(201);
+    minimum(s, 34);
+    refused(
+        place(s.ben(), by(s.largePack(), "23")), Map.of("lines[0].quantity", under(34, 33)));
+    place(s.ben(), by(crate, "1")).then().statusCode(201);
+  }
 }

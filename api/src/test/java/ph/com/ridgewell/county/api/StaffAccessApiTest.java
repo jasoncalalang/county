@@ -668,7 +668,8 @@ class StaffAccessApiTest {
     String period = "?from=2026-12-01&to=2026-12-31";
     return List.of(
         "/api/exports/orders" + period,
-        "/api/exports/sales-by-reseller" + period);
+        "/api/exports/sales-by-reseller" + period,
+        "/api/exports/sales-by-product" + period);
   }
 
   @Test

@@ -105,4 +105,19 @@ class SalesExportApiTest {
             "\"Ben\",\"0917 000 0003\",1,90.00,90.00,0.00"),
         file("sales-by-reseller"));
   }
+
+  @Test
+  @TestSecurity(
+      user = "sales-by-product",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-by-product")})
+  void salesByProductIsOneRowPerProductUnderItsCurrentNameInPriceListOrder() throws SQLException {
+    world("sales-by-product");
+    assertEquals(
+        List.of(
+            "\"Product\",\"Unit\",\"Quantity\",\"Sales\"",
+            "\"Hamonado\",\"pack\",4,390.00",
+            "\"Longganisa\",\"kg\",1.833,183.29"),
+        file("sales-by-product"));
+  }
 }

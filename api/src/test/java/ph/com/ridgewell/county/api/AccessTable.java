@@ -75,7 +75,8 @@ final class AccessTable {
           "DELETE settings/delivery-calendar/blackouts/{date}",
           "PUT resellers/{id}/delivery-days",
           "GET exports/orders",
-          "GET exports/sales-by-reseller"
+          "GET exports/sales-by-reseller",
+          "GET exports/sales-by-product"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }

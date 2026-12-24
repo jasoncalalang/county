@@ -62,3 +62,13 @@ export function lineItem(key: string): LineItem {
 export function findItem(items: SoldAs[], key: string): SoldAs | undefined {
   return items.find((item) => item.key === key || (item.contains === 1 && String(item.productId) === key));
 }
+
+/** What a form held, each value under the key of the item its own key names now; the rest is dropped. */
+export function rekeyed(values: Record<string, string>, find: (key: string) => Item | undefined): Record<string, string> {
+  const moved: Record<string, string> = {};
+  for (const [key, value] of Object.entries(values)) {
+    const item = find(key);
+    if (item) moved[itemKey(item)] = value;
+  }
+  return moved;
+}

@@ -1,7 +1,7 @@
 // Request handling for the reseller routes under app/order. Kept apart from the route files so
 // the tests can pass a fake fetch.
 import type { CatalogView, LineItem } from "../api-types";
-import { findItem, itemKey, lineItem, sellingUnitsOf, type SoldAs } from "../items";
+import { findItem, itemKey, lineItem, rekeyed, sellingUnitsOf, type SoldAs } from "../items";
 import { parseQuantity } from "../quantity";
 import { resellerApi, type Fetch } from "./api";
 import { base, htmlResponse, inactive, orderId, PRICE_LIST_CACHE, redirect } from "./response";
@@ -29,11 +29,7 @@ const itemsOf = (catalog: CatalogView) => catalog.products.flatMap(sellingUnitsO
  */
 function onRows(state: FormState, catalog: CatalogView): FormState {
   const items = itemsOf(catalog);
-  const quantities: FormState["quantities"] = {};
-  for (const [key, typed] of Object.entries(state.quantities)) {
-    const item = findItem(items, key);
-    if (item) quantities[item.key] = typed;
-  }
+  const quantities = rekeyed(state.quantities, (key) => findItem(items, key));
   const errors = state.errors.map(({ message, key }) => ({ message, key: key && findItem(items, key)?.key }));
   return { ...state, quantities, errors };
 }

@@ -11,7 +11,7 @@ import {
   type FormErrors,
 } from "../discrepancy";
 import type { OrderLineView } from "../api-types";
-import { itemKey } from "../items";
+import { rekeyed } from "../items";
 import { resellerApi, type Fetch } from "./api";
 import { confirmResolvePage, reportFormPage, reportPage, type ReportFormState } from "./discrepancy-render";
 import { confirmationPage, unavailablePage } from "./render";
@@ -24,14 +24,7 @@ type Options = { state?: ReportFormState; notice?: string; status?: number };
 
 /** What was typed and refused, each on the box of its line: a page from before selling units named products. */
 function onLines({ received, note, errors }: ReportFormState, lines: OrderLineView[]): ReportFormState {
-  const byLine = (values: Record<string, string>) => {
-    const moved: Record<string, string> = {};
-    for (const [key, value] of Object.entries(values)) {
-      const line = findLine(lines, key);
-      if (line) moved[itemKey(line)] = value;
-    }
-    return moved;
-  };
+  const byLine = (values: Record<string, string>) => rekeyed(values, (key) => findLine(lines, key));
   return { received: byLine(received), note, errors: { ...errors, lines: byLine(errors.lines) } };
 }
 

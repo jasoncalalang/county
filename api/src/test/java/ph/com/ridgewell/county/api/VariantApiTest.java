@@ -549,4 +549,22 @@ class VariantApiTest {
         .body("price", is(61.5f))
         .body("sellingUnits.price", contains(61.5f));
   }
+
+  // B1
+  @Test
+  @TestSecurity(
+      user = "variant-base-moves",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-base-moves")})
+  void aNewUnitOfAProductIsTheBaseOfEveryVariantRetiredOrNot() throws SQLException {
+    SizeShop s = shop("variant-base-moves");
+    save(s.ham(), s.large(), variant("500 g", false)).then().statusCode(200);
+    ProductUnitApiTest.save(s.ham(), "{\"name\":\"Hamonado\"," + CatalogFixtures.inUnit("kg") + "}")
+        .then()
+        .statusCode(200)
+        .body("unit", is("kg"))
+        .body("sellingUnits.unit", contains("kg", "kg"));
+    assertEquals(List.of("kg 1 120.00 true"), soldBy(s.small()));
+    assertEquals(List.of("kg 1 220.00 true"), soldBy(s.large()));
+  }
 }

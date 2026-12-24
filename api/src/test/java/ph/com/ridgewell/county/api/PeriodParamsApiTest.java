@@ -73,10 +73,12 @@ class PeriodParamsApiTest {
   void eachEndThatIsNotExactlyADateIsRefusedOnItsNameAsAProblem() throws SQLException {
     List<String> wrong = new ArrayList<>();
     for (String path : reports("period-params-dates")) {
-      call(path, "2026-12-01", "2026-12-31", "text/csv").then().statusCode(200);
+      // What a rightful call asks for: a file, or the statement's JSON.
+      String type = path.startsWith("/api/exports/") ? "text/csv" : "application/json";
+      call(path, "2026-12-01", "2026-12-31", type).then().statusCode(200);
       for (var value : notDates().entrySet())
         for (String name : List.of("from", "to"))
-          for (String accept : new String[] {null, "text/csv"}) {
+          for (String accept : new String[] {null, type}) {
             String from = name.equals("from") ? value.getValue() : "2026-12-01";
             String to = name.equals("to") ? value.getValue() : "2026-12-31";
             var response = call(path, from, to, accept);

@@ -681,8 +681,7 @@ class StaffAccessApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-reports")})
   void staffAreRefusedTheReportsWithAValidRequest() throws SQLException {
     World w = world("access-staff-reports-owner", "access-staff-reports");
-    for (String url : reports(w))
-      refusedAsOwnerOnly(given().basePath("").accept("text/csv").get(url));
+    for (String url : reports(w)) refusedAsOwnerOnly(given().basePath("").get(url));
   }
 
   @Test

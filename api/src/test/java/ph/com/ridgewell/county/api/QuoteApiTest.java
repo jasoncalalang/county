@@ -525,7 +525,7 @@ class QuoteApiTest {
         .then()
         .statusCode(422)
         .body("errors", hasKey("expiresOn"))
-        .body("errors", not(hasKey("lines[1].productId")));
+        .body("errors", not(hasKey("lines[1].sellingUnitId")));
   }
 
   @Test
@@ -543,7 +543,7 @@ class QuoteApiTest {
         .post("/api/quotes")
         .then()
         .statusCode(422)
-        .body("errors.'lines[1].productId'", notNullValue());
+        .body("errors.'lines[1].sellingUnitId'", notNullValue());
     long second = draft(s, "[" + line(s.product(), 1) + "]");
     given().basePath("").get("/api/quotes/" + second).then().body("number", is(2));
     given()

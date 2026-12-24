@@ -129,4 +129,35 @@ class SellingUnitIsolationTest {
     SellingUnitTierPriceApiTest.set(b.ham(), b.big(), b.tier(), "1250").then().statusCode(200);
     assertEquals(b.big() + " " + b.tier() + " 1250.00", stored(b).getLast());
   }
+
+  // I5
+  @Test
+  @TestSecurity(
+      user = "selling-iso-lines",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-iso-lines")})
+  void aLineThatNamesAnotherBusinesssSellingUnitIsNotFoundAndNothingIsWritten()
+      throws SQLException {
+    Shop b = another();
+    CaseShop a;
+    try (Connection c = source.getConnection()) {
+      a = CaseShop.make(c, "selling-iso-lines");
+    }
+    for (long theirs : new long[] {b.base(), b.big()}) {
+      String mine = SellingUnitOrderingApiTest.by(a.crate(), "1");
+      String line = SellingUnitOrderingApiTest.by(theirs, "1");
+      notFound(SellingUnitOrderingApiTest.place(a.rosa(), mine, line));
+      notFound(SellingUnitQuoteApiTest.create(a.base().rosa(), mine, line));
+    }
+    try (Connection c = source.getConnection()) {
+      for (String table : List.of("sales_order", "quote"))
+        assertEquals(
+            0L,
+            TestSql.one(
+                    c, "SELECT count(*) AS n FROM " + table + " WHERE tenant_id = ?", a.tenant())
+                .get("n"),
+            table);
+    }
+    SellingUnitOrderingApiTest.placed(a.rosa(), SellingUnitOrderingApiTest.by(a.crate(), "1"));
+  }
 }

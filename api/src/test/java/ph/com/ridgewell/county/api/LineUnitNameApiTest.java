@@ -158,13 +158,9 @@ class LineUnitNameApiTest {
     shows(readAsOwner(order).then().statusCode(200), "Tray");
   }
 
-  private static final List<String> LINE_TABLES =
-      List.of("order_line", "quote_line", "discrepancy_line");
-
   private void theTriggers(String state) throws SQLException {
     try (Connection c = source.getConnection()) {
-      for (String table : LINE_TABLES)
-        TestSql.execute(c, "ALTER TABLE " + table + " " + state + " TRIGGER line_fill_item");
+      SellingUnitFixtures.lineTriggers(c, state);
     }
   }
 

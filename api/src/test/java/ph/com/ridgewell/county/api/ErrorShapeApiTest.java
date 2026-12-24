@@ -179,7 +179,7 @@ class ErrorShapeApiTest {
                     + UUID.randomUUID()
                     + "\"}"),
             422)
-        .body("errors", hasKey("lines[1].productId"));
+        .body("errors", hasKey("lines[1].sellingUnitId"));
     problem(given().basePath("").queryParam("date", "tomorrow").get("/api/orders").then(), 422)
         .body("errors", hasKey("date"));
     problem(given().basePath("").queryParam("date", "").get("/api/orders").then(), 422)

@@ -6,6 +6,8 @@ import static ph.com.ridgewell.county.api.ProductUnitApiTest.by;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.created;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.add;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -97,5 +99,69 @@ class SellingUnitConcurrencyTest {
                 () -> add(s.ham(), sellingUnit(s.crate(), "24", "2400")),
                 () -> add(s.ham(), sellingUnit(s.box(), "12", "1300")))));
     assertEquals(5, sold(s.ham()));
+  }
+
+  private CaseShop caseShop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return CaseShop.make(c, subject);
+    }
+  }
+
+  // C2
+  @Test
+  @TestSecurity(
+      user = "selling-reprice-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-reprice-waits")})
+  void aRepriceWaitsForAPlacementThatHoldsTheProduct() throws Exception {
+    CaseShop s = caseShop("selling-reprice-waits");
+    var response =
+        BlockedRequest.whileHeld(
+            source,
+            holder -> TestSql.rows(holder, "SELECT id FROM product WHERE id = ? FOR SHARE", s.ham()),
+            true,
+            () -> SellingUnitApiTest.edit(s.ham(), s.crate(), SellingUnitApiTest.priced("1", true)));
+    assertEquals(200, response.statusCode());
+  }
+
+  /** Places 1 Case and 1 pack while both are being repriced; the prices the order has. */
+  private List<Float> whileRepriced(CaseShop s, boolean commit) throws Exception {
+    var response =
+        BlockedRequest.whileHeld(
+            source,
+            holder -> {
+              TestSql.rows(holder, PRODUCT, s.ham());
+              TestSql.execute(
+                  holder,
+                  "UPDATE selling_unit SET price = price + 1 WHERE id IN (?,?)",
+                  s.pack(),
+                  s.crate());
+            },
+            commit,
+            () -> place(s.ben(), by(s.crate(), "1"), by(s.pack(), "1")));
+    assertEquals(201, response.statusCode());
+    return response.jsonPath().getList("lines.price");
+  }
+
+  // C2
+  @Test
+  void aPlacementWaitsForARepriceAndHasEveryPriceFromBeforeItOrEveryPriceFromAfter()
+      throws Exception {
+    CaseShop s = caseShop("selling-place-waits");
+    assertEquals(List.of(120.0f, 2400.0f), whileRepriced(s, false));
+    assertEquals(List.of(121.0f, 2401.0f), whileRepriced(s, true));
+  }
+
+  // C3
+  @Test
+  void twoOrdersThatNameTwoProductsSellingUnitsInOppositeOrderBothFinish() throws Exception {
+    CaseShop s = caseShop("selling-opposite");
+    assertEquals(
+        List.of(201, 201),
+        statuses(
+            atOnce(
+                s.rice(),
+                () -> place(s.rosa(), by(s.crate(), "1"), by(s.kg(), "1")),
+                () -> place(s.ben(), by(s.kg(), "1"), by(s.pack(), "1"), by(s.crate(), "1")))));
   }
 }

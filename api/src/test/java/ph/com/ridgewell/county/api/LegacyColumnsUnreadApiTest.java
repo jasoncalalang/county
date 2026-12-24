@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
@@ -9,11 +10,13 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -253,6 +256,76 @@ class LegacyColumnsUnreadApiTest {
           thePriceListShows(s.ben(), 120.0f);
           emptied(c, s.ham(), empty -> thePriceListShows(s.rosa(), 100.0f));
           emptied(c, s.ham(), empty -> thePriceListShows(s.ben(), 120.0f));
+        });
+  }
+
+  /** One line by the pack at this price. */
+  private static void theLineIs(ValidatableResponse view, float price) {
+    view.body("lines.unit", contains("pack"))
+        .body("lines.fractional", contains(false))
+        .body("lines.price", contains(price))
+        .body("total", is(price));
+  }
+
+  private static ValidatableResponse placed(String token, long product) {
+    return SellingUnitOrderingApiTest.place(token, SellingUnitOrderingApiTest.of(product, "1"))
+        .then()
+        .statusCode(201);
+  }
+
+  private static ValidatableResponse accepted(String token, long quote) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}")
+        .post("/api/order/" + token + "/quotes/" + quote + "/accept")
+        .then()
+        .statusCode(201);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "legacy-placement",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "legacy-placement")})
+  void aPlacementAndEveryLineAlreadyWrittenAreReadFromTheNewHomes() throws SQLException {
+    CaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = CaseShop.make(c, "legacy-placement");
+    }
+    unmirrored(
+        c -> {
+          stale(c, s.ham());
+          SellingUnitFixtures.tierPrice(c, s.tenant(), s.pack(), s.gold(), "100");
+          theLineIs(placed(s.rosa(), s.ham()), 100.0f);
+          TestSql.execute(
+              c,
+              "INSERT INTO product_tier_price(tenant_id,product_id,price_tier_id,price) VALUES"
+                  + " (?,?,?,3)",
+              s.tenant(),
+              s.ham(),
+              s.gold());
+          theLineIs(placed(s.rosa(), s.ham()), 100.0f);
+          theLineIs(placed(s.ben(), s.ham()), 120.0f);
+          emptied(c, s.ham(), empty -> theLineIs(placed(s.ben(), s.ham()), 120.0f));
+
+          // What the release that stops writing leaves in the lines' own column.
+          var order = placed(s.ben(), s.ham());
+          long id = order.extract().jsonPath().getLong("id");
+          TestSql.execute(c, "UPDATE order_line SET unit = 'kg' WHERE order_id = ?", id);
+          theLineIs(given().basePath("").get("/api/orders/" + id).then().statusCode(200), 120.0f);
+          long quote =
+              SellingUnitQuoteApiTest.create(
+                      s.base().ben(), SellingUnitOrderingApiTest.of(s.ham(), "1"))
+                  .then()
+                  .statusCode(201)
+                  .extract()
+                  .jsonPath()
+                  .getLong("id");
+          given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
+          TestSql.execute(c, "UPDATE quote_line SET unit = 'kg' WHERE quote_id = ?", quote);
+          theLineIs(given().basePath("").get("/api/quotes/" + quote).then().statusCode(200), 120.0f);
+          theLineIs(accepted(s.ben(), quote), 120.0f);
         });
   }
 }

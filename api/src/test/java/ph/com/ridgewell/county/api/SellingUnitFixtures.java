@@ -100,4 +100,13 @@ final class SellingUnitFixtures {
   static String captured(Map<String, Object> line) {
     return line.get("selling_unit_id") + " " + line.get("unit_name") + " " + line.get("contains");
   }
+
+  private static final List<String> LINE_TABLES =
+      List.of("order_line", "quote_line", "discrepancy_line");
+
+  /** Turns the triggers that complete the lines of the release before selling units off or on. */
+  static void lineTriggers(Connection c, String state) throws SQLException {
+    for (String table : LINE_TABLES)
+      TestSql.execute(c, "ALTER TABLE " + table + " " + state + " TRIGGER line_fill_item");
+  }
 }

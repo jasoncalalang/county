@@ -7,7 +7,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.add;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
-import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.of;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -92,7 +92,7 @@ class SecondVariantApiTest {
               .body("price", nullValue())
               .body("sellingUnits.price", contains(125.0f, 2400.0f, 55.0f, 300.0f));
 
-          SellingUnitOrderingApiTest.place(s.ben(), of(s.ham(), "2"))
+          SellingUnitOrderingApiTest.place(s.ben(), by(s.pack(), "2"))
               .then()
               .statusCode(201)
               .body("lines.sellingUnitId", contains(i(s.pack())))
@@ -118,7 +118,6 @@ class SecondVariantApiTest {
               List.of(s.pack() + " " + s.gold() + " 100.00"),
               SellingUnitFixtures.tierPrices(c, s.ham()));
           SellingUnitCatalogApiTest.list(s.rosa())
-              .body("products[0].price", is(100.0f))
               .body("products[0].sellingUnits.id", everyUnit)
               .body("products[0].sellingUnits.price", contains(100.0f, 2400.0f, 55.0f, 300.0f));
           given().basePath("").delete(tierPrice).then().statusCode(204);

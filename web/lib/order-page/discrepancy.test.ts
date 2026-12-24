@@ -275,8 +275,8 @@ describe("filing a report", () => {
   });
 });
 
-// Plan PI9, W12: Case and Pack of one product are two lines, and product 3's number is also that
-// of a selling unit of another product.
+// Plan PI9, W12 and plan PI10, WS1: Case and Pack of one product are two lines, and product 3's
+// number is also that of a selling unit of another product.
 describe("a report on an order by the case and by the pack", () => {
   const sold: OrderView = {
     ...order,
@@ -312,11 +312,15 @@ describe("a report on an order by the case and by the pack", () => {
     expect(sent?.lines).toEqual([{ sellingUnitId: 7, receivedQuantity: 0 }]);
   });
 
-  test("a form from before selling units names a product, never the selling unit of that number", async () => {
-    const { status, sent } = await file({ r3: "4.5" });
+  test("a form from before selling units files nothing and comes back as the form is now", async () => {
+    const { status, page, sent } = await file({ r3: "4.5" });
 
-    expect(status).toBe(303);
-    expect(sent?.lines).toEqual([{ productId: 3, receivedQuantity: 4.5 }]);
+    expect(status).toBe(422);
+    expect(sent).toBeUndefined();
+    expect(page).toContain("<p>Change at least one received quantity to report a problem.</p>");
+    // Neither product 3's line, the Tocino, nor selling unit 3's, the Pack, takes the 4.5.
+    expect(page).toContain('name="rs5" value="5"');
+    expect(page).toContain('name="rs3" value="2"');
   });
 
   test("a bad quantity names the unit, links to its box and keeps what was typed", async () => {
@@ -327,14 +331,6 @@ describe("a report on an order by the case and by the pack", () => {
     expect(page.match(/class="row bad"/g)).toHaveLength(1);
     expect(page).toContain('name="rs7" value="0.5"');
     expect(page).toContain('name="rs3" value="1"');
-  });
-
-  test("a refused form from before selling units comes back on the product's first line", async () => {
-    const { page } = await file({ r1: "0.5", r3: "4.5" });
-
-    expect(page).toContain('<a href="#rs3">Longganisa, Pack: Enter a whole number from 0 to 9999.</a>');
-    expect(page).toContain('name="rs3" value="0.5"');
-    expect(page).toContain('name="rs5" value="4.5"');
   });
 
   test("the API's message on a line comes back on that line", async () => {

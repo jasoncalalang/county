@@ -126,17 +126,17 @@ const sellingUnitView = (s) => ({ id: s.id, variantId: s.variantId, unitId: s.un
 const newSellingUnit = (variantId, unitId, contains, price) => ({ id: db.nextSellingUnit++, variantId, unitId, contains, price, active: true });
 const sellingUnitAt = (productId, id) => db.products.find((p) => p.id === Number(productId))?.sellingUnits.find((s) => s.id === Number(id));
 
-/** The product and the selling unit a line names, or null once its refusal is sent: one of the two ids, and each item once. */
+/** The product and the selling unit a line names, or null once its refusal is sent: each item once. */
 function itemOf(res, line, i, before) {
   const at = `lines[${i}].sellingUnitId`;
-  if ((line.sellingUnitId === undefined) === (line.productId === undefined)) return field(res, at, "Name one item"), null;
-  const product = db.products.find((p) => (line.productId === undefined ? p.sellingUnits.some((s) => s.id === line.sellingUnitId) : p.id === line.productId));
+  if (line.sellingUnitId === undefined) return field(res, at, "must not be null"), null;
+  const product = db.products.find((p) => p.sellingUnits.some((s) => s.id === line.sellingUnitId));
   if (!product) return problem(res, 404, "Not found"), null;
-  const sold = line.productId === undefined ? product.sellingUnits.find((s) => s.id === line.sellingUnitId) : baseOf(product);
+  const sold = product.sellingUnits.find((s) => s.id === line.sellingUnitId);
   if (before.some((l) => l.sellingUnitId === sold.id)) return field(res, at, "This item is already on another line"), null;
   if (!product.active || !sold.active) {
     const what = product.active ? `${product.name} by the ${unitOf(sold).name}` : product.name;
-    return field(res, `lines[${i}].${line.productId === undefined ? "sellingUnitId" : "productId"}`, `${what} is no longer available`), null;
+    return field(res, at, `${what} is no longer available`), null;
   }
   return { product, sold };
 }
@@ -160,7 +160,6 @@ function lineView(line) {
   const view = { ...line };
   delete view.contains;
   delete view.baseUnit;
-  if (db.legacy) delete view.sellingUnitId;
   return view;
 }
 /** What a line comes to in the product's base unit. */
@@ -339,11 +338,9 @@ function fileReport(res, o, filedBy, input) {
   if (reportFor(o)) return problem(res, 409, "This order already has a report");
   const lines = [];
   for (const [i, line] of input.lines.entries()) {
-    if ((line.sellingUnitId === undefined) === (line.productId === undefined)) return field(res, `lines[${i}].sellingUnitId`, "Name one item");
-    // A product is its line by the base unit.
-    const named = line.sellingUnitId === undefined ? "productId" : "sellingUnitId";
-    const ordered = o.lines.find((l) => l[named] === line[named] && (named === "sellingUnitId" || l.contains === 1));
-    if (!ordered) return field(res, `lines[${i}].${named}`, "This item is not on the order");
+    if (line.sellingUnitId === undefined) return field(res, `lines[${i}].sellingUnitId`, "must not be null");
+    const ordered = o.lines.find((l) => l.sellingUnitId === line.sellingUnitId);
+    if (!ordered) return field(res, `lines[${i}].sellingUnitId`, "This item is not on the order");
     if (lines.some((l) => l.sellingUnitId === ordered.sellingUnitId)) return field(res, `lines[${i}].sellingUnitId`, "This item is already on another line");
     const received = line.receivedQuantity;
     const path = `lines[${i}].receivedQuantity`;
@@ -953,10 +950,9 @@ createServer(async (req, res) => {
               name: p.name,
               unit: p.unit,
               fractional: p.fractional,
-              price: priceFor(reseller, baseOf(p)),
               minOrderQuantity: p.minOrderQuantity,
               orderedQuantity: orderedFor(reseller, dateFor(reseller), p.id),
-              ...(db.legacy ? {} : { sellingUnits: p.sellingUnits.filter((s) => s.active).map((s) => ({ id: s.id, unit: unitOf(s).name, fractional: unitOf(s).fractional, contains: s.contains, price: priceFor(reseller, s) })) }),
+              sellingUnits: p.sellingUnits.filter((s) => s.active).map((s) => ({ id: s.id, unit: unitOf(s).name, fractional: unitOf(s).fractional, contains: s.contains, price: priceFor(reseller, s) })),
             })),
           recentOrders: db.orders
             .filter((o) => o.resellerId === reseller.id)

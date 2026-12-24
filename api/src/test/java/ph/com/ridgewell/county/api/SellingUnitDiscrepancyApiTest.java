@@ -98,49 +98,25 @@ class SellingUnitDiscrepancyApiTest {
         .body("lines.sellingUnitId", contains(i(s.crate()), i(s.pack())));
   }
 
-  private static String ofProduct(long product, String received) {
-    return "{\"productId\":" + product + ",\"receivedQuantity\":" + received + "}";
-  }
-
-  // DR1: the form of a page rendered before the deploy.
-  @Test
-  void aLineThatNamesOnlyTheProductMeansTheOrdersLineByItsBaseUnit() throws SQLException {
-    CaseShop s = shop("selling-report-product");
-    fileAsReseller(s.ben(), both(s), body(ofProduct(s.ham(), "4")))
-        .then()
-        .statusCode(201)
-        .body("lines.sellingUnitId", contains(i(s.pack())))
-        .body("shortfallTotal", is(120.0f));
-    long crates = delivered(s, SellingUnitOrderingApiTest.by(s.crate(), "2"));
-    refused(
-        fileAsReseller(s.ben(), crates, body(ofProduct(s.ham(), "1"))),
-        "lines[0].productId",
-        "This item is not on the order");
-  }
-
   private static void refused(Response response, String field, String message) {
     response.then().statusCode(422).body("errors", is(Map.of(field, message)));
   }
 
   // DR2
   @Test
-  void aLineThatNamesNoItemOrTwoOrOneNotOnTheOrderIsRefusedOnTheLineAsSent()
+  void aLineThatNamesNoItemOrOneNotOnTheOrderIsRefusedOnTheLineAsSent()
       throws SQLException {
     CaseShop s = shop("selling-report-refused");
     long order = both(s);
     String key = "lines[1].sellingUnitId";
     String pack = by(s.pack(), "4");
     Map<String, String> refused = new LinkedHashMap<>();
-    refused.put("{\"receivedQuantity\":1}", "Name one item");
-    refused.put(
-        "{\"sellingUnitId\":" + s.crate() + ",\"productId\":" + s.ham() + ",\"receivedQuantity\":1}",
-        "Name one item");
+    refused.put("{\"receivedQuantity\":1}", "must not be null");
     refused.put(by(0, "1"), "must be greater than 0");
     refused.put(by(-1, "1"), "must be greater than 0");
     refused.put(by(s.kg(), "1"), "This item is not on the order");
     refused.put(by(9_999_999, "1"), "This item is not on the order");
     refused.put(pack, "This item is already on another line");
-    refused.put(ofProduct(s.ham(), "4"), "This item is already on another line");
     for (var each : refused.entrySet())
       refused(fileAsReseller(s.ben(), order, body(pack, each.getKey())), key, each.getValue());
     fileAsReseller(

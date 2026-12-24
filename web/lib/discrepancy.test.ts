@@ -165,16 +165,14 @@ describe("a report of lines that name a selling unit", () => {
     expect(file({ s3: "2", s7: "1.5", s5: "5" })).toEqual({ ok: false, errors: { lines: { s7: WHOLE } } });
   });
 
-  test("reads a form from before selling units by product, and sends it as one", () => {
-    // Product 3's line is a Kilo of 5; selling unit 3's is a Pack of 2.
-    expect(file({ "3": "4.5" })).toMatchObject({ ok: true, input: { lines: [{ productId: 3, receivedQuantity: 4.5 }] } });
-    expect(file({ "3": "5" })).toMatchObject({ ok: false, errors: { form: NOTHING } });
+  test("leaves out a number that is no line's key, though it is a product's", () => {
+    expect(file({ "3": "4.5" })).toEqual({ ok: false, errors: { lines: {}, form: NOTHING } });
   });
 
   test("ties the API's message to the line that was sent", () => {
-    const sent = [{ sellingUnitId: 7 }, { productId: 3 }];
+    const sent = [{ sellingUnitId: 7 }, { sellingUnitId: 5 }];
     expect(discrepancyApiErrors({ "lines[0].sellingUnitId": "Not on the order", "lines[1].receivedQuantity": "Too many" }, sent)).toEqual({
-      lines: { s7: "Not on the order", "3": "Too many" },
+      lines: { s7: "Not on the order", s5: "Too many" },
     });
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { itemKey, lineItem, sellingUnitsOf } from "./items";
 
-// Plan PI9, W10: what a product can be ordered by, from an API with selling units or before them.
+// Plan PI9, W10 and plan PI10, WS1: what a product can be ordered by.
 
 const longganisa = { id: 3, name: "Longganisa", unit: "Pack", fractional: false, price: 110 };
 const pack = { id: 8, unit: "Pack", fractional: false, contains: 1, price: 110 };
@@ -20,23 +20,17 @@ describe("sellingUnitsOf", () => {
     expect(sellingUnitsOf({ ...longganisa, sellingUnits }).map((s) => s.unit)).toEqual(["Case"]);
   });
 
-  it("is the product's own unit when the API is from before selling units", () => {
-    expect(sellingUnitsOf(longganisa)).toEqual([
-      { key: "3", productId: 3, sellingUnitId: undefined, name: "Longganisa", unit: "Pack", fractional: false, contains: 1, price: 110 },
-    ]);
-    // An API from before units could be edited says nothing of fractions.
-    expect(sellingUnitsOf({ id: 4, name: "Tocino", unit: "kg", price: 320 })[0].fractional).toBe(true);
+  it("is nothing for a product that comes without them", () => {
+    expect(sellingUnitsOf(longganisa)).toEqual([]);
   });
 });
 
 describe("lineItem", () => {
-  it("names a selling unit or a product, never one as the other", () => {
+  it("names a selling unit, and nothing else", () => {
     expect(lineItem("s7")).toEqual({ sellingUnitId: 7 });
-    expect(lineItem("7")).toEqual({ productId: 7 });
   });
 
   it("reads back what itemKey wrote", () => {
-    expect(lineItem(itemKey({ productId: 3, sellingUnitId: 7 }))).toEqual({ sellingUnitId: 7 });
-    expect(lineItem(itemKey({ productId: 3 }))).toEqual({ productId: 3 });
+    expect(lineItem(itemKey({ sellingUnitId: 7 }))).toEqual({ sellingUnitId: 7 });
   });
 });

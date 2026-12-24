@@ -63,12 +63,11 @@ describe("quoteInput", () => {
 
 // Plan PI9, W12: a line of a quote names a selling unit.
 describe("a quote of a product sold by more than one unit", () => {
-  const quantities = { s11: "2", s12: "1", "3": "4" };
+  const quantities = { s11: "2", s12: "1" };
 
-  test("sends a line for each unit, by its own id, and a product by its id only where an older API names no unit", () => {
+  test("sends a line for each unit, by its own id", () => {
     const checked = quoteInput({ ...draft, quantities }, "2026-11-28");
     expect(checked.ok && checked.input.lines).toEqual([
-      { productId: 3, quantity: 4 },
       { sellingUnitId: 11, quantity: 2 },
       { sellingUnitId: 12, quantity: 1 },
     ]);
@@ -82,9 +81,9 @@ describe("a quote of a product sold by more than one unit", () => {
   });
 
   test("puts the API's message on the unit that was sent", () => {
-    const sent = [{ sellingUnitId: 11 }, { sellingUnitId: 12 }, { productId: 11 }];
-    expect(apiErrors({ "lines[1].sellingUnitId": "No longer available", "lines[2].quantity": "Too many" }, sent)).toEqual({
-      quantities: { s12: "No longer available", "11": "Too many" },
+    const sent = [{ sellingUnitId: 11 }, { sellingUnitId: 12 }];
+    expect(apiErrors({ "lines[1].sellingUnitId": "No longer available", "lines[0].quantity": "Too many" }, sent)).toEqual({
+      quantities: { s12: "No longer available", s11: "Too many" },
     });
   });
 });

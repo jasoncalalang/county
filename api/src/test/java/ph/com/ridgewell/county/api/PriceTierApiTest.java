@@ -53,7 +53,7 @@ class PriceTierApiTest {
         .statusCode(200)
         .extract()
         .jsonPath()
-        .getString("products.find{it.id==" + product + "}.price");
+        .getString("products.find{it.id==" + product + "}.sellingUnits[0].price");
   }
 
   private io.restassured.path.json.JsonPath place(String token, int product, int qty, String key) {

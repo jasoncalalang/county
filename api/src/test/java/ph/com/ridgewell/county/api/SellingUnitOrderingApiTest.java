@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** An order's lines name what is ordered, not only the product (plan PI9, O1 to O6). */
+/** An order's lines name what is ordered, not only the product (plan PI9, O1, O2 and O4 to O6). */
 @QuarkusTest
 class SellingUnitOrderingApiTest {
   @Inject AgroalDataSource source;
@@ -25,11 +25,6 @@ class SellingUnitOrderingApiTest {
   /** A line that names one of a product's selling units. */
   static String by(long sellingUnit, String quantity) {
     return "{\"sellingUnitId\":" + sellingUnit + ",\"quantity\":" + quantity + "}";
-  }
-
-  /** A line as sent before selling units, by the product alone. */
-  static String of(long product, String quantity) {
-    return "{\"productId\":" + product + ",\"quantity\":" + quantity + "}";
   }
 
   static Response place(String token, String... lines) {
@@ -122,16 +117,12 @@ class SellingUnitOrderingApiTest {
 
   // O2
   @Test
-  void aLineThatNamesNoItemOrTwoOrOneAlreadyOnTheOrderIsRefusedOnTheLineAsSent()
+  void aLineThatNamesNoItemOrOneAlreadyOnTheOrderIsRefusedOnTheLineAsSent()
       throws SQLException {
     CaseShop s = shop("selling-order-refused");
     String rice = by(s.kg(), "1");
-    String none = "{\"quantity\":1}";
-    String both =
-        "{\"sellingUnitId\":" + s.crate() + ",\"productId\":" + s.ham() + ",\"quantity\":1}";
     Map<String, String> refused = new LinkedHashMap<>();
-    refused.put(none, "Name one item");
-    refused.put(both, "Name one item");
+    refused.put("{\"quantity\":1}", "must not be null");
     refused.put(by(0, "1"), "must be greater than 0");
     refused.put(by(-1, "1"), "must be greater than 0");
     for (var line : refused.entrySet())
@@ -145,16 +136,12 @@ class SellingUnitOrderingApiTest {
         .body("errors.keySet()", contains("lines[1].sellingUnitId"));
 
     String crate = by(s.crate(), "1");
-    String pack = by(s.pack(), "1");
-    String ham = of(s.ham(), "1");
-    for (var twice :
-        List.of(List.of(crate, crate), List.of(pack, ham), List.of(ham, pack), List.of(ham, ham)))
-      place(s.ben(), rice, twice.get(0), twice.get(1))
-          .then()
-          .statusCode(422)
-          .body(
-              "errors",
-              is(Map.of("lines[2].sellingUnitId", "This item is already on another line")));
+    place(s.ben(), rice, crate, crate)
+        .then()
+        .statusCode(422)
+        .body(
+            "errors",
+            is(Map.of("lines[2].sellingUnitId", "This item is already on another line")));
 
     place(s.ben(), rice, by(s.crate(), "0.5"))
         .then()
@@ -166,18 +153,6 @@ class SellingUnitOrderingApiTest {
                     "lines[1].quantity",
                     "Hamonado is sold by the Case, so enter a whole number")));
     assertEquals(0, orders(s));
-  }
-
-  // O3: the form of a page rendered before the deploy.
-  @Test
-  void aLineThatNamesOnlyTheProductOrdersItsBaseUnitBesideABiggerOne() throws SQLException {
-    CaseShop s = shop("selling-order-product");
-    long order = placed(s.ben(), of(s.ham(), "5"), by(s.crate(), "2"));
-    try (Connection c = source.getConnection()) {
-      assertEquals(
-          List.of(s.pack() + " pack 1 5.000 pack", s.crate() + " Case 24 48.000 pack"),
-          stored(c, order));
-    }
   }
 
   private void refusedOn(String token, String line, String field, String message) {
@@ -199,9 +174,8 @@ class SellingUnitOrderingApiTest {
           by(s.crate(), "1"),
           "sellingUnitId",
           "Hamonado by the Case is no longer available");
-      // By the product alone, the field that line has.
       refusedOn(
-          s.ben(), of(s.rice(), "1"), "productId", "Rice by the kg is no longer available");
+          s.ben(), by(s.kg(), "1"), "sellingUnitId", "Rice by the kg is no longer available");
       TestSql.execute(c, "UPDATE selling_unit SET active = true WHERE id = ?", s.crate());
       TestSql.execute(c, "UPDATE product SET active = false WHERE id = ?", s.ham());
       for (long sellingUnit : new long[] {s.pack(), s.crate()})
@@ -209,7 +183,6 @@ class SellingUnitOrderingApiTest {
             s.ben(), by(sellingUnit, "1"), "sellingUnitId", "Hamonado is no longer available");
     }
     place(s.ben(), by(9_999_999, "1")).then().statusCode(404).body("detail", is("Not found"));
-    place(s.ben(), of(9_999_999, "1")).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(0, orders(s));
   }
 

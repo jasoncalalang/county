@@ -504,8 +504,8 @@ describe("placing an order", () => {
   });
 });
 
-// Plan PI9, W10. Selling unit 3 is Longganisa's Pack while product 3 is Tocino, so a number read
-// as the wrong kind of id orders the wrong thing.
+// Plan PI9, W10 and plan PI10, WS1. Selling unit 3 is Longganisa's Pack while product 3 is Tocino, so
+// a number read as the wrong kind of id orders the wrong thing.
 const sold: CatalogView = {
   ...catalog,
   products: [
@@ -543,12 +543,16 @@ describe("ordering by a selling unit", () => {
     ]);
   });
 
-  test("a form from before selling units names a product, never the selling unit of that number", async () => {
-    // 1.5 is refused by selling unit 3, a Pack, and taken by product 3, whose base unit is a Kilo.
-    const { response, lines } = await place({ q3: "1.5" });
+  test("a form from before selling units places nothing and comes back as the price list is now", async () => {
+    const { response, lines } = await place({ q3: "5" });
 
-    expect(response.status).toBe(303);
-    expect(lines).toEqual([{ productId: 3, quantity: 1.5 }]);
+    expect(response.status).toBe(422);
+    expect(lines).toBeUndefined();
+    const page = await response.text();
+    expect(page).toContain("<p>Add at least one product.</p>");
+    // Neither product 3, Tocino, nor selling unit 3, Longganisa's Pack, takes the 5.
+    for (const row of ["qs3", "qs7", "qs5"]) expect(page).toContain(`name="${row}" value="0"`);
+    expect(page).not.toContain('name="q3"');
   });
 });
 
@@ -654,15 +658,6 @@ describe("a refusal on a row of a selling unit", () => {
     );
 
     expect(page).toContain("<p>Longganisa by the Case is no longer available.</p>");
-  });
-
-  test("a form from before selling units comes back on the row of the product's base unit", async () => {
-    const page = await refused({ q1: "3", q3: "1.2345" });
-
-    expect(page).toContain('<a href="#qs5">Tocino, Kilo: Enter a number from 0 to 9999, with up to 3 decimals.</a>');
-    expect(page).toContain('class="row bad" for="qs5"');
-    expect(page).toContain('name="qs5" value="1.2345"');
-    expect(page).toContain('name="qs3" value="3"');
   });
 });
 

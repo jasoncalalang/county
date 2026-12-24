@@ -170,7 +170,6 @@ class LegacyColumnsUnreadApiTest {
     SellingUnitCatalogApiTest.list(token)
         .body("products.unit", contains("pack"))
         .body("products.fractional", contains(false))
-        .body("products.price", contains(price))
         .body("products[0].sellingUnits.price", contains(price));
   }
 
@@ -210,8 +209,8 @@ class LegacyColumnsUnreadApiTest {
         .body("total", is(price));
   }
 
-  private static ValidatableResponse placed(String token, long product) {
-    return SellingUnitOrderingApiTest.place(token, SellingUnitOrderingApiTest.of(product, "1"))
+  private static ValidatableResponse placed(String token, long sellingUnit) {
+    return SellingUnitOrderingApiTest.place(token, SellingUnitOrderingApiTest.by(sellingUnit, "1"))
         .then()
         .statusCode(201);
   }
@@ -239,7 +238,7 @@ class LegacyColumnsUnreadApiTest {
     try (Connection c = source.getConnection()) {
       stale(c, s.ham());
       SellingUnitFixtures.tierPrice(c, s.tenant(), s.pack(), s.gold(), "100");
-      theLineIs(placed(s.rosa(), s.ham()), 100.0f);
+      theLineIs(placed(s.rosa(), s.pack()), 100.0f);
       TestSql.execute(
           c,
           "INSERT INTO product_tier_price(tenant_id,product_id,price_tier_id,price) VALUES"
@@ -247,19 +246,19 @@ class LegacyColumnsUnreadApiTest {
           s.tenant(),
           s.ham(),
           s.gold());
-      theLineIs(placed(s.rosa(), s.ham()), 100.0f);
-      theLineIs(placed(s.ben(), s.ham()), 120.0f);
+      theLineIs(placed(s.rosa(), s.pack()), 100.0f);
+      theLineIs(placed(s.ben(), s.pack()), 120.0f);
       empty(c, s.ham());
-      theLineIs(placed(s.ben(), s.ham()), 120.0f);
+      theLineIs(placed(s.ben(), s.pack()), 120.0f);
 
       // What the release that stops writing leaves in the lines' own column.
-      var order = placed(s.ben(), s.ham());
+      var order = placed(s.ben(), s.pack());
       long id = order.extract().jsonPath().getLong("id");
       TestSql.execute(c, "UPDATE order_line SET unit = 'kg' WHERE order_id = ?", id);
       theLineIs(given().basePath("").get("/api/orders/" + id).then().statusCode(200), 120.0f);
       long quote =
           SellingUnitQuoteApiTest.create(
-                  s.base().ben(), SellingUnitOrderingApiTest.of(s.ham(), "1"))
+                  s.base().ben(), SellingUnitOrderingApiTest.by(s.pack(), "1"))
               .then()
               .statusCode(201)
               .extract()

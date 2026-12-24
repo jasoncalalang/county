@@ -982,6 +982,12 @@ async function productIdOf(request: APIRequestContext, name: string): Promise<nu
 }
 
 /** The price of a product's base unit on a tier. */
+/** The selling unit of the product's base unit, which an order's line names. */
+async function baseUnitOf(request: APIRequestContext, name: string): Promise<number> {
+  const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  return items.find((product: { name: string }) => product.name === name).sellingUnits[0].id;
+}
+
 async function putTierPrice(request: APIRequestContext, productId: number, tierId: number, price: number) {
   const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
   const base = items.find((product: { id: number }) => product.id === productId).sellingUnits[0].id;
@@ -998,7 +1004,7 @@ const ORDINARY_LINES: Lines = [
 const resellerApi = (link: string) => link.replace("/order/", "/api/order/");
 
 async function lineBodies(request: APIRequestContext, lines: Lines) {
-  return Promise.all(lines.map(async ([name, quantity]) => ({ productId: await productIdOf(request, name), quantity })));
+  return Promise.all(lines.map(async ([name, quantity]) => ({ sellingUnitId: await baseUnitOf(request, name), quantity })));
 }
 
 /** An order placed through the reseller's link, as her order page does. */
@@ -1104,7 +1110,7 @@ type Received = [productName: string, received: number][];
 /** A short-delivery report, filed by the owner, or by the reseller when her order link is given. */
 async function fileReport(request: APIRequestContext, orderId: number, received: Received, note: string, link?: string) {
   const lines = await Promise.all(
-    received.map(async ([name, receivedQuantity]) => ({ productId: await productIdOf(request, name), receivedQuantity })),
+    received.map(async ([name, receivedQuantity]) => ({ sellingUnitId: await baseUnitOf(request, name), receivedQuantity })),
   );
   const filed = link
     ? await request.post(`${resellerApi(link)}/orders/${orderId}/discrepancy`, { data: { idempotencyKey: randomUUID(), note, lines } })
@@ -1412,7 +1418,7 @@ test("ordering hours: the owner sets hours and closed days on Settings, and the 
   await expect(page.getByText("Longganisa Hamonado")).toBeVisible();
   const token = link.split("/order/")[1];
   const direct = await request.post(`${API}/order/${token}/orders`, {
-    data: { lines: [{ productId: 1, quantity: 1 }], idempotencyKey: randomUUID() },
+    data: { lines: await lineBodies(request, [["Longganisa Hamonado", 1]]), idempotencyKey: randomUUID() },
   });
   expect(direct.status()).toBe(422);
   expect((await direct.json()).detail).toBe("Ordering is closed");
@@ -1756,17 +1762,17 @@ test("the other readers see past the first page: New quote, Order detail, Quote 
   const last = RESELLERS[50];
   const found = await (await request.get(`${API}/resellers?q=${encodeURIComponent(last[0])}`, { headers: OWNER })).json();
   const reseller = found.items[0];
-  const products = (await (await request.get(`${API}/products?limit=200`, { headers: OWNER })).json()).items as { id: number }[];
+  const products = (await (await request.get(`${API}/products?limit=200`, { headers: OWNER })).json()).items as { sellingUnits: { id: number }[] }[];
   const token = links[50].split("/").pop();
   const placed = await request.post(`${API}/order/${token}/orders`, {
-    data: { lines: [{ productId: products[0].id, quantity: 2 }], note: "", idempotencyKey: randomUUID() },
+    data: { lines: [{ sellingUnitId: products[0].sellingUnits[0].id, quantity: 2 }], note: "", idempotencyKey: randomUUID() },
   });
   expect(placed.status()).toBe(201);
   const order = await placed.json();
   const quote = await (
     await request.post(`${API}/quotes`, {
       headers: OWNER,
-      data: { resellerId: reseller.id, expiresOn: "2026-12-20", lines: [{ productId: products[1].id, quantity: 3 }] },
+      data: { resellerId: reseller.id, expiresOn: "2026-12-20", lines: [{ sellingUnitId: products[1].sellingUnits[0].id, quantity: 3 }] },
     })
   ).json();
   const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Suki" } })).json();
@@ -1790,9 +1796,9 @@ test("the other readers see past the first page: New quote, Order detail, Quote 
 test("an API from before paging: Products and Resellers show every row with no search and no Load more, and Order detail shows the mobile", async ({ browser, baseURL, request }) => {
   const links = await freshBusiness(request, { products: ITEMS, resellers: RESELLERS });
   expect((await request.post(`${API}/__now`, { data: { at: "2026-12-02T02:00:00Z" } })).status()).toBe(204);
-  const products = (await (await request.get(`${API}/products?limit=200`, { headers: OWNER })).json()).items as { id: number }[];
+  const products = (await (await request.get(`${API}/products?limit=200`, { headers: OWNER })).json()).items as { sellingUnits: { id: number }[] }[];
   const placed = await request.post(`${API}/order/${links[50].split("/").pop()}/orders`, {
-    data: { lines: [{ productId: products[0].id, quantity: 2 }], note: "", idempotencyKey: randomUUID() },
+    data: { lines: [{ sellingUnitId: products[0].sellingUnits[0].id, quantity: 2 }], note: "", idempotencyKey: randomUUID() },
   });
   expect(placed.status()).toBe(201);
   const order = await placed.json();

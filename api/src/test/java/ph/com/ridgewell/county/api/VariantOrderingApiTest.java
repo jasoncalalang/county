@@ -2,8 +2,13 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.DiscrepancyFixtures.body;
+import static ph.com.ridgewell.county.api.DiscrepancyFixtures.fileAsOwner;
+import static ph.com.ridgewell.county.api.DiscrepancyFixtures.fileAsReseller;
+import static ph.com.ridgewell.county.api.DiscrepancyFixtures.readAsReseller;
 import static ph.com.ridgewell.county.api.SellingUnitCatalogApiTest.list;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
@@ -95,6 +100,50 @@ class VariantOrderingApiTest {
     save(s.ham(), s.small(), variant("250 g", false)).then().statusCode(200);
     save(s.ham(), s.large(), variant("500 g", false)).then().statusCode(200);
     list(s.ben()).body("products.id", contains(i(s.rice())));
+  }
+
+  // L5
+  @Test
+  @TestSecurity(
+      user = "variant-product-line",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-product-line")})
+  void aLineThatNamesOnlyAProductIsRefusedOnTheSellingUnitItDoesNotName() throws SQLException {
+    SizeShop s = shop("variant-product-line");
+    String missing = "lines[0].sellingUnitId";
+    String rice = "{\"productId\":" + s.rice() + ",\"quantity\":1}";
+    refused(place(s.ben(), rice), missing, "must not be null");
+    refused(SellingUnitQuoteApiTest.create(s.base().ben(), rice), missing, "must not be null");
+    assertEquals(List.of(), lines(s));
+
+    long order = delivered(s);
+    String received = "{\"productId\":" + s.ham() + ",\"receivedQuantity\":0}";
+    for (var filed :
+        List.of(fileAsReseller(s.ben(), order, body(received)), fileAsOwner(order, body(received))))
+      refused(filed, missing, "must not be null");
+    readAsReseller(s.ben(), order).then().statusCode(404);
+
+    // Beside a selling unit, a product is a field the API does not know, like any other.
+    String kg = "{\"sellingUnitId\":" + s.kg() + ",\"productId\":" + s.ham() + ",\"quantity\":1}";
+    place(s.ben(), kg).then().statusCode(201).body("lines.productId", contains(i(s.rice())));
+  }
+
+  // PV2
+  @Test
+  void aListedProductHasNoPriceAndEachOfItsSellingUnitsItsOwn() throws SQLException {
+    SizeShop s = shop("variant-list-price");
+    list(s.ben())
+        .body(
+            "products[0].keySet()",
+            containsInAnyOrder(
+                "id",
+                "name",
+                "unit",
+                "fractional",
+                "minOrderQuantity",
+                "orderedQuantity",
+                "sellingUnits"))
+        .body("products[0].sellingUnits.price", contains(120.0f, 220.0f));
   }
 
   // S4
@@ -267,24 +316,24 @@ class VariantOrderingApiTest {
     };
     for (Response report :
         List.of(
-            DiscrepancyFixtures.fileAsReseller(
-                s.ben(), byReseller, DiscrepancyFixtures.body(received)),
-            DiscrepancyFixtures.fileAsOwner(byOwner, DiscrepancyFixtures.body(received))))
+            fileAsReseller(
+                s.ben(), byReseller, body(received)),
+            fileAsOwner(byOwner, body(received))))
       report
           .then()
           .statusCode(201)
           .body("lines.sellingUnitId", contains(i(s.smallPack()), i(s.largePack())))
           .body("lines.variantLabel", contains(LABELS))
           .body("shortfallTotal", is(340.0f));
-    DiscrepancyFixtures.readAsReseller(s.ben(), byOwner)
+    readAsReseller(s.ben(), byOwner)
         .then()
         .statusCode(200)
         .body("lines.variantLabel", contains(LABELS));
 
     refused(
-        DiscrepancyFixtures.fileAsOwner(
+        fileAsOwner(
             delivered(s),
-            DiscrepancyFixtures.body(
+            body(
                 SellingUnitDiscrepancyApiTest.by(s.smallPack(), "0.5"),
                 SellingUnitDiscrepancyApiTest.by(s.largePack(), "0"))),
         "lines[0].receivedQuantity",

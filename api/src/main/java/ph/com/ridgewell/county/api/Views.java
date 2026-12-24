@@ -412,6 +412,7 @@ public final class Views {
                 "tier_price_set",
                 "tier_price_cleared",
                 "unit_created",
+                "unit_updated",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",

@@ -42,11 +42,8 @@ public class Units {
       throw Refusal.conflict("A business has at most " + UnitRules.MAX_UNITS + " units");
     var unit = new Unit();
     unit.tenantId = caller.tenantId();
-    unit.name = input.name().trim();
     unit.fractional = input.fractional();
-    unit.persist();
-    Unit.flush();
-    var saved = view(unit);
+    var saved = save(unit, input.name());
     auditLog.record(
         caller,
         Times.now(clock),
@@ -54,6 +51,37 @@ public class Units {
         Audit.Target.unit(saved.id()),
         AuditChanges.created(saved));
     return saved;
+  }
+
+  /**
+   * Renames, retires or restores a unit. Products keep working under a retired one, and what was
+   * already written with it keeps the name it had. Whether it takes fractions never changes.
+   */
+  @Transactional
+  public Results.Unit update(String subject, long id, Requests.UnitEdit input) {
+    var caller = tenants.caller(subject);
+    tenants.locked(caller);
+    var unit =
+        Unit.<Unit>find("tenantId = ?1 and id = ?2", caller.tenantId(), id)
+            .firstResultOptional()
+            .orElseThrow(Refusal::notFound);
+    var before = view(unit);
+    if (input.active() != null) unit.active = input.active();
+    var saved = save(unit, input.name());
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.UNIT_UPDATED,
+        Audit.Target.unit(id),
+        AuditChanges.unit(before, saved));
+    return saved;
+  }
+
+  private static Results.Unit save(Unit unit, String name) {
+    unit.name = name.trim();
+    unit.persist();
+    Unit.flush();
+    return view(unit);
   }
 
   /** Gives a new business the three units each one starts with. */

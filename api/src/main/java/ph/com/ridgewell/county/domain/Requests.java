@@ -31,6 +31,9 @@ public final class Requests {
   /** A new unit: its name, and whether it takes fractions, which nothing changes afterwards. */
   public record Unit(String name, boolean fractional) {}
 
+  /** A unit's new name, and whether it is in use; null keeps what is stored. */
+  public record UnitEdit(String name, Boolean active) {}
+
   /**
    * A product's name, unit, price and minimum order per delivery date. {@code active} and {@code
    * minOrderQuantity} are null when the caller left them unset: the stored value is kept.

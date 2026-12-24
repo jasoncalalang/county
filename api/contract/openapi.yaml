@@ -62,6 +62,7 @@ components:
           - tier_price_set
           - tier_price_cleared
           - unit_created
+          - unit_updated
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -1386,6 +1387,17 @@ components:
           pattern: \S
           maxLength: 20
         fractional:
+          type: boolean
+    UnitEdit:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          pattern: \S
+          maxLength: 20
+        active:
           type: boolean
     UnitView:
       description: One of the business's own units
@@ -3478,6 +3490,39 @@ paths:
         required: true
       responses:
         "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Unit
+      security:
+      - SecurityScheme: []
+  /api/units/{id}:
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnitEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
           content:
             application/json:
               schema:

@@ -6,7 +6,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
@@ -47,5 +49,12 @@ public class OwnerUnitResource {
     return Response.status(201)
         .entity(UnitViews.unit(units.create(subject(), input.toRequest())))
         .build();
+  }
+
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("units/{id}")
+  public Views.Unit unit(@PathParam("id") long id, @NotNull @Valid Inputs.UnitEdit input) {
+    return UnitViews.unit(units.update(subject(), id, input.toRequest()));
   }
 }

@@ -71,6 +71,13 @@ public final class Inputs {
     }
   }
 
+  /** A saved unit. It has no {@code fractional}: a body that carries one changes nothing. */
+  public record UnitEdit(@NotBlank @Size(max = 20) @Storable String name, Boolean active) {
+    Requests.UnitEdit toRequest() {
+      return new Requests.UnitEdit(name, active);
+    }
+  }
+
   public record Product(
       @NotBlank @Size(max = 80) @Storable String name,
       @Pattern(regexp = "pack|kg|pc") @NotNull String unit,

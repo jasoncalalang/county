@@ -77,7 +77,7 @@ test("the orders file guards both cells, and the three sales files agree", async
   const byReseller = await download(owner, "Sales by reseller");
   expect(byReseller.records.slice(1)).toEqual([`${quoted(`'${NAME}`)},${quoted("0917 123 4567")},1,1200.00,0.00,1200.00`]);
   const byProduct = await download(owner, "Sales by product");
-  expect(byProduct.records.slice(1)).toEqual([`${quoted("Longganisa Hamonado")},${quoted("pack")},10,1200.00`]);
+  expect(byProduct.records.slice(1)).toEqual([`${quoted("Longganisa Hamonado")},${quoted("pack")},10,1200.00,${quoted("")}`]);
   const byDate = await download(owner, "Sales by delivery date");
   expect(byDate.records.slice(1)).toEqual([`${date},1,1200.00,0.00,1200.00`]);
   await owner.context().close();

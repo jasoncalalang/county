@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   formatClock,
   formatLongDate,
+  formatLongDateTime,
   formatMobile,
   formatMoney,
   formatPlaced,
@@ -41,5 +42,10 @@ describe("format", () => {
     expect(manilaClock("2026-12-02T09:00:00Z")).toBe("17:00");
     expect(manilaClock("2026-12-02T16:00:00Z")).toBe("00:00");
     expect(manilaClock("2026-12-02T15:59:00Z")).toBe("23:59");
+  });
+
+  test("an instant reads as its Manila date and clock time, a day ahead of UTC after 16:00", () => {
+    expect(formatLongDateTime("2026-12-31T16:30:00Z")).toBe("Fri, 1 Jan 2027, 00:30");
+    expect(formatLongDateTime("2026-12-31T15:59:00Z")).toBe("Thu, 31 Dec 2026, 23:59");
   });
 });

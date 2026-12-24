@@ -71,7 +71,7 @@ class ProductImportApiTest {
         .body("items.unit", contains("pack", "kg", "pc"))
         .body("items.price", contains(120.00f, 95.50f, 0.01f))
         .body("items.active", contains(true, true, true))
-        .body("items.minOrderQuantity", contains(0f, 1.5f, 0f));
+        .body("items.minOrderQuantity", contains(0, 1.5f, 0));
     assertEquals(List.of("120.00", "95.50", "0.01"), column(stored(tenant), "price"));
   }
 

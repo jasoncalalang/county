@@ -19,8 +19,8 @@ public final class ReportRows {
   public static final int MAX_STATEMENT_ORDERS = 1_000;
 
   /**
-   * One line of an order, with the line's captured product, unit and price, and what that unit
-   * contained of which base unit (ADR 0012).
+   * One line of an order, with the line's captured product, variant, unit and price, and what that
+   * unit contained of which base unit (ADR 0012).
    */
   public record OrderLine(
       long orderNumber,
@@ -38,7 +38,8 @@ public final class ReportRows {
       String note,
       int contains,
       BigDecimal baseQuantity,
-      String baseUnit) {}
+      String baseUnit,
+      String variantLabel) {}
 
   /** A reseller's delivered orders in the period: how many, what they come to, and paid or not. */
   public record ResellerSales(
@@ -49,9 +50,13 @@ public final class ReportRows {
       BigDecimal paid,
       BigDecimal unpaid) {}
 
-  /** A product's delivered quantity and sales in the period, under its current name and unit. */
+  /** A variant's delivered quantity and sales in the period, under its current names and unit. */
   public record ProductSales(
-      String productName, String unit, BigDecimal quantity, BigDecimal sales) {}
+      String productName,
+      String unit,
+      BigDecimal quantity,
+      BigDecimal sales,
+      String variantLabel) {}
 
   /** A delivery date's delivered orders: how many, what they come to, and paid or not. */
   public record DateSales(

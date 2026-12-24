@@ -32,12 +32,14 @@ final class ReportCsv {
           "Note",
           "Contains",
           "Base quantity",
-          "Base unit");
+          "Base unit",
+          "Variant");
 
   static final List<String> SALES_BY_RESELLER =
       List.of("Reseller", "Mobile", "Orders", "Sales", "Paid", "Unpaid");
 
-  static final List<String> SALES_BY_PRODUCT = List.of("Product", "Unit", "Quantity", "Sales");
+  static final List<String> SALES_BY_PRODUCT =
+      List.of("Product", "Unit", "Quantity", "Sales", "Variant");
 
   static final List<String> SALES_BY_DATE =
       List.of("Delivery date", "Orders", "Sales", "Paid", "Unpaid");
@@ -63,7 +65,8 @@ final class ReportCsv {
                 Csv.text(l.note()),
                 Integer.toString(l.contains()),
                 Csv.quantity(l.baseQuantity()),
-                Csv.text(l.baseUnit())));
+                Csv.text(l.baseUnit()),
+                Csv.text(l.variantLabel())));
   }
 
   static byte[] salesByReseller(List<ReportRows.ResellerSales> rows) {
@@ -89,7 +92,8 @@ final class ReportCsv {
                 Csv.text(r.productName()),
                 Csv.text(r.unit()),
                 Csv.quantity(r.quantity()),
-                Csv.money(r.sales())));
+                Csv.money(r.sales()),
+                Csv.text(r.variantLabel())));
   }
 
   static byte[] salesByDate(List<ReportRows.DateSales> rows) {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ProductInput, Unit } from "../api-types";
 import { ApiError } from "./api";
 import {
   errorLabel,
@@ -8,8 +9,10 @@ import {
   importPath,
   importedMessage,
   newDraft,
+  readImportFile,
   readProductRows,
   readResellerRows,
+  refusedImport,
   rowCount,
   templateCsv,
   templateFilename,
@@ -25,7 +28,7 @@ const PRICE = "Enter a price above ₱0.00.";
 const NO_ROWS = "The file has no rows under its first line";
 const MOST = "Use at most 500 rows in a file";
 
-const product = (name: string, unit = "pack", price = 120, minOrderQuantity = 0) => ({ name, unit, price, active: true, minOrderQuantity });
+const product = (name: string, unit: Unit = "pack", price = 120, minOrderQuantity = 0): ProductInput => ({ name, unit, price, active: true, minOrderQuantity });
 
 describe("the first line of a products file", () => {
   it("names the columns in any order and case, minimum left out or not", () => {
@@ -205,6 +208,71 @@ describe("importFailure", () => {
   it("is try again for an older API's 404, a refusal with no field and a lost connection", () => {
     for (const status of [404, 422, 500]) expect(failure(status)).toBe("Could not import, try again");
     expect(importFailure(new TypeError("Failed to fetch"))).toBe("Could not import, try again");
+  });
+});
+
+describe("readImportFile", () => {
+  const KEY = "0b0f7f0e-0000-4000-8000-000000000002";
+  const file = (text: string | Uint8Array) => {
+    const bytes = typeof text === "string" ? new TextEncoder().encode(text) : text;
+    return { size: bytes.length, arrayBuffer: async () => bytes.slice().buffer };
+  };
+
+  it("makes a file of its kind a draft with a new key", async () => {
+    const newKey = vi.fn(() => KEY);
+    expect(await readImportFile(file("name,unit,price\n\nHamonado,pack,120\n"), "products", newKey)).toEqual({
+      count: 1,
+      draft: { key: KEY, rows: [product("Hamonado")], lines: [3] },
+      errors: [],
+    });
+    expect(await readImportFile(file("name,mobile\nBen,0917"), "resellers", newKey)).toMatchObject({ draft: { rows: [{ name: "Ben", mobile: "0917" }] } });
+    expect(newKey).toHaveBeenCalledTimes(2);
+  });
+
+  it("makes no draft of a file with a wrong line, or that is not UTF-8", async () => {
+    const newKey = vi.fn(() => KEY);
+    expect(await readImportFile(file("name,unit,price\nHamonado,pack,free\nTocino,kg,1\n"), "products", newKey)).toEqual({
+      count: 2,
+      draft: null,
+      errors: [{ line: 2, column: "Price", message: PRICE }],
+    });
+    expect(await readImportFile(file(new Uint8Array([0x6e, 0xf1])), "products", newKey)).toEqual({
+      count: 0,
+      draft: null,
+      errors: [],
+      message: "Save the file as CSV UTF-8 (Comma delimited) and try again",
+    });
+    expect(newKey).not.toHaveBeenCalled();
+  });
+
+  it("refuses a large file by its size, before it reads a byte", async () => {
+    const arrayBuffer = vi.fn(async () => new ArrayBuffer(0));
+    expect(await readImportFile({ size: 1_000_001, arrayBuffer }, "products", () => KEY)).toMatchObject({ draft: null, message: "The file is larger than 1 MB" });
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
+  it("says so when the browser cannot read the file, such as one moved since it was chosen", async () => {
+    const gone = { size: 10, arrayBuffer: () => Promise.reject(new DOMException("gone", "NotFoundError")) };
+    expect(await readImportFile(gone, "products", () => KEY)).toMatchObject({ draft: null, message: "Could not read the file, choose it again" });
+  });
+});
+
+describe("refusedImport", () => {
+  const chosen = { count: 2, draft: { key: "k", rows: [product("Hamonado"), product("Tocino")], lines: [2, 4] }, errors: [] };
+
+  it("drops the draft when the API named a line, for the file has to change", () => {
+    const refusal = new ApiError({ status: 422, errors: { "rows[1].name": "An active product already has this name" } });
+    expect(refusedImport(chosen, refusal)).toEqual({ count: 2, draft: null, errors: [{ line: 4, column: "Name", message: "An active product already has this name" }] });
+  });
+
+  it("keeps the draft and its key when no line is named, so that a second try is the same import", () => {
+    expect(refusedImport(chosen, new ApiError({ status: 500 }))).toEqual({ ...chosen, message: "Could not import, try again" });
+    expect(refusedImport({ ...chosen, message: "Could not import, try again" }, new ApiError({ status: 413 }))).toEqual({ ...chosen, message: "The file is larger than 1 MB" });
+    expect(refusedImport(chosen, new ApiError({ status: 422, errors: { rows: "Send 1 to 500 rows" } }))).toEqual({ ...chosen, message: "Send 1 to 500 rows" });
+  });
+
+  it("says nothing on a 401, already on the way to sign-in", () => {
+    expect(refusedImport(chosen, new ApiError({ status: 401 }))).toEqual(chosen);
   });
 });
 

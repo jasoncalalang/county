@@ -3039,3 +3039,204 @@ test("statement: opened after Reports, its From and To are its own inputs", asyn
   await page.getByRole("button", { name: "Show", exact: true }).click();
   await expect(page.getByRole("main").getByText("Mon, 1 Jun 2099 to Tue, 30 Jun 2099").filter({ visible: true })).toBeVisible();
 });
+
+// Import (plan PI8). The page reads the file and names every bad line; the API takes the rows, all
+// or none, and refuses what only it can know. The files are bytes made here, never files on disk.
+const csvFile = (text: string | Buffer, name = "list.csv") => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+const importSection = (page: Page, kind: "products" | "resellers") => page.getByRole("region", { name: `Import ${kind}` });
+const chooseFile = (section: Locator, text: string | Buffer, name?: string) => section.getByLabel("Choose a CSV file").setInputFiles(csvFile(text, name));
+const importButton = (section: Locator) => section.getByRole("button", { name: "Import", exact: true });
+const THREE_PRODUCTS = 'name,unit,price,minimum\r\nHamonado,pack,120,\r\nTocino,KG,"1,320.50",1.5\r\n=1+1,pc,15,3\r\n';
+
+async function listed(request: APIRequestContext, kind: "products" | "resellers"): Promise<string[]> {
+  const answer = await (await request.get(`${API}/${kind}`, { headers: OWNER })).json();
+  return (answer.rows ?? answer.items ?? answer).map((row: { name: string }) => row.name).sort();
+}
+
+test("import: from Products, the owner picks a file, sees 3 rows, imports them and finds them on Products", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  const addresses = apiAddresses(page);
+  await page.goto("/products");
+  await expect(page.getByRole("heading", { name: "No products yet" })).toBeVisible();
+  await page.getByRole("link", { name: "Import", exact: true }).click();
+  await expect(page).toHaveURL(/\/import$/);
+  await expect(page.getByRole("heading", { name: "Import", exact: true })).toBeVisible();
+
+  const section = importSection(page, "products");
+  await expect(importButton(section)).toBeDisabled();
+  await chooseFile(section, THREE_PRODUCTS);
+  await expect(section.getByText("3 rows", { exact: true })).toBeVisible();
+  await importButton(section).click();
+  await expect(section.getByText("Imported 3 products", { exact: true })).toBeVisible();
+  // The file is done: a second click has nothing to import.
+  await expect(importButton(section)).toBeDisabled();
+  await shot(page, "import");
+
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Products", exact: true }).click();
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row", { name: /Hamonado/ })).toContainText("₱120.00");
+  await expect(table.getByRole("row", { name: /Tocino/ })).toContainText("₱1,320.50");
+  await expect(table.getByRole("row", { name: /Tocino/ })).toContainText("1.5 kg");
+  await expect(table.getByRole("row", { name: /=1\+1/ })).toContainText("3 pc");
+  expect(addresses.filter((address) => address.includes("import"))).toEqual([expect.stringMatching(/\/api\/imports\/products$/)]);
+  expect(errors).toEqual([]);
+});
+
+test("import: resellers come in from their own link, and each kind's template is a file the page accepts", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  await expect(page.getByRole("heading", { name: "No resellers yet" })).toBeVisible();
+  await page.getByRole("link", { name: "Import", exact: true }).click();
+  for (const [kind, imported] of [
+    ["products", "Imported 1 product"],
+    ["resellers", "Imported 1 reseller"],
+  ] as const) {
+    const section = importSection(page, kind);
+    const saved = page.waitForEvent("download");
+    await section.getByRole("button", { name: "Download a template" }).click();
+    const file = await saved;
+    expect(file.suggestedFilename()).toBe(`county-${kind}-template.csv`);
+    await chooseFile(section, await readFile((await file.path())!));
+    await expect(section.getByText("1 row", { exact: true })).toBeVisible();
+    await importButton(section).click();
+    await expect(section.getByText(imported, { exact: true })).toBeVisible();
+  }
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Resellers", exact: true }).click();
+  await expect(page.getByRole("table").getByRole("row", { name: /Aling Rosa/ })).toContainText("0917 123 4567");
+});
+
+test("import: a file with a bad price names its line and column, and nothing can be imported until a good file is chosen", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/import");
+  const section = importSection(page, "products");
+  await chooseFile(section, "name,unit,price\r\nHamonado,pack,120\r\nTocino,kg,free\r\n");
+  await expect(section.getByText("2 rows", { exact: true })).toBeVisible();
+  const wrong = section.getByRole("listitem");
+  await expect(wrong).toHaveCount(1);
+  await expect(wrong).toHaveText("Line 3, Price: Enter a price above ₱0.00.");
+  await expect(importButton(section)).toBeDisabled();
+  await shot(page, "import-bad-price");
+
+  // A file that is not UTF-8 is refused whole, and the line of the file before it is gone.
+  await chooseFile(section, Buffer.from([0x6e, 0x61, 0x6d, 0x65, 0x0a, 0xf1]));
+  await expect(section.getByText("Save the file as CSV UTF-8 (Comma delimited) and try again")).toBeVisible();
+  await expect(wrong).toHaveCount(0);
+  await expect(importButton(section)).toBeDisabled();
+
+  await chooseFile(section, "name,unit,price\r\nHamonado,pack,120\r\nTocino,kg,320\r\n");
+  await expect(section.getByText("Save the file as CSV UTF-8 (Comma delimited) and try again")).toHaveCount(0);
+  await expect(importButton(section)).toBeEnabled();
+  // The other kind's section has a file of its own.
+  await expect(importButton(importSection(page, "resellers"))).toBeDisabled();
+  expect(await listed(request, "products")).toEqual([]);
+});
+
+test("import: the rows the API refuses are named by their lines in the file, and none of the file is created", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Hamonado", "pack", 120]], resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/import");
+  const products = importSection(page, "products");
+  // The blank line counts: the lines are the file's own.
+  await chooseFile(products, "name,unit,price\r\nTocino,kg,320\r\n\r\nhamonado,pack,99\r\nTOCINO,kg,1\r\n");
+  await expect(products.getByText("3 rows", { exact: true })).toBeVisible();
+  await importButton(products).click();
+  await expect(products.getByRole("listitem")).toHaveText([
+    "Line 4, Name: An active product already has this name",
+    "Line 5, Name: This name is in the file more than once",
+  ]);
+  await expect(importButton(products)).toBeDisabled();
+
+  const resellers = importSection(page, "resellers");
+  await chooseFile(resellers, "name,mobile\r\nBen,6.39171E+11\r\nCora,+639171234567\r\n");
+  await importButton(resellers).click();
+  await expect(resellers.getByRole("listitem")).toHaveText([
+    "Line 2, Mobile: Enter a Philippine mobile number",
+    "Line 3, Mobile: Another reseller already has this number",
+  ]);
+  expect(await listed(request, "products")).toEqual(["Hamonado"]);
+  expect(await listed(request, "resellers")).toEqual(["Aling Rosa"]);
+});
+
+test("import: after a request whose answer was lost, a second click creates the rows once", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  expect((await request.post(`${API}/__lose-import`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/import");
+  const section = importSection(page, "products");
+  await chooseFile(section, THREE_PRODUCTS);
+  await importButton(section).click();
+  await expect(section.getByText("Could not import, try again", { exact: true })).toBeVisible();
+  await importButton(section).click();
+  await expect(section.getByText("Imported 3 products", { exact: true })).toBeVisible();
+  await expect(section.getByText("Could not import, try again")).toHaveCount(0);
+  expect(await listed(request, "products")).toEqual(["=1+1", "Hamonado", "Tocino"]);
+});
+
+test("import: staff have no link, and /import says only the owner can open it and asks the API for nothing", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  expect((await request.post(`${API}/imports/products`, { headers: OWNER, data: { idempotencyKey: randomUUID(), rows: [] } })).status()).toBe(403);
+  const page = await signedIn(browser, baseURL!);
+  const addresses = apiAddresses(page);
+  for (const [path, row] of [
+    ["/products", /Longganisa Hamonado/],
+    ["/resellers", /Aling Rosa/],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("table").getByRole("row", { name: row })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Import", exact: true })).toHaveCount(0);
+  }
+  await page.goto("/import");
+  await expect(page.getByText("Only the owner can open this page")).toBeVisible();
+  await expect(page.getByLabel("Choose a CSV file")).toHaveCount(0);
+  expect(addresses.filter((address) => address.includes("/api/imports"))).toEqual([]);
+});
+
+test("import: signed out, /import sends you to sign in", async ({ page }) => {
+  await page.goto("/import");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("import: an API from before it answers 404, and the page says so in plain words", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/import");
+  const section = importSection(page, "resellers");
+  await chooseFile(section, "name,mobile\r\nBen,0917 123 4567\r\n");
+  await importButton(section).click();
+  await expect(section.getByText("Could not import, try again", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/import$/);
+  expect(errors).toEqual([]);
+});
+
+test("phone: Import fits 390 px with a long file name and a list of errors, and so do Products and Resellers with its link", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  for (const path of ["/products", "/resellers"]) {
+    await page.goto(path);
+    const link = page.getByRole("link", { name: "Import", exact: true });
+    await expect(link).toBeVisible();
+    await expectFits(page, `${path} with the Import link`);
+    await expectInView(link, "Import");
+  }
+  await page.goto("/import");
+  const section = importSection(page, "products");
+  await chooseFile(section, `name,unit,price,minimum\r\n${"x".repeat(81)},pack,free,0.5\r\n${"Ham,pack,120,1,200\r\n"}`, `${unbroken("f", 120)}.csv`);
+  await expect(section.getByRole("listitem")).toHaveCount(4);
+  await expectFits(page, "Import with errors");
+  for (const [control, what] of [
+    [section.getByLabel("Choose a CSV file"), "Choose a CSV file"],
+    [section.getByRole("button", { name: "Download a template" }), "Download a template"],
+    [importButton(section), "Import"],
+  ] as const) {
+    await expectInView(control, what);
+  }
+  await shot(page, "import-phone");
+});

@@ -131,6 +131,24 @@ export function newDraft<T>(read: { rows: T[]; lines: number[] }, newKey: () => 
   return { key: newKey(), rows: read.rows, lines: read.lines };
 }
 
+/** What the screen holds of a chosen file: its rows to import, or everything wrong with it. */
+export interface ChosenFile {
+  count: number;
+  /** Null while a line is wrong or the file cannot be read. */
+  draft: Draft<ProductInput | ResellerRow> | null;
+  errors: LineError[];
+  message?: string;
+}
+
+export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, kind: ImportKind, newKey: () => string): Promise<ChosenFile> {
+  throw new Error(`not implemented: ${file.size} ${kind} ${typeof newKey}`);
+}
+
+/** The file after the API refused the import: the lines it named, else what to say. */
+export function refusedImport(chosen: ChosenFile, error: unknown): ChosenFile {
+  throw new Error(`not implemented: ${chosen.count} ${String(error)}`);
+}
+
 export const importPath = (kind: ImportKind): string => `/imports/${kind}`;
 
 export function importBody<T>(draft: Draft<T>): { idempotencyKey: string; rows: T[] } {

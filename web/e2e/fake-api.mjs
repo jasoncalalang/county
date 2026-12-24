@@ -8,7 +8,7 @@ const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
 
 function reset() {
-  db = { tenant: null, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map() };
+  db = { tenant: null, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map() };
 }
 reset();
 
@@ -67,6 +67,7 @@ const invitationExpiry = () => new Date(Date.now() + INVITATION_DAYS * 86_400_00
 /** The operations the API answers a staff member with 403 (ADR 0022). */
 const OWNER_ONLY = [
   ["POST", /^\/products$/],
+  ["POST", /^\/imports\/(products|resellers)$/],
   ["PUT", /^\/products\/\d+$/],
   ["POST", /^\/price-tiers$/],
   ["PUT", /^\/price-tiers\/\d+$/],
@@ -572,6 +573,62 @@ function statementOf(reseller, period) {
   };
 }
 
+/** A number in the API's stored form, or null when it is not a Philippine mobile. */
+function normalMobile(typed) {
+  const digits = String(typed).replace(/[\s-]/g, "").replace(/^\+?63|^0/, "");
+  return /^9\d{9}$/.test(digits) ? `+63${digits}` : null;
+}
+function addProduct(input) {
+  const p = { id: db.nextId++, name: input.name, unit: input.unit, price: input.price, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0 };
+  db.products.push(p);
+  return p;
+}
+function addReseller(name, mobile) {
+  const t = token();
+  const r = { id: db.nextId++, name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null, deliveryDays: [] };
+  db.resellers.push(r);
+  return r;
+}
+
+/** What the API refuses in an import's rows, by field path: a name or a number repeated or taken. */
+const IMPORT_RULES = {
+  products(rows) {
+    const errors = {};
+    const names = rows.map((row) => row.name.trim().toLowerCase());
+    names.forEach((name, i) => {
+      if (names.indexOf(name) < i) errors[`rows[${i}].name`] = "This name is in the file more than once";
+      else if (db.products.some((p) => p.active && p.name.toLowerCase() === name)) errors[`rows[${i}].name`] = "An active product already has this name";
+    });
+    return errors;
+  },
+  resellers(rows) {
+    const errors = {};
+    const mobiles = rows.map((row) => normalMobile(row.mobile));
+    mobiles.forEach((mobile, i) => {
+      if (!mobile) errors[`rows[${i}].mobile`] = "Enter a Philippine mobile number";
+      else if (mobiles.indexOf(mobile) < i) errors[`rows[${i}].mobile`] = "This number is in the file more than once";
+      else if (db.resellers.some((r) => r.mobile === mobile)) errors[`rows[${i}].mobile`] = "Another reseller already has this number";
+    });
+    return errors;
+  },
+};
+/** All the rows or none, once for each key: a key that was used gets its first answer again. */
+function importRows(res, kind, { idempotencyKey, rows }) {
+  const seen = db.imports.get(idempotencyKey);
+  if (seen) return seen.kind === kind ? send(res, 200, seen.answer) : problem(res, 409, "Idempotency key already used");
+  const errors = IMPORT_RULES[kind](rows);
+  if (Object.keys(errors).length) return problem(res, 422, "Check the submitted fields", errors);
+  for (const row of rows) {
+    if (kind === "products") addProduct(row);
+    else addReseller(row.name, normalMobile(row.mobile));
+  }
+  const answer = { created: rows.length };
+  db.imports.set(idempotencyKey, { kind, answer });
+  if (!db.loseImport) return send(res, 201, answer);
+  db.loseImport = false;
+  return problem(res, 500, "The request could not be completed");
+}
+
 async function body(req) {
   let text = "";
   for await (const chunk of req) text += chunk;
@@ -588,6 +645,8 @@ createServer(async (req, res) => {
     // Test hook: this is the API from before search and paging, until the next reset. Lists answer
     // bare arrays and ignore limit, after and q; the count endpoints do not exist.
     if (req.method === "POST" && path === "/__legacy") return db.legacy = true, send(res, 204);
+    // Test hook: the next import is done and its answer is lost, so the page sees a failed request.
+    if (req.method === "POST" && path === "/__lose-import") return db.loseImport = true, send(res, 204);
     // Test hook: the deploy finished, and the API pages again.
     if (req.method === "POST" && path === "/__paged") return db.legacy = false, send(res, 204);
     // Test hook: the fake reads this instant as now (clockNow) until the next reset: the delivery date,
@@ -942,12 +1001,14 @@ createServer(async (req, res) => {
       if (!reseller) return problem(res, 404, "Not found");
       return send(res, 200, statementOf(reseller, period));
     }
+    // Imports (plan PI8); an API from before them has neither path.
+    if ((x = m(/^\/imports\/(products|resellers)$/)) && req.method === "POST") {
+      if (db.legacy) return problem(res, 404, "Not found");
+      return importRows(res, x[1], await body(req));
+    }
     if (path === "/products") {
       if (req.method === "POST") {
-        const input = await body(req);
-        const p = { id: db.nextId++, name: input.name, unit: input.unit, price: input.price, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0 };
-        db.products.push(p);
-        return send(res, 201, p);
+        return send(res, 201, addProduct(await body(req)));
       }
       return pageOf(res, url, db.products, PRODUCT_LIST);
     }
@@ -962,13 +1023,10 @@ createServer(async (req, res) => {
     if (path === "/resellers") {
       if (req.method === "POST") {
         const input = await body(req);
-        const digits = input.mobile.replace(/[\s-]/g, "").replace(/^\+?63|^0/, "");
-        if (!/^9\d{9}$/.test(digits)) return field(res, "mobile", "Enter a Philippine mobile number");
-        const mobile = `+63${digits}`;
+        const mobile = normalMobile(input.mobile);
+        if (!mobile) return field(res, "mobile", "Enter a Philippine mobile number");
         if (db.resellers.some((r) => r.mobile === mobile)) return problem(res, 409, "A record with those details already exists");
-        const t = token();
-        const r = { id: db.nextId++, name: input.name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null, deliveryDays: [] };
-        db.resellers.push(r);
+        const r = addReseller(input.name, mobile);
         return send(res, 201, db.legacy ? withoutDays(r) : r);
       }
       return pageOf(res, url, db.resellers, RESELLER_LIST);

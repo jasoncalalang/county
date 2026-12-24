@@ -1,11 +1,11 @@
 // A reseller's statement of account (plan PI8): delivered orders of a period and their totals, a
-// page the owner prints. Not a BIR sales document (ADR 0019): no number, and the line below.
+// page the owner prints. Not a BIR sales document (ADR 0019, ADR 0021 PD2): no number, and the line below.
 import { hasStatus, unexpectedFailure } from "./errors";
 import type { Period } from "./reports";
 
 export const STATEMENT_TITLE = "Statement of account";
 
-/** The line ADR 0019 asks of every county document that shows money. */
+/** The line ADR 0021 PD2 asks of every county document that shows money. */
 export const NOT_FOR_INPUT_TAX = "THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX";
 
 /** The statement's address: the reseller's id and the two dates, nothing else. */

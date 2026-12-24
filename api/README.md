@@ -350,7 +350,7 @@ answers `StatementView` (JSON): the reseller's name and mobile, the period, `gen
 rows), the delivered orders of the period by delivery date then number with their totals and paid flag, and `delivered`, `paid`
 and `unpaid`; another business's reseller and an unknown id are the same 404, and more than 1 000 orders is a 422 on `to`. A
 report records nothing, has no number and never says invoice, receipt, official, TIN or VAT (`ReportWordingTest`); the web's
-Statement page adds the line ADR 0019 asks for. A refusal is Problem Details as JSON whatever the `Accept`. Addresses hold dates
+Statement page adds the line ADR 0021 PD2 asks for. A refusal is Problem Details as JSON whatever the `Accept`. Addresses hold dates
 and a reseller id only, so no name or number reaches an access log.
 
 Short-delivery reports (ADR 0012): a delivered order takes one report, filed by its reseller or by the

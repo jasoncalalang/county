@@ -20,6 +20,8 @@ import jakarta.inject.Inject;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -417,6 +419,36 @@ class SellingUnitApiTest {
     theUnitStays(s, ham, s.pc());
     // Everything else about the product still changes.
     save(ham, body("Hamonado Special", by(s.pack()), "0")).then().statusCode(200);
+  }
+
+  // U9: both refusals hold, and the one from before bigger units is the one given.
+  @Test
+  @TestSecurity(
+      user = "selling-base-ordered",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-base-ordered")})
+  void anOrderedProductWithABiggerUnitIsRefusedAnotherBaseUnitForTheOrder() throws SQLException {
+    Shop s = shop("selling-base-ordered");
+    long ham = created(body("Hamonado", by(s.pack()), "0"));
+    added(ham, sellingUnit(s.crate(), "24", "2400"));
+    theUnitStays(s, ham, s.pc());
+    try (Connection c = source.getConnection()) {
+      ReportFixtures.order(
+          c,
+          s.tenant(),
+          ReportFixtures.reseller(c, s.tenant(), "Rosa", "+639171234567"),
+          1,
+          "placed",
+          LocalDate.parse("2026-12-24"),
+          Instant.parse("2026-12-22T01:00:00Z"),
+          false,
+          "",
+          new ReportFixtures.Line(ham, "Hamonado", "pack", "2", "120"));
+    }
+    save(ham, body("Hamonado", by(s.pc()), "0"))
+        .then()
+        .statusCode(409)
+        .body("detail", is("Unit cannot change after ordering"));
   }
 
   // U9

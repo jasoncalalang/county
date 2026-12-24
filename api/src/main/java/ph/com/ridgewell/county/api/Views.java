@@ -95,6 +95,7 @@ public final class Views {
       long id,
       String name,
       String unit,
+      boolean fractional,
       BigDecimal price,
       @Schema(description = "Least the reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
@@ -137,6 +138,7 @@ public final class Views {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       @Schema(description = "Up to three decimals, without trailing zeros") BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
@@ -310,6 +312,7 @@ public final class Views {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       @Schema(description = "Up to three decimals, without trailing zeros") BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
@@ -366,6 +369,7 @@ public final class Views {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       BigDecimal orderedQuantity,
       BigDecimal receivedQuantity,
       BigDecimal price,

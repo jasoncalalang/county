@@ -211,6 +211,8 @@ components:
           type: string
         unit:
           type: string
+        fractional:
+          type: boolean
         price:
           type: number
         minOrderQuantity:
@@ -353,6 +355,8 @@ components:
           type: string
         unit:
           type: string
+        fractional:
+          type: boolean
         orderedQuantity:
           type: number
         receivedQuantity:
@@ -591,6 +595,8 @@ components:
           type: string
         unit:
           type: string
+        fractional:
+          type: boolean
         quantity:
           type: number
           description: "Up to three decimals, without trailing zeros"
@@ -970,6 +976,8 @@ components:
           type: string
         unit:
           type: string
+        fractional:
+          type: boolean
         quantity:
           type: number
           description: "Up to three decimals, without trailing zeros"

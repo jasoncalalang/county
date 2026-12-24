@@ -28,6 +28,10 @@ public class ResellerCatalog {
   @Inject OrderWindows windows;
   @Inject ResellerLinks links;
 
+  private static final String PRODUCTS =
+      "select p, u from Product p join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
+          + " where p.tenantId = :tenant and p.active = true order by p.id";
+
   @Transactional
   public Results.Catalog catalog(String token) {
     var reseller = links.resolve(token, NONE);
@@ -50,20 +54,28 @@ public class ResellerCatalog {
 
   private List<Results.CatalogProduct> products(Reseller reseller, LocalDate deliveryDate) {
     Map<Long, BigDecimal> tierPrices = tierPrices(reseller);
-    List<Product> products =
-        Product.list("tenantId = ?1 and active = true", Sort.by("id"), reseller.tenantId);
+    List<Object[]> products =
+        Product.getEntityManager()
+            .createQuery(PRODUCTS, Object[].class)
+            .setParameter("tenant", reseller.tenantId)
+            .getResultList();
     Map<Long, BigDecimal> ordered =
-        minimums.ordered(reseller, deliveryDate, products.stream().map(p -> p.id).toList());
+        minimums.ordered(
+            reseller, deliveryDate, products.stream().map(row -> ((Product) row[0]).id).toList());
     return products.stream()
         .map(
-            p ->
-                new Results.CatalogProduct(
-                    p.id,
-                    p.name,
-                    p.unit,
-                    tierPrices.getOrDefault(p.id, p.price),
-                    p.minOrderQuantity,
-                    ordered.getOrDefault(p.id, BigDecimal.ZERO)))
+            row -> {
+              var p = (Product) row[0];
+              var u = (Unit) row[1];
+              return new Results.CatalogProduct(
+                  p.id,
+                  p.name,
+                  u.name,
+                  u.fractional,
+                  tierPrices.getOrDefault(p.id, p.price),
+                  p.minOrderQuantity,
+                  ordered.getOrDefault(p.id, BigDecimal.ZERO));
+            })
         .toList();
   }
 

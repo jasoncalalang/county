@@ -126,6 +126,8 @@ public class Quotes {
       line.productId = p.product().id;
       line.productName = p.product().name;
       line.unit = p.product().unit;
+      line.unitName = p.unitName();
+      line.fractional = p.fractional();
       line.quantity = p.quantity();
       line.price = p.price();
       line.total = p.total();
@@ -267,6 +269,8 @@ public class Quotes {
       line.productId = l.productId;
       line.productName = l.productName;
       line.unit = l.unit;
+      line.unitName = l.unitName;
+      line.fractional = l.fractional;
       line.quantity = l.quantity;
       line.price = l.price;
       line.total = l.total;
@@ -323,7 +327,13 @@ public class Quotes {
             .map(
                 l ->
                     new Results.QuoteLine(
-                        l.productId, l.productName, l.unit, l.quantity, l.price, l.total))
+                        l.productId,
+                        l.productName,
+                        l.unitName,
+                        l.fractional,
+                        l.quantity,
+                        l.price,
+                        l.total))
             .toList());
   }
 }

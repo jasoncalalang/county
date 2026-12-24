@@ -275,6 +275,8 @@ public class Discrepancies {
       saved.productId = from.productId;
       saved.productName = from.productName;
       saved.unit = from.unit;
+      saved.unitName = from.unitName;
+      saved.fractional = from.fractional;
       saved.orderedQuantity = from.quantity;
       saved.receivedQuantity = line.receivedQuantity();
       saved.price = from.price;
@@ -322,7 +324,8 @@ public class Discrepancies {
                     new Results.DiscrepancyLine(
                         l.productId,
                         l.productName,
-                        l.unit,
+                        l.unitName,
+                        l.fractional,
                         l.orderedQuantity,
                         l.receivedQuantity,
                         l.price,

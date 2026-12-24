@@ -113,6 +113,7 @@ public final class Results {
       long id,
       String name,
       String unit,
+      boolean fractional,
       BigDecimal price,
       BigDecimal minOrderQuantity,
       BigDecimal orderedQuantity) {}
@@ -121,6 +122,7 @@ public final class Results {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
@@ -201,6 +203,7 @@ public final class Results {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       BigDecimal quantity,
       BigDecimal price,
       BigDecimal total) {}
@@ -243,6 +246,7 @@ public final class Results {
       long productId,
       String productName,
       String unit,
+      boolean fractional,
       BigDecimal orderedQuantity,
       BigDecimal receivedQuantity,
       BigDecimal price,

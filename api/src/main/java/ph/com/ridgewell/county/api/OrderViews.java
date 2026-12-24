@@ -31,6 +31,7 @@ final class OrderViews {
                         l.productId(),
                         l.productName(),
                         l.unit(),
+                        l.fractional(),
                         Quantity.wire(l.quantity()),
                         l.price(),
                         l.total()))
@@ -95,6 +96,7 @@ final class OrderViews {
                         p.id(),
                         p.name(),
                         p.unit(),
+                        p.fractional(),
                         p.price(),
                         Quantity.wire(p.minOrderQuantity()),
                         Quantity.wire(p.orderedQuantity())))

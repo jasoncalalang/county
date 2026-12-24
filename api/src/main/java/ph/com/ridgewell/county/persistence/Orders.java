@@ -77,6 +77,8 @@ public class Orders {
       saved.productId = p.product().id;
       saved.productName = p.product().name;
       saved.unit = p.product().unit;
+      saved.unitName = p.unitName();
+      saved.fractional = p.fractional();
       saved.quantity = p.quantity();
       saved.price = p.price();
       saved.total = p.total();
@@ -196,7 +198,13 @@ public class Orders {
             .map(
                 l ->
                     new Results.OrderLine(
-                        l.productId, l.productName, l.unit, l.quantity, l.price, l.total))
+                        l.productId,
+                        l.productName,
+                        l.unitName,
+                        l.fractional,
+                        l.quantity,
+                        l.price,
+                        l.total))
             .toList(),
         events);
   }

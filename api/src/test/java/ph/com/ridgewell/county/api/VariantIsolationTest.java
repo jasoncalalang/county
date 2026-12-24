@@ -6,6 +6,8 @@ import static ph.com.ridgewell.county.api.SellingUnitApiTest.addTo;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
 import static ph.com.ridgewell.county.api.VariantApiTest.create;
 import static ph.com.ridgewell.county.api.VariantApiTest.newVariant;
+import static ph.com.ridgewell.county.api.VariantApiTest.save;
+import static ph.com.ridgewell.county.api.VariantApiTest.variant;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -102,6 +104,27 @@ class VariantIsolationTest {
     }
     var ofB = stored(b);
     create(b.ham(), newVariant("1 kg", "430")).then().statusCode(403);
+    save(b.ham(), b.large(), variant("Half kilo", false)).then().statusCode(403);
     assertEquals(ofB, stored(b));
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "variant-iso-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-iso-saved")})
+  void aVariantOfAnotherBusinessIsNotChanged() throws SQLException {
+    SizeShop a = shop("variant-iso-saved");
+    SizeShop b = another();
+    var ofA = stored(a);
+    var ofB = stored(b);
+    String retired = variant("Half kilo", false);
+    notFound(save(b.ham(), b.large(), retired));
+    notFound(save(a.ham(), b.large(), retired));
+    notFound(save(b.ham(), a.large(), retired));
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    save(a.ham(), a.large(), retired).then().statusCode(200);
   }
 }

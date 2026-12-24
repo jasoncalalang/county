@@ -70,6 +70,10 @@ public final class AuditChanges {
     return diff(nothing(), values);
   }
 
+  public static List<Audit.Change> variant(Results.Variant before, Results.Variant after) {
+    throw new UnsupportedOperationException();
+  }
+
   /** A tier price before and after; null is no tier price, so the product's base price. */
   public static List<Audit.Change> tierPrice(BigDecimal before, BigDecimal after) {
     return diff(one(Audit.Field.PRICE, money(before)), one(Audit.Field.PRICE, money(after)));

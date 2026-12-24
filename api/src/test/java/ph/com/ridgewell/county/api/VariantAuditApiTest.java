@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.VariantApiTest.create;
 import static ph.com.ridgewell.county.api.VariantApiTest.newVariant;
+import static ph.com.ridgewell.county.api.VariantApiTest.save;
+import static ph.com.ridgewell.county.api.VariantApiTest.variant;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -100,6 +102,39 @@ class VariantAuditApiTest {
     create(s.ham(), newVariant("", "430")).then().statusCode(422);
     create(9_999_999, newVariant("2 kg", "430")).then().statusCode(404);
     assertEquals(1, entries(s).size());
+  }
+
+  // AU2
+  @Test
+  @TestSecurity(
+      user = "variant-audit-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-audit-saved")})
+  void aSavedVariantIsRecordedWithTheChangedFieldsOnlyAndTheSameValuesAreNot()
+      throws SQLException {
+    SizeShop s = shop("variant-audit-saved");
+    clock.pin(AT);
+    save(s.ham(), s.large(), variant(" 500 g ", true)).then().statusCode(200);
+    assertEquals(List.of(), entries(s));
+    save(s.ham(), s.large(), variant("Half kilo", true)).then().statusCode(200);
+    save(s.ham(), s.large(), variant("Half kilo", false)).then().statusCode(200);
+    var entries = entries(s);
+    assertEquals(2, entries.size());
+    for (var entry : entries) {
+      assertEquals("variant_updated", entry.get("action"));
+      assertEquals(s.ham(), AuditRows.id(entry, "product_id"));
+      assertEquals(s.large(), AuditRows.id(entry, "variant_id"));
+      assertEquals(AT, AuditRows.instant(entry.get("at")));
+    }
+    assertEquals(List.of("label 500 g -> Half kilo"), changes(entries.get(0)));
+    assertEquals(List.of("active true -> false"), changes(entries.get(1)));
+
+    // Refused saves write none.
+    save(s.ham(), s.large(), variant("", true)).then().statusCode(422);
+    save(s.ham(), s.large(), "{\"label\":\"500 g\"}").then().statusCode(422);
+    save(s.ham(), s.large(), variant("250 g", true)).then().statusCode(409);
+    save(s.ham(), 9_999_999, variant("1 kg", true)).then().statusCode(404);
+    assertEquals(2, entries(s).size());
   }
 
   private String name(long product) throws SQLException {

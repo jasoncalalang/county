@@ -629,6 +629,7 @@ class StaffAccessApiTest {
     String path = operation.path();
     if (path.startsWith("/api/products/"))
       return path.replace("{id}", String.valueOf(w.product))
+          .replace("{variantId}", String.valueOf(w.variant))
           .replace("{sellingUnitId}", String.valueOf(w.sellingUnit))
           .replace("{tierId}", String.valueOf(w.tier));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
@@ -852,6 +853,7 @@ class StaffAccessApiTest {
   private static final List<String> SELLING_UNITS =
       List.of(
           "POST products/{id}/variants",
+          "PUT products/{id}/variants/{variantId}",
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
           "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
@@ -868,6 +870,7 @@ class StaffAccessApiTest {
             "/api/"
                 + parts[1]
                     .replace("{id}", String.valueOf(w.product))
+                    .replace("{variantId}", String.valueOf(w.variant))
                     .replace("{sellingUnitId}", String.valueOf(w.sellingUnit))
                     .replace("{tierId}", String.valueOf(w.tier)));
   }

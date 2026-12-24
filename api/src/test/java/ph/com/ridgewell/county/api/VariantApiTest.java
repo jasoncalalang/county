@@ -68,6 +68,18 @@ class VariantApiTest {
         .post("/api/products/" + product + "/variants");
   }
 
+  static String variant(String label, boolean active) {
+    return "{\"label\":\"" + label + "\",\"active\":" + active + "}";
+  }
+
+  static Response save(long product, long variant, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .put("/api/products/" + product + "/variants/" + variant);
+  }
+
   /** A product's variants, as {@code "label active"}. */
   private List<String> variantsOf(long product) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -231,6 +243,113 @@ class VariantApiTest {
         .statusCode(404)
         .body("detail", is("Not found"));
     create(s.ham(), newVariant("1 kg", "430")).then().statusCode(201);
+  }
+
+  // V3
+  @Test
+  @TestSecurity(
+      user = "variant-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-saved")})
+  void aVariantIsRenamedRetiredAndRestored() throws SQLException {
+    SizeShop s = shop("variant-saved");
+    save(s.ham(), s.large(), variant(" Half kilo ", true))
+        .then()
+        .statusCode(200)
+        .body("keySet()", containsInAnyOrder("id", "productId", "label", "active"))
+        .body("id", is(i(s.large())))
+        .body("productId", is(i(s.ham())))
+        .body("label", is("Half kilo"))
+        .body("active", is(true));
+    save(s.ham(), s.large(), variant("Half kilo", false))
+        .then()
+        .statusCode(200)
+        .body("active", is(false));
+    assertEquals(List.of("250 g true", "Half kilo false"), variantsOf(s.ham()));
+    // What it is sold by stays as it was, for the day it is restored.
+    assertEquals(List.of("pack 1 220.00 true"), soldBy(s.large()));
+    save(s.ham(), s.large(), variant("HALF KILO", true)).then().statusCode(200);
+    assertEquals(List.of("250 g true", "HALF KILO true"), variantsOf(s.ham()));
+  }
+
+  // V3
+  @Test
+  @TestSecurity(
+      user = "variant-no-label",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-no-label")})
+  void onlyASoleVariantMayHaveNoLabel() throws SQLException {
+    SizeShop s = shop("variant-no-label");
+    long rice = unlabelled(s.rice());
+    save(s.rice(), rice, variant("5 kg", true)).then().statusCode(200);
+    save(s.rice(), rice, variant("  ", true)).then().statusCode(200).body("label", is(""));
+    String more = "Give this variant a label: the product has more than one";
+    refused(save(s.ham(), s.large(), variant("", true)), "label", more);
+    refused(save(s.ham(), s.large(), variant(" ", false)), "label", more);
+    save(s.ham(), s.small(), variant("250 g", false)).then().statusCode(200);
+    refused(save(s.ham(), s.large(), variant("", true)), "label", more);
+    assertEquals(List.of("250 g false", "500 g true"), variantsOf(s.ham()));
+  }
+
+  // V4
+  @Test
+  @TestSecurity(
+      user = "variant-twin-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-twin-saved")})
+  void aVariantIsNotRenamedOrRestoredToTheLabelOfAnActiveOne() throws SQLException {
+    SizeShop s = shop("variant-twin-saved");
+    conflict(save(s.ham(), s.large(), variant("250 G", true)), SAME_LABEL);
+    assertEquals(List.of("250 g true", "500 g true"), variantsOf(s.ham()));
+    save(s.ham(), s.large(), variant("250 G", false)).then().statusCode(200);
+    conflict(save(s.ham(), s.large(), variant("250 G", true)), SAME_LABEL);
+    save(s.ham(), s.small(), variant("250 g", false)).then().statusCode(200);
+    save(s.ham(), s.large(), variant("250 G", true)).then().statusCode(200);
+    assertEquals(List.of("250 g false", "250 G true"), variantsOf(s.ham()));
+  }
+
+  // V8
+  @Test
+  @TestSecurity(
+      user = "variant-bad-save",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-bad-save")})
+  void aSavedVariantNeedsALabelWithinItsBoundsAndSaysWhetherItIsInUse() throws SQLException {
+    SizeShop s = shop("variant-bad-save");
+    for (String body :
+        List.of(
+            "{\"active\":true}",
+            "{\"label\":null,\"active\":true}",
+            variant("q".repeat(41), true))) {
+      var response = save(s.ham(), s.large(), body);
+      refused(response, "label", null);
+      response.then().body(not(containsString("qqq")));
+    }
+    refused(save(s.ham(), s.large(), "{\"label\":\"500 g\"}"), "active", null);
+    refused(save(s.ham(), s.large(), "{\"label\":\"500 g\",\"active\":null}"), "active", null);
+    assertEquals(List.of("250 g true", "500 g true"), variantsOf(s.ham()));
+    save(s.ham(), s.large(), variant("q".repeat(40), true)).then().statusCode(200);
+    save(s.ham(), s.large(), variant("'; --", true)).then().statusCode(200);
+    assertEquals(List.of("250 g true", "'; -- true"), variantsOf(s.ham()));
+  }
+
+  // V9
+  @Test
+  @TestSecurity(
+      user = "variant-nowhere-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "variant-nowhere-saved")})
+  void onlyAVariantOfTheProductItIsSavedUnderIsFound() throws SQLException {
+    SizeShop s = shop("variant-nowhere-saved");
+    String retired = variant("Half kilo", false);
+    for (Response response :
+        List.of(
+            save(9_999_999, s.large(), retired),
+            save(s.ham(), 9_999_999, retired),
+            save(s.rice(), s.large(), retired)))
+      response.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(List.of("250 g true", "500 g true"), variantsOf(s.ham()));
+    save(s.ham(), s.large(), retired).then().statusCode(200);
   }
 
   // V10

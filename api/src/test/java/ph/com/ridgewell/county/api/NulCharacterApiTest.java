@@ -175,6 +175,12 @@ class NulCharacterApiTest {
             "/api/products/" + product + "/variants",
             "{\"label\":\"" + BAD + "\",\"price\":120}"),
         "label");
+    refused(
+        json(
+            "PUT",
+            "/api/products/" + product + "/variants/" + CatalogFixtures.firstVariant(product),
+            "{\"label\":\"" + BAD + "\",\"active\":true}"),
+        "label");
   }
 
   @Test

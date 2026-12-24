@@ -359,7 +359,9 @@ class ResourceStructureTest {
 
   @Test
   void theVariantsAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
-    assertEquals(Set.of("POST products/{id}/variants"), operations("OwnerVariantResource"));
+    assertEquals(
+        Set.of("POST products/{id}/variants", "PUT products/{id}/variants/{variantId}"),
+        operations("OwnerVariantResource"));
     Class<?> resource = load(API + "OwnerVariantResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())

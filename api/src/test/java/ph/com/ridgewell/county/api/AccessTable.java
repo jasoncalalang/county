@@ -85,6 +85,7 @@ final class AccessTable {
           "POST units",
           "PUT units/{id}",
           "POST products/{id}/variants",
+          "PUT products/{id}/variants/{variantId}",
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
           "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
@@ -145,6 +146,7 @@ final class AccessTable {
       case "POST units" -> "{\"name\":\"Walk unit\",\"fractional\":false}";
       case "PUT units/{id}" -> "{\"name\":\"Walked unit\",\"active\":true}";
       case "POST products/{id}/variants" -> "{\"label\":\"Walk 500 g\",\"price\":220}";
+      case "PUT products/{id}/variants/{variantId}" -> "{\"label\":\"Walk 1 kg\",\"active\":true}";
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
       case "POST products/{id}/selling-units" -> 
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";

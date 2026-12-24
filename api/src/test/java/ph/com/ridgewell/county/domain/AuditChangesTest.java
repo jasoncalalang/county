@@ -396,4 +396,16 @@ class AuditChangesTest {
             new Change(Field.ACTIVE, null, "true")),
         AuditChanges.created(variant("500 g", true), new BigDecimal("220")));
   }
+
+  @Test
+  void aSavedVariantRecordsOnlyTheFieldsThatDiffer() {
+    var before = variant("500 g", true);
+    assertEquals(List.of(), AuditChanges.variant(before, variant("500 g", true)));
+    assertEquals(
+        List.of(new Change(Field.LABEL, "500 g", "Half kilo")),
+        AuditChanges.variant(before, variant("Half kilo", true)));
+    assertEquals(
+        List.of(new Change(Field.LABEL, "500 g", ""), new Change(Field.ACTIVE, "true", "false")),
+        AuditChanges.variant(before, variant("", false)));
+  }
 }

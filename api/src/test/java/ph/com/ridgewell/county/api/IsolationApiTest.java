@@ -1951,7 +1951,8 @@ class IsolationApiTest {
   }
 
   /** Plan PI8, I1: the files a business downloads, by the name in their address. */
-  private static final java.util.List<String> FILES = java.util.List.of("orders");
+  private static final java.util.List<String> FILES =
+      java.util.List.of("orders", "sales-by-reseller");
 
   private static io.restassured.response.Response file(String name, String extraQuery) {
     return given()

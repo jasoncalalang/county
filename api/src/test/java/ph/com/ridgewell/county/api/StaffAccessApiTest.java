@@ -666,7 +666,9 @@ class StaffAccessApiTest {
   /** Plan PI8, R1: the reports, with a valid period, in the world's business. */
   private static List<String> reports(World w) {
     String period = "?from=2026-12-01&to=2026-12-31";
-    return List.of("/api/exports/orders" + period);
+    return List.of(
+        "/api/exports/orders" + period,
+        "/api/exports/sales-by-reseller" + period);
   }
 
   @Test

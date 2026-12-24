@@ -291,7 +291,11 @@ class ResourceStructureTest {
 
   @Test
   void theReportsAreOnlyReadAndOnlyByTheOwnerInTheirOwnAuthenticatedResource() {
-    assertEquals(Set.of("GET exports/orders"), operations("OwnerReportResource"));
+    assertEquals(
+        Set.of(
+            "GET exports/orders",
+            "GET exports/sales-by-reseller"),
+        operations("OwnerReportResource"));
     Class<?> resource = load(API + "OwnerReportResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())

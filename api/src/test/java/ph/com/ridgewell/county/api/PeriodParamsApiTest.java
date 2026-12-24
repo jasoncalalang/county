@@ -33,7 +33,9 @@ class PeriodParamsApiTest {
     try (Connection c = source.getConnection()) {
       TestOwners.createBusiness(c, subject);
     }
-    return List.of("/api/exports/orders");
+    return List.of(
+        "/api/exports/orders",
+        "/api/exports/sales-by-reseller");
   }
 
   /** A request with the parameters given; a null value leaves the parameter out. */

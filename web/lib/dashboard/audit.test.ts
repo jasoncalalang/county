@@ -60,6 +60,19 @@ describe("auditSentence", () => {
     expect(auditSentence(entry({ action, ...named }))).toBe(sentence);
   });
 
+  // Plan PI9, W13.
+  it("names the unit of the product a change is about", () => {
+    const about = (action: string, sellingUnitUnit: string | null) => auditSentence(entry({ action, ...named, productName: "Longganisa", sellingUnitUnit }));
+    expect(about("selling_unit_created", "Case")).toBe("Added the unit Case to product Longganisa");
+    expect(about("selling_unit_updated", "Case")).toBe("Changed the unit Case of product Longganisa");
+    expect(about("tier_price_set", "Case")).toBe("Set the Case price of product Longganisa for price tier Gold");
+    expect(about("tier_price_cleared", "Case")).toBe("Cleared the Case price of product Longganisa for price tier Gold");
+    expect(about("tier_price_set", null)).toBe("Set the price of product Longganisa for price tier Gold");
+    expect(about("tier_price_cleared", null)).toBe("Cleared the price of product Longganisa for price tier Gold");
+    expect(about("selling_unit_created", null)).toBe("Added a unit to product Longganisa");
+    expect(about("selling_unit_updated", null)).toBe("Changed a unit of product Longganisa");
+  });
+
   it("reads a name that is missing as its kind", () => {
     expect(auditSentence(entry({ action: "product_updated" }))).toBe("Changed a product");
     expect(auditSentence(entry({ action: "tier_price_set" }))).toBe("Set the price of a product for a price tier");
@@ -133,6 +146,10 @@ describe("auditChangeLines", () => {
       "Takes fractions: none → yes",
       "Takes fractions: none → no",
     ]);
+  });
+
+  it("reads how many of the base unit a unit contains", () => {
+    expect(lines({ field: "contains", from: null, to: "24" })).toEqual(["Contains: none → 24"]);
   });
 
   it("reads the delivery calendar's fields (plan PI7, W10)", () => {

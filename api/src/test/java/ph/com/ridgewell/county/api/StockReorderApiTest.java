@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.StockApi.reorderAt;
@@ -58,6 +59,25 @@ class StockReorderApiTest {
     try (Connection c = source.getConnection()) {
       assertEquals(java.util.List.of(), StockShop.movements(c, s.small()));
     }
+  }
+
+  // P1. The body is the whole of the point, so one that leaves it out has none.
+  @Test
+  @TestSecurity(
+      user = "stock-reorder-left-out",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-reorder-left-out")})
+  void aBodyThatLeavesTheReorderPointOutClearsItAsNullDoes() throws SQLException {
+    var s = shop("stock-reorder-left-out");
+    reorderAt(s.small(), "7").then().statusCode(200).body("reorderPoint", is(7));
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{}")
+        .put("/api/stock/" + s.small() + "/reorder-point")
+        .then()
+        .statusCode(200)
+        .body("reorderPoint", nullValue());
   }
 
   // P1, T16

@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 import static ph.com.ridgewell.county.api.StockPlacementApiTest.refused;
@@ -16,15 +17,27 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** Orders placed while the stock they need is moving, on real locks (plan PI11, H1 to H6). */
 @QuarkusTest
 class StockPlacementConcurrencyTest {
+  private static final String LEVEL =
+      "SELECT id FROM stock_level WHERE variant_id = ? FOR NO KEY UPDATE";
+
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   /** A shop with this much of the 250 g Tocino, tracked. */
   private StockShop shop(String subject, String onHand) throws SQLException {
@@ -36,7 +49,7 @@ class StockPlacementConcurrencyTest {
   }
 
   private static void hold(Connection c, long variant) throws SQLException {
-    TestSql.one(c, "SELECT id FROM stock_level WHERE variant_id = ? FOR NO KEY UPDATE", variant);
+    TestSql.one(c, LEVEL, variant);
   }
 
   /** Removes 5 of the 250 g Tocino, as an adjustment that has not committed yet. */
@@ -225,6 +238,47 @@ class StockPlacementConcurrencyTest {
         .then()
         .statusCode(201)
         .body("number", is(2));
+  }
+
+  /** The order of a request that waits for the 250 g's level until just past the cut-off. */
+  private void isPlacedAfterTheCutoffItWaitedPast(StockShop s, Supplier<Response> request)
+      throws Exception {
+    Instant after = manila("2026-11-16T16:00:00.1");
+    var order =
+        BlockedRequest.whileLocked(
+                source,
+                clock,
+                LEVEL,
+                s.small(),
+                manila("2026-11-16T15:59:59.9"),
+                after,
+                request)
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath();
+    assertEquals(after.toString(), order.getString("placedAt"));
+    assertEquals("2026-11-18", order.getString("deliveryDate"));
+  }
+
+  // The levels are the last locks, and the clock is read after them.
+  @Test
+  void aPlacementThatWaitsForStockPastTheCutoffGetsTheLaterDeliveryDateAndTime()
+      throws Exception {
+    var s = shop("stock-clock-place", "10");
+    isPlacedAfterTheCutoffItWaitedPast(s, () -> place(s.rosaToken(), by(s.smallPack(), "8")));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "stock-clock-quote",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-clock-quote")})
+  void anAcceptanceThatWaitsForStockPastTheCutoffGetsTheLaterDeliveryDateAndTime()
+      throws Exception {
+    var s = shop("stock-clock-quote", "10");
+    long quote = StockQuoteApiTest.sent(s, by(s.smallPack(), "8"));
+    isPlacedAfterTheCutoffItWaitedPast(s, () -> StockQuoteApiTest.accept(s.rosaToken(), quote));
   }
 
   /** A shop with plenty of both sizes of Tocino, tracked. */

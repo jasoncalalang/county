@@ -1,12 +1,14 @@
 package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * Stock on hand (ADR 0023), in a product's base unit: why it moves, what is available and low, and
- * what a person may type.
+ * what a person may type. What is refused is an {@link IllegalArgumentException} with the text
+ * shown beside the field.
  */
 public final class StockRules {
   private StockRules() {}
@@ -14,65 +16,110 @@ public final class StockRules {
   /** The most a person may type: a count, an adjustment or a reorder point. */
   public static final BigDecimal MAX = new BigDecimal("9999999.999");
 
+  private static final BigDecimal LEAST = new BigDecimal("0.001");
+  private static final int DECIMALS = 3;
+
+  /** Which way an adjustment for a reason moves stock, or that only the system gives it. */
+  private enum Direction {
+    ADDS,
+    REMOVES,
+    SYSTEM
+  }
+
   /** Why stock moved. */
   public enum Reason implements Wire {
-    OPENING,
-    COUNT,
-    RECEIVED,
-    RETURNED,
-    DAMAGED,
-    SPOILED,
-    LOST,
-    OWN_USE,
-    DELIVERED;
+    OPENING(Direction.SYSTEM),
+    COUNT(Direction.SYSTEM),
+    RECEIVED(Direction.ADDS),
+    RETURNED(Direction.ADDS),
+    DAMAGED(Direction.REMOVES),
+    SPOILED(Direction.REMOVES),
+    LOST(Direction.REMOVES),
+    OWN_USE(Direction.REMOVES),
+    DELIVERED(Direction.SYSTEM);
+
+    private final Direction direction;
+
+    Reason(Direction direction) {
+      this.direction = direction;
+    }
 
     /** The reason this text names, when it is one a person gives. */
     public static Optional<Reason> byHand(String text) {
-      throw new UnsupportedOperationException();
+      return Wire.exact(Reason.class, text).filter(Reason::byHand);
     }
 
     /** Whether a person gives this reason, rather than the system. */
     public boolean byHand() {
-      throw new UnsupportedOperationException();
+      return direction != Direction.SYSTEM;
     }
 
     /** Whether an adjustment for this reason adds stock, rather than removing it. */
     public boolean adds() {
-      throw new UnsupportedOperationException();
+      return direction == Direction.ADDS;
     }
   }
 
+  /** Less than nothing when more is promised than there is. */
   public static BigDecimal available(BigDecimal onHand, BigDecimal committed) {
-    throw new UnsupportedOperationException();
+    return onHand.subtract(committed);
   }
 
+  /** Whether to order again: at the reorder point or under it, for a tracked variant on sale. */
   public static boolean low(
       boolean tracked,
       boolean productActive,
       boolean variantActive,
       BigDecimal reorderPoint,
       BigDecimal available) {
-    throw new UnsupportedOperationException();
+    return tracked
+        && productActive
+        && variantActive
+        && reorderPoint != null
+        && available.compareTo(reorderPoint) <= 0;
   }
 
   /** A quantity to adjust by, as it was typed. */
   public static BigDecimal quantity(BigDecimal value, boolean fractional) {
-    throw new UnsupportedOperationException();
+    if (value.compareTo(LEAST) < 0)
+      throw new IllegalArgumentException("Use at least " + LEAST.toPlainString());
+    return bounded(value, fractional);
   }
 
   /** A counted total or a reorder point, which may be 0, as it was typed. */
   public static BigDecimal total(BigDecimal value, boolean fractional) {
-    throw new UnsupportedOperationException();
+    if (value.signum() < 0) throw new IllegalArgumentException("Use 0 or more");
+    return bounded(value, fractional);
   }
 
-  /** On hand after an adjustment. */
+  /** The upper bound first: an exponent such as 1e400 is never expanded. */
+  private static BigDecimal bounded(BigDecimal value, boolean fractional) {
+    if (value.compareTo(MAX) > 0)
+      throw new IllegalArgumentException("Use at most " + MAX.toPlainString());
+    if (value.stripTrailingZeros().scale() > DECIMALS)
+      throw new IllegalArgumentException("Use up to " + DECIMALS + " decimal places");
+    if (!UnitRules.allows(fractional, value))
+      throw new IllegalArgumentException("Use a whole number");
+    return value;
+  }
+
+  /**
+   * On hand after an adjustment. More than there is cannot be removed: what is on hand is then
+   * wrong, and a count puts it right. An addition may leave less than nothing, as a delivery may.
+   */
   public static BigDecimal adjusted(BigDecimal onHand, Reason reason, BigDecimal quantity) {
-    throw new UnsupportedOperationException();
+    BigDecimal after = reason.adds() ? onHand.add(quantity) : onHand.subtract(quantity);
+    if (reason.adds() && after.compareTo(MAX) > 0)
+      throw new IllegalArgumentException("On hand would be above " + MAX.toPlainString());
+    if (!reason.adds() && after.signum() < 0)
+      throw new IllegalArgumentException(
+          "Only " + Quantity.wire(onHand).toPlainString() + " on hand: count the stock instead");
+    return after;
   }
 
-  /** On hand after a delivery. */
+  /** On hand after a delivery, which is never refused: the goods have left. */
   public static BigDecimal delivered(BigDecimal onHand, BigDecimal baseQuantity) {
-    throw new UnsupportedOperationException();
+    return onHand.subtract(baseQuantity);
   }
 
   /** What one line wants of a variant, by its own unit and in the base unit. */
@@ -89,9 +136,30 @@ public final class StockRules {
   /** Which refusal, what the lines need, and what is left; both figures by {@code unit}. */
   public record Shortage(Short kind, BigDecimal needed, BigDecimal left, String unit) {}
 
-  /** Why the lines that name one variant cannot be had, or nothing when they can. */
+  /**
+   * Why the lines that name one variant cannot be had, or nothing when they can. One line is told
+   * what is left by its own unit where at least one of that unit is; otherwise only the base unit
+   * says something true of what is left.
+   */
   public static Optional<Shortage> shortage(
       BigDecimal available, List<Wanted> lines, String baseUnit) {
-    throw new UnsupportedOperationException();
+    BigDecimal needed =
+        lines.stream().map(Wanted::baseQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+    if (needed.compareTo(available) <= 0) return Optional.empty();
+    if (available.signum() <= 0)
+      return Optional.of(new Shortage(Short.OUT_OF_STOCK, needed, BigDecimal.ZERO, baseUnit));
+    if (lines.size() > 1)
+      return Optional.of(new Shortage(Short.TOGETHER, needed, available, baseUnit));
+    var line = lines.getFirst();
+    BigDecimal left = inUnit(available, line);
+    if (left.signum() > 0)
+      return Optional.of(new Shortage(Short.SOME_LEFT, inUnit(needed, line), left, line.unit()));
+    return Optional.of(new Shortage(Short.UNIT_TOO_BIG, needed, available, baseUnit));
+  }
+
+  /** A quantity of the base unit by a line's unit, rounded down to what that unit takes. */
+  private static BigDecimal inUnit(BigDecimal baseQuantity, Wanted line) {
+    return baseQuantity.divide(
+        BigDecimal.valueOf(line.contains()), line.fractional() ? DECIMALS : 0, RoundingMode.DOWN);
   }
 }

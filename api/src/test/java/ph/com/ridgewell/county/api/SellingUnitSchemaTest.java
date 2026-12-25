@@ -190,16 +190,14 @@ class SellingUnitSchemaTest {
     }
   }
 
-  /** A product with no variant, held so by dropping the one it was given. */
+  /** A product with no variant: nothing gives it one since V20. */
   private static long newProduct(Connection c, long tenant) throws SQLException {
-    long product = ReportFixtures.product(c, tenant, "Tocino", "pack", "110");
-    TestSql.execute(
-        c,
-        "DELETE FROM selling_unit s USING product_variant v WHERE v.id = s.variant_id AND"
-            + " v.product_id = ?",
-        product);
-    TestSql.execute(c, "DELETE FROM product_variant WHERE product_id = ?", product);
-    return product;
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "INSERT INTO product(tenant_id,name,unit_id) VALUES (?,'Tocino',?) RETURNING id",
+            tenant,
+            UnitFixtures.seeded(c, tenant, "pack")));
   }
 
   private static final String LINE =

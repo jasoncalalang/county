@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.StockApi.opening;
 import static ph.com.ridgewell.county.api.StockShop.line;
 
 import io.agroal.api.AgroalDataSource;
@@ -34,6 +35,67 @@ class StockIsolationTest {
 
   private static void notFound(Response response) {
     response.then().statusCode(404).body("detail", is("Not found"));
+  }
+
+  private List<Object> stored(StockShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return s.stored(c);
+    }
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "stock-iso-start",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-start")})
+  void aProductOfAnotherBusinessIsNotTracked() throws SQLException {
+    var b = shop("stock-iso-start");
+    var a = another();
+    var ofA = stored(a);
+    notFound(StockApi.start(a.puto(), opening(a.plain(), "5", "0")));
+    notFound(StockApi.start(a.puto(), opening(b.plain(), "5", "0")));
+    notFound(StockApi.start(Long.MAX_VALUE, opening(b.plain(), "5", "0")));
+    assertEquals(ofA, stored(a));
+    StockApi.start(b.puto(), opening(b.plain(), "5", "0")).then().statusCode(200);
+    assertEquals(ofA, stored(a));
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "stock-iso-start-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-start-staff")})
+  void theStaffOfAnotherBusinessTrackNothing() throws SQLException {
+    var b = another();
+    var a = another();
+    try (Connection c = source.getConnection()) {
+      TestOwners.addStaff(c, b.tenant(), "stock-iso-start-staff");
+    }
+    var ofA = stored(a);
+    StockApi.start(a.puto(), opening(a.plain(), "5", "0")).then().statusCode(403);
+    assertEquals(ofA, stored(a));
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "stock-iso-counts",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-counts")})
+  void aVariantOfAnotherBusinessIsRefusedAsAnUnknownOneIs() throws SQLException {
+    var b = shop("stock-iso-counts");
+    var a = another();
+    var ofA = stored(a);
+    var ofB = stored(b);
+    var theirs = StockApi.start(b.puto(), opening(a.plain(), "5", "0"));
+    var unknown = StockApi.start(b.puto(), opening(Long.MAX_VALUE, "5", "0"));
+    theirs.then().statusCode(422);
+    unknown.then().statusCode(422);
+    assertEquals(unknown.asString(), theirs.asString());
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
   }
 
   // I1

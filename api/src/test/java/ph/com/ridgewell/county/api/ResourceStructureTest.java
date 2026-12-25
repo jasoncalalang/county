@@ -381,7 +381,9 @@ class ResourceStructureTest {
 
   @Test
   void theStockIsOnlyInItsOwnAuthenticatedResource() {
-    assertEquals(Set.of("GET products/{id}/stock"), operations("OwnerStockResource"));
+    assertEquals(
+        Set.of("GET products/{id}/stock", "POST products/{id}/stock-tracking/start"),
+        operations("OwnerStockResource"));
     Class<?> resource = load(API + "OwnerStockResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }

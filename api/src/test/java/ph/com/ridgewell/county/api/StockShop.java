@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.api;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -69,6 +71,27 @@ record StockShop(
             name,
             mobile,
             token));
+  }
+
+  /** What moved a variant, oldest first, as {@code "reason change on-hand-after"}. */
+  static List<String> movements(Connection c, long variant) throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT reason || ' ' || trim_scale(change) || ' ' || trim_scale(on_hand_after) AS m"
+                + " FROM stock_movement WHERE variant_id = ? ORDER BY id",
+            variant)
+        .stream()
+        .map(row -> (String) row.get("m"))
+        .toList();
+  }
+
+  /** Everything a stock operation could write in this business. */
+  List<Object> stored(Connection c) throws SQLException {
+    List<Object> stored = new ArrayList<>();
+    for (String table : List.of("product", "stock_level", "stock_movement", "audit_entry"))
+      stored.addAll(
+          TestSql.rows(c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", tenant));
+    return stored;
   }
 
   /** How many of a selling unit an order has. */

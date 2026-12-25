@@ -744,6 +744,55 @@ class StaffAccessApiTest {
         .replace("\"unitId\":1,", "\"unitId\":" + w.unit + ",");
   }
 
+  /** Plan PI11, Z1: what only the owner does to the stock. */
+  private static final List<String> STOCK = List.of("POST products/{id}/stock-tracking/start");
+
+  /** The operation with a valid body, on the ids of a business. */
+  private static Response stockWalk(World w, String operation) {
+    String[] parts = operation.split(" ");
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(ofTheWorld(w, operation))
+        .request(
+            parts[0],
+            "/api/"
+                + parts[1]
+                    .replace("{id}", String.valueOf(w.product))
+                    .replace("{variantId}", String.valueOf(w.variant)));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-stock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-stock")})
+  void staffAreRefusedTheOwnersStockOperationsWhateverTheIdAndNothingIsWritten()
+      throws SQLException {
+    World w = world("access-staff-stock-owner", "access-staff-stock");
+    World other = world("access-staff-stock-other", "access-staff-stock-other-staff");
+    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0);
+    String before = everythingOf(w);
+    String ofOther = everythingOf(other);
+    for (String operation : STOCK)
+      for (World ids : List.of(w, other, nowhere)) refusedAsOwnerOnly(stockWalk(ids, operation));
+    assertEquals(before, everythingOf(w));
+    assertEquals(ofOther, everythingOf(other));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-stock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-stock")})
+  void theOwnerMakesTheStockCallsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-stock", "access-owner-stock-staff");
+    for (String operation : STOCK) stockWalk(w, operation).then().statusCode(200);
+  }
+
   private static Response importWalk(World w, String operation) {
     return given()
         .basePath("")

@@ -25,11 +25,15 @@ public class StockLists {
   /** The stock of a product's variants, retired ones too, whether it is tracked or not. */
   @Transactional
   public Results.ProductStock product(String subject, long productId) {
-    long tenant = tenants.caller(subject).tenantId();
-    var product =
-        Product.<Product>find("tenantId = ?1 and id = ?2", tenant, productId)
+    return of(
+        Product.<Product>find(
+                "tenantId = ?1 and id = ?2", tenants.caller(subject).tenantId(), productId)
             .firstResultOptional()
-            .orElseThrow(Refusal::notFound);
+            .orElseThrow(Refusal::notFound));
+  }
+
+  /** The same of a product already read, in the transaction of its service. */
+  Results.ProductStock of(Product product) {
     var unit = Unit.<Unit>findById(product.unitId);
     return new Results.ProductStock(
         product.id,
@@ -38,11 +42,11 @@ public class StockLists {
         unit.name,
         unit.fractional,
         rows(
-            tenant,
+            product.tenantId,
             ProductVariant.getEntityManager()
                 .createQuery(ROWS + " and p.id = :product order by v.id", Object[].class)
-                .setParameter("tenant", tenant)
-                .setParameter("product", productId)
+                .setParameter("tenant", product.tenantId)
+                .setParameter("product", product.id)
                 .getResultList()));
   }
 

@@ -16,6 +16,9 @@ public final class StockRules {
   /** The most a person may type: a count, an adjustment or a reorder point. */
   public static final BigDecimal MAX = new BigDecimal("9999999.999");
 
+  /** The message of an opening count that is not of each of a product's variants once. */
+  public static final String EVERY_VARIANT = "Count every variant of this product";
+
   private static final BigDecimal LEAST = new BigDecimal("0.001");
   private static final int DECIMALS = 3;
 

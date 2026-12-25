@@ -587,6 +587,12 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      run one after the other and the second is a 409. `staff_member` is not a lock target: rows are inserted and
      deleted, and nothing waits on one. A request running when a removal commits finishes; the next is refused.
 
+  4. `stock_level` (PI11, ADR 0023): always the last locks of a transaction, several by ascending id. Every variant has a row, which
+     a trigger writes, so there is always one to lock and the application never inserts one. Turning tracking on takes the
+     product for writing first. What is on hand is read as the row is locked (never loaded before that), and what open orders
+     hold is read in a statement after it. `stock_movement` is not a lock target: a movement is inserted under the lock of
+     its level and never changed.
+
   `discrepancy_report` and its lines are not a lock target: filing and resolving lock the order for
   writing (the reseller first, on a reseller's request) and nothing locks a report on its own; the
   report's key is checked and its row written under that order lock, and `UNIQUE (tenant_id, order_id)`

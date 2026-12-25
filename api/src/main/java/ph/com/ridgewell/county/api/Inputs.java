@@ -12,6 +12,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
+import ph.com.ridgewell.county.domain.StockRules;
 import ph.com.ridgewell.county.domain.VariantRules;
 
 public final class Inputs {
@@ -170,6 +171,29 @@ public final class Inputs {
       Boolean active) {
     Requests.SellingUnitEdit toRequest() {
       return new Requests.SellingUnitEdit(price, active);
+    }
+  }
+
+  /** The count a product's stock starts from: one row for each of its variants. */
+  public record StockStart(
+      @NotNull(message = StockRules.EVERY_VARIANT)
+          @Size(min = 1, max = VariantRules.MAX_PER_PRODUCT, message = StockRules.EVERY_VARIANT)
+          List<@NotNull @Valid OpeningCount> counts) {
+    List<Requests.OpeningCount> toRequests() {
+      return counts.stream().map(OpeningCount::toRequest).toList();
+    }
+  }
+
+  /**
+   * What was counted of a variant, and what was shown as promised of it. The bounds of a count
+   * depend on the product's unit: {@code StockRules} has them.
+   */
+  public record OpeningCount(
+      @NotNull @Positive Long variantId,
+      @NotNull BigDecimal counted,
+      @NotNull @DecimalMin("0") @Digits(integer = 11, fraction = 3) BigDecimal expectedCommitted) {
+    Requests.OpeningCount toRequest() {
+      return new Requests.OpeningCount(variantId, counted, expectedCommitted);
     }
   }
 

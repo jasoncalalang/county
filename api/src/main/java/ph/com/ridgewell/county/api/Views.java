@@ -517,6 +517,7 @@ public final class Views {
                 "selling_unit_updated",
                 "variant_created",
                 "variant_updated",
+                "stock_tracking_started",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",

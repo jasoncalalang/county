@@ -61,6 +61,12 @@ public final class Requests {
   /** A selling unit's new price, and whether it is in use; null keeps what is stored. */
   public record SellingUnitEdit(BigDecimal price, Boolean active) {}
 
+  /**
+   * What was counted of a variant when its product's stock starts to be tracked, and what the
+   * person was shown as promised of it.
+   */
+  public record OpeningCount(long variantId, BigDecimal counted, BigDecimal expectedCommitted) {}
+
   /** A reseller's name and mobile number, the number still as it was typed. */
   public record Reseller(String name, String mobile) {}
 

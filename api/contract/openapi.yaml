@@ -69,6 +69,7 @@ components:
           - selling_unit_updated
           - variant_created
           - variant_updated
+          - stock_tracking_started
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -582,6 +583,23 @@ components:
         expiresAt:
           type: string
           format: date-time
+    OpeningCount:
+      type: object
+      required:
+      - variantId
+      - counted
+      - expectedCommitted
+      properties:
+        variantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        counted:
+          type: number
+        expectedCommitted:
+          type: number
+          minimum: 0
+          multipleOf: 0.001
     OrderCountsView:
       description: "The orders of one delivery date, or of every date, by status"
       type: object
@@ -1572,6 +1590,17 @@ components:
           type: number
           description: On hand less committed; below 0 when more is promised than
             there is
+    StockStart:
+      type: object
+      required:
+      - counts
+      properties:
+        counts:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpeningCount"
+          minItems: 1
+          maxItems: 20
     TierPrice:
       type: object
       required:
@@ -3118,6 +3147,39 @@ paths:
         "403":
           description: Not Allowed
       summary: Product
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/stock-tracking/start:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockStart"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductStockView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Start
       security:
       - SecurityScheme: []
   /api/products/{id}/variants:

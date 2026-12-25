@@ -214,4 +214,66 @@ class StockTrackingApiTest {
         .body("detail", is("Stock is already tracked"));
     assertEquals(before, stored(s));
   }
+
+  private static final String CHANGED = "Orders changed while you were counting";
+
+  private static Response order(long order, String action, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .post("/api/orders/" + order + "/" + action);
+  }
+
+  // U4
+  @Test
+  @TestSecurity(
+      user = "stock-start-delivered",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-start-delivered")})
+  void anOrderDeliveredWhileTheGoodsWereCountedRefusesTheCount() throws SQLException {
+    var s = shop("stock-start-delivered");
+    long order;
+    try (Connection c = source.getConnection()) {
+      order = s.order(c, "confirmed", line(s.smallPack(), "20"));
+    }
+    order(order, "deliver", "{\"paid\":true}").then().statusCode(200);
+    var before = stored(s);
+    String large = opening(s.large(), "5", "0");
+    StockApi.start(s.tocino(), large, opening(s.small(), "50", "20"))
+        .then()
+        .statusCode(409)
+        .body("detail", is(CHANGED));
+    assertEquals(before, stored(s));
+    StockApi.start(s.tocino(), large, opening(s.small(), "30", "0")).then().statusCode(200);
+  }
+
+  // U4
+  @Test
+  @TestSecurity(
+      user = "stock-start-cancelled",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-start-cancelled")})
+  void anOrderCancelledOrPlacedMeanwhileRefusesItToo() throws SQLException {
+    var s = shop("stock-start-cancelled");
+    long order;
+    try (Connection c = source.getConnection()) {
+      order = s.order(c, "placed", line(s.kilo(), "2.5"));
+    }
+    order(order, "cancel", "{}").then().statusCode(200);
+    StockApi.start(s.longganisa(), opening(s.loose(), "9", "2.5"))
+        .then()
+        .statusCode(409)
+        .body("detail", is(CHANGED));
+    try (Connection c = source.getConnection()) {
+      s.order(c, "placed", line(s.kilo(), "1.25"));
+    }
+    var before = stored(s);
+    StockApi.start(s.longganisa(), opening(s.loose(), "9", "0"))
+        .then()
+        .statusCode(409)
+        .body("detail", is(CHANGED));
+    assertEquals(before, stored(s));
+    StockApi.start(s.longganisa(), opening(s.loose(), "9", "1.250")).then().statusCode(200);
+  }
 }

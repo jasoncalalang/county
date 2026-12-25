@@ -108,6 +108,8 @@ export interface ProductView {
   active: boolean;
   /** Least a reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
+  /** Whether its stock is counted (plan PI11). Absent from an API release before stock on hand. */
+  stockTracked?: boolean;
   /** The sizes or kinds it comes in, retired ones too; one without a label when it has none. Absent from an API release before variants. */
   variants?: VariantView[];
   /** What its variants are sold by, each one's base unit first, retired ones too. Absent from an API release before selling units. */
@@ -552,6 +554,103 @@ export interface DiscrepancyInput {
   lines: (LineItem & { receivedQuantity: number })[];
   note?: string;
   idempotencyKey: string;
+}
+
+/** The stock of one variant in its product's base unit (plan PI11); `id` is the variant's. */
+export interface StockRowView {
+  id: number;
+  productId: number;
+  productName: string;
+  /** Empty for a variant without one. */
+  variantLabel: string;
+  unitName: string;
+  /** Whether the variant and its product are both in use. */
+  active: boolean;
+  /** Below 0 after a delivery of more than was counted. */
+  onHand: number;
+  /** What placed and confirmed orders hold. */
+  committed: number;
+  /** On hand less committed. */
+  available: number;
+  reorderPoint: number | null;
+  low: boolean;
+}
+
+/** The stock of every variant of a product, whether it is tracked or not. */
+export interface ProductStockView {
+  productId: number;
+  productName: string;
+  tracked: boolean;
+  unitName: string;
+  fractional: boolean;
+  variants: StockRowView[];
+}
+
+/** The reasons a person gives for stock that came in or went out. */
+export type AdjustmentReason = "received" | "returned" | "damaged" | "spoiled" | "lost" | "own_use";
+
+export interface StockMovementView {
+  id: number;
+  at: string;
+  /** One of the API's reasons; a newer API may send one this page does not know. */
+  reason: string;
+  /** Below 0 for stock that left. */
+  change: number;
+  onHandAfter: number;
+  /** Empty for none. */
+  note: string;
+  /** The order a delivery was of; null for any other reason. */
+  orderId: number | null;
+  orderNumber: number | null;
+  actorName: string | null;
+  actorRole: "owner" | "staff";
+}
+
+/** What a movement made by hand left, and the movement. */
+export interface StockChangeView {
+  level: StockRowView;
+  movement: StockMovementView;
+}
+
+/** A placed or confirmed order that holds a variant, with how much of it in the base unit. */
+export interface OpenOrderView {
+  orderId: number;
+  number: number;
+  resellerName: string;
+  deliveryDate: string;
+  status: Status;
+  baseQuantity: number;
+}
+
+/** How many open orders hold a variant, and the first 50 by delivery date. */
+export interface OpenOrdersView {
+  count: number;
+  items: OpenOrderView[];
+}
+
+export interface StockAdjustmentInput {
+  reason: AdjustmentReason;
+  quantity: number;
+  note?: string;
+  idempotencyKey: string;
+}
+
+export interface StockCountInput {
+  counted: number;
+  /** What was shown as on hand: the API refuses the count when it is not that any more. */
+  expectedOnHand: number;
+  note?: string;
+  idempotencyKey: string;
+}
+
+/** The count a product's stock starts from: one for each of its variants, retired ones too. */
+export interface StockStartInput {
+  counts: { variantId: number; counted: number; expectedCommitted: number }[];
+}
+
+export interface ReorderPointInput {
+  /** Null for none. */
+  reorderPoint: number | null;
 }
 
 /** The areas of the audit log, as `GET /audit-log?area=` takes them. */

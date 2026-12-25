@@ -190,7 +190,9 @@ class StaffAccessApiTest {
               "unit",
               "product_variant",
               "selling_unit",
-              "selling_unit_tier_price"))
+              "selling_unit_tier_price",
+              "stock_level",
+              "stock_movement"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -632,6 +634,8 @@ class StaffAccessApiTest {
           .replace("{variantId}", String.valueOf(w.variant))
           .replace("{sellingUnitId}", String.valueOf(w.sellingUnit))
           .replace("{tierId}", String.valueOf(w.tier));
+    if (path.startsWith("/api/stock/"))
+      return path.replace("{variantId}", String.valueOf(w.variant));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
     if (path.startsWith("/api/units/")) return path.replace("{id}", String.valueOf(w.unit));
     if (path.startsWith("/api/resellers/")) return path.replace("{id}", String.valueOf(w.reseller));
@@ -740,6 +744,83 @@ class StaffAccessApiTest {
     return AccessTable.validBody(operation)
         .replace("\"variantId\":1,", "\"variantId\":" + w.variant + ",")
         .replace("\"unitId\":1,", "\"unitId\":" + w.unit + ",");
+  }
+
+  /** Plan PI11, Z1: what only the owner does to the stock. */
+  private static final List<String> STOCK =
+      List.of(
+          "POST products/{id}/stock-tracking/start",
+          "PUT stock/{variantId}/reorder-point",
+          "POST products/{id}/stock-tracking/stop");
+
+  /** The operation with a valid body, on the ids of a business. */
+  private static Response stockWalk(World w, String operation) {
+    String[] parts = operation.split(" ");
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(ofTheWorld(w, operation))
+        .request(
+            parts[0],
+            "/api/"
+                + parts[1]
+                    .replace("{id}", String.valueOf(w.product))
+                    .replace("{variantId}", String.valueOf(w.variant)));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-stock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-stock")})
+  void staffAreRefusedTheOwnersStockOperationsWhateverTheIdAndNothingIsWritten()
+      throws SQLException {
+    World w = world("access-staff-stock-owner", "access-staff-stock");
+    World other = world("access-staff-stock-other", "access-staff-stock-other-staff");
+    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0);
+    String before = everythingOf(w);
+    String ofOther = everythingOf(other);
+    for (String operation : STOCK)
+      for (World ids : List.of(w, other, nowhere)) refusedAsOwnerOnly(stockWalk(ids, operation));
+    assertEquals(before, everythingOf(w));
+    assertEquals(ofOther, everythingOf(other));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-stock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-stock")})
+  void theOwnerMakesTheStockCallsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-stock", "access-owner-stock-staff");
+    for (String operation : STOCK) stockWalk(w, operation).then().statusCode(200);
+  }
+
+  // Plan PI11, Z1
+  @Test
+  @TestSecurity(
+      user = "access-member-stock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-stock")})
+  void aStaffMemberMakesEveryStockCallOfAMember() throws SQLException {
+    World w = world("access-member-stock-owner", "access-member-stock");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, w.variant, "0");
+    }
+    for (String operation :
+        List.of(
+            "GET stock",
+            "GET products/{id}/stock",
+            "GET stock/{variantId}/movements",
+            "GET stock/{variantId}/open-orders"))
+      stockWalk(w, operation).then().statusCode(200);
+    // The count names 0 as what was on hand, so it comes first.
+    for (String operation :
+        List.of("POST stock/{variantId}/counts", "POST stock/{variantId}/adjustments"))
+      stockWalk(w, operation).then().statusCode(201);
   }
 
   private static Response importWalk(World w, String operation) {

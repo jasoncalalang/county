@@ -1,0 +1,58 @@
+package ph.com.ridgewell.county.persistence;
+
+import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+import org.hibernate.annotations.Immutable;
+
+/**
+ * One change of a variant's stock: who, when, why, and what it left. Never updated or deleted,
+ * which the database also refuses; a mistake is put right by another movement.
+ */
+@Entity
+@Immutable
+@Table(name = "stock_movement")
+public class StockMovement extends PanacheEntityBase {
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  public Long id;
+
+  @Column(name = "tenant_id")
+  public long tenantId;
+
+  @Column(name = "variant_id")
+  public long variantId;
+
+  public BigDecimal change;
+
+  @Column(name = "on_hand_after")
+  public BigDecimal onHandAfter;
+
+  public String reason;
+  public String note;
+
+  /** The order a delivery was of, and null for any other reason. */
+  @Column(name = "order_id")
+  public Long orderId;
+
+  @Column(name = "actor_user_id")
+  public long actorUserId;
+
+  public Instant at;
+
+  /** The key a person's request carried, or null for a movement the system made. */
+  @Column(name = "idempotency_key")
+  public UUID idempotencyKey;
+
+  /** Whether any variant of the product was ever moved, that is, whether it was ever tracked. */
+  static boolean ofProduct(long tenantId, long productId) {
+    return count(
+            "tenantId = ?1 and variantId in (select v.id from ProductVariant v"
+                + " where v.tenantId = ?1 and v.productId = ?2)",
+            tenantId,
+            productId)
+        > 0;
+  }
+}

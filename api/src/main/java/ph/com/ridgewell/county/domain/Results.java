@@ -64,11 +64,70 @@ public final class Results {
       BigDecimal price,
       boolean active,
       BigDecimal minOrderQuantity,
+      boolean stockTracked,
       List<Variant> variants,
       List<SellingUnit> sellingUnits) {}
 
   /** A size or kind a product comes in; its label is empty while it is the only one. */
   public record Variant(long id, long productId, String label, boolean active) {}
+
+  /** The stock of a product's variants, tracked or not, in its base unit. */
+  public record ProductStock(
+      long productId,
+      String productName,
+      boolean tracked,
+      String unitName,
+      boolean fractional,
+      List<StockRow> variants) {}
+
+  /**
+   * The stock of one variant, whose id it has, in its product's base unit: what is on hand, what
+   * open orders hold of it and what is left. It is active when its product is in use too. The
+   * reorder point is null for none.
+   */
+  public record StockRow(
+      long id,
+      long productId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      boolean active,
+      BigDecimal onHand,
+      BigDecimal committed,
+      BigDecimal available,
+      BigDecimal reorderPoint,
+      boolean low) {}
+
+  /**
+   * One change of a variant's stock, with who made it: their name now, or null for none, and
+   * whether they are the owner. The order is of a delivery and of nothing else.
+   */
+  public record StockMovement(
+      long id,
+      Instant at,
+      StockRules.Reason reason,
+      BigDecimal change,
+      BigDecimal onHandAfter,
+      String note,
+      Long orderId,
+      Long orderNumber,
+      String actorName,
+      Role actorRole) {}
+
+  /** An open order that holds a variant, with how much of it in the base unit. */
+  public record OpenOrder(
+      long orderId,
+      long number,
+      String resellerName,
+      LocalDate deliveryDate,
+      OrderRules.Status status,
+      BigDecimal baseQuantity) {}
+
+  /** How many open orders hold a variant, and the first of them by delivery date. */
+  public record OpenOrders(long count, List<OpenOrder> items) {}
+
+  /** What a movement made by hand left of a variant, and the movement. */
+  public record StockChange(StockRow level, StockMovement movement) {}
 
   /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
   public record SellingUnit(

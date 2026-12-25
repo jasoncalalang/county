@@ -80,15 +80,16 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 25 operations are `MEMBER` (the owner or a staff member of the business); 37 are `OWNER` only (the 11 before staff,
+verified token; 31 operations are `MEMBER` (the owner or a staff member of the business); 40 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
 `GET /exports/sales-by-product`, `GET /exports/sales-by-date` and `GET /resellers/{id}/statement`, the two imports:
 `POST /imports/products` and `POST /imports/resellers`, the three of units: `GET /units`, `POST /units` and
 `PUT /units/{id}`, the four of selling units: `POST /products/{id}/selling-units`,
-`PUT /products/{id}/selling-units/{sellingUnitId}`, and `PUT` and `DELETE` on that path's `/tier-prices/{tierId}`, and the two of
-variants: `POST /products/{id}/variants` and `PUT /products/{id}/variants/{variantId}`). A caller
+`PUT /products/{id}/selling-units/{sellingUnitId}`, and `PUT` and `DELETE` on that path's `/tier-prices/{tierId}`, the two of
+variants: `POST /products/{id}/variants` and `PUT /products/{id}/variants/{variantId}`, and three of stock:
+`POST /products/{id}/stock-tracking/start` and `/stop` and `PUT /stock/{variantId}/reorder-point`). A caller
 with no business is `404` on a `MEMBER` or `OWNER` operation, a staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -116,15 +117,17 @@ it, or delete the `staff_member` rows first. Neither rollback starts, and H3 doe
 were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
 have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
 
-Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 31 kinds of change
+Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 34 kinds of change
 are recorded (`Audit.Action`: a product's or a price tier's creation and edit, a tier price set or cleared, a reseller's tier,
 creation, edit, block, unblock, link reissue and delivery days, the settings and the ordering hours, the cut-off by day, a day
 without delivery added or removed, a staff invitation, its cancellation, a join and a removal, a quote's creation, send and
-cancel, and the creation and edit of a unit, a selling unit and a variant), each with the actor's user id, the time and, where values changed,
+cancel, the creation and edit of a unit, a selling unit and a variant, the start and the stop of a product's stock tracking, and a
+variant's reorder point), each with the actor's user id, the time and, where values changed,
 one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
 replayed import records nothing.
-Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. The entry is
+Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. Nor is stock received, removed or counted: a
+`stock_movement` names its own. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
 action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller, quote, unit, selling
@@ -281,7 +284,7 @@ A product has one base unit, the one it is counted in. `POST`/`PUT /products` an
 row without one is a 422 on `unitId` ("Choose a unit"), and a `unit` with one of the codes PI9 still took (`pack`, `kg`, `pc`) is not
 read. An unknown id is 404, a retired unit 422 on `unitId` ("This unit is retired") unless
 the product is on it already, and a change of unit is 409 ("Unit cannot change after ordering") once an order or a quote has a line of
-the product. `ProductView` has `unit` (the name now), `unitId` and `fractional`.
+the product, or ("Unit cannot change once stock has been counted") once any variant's stock was (Stock, below). `ProductView` has `unit` (the name now), `unitId` and `fractional`.
 A line of an order, a quote or a delivery report captures the unit's name and `fractional` when it is written (ADR 0012), and
 the views, the received-quantity rule and the orders file read the line, so a rename changes no document and a quote accepted
 later is judged as it was made. The production run has one row for each variant, under its product's base unit's name now; lines that took
@@ -374,6 +377,35 @@ this rolls out, and before a rollback to it the statement in `deploy/README.md` 
 While that release runs it shows a product's variants as rows without labels and sells a retired one unless the statement ran, stores
 lines with no label (they stay so), and its older forms act on the first variant.
 After a rollback, keep `V20__variants.sql` unchanged on `main`.
+
+Stock on hand (PI11, ADR 0023; V21 `product.stock_tracked`, `stock_level`, `stock_movement`): what the business has of a variant, counted in the
+product's base unit whatever unit it is sold by. All nine operations are in `OwnerStockResource`. Tracking is switched on for each product, by the
+owner. The figures are `onHand`; `committed`, what the lines of placed and confirmed orders hold, summed from them on every read and never
+stored; and `available`, the first less the second. Placing, confirming and cancelling an order change only `committed`; delivering it
+takes its goods off `onHand`, in the transaction that delivers it, one movement for each variant whose product is tracked then. A delivery is never refused for stock, so on hand
+can go below 0: the goods have left, and a count puts the figure right. A delivery report changes no stock.
+This release counts and shows stock; it refuses no order for it.
+`POST /products/{id}/stock-tracking/start` takes `{counts: [{variantId, counted, expectedCommitted}]}`, one for each variant of the product, retired ones
+too, and writes an `opening` movement for each. What open orders hold is part of a count; `expectedCommitted` is what was shown as
+promised, and when that is not so any more it is 409 ("Orders changed while you were counting"), because an order delivered meanwhile took goods the
+count may still have. `POST /products/{id}/stock-tracking/stop` keeps the levels and their history; deliveries lower nothing from then on, and the next start
+counts again. A variant added to a tracked product starts at 0. Once counted, a product keeps its base unit, also after a stop (409).
+`POST /stock/{variantId}/adjustments` takes `{reason, quantity, note, idempotencyKey}`: `received` and `returned` add, `damaged`, `spoiled`, `lost` and
+`own_use` remove, and the quantity is always above 0. Removing more than is on hand is a 422 on `quantity` ("Only 3 on hand: count the stock instead", or "Nothing on hand: ..." at 0 or below).
+`POST /stock/{variantId}/counts` takes `{counted, expectedOnHand, note, idempotencyKey}` and makes on hand the counted total; when on hand is not
+`expectedOnHand` any more it is 409 ("Stock on hand is now 7"). A count of what is there already is a movement of 0. Both answer 201 with the
+level and the movement, and 200 with the first answer's movement when the key is sent again with the same reason, figure and note, also after tracking stopped;
+the key with anything else is 409. A quantity is at most 9,999,999.999, with up to three decimals, and whole unless the base unit takes fractions.
+`PUT /stock/{variantId}/reorder-point` takes `{reorderPoint}`, null for none, and a body that leaves it out clears it too: a variant on sale is `low` while what is available is at or under it.
+`GET /stock?limit=&after=&low=true` pages through the variants of tracked products, `GET /products/{id}/stock` has the variants of one, tracked or not,
+`GET /stock/{variantId}/movements` pages through what changed one, newest first, with who did it, and `GET /stock/{variantId}/open-orders` has the number of orders
+that hold it and the first 50 by delivery date. On an untracked product, an adjustment, a count, a reorder point and a stop are 409; an unknown id and
+another business's are 404. Movements are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`, and `StockLevels` is the only writer of one
+and of `on_hand`. Every variant has a level, which a trigger writes with it: the application never inserts one, and the release before
+V21 does not know the table. No log and no answer repeats a note that was refused.
+Deploy note: V21 is expand-first. The release before it starts on this schema and ignores the new tables: its deliveries lower nothing and it lets a counted product change its unit. So count every
+tracked variant after a roll forward; what else to do and to avoid is in `deploy/README.md`, "Rolling back from the stock release". After a rollback, keep
+`V21__stock_on_hand.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
 means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on
@@ -586,6 +618,15 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      cancel that commits while a join waits leaves the join a 404; two joins by one user, or a join and a create,
      run one after the other and the second is a 409. `staff_member` is not a lock target: rows are inserted and
      deleted, and nothing waits on one. A request running when a removal commits finishes; the next is refused.
+
+  4. `stock_level` (PI11, ADR 0023): always the last locks of a transaction, several by ascending id. Every variant has a row, which
+     a trigger writes, so there is always one to lock and the application never inserts one. Turning tracking on takes the
+     product for writing first; a movement made by hand and a reorder point take it for sharing first. A delivery holds its order and
+     then the level of every variant on it, tracked or not, and no product: which of them are tracked is read after those
+     locks, which starting and stopping take too. What is on hand is read as the row is locked (never loaded before that), and what open
+     orders hold is read in a statement after it. Saving a product takes no level to see whether its stock was ever counted: it holds the
+     product for writing, and whoever counts holds the product too. `stock_movement` is not a lock target: a movement is inserted under
+     the lock of its level and never changed.
 
   `discrepancy_report` and its lines are not a lock target: filing and resolving lock the order for
   writing (the reseller first, on a reseller's request) and nothing locks a report on its own; the

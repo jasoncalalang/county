@@ -3,6 +3,7 @@
 // Owner calls need any bearer token: the dashboard's Google sign-in cannot run in a test.
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
+import { fakeStock, noStock } from "./fake-stock.mjs";
 
 const port = Number(process.env.FAKE_API_PORT ?? 3199);
 let db;
@@ -14,7 +15,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map() };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock() };
 }
 reset();
 
@@ -80,6 +81,8 @@ const OWNER_ONLY = [
   ["PUT", /^\/products\/\d+$/],
   ["POST", /^\/products\/\d+\/variants$/],
   ["PUT", /^\/products\/\d+\/variants\/\d+$/],
+  ["POST", /^\/products\/\d+\/stock-tracking\/(start|stop)$/],
+  ["PUT", /^\/stock\/\d+\/reorder-point$/],
   ["POST", /^\/products\/\d+\/selling-units$/],
   ["PUT", /^\/products\/\d+\/selling-units\/\d+$/],
   ["PUT", /^\/products\/\d+\/selling-units\/\d+\/tier-prices\/\d+$/],
@@ -284,6 +287,7 @@ function transition(o, target, actor, paid) {
   if (target === "delivered") {
     o.paid = paid;
     o.paidAt = paid ? now() : null;
+    stock.delivered(o);
   }
   record();
   return true;
@@ -554,11 +558,21 @@ const QUOTE_LIST = {
   view: quoteSummary,
   legacy: (a, b) => b.id - a.id,
 };
+const stock = fakeStock(() => db, {
+  send,
+  problem,
+  field,
+  pageOf,
+  now,
+  actor: () => (db.role === "staff" ? { actorName: STAFF_NAME, actorRole: "staff" } : { actorName: OWNER_NAME, actorRole: "owner" }),
+  resellerName,
+  baseQuantity,
+});
 const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
 const AUDIT_AREA = [
-  [/^(product|variant|price_tier|tier_price|unit|selling_unit)_/, "catalog"],
+  [/^(product|variant|price_tier|tier_price|unit|selling_unit|stock_tracking|reorder_point)_/, "catalog"],
   [/^reseller_/, "resellers"],
   [/^((settings|order_window|day_cutoffs)_changed|delivery_blackout_(set|removed))$/, "settings"],
   [/^staff_/, "staff"],
@@ -789,15 +803,15 @@ function saveSellingUnit(res, product, sold, { price, active = sold.active }) {
 }
 /** A product as the API sends it; one from before units names only the code. */
 function productView(p) {
-  const { unitId, fractional, variants, ...product } = p;
+  const { unitId, fractional, variants, stockTracked, ...product } = p;
   const bases = basesOf(p);
   const rest = { ...product, price: bases.length === 1 ? bases[0].price : null, sellingUnits: p.sellingUnits.map(sellingUnitView) };
-  if (!db.legacy) return { ...rest, unitId, fractional, variants: variants.map((v) => variantView(p, v)) };
+  if (!db.legacy) return { ...rest, unitId, fractional, stockTracked, variants: variants.map((v) => variantView(p, v)) };
   return { ...rest, unit: db.units.find((u) => u.id === unitId).code ?? (fractional ? "kg" : "pc") };
 }
 function addProduct(input, unit) {
   const variant = { id: db.nextVariant++, label: "", active: true };
-  const p = { id: db.nextId++, name: input.name, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, variants: [variant], sellingUnits: [newSellingUnit(variant.id, unit.id, 1, input.price)] };
+  const p = { id: db.nextId++, name: input.name, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, stockTracked: false, variants: [variant], sellingUnits: [newSellingUnit(variant.id, unit.id, 1, input.price)] };
   db.products.push(sell(p, unit));
   return p;
 }
@@ -1253,6 +1267,7 @@ createServer(async (req, res) => {
       db.units.push(unit);
       return send(res, 201, unitViews().find((u) => u.id === unit.id));
     }
+    if (stock.owns(path)) return stock.answer(req, res, url, path, await body(req));
     if (path === "/products") {
       if (req.method === "POST") {
         const input = await body(req);
@@ -1270,6 +1285,7 @@ createServer(async (req, res) => {
       const unit = checkedProductUnit(res, input, p);
       if (!unit) return;
       if (unit.id !== p.unitId && p.sellingUnits.some((s) => s.contains > 1)) return problem(res, 409, "Base unit cannot change while the product has bigger selling units");
+      if (unit.id !== p.unitId && stock.counted(p)) return problem(res, 409, "Unit cannot change once stock has been counted");
       const { name, active = p.active, minOrderQuantity = p.minOrderQuantity } = input;
       return send(res, 200, productView(sell(Object.assign(p, { name, active, minOrderQuantity }), unit)));
     }

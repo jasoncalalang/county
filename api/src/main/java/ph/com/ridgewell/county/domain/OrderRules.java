@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.domain;
 
+import java.util.Set;
+
 /** Status changes only; marking a delivered order paid is a separate operation. */
 public final class OrderRules {
   private OrderRules() {}
@@ -10,6 +12,9 @@ public final class OrderRules {
     DELIVERED,
     CANCELLED
   }
+
+  /** An order that is still to be delivered. */
+  public static final Set<Status> OPEN = Set.of(Status.PLACED, Status.CONFIRMED);
 
   public enum Actor implements Wire {
     OWNER,

@@ -16,6 +16,7 @@ final class PageParams {
 
   private static final String LIMIT = "Use a number from 1 to 200";
   private static final String AFTER = "Use the nextCursor of the previous page";
+  private static final String LOW = "Use true, or leave it out";
   private static final String SEARCH = "Use 1 to 80 characters";
 
   /** Digits only and at most three of them, so nothing reaches parseInt that could overflow it. */
@@ -32,6 +33,13 @@ final class PageParams {
     var query = uri.getQueryParameters();
     return new Paging.Request<>(
         limit(raw(query, "limit")), after(raw(query, "after"), codec), Optional.empty());
+  }
+
+  /** Whether the stock list is only of the variants to order again: `low=true` or nothing. */
+  static boolean low(UriInfo uri) {
+    String text = raw(uri.getQueryParameters(), "low");
+    if (text != null && !text.equals("true")) throw Problem.field("low", LOW);
+    return text != null;
   }
 
   /** The first value of a parameter, empty text for `name=`, and null when it is absent. */

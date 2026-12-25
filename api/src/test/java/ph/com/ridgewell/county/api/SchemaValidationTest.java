@@ -33,6 +33,15 @@ class SchemaValidationTest {
     assertDoesNotThrow(() -> sessions.getSchemaManager().validateMappedObjects());
   }
 
+  /** Plan PI11, M4: the two tables of stock are mapped, so the check above covers them. */
+  @Test
+  void stockIsMappedAndSoValidated() {
+    var mapped =
+        sessions.getMetamodel().getEntities().stream().map(entity -> entity.getName()).toList();
+    for (String entity : java.util.List.of("StockLevel", "StockMovement"))
+      assertTrue(mapped.contains(entity), entity + " is not mapped");
+  }
+
   @Test
   void aColumnMissingFromTheRunSchemaIsRefused() throws Exception {
     try (Connection c = source.getConnection()) {

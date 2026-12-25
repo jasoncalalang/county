@@ -4435,3 +4435,410 @@ test("variants: a retired size leaves the reseller's page, and what was ordered 
   await expect(page.getByRole("row", { name: "Longganisa · 250 g pack 2 1" })).toBeVisible();
   await expect(page.getByRole("row", { name: "Longganisa · 500 g pack 3 1" })).toBeVisible();
 });
+
+// Stock on hand (plan PI11 A, E1). The fake keeps a level and its movements for each variant and
+// lowers it when an order is delivered, as the API does.
+/** Starts to track a product, with `counted` for the first of its variants, the second and so on. */
+async function trackStock(request: APIRequestContext, name: string, counted: (index: number) => number): Promise<{ productId: number; variantIds: number[] }> {
+  const productId = await productIdOf(request, name);
+  const { variants } = await (await request.get(`${API}/products/${productId}/stock`, { headers: OWNER })).json();
+  const counts = (variants as { id: number; committed: number }[]).map(({ id, committed }, i) => ({ variantId: id, counted: counted(i), expectedCommitted: committed }));
+  const started = await request.post(`${API}/products/${productId}/stock-tracking/start`, { headers: OWNER, data: { counts } });
+  expect(started.status()).toBe(200);
+  return { productId, variantIds: counts.map(({ variantId }) => variantId) };
+}
+
+async function adjustStock(request: APIRequestContext, variantId: number, reason: string, quantity: number, note = "") {
+  const data = { reason, quantity, note, idempotencyKey: randomUUID() };
+  expect((await request.post(`${API}/stock/${variantId}/adjustments`, { headers: OWNER, data })).status()).toBe(201);
+}
+
+const stockRow = (page: Page, name: string) => page.getByRole("table").first().getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+const historyRow = (page: Page, what: RegExp) => page.getByRole("table", { name: "History" }).getByRole("row", { name: what });
+
+test("stock: the owner tracks a product from Products, receives, counts and reads who did it", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, STAFF_SEED);
+  await placeOrder(request, link, [["Tocino", 5]]);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await page.getByRole("link", { name: "Stock", exact: true }).click();
+  await expect(page).toHaveURL(/\/stock$/);
+  await expect(page.getByRole("heading", { name: "Stock", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No product is tracked yet" })).toBeVisible();
+  await page.getByRole("link", { name: "Go to products" }).click();
+
+  // What open orders hold is in the count, and the dialog says what that leaves.
+  await page.getByRole("button", { name: "Track stock, Tocino" }).filter({ visible: true }).click();
+  const start = page.getByRole("dialog", { name: "Track the stock of Tocino" });
+  await expect(start.getByText("5 promised", { exact: true })).toBeVisible();
+  await start.getByRole("button", { name: "Start tracking" }).click();
+  await expect(start.getByText("Enter a number from 0 to 9999999.999, with up to 3 decimals.")).toBeVisible();
+  await start.getByLabel("Tocino").fill("12");
+  await expect(start.getByText("5 promised, so 7 available")).toBeVisible();
+  await shot(page, "stock-start");
+  await start.getByRole("button", { name: "Start tracking" }).click();
+  await expect(start).toBeHidden();
+  await expect(page.getByRole("button", { name: "Stop tracking, Tocino" }).filter({ visible: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "Stock", exact: true }).click();
+  const row = stockRow(page, "Tocino");
+  await expect(row).toContainText("12 on hand, 5 promised, 7 available");
+  await expect(page.getByRole("link", { name: "Longganisa Hamonado" })).toHaveCount(0);
+
+  await row.getByRole("button", { name: "Received or removed" }).click();
+  const adjust = page.getByRole("dialog", { name: "Received or removed: Tocino" });
+  await adjust.getByRole("button", { name: "Save" }).click();
+  await expect(adjust.getByText("Choose a reason.")).toBeVisible();
+  await adjust.getByLabel("Reason").selectOption("Damaged");
+  await adjust.getByLabel("Quantity in kg").fill("13");
+  await adjust.getByRole("button", { name: "Save" }).click();
+  await expect(adjust.getByText("Only 12 on hand: count the stock instead")).toBeVisible();
+  await adjust.getByLabel("Reason").selectOption("Received");
+  await adjust.getByLabel("Quantity in kg").fill("10");
+  await adjust.getByLabel("Note (optional)").fill(MARKUP);
+  await adjust.getByRole("button", { name: "Save" }).click();
+  await expect(adjust).toBeHidden();
+  await expect(row).toContainText("22 on hand, 5 promised, 17 available");
+
+  await row.getByRole("button", { name: "Count", exact: true }).click();
+  const count = page.getByRole("dialog", { name: "Count Tocino" });
+  await count.getByLabel("Counted in kg").fill("3");
+  await count.getByRole("button", { name: "Save" }).click();
+  await expect(count).toBeHidden();
+  await expect(row).toContainText("3 on hand, 5 promised, short by 2");
+  await shot(page, "stock-list");
+
+  await row.getByRole("link", { name: "Tocino" }).click();
+  await expect(page).toHaveURL(/\/stock\/\d+\?product=\d+$/);
+  await expect(page.getByRole("heading", { name: "Tocino", level: 1 })).toBeVisible();
+  await expect(visibleText(page, "3 on hand, 5 promised, short by 2")).toBeVisible();
+  await expect(historyRow(page, /^Counted -19 3 .*\(owner\)/)).toBeVisible();
+  await expect(historyRow(page, /^Received .*\+10 22 .*\(owner\)/)).toContainText(MARKUP);
+  await expect(historyRow(page, /^First count \+12 12 .*\(owner\)/)).toBeVisible();
+  await expect(page.locator("img[src=x]")).toHaveCount(0);
+  const holding = page.getByRole("region", { name: "Open orders" });
+  await expect(holding.getByRole("listitem")).toHaveCount(1);
+  await expect(holding.getByRole("listitem")).toContainText("#1 · Aling Rosa");
+  await expect(holding.getByRole("listitem")).toContainText("5 kg");
+  await shot(page, "stock-history");
+});
+
+test("stock: a save on the history page brings its figures, its history and its open orders", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, STAFF_SEED);
+  const { productId, variantIds } = await trackStock(request, "Tocino", () => 8);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/stock/${variantIds[0]}?product=${productId}`);
+  await expect(page.getByText("8 on hand, 0 promised, 8 available")).toBeVisible();
+  await expect(page.getByText("No open order holds it.")).toBeVisible();
+
+  // An order was delivered and another placed since the page was read.
+  const delivered = await placeOrder(request, link, [["Tocino", 1.5]]);
+  await confirmOrder(request, delivered);
+  await deliverOrder(request, delivered);
+  await placeOrder(request, link, [["Tocino", 2]]);
+  await page.getByRole("button", { name: "Received or removed" }).click();
+  const adjust = page.getByRole("dialog", { name: "Received or removed: Tocino" });
+  await expect(adjust.getByText("6.5 on hand, 2 promised, 4.5 available")).toBeVisible();
+  await adjust.getByLabel("Reason").selectOption("Spoiled");
+  await adjust.getByLabel("Quantity in kg").fill("0.5");
+  await adjust.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByText("6 on hand, 2 promised, 4 available").first()).toBeVisible();
+  await expect(historyRow(page, /^Spoiled -0\.5 6 /)).toBeVisible();
+  const delivery = historyRow(page, /^Delivered order #1 -1\.5 6\.5 /);
+  await expect(delivery).toBeVisible();
+  await expect(page.getByRole("region", { name: "Open orders" }).getByRole("listitem")).toContainText("#2 · Aling Rosa");
+  await delivery.getByRole("link", { name: "order #1" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${delivered}$`));
+});
+
+test("stock: Low stock only shows what to order again, and a row leaves it once enough is received", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const tocino = await trackStock(request, "Tocino", () => 4);
+  await trackStock(request, "Longganisa Hamonado", () => 40);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock");
+  const row = stockRow(page, "Tocino");
+  await row.getByRole("button", { name: "Reorder point" }).click();
+  const point = page.getByRole("dialog", { name: "Reorder point of Tocino" });
+  await point.getByLabel("Order again at, in kg").fill("5");
+  await point.getByRole("button", { name: "Save" }).click();
+  await expect(row).toContainText("Low: order again at 5");
+
+  const low = page.getByRole("switch", { name: "Low stock only" });
+  await low.click();
+  await expect(stockRow(page, "Longganisa Hamonado")).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Received or removed" }).click();
+  const adjust = page.getByRole("dialog", { name: "Received or removed: Tocino" });
+  await adjust.getByLabel("Reason").selectOption("Received");
+  await adjust.getByLabel("Quantity in kg").fill("20");
+  await adjust.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Nothing is low.")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await low.click();
+  await expect(row).toContainText("24 on hand");
+  await expect(row).not.toContainText("Low");
+
+  // The point is where it was set, and nothing typed clears it.
+  await row.getByRole("button", { name: "Reorder point" }).click();
+  await expect(point.getByLabel("Order again at, in kg")).toHaveValue("5");
+  await point.getByLabel("Order again at, in kg").fill("");
+  await point.getByRole("button", { name: "Save" }).click();
+  await expect(point).toBeHidden();
+  const { variants } = await (await request.get(`${API}/products/${tocino.productId}/stock`, { headers: OWNER })).json();
+  expect(variants[0].reorderPoint).toBeNull();
+});
+
+test("stock: Load more shows both variants of a product that a page ends between, each once", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: ITEMS.slice(0, 50) });
+  const last = await productIdOf(request, "Item 50");
+  expect((await request.put(`${API}/products/${last}/variants/${await variantOf(request, last)}`, { headers: OWNER, data: { label: "250 g", active: true } })).status()).toBe(200);
+  expect((await request.post(`${API}/products/${last}/variants`, { headers: OWNER, data: { label: "500 g", price: 210 } })).status()).toBe(201);
+  for (const [name] of ITEMS.slice(0, 50)) await trackStock(request, name, (i) => 10 + i);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock");
+  await expect(stockRow(page, "Item 50 · 250 g")).toHaveCount(1);
+  await expect(stockRow(page, "Item 50 · 500 g")).toHaveCount(0);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(stockRow(page, "Item 50 · 500 g")).toContainText("11 on hand");
+  await expect(stockRow(page, "Item 50 · 250 g")).toHaveCount(1);
+  await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(51);
+});
+
+test("stock: a count that was overtaken keeps what was typed and says what is on hand now", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const { variantIds } = await trackStock(request, "Tocino", () => 8);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock");
+  const row = stockRow(page, "Tocino");
+  await row.getByRole("button", { name: "Count", exact: true }).click();
+  const count = page.getByRole("dialog", { name: "Count Tocino" });
+  await count.getByLabel("Counted in kg").fill("7.5");
+  await adjustStock(request, variantIds[0], "received", 2);
+  await count.getByRole("button", { name: "Save" }).click();
+  await expect(count.getByRole("alert")).toContainText("On hand is now 10. It changed since you opened this");
+  await expect(count.getByText("10 on hand, 0 promised, 10 available")).toBeVisible();
+  await expect(count.getByLabel("Counted in kg")).toHaveValue("7.5");
+  await count.getByRole("button", { name: "Save" }).click();
+  await expect(count).toBeHidden();
+  await expect(row).toContainText("7.5 on hand");
+});
+
+test("stock: a save whose answer was lost is made once, however often it is pressed", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  await trackStock(request, "Tocino", () => 8);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock");
+  const row = stockRow(page, "Tocino");
+  await row.getByRole("button", { name: "Received or removed" }).click();
+  const adjust = page.getByRole("dialog", { name: "Received or removed: Tocino" });
+  await adjust.getByLabel("Reason").selectOption("Received");
+  await adjust.getByLabel("Quantity in kg").fill("10");
+  await page.route(
+    /\/adjustments$/,
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await adjust.getByRole("button", { name: "Save" }).click();
+  await expect(adjust.getByRole("alert")).toContainText("Could not save, try again");
+  await adjust.getByRole("button", { name: "Save" }).click();
+  await expect(adjust).toBeHidden();
+  await expect(row).toContainText("18 on hand");
+});
+
+test("stock: a product that is no longer tracked closes the dialog, and the owner stops and starts it again", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  await trackStock(request, "Tocino", () => 8);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock");
+  await stockRow(page, "Tocino").getByRole("button", { name: "Count", exact: true }).click();
+  const count = page.getByRole("dialog", { name: "Count Tocino" });
+  await count.getByLabel("Counted in kg").fill("7");
+
+  const other = await signedIn(browser, baseURL!);
+  await other.goto("/products");
+  await other.getByRole("button", { name: "Stop tracking, Tocino" }).filter({ visible: true }).click();
+  const stop = other.getByRole("dialog", { name: "Stop tracking the stock of Tocino?" });
+  await stop.getByRole("button", { name: "Stop tracking" }).click();
+  await expect(stop).toBeHidden();
+  await expect(other.getByRole("button", { name: "Track stock, Tocino" }).filter({ visible: true })).toBeVisible();
+
+  await count.getByRole("button", { name: "Save" }).click();
+  await expect(count).toBeHidden();
+  await expect(page.getByText("Tocino is no longer tracked.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No product is tracked yet" })).toBeVisible();
+});
+
+test("stock: staff receive and count, and see no Reorder point and no tracking control", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const { productId, variantIds } = await trackStock(request, "Tocino", () => 8);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const { refused } = watch(page);
+  await page.goto("/products");
+  await expect(page.getByRole("table").getByText("Tocino")).toBeVisible();
+  await expect(page.getByRole("button", { name: /track/i })).toHaveCount(0);
+  await page.getByRole("link", { name: "Stock", exact: true }).click();
+  const row = stockRow(page, "Tocino");
+  await row.getByRole("button", { name: "Received or removed" }).click();
+  const adjust = page.getByRole("dialog", { name: "Received or removed: Tocino" });
+  await adjust.getByLabel("Reason").selectOption("Received");
+  await adjust.getByLabel("Quantity in kg").fill("2");
+  await adjust.getByRole("button", { name: "Save" }).click();
+  await expect(row).toContainText("10 on hand");
+  await expect(page.getByRole("button", { name: "Reorder point" })).toHaveCount(0);
+  await page.goto(`/stock/${variantIds[0]}?product=${productId}`);
+  await expect(historyRow(page, /^Received \+2 10 .*Ramon Cruz \(staff\)/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reorder point" })).toHaveCount(0);
+  expect(refused).toEqual([]);
+  // And the API refuses staff all three.
+  expect((await request.put(`${API}/stock/${variantIds[0]}/reorder-point`, { headers: OWNER, data: { reorderPoint: 5 } })).status()).toBe(403);
+  for (const action of ["start", "stop"]) {
+    expect((await request.post(`${API}/products/${productId}/stock-tracking/${action}`, { headers: OWNER, data: {} })).status()).toBe(403);
+  }
+});
+
+test("stock: a tracked product says so where a variant is added, and keeps its unit", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+  await expect(variants(page).getByText("Another size or kind of Longganisa, with its own price.")).toBeVisible();
+  await expect(variants(page).getByText("count the new variant on Stock")).toHaveCount(0);
+  await variants(page).getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("button", { name: "Track stock, Longganisa" }).filter({ visible: true }).click();
+  const start = page.getByRole("dialog", { name: "Track the stock of Longganisa" });
+  await start.getByLabel("Longganisa · 250 g").fill("40");
+  await start.getByLabel("Longganisa · 500 g").fill("1.5");
+  await start.getByRole("button", { name: "Start tracking" }).click();
+  await expect(start.getByText("Enter a whole number from 0 to 9999999.")).toHaveCount(1);
+  await start.getByLabel("Longganisa · 500 g").fill("0");
+  await start.getByRole("button", { name: "Start tracking" }).click();
+  await expect(start).toBeHidden();
+  await openVariants(page);
+  await expect(variants(page).getByText("This product is tracked: count the new variant on Stock.")).toBeVisible();
+  await variants(page).getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("table").getByRole("button", { name: "pack", exact: true }).click();
+  await page.getByRole("table").getByLabel("Unit of Longganisa").selectOption("kg");
+  await expect(page.getByText("This product is in use; its unit cannot change.")).toBeVisible();
+  await expect(page.getByRole("table").getByRole("button", { name: "pack", exact: true })).toBeVisible();
+});
+
+test("stock: signed out, both screens send you to sign in", async ({ page }) => {
+  for (const path of ["/stock", "/stock/1000?product=1"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  }
+});
+
+test("stock: a history that is not there says so, and an API from before stock has none", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const { productId, variantIds } = await trackStock(request, "Tocino", () => 8);
+  const page = await signedIn(browser, baseURL!);
+  for (const path of [`/stock/999?product=${productId}`, "/stock/999?product=999", `/stock/${variantIds[0]}`, `/stock/x?product=${productId}`]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Stock not found" }), path).toBeVisible();
+    await expect(page.getByRole("link", { name: "Go to stock" })).toBeVisible();
+  }
+
+  await request.post(`${API}/__legacy`);
+  await page.goto("/stock");
+  await expect(page.getByText("Stock is not available yet. Try again in a few minutes.")).toBeVisible();
+  await page.goto("/products");
+  await expect(page.getByRole("table").getByText("Tocino")).toBeVisible();
+  await expect(page.getByRole("button", { name: /track/i })).toHaveCount(0);
+});
+
+test("phone: the Products header fits 390 px with Stock, for the owner and for staff", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  await expect(page.getByRole("button", { name: "Track stock, Tocino" }).filter({ visible: true })).toBeVisible();
+  await expectFits(page, "Products for the owner");
+  const link = page.getByRole("link", { name: "Stock", exact: true });
+  for (const [control, what] of [
+    [link, "Stock"],
+    [page.getByRole("link", { name: "Import", exact: true }), "Import"],
+    [page.getByRole("link", { name: "Units", exact: true }), "Units"],
+    [page.getByRole("button", { name: "Add product" }), "Add product"],
+  ] as const) {
+    await expectInView(control, what);
+  }
+  await shot(page, "stock-products-phone");
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.reload();
+  await expect(link).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add product" })).toHaveCount(0);
+  await expectFits(page, "Products for staff");
+  await expectInView(link, "Stock for staff");
+});
+
+const STOCK_NAMES: [what: string, name: string, label: string, unit: string][] = [
+  ["ordinary names", "Tocino", "250 g", "pack"],
+  ["names without a space", unbroken("P", 80), unbroken("W", 40), unbroken("W", 20)],
+];
+for (const [what, name, label, unit] of STOCK_NAMES) {
+  test(`phone: the Stock list, a history and the four dialogs fit 390 px with ${what}`, async ({ browser, baseURL, request }) => {
+    const [link] = await freshBusiness(request, { products: [[name, "pack", 120]], resellers: [[what === "ordinary names" ? "Aling Rosa" : unbroken("R", 80), "0917 123 4567"]] });
+    const productId = await productIdOf(request, name);
+    if (unit !== "pack") {
+      const [unitId] = await addUnits(request, unit);
+      expect((await request.put(`${API}/products/${productId}`, { headers: OWNER, data: { name, unitId } })).status()).toBe(200);
+    }
+    expect((await request.put(`${API}/products/${productId}/variants/${await variantOf(request, productId)}`, { headers: OWNER, data: { label, active: true } })).status()).toBe(200);
+    await placeOrder(request, link, [[name, 9999]]);
+    const page = await signedIn(browser, baseURL!, PHONE);
+    const dialogFits = async (title: string, dialogName: string) => {
+      const dialog = page.getByRole("dialog", { name: title });
+      await expect(dialog.getByRole("textbox").first().or(dialog.getByText("starting again needs a new count"))).toBeVisible();
+      const { scrollWidth, clientWidth } = await dialog.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+      expect(scrollWidth, `${dialogName} with ${what}`).toBeLessThanOrEqual(clientWidth);
+      for (const button of await dialog.getByRole("button").all()) await expectInView(button, `${dialogName}: ${await button.innerText()}`);
+      await expectFits(page, dialogName);
+      await shot(page, `stock-${dialogName}-phone-${name.length}`);
+      return dialog;
+    };
+
+    await page.goto("/products");
+    await page.getByRole("button", { name: `Track stock, ${name}` }).filter({ visible: true }).click();
+    const start = await dialogFits(`Track the stock of ${name}`, "start");
+    await start.getByRole("textbox").fill("9999999");
+    await start.getByRole("button", { name: "Start tracking" }).click();
+    await expect(start).toBeHidden();
+    await page.getByRole("button", { name: `Stop tracking, ${name}` }).filter({ visible: true }).click();
+    await (await dialogFits(`Stop tracking the stock of ${name}?`, "stop")).getByRole("button", { name: "Cancel" }).click();
+
+    const { variants } = await (await request.get(`${API}/products/${productId}/stock`, { headers: OWNER })).json();
+    expect((await request.put(`${API}/stock/${variants[0].id}/reorder-point`, { headers: OWNER, data: { reorderPoint: 9999999 } })).status()).toBe(200);
+    await adjustStock(request, variants[0].id, "damaged", 1, unbroken("N", 200));
+    await page.goto("/stock");
+    const full = `${name} · ${label}`;
+    const card = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: full }) });
+    await expect(card).toContainText("Low: order again at 9999999");
+    await expect(page.getByRole("table")).toBeHidden();
+    await expectFits(page, "the Stock list");
+    for (const button of await card.getByRole("button").all()) await expectInView(button, `the Stock list: ${await button.innerText()}`);
+    await shot(page, `stock-list-phone-${name.length}`);
+    for (const [button, title, dialogName] of [
+      ["Received or removed", `Received or removed: ${full}`, "adjust"],
+      ["Count", `Count ${full}`, "count"],
+      ["Reorder point", `Reorder point of ${full}`, "reorder"],
+    ]) {
+      await card.getByRole("button", { name: button, exact: true }).click();
+      await (await dialogFits(title, dialogName)).getByRole("button", { name: "Cancel" }).click();
+    }
+
+    await card.getByRole("link", { name: full }).click();
+    await expect(page.getByRole("region", { name: "Open orders" }).getByRole("listitem")).toBeVisible();
+    await expect(page.getByText("First count").filter({ visible: true })).toBeVisible();
+    await expectFits(page, "the history");
+    await shot(page, `stock-history-phone-${name.length}`);
+  });
+}

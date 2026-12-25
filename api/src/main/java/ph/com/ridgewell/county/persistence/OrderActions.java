@@ -19,8 +19,9 @@ import ph.com.ridgewell.county.domain.Results;
 
 /**
  * What an owner or a reseller does to an order. One method per action, each one transaction that
- * locks the order, checks the rule, changes the order and records the event. Lock order is
- * unchanged (ADR 0013): the reseller for a reseller's cancel, then the order. The acting member's
+ * locks the order, checks the rule, changes the order and records the event. Lock order (ADR 0013,
+ * ADR 0023): the reseller for a reseller's cancel, then the order, then for a delivery the stock
+ * levels of its variants. The acting member's
  * user id, the owner's or a staff member's, comes from their verified subject and is read without
  * a lock.
  */
@@ -30,6 +31,7 @@ public class OrderActions {
   @Inject OrderHistory history;
   @Inject Orders orders;
   @Inject ResellerLinks links;
+  @Inject StockLevels stock;
   @Inject Tenants tenants;
 
   @Transactional
@@ -68,8 +70,10 @@ public class OrderActions {
   public Results.Order deliver(String subject, long orderId, boolean paid) {
     var caller = tenants.caller(subject);
     var order = orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
+    var levels = stock.held(order);
     Instant at = Times.now(clock);
     var from = move(order, DELIVERED, OWNER);
+    stock.delivered(order, levels, caller, at);
     order.deliveredAt = at;
     order.paid = paid;
     order.paidAt = paid ? at : null;

@@ -19,7 +19,6 @@ import java.util.TreeMap;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.BlackoutDates;
-import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -193,9 +192,7 @@ public class DeliveryCalendars {
                 Object[].class)
             .setParameter(1, tenant)
             .setParameter(2, dates)
-            .setParameter(
-                3,
-                List.of(OrderRules.Status.PLACED.wire(), OrderRules.Status.CONFIRMED.wire()))
+            .setParameter(3, SalesOrder.OPEN)
             .getResultList()) counts.put((LocalDate) row[0], (Long) row[1]);
     return counts;
   }

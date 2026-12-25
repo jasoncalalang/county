@@ -43,6 +43,12 @@ final class AccessTable {
           "POST quotes/{id}/cancel",
           "GET production-run",
           "GET products",
+          "GET products/{id}/stock",
+          "GET stock",
+          "GET stock/{variantId}/open-orders",
+          "GET stock/{variantId}/movements",
+          "POST stock/{variantId}/adjustments",
+          "POST stock/{variantId}/counts",
           "GET price-tiers",
           "GET resellers",
           "POST resellers",
@@ -84,6 +90,9 @@ final class AccessTable {
           "PUT units/{id}",
           "POST products/{id}/variants",
           "PUT products/{id}/variants/{variantId}",
+          "POST products/{id}/stock-tracking/start",
+          "POST products/{id}/stock-tracking/stop",
+          "PUT stock/{variantId}/reorder-point",
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
           "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
@@ -145,6 +154,12 @@ final class AccessTable {
       case "PUT units/{id}" -> "{\"name\":\"Walked unit\",\"active\":true}";
       case "POST products/{id}/variants" -> "{\"label\":\"Walk 500 g\",\"price\":220}";
       case "PUT products/{id}/variants/{variantId}" -> "{\"label\":\"Walk 1 kg\",\"active\":true}";
+      case "POST products/{id}/stock-tracking/start" ->
+          "{\"counts\":[{\"variantId\":1,\"counted\":5,\"expectedCommitted\":0}]}";
+      case "POST stock/{variantId}/adjustments" ->
+          StockApi.adjustment("received", "5", "Walk", UUID.randomUUID());
+      case "PUT stock/{variantId}/reorder-point" -> "{\"reorderPoint\":10}";
+      case "POST stock/{variantId}/counts" -> StockApi.counted("5", "0", "Walk", UUID.randomUUID());
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
       case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";

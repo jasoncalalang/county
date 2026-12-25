@@ -110,6 +110,12 @@ Each file is a story on its own owner, so tenants never share data.
   taken is refused, and prices 500 g at ₱190 for a tier; a reseller on the tier (JavaScript off) sees one group and orders both; the
   confirmation, the production run and the owner's report name each size; the Audit log names both variants and the tier price's; a
   retired size leaves her page and stays on the order; another business is 404 to both operations, with its own product too.
+- `stock.spec.ts`: stock on hand (PI11 A). A product sold by the pack and by a Case of 24 is tracked from a count of 40 pack while a reseller's
+  order holds 6 pack and 1 Case; the dialog says 30 promised, so 10 available; the order is delivered from its page and 10 are on hand,
+  with the order named in the history; more than there is cannot be removed, 5 are received with a note that is markup and shows as text;
+  a reorder point marks the row low; a count overtaken by an adjustment says 13 on hand now and is then saved; the Audit log
+  names the start and the reorder point; a product counted once keeps its unit after tracking stops; another business is 404 to eight
+  of the operations, lists nothing and finds no history page.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 

@@ -92,6 +92,7 @@ public final class Views {
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
+      @Schema(description = "Whether its stock is counted") boolean stockTracked,
       @Schema(description = "The sizes or kinds it comes in, retired ones too, by id")
           List<Variant> variants,
       @Schema(
@@ -106,6 +107,81 @@ public final class Views {
       long productId,
       @Schema(description = "Empty while it is the product's only one") String label,
       @Schema(description = "A retired one cannot be ordered") boolean active) {}
+
+  @Schema(
+      name = "ProductStockView",
+      description = "The stock of a product's variants, tracked or not, in its base unit")
+  public record ProductStock(
+      long productId,
+      String productName,
+      boolean tracked,
+      String unitName,
+      @Schema(description = "Whether a quantity may have decimals") boolean fractional,
+      @Schema(description = "Retired ones too, by id") List<StockRow> variants) {}
+
+  @Schema(name = "StockRowView", description = "The stock of one variant, in its product's base unit")
+  public record StockRow(
+      @Schema(description = "The variant's id") long id,
+      long productId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "Whether the variant and its product are both in use") boolean active,
+      @Schema(description = "Below 0 after a delivery of more than was counted") BigDecimal onHand,
+      @Schema(description = "What placed and confirmed orders hold") BigDecimal committed,
+      @Schema(description = "On hand less committed; below 0 when more is promised than there is")
+          BigDecimal available,
+      @Schema(nullable = true, description = "Order again at this much available; null for none")
+          BigDecimal reorderPoint,
+      @Schema(
+              description =
+                  "Whether what is available is at the reorder point or below it, for a tracked"
+                      + " variant in use")
+          boolean low) {}
+
+  @Schema(name = "StockMovementView", description = "One change of a variant's stock")
+  public record StockMovement(
+      long id,
+      @Schema(format = "date-time") String at,
+      @Schema(
+              enumeration = {
+                "opening",
+                "count",
+                "received",
+                "returned",
+                "damaged",
+                "spoiled",
+                "lost",
+                "own_use",
+                "delivered"
+              })
+          String reason,
+      @Schema(description = "Below 0 for stock that left") BigDecimal change,
+      BigDecimal onHandAfter,
+      @Schema(description = "Empty for none") String note,
+      @Schema(nullable = true, description = "The order delivered; null for any other reason")
+          Long orderId,
+      @Schema(nullable = true) Long orderNumber,
+      @Schema(nullable = true, description = "The name now of who made it") String actorName,
+      @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
+
+  @Schema(name = "OpenOrderView", description = "A placed or confirmed order that holds a variant")
+  public record OpenOrder(
+      long orderId,
+      long number,
+      String resellerName,
+      @Schema(format = "date") String deliveryDate,
+      @Schema(enumeration = {"placed", "confirmed"}) String status,
+      @Schema(description = "How much of the variant it holds, in the base unit")
+          BigDecimal baseQuantity) {}
+
+  @Schema(name = "OpenOrdersView")
+  public record OpenOrders(
+      @Schema(description = "How many hold the variant") long count,
+      @Schema(description = "The first 50, by delivery date then number") List<OpenOrder> items) {}
+
+  @Schema(name = "StockChangeView", description = "What a movement left, and the movement")
+  public record StockChange(StockRow level, StockMovement movement) {}
 
   @Schema(name = "SellingUnitView", description = "A unit a product is sold by")
   public record SellingUnit(
@@ -492,6 +568,9 @@ public final class Views {
                 "selling_unit_updated",
                 "variant_created",
                 "variant_updated",
+                "stock_tracking_started",
+                "stock_tracking_stopped",
+                "reorder_point_changed",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -552,6 +631,7 @@ public final class Views {
                 "restricted_days",
                 "day_cutoffs",
                 "blackout_date",
+                "reorder_point",
                 "reseller_name",
                 "reseller_mobile"
               })

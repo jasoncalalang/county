@@ -1,0 +1,90 @@
+package ph.com.ridgewell.county;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * X2 (plan PI11, T10): stock has one writer, so no level changes without the movement that says
+ * who and why, and nothing in the production sources changes or removes a movement. The database
+ * refuses the second too; this keeps the code from trying.
+ */
+class StockStructureTest {
+  private static final Path MAIN = Path.of("src/main/java");
+  private static final String WRITER = "StockLevels.java";
+
+  private static final Pattern CONSTRUCTS = Pattern.compile("\\bnew\\s+StockMovement\\s*\\(");
+
+  /** An assignment of on hand, or SQL or JPQL that sets it. */
+  private static final Pattern SETS =
+      Pattern.compile("\\.\\s*onHand\\s*=(?!=)|(?i)\\bupdate\\s+stock_?level\\b");
+
+  private static final Pattern REWRITES =
+      Pattern.compile(
+          "(?i)\\b(update|delete\\s+from|truncate(\\s+table)?)\\s+stock_?movement\\b"
+              + "|\\bStockMovement\\s*\\.\\s*(delete\\w*|update)\\s*\\(");
+
+  /** The lines the pattern is on, as {@code "File.java: line"}. */
+  private static List<String> hits(Pattern pattern) throws IOException {
+    List<String> found = new ArrayList<>();
+    try (Stream<Path> files = Files.walk(MAIN)) {
+      for (Path file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList())
+        for (String line : Files.readAllLines(file))
+          if (pattern.matcher(line).find()) found.add(file.getFileName() + ": " + line.strip());
+    }
+    return found;
+  }
+
+  private static void onlyTheWriter(Pattern pattern) throws IOException {
+    var hits = hits(pattern);
+    assertEquals(
+        List.of(), hits.stream().filter(hit -> !hit.startsWith(WRITER + ":")).toList());
+    assertEquals(1, hits.size(), "the writer does it in one place: " + hits);
+  }
+
+  @Test
+  void onlyTheWriterMakesAMovement() throws IOException {
+    onlyTheWriter(CONSTRUCTS);
+  }
+
+  @Test
+  void onlyTheWriterChangesWhatIsOnHand() throws IOException {
+    onlyTheWriter(SETS);
+  }
+
+  @Test
+  void nothingUpdatesOrDeletesAMovement() throws IOException {
+    assertEquals(List.of(), hits(REWRITES));
+  }
+
+  @Test
+  void theSearchesRecogniseWhatTheyLookFor() {
+    for (String line :
+        List.of(
+            "level.onHand = after;",
+            "\"UPDATE stock_level SET on_hand = 0\"",
+            "\"update StockLevel l set l.onHand = 0\""))
+      assertTrue(SETS.matcher(line).find(), line);
+    for (String line : List.of("if (level.onHand == null)", "public BigDecimal onHand;"))
+      assertFalse(SETS.matcher(line).find(), line);
+    for (String line :
+        List.of(
+            "\"UPDATE stock_movement SET note = ''\"",
+            "\"delete from StockMovement m\"",
+            "\"TRUNCATE TABLE stock_movement\"",
+            "StockMovement.deleteAll();",
+            "StockMovement.update(\"note = ''\");"))
+      assertTrue(REWRITES.matcher(line).find(), line);
+    for (String line : List.of("movement.persist();", "\"select m from StockMovement m\""))
+      assertFalse(REWRITES.matcher(line).find(), line);
+  }
+}

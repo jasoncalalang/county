@@ -1,0 +1,158 @@
+package ph.com.ridgewell.county.api;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A business that sells Tocino in 250 g, by the Pack and by the Case of 24, and in 500 g, by the
+ * Pack; Longganisa by the Kilo, which takes fractions; and Puto by the Pack. No stock is tracked.
+ * Rosa and Ben buy from it.
+ */
+record StockShop(
+    long tenant,
+    long tocino,
+    long small,
+    long large,
+    long smallPack,
+    long smallCase,
+    long largePack,
+    long longganisa,
+    long loose,
+    long kilo,
+    long puto,
+    long plain,
+    long putoPack,
+    long rosa,
+    String rosaToken,
+    long ben) {
+
+  static StockShop make(Connection c, String subject) throws SQLException {
+    long tenant = TestOwners.createBusiness(c, subject);
+    UnitFixtures.rename(c, UnitFixtures.seeded(c, tenant, "pack"), "Pack");
+    UnitFixtures.rename(c, UnitFixtures.seeded(c, tenant, "kg"), "Kilo");
+    long tocino = CatalogFixtures.product(c, tenant, "Tocino", "pack", "120");
+    long small = CatalogFixtures.firstVariant(c, tocino);
+    TestSql.execute(c, "UPDATE product_variant SET label = '250 g' WHERE id = ?", small);
+    long large = CatalogFixtures.variant(c, tocino, "500 g", "220");
+    long crate = UnitFixtures.unit(c, tenant, "Case", false);
+    long smallCase = SellingUnitFixtures.sold(c, small, crate, 24, "2700");
+    long longganisa = CatalogFixtures.product(c, tenant, "Longganisa", "kg", "300");
+    long puto = CatalogFixtures.product(c, tenant, "Puto", "pack", "50");
+    String rosaToken = DiscrepancyFixtures.token();
+    return new StockShop(
+        tenant,
+        tocino,
+        small,
+        large,
+        SellingUnitFixtures.baseOf(c, small),
+        smallCase,
+        SellingUnitFixtures.baseOf(c, large),
+        longganisa,
+        CatalogFixtures.firstVariant(c, longganisa),
+        SellingUnitFixtures.base(c, longganisa),
+        puto,
+        CatalogFixtures.firstVariant(c, puto),
+        SellingUnitFixtures.base(c, puto),
+        reseller(c, tenant, "Rosa", "+639171234567", rosaToken),
+        rosaToken,
+        reseller(c, tenant, "Ben", "+639171234568", DiscrepancyFixtures.token()));
+  }
+
+  private static long reseller(Connection c, long tenant, String name, String mobile, String token)
+      throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
+            tenant,
+            name,
+            mobile,
+            token));
+  }
+
+  /** Tracks a variant's product, with this much of the variant and no movement to show for it. */
+  static void track(Connection c, long variant, String onHand) throws SQLException {
+    TestSql.execute(
+        c,
+        "UPDATE product SET stock_tracked = true WHERE id = (SELECT product_id FROM"
+            + " product_variant WHERE id = ?)",
+        variant);
+    TestSql.execute(
+        c, "UPDATE stock_level SET on_hand = ?::numeric WHERE variant_id = ?", onHand, variant);
+  }
+
+  /** What moved a variant, oldest first, as {@code "reason change on-hand-after"}. */
+  static List<String> movements(Connection c, long variant) throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT reason || ' ' || trim_scale(change) || ' ' || trim_scale(on_hand_after) AS m"
+                + " FROM stock_movement WHERE variant_id = ? ORDER BY id",
+            variant)
+        .stream()
+        .map(row -> (String) row.get("m"))
+        .toList();
+  }
+
+  /** Everything a stock operation could write in this business. */
+  List<Object> stored(Connection c) throws SQLException {
+    List<Object> stored = new ArrayList<>();
+    for (String table : List.of("product", "stock_level", "stock_movement", "audit_entry"))
+      stored.addAll(
+          TestSql.rows(c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", tenant));
+    return stored;
+  }
+
+  /** How many of a selling unit an order has. */
+  record Line(long sellingUnit, String quantity) {}
+
+  static Line line(long sellingUnit, String quantity) {
+    return new Line(sellingUnit, quantity);
+  }
+
+  /** An order of Rosa's due tomorrow, written as stored, in this status; its id. */
+  long order(Connection c, String status, Line... lines) throws SQLException {
+    return order(c, rosa, 1, status, lines);
+  }
+
+  /** An order of a reseller's due so many days from today. */
+  long order(Connection c, long reseller, int inDays, String status, Line... lines)
+      throws SQLException {
+    long order =
+        TestSql.id(
+            TestSql.one(
+                c,
+                "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,"
+                    + "status,total,idempotency_key) SELECT ?, ?, coalesce(max(number),0) + 1,"
+                    + " now(), current_date + ?, ?, 0, ? FROM sales_order WHERE tenant_id = ?"
+                    + " RETURNING id",
+                tenant,
+                reseller,
+                inDays,
+                status,
+                UUID.randomUUID(),
+                tenant));
+    for (Line line : lines)
+      TestSql.execute(
+          c,
+          "INSERT INTO order_line(tenant_id,order_id,product_id,product_name,selling_unit_id,"
+              + "unit_name,fractional,contains,base_unit_name,variant_label,quantity,price,total)"
+              + " SELECT s.tenant_id, ?, p.id, p.name, s.id, u.name, u.fractional, s.contains,"
+              + " b.name, v.label, q.n, s.price, round(q.n * s.price, 2) FROM selling_unit s"
+              + " JOIN product_variant v ON v.id = s.variant_id JOIN product p ON p.id ="
+              + " v.product_id JOIN unit u ON u.id = s.unit_id JOIN unit b ON b.id = p.unit_id,"
+              + " (SELECT ?::numeric AS n) q WHERE s.id = ?",
+          order,
+          line.quantity(),
+          line.sellingUnit());
+    TestSql.execute(
+        c,
+        "UPDATE sales_order SET total = (SELECT sum(total) FROM order_line WHERE order_id = ?)"
+            + " WHERE id = ?",
+        order,
+        order);
+    return order;
+  }
+}

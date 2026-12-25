@@ -1,0 +1,119 @@
+"use client";
+// Stock (plan PI11): what is on hand, promised and available of each variant of a tracked product.
+// The owner tracks a product on Products.
+import Link from "next/link";
+import { useState } from "react";
+import type { StockRowView } from "@/lib/api-types";
+import { useApi } from "@/lib/dashboard/api";
+import { beforeStock, lowMark, stockFigures, stockName, stockPath } from "@/lib/dashboard/stock";
+import { useRows } from "@/lib/dashboard/use-rows";
+import { Freshness } from "../_components/freshness";
+import { LoadMore } from "../_components/load-more";
+import { Placeholder } from "../_components/shell";
+import { useStockActions } from "../_components/stock-actions";
+import ui from "../../ui.module.css";
+
+const POLL_MS = 30_000;
+
+export default function StockPage() {
+  const api = useApi();
+  const [lowOnly, setLowOnly] = useState(false);
+  const [older, setOlder] = useState(false);
+  const { rows, more, loading, reload, loadMore, loadedAt, failures } = useRows<StockRowView>(api.get, "/stock", { low: lowOnly ? "true" : null }, {
+    enabled: api.ready,
+    pollMs: POLL_MS,
+    onError: (error) => setOlder(beforeStock(error)),
+  });
+  const { buttons, dialog } = useStockActions(reload);
+
+  return (
+    <>
+      <Link href="/products" className={ui.back}>
+        ← Products
+      </Link>
+      <div className={ui.pageHeader}>
+        <h1 className={ui.title}>Stock</h1>
+        <label className={ui.toggle}>
+          <input type="checkbox" role="switch" checked={lowOnly} onChange={() => setLowOnly(!lowOnly)} />
+          Low stock only
+        </label>
+      </div>
+
+      {rows === null ? (
+        older ? (
+          <p>Stock is not available yet. Try again in a few minutes.</p>
+        ) : (
+          <Placeholder />
+        )
+      ) : rows.length > 0 ? (
+        <>
+          <div className={ui.tableWrap}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Product</th>
+                  <th scope="col">Unit</th>
+                  <th scope="col">Stock</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id} className={row.active ? undefined : ui.inactiveRow}>
+                    <td>
+                      <Link href={stockPath(row)}>{stockName(row)}</Link>
+                    </td>
+                    <td>{row.unitName}</td>
+                    <td>
+                      <Level row={row} />
+                    </td>
+                    <td>{buttons(row)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className={ui.cards}>
+            {rows.map((row) => (
+              <li key={row.id}>
+                <strong>
+                  <Link href={stockPath(row)}>{stockName(row)}</Link>
+                </strong>
+                <div>
+                  <Level row={row} />
+                </div>
+                <div className={ui.small}>in {row.unitName}</div>
+                {buttons(row)}
+              </li>
+            ))}
+          </ul>
+          <LoadMore more={more} loading={loading} onClick={loadMore} />
+        </>
+      ) : lowOnly ? (
+        <p>Nothing is low.</p>
+      ) : (
+        <div className={ui.empty}>
+          <h2 className={ui.heading}>No product is tracked yet</h2>
+          <p>The owner starts to track a product on Products.</p>
+          <Link href="/products" className={ui.primary}>
+            Go to products
+          </Link>
+        </div>
+      )}
+      <Freshness updatedAt={loadedAt} failures={failures} />
+      {dialog}
+    </>
+  );
+}
+
+function Level({ row }: { row: StockRowView }) {
+  const low = lowMark(row);
+  return (
+    <>
+      <span className={ui.num}>{stockFigures(row)}</span>
+      {low && <div className={`${ui.small} ${ui.warnText}`}>{low}</div>}
+    </>
+  );
+}

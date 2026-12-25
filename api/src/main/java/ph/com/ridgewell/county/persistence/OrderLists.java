@@ -117,8 +117,8 @@ public class OrderLists {
       var status = Wire.parse(OrderRules.Status.class, (String) row[0]);
       counts.put(status, new Results.StatusCount((Long) row[1], (BigDecimal) row[2]));
       var firstDay = (LocalDate) row[3];
-      boolean open = status == OrderRules.Status.PLACED || status == OrderRules.Status.CONFIRMED;
-      if (open && (earliest == null || firstDay.isBefore(earliest))) earliest = firstDay;
+      if (OrderRules.OPEN.contains(status)
+          && (earliest == null || firstDay.isBefore(earliest))) earliest = firstDay;
     }
     return new Results.OrderCounts(
         counts.getOrDefault(OrderRules.Status.PLACED, NONE),

@@ -33,6 +33,7 @@ components:
           - restricted_days
           - day_cutoffs
           - blackout_date
+          - reorder_point
           - reseller_name
           - reseller_mobile
         from:
@@ -69,6 +70,9 @@ components:
           - selling_unit_updated
           - variant_created
           - variant_updated
+          - stock_tracking_started
+          - stock_tracking_stopped
+          - reorder_point_changed
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -582,6 +586,58 @@ components:
         expiresAt:
           type: string
           format: date-time
+    OpenOrderView:
+      description: A placed or confirmed order that holds a variant
+      type: object
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        resellerName:
+          type: string
+        deliveryDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - placed
+          - confirmed
+        baseQuantity:
+          type: number
+          description: "How much of the variant it holds, in the base unit"
+    OpenOrdersView:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: How many hold the variant
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenOrderView"
+          description: "The first 50, by delivery date then number"
+    OpeningCount:
+      type: object
+      required:
+      - variantId
+      - counted
+      - expectedCommitted
+      properties:
+        variantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        counted:
+          type: number
+        expectedCommitted:
+          type: number
+          minimum: 0
+          multipleOf: 0.001
     OrderCountsView:
       description: "The orders of one delivery date, or of every date, by status"
       type: object
@@ -865,6 +921,30 @@ components:
           - string
           - "null"
           description: The after value that asks for the next page; null at the end
+    PageStockMovement:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockMovementView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
+    PageStockRow:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockRowView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
     Place:
       type: object
       required:
@@ -964,6 +1044,28 @@ components:
             $ref: "#/components/schemas/Product"
           minItems: 1
           maxItems: 500
+    ProductStockView:
+      description: "The stock of a product's variants, tracked or not, in its base\
+        \ unit"
+      type: object
+      properties:
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        tracked:
+          type: boolean
+        unitName:
+          type: string
+        fractional:
+          type: boolean
+          description: Whether a quantity may have decimals
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockRowView"
+          description: "Retired ones too, by id"
     ProductView:
       type: object
       properties:
@@ -989,6 +1091,9 @@ components:
         minOrderQuantity:
           type: number
           description: Least a reseller must order per delivery date; 0 means none
+        stockTracked:
+          type: boolean
+          description: Whether its stock is counted
         variants:
           type: array
           items:
@@ -1235,6 +1340,13 @@ components:
         placedAt:
           type: string
           format: date-time
+    ReorderPoint:
+      type: object
+      properties:
+        reorderPoint:
+          type:
+          - number
+          - "null"
     Reseller:
       type: object
       required:
@@ -1516,6 +1628,156 @@ components:
         total:
           type: number
           description: "What they come to, in pesos"
+    StockAdjustment:
+      type: object
+      required:
+      - reason
+      - quantity
+      - idempotencyKey
+      properties:
+        reason:
+          type: string
+          enum:
+          - received
+          - returned
+          - damaged
+          - spoiled
+          - lost
+          - own_use
+        quantity:
+          type: number
+        note:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+    StockChangeView:
+      description: "What a movement left, and the movement"
+      type: object
+      properties:
+        level:
+          $ref: "#/components/schemas/StockRowView"
+        movement:
+          $ref: "#/components/schemas/StockMovementView"
+    StockCount:
+      type: object
+      required:
+      - counted
+      - expectedOnHand
+      - idempotencyKey
+      properties:
+        counted:
+          type: number
+        expectedOnHand:
+          type: number
+          multipleOf: 0.001
+        note:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+    StockMovementView:
+      type: object
+      description: One change of a variant's stock
+      properties:
+        id:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          enum:
+          - opening
+          - count
+          - received
+          - returned
+          - damaged
+          - spoiled
+          - lost
+          - own_use
+          - delivered
+        change:
+          type: number
+          description: Below 0 for stock that left
+        onHandAfter:
+          type: number
+        note:
+          type: string
+          description: Empty for none
+        orderId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The order delivered; null for any other reason
+        orderNumber:
+          type:
+          - integer
+          - "null"
+          format: int64
+        actorName:
+          type:
+          - string
+          - "null"
+          description: The name now of who made it
+        actorRole:
+          type: string
+          enum:
+          - owner
+          - staff
+    StockRowView:
+      type: object
+      description: "The stock of one variant, in its product's base unit"
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: The variant's id
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        active:
+          type: boolean
+          description: Whether the variant and its product are both in use
+        onHand:
+          type: number
+          description: Below 0 after a delivery of more than was counted
+        committed:
+          type: number
+          description: What placed and confirmed orders hold
+        available:
+          type: number
+          description: On hand less committed; below 0 when more is promised than
+            there is
+        reorderPoint:
+          type:
+          - number
+          - "null"
+          description: Order again at this much available; null for none
+        low:
+          type: boolean
+          description: "Whether what is available is at the reorder point or below\
+            \ it, for a tracked variant in use"
+    StockStart:
+      type: object
+      required:
+      - counts
+      properties:
+        counts:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpeningCount"
+          minItems: 1
+          maxItems: 20
     TierPrice:
       type: object
       required:
@@ -2860,6 +3122,9 @@ paths:
       - SecurityScheme: []
   /api/products/{id}:
     put:
+      description: "409 for another unit once an order or a quote has a line of the\
+        \ product, one of its variants is sold by a bigger unit, or its stock has\
+        \ been counted"
       tags:
       - Owner Resource
       parameters:
@@ -3037,6 +3302,89 @@ paths:
         "403":
           description: Not Allowed
       summary: Clear Selling Unit Tier Price
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/stock:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductStockView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Product
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/stock-tracking/start:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockStart"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductStockView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Start
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/stock-tracking/stop:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductStockView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Stop
       security:
       - SecurityScheme: []
   /api/products/{id}/variants:
@@ -3832,6 +4180,217 @@ paths:
         "403":
           description: Not Allowed
       summary: Remove
+      security:
+      - SecurityScheme: []
+  /api/stock:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      - description: true for only the variants to order again
+        schema:
+          type: boolean
+          enum:
+          - true
+        name: low
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageStockRow"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Stock
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/adjustments:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockAdjustment"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockChangeView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockChangeView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Adjust
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/counts:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockCount"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockChangeView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockChangeView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Count
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/movements:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageStockMovement"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Movements
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/open-orders:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenOrdersView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Open Orders
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/reorder-point:
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderPoint"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockRowView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Reorder Point
       security:
       - SecurityScheme: []
   /api/tenants:

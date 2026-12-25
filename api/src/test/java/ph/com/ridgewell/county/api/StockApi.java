@@ -1,0 +1,133 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+
+import io.restassured.response.Response;
+import java.util.List;
+import java.util.UUID;
+
+/** The requests of the stock tests, as the signed-in caller. */
+final class StockApi {
+  private StockApi() {}
+
+  static Response ofProduct(long product) {
+    return given().basePath("").get("/api/products/" + product + "/stock");
+  }
+
+  private static Response post(String path, String body) {
+    return given().basePath("").contentType("application/json").body(body).post(path);
+  }
+
+  /** Starts to track a product: one {@link #opening} for each of its variants. */
+  static Response start(long product, String... openings) {
+    return post(
+        "/api/products/" + product + "/stock-tracking/start",
+        "{\"counts\":[" + String.join(",", openings) + "]}");
+  }
+
+  static Response stop(long product) {
+    return post("/api/products/" + product + "/stock-tracking/stop", "");
+  }
+
+  /** What was counted of a variant, and what the dialog said was promised of it. */
+  static String opening(long variant, String counted, String expectedCommitted) {
+    return "{\"variantId\":"
+        + variant
+        + ",\"counted\":"
+        + counted
+        + ",\"expectedCommitted\":"
+        + expectedCommitted
+        + "}";
+  }
+
+  /** An adjustment by hand under a key: {@code note} is null for none. */
+  static String adjustment(String reason, String quantity, String note, UUID key) {
+    return "{\"reason\":\""
+        + reason
+        + "\",\"quantity\":"
+        + quantity
+        + (note == null ? "" : ",\"note\":\"" + note + "\"")
+        + ",\"idempotencyKey\":\""
+        + key
+        + "\"}";
+  }
+
+  static Response adjust(long variant, String body) {
+    return post("/api/stock/" + variant + "/adjustments", body);
+  }
+
+  /** The same with no note and a key of its own. */
+  static Response adjust(long variant, String reason, String quantity) {
+    return adjust(variant, adjustment(reason, quantity, null, UUID.randomUUID()));
+  }
+
+  /** A count under a key, with what was shown as on hand: {@code note} is null for none. */
+  static String counted(String counted, String expectedOnHand, String note, UUID key) {
+    return "{\"counted\":"
+        + counted
+        + ",\"expectedOnHand\":"
+        + expectedOnHand
+        + (note == null ? "" : ",\"note\":\"" + note + "\"")
+        + ",\"idempotencyKey\":\""
+        + key
+        + "\"}";
+  }
+
+  static Response count(long variant, String body) {
+    return post("/api/stock/" + variant + "/counts", body);
+  }
+
+  /** The same with no note and a key of its own. */
+  static Response count(long variant, String counted, String expectedOnHand) {
+    return count(variant, counted(counted, expectedOnHand, null, UUID.randomUUID()));
+  }
+
+  /** Sets a variant's reorder point, or clears it with {@code "null"}. */
+  static Response reorderAt(long variant, String point) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"reorderPoint\":" + point + "}")
+        .put("/api/stock/" + variant + "/reorder-point");
+  }
+
+  static Response movements(long variant, String query) {
+    return given().basePath("").get("/api/stock/" + variant + "/movements" + query);
+  }
+
+  static Response openOrders(long variant) {
+    return given().basePath("").get("/api/stock/" + variant + "/open-orders");
+  }
+
+  /** An action of the business on an order: confirm, cancel, deliver or mark-paid. */
+  static Response onOrder(long order, String action) {
+    return post("/api/orders/" + order + "/" + action, action.equals("deliver") ? "{\"paid\":false}" : "");
+  }
+
+  static Response list(String query) {
+    return given().basePath("").get("/api/stock" + query);
+  }
+
+  /** The figures of a product's variants, by variant, as {@code "label onHand committed available"}. */
+  static List<String> figures(Response productStock) {
+    return figures(productStock, "variants");
+  }
+
+  /** The same of a page of the stock list. */
+  static List<String> page(Response list) {
+    return figures(list, "items");
+  }
+
+  private static List<String> figures(Response response, String rows) {
+    return response
+        .then()
+        .statusCode(200)
+        .extract()
+        .jsonPath()
+        .getList(
+            rows
+                + ".collect { it.variantLabel + ' ' + it.onHand + ' ' + it.committed + ' ' +"
+                + " it.available }",
+            String.class);
+  }
+}

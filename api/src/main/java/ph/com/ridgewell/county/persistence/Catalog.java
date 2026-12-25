@@ -119,11 +119,17 @@ public class Catalog {
     return saved;
   }
 
-  /** Refuses another unit once a line or a bigger selling unit, in use or not, counts in this one. */
+  /**
+   * Refuses another unit once a line, a bigger selling unit, in use or not, or a stock movement
+   * counts in this one. The product is held for writing: a movement that could still come needs
+   * it, or is of a delivery, whose order has a line.
+   */
   private static void checkUnitChange(Product product, Results.Product before) {
     if (onALine(product)) throw Refusal.conflict("Unit cannot change after ordering");
     if (before.sellingUnits().stream().anyMatch(s -> s.contains() > 1))
       throw Refusal.conflict("Base unit cannot change while the product has bigger selling units");
+    if (StockMovement.ofProduct(product.tenantId, product.id))
+      throw Refusal.conflict("Unit cannot change once stock has been counted");
   }
 
   /** Whether an order or a quote has a line of the product, whose quantity its unit gave meaning. */
@@ -183,6 +189,7 @@ public class Catalog {
         variants.size() == 1 ? base.price() : null,
         p.active,
         p.minOrderQuantity,
+        p.stockTracked,
         variants,
         sold);
   }

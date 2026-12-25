@@ -21,6 +21,9 @@ final class AuditTable {
   /** Recorded elsewhere: the report holds who filed and resolved it (PI5). */
   static final String DELIVERY_REPORT = "delivery report";
 
+  /** Recorded elsewhere: the movement names its user, its time and its reason (PI11). */
+  static final String STOCK_MOVEMENT = "stock movement";
+
   /** The operations that write an entry, and the actions each one writes. */
   static final Map<String, List<Action>> RECORDED = recorded();
 
@@ -38,6 +41,9 @@ final class AuditTable {
     rows.put("PUT units/{id}", List.of(Action.UNIT_UPDATED));
     rows.put("POST products/{id}/variants", List.of(Action.VARIANT_CREATED));
     rows.put("PUT products/{id}/variants/{variantId}", List.of(Action.VARIANT_UPDATED));
+    rows.put("POST products/{id}/stock-tracking/start", List.of(Action.STOCK_TRACKING_STARTED));
+    rows.put("POST products/{id}/stock-tracking/stop", List.of(Action.STOCK_TRACKING_STOPPED));
+    rows.put("PUT stock/{variantId}/reorder-point", List.of(Action.REORDER_POINT_CHANGED));
     rows.put("POST products/{id}/selling-units", List.of(Action.SELLING_UNIT_CREATED));
     rows.put(
         "PUT products/{id}/selling-units/{sellingUnitId}", List.of(Action.SELLING_UNIT_UPDATED));
@@ -83,6 +89,8 @@ final class AuditTable {
     rows.put("POST orders/{id}/discrepancy", DELIVERY_REPORT);
     rows.put("POST orders/{id}/discrepancy/approve", DELIVERY_REPORT);
     rows.put("POST orders/{id}/discrepancy/decline", DELIVERY_REPORT);
+    rows.put("POST stock/{variantId}/adjustments", STOCK_MOVEMENT);
+    rows.put("POST stock/{variantId}/counts", STOCK_MOVEMENT);
     rows.put(
         "POST tenants",
         "creates the business: business.owner_user_id records who, and there is no log before it");

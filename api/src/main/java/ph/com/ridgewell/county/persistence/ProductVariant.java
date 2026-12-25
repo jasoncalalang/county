@@ -29,6 +29,13 @@ public class ProductVariant extends PanacheEntityBase {
   public String label = "";
   public boolean active = true;
 
+  /** The product of a variant of the business, which never changes, so no lock is needed. */
+  static Optional<Long> productOf(long tenantId, long id) {
+    return find("tenantId = ?1 and id = ?2", tenantId, id)
+        .<ProductVariant>firstResultOptional()
+        .map(v -> v.productId);
+  }
+
   /** The variant of the product that has this id, retired or not. */
   static Optional<ProductVariant> of(Product product, long id) {
     return find("tenantId = ?1 and productId = ?2 and id = ?3", product.tenantId, product.id, id)

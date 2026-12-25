@@ -36,19 +36,21 @@ class AuditCoverageTest {
   }
 
   @Test
-  void ofTheFortyOneMutationsThirtyThreeAreRecordedAndEightAreRecordedElsewhereOrNotAtAll() {
-    assertEquals(41, mutations().size());
-    assertEquals(33, AuditTable.RECORDED.size());
+  void theMutationsNotRecordedAreRecordedElsewhereButForTheOneThatMakesTheBusiness() {
+    assertEquals(46, mutations().size());
+    assertEquals(36, AuditTable.RECORDED.size());
     var reasons = AuditTable.NOT_RECORDED.values();
     assertEquals(4, reasons.stream().filter(AuditTable.ORDER_HISTORY::equals).count());
     assertEquals(3, reasons.stream().filter(AuditTable.DELIVERY_REPORT::equals).count());
+    assertEquals(2, reasons.stream().filter(AuditTable.STOCK_MOVEMENT::equals).count());
     assertEquals(
         List.of("POST tenants"),
         AuditTable.NOT_RECORDED.entrySet().stream()
             .filter(
                 row ->
                     !row.getValue().equals(AuditTable.ORDER_HISTORY)
-                        && !row.getValue().equals(AuditTable.DELIVERY_REPORT))
+                        && !row.getValue().equals(AuditTable.DELIVERY_REPORT)
+                        && !row.getValue().equals(AuditTable.STOCK_MOVEMENT))
             .map(java.util.Map.Entry::getKey)
             .toList());
   }

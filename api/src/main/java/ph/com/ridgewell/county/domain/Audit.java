@@ -50,6 +50,9 @@ public final class Audit {
     SELLING_UNIT_UPDATED(Area.CATALOG, Kind.SELLING_UNIT),
     VARIANT_CREATED(Area.CATALOG, Kind.VARIANT),
     VARIANT_UPDATED(Area.CATALOG, Kind.VARIANT),
+    STOCK_TRACKING_STARTED(Area.CATALOG, Kind.PRODUCT),
+    STOCK_TRACKING_STOPPED(Area.CATALOG, Kind.PRODUCT),
+    REORDER_POINT_CHANGED(Area.CATALOG, Kind.VARIANT),
     RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_UPDATED(Area.RESELLERS, Kind.RESELLER),
@@ -116,6 +119,7 @@ public final class Audit {
     DAY_CUTOFFS,
     /** A day without delivery, as {@code 2026-11-17}; its note is never recorded. */
     BLACKOUT_DATE,
+    REORDER_POINT,
     /** A reseller's name: personal data, recorded as changed with no value. */
     RESELLER_NAME,
     /** A reseller's mobile number: personal data, recorded as changed with no value. */

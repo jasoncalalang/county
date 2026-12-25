@@ -1,0 +1,238 @@
+import type {
+  AdjustmentReason,
+  ProductStockView,
+  ReorderPointInput,
+  StockAdjustmentInput,
+  StockChangeView,
+  StockCountInput,
+  StockRowView,
+  StockStartInput,
+} from "../api-types";
+import type { Verbs } from "./api";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { stockName } from "./stock";
+
+// The forms that change stock on hand (plan PI11): what each reads and sends, the key a save keeps
+// until it is settled, and what a refusal does to the dialog.
+
+/** Messages by the field they are under, and `form` for the rest. */
+export type StockErrors = Partial<Record<string, string>>;
+export type Read<T> = { ok: true; input: T } | { ok: false; errors: StockErrors };
+
+/** What a dialog does after a save. */
+export type StockSave<T> =
+  | { kind: "saved"; result: T }
+  | { kind: "refused"; errors: StockErrors }
+  /** The figures it was opened with are not the ones now: it shows these, and the next save goes by them. */
+  | { kind: "changed"; stock: ProductStockView; message: string }
+  /** Tracking was started or stopped meanwhile: there is nothing left to save. */
+  | { kind: "over"; message: string };
+
+type Unkeyed<T> = Omit<T, "idempotencyKey">;
+type StockApi = Pick<Verbs, "get" | "post" | "put">;
+
+export const REASONS: { label: string; reasons: { reason: AdjustmentReason; label: string }[] }[] = [
+  {
+    label: "Adds to stock",
+    reasons: [
+      { reason: "received", label: "Received" },
+      { reason: "returned", label: "Returned by a reseller" },
+    ],
+  },
+  {
+    label: "Takes from stock",
+    reasons: [
+      { reason: "damaged", label: "Damaged" },
+      { reason: "spoiled", label: "Spoiled" },
+      { reason: "lost", label: "Lost" },
+      { reason: "own_use", label: "Used by the business" },
+    ],
+  },
+];
+
+const MAX_NOTE = 200;
+const NOTE_MESSAGE = `Use ${MAX_NOTE} characters or fewer.`;
+
+/** A quantity in the base unit up to 9999999.999, else null. */
+function readAmount(text: string, fractional: boolean): number | null {
+  return (fractional ? /^\d{1,7}(\.\d{1,3})?$/ : /^\d{1,7}$/).test(text) ? Number(text) : null;
+}
+
+const amountMessage = (fractional: boolean, least: "0" | "1" | "0.001") =>
+  fractional ? `Enter a number from ${least} to 9999999.999, with up to 3 decimals.` : `Enter a whole number from ${least} to 9999999.`;
+
+const field = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
+
+function readNote(data: FormData): { note?: string; error?: string } {
+  const note = field(data, "note");
+  if (note.length > MAX_NOTE) return { error: NOTE_MESSAGE };
+  return note ? { note } : {};
+}
+
+export function readAdjustForm(data: FormData, { fractional }: Pick<ProductStockView, "fractional">): Read<Unkeyed<StockAdjustmentInput>> {
+  const reason = REASONS.flatMap(({ reasons }) => reasons).find((each) => each.reason === field(data, "reason"))?.reason;
+  const quantity = readAmount(field(data, "quantity"), fractional);
+  const { note, error } = readNote(data);
+  if (reason && quantity && !error) return { ok: true, input: { reason, quantity, note } };
+  const errors: StockErrors = {};
+  if (!reason) errors.reason = "Choose a reason.";
+  if (!quantity) errors.quantity = amountMessage(fractional, fractional ? "0.001" : "1");
+  if (error) errors.note = error;
+  return { ok: false, errors };
+}
+
+const variantIn = ({ variants }: ProductStockView, id: number) => variants.find((variant) => variant.id === id);
+
+/** A count goes with the figure the dialog shows as on hand. */
+export function readCountForm(data: FormData, stock: ProductStockView, variantId: number): Read<Unkeyed<StockCountInput>> {
+  const counted = readAmount(field(data, "counted"), stock.fractional);
+  const { note, error } = readNote(data);
+  if (counted !== null && !error) return { ok: true, input: { counted, expectedOnHand: variantIn(stock, variantId)?.onHand ?? 0, note } };
+  const errors: StockErrors = {};
+  if (counted === null) errors.counted = amountMessage(stock.fractional, "0");
+  if (error) errors.note = error;
+  return { ok: false, errors };
+}
+
+/** What the count of a variant is called in the form that starts tracking. */
+export const countedField = ({ id }: Pick<StockRowView, "id">): string => `counted-${id}`;
+
+/** A count of every variant, each with the figure the dialog shows as promised. */
+export function readOpeningForm(data: FormData, stock: ProductStockView): Read<StockStartInput> {
+  const errors: StockErrors = {};
+  const counts = stock.variants.map((variant) => {
+    const counted = readAmount(field(data, countedField(variant)), stock.fractional);
+    if (counted === null) errors[countedField(variant)] = amountMessage(stock.fractional, "0");
+    return { variantId: variant.id, counted: counted ?? 0, expectedCommitted: variant.committed };
+  });
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, input: { counts } };
+}
+
+/** "20 promised, so 5 available", from what is typed so far. */
+export function openingFigures({ committed }: Pick<StockRowView, "committed">, typed: string, fractional: boolean): string {
+  const counted = readAmount(typed.trim(), fractional);
+  if (counted === null) return `${committed} promised`;
+  // Three decimals: 0.3 less 0.1 is not 0.2 in binary.
+  const available = Math.round((counted - committed) * 1000) / 1000;
+  return `${committed} promised, so ${available < 0 ? `short by ${-available}` : `${available} available`}`;
+}
+
+/** Nothing typed clears the point. */
+export function readReorderForm(data: FormData, { fractional }: Pick<ProductStockView, "fractional">): Read<ReorderPointInput> {
+  const text = field(data, "reorderPoint");
+  const reorderPoint = text === "" ? null : readAmount(text, fractional);
+  if (reorderPoint === null && text !== "") return { ok: false, errors: { reorderPoint: amountMessage(fractional, "0") } };
+  return { ok: true, input: { reorderPoint } };
+}
+
+/** The key of a dialog's saves. */
+export interface SaveKey {
+  current: () => string;
+  settled: () => void;
+}
+
+/**
+ * One key for every press until it is known what it saved: by a success that says so, or a 409 once
+ * the dialog shows the figures now. Then a new one. No other answer does, a 422 included: the API
+ * reads the body before the key, and an earlier press under it may have been saved. The next press
+ * sends the same key and is not a second save.
+ */
+export function saveKey(newKey: () => string): SaveKey {
+  let key: string | null = null;
+  return {
+    current: () => (key ??= newKey()),
+    settled: () => {
+      key = null;
+    },
+  };
+}
+
+export const stockOf = (api: Pick<Verbs, "get">, productId: number): Promise<ProductStockView> => api.get<ProductStockView>(`/products/${productId}/stock`);
+
+export function saveAdjustment(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockAdjustmentInput>) {
+  return saveMovement(api, key, stock, variantId, "adjustments", input);
+}
+
+export function saveCount(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockCountInput>) {
+  return saveMovement(api, key, stock, variantId, "counts", input);
+}
+
+async function saveMovement(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, path: string, input: object) {
+  const send = async () => {
+    const change = await api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
+    // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
+    if (!change.level) throw new Error("The answer does not hold the level");
+    return change;
+  };
+  const outcome = await save(api, stock, true, send, (now) => onHandNow(now, variantId));
+  if (outcome.kind !== "refused") key.settled();
+  return outcome;
+}
+
+export function saveReorderPoint(api: StockApi, stock: ProductStockView, variantId: number, input: ReorderPointInput): Promise<StockSave<StockRowView>> {
+  return save(api, stock, true, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, input), (now) => onHandNow(now, variantId));
+}
+
+export function startTracking(api: StockApi, stock: ProductStockView, input: StockStartInput): Promise<StockSave<ProductStockView>> {
+  const promised = (now: ProductStockView) => now.variants.map((variant) => `${stockName(variant)} ${variant.committed}`).join(", ");
+  return save(
+    api,
+    stock,
+    false,
+    () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/start`, input),
+    (now) => `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`,
+  );
+}
+
+export function stopTracking(api: StockApi, stock: ProductStockView): Promise<StockSave<ProductStockView>> {
+  return save(api, stock, true, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/stop`), () => TRY_AGAIN);
+}
+
+const onHandNow = (stock: ProductStockView, variantId: number) =>
+  `On hand is now ${variantIn(stock, variantId)?.onHand}. It changed since you opened this, or an earlier save went through: check before saving again.`;
+
+/**
+ * Sends a save of a product that is to be tracked, or not yet. After a conflict the product's stock
+ * is read again and that decides: the sentence of a refusal is never read for a figure.
+ */
+async function save<T>(
+  api: StockApi,
+  stock: ProductStockView,
+  tracked: boolean,
+  send: () => Promise<T>,
+  changed: (now: ProductStockView) => string,
+): Promise<StockSave<T>> {
+  try {
+    return { kind: "saved", result: await send() };
+  } catch (error) {
+    if (!hasStatus(error, 409)) return { kind: "refused", errors: refusal(error, stock) };
+  }
+  try {
+    const now = await stockOf(api, stock.productId);
+    if (now.tracked !== tracked) return { kind: "over", message: `${now.productName} is ${tracked ? "no longer" : "already"} tracked.` };
+    return { kind: "changed", stock: now, message: changed(now) };
+  } catch (error) {
+    return { kind: "refused", errors: refusal(error, stock) };
+  }
+}
+
+const UNDER_THEIR_FIELD = ["reason", "quantity", "counted", "note", "reorderPoint"];
+
+/** What a refusal shows: nothing for a 401, already on its way to sign-in. */
+function refusal(error: unknown, { variants }: ProductStockView): StockErrors {
+  if (hasStatus(error, 404)) return { form: "This product or variant no longer exists." };
+  const fields = fieldErrors(error);
+  if (!fields) {
+    const form = unexpectedFailure(error);
+    return form ? { form } : {};
+  }
+  const errors: StockErrors = {};
+  for (const [name, message] of Object.entries(fields)) {
+    const counted = variants[Number(/^counts\[(\d+)\]\.counted$/.exec(name)?.[1])];
+    if (counted) errors[countedField(counted)] = message;
+    else if (UNDER_THEIR_FIELD.includes(name)) errors[name] = message;
+    else if (name === "counts") errors.form = `${message}. Its variants changed: close this and start again.`;
+    else errors.form ??= message;
+  }
+  return errors;
+}

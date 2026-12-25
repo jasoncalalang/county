@@ -12,6 +12,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
+import ph.com.ridgewell.county.domain.StockRules;
 import ph.com.ridgewell.county.domain.VariantRules;
 
 public final class Inputs {
@@ -172,6 +173,63 @@ public final class Inputs {
       return new Requests.SellingUnitEdit(price, active);
     }
   }
+
+  /** The count a product's stock starts from: one row for each of its variants. */
+  public record StockStart(
+      @NotNull(message = StockRules.EVERY_VARIANT)
+          @Size(min = 1, max = VariantRules.MAX_PER_PRODUCT, message = StockRules.EVERY_VARIANT)
+          List<@NotNull @Valid OpeningCount> counts) {
+    List<Requests.OpeningCount> toRequests() {
+      return counts.stream().map(OpeningCount::toRequest).toList();
+    }
+  }
+
+  /**
+   * What was counted of a variant, and what was shown as promised of it. The bounds of a count
+   * depend on the product's unit: {@code StockRules} has them.
+   */
+  public record OpeningCount(
+      @NotNull @Positive Long variantId,
+      @NotNull BigDecimal counted,
+      @NotNull @DecimalMin("0") @Digits(integer = 11, fraction = 3) BigDecimal expectedCommitted) {
+    Requests.OpeningCount toRequest() {
+      return new Requests.OpeningCount(variantId, counted, expectedCommitted);
+    }
+  }
+
+  /**
+   * Stock moved by hand. The reason says which way, so a quantity has no sign; its bounds depend on
+   * the product's unit and on what is on hand: {@code StockRules} has them.
+   */
+  public record StockAdjustment(
+      @NotNull
+          @Schema(
+              enumeration = {"received", "returned", "damaged", "spoiled", "lost", "own_use"})
+          String reason,
+      @NotNull BigDecimal quantity,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.Adjustment toRequest() {
+      return new Requests.Adjustment(reason, quantity, note, idempotencyKey);
+    }
+  }
+
+  /**
+   * Stock counted again, with what was shown as on hand, below 0 when more was delivered than was
+   * counted. {@code StockRules} has the bounds of the count.
+   */
+  public record StockCount(
+      @NotNull BigDecimal counted,
+      @NotNull @Digits(integer = 11, fraction = 3) BigDecimal expectedOnHand,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.StockCount toRequest() {
+      return new Requests.StockCount(counted, expectedOnHand, note, idempotencyKey);
+    }
+  }
+
+  /** How little available is a reason to order again, or null for no reorder point. */
+  public record ReorderPoint(@Schema(nullable = true) BigDecimal reorderPoint) {}
 
   /** The message of an import with too few or too many rows. */
   private static final String IMPORT_ROWS = "Send 1 to 500 rows";

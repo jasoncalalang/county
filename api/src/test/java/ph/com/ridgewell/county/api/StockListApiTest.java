@@ -1,0 +1,411 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.StockShop.line;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** What the business reads of its stock (plan PI11, S0 to S3 and C3). */
+@QuarkusTest
+class StockListApiTest {
+  @Inject AgroalDataSource source;
+
+  private StockShop shop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return StockShop.make(c, subject);
+    }
+  }
+
+  // S0
+  @Test
+  @TestSecurity(
+      user = "stock-read-new",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-read-new")})
+  void aProductNobodyTracksHasNothingOnHandInAnyVariant() throws SQLException {
+    var s = shop("stock-read-new");
+    StockApi.ofProduct(s.tocino())
+        .then()
+        .statusCode(200)
+        .body("productId", is((int) s.tocino()))
+        .body("productName", is("Tocino"))
+        .body("tracked", is(false))
+        .body("unitName", is("Pack"))
+        .body("fractional", is(false))
+        .body("variants.id", contains((int) s.small(), (int) s.large()))
+        .body("variants.productId", everyItem(is((int) s.tocino())))
+        .body("variants.productName", everyItem(is("Tocino")))
+        .body("variants.variantLabel", contains("250 g", "500 g"))
+        .body("variants.unitName", everyItem(is("Pack")))
+        .body("variants.active", everyItem(is(true)))
+        .body("variants.onHand", everyItem(is(0)))
+        .body("variants.committed", everyItem(is(0)))
+        .body("variants.available", everyItem(is(0)));
+    StockApi.ofProduct(s.longganisa())
+        .then()
+        .statusCode(200)
+        .body("unitName", is("Kilo"))
+        .body("fractional", is(true));
+    given()
+        .basePath("")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.stockTracked", contains(false, false, false));
+  }
+
+  // S0
+  @Test
+  @TestSecurity(
+      user = "stock-read-promised",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-read-promised")})
+  void whatItsPlacedAndConfirmedOrdersHoldIsPromisedInItsBaseUnit() throws SQLException {
+    var s = shop("stock-read-promised");
+    try (Connection c = source.getConnection()) {
+      s.order(c, "placed", line(s.smallCase(), "1"), line(s.smallPack(), "3"));
+      s.order(c, "confirmed", line(s.smallPack(), "2"), line(s.kilo(), "1.25"));
+      s.order(c, "delivered", line(s.smallPack(), "100"), line(s.largePack(), "100"));
+      s.order(c, "cancelled", line(s.smallCase(), "100"), line(s.kilo(), "100"));
+      TestSql.execute(c, "UPDATE stock_level SET on_hand = 40 WHERE variant_id = ?", s.small());
+    }
+    assertEquals(
+        List.of("250 g 40 29 11", "500 g 0 0 0"),
+        StockApi.figures(StockApi.ofProduct(s.tocino())));
+    assertEquals(
+        List.of(" 0 1.25 -1.25"), StockApi.figures(StockApi.ofProduct(s.longganisa())));
+  }
+
+  // S0
+  @Test
+  @TestSecurity(
+      user = "stock-read-retired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-read-retired")})
+  void aRetiredVariantIsListedAsNotInUseAndSoIsEveryVariantOfAnInactiveProduct()
+      throws SQLException {
+    var s = shop("stock-read-retired");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", s.large());
+      TestSql.execute(c, "UPDATE product SET active = false WHERE id = ?", s.puto());
+    }
+    StockApi.ofProduct(s.tocino()).then().statusCode(200).body("variants.active", contains(true, false));
+    StockApi.ofProduct(s.puto()).then().statusCode(200).body("variants.active", contains(false));
+  }
+
+  private void track(long... products) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      for (long product : products)
+        TestSql.execute(c, "UPDATE product SET stock_tracked = true WHERE id = ?", product);
+    }
+  }
+
+  // S1
+  @Test
+  @TestSecurity(
+      user = "stock-list",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-list")})
+  void theListHasTheVariantsOfTrackedProductsByProductThenVariant() throws SQLException {
+    var s = shop("stock-list");
+    StockApi.list("").then().statusCode(200).body("items", empty()).body("nextCursor", nullValue());
+    track(s.longganisa(), s.tocino());
+    try (Connection c = source.getConnection()) {
+      s.order(c, "placed", line(s.smallCase(), "1"), line(s.kilo(), "0.5"));
+      TestSql.execute(c, "UPDATE stock_level SET on_hand = 30 WHERE variant_id = ?", s.small());
+    }
+    var list = StockApi.list("");
+    list.then()
+        .statusCode(200)
+        .body("nextCursor", nullValue())
+        .body("items.id", contains((int) s.small(), (int) s.large(), (int) s.loose()))
+        .body("items.productId", contains((int) s.tocino(), (int) s.tocino(), (int) s.longganisa()))
+        .body("items.productName", contains("Tocino", "Tocino", "Longganisa"))
+        .body("items.unitName", contains("Pack", "Pack", "Kilo"));
+    assertEquals(List.of("250 g 30 24 6", "500 g 0 0 0", " 0 0.5 -0.5"), StockApi.page(list));
+  }
+
+  // S1
+  @Test
+  @TestSecurity(
+      user = "stock-list-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-list-pages")})
+  void twoVariantsOfOneProductOnTwoPagesComeOnceEach() throws SQLException {
+    var s = shop("stock-list-pages");
+    track(s.longganisa(), s.tocino());
+    List<Integer> read = new ArrayList<>();
+    String after = "";
+    for (int page = 0; page < 3; page++) {
+      var json =
+          StockApi.list("?limit=1" + after).then().statusCode(200).extract().jsonPath();
+      read.addAll(json.getList("items.id", Integer.class));
+      after = "&after=" + json.getString("nextCursor");
+      assertEquals(page < 2, json.getString("nextCursor") != null);
+      if (page == 0)
+        assertEquals(
+            "[\"s\"," + s.tocino() + "," + s.small() + "]",
+            new String(Base64.getUrlDecoder().decode(json.getString("nextCursor")), UTF_8));
+    }
+    assertEquals(List.of((int) s.small(), (int) s.large(), (int) s.loose()), read);
+  }
+
+  // C3
+  @Test
+  @TestSecurity(
+      user = "stock-holding",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-holding")})
+  void theOpenOrdersOfAVariantComeByDeliveryDateThenNumber() throws SQLException {
+    var s = shop("stock-holding");
+    long inTwoDays;
+    long bens;
+    long rosas;
+    try (Connection c = source.getConnection()) {
+      inTwoDays =
+          s.order(c, s.rosa(), 2, "placed", line(s.smallCase(), "1"), line(s.smallPack(), "3"));
+      s.order(c, "delivered", line(s.smallPack(), "4"));
+      bens = s.order(c, s.ben(), 1, "confirmed", line(s.smallPack(), "2"));
+      s.order(c, "cancelled", line(s.smallPack(), "5"));
+      rosas = s.order(c, "placed", line(s.largePack(), "9"), line(s.smallPack(), "1"));
+      s.order(c, "placed", line(s.largePack(), "9"), line(s.putoPack(), "9"));
+    }
+    StockApi.openOrders(s.small())
+        .then()
+        .statusCode(200)
+        .body("count", is(3))
+        .body("items.orderId", contains((int) bens, (int) rosas, (int) inTwoDays))
+        .body("items.number", contains(3, 5, 1))
+        .body("items.resellerName", contains("Ben", "Rosa", "Rosa"))
+        .body("items.status", contains("confirmed", "placed", "placed"))
+        .body("items.baseQuantity", contains(2, 1, 27))
+        .body(
+            "items[0].keySet()",
+            containsInAnyOrder(
+                "orderId", "number", "resellerName", "deliveryDate", "status", "baseQuantity"));
+    StockApi.openOrders(s.loose())
+        .then()
+        .statusCode(200)
+        .body("count", is(0))
+        .body("items", empty());
+  }
+
+  // C3
+  @Test
+  @TestSecurity(
+      user = "stock-holding-many",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-holding-many")})
+  void theFirstFiftyOpenOrdersAreListedAndEveryOneIsCounted() throws SQLException {
+    var s = shop("stock-holding-many");
+    try (Connection c = source.getConnection()) {
+      for (int i = 0; i < 51; i++) s.order(c, "placed", line(s.putoPack(), "1"));
+    }
+    StockApi.openOrders(s.plain())
+        .then()
+        .statusCode(200)
+        .body("count", is(51))
+        .body("items", hasSize(50))
+        .body("items[49].number", is(50));
+  }
+
+  /** A tracked variant with so much on hand and this reorder point. */
+  private static void level(Connection c, long variant, String onHand, String reorderPoint)
+      throws SQLException {
+    StockShop.track(c, variant, onHand);
+    TestSql.execute(
+        c,
+        "UPDATE stock_level SET reorder_point = ?::numeric WHERE variant_id = ?",
+        reorderPoint,
+        variant);
+  }
+
+  // S2
+  @Test
+  @TestSecurity(
+      user = "stock-low",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-low")})
+  void aVariantOnSaleIsLowFromItsReorderPointDownAndLowTrueListsOnlyThose() throws SQLException {
+    var s = shop("stock-low");
+    long retired;
+    try (Connection c = source.getConnection()) {
+      s.order(c, "placed", line(s.smallCase(), "1"));
+      s.order(c, "delivered", line(s.largePack(), "3"));
+      level(c, s.small(), "30", "6");
+      level(c, s.large(), "7", "6");
+      retired = CatalogFixtures.variant(c, s.tocino(), "1 kg", "400");
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", retired);
+      level(c, retired, "0", "6");
+      StockShop.track(c, s.loose(), "0");
+      level(c, s.plain(), "0", "6");
+      TestSql.execute(c, "UPDATE product SET active = false WHERE id = ?", s.puto());
+    }
+    StockApi.list("")
+        .then()
+        .statusCode(200)
+        .body(
+            "items.id",
+            contains(
+                (int) s.small(),
+                (int) s.large(),
+                (int) retired,
+                (int) s.loose(),
+                (int) s.plain()))
+        .body("items.low", contains(true, false, false, false, false));
+    StockApi.list("?low=true").then().statusCode(200).body("items.id", contains((int) s.small()));
+
+    StockApi.adjust(s.small(), "received", "1").then().statusCode(201).body("level.low", is(false));
+    StockApi.adjust(s.large(), "lost", "1").then().statusCode(201).body("level.low", is(true));
+    StockApi.list("?low=true").then().statusCode(200).body("items.id", contains((int) s.large()));
+
+    StockApi.stop(s.tocino()).then().statusCode(200).body("variants.low", everyItem(is(false)));
+    StockApi.list("?low=true").then().statusCode(200).body("items", empty());
+  }
+
+  // S2
+  @Test
+  @TestSecurity(
+      user = "stock-low-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-low-pages")})
+  void theLowVariantsArePagedByThemselves() throws SQLException {
+    var s = shop("stock-low-pages");
+    try (Connection c = source.getConnection()) {
+      level(c, s.small(), "9", "6");
+      level(c, s.large(), "1", "6");
+      level(c, s.loose(), "0.5", "0.5");
+    }
+    var first = StockApi.list("?low=true&limit=1");
+    first.then().statusCode(200).body("items.id", contains((int) s.large()));
+    StockApi.list("?low=true&limit=1&after=" + first.path("nextCursor"))
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) s.loose()))
+        .body("nextCursor", nullValue());
+  }
+
+  // S1
+  @Test
+  @TestSecurity(
+      user = "stock-low-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-low-refused")})
+  void anyOtherLowIsRefusedOnItsName() throws SQLException {
+    shop("stock-low-refused");
+    for (String low : List.of("low=false", "low=TRUE", "low=1", "low=", "low"))
+      StockApi.list("?" + low)
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains("low"))
+          .body("errors.low", is("Use true, or leave it out"));
+  }
+
+  // S3
+  @Test
+  @TestSecurity(
+      user = "stock-history",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history")})
+  void theMovementsOfAVariantComeNewestFirstWithWhoMadeThem() throws SQLException {
+    var s = shop("stock-history");
+    long order;
+    try (Connection c = source.getConnection()) {
+      long staff = TestOwners.addStaff(c, s.tenant(), "stock-history-staff");
+      TestSql.execute(c, "UPDATE app_user SET display_name = 'Ana' WHERE id = ?", staff);
+      TestSql.execute(
+          c, "UPDATE app_user SET display_name = 'Jo' WHERE id = ?", AuditRows.owner(c, s.tenant()));
+      s.order(c, "cancelled", line(s.putoPack(), "1"));
+      order = s.order(c, "confirmed", line(s.smallCase(), "1"));
+      StockShop.track(c, s.small(), "0");
+      StockShop.track(c, s.large(), "0");
+      TestSql.execute(
+          c,
+          "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,note,"
+              + "actor_user_id,at) VALUES (?,?,30,30,'returned','From Ben',?,now())",
+          s.tenant(),
+          s.small(),
+          staff);
+      TestSql.execute(c, "UPDATE stock_level SET on_hand = 30 WHERE variant_id = ?", s.small());
+    }
+    StockApi.adjust(s.large(), "received", "7").then().statusCode(201);
+    StockApi.onOrder(order, "deliver").then().statusCode(200);
+    StockApi.count(s.small(), "5", "6").then().statusCode(201);
+
+    StockApi.movements(s.small(), "")
+        .then()
+        .statusCode(200)
+        .body("nextCursor", nullValue())
+        .body("items.reason", contains("count", "delivered", "returned"))
+        .body("items.change", contains(-1, -24, 30))
+        .body("items.onHandAfter", contains(5, 6, 30))
+        .body("items.note", contains("", "", "From Ben"))
+        .body("items.actorName", contains("Jo", "Jo", "Ana"))
+        .body("items.actorRole", contains("owner", "owner", "staff"))
+        .body("items.orderId", contains(nullValue(), is((int) order), nullValue()))
+        .body("items.orderNumber", contains(nullValue(), is(2), nullValue()));
+    StockApi.movements(s.loose(), "").then().statusCode(200).body("items", empty());
+  }
+
+  // S3
+  @Test
+  @TestSecurity(
+      user = "stock-history-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history-pages")})
+  void theMovementsComeInPages() throws SQLException {
+    var s = shop("stock-history-pages");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "0");
+    }
+    for (String quantity : List.of("1", "2", "3"))
+      StockApi.adjust(s.plain(), "received", quantity).then().statusCode(201);
+    var first = StockApi.movements(s.plain(), "?limit=2");
+    first.then().statusCode(200).body("items.change", contains(3, 2));
+    String after = first.path("nextCursor");
+    assertEquals(
+        "[\"m\"," + first.path("items[1].id") + "]",
+        new String(Base64.getUrlDecoder().decode(after), UTF_8));
+    StockApi.movements(s.plain(), "?limit=2&after=" + after)
+        .then()
+        .statusCode(200)
+        .body("items.change", contains(1))
+        .body("nextCursor", nullValue());
+  }
+
+  // S3
+  @Test
+  @TestSecurity(
+      user = "stock-history-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history-refused")})
+  void aBadLimitOrACursorOfAnotherListIsRefusedOnItsName() throws SQLException {
+    var s = shop("stock-history-refused");
+    for (String limit : List.of("0", "201", "x", ""))
+      StockApi.movements(s.plain(), "?limit=" + limit)
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains("limit"));
+    for (String cursor : List.of("[\"s\",1,2]", "[\"a\",1]", "[\"m\",0]", "[\"m\",1,2]", "[\"m\"]", "m"))
+      StockApi.movements(
+              s.plain(),
+              "?after=" + Base64.getUrlEncoder().withoutPadding().encodeToString(cursor.getBytes(UTF_8)))
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains("after"));
+  }
+}

@@ -12,6 +12,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
@@ -202,5 +203,51 @@ class StaffRemovalApiTest {
     remove(row);
 
     assertEquals(1, count("SELECT count(*) AS n FROM staff_invitation WHERE id = ?", id));
+  }
+
+  // Plan PI11, Z2
+  @Test
+  @TestSecurity(
+      user = "removed-stock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "removed-stock")})
+  void aRemovedMemberIsNotFoundOnEveryStockOperation() throws SQLException {
+    StockShop shop;
+    try (Connection c = source.getConnection()) {
+      shop = StockShop.make(c, "removed-stock-owner");
+      TestOwners.addStaff(c, shop.tenant(), "removed-stock");
+      StockShop.track(c, shop.small(), "5");
+    }
+    StockApi.list("").then().statusCode(200);
+    List<Object> before;
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          1, TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", shop.tenant()));
+      before = shop.stored(c);
+    }
+    var operations =
+        AccessTable.LEVELS.keySet().stream().filter(o -> o.contains("stock")).toList();
+    assertEquals(9, operations.size());
+    for (String operation : operations) {
+      String[] parts = operation.split(" ");
+      given()
+          .basePath("")
+          .contentType("application/json")
+          .body(
+              AccessTable.validBody(operation)
+                  .replace("\"variantId\":1,", "\"variantId\":" + shop.small() + ","))
+          .request(
+              parts[0],
+              "/api/"
+                  + parts[1]
+                      .replace("{id}", String.valueOf(shop.tocino()))
+                      .replace("{variantId}", String.valueOf(shop.small())))
+          .then()
+          .statusCode(404)
+          .body("detail", is("Not found"));
+    }
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, shop.stored(c));
+    }
   }
 }

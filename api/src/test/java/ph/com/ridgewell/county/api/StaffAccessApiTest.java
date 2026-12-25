@@ -799,6 +799,30 @@ class StaffAccessApiTest {
     for (String operation : STOCK) stockWalk(w, operation).then().statusCode(200);
   }
 
+  // Plan PI11, Z1
+  @Test
+  @TestSecurity(
+      user = "access-member-stock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-stock")})
+  void aStaffMemberMakesEveryStockCallOfAMember() throws SQLException {
+    World w = world("access-member-stock-owner", "access-member-stock");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, w.variant, "0");
+    }
+    for (String operation :
+        List.of(
+            "GET stock",
+            "GET products/{id}/stock",
+            "GET stock/{variantId}/movements",
+            "GET stock/{variantId}/open-orders"))
+      stockWalk(w, operation).then().statusCode(200);
+    // The count names 0 as what was on hand, so it comes first.
+    for (String operation :
+        List.of("POST stock/{variantId}/counts", "POST stock/{variantId}/adjustments"))
+      stockWalk(w, operation).then().statusCode(201);
+  }
+
   private static Response importWalk(World w, String operation) {
     return given()
         .basePath("")

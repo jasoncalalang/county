@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import type { StockMovementView } from "../api-types";
+import { ApiError } from "./api";
+import { beforeStock, historyLine, idIn, lowMark, newVariantNote, stockActions, stockFigures, stockName, stockPath, trackingControl } from "./stock";
+
+// Plan PI11, W1, W5, W8 and W9: what the screens say of stock on hand.
+
+describe("a variant's figures", () => {
+  it("are what is on hand, promised and available", () => {
+    expect(stockFigures({ onHand: 12, committed: 5, available: 7 })).toBe("12 on hand, 5 promised, 7 available");
+    expect(stockFigures({ onHand: 5, committed: 5, available: 0 })).toBe("5 on hand, 5 promised, 0 available");
+    expect(stockFigures({ onHand: 2.5, committed: 0.125, available: 2.375 })).toBe("2.5 on hand, 0.125 promised, 2.375 available");
+  });
+
+  it("say how much is short when more is promised or gone than there was", () => {
+    expect(stockFigures({ onHand: 3, committed: 7, available: -4 })).toBe("3 on hand, 7 promised, short by 4");
+    expect(stockFigures({ onHand: -3, committed: 0, available: -3 })).toBe("-3 on hand, 0 promised, short by 3");
+  });
+
+  it("are of the product and its label", () => {
+    expect(stockName({ productName: "Tocino", variantLabel: "250 g" })).toBe("Tocino · 250 g");
+    expect(stockName({ productName: "Puto", variantLabel: "" })).toBe("Puto");
+  });
+
+  it("are marked low by the API's word, with the point", () => {
+    expect(lowMark({ low: true, reorderPoint: 6 })).toBe("Low: order again at 6");
+    expect(lowMark({ low: false, reorderPoint: 6 })).toBeNull();
+    expect(lowMark({ low: false, reorderPoint: null })).toBeNull();
+  });
+});
+
+describe("what a member may do", () => {
+  it("is to receive, remove and count; the reorder point is the owner's", () => {
+    const staff = [
+      { action: "adjust", label: "Received or removed" },
+      { action: "count", label: "Count" },
+    ];
+    expect(stockActions(false)).toEqual(staff);
+    expect(stockActions(true)).toEqual([...staff, { action: "reorder", label: "Reorder point" }]);
+  });
+
+  it("is the owner's to start and stop tracking, and nobody's on an older server", () => {
+    expect(trackingControl({ stockTracked: false }, true)).toBe("Track stock");
+    expect(trackingControl({ stockTracked: true }, true)).toBe("Stop tracking");
+    expect(trackingControl({}, true)).toBeNull();
+    expect(trackingControl({ stockTracked: false }, false)).toBeNull();
+    expect(trackingControl({ stockTracked: true }, false)).toBeNull();
+  });
+});
+
+describe("an older server", () => {
+  it("is known by a 404 for the list of stock, and by nothing else", () => {
+    expect(beforeStock(new ApiError({ status: 404 }))).toBe(true);
+    for (const error of [new ApiError({ status: 403 }), new ApiError({ status: 500 }), new TypeError("Failed to fetch"), null]) {
+      expect(beforeStock(error)).toBe(false);
+    }
+  });
+});
+
+describe("adding a variant", () => {
+  it("asks for its count when the product is tracked", () => {
+    expect(newVariantNote({ stockTracked: true })).toBe("This product is tracked: count the new variant on Stock.");
+    expect(newVariantNote({ stockTracked: false })).toBeNull();
+    expect(newVariantNote({})).toBeNull();
+  });
+});
+
+describe("a line of the history", () => {
+  const movement = (more: Partial<StockMovementView>) => historyLine({ reason: "received", change: 10, actorName: "Jason", actorRole: "owner", ...more });
+
+  it("says what moved the stock and which way", () => {
+    const said = (reason: string, change: number) => {
+      const line = movement({ reason, change });
+      return `${line.what} ${line.change}`;
+    };
+    expect(said("opening", 0)).toBe("First count 0");
+    expect(said("count", -3)).toBe("Counted -3");
+    expect(said("received", 10)).toBe("Received +10");
+    expect(said("returned", 0.125)).toBe("Returned +0.125");
+    expect(said("damaged", -1)).toBe("Damaged -1");
+    expect(said("spoiled", -1)).toBe("Spoiled -1");
+    expect(said("lost", -1)).toBe("Lost -1");
+    expect(said("own_use", -1)).toBe("Used by the business -1");
+    expect(said("delivered", -27)).toBe("Delivered -27");
+    // A newer server may have one more, and a name the page looks up must not be one of Object's.
+    expect(said("produced", 5)).toBe("Changed +5");
+    expect(said("constructor", 5)).toBe("Changed +5");
+  });
+
+  it("names who made it with their role, which no name can hide", () => {
+    expect(movement({}).who).toBe("Jason (owner)");
+    expect(movement({ actorName: "Jason (owner)\u202E", actorRole: "staff" }).who).toBe("Jason (owner) (staff)");
+    expect(movement({ actorName: null }).who).toBe("Owner");
+    expect(movement({ actorName: null, actorRole: "staff" }).who).toBe("Staff");
+  });
+});
+
+describe("the address of a variant's history", () => {
+  it("has the variant and its product", () => {
+    expect(stockPath({ id: 12, productId: 7 })).toBe("/stock/12?product=7");
+  });
+
+  it("is read back as ids, and anything else as none", () => {
+    expect(idIn("12")).toBe(12);
+    for (const text of [null, undefined, "", "0", "-1", "1.5", "1e3", "12/..", "9999999999999999"]) expect(idIn(text)).toBeNull();
+  });
+});

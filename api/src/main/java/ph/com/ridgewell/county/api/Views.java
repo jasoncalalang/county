@@ -130,7 +130,9 @@ public final class Views {
       @Schema(description = "Below 0 after a delivery of more than was counted") BigDecimal onHand,
       @Schema(description = "What placed and confirmed orders hold") BigDecimal committed,
       @Schema(description = "On hand less committed; below 0 when more is promised than there is")
-          BigDecimal available) {}
+          BigDecimal available,
+      @Schema(nullable = true, description = "Order again at this much available; null for none")
+          BigDecimal reorderPoint) {}
 
   @Schema(name = "StockMovementView", description = "One change of a variant's stock")
   public record StockMovement(
@@ -563,6 +565,7 @@ public final class Views {
                 "variant_updated",
                 "stock_tracking_started",
                 "stock_tracking_stopped",
+                "reorder_point_changed",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -623,6 +626,7 @@ public final class Views {
                 "restricted_days",
                 "day_cutoffs",
                 "blackout_date",
+                "reorder_point",
                 "reseller_name",
                 "reseller_mobile"
               })

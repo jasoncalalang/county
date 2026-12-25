@@ -119,6 +119,7 @@ public final class Audit {
     DAY_CUTOFFS,
     /** A day without delivery, as {@code 2026-11-17}; its note is never recorded. */
     BLACKOUT_DATE,
+    REORDER_POINT,
     /** A reseller's name: personal data, recorded as changed with no value. */
     RESELLER_NAME,
     /** A reseller's mobile number: personal data, recorded as changed with no value. */

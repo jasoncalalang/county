@@ -228,6 +228,9 @@ public final class Inputs {
     }
   }
 
+  /** How little available is a reason to order again, or null for no reorder point. */
+  public record ReorderPoint(@Schema(nullable = true) BigDecimal reorderPoint) {}
+
   /** The message of an import with too few or too many rows. */
   private static final String IMPORT_ROWS = "Send 1 to 500 rows";
 

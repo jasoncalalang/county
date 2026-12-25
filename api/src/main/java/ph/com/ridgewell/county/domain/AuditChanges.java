@@ -79,6 +79,13 @@ public final class AuditChanges {
     return diff(one(Audit.Field.PRICE, money(before)), one(Audit.Field.PRICE, money(after)));
   }
 
+  /** A variant's reorder point before and after; null is none. */
+  public static List<Audit.Change> reorderPoint(BigDecimal before, BigDecimal after) {
+    return diff(
+        one(Audit.Field.REORDER_POINT, quantity(before)),
+        one(Audit.Field.REORDER_POINT, quantity(after)));
+  }
+
   /**
    * A reseller's tier before and after, by id and name; a null id and name is no tier, so base
    * prices. The ids decide whether it changed, since an inactive tier and an active one may share

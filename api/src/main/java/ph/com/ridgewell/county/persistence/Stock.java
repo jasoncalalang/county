@@ -21,6 +21,7 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -139,6 +140,27 @@ public class Stock {
                 "Stock on hand is now " + Quantity.wire(onHand).toPlainString());
           return counted;
         });
+  }
+
+  /** Sets how little available is a reason to order a variant again, or clears it with null. */
+  @Transactional
+  public Results.StockRow reorderPoint(String subject, long variantId, BigDecimal point) {
+    var caller = tenants.caller(subject);
+    var product = productOf(caller.tenantId(), variantId);
+    boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
+    var wanted =
+        point == null ? null : within("reorderPoint", () -> StockRules.total(point, fractional));
+    var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
+    checkTracked(product);
+    var changes = AuditChanges.reorderPoint(level.reorderPoint, wanted);
+    level.reorderPoint = wanted;
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.REORDER_POINT_CHANGED,
+        Audit.Target.variant(product.id, variantId),
+        changes);
+    return lists.of(level);
   }
 
   /** The key of a request that moves stock, with what the movement says of why. */

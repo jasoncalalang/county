@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -115,6 +116,14 @@ public class OwnerStockResource {
   public Response count(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockCount input) {
     return moved(stock.count(subject(), variantId, input.toRequest()));
+  }
+
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("stock/{variantId}/reorder-point")
+  public Views.StockRow reorderPoint(
+      @PathParam("variantId") long variantId, @NotNull @Valid Inputs.ReorderPoint input) {
+    return StockViews.row(stock.reorderPoint(subject(), variantId, input.reorderPoint()));
   }
 
   private static Response moved(Stock.Outcome outcome) {

@@ -133,23 +133,32 @@ public class StockLists {
         (BigDecimal) row[5]);
   }
 
+  /** The row of a level this transaction holds. */
+  Results.StockRow of(StockLevel level) {
+    return variant(level.tenantId, level.variantId);
+  }
+
   /** What a movement of this transaction left of its variant, and the movement. */
   Results.StockChange change(StockMovement movement) {
     return new Results.StockChange(
-        rows(
-                movement.tenantId,
-                ProductVariant.getEntityManager()
-                    .createQuery(ROWS + " and v.id = :variant", Object[].class)
-                    .setParameter("tenant", movement.tenantId)
-                    .setParameter("variant", movement.variantId)
-                    .getResultList())
-            .getFirst(),
+        variant(movement.tenantId, movement.variantId),
         movement(
             StockMovement.getEntityManager()
                 .createQuery(MOVEMENTS + " and m.id = :movement", Object[].class)
                 .setParameter("tenant", movement.tenantId)
                 .setParameter("movement", movement.id)
                 .getSingleResult()));
+  }
+
+  private Results.StockRow variant(long tenant, long variantId) {
+    return rows(
+            tenant,
+            ProductVariant.getEntityManager()
+                .createQuery(ROWS + " and v.id = :variant", Object[].class)
+                .setParameter("tenant", tenant)
+                .setParameter("variant", variantId)
+                .getResultList())
+        .getFirst();
   }
 
   private static Results.StockMovement movement(Object[] row) {
@@ -199,6 +208,7 @@ public class StockLists {
         product.active && variant.active,
         level.onHand,
         committed,
-        StockRules.available(level.onHand, committed));
+        StockRules.available(level.onHand, committed),
+        level.reorderPoint);
   }
 }

@@ -15,6 +15,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** Two that move one stock at once, on real locks (plan PI11, K1 to K8). */
@@ -235,5 +236,37 @@ class StockConcurrencyTest {
         .then()
         .statusCode(201)
         .body("movement.onHandAfter", is(1));
+  }
+
+  // K4
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-twice",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-twice")})
+  void oneAdjustmentSentTwiceAtOnceIsMadeOnce() throws Exception {
+    var s = shop("stock-adjust-twice");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "10");
+    }
+    String body = StockApi.adjustment("received", "5", null, UUID.randomUUID());
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.plain()),
+            true,
+            List.of(
+                () -> StockApi.adjust(s.plain(), body), () -> StockApi.adjust(s.plain(), body)));
+
+    assertEquals(
+        List.of(200, 201), answers.stream().map(Response::statusCode).sorted().toList());
+    for (Response answer : answers)
+      answer
+          .then()
+          .body("movement.id", is((int) answers.getFirst().path("movement.id")))
+          .body("level.onHand", is(15));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("received 5 15"), StockShop.movements(c, s.plain()));
+    }
   }
 }

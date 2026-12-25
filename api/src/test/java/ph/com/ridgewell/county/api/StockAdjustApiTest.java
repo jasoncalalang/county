@@ -212,6 +212,69 @@ class StockAdjustApiTest {
         "Only -7 on hand: count the stock instead");
   }
 
+  // A4
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-again")})
+  void theSameKeyAndBodyAgainAnswersWithTheSameMovement() throws SQLException {
+    var s = shop("stock-adjust-again");
+    String all = adjustment("spoiled", "40", "Freezer off", UUID.randomUUID());
+    int movement =
+        adjust(s.small(), all)
+            .then()
+            .statusCode(201)
+            .body("level.onHand", is(0))
+            .extract()
+            .path("movement.id");
+
+    // 40 less than nothing is refused, and this is not another 40.
+    adjust(s.small(), all.replace(":40,", ":40.000,"))
+        .then()
+        .statusCode(200)
+        .body("movement.id", is(movement))
+        .body("movement.change", is(-40))
+        .body("movement.note", is("Freezer off"))
+        .body("level.onHand", is(0));
+    StockApi.stop(s.tocino()).then().statusCode(200);
+    adjust(s.small(), all).then().statusCode(200).body("movement.id", is(movement));
+
+    assertEquals(List.of("spoiled -40 0"), movements(s.small()));
+  }
+
+  // A4
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-spent",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-spent")})
+  void aSpentKeyWithAnythingElseIsRefusedAndShowsNothing() throws SQLException {
+    var s = shop("stock-adjust-spent");
+    var key = UUID.randomUUID();
+    String first = adjustment("received", "10", "From the plant", key);
+    adjust(s.small(), first).then().statusCode(201);
+    var before = stored(s);
+
+    List<Response> others =
+        List.of(
+            adjust(s.small(), adjustment("received", "12", "From the plant", key)),
+            adjust(s.small(), adjustment("returned", "10", "From the plant", key)),
+            adjust(s.small(), adjustment("lost", "10", "From the plant", key)),
+            adjust(s.small(), adjustment("received", "10", "From the market", key)),
+            adjust(s.small(), adjustment("received", "10", null, key)),
+            adjust(s.large(), first),
+            adjust(s.plain(), first));
+    for (Response other : others)
+      other
+          .then()
+          .statusCode(409)
+          .body("detail", is("Idempotency key already used"))
+          .body("keySet()", everyItem(not(in(List.of("movement", "level")))))
+          .body(not(containsString("plant")));
+    assertEquals(before, stored(s));
+  }
+
   // A5
   @Test
   @TestSecurity(

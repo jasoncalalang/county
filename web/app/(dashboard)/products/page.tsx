@@ -25,6 +25,7 @@ import { VariantsDialog } from "../_components/product-variants";
 import { SellingUnitsDialog } from "../_components/selling-units-dialog";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
+import { StockTrackingDialog } from "../_components/stock-tracking-dialog";
 import ui from "../../ui.module.css";
 
 export default function ProductsPage() {
@@ -35,6 +36,7 @@ export default function ProductsPage() {
   const [adding, setAdding] = useState(false);
   const [selling, setSelling] = useState<{ productId: number; variantId?: number } | null>(null);
   const [variantsOf, setVariantsOf] = useState<number | null>(null);
+  const [tracking, setTracking] = useState<ProductView | null>(null);
 
   const {
     rows: products,
@@ -107,26 +109,34 @@ export default function ProductsPage() {
     onPrice: savePrice,
     onSellingUnits: openSellingUnits,
     onVariants: (p: ProductView) => setVariantsOf(p.id),
+    onTracking: setTracking,
   };
+  // A save may be answered after its dialog was closed and another opened: that one stays.
+  const closeTracking = () => setTracking((now) => (now === tracking ? null : now));
   const productBy = (id: number | undefined | null) => products?.find((p) => p.id === id) ?? null;
 
   return (
     <>
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>Products</h1>
-        {owner && (
-          <div className={ui.actions}>
-            <Link href="/import" className={ui.secondary}>
-              Import
-            </Link>
-            <Link href="/products/units" className={ui.secondary}>
-              Units
-            </Link>
-            <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
-              Add product
-            </button>
-          </div>
-        )}
+        <div className={ui.actions}>
+          <Link href="/stock" className={ui.secondary}>
+            Stock
+          </Link>
+          {owner && (
+            <>
+              <Link href="/import" className={ui.secondary}>
+                Import
+              </Link>
+              <Link href="/products/units" className={ui.secondary}>
+                Units
+              </Link>
+              <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
+                Add product
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {searchable && (
@@ -194,6 +204,14 @@ export default function ProductsPage() {
         units={units}
         onClose={() => setSelling(null)}
         onSaved={showSold}
+      />
+      <StockTrackingDialog
+        product={tracking}
+        onClose={closeTracking}
+        onDone={() => {
+          closeTracking();
+          reload();
+        }}
       />
       {owner && (
         <AddProduct

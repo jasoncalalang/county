@@ -683,6 +683,10 @@ button:disabled {
   align-items: center;
   min-height: 44px;
 }
+/* A note in a table: one without a space wraps in its column at any width. */
+.note {
+  overflow-wrap: anywhere;
+}
 .quote {
   margin: 16px 0 0;
   padding: 8px 12px;

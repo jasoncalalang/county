@@ -12,6 +12,7 @@ import {
   validateProductName,
   validateProductPrice,
 } from "@/lib/dashboard/product-form";
+import { trackingControl } from "@/lib/dashboard/stock";
 import { unitChoices } from "@/lib/dashboard/units";
 import { variantsControl } from "@/lib/dashboard/variant-form";
 import { takesFractions } from "@/lib/quantity";
@@ -37,6 +38,8 @@ interface Props {
   onSellingUnits: (product: ProductView, variantId: number | undefined) => void;
   /** Opens the variants the product comes in. */
   onVariants: (product: ProductView) => void;
+  /** Asks to start or stop tracking the product's stock. */
+  onTracking: (product: ProductView) => void;
 }
 
 interface TextCellProps extends Props {
@@ -125,13 +128,24 @@ function VariantsButton({ product, owner, onVariants }: Props) {
   );
 }
 
-/** What a product of one variant opens. One of several has them behind their number, and each has units of its own. */
+function TrackingButton({ product, owner, onTracking }: Props) {
+  const text = trackingControl(product, owner);
+  return (
+    text && (
+      <button type="button" className={ui.textButton} aria-label={`${text}, ${product.name}`} onClick={() => onTracking(product)}>
+        {text}
+      </button>
+    )
+  );
+}
+
+/** What a product opens. One of several variants has them behind their number, and each has units of its own. */
 function RowActions(props: Props) {
   const { product, owner, onSellingUnits } = props;
-  if ((product.variants?.length ?? 1) > 1) return null;
+  const single = (product.variants?.length ?? 1) === 1;
   return (
     <span className={ui.actions}>
-      {owner && (
+      {single && owner && (
         <button
           type="button"
           className={ui.textButton}
@@ -141,7 +155,8 @@ function RowActions(props: Props) {
           Selling units
         </button>
       )}
-      <VariantsButton {...props} />
+      {single && <VariantsButton {...props} />}
+      <TrackingButton {...props} />
     </span>
   );
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { ProductView, VariantInput, VariantView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { newVariantNote } from "@/lib/dashboard/stock";
 import {
   addedNote,
   addVariant,
@@ -154,6 +155,7 @@ function AddVariant({ product, onSaved, onAdded }: Actions & { product: ProductV
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const asksFirst = unlabelled(product) !== null;
+  const tracked = newVariantNote(product);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -175,6 +177,7 @@ function AddVariant({ product, onSaved, onAdded }: Actions & { product: ProductV
     <form onSubmit={submit} noValidate>
       <h3 className={ui.label}>Add a variant</h3>
       <p className={ui.small}>Another size or kind of {product.name}, with its own price.</p>
+      {tracked && <p className={ui.small}>{tracked}</p>}
       {asksFirst && <Field name="first" label="Label of what you sell now" placeholder="250 g" error={errors.first} />}
       <Field name="label" label="Label of the new variant" placeholder="500 g" error={errors.label} />
       <Field name="price" label={`Price per ${product.unit}`} decimal error={errors.price} />

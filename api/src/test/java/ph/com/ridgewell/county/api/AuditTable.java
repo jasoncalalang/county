@@ -43,6 +43,7 @@ final class AuditTable {
     rows.put("PUT products/{id}/variants/{variantId}", List.of(Action.VARIANT_UPDATED));
     rows.put("POST products/{id}/stock-tracking/start", List.of(Action.STOCK_TRACKING_STARTED));
     rows.put("POST products/{id}/stock-tracking/stop", List.of(Action.STOCK_TRACKING_STOPPED));
+    rows.put("PUT stock/{variantId}/reorder-point", List.of(Action.REORDER_POINT_CHANGED));
     rows.put("POST products/{id}/selling-units", List.of(Action.SELLING_UNIT_CREATED));
     rows.put(
         "PUT products/{id}/selling-units/{sellingUnitId}", List.of(Action.SELLING_UNIT_UPDATED));

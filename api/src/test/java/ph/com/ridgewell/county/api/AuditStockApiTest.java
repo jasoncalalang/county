@@ -16,6 +16,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -92,5 +93,48 @@ class AuditStockApiTest {
       assertEquals(AT, AuditRows.instant(entry.get("at")));
       assertEquals(List.of(), AuditRows.changes(c, TestSql.id(entry)));
     }
+  }
+
+  // P1
+  @Test
+  @TestSecurity(
+      user = "audit-stock-reorder",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-stock-reorder")})
+  void aReorderPointIsRecordedOnItsVariantWithWhatItWasAndIs() throws SQLException {
+    var s = shop("audit-stock-reorder");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.large(), "5");
+    }
+    clock.pin(AT);
+    StockApi.reorderAt(s.large(), "12").then().statusCode(200);
+    StockApi.reorderAt(s.large(), "12.000").then().statusCode(200);
+    StockApi.reorderAt(s.large(), "-1").then().statusCode(422);
+    StockApi.reorderAt(s.plain(), "12").then().statusCode(409);
+    StockApi.reorderAt(s.large(), "0").then().statusCode(200);
+    StockApi.reorderAt(s.large(), "null").then().statusCode(200);
+    StockApi.reorderAt(s.large(), "null").then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      List<String> changes = new ArrayList<>();
+      for (var entry : AuditRows.entries(c, s.tenant())) {
+        assertEquals("reorder_point_changed", entry.get("action"));
+        assertEquals(s.tocino(), AuditRows.id(entry, "product_id"));
+        assertEquals(s.large(), AuditRows.id(entry, "variant_id"));
+        assertEquals(AuditRows.owner(c, s.tenant()), AuditRows.id(entry, "actor_user_id"));
+        assertEquals(AT, AuditRows.instant(entry.get("at")));
+        changes.addAll(AuditRows.changes(c, TestSql.id(entry)));
+      }
+      assertEquals(
+          List.of(
+              "reorder_point null -> 12", "reorder_point 12 -> 0", "reorder_point 0 -> null"),
+          changes);
+    }
+    given()
+        .basePath("")
+        .get("/api/audit-log?area=catalog")
+        .then()
+        .statusCode(200)
+        .body("items[0].productName", is("Tocino"))
+        .body("items[0].variantLabel", is("500 g"));
   }
 }

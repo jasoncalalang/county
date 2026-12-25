@@ -82,6 +82,15 @@ final class StockApi {
     return count(variant, counted(counted, expectedOnHand, null, UUID.randomUUID()));
   }
 
+  /** Sets a variant's reorder point, or clears it with {@code "null"}. */
+  static Response reorderAt(long variant, String point) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"reorderPoint\":" + point + "}")
+        .put("/api/stock/" + variant + "/reorder-point");
+  }
+
   static Response openOrders(long variant) {
     return given().basePath("").get("/api/stock/" + variant + "/open-orders");
   }

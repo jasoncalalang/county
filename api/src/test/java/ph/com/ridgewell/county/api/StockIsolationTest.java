@@ -134,6 +134,25 @@ class StockIsolationTest {
     othersVariantsAreNotFound(b);
   }
 
+  // I1
+  @Test
+  @TestSecurity(
+      user = "stock-iso-reorder",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-reorder")})
+  void theReorderPointOfAnotherBusinessesVariantIsNotSet() throws SQLException {
+    var b = shop("stock-iso-reorder");
+    var a = another();
+    try (Connection c = source.getConnection()) {
+      for (StockShop each : List.of(a, b)) StockShop.track(c, each.plain(), "7");
+    }
+    var ofA = stored(a);
+    notFound(StockApi.reorderAt(a.plain(), "5"));
+    notFound(StockApi.reorderAt(Long.MAX_VALUE, "5"));
+    assertEquals(ofA, stored(a));
+    StockApi.reorderAt(b.plain(), "5").then().statusCode(200);
+  }
+
   private void othersVariantsAreNotFound(StockShop b) throws SQLException {
     var a = another();
     try (Connection c = source.getConnection()) {

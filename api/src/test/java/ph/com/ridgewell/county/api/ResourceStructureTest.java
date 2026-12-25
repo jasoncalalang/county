@@ -387,6 +387,7 @@ class ResourceStructureTest {
             "GET stock/{variantId}/open-orders",
             "POST stock/{variantId}/adjustments",
             "POST stock/{variantId}/counts",
+            "PUT stock/{variantId}/reorder-point",
             "GET products/{id}/stock",
             "POST products/{id}/stock-tracking/start",
             "POST products/{id}/stock-tracking/stop"),

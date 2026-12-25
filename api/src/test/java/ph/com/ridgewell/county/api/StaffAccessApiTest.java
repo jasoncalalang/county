@@ -748,7 +748,10 @@ class StaffAccessApiTest {
 
   /** Plan PI11, Z1: what only the owner does to the stock. */
   private static final List<String> STOCK =
-      List.of("POST products/{id}/stock-tracking/start", "POST products/{id}/stock-tracking/stop");
+      List.of(
+          "POST products/{id}/stock-tracking/start",
+          "PUT stock/{variantId}/reorder-point",
+          "POST products/{id}/stock-tracking/stop");
 
   /** The operation with a valid body, on the ids of a business. */
   private static Response stockWalk(World w, String operation) {

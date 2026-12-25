@@ -496,6 +496,31 @@ describe("placing an order", () => {
     expect(page).toContain('id="qs13" name="qs13" value="3"');
   });
 
+  // Plan PI11, O1 and O3. Passes when written: a refusal for stock takes the way a minimum's does.
+  test("a refusal for stock is escaped, on each of its rows in their order, with the quantities kept", async () => {
+    const name = "Tocino <img src=x onerror=alert(1)>";
+    routes[`POST /order/${TOKEN}/orders`] = () => ({
+      status: 422,
+      body: {
+        status: 422,
+        detail: "Check the submitted fields",
+        errors: { "lines[1].quantity": `Only 2.5 kg of ${name} left`, "lines[0].quantity": "Longganisa Hamonado is out of stock" },
+      },
+    });
+    const response = await placeOrder(TOKEN, form({ idempotencyKey: KEY, qs11: "2", qs13: "3" }), fakeFetch);
+    const page = await response.text();
+
+    expect(response.status).toBe(422);
+    expect(page).toContain(
+      '<p><a href="#qs11">Longganisa Hamonado is out of stock.</a></p><p><a href="#qs13">Only 2.5 kg of Tocino &lt;img src=x onerror=alert(1)&gt; left.</a></p>',
+    );
+    expect(page).not.toContain("<img");
+    expect(page).toContain('class="row bad" for="qs11"');
+    expect(page).toContain('class="row bad" for="qs13"');
+    expect(page).toContain('id="qs11" name="qs11" value="2"');
+    expect(page).toContain('id="qs13" name="qs13" value="3"');
+  });
+
   test("a token blocked between render and submit shows the inactive page", async () => {
     const response = await placeOrder("blocked", form({ idempotencyKey: KEY, qs11: "1" }), fakeFetch);
 

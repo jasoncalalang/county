@@ -8,6 +8,9 @@ import static ph.com.ridgewell.county.api.StockPlacementApiTest.refused;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
@@ -100,5 +103,53 @@ class StockPlacementConcurrencyTest {
         .then()
         .statusCode(201)
         .body("number", is(1));
+  }
+
+  /** Rosa's acceptance of a quote for 8 of the 250 g Tocino, sent while this work is held. */
+  private Response acceptingEight(StockShop s, BlockedRequest.Held work, boolean commit)
+      throws Exception {
+    long quote = StockQuoteApiTest.sent(s, by(s.smallPack(), "8"));
+    return BlockedRequest.whileHeld(
+        source, work, commit, () -> StockQuoteApiTest.accept(s, quote));
+  }
+
+  // H3
+  @Test
+  @TestSecurity(
+      user = "stock-race-quote",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-race-quote")})
+  void anAcceptanceThatWaitedForARemovalIsHeldToWhatItLeft() throws Exception {
+    var s = shop("stock-race-quote", "10");
+    refused(
+        acceptingEight(s, removingFive(s), true),
+        Map.of("lines[0].quantity", "Only 5 Pack of Tocino 250 g left"));
+  }
+
+  // H3
+  @Test
+  @TestSecurity(
+      user = "stock-race-quote-undone",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-race-quote-undone")})
+  void anAcceptanceThatWaitedForARemovalThatFailedGoesThrough() throws Exception {
+    var s = shop("stock-race-quote-undone", "10");
+    acceptingEight(s, removingFive(s), false).then().statusCode(201).body("number", is(1));
+  }
+
+  // H5. An acceptance holds no product: it learns that the product is tracked under the levels.
+  @Test
+  @TestSecurity(
+      user = "stock-race-quote-start",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-race-quote-start")})
+  void anAcceptanceThatWaitedForAStartIsHeldToItsCount() throws Exception {
+    StockShop s;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "stock-race-quote-start");
+    }
+    refused(
+        acceptingEight(s, StockConcurrencyTest.starting(s.tocino(), s.small(), "5"), true),
+        Map.of("lines[0].quantity", "Only 5 Pack of Tocino 250 g left"));
   }
 }

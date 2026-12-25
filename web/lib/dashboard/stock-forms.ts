@@ -8,12 +8,12 @@ import type {
   StockRowView,
   StockStartInput,
 } from "../api-types";
-import { ApiError, type Verbs } from "./api";
+import type { Verbs } from "./api";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import { stockName } from "./stock";
 
 // The forms that change stock on hand (plan PI11): what each reads and sends, the key a save keeps
-// until it is answered, and what a refusal does to the dialog.
+// until it is settled, and what a refusal does to the dialog.
 
 /** Messages by the field they are under, and `form` for the rest. */
 export type StockErrors = Partial<Record<string, string>>;
@@ -128,18 +128,19 @@ export function readReorderForm(data: FormData, { fractional }: Pick<ProductStoc
 /** The key of a dialog's saves. */
 export interface SaveKey {
   current: () => string;
-  answered: () => void;
+  settled: () => void;
 }
 
 /**
- * One key for every press until an answer arrives, whatever it says, so a save whose answer was
- * lost is not made twice; then a new one.
+ * One key for every press until the API says whether it saved: a success, a 422 or a 409. Then a
+ * new one. A lost answer, a 5xx or a refusal by the edge does not say, so the next press sends the
+ * same key and is not a second save.
  */
 export function saveKey(newKey: () => string): SaveKey {
   let key: string | null = null;
   return {
     current: () => (key ??= newKey()),
-    answered: () => {
+    settled: () => {
       key = null;
     },
   };
@@ -159,10 +160,10 @@ function saveMovement(api: StockApi, key: SaveKey, stock: ProductStockView, vari
   const send = async () => {
     try {
       const change = await api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
-      key.answered();
+      key.settled();
       return change;
     } catch (error) {
-      if (error instanceof ApiError) key.answered();
+      if (hasStatus(error, 409, 422)) key.settled();
       throw error;
     }
   };

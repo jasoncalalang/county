@@ -4140,6 +4140,28 @@ test("variants: the owner renames, retires and restores a size, and sells one of
   await expect(variantRow(page, "250 g")).not.toContainText("Case");
 });
 
+test("variants: Escape in a label's editor cancels the rename alone, and the next one closes the dialog", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+  const dialog = variants(page);
+  await dialog.getByLabel("Label of the new variant").fill("1 kg");
+  await dialog.getByLabel("Price per pack").fill("400");
+  await variantRow(page, "500 g").getByRole("button", { name: "500 g", exact: true }).click();
+  const label = dialog.getByLabel("Label of Longganisa · 500 g");
+  await label.fill("Half kilo");
+  await label.press("Escape");
+
+  await expect(label).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(variantRow(page, "500 g").getByRole("button", { name: "500 g", exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Label of the new variant")).toHaveValue("1 kg");
+  await expect(dialog.getByLabel("Price per pack")).toHaveValue("400");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
 test("variants: a restore refused for its label is forgotten once the size is renamed", async ({ browser, baseURL, request }) => {
   await variantBusiness(request);
   const id = await productIdOf(request, "Longganisa");

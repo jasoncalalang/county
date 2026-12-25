@@ -186,6 +186,19 @@ class NulCharacterApiTest {
 
   @Test
   @TestSecurity(
+      user = "nul-stock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-stock")})
+  void theNoteOfAStockMovementWithANulCharacterIsRefusedOnTheNote() throws SQLException {
+    Shop s = shop("nul-stock");
+    long variant = CatalogFixtures.firstVariant(s.ham());
+    refused(
+        StockApi.adjust(variant, StockApi.adjustment("received", "5", BAD, UUID.randomUUID())),
+        "note");
+  }
+
+  @Test
+  @TestSecurity(
       user = "nul-reseller",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-reseller")})

@@ -634,6 +634,8 @@ class StaffAccessApiTest {
           .replace("{variantId}", String.valueOf(w.variant))
           .replace("{sellingUnitId}", String.valueOf(w.sellingUnit))
           .replace("{tierId}", String.valueOf(w.tier));
+    if (path.startsWith("/api/stock/"))
+      return path.replace("{variantId}", String.valueOf(w.variant));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
     if (path.startsWith("/api/units/")) return path.replace("{id}", String.valueOf(w.unit));
     if (path.startsWith("/api/resellers/")) return path.replace("{id}", String.valueOf(w.reseller));

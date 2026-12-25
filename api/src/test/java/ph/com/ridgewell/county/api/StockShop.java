@@ -73,6 +73,17 @@ record StockShop(
             token));
   }
 
+  /** Tracks a variant's product, with this much of the variant and no movement to show for it. */
+  static void track(Connection c, long variant, String onHand) throws SQLException {
+    TestSql.execute(
+        c,
+        "UPDATE product SET stock_tracked = true WHERE id = (SELECT product_id FROM"
+            + " product_variant WHERE id = ?)",
+        variant);
+    TestSql.execute(
+        c, "UPDATE stock_level SET on_hand = ?::numeric WHERE variant_id = ?", onHand, variant);
+  }
+
   /** What moved a variant, oldest first, as {@code "reason change on-hand-after"}. */
   static List<String> movements(Connection c, long variant) throws SQLException {
     return TestSql.rows(

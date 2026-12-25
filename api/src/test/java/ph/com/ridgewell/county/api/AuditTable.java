@@ -21,6 +21,9 @@ final class AuditTable {
   /** Recorded elsewhere: the report holds who filed and resolved it (PI5). */
   static final String DELIVERY_REPORT = "delivery report";
 
+  /** Recorded elsewhere: the movement names its user, its time and its reason (PI11). */
+  static final String STOCK_MOVEMENT = "stock movement";
+
   /** The operations that write an entry, and the actions each one writes. */
   static final Map<String, List<Action>> RECORDED = recorded();
 
@@ -85,6 +88,7 @@ final class AuditTable {
     rows.put("POST orders/{id}/discrepancy", DELIVERY_REPORT);
     rows.put("POST orders/{id}/discrepancy/approve", DELIVERY_REPORT);
     rows.put("POST orders/{id}/discrepancy/decline", DELIVERY_REPORT);
+    rows.put("POST stock/{variantId}/adjustments", STOCK_MOVEMENT);
     rows.put(
         "POST tenants",
         "creates the business: business.owner_user_id records who, and there is no log before it");

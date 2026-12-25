@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.oneOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.StockApi.opening;
 import static ph.com.ridgewell.county.api.StockShop.line;
@@ -98,6 +99,48 @@ class StockIsolationTest {
     StockApi.start(a.puto(), opening(a.plain(), "5", "0")).then().statusCode(403);
     StockApi.stop(a.puto()).then().statusCode(403);
     assertEquals(ofA, stored(a));
+  }
+
+  /** Every request about a variant that a member may make, on this one. */
+  private static List<Response> ofVariant(long variant) {
+    return List.of(StockApi.adjust(variant, "received", "5"));
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "stock-iso-variant",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-variant")})
+  void aVariantOfAnotherBusinessIsNotFoundByItsOwner() throws SQLException {
+    var b = shop("stock-iso-variant");
+    othersVariantsAreNotFound(b);
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "stock-iso-variant-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-variant-staff")})
+  void aVariantOfAnotherBusinessIsNotFoundByItsStaff() throws SQLException {
+    var b = another();
+    try (Connection c = source.getConnection()) {
+      TestOwners.addStaff(c, b.tenant(), "stock-iso-variant-staff");
+    }
+    othersVariantsAreNotFound(b);
+  }
+
+  private void othersVariantsAreNotFound(StockShop b) throws SQLException {
+    var a = another();
+    try (Connection c = source.getConnection()) {
+      for (StockShop each : List.of(a, b)) StockShop.track(c, each.plain(), "7");
+    }
+    var ofA = stored(a);
+    for (long variant : new long[] {a.plain(), Long.MAX_VALUE})
+      ofVariant(variant).forEach(StockIsolationTest::notFound);
+    assertEquals(ofA, stored(a));
+    for (var answer : ofVariant(b.plain())) answer.then().statusCode(is(oneOf(200, 201)));
   }
 
   // I1

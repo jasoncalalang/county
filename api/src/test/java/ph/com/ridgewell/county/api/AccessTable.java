@@ -45,6 +45,7 @@ final class AccessTable {
           "GET products",
           "GET products/{id}/stock",
           "GET stock",
+          "POST stock/{variantId}/adjustments",
           "GET price-tiers",
           "GET resellers",
           "POST resellers",
@@ -151,6 +152,8 @@ final class AccessTable {
       case "PUT products/{id}/variants/{variantId}" -> "{\"label\":\"Walk 1 kg\",\"active\":true}";
       case "POST products/{id}/stock-tracking/start" ->
           "{\"counts\":[{\"variantId\":1,\"counted\":5,\"expectedCommitted\":0}]}";
+      case "POST stock/{variantId}/adjustments" ->
+          StockApi.adjustment("received", "5", "Walk", UUID.randomUUID());
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
       case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";

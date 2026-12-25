@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 
 import io.restassured.response.Response;
 import java.util.List;
+import java.util.UUID;
 
 /** The requests of the stock tests, as the signed-in caller. */
 final class StockApi {
@@ -37,6 +38,27 @@ final class StockApi {
         + ",\"expectedCommitted\":"
         + expectedCommitted
         + "}";
+  }
+
+  /** An adjustment by hand under a key: {@code note} is null for none. */
+  static String adjustment(String reason, String quantity, String note, UUID key) {
+    return "{\"reason\":\""
+        + reason
+        + "\",\"quantity\":"
+        + quantity
+        + (note == null ? "" : ",\"note\":\"" + note + "\"")
+        + ",\"idempotencyKey\":\""
+        + key
+        + "\"}";
+  }
+
+  static Response adjust(long variant, String body) {
+    return post("/api/stock/" + variant + "/adjustments", body);
+  }
+
+  /** The same with no note and a key of its own. */
+  static Response adjust(long variant, String reason, String quantity) {
+    return adjust(variant, adjustment(reason, quantity, null, UUID.randomUUID()));
   }
 
   static Response list(String query) {

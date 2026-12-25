@@ -175,4 +175,65 @@ class StockConcurrencyTest {
         .statusCode(200)
         .body("unit", is("pc"));
   }
+
+  // K5
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-waits")})
+  void anAdjustmentWaitsForTheStartOfTheTracking() throws Exception {
+    var s = shop("stock-adjust-waits");
+    BlockedRequest.whileHeld(
+            source,
+            starting(s.puto(), s.plain(), "12"),
+            true,
+            () -> StockApi.adjust(s.plain(), "received", "5"))
+        .then()
+        .statusCode(201)
+        .body("level.onHand", is(17));
+  }
+
+  // K5
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-undone",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-undone")})
+  void anAdjustmentThatWaitedForAStartThatFailedIsRefused() throws Exception {
+    var s = shop("stock-adjust-undone");
+    BlockedRequest.whileHeld(
+            source,
+            starting(s.puto(), s.plain(), "12"),
+            false,
+            () -> StockApi.adjust(s.plain(), "received", "5"))
+        .then()
+        .statusCode(409)
+        .body("detail", is("Stock is not tracked for this product"));
+  }
+
+  // Two adjustments at once are both on the level.
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-two",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-two")})
+  void anAdjustmentAddsToWhatTheOneBeforeItLeft() throws Exception {
+    var s = shop("stock-adjust-two");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "10");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.plain());
+              TestSql.execute(
+                  c, "UPDATE stock_level SET on_hand = 3 WHERE variant_id = ?", s.plain());
+            },
+            true,
+            () -> StockApi.adjust(s.plain(), "damaged", "2"))
+        .then()
+        .statusCode(201)
+        .body("movement.onHandAfter", is(1));
+  }
 }

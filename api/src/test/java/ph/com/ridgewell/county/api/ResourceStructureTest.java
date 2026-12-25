@@ -384,6 +384,7 @@ class ResourceStructureTest {
     assertEquals(
         Set.of(
             "GET stock",
+            "POST stock/{variantId}/adjustments",
             "GET products/{id}/stock",
             "POST products/{id}/stock-tracking/start",
             "POST products/{id}/stock-tracking/stop"),

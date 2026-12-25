@@ -3637,17 +3637,20 @@ test("selling units: the owner sells a product by the Case of 24 too, prices, re
 
 /**
  * The API saves what this request asks at once, but its answer reaches the page only once released.
- * With `times`, only that many requests are held.
+ * With `times`, only that many requests are held. They are counted here and the route stays: an
+ * expiring route is taken off as the answer goes out, and Playwright can then miss the page's next request.
  */
-async function holdAnswer(page: Page, method: string, path: string | RegExp, options?: { times: number }): Promise<() => void> {
+async function holdAnswer(page: Page, method: string, path: string | RegExp, { times = Infinity } = {}): Promise<() => void> {
   let release = () => {};
   const released = new Promise<void>((done) => (release = done));
+  let held = 0;
   await page.route(path, async (route) => {
-    if (route.request().method() !== method) return route.fallback();
+    if (route.request().method() !== method || held === times) return route.fallback();
+    held += 1;
     const response = await route.fetch();
     await released;
     await route.fulfill({ response });
-  }, options);
+  });
   return release;
 }
 

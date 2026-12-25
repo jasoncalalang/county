@@ -65,7 +65,7 @@ const field = (data: FormData, name: string) => String(data.get(name) ?? "").tri
 
 function readNote(data: FormData): { note?: string; error?: string } {
   const note = field(data, "note");
-  if (Array.from(note).length > MAX_NOTE) return { error: NOTE_MESSAGE };
+  if (note.length > MAX_NOTE) return { error: NOTE_MESSAGE };
   return note ? { note } : {};
 }
 

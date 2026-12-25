@@ -169,4 +169,11 @@ final class Cursors {
                   .flatMap(
                       product ->
                           id(parts.get(1)).map(variant -> new Paging.StockKey(product, variant))));
+
+  static final Codec<Paging.MovementKey> MOVEMENTS =
+      new Codec<>(
+          "m",
+          1,
+          key -> List.of(key.id()),
+          parts -> id(parts.get(0)).map(Paging.MovementKey::new));
 }

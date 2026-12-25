@@ -117,6 +117,32 @@ public class StockLists {
                 .getResultList()));
   }
 
+  /** A page of what changed the stock of a variant, newest first, whether it is tracked now or not. */
+  @Transactional
+  public Results.Page<Results.StockMovement, Paging.MovementKey> movements(
+      String subject, long variantId, Paging.Request<Paging.MovementKey> request) {
+    long tenant = tenants.caller(subject).tenantId();
+    ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
+    var after = request.after();
+    var query =
+        StockMovement.getEntityManager()
+            .createQuery(
+                MOVEMENTS
+                    + " and m.variantId = :variant"
+                    + (after.isPresent() ? " and m.id < :keyId" : "")
+                    + " order by m.id desc",
+                Object[].class)
+            .setParameter("tenant", tenant)
+            .setParameter("variant", variantId)
+            .setMaxResults(request.limit() + 1);
+    after.ifPresent(key -> query.setParameter("keyId", key.id()));
+    return Paging.page(
+        query.getResultList(),
+        request.limit(),
+        page -> page.stream().map(StockLists::movement).toList(),
+        last -> new Paging.MovementKey(((StockMovement) last[0]).id));
+  }
+
   /** The placed and confirmed orders that hold a variant: how many, and the first to deliver. */
   @Transactional
   public Results.OpenOrders openOrders(String subject, long variantId) {

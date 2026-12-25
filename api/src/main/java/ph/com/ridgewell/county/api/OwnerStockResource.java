@@ -74,6 +74,28 @@ public class OwnerStockResource {
 
   @Requires(Access.MEMBER)
   @GET
+  @Path("stock/{variantId}/movements")
+  public Views.Page<Views.StockMovement> movements(
+      @PathParam("variantId") long variantId,
+      @Parameter(
+              description = "Rows in the page, 1 to 200",
+              schema =
+                  @Schema(
+                      type = SchemaType.INTEGER,
+                      minimum = "1",
+                      maximum = "200",
+                      defaultValue = "50"))
+          @QueryParam("limit")
+          String limit,
+      @Parameter(description = "The nextCursor of the previous page") @QueryParam("after")
+          String after) {
+    var position = PageParams.position(uri, Cursors.MOVEMENTS);
+    return Cursors.MOVEMENTS.view(
+        lists.movements(subject(), variantId, position), StockViews::movement);
+  }
+
+  @Requires(Access.MEMBER)
+  @GET
   @Path("stock/{variantId}/open-orders")
   public Views.OpenOrders openOrders(@PathParam("variantId") long variantId) {
     return StockViews.openOrders(lists.openOrders(subject(), variantId));

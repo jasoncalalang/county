@@ -1,0 +1,183 @@
+// Stock on hand (plan PI11) of the in-memory API in fake-api.mjs: a level for each variant, the
+// movements that changed it, and what the API refuses. Everything is in the product's base unit.
+
+const MAX = 9_999_999.999;
+const ADDS = ["received", "returned"];
+const REMOVES = ["damaged", "spoiled", "lost", "own_use"];
+const three = (n) => Math.round(n * 1000) / 1000;
+
+/** What is kept of stock, empty: fake-api.mjs keeps it with the rest and drops it on a reset. */
+export const noStock = () => ({ levels: new Map(), movements: [] });
+
+/** Stock over the fake's records. `db` reads them now, `about` is what the rest of the fake knows. */
+export function fakeStock(db, { send, problem, field, pageOf, now, actor, resellerName, baseQuantity }) {
+  const levelOf = (variantId) => {
+    const { levels } = db().stock;
+    if (!levels.has(variantId)) levels.set(variantId, { onHand: 0, reorderPoint: null });
+    return levels.get(variantId);
+  };
+  const productOf = (variantId) => db().products.find((p) => p.variants.some((v) => v.id === variantId));
+  const holds = (order, variantId) => three(order.lines.filter((l) => l.variantId === variantId).reduce((sum, l) => sum + baseQuantity(l), 0));
+  const openOrders = (variantId) =>
+    db()
+      .orders.filter((o) => ["placed", "confirmed"].includes(o.status) && holds(o, variantId) > 0)
+      .sort((a, b) => (a.deliveryDate < b.deliveryDate ? -1 : a.deliveryDate > b.deliveryDate ? 1 : a.number - b.number));
+  const committed = (variantId) => three(openOrders(variantId).reduce((sum, o) => sum + holds(o, variantId), 0));
+
+  function rowOf(product, variant) {
+    const { onHand, reorderPoint } = levelOf(variant.id);
+    const promised = committed(variant.id);
+    const available = three(onHand - promised);
+    const active = product.active && variant.active;
+    const low = product.stockTracked && active && reorderPoint !== null && available <= reorderPoint;
+    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, committed: promised, available, reorderPoint, low };
+  }
+  const productView = (p) => ({ productId: p.id, productName: p.name, tracked: p.stockTracked, unitName: p.unit, fractional: p.fractional, variants: p.variants.map((v) => rowOf(p, v)) });
+
+  function move(variantId, { reason, after, note = "", order = null, key = null }) {
+    const level = levelOf(variantId);
+    const { movements } = db().stock;
+    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, ...actor() };
+    level.onHand = after;
+    movements.push(movement);
+    return movement;
+  }
+  const movementView = (movement) => Object.fromEntries(Object.entries(movement).filter(([name]) => name !== "variantId" && name !== "key"));
+
+  /** What the API says of a number typed for a product, or null. */
+  function amountProblem(value, { fractional }, least) {
+    if (typeof value !== "number") return "must not be null";
+    if (value < least) return least === 0 ? "Use 0 or more" : `Use at least ${least}`;
+    if (value > MAX) return `Use at most ${MAX}`;
+    if (Math.abs(value * 1000 - Math.round(value * 1000)) > 1e-6) return "Use up to 3 decimal places";
+    return fractional || Number.isInteger(value) ? null : "Use a whole number";
+  }
+
+  /** Makes a movement by hand once for each key; `after` answers what is on hand then, or null once it has refused. */
+  function moveByHand(res, variantId, { idempotencyKey, reason, note }, same, after) {
+    const product = productOf(variantId);
+    const variant = product.variants.find((v) => v.id === variantId);
+    const answer = (status, movement) => send(res, status, { level: rowOf(product, variant), movement: movementView(movement) });
+    const spent = db().stock.movements.find((m) => m.key === idempotencyKey);
+    if (spent) {
+      const itself = spent.variantId === variantId && spent.reason === reason && spent.note === note && same(spent);
+      return itself ? answer(200, spent) : problem(res, 409, "Idempotency key already used");
+    }
+    if (!product.stockTracked) return problem(res, 409, "Stock is not tracked for this product");
+    const left = after(levelOf(variantId).onHand);
+    return left === null ? undefined : answer(201, move(variantId, { reason, after: left, note, key: idempotencyKey }));
+  }
+
+  function adjust(res, variantId, { reason, quantity, note = "", idempotencyKey }) {
+    if (![...ADDS, ...REMOVES].includes(reason)) return field(res, "reason", "Use received, returned, damaged, spoiled, lost or own_use");
+    const bad = amountProblem(quantity, productOf(variantId), 0.001);
+    if (bad) return field(res, "quantity", bad);
+    const change = ADDS.includes(reason) ? quantity : -quantity;
+    return moveByHand(res, variantId, { idempotencyKey, reason, note: note.trim() }, (m) => m.change === change, (onHand) => {
+      if (change < 0 && onHand + change < 0) return field(res, "quantity", `Only ${onHand} on hand: count the stock instead`), null;
+      return three(onHand + change);
+    });
+  }
+  function count(res, variantId, { counted, expectedOnHand, note = "", idempotencyKey }) {
+    const bad = amountProblem(counted, productOf(variantId), 0);
+    if (bad) return field(res, "counted", bad);
+    return moveByHand(res, variantId, { idempotencyKey, reason: "count", note: note.trim() }, (m) => m.onHandAfter === counted, (onHand) =>
+      onHand === expectedOnHand ? counted : (problem(res, 409, `Stock on hand is now ${onHand}`), null),
+    );
+  }
+  function setReorderPoint(res, variantId, { reorderPoint = null }) {
+    const product = productOf(variantId);
+    const bad = reorderPoint !== null && amountProblem(reorderPoint, product, 0);
+    if (bad) return field(res, "reorderPoint", bad);
+    if (!product.stockTracked) return problem(res, 409, "Stock is not tracked for this product");
+    levelOf(variantId).reorderPoint = reorderPoint;
+    return send(res, 200, rowOf(product, product.variants.find((v) => v.id === variantId)));
+  }
+
+  function start(res, product, { counts = [] }) {
+    const errors = {};
+    counts.forEach((c, i) => {
+      if (!product.variants.some((v) => v.id === c.variantId)) errors[`counts[${i}].variantId`] = "This is not a variant of this product";
+      const bad = amountProblem(c.counted, product, 0);
+      if (bad) errors[`counts[${i}].counted`] = bad;
+    });
+    if (Object.keys(errors).length) return problem(res, 422, "Check the submitted fields", errors);
+    if (counts.length !== product.variants.length || new Set(counts.map((c) => c.variantId)).size !== counts.length) return field(res, "counts", "Count every variant of this product");
+    if (product.stockTracked) return problem(res, 409, "Stock is already tracked");
+    if (counts.some((c) => committed(c.variantId) !== c.expectedCommitted)) return problem(res, 409, "Orders changed while you were counting");
+    product.stockTracked = true;
+    for (const { variantId, counted } of counts) move(variantId, { reason: "opening", after: counted });
+    return send(res, 200, productView(product));
+  }
+  function stop(res, product) {
+    if (!product.stockTracked) return problem(res, 409, "Stock is not tracked for this product");
+    product.stockTracked = false;
+    return send(res, 200, productView(product));
+  }
+
+  /** The variants of tracked products, by product then variant. */
+  const STOCK_LIST = {
+    tag: "s",
+    parts: 2,
+    key: (row) => [row.productId, row.id],
+    fromParts: (parts) => (parts.every((id) => Number.isInteger(id) && id >= 1) ? parts : null),
+    compare: (a, b) => a[0] - b[0] || a[1] - b[1],
+  };
+  /** What changed a variant's stock, newest first. */
+  const MOVEMENT_LIST = {
+    tag: "m",
+    parts: 1,
+    key: (m) => [m.id],
+    fromParts: ([id]) => (Number.isInteger(id) && id >= 1 ? [id] : null),
+    compare: (a, b) => b[0] - a[0],
+    view: movementView,
+  };
+  function list(res, url) {
+    const low = url.searchParams.get("low");
+    if (low !== null && low !== "true") return field(res, "low", "Use true, or leave it out");
+    const rows = db().products.filter((p) => p.stockTracked).flatMap((p) => p.variants.map((v) => rowOf(p, v)));
+    return pageOf(res, url, low ? rows.filter((row) => row.low) : rows, STOCK_LIST);
+  }
+  function openOrdersOf(res, variantId) {
+    const orders = openOrders(variantId);
+    const items = orders.slice(0, 50).map((o) => ({ orderId: o.id, number: o.number, resellerName: resellerName(o), deliveryDate: o.deliveryDate, status: o.status, baseQuantity: holds(o, variantId) }));
+    return send(res, 200, { count: orders.length, items });
+  }
+
+  const OF_VARIANT = {
+    "GET movements": (res, id, url) => pageOf(res, url, db().stock.movements.filter((m) => m.variantId === id), MOVEMENT_LIST),
+    "GET open-orders": openOrdersOf,
+    "POST adjustments": (res, id, url, input) => adjust(res, id, input),
+    "POST counts": (res, id, url, input) => count(res, id, input),
+    "PUT reorder-point": (res, id, url, input) => setReorderPoint(res, id, input),
+  };
+  const OF_PRODUCT = {
+    "GET stock": (res, product) => send(res, 200, productView(product)),
+    "POST stock-tracking/start": start,
+    "POST stock-tracking/stop": stop,
+  };
+
+  return {
+    /** Whether the path is one of stock's. */
+    owns: (path) => /^\/stock(\/|$)/.test(path) || /^\/products\/\d+\/stock(-tracking\/|$)/.test(path),
+    /** Answers a request to one of them. */
+    answer(req, res, url, path, input) {
+      // An API from before stock on hand has none of these paths.
+      if (db().legacy) return problem(res, 404, "Not found");
+      if (req.method === "GET" && path === "/stock") return list(res, url);
+      const [, area, id, rest] = /^\/(stock|products)\/(\d+)\/(.+)$/.exec(path) ?? [];
+      const variant = area === "stock";
+      const known = variant ? productOf(Number(id)) : db().products.find((p) => p.id === Number(id));
+      const operation = (variant ? OF_VARIANT : OF_PRODUCT)[`${req.method} ${rest}`];
+      if (!known || !operation) return problem(res, 404, "Not found");
+      return variant ? operation(res, Number(id), url, input ?? {}) : operation(res, known, input ?? {});
+    },
+    /** Takes what a delivered order held off what is on hand, which may go below 0. */
+    delivered(order) {
+      for (const variantId of new Set(order.lines.map((l) => l.variantId)))
+        if (productOf(variantId).stockTracked) move(variantId, { reason: "delivered", after: three(levelOf(variantId).onHand - holds(order, variantId)), order });
+    },
+    /** Whether a variant of the product was ever counted: its unit stays then. */
+    counted: (product) => db().stock.movements.some((m) => product.variants.some((v) => v.id === m.variantId)),
+  };
+}

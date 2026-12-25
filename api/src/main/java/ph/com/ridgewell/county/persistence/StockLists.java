@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
+import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.StockRules;
@@ -21,6 +22,35 @@ public class StockLists {
           + " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
           + " join StockLevel s on s.tenantId = v.tenantId and s.variantId = v.id"
           + " where v.tenantId = :tenant";
+
+  private static final String TRACKED = " and p.stockTracked = true";
+  private static final String AFTER =
+      " and (p.id > :keyProduct or p.id = :keyProduct and v.id > :keyVariant)";
+  private static final String ORDER = " order by p.id, v.id";
+
+  /** A page of the variants of tracked products, retired ones too, by product then variant. */
+  @Transactional
+  public Results.Page<Results.StockRow, Paging.StockKey> page(
+      String subject, Paging.Request<Paging.StockKey> request) {
+    long tenant = tenants.caller(subject).tenantId();
+    var after = request.after();
+    var query =
+        ProductVariant.getEntityManager()
+            .createQuery(
+                ROWS + TRACKED + (after.isPresent() ? AFTER : "") + ORDER, Object[].class)
+            .setParameter("tenant", tenant)
+            .setMaxResults(request.limit() + 1);
+    after.ifPresent(
+        key ->
+            query
+                .setParameter("keyProduct", key.productId())
+                .setParameter("keyVariant", key.variantId()));
+    return Paging.page(
+        query.getResultList(),
+        request.limit(),
+        page -> rows(tenant, page),
+        last -> new Paging.StockKey(((Product) last[1]).id, ((ProductVariant) last[0]).id));
+  }
 
   /** The stock of a product's variants, retired ones too, whether it is tracked or not. */
   @Transactional
@@ -44,7 +74,7 @@ public class StockLists {
         rows(
             product.tenantId,
             ProductVariant.getEntityManager()
-                .createQuery(ROWS + " and p.id = :product order by v.id", Object[].class)
+                .createQuery(ROWS + " and p.id = :product" + ORDER, Object[].class)
                 .setParameter("tenant", product.tenantId)
                 .setParameter("product", product.id)
                 .getResultList()));

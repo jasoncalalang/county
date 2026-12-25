@@ -158,4 +158,15 @@ final class Cursors {
   static final Codec<Paging.AuditKey> AUDIT =
       new Codec<>(
           "a", 1, key -> List.of(key.id()), parts -> id(parts.get(0)).map(Paging.AuditKey::new));
+
+  static final Codec<Paging.StockKey> STOCK =
+      new Codec<>(
+          "s",
+          2,
+          key -> List.of(key.productId(), key.variantId()),
+          parts ->
+              id(parts.get(0))
+                  .flatMap(
+                      product ->
+                          id(parts.get(1)).map(variant -> new Paging.StockKey(product, variant))));
 }

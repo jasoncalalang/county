@@ -37,12 +37,12 @@ export function trackingControl({ stockTracked }: Pick<ProductView, "stockTracke
 
 /** What the dialog that starts to track a product says before its counts. */
 export function openingNote({ unitName }: Pick<ProductStockView, "unitName">): string {
-  throw new Error(`Not written yet: ${unitName}`);
+  return `Count what you have, in ${unitName}. Count what open orders hold too, but nothing that has left. From then on, orders above what is available are refused.`;
 }
 
 /** What adding a variant to a tracked product leaves to do. */
 export function newVariantNote({ stockTracked }: Pick<ProductView, "stockTracked">): string | null {
-  return stockTracked ? "This product is tracked: count the new variant on Stock." : null;
+  return stockTracked ? "This product is tracked: count the new variant on Stock before resellers can order it." : null;
 }
 
 /** Whether the server is of a release before stock on hand, which has no list of it. */

@@ -132,8 +132,8 @@ export interface SaveKey {
 }
 
 /**
- * One key for every press until it is known whether it saved: by a success, or a 409 once the
- * dialog shows the figures now. Then a new one. No other answer says so, a 422 included: the API
+ * One key for every press until it is known what it saved: by a success that says so, or a 409 once
+ * the dialog shows the figures now. Then a new one. No other answer does, a 422 included: the API
  * reads the body before the key, and an earlier press under it may have been saved. The next press
  * sends the same key and is not a second save.
  */
@@ -158,7 +158,12 @@ export function saveCount(api: StockApi, key: SaveKey, stock: ProductStockView, 
 }
 
 async function saveMovement(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, path: string, input: object) {
-  const send = () => api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
+  const send = async () => {
+    const change = await api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
+    // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
+    if (!change.level) throw new Error("The answer does not hold the level");
+    return change;
+  };
   const outcome = await save(api, stock, true, send, (now) => onHandNow(now, variantId));
   if (outcome.kind !== "refused") key.settled();
   return outcome;

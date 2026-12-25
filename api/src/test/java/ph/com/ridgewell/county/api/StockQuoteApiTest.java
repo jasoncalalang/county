@@ -108,7 +108,7 @@ class StockQuoteApiTest {
       TestSql.execute(c, "UPDATE product_variant SET label = 'Small' WHERE id = ?", s.small());
       UnitFixtures.rename(c, UnitFixtures.seeded(c, s.tenant(), "pack"), "Packet");
     }
-    String message = "These lines need 31 Pack of Tocino 250 g; 30 are left";
+    String message = "These lines need 31 Pack of Tocino 250 g; only 30 left";
     assertEquals(
         List.of("Tocino", "Tocino", "Puto"), read(s, quote).jsonPath().getList("lines.productName"));
     refused(

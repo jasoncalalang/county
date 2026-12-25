@@ -211,7 +211,7 @@ describe("accepting", () => {
   });
 
   test("what the lines of one variant need together is said once", async () => {
-    const message = "These lines need 31 pack of Tocino 250 g; 30 are left";
+    const message = "These lines need 31 pack of Tocino 250 g; only 30 left";
     routes[`POST ${Q}/accept`] = refusedOn({ "lines[0].quantity": message, "lines[1].quantity": message });
     const page = await (await acceptQuote(TOKEN, "12", form({ idempotencyKey: KEY }), fakeFetch)).text();
 

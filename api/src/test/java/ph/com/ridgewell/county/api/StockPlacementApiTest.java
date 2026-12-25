@@ -97,11 +97,21 @@ class StockPlacementApiTest {
   @Test
   void theLinesOfAVariantAreCountedTogetherAndEachSaysWhatTheyNeed() throws SQLException {
     var s = shop("stock-place-together", "30");
-    String message = "These lines need 31 Pack of Tocino 250 g; 30 are left";
+    String message = "These lines need 31 Pack of Tocino 250 g; only 30 left";
     refused(
         place(s.rosaToken(), by(s.smallCase(), "1"), by(s.smallPack(), "7")),
         Map.of("lines[0].quantity", message, "lines[1].quantity", message));
     place(s.rosaToken(), by(s.smallCase(), "1"), by(s.smallPack(), "6")).then().statusCode(201);
+  }
+
+  // G2
+  @Test
+  void theLinesOfAVariantReadRightWhenOneIsLeft() throws SQLException {
+    var s = shop("stock-place-together-one", "1");
+    String message = "These lines need 25 Pack of Tocino 250 g; only 1 left";
+    refused(
+        place(s.rosaToken(), by(s.smallCase(), "1"), by(s.smallPack(), "1")),
+        Map.of("lines[0].quantity", message, "lines[1].quantity", message));
   }
 
   // G2

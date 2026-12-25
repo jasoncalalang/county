@@ -132,9 +132,10 @@ export interface SaveKey {
 }
 
 /**
- * One key for every press until it is known whether it saved: by a success, a 422, or a 409 once
- * the dialog shows the figures now. Then a new one. A lost answer, a 5xx or a refusal by the edge
- * does not say, so the next press sends the same key and is not a second save.
+ * One key for every press until it is known whether it saved: by a success, or a 409 once the
+ * dialog shows the figures now. Then a new one. No other answer says so, a 422 included: the API
+ * reads the body before the key, and an earlier press under it may have been saved. The next press
+ * sends the same key and is not a second save.
  */
 export function saveKey(newKey: () => string): SaveKey {
   let key: string | null = null;
@@ -157,14 +158,7 @@ export function saveCount(api: StockApi, key: SaveKey, stock: ProductStockView, 
 }
 
 async function saveMovement(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, path: string, input: object) {
-  const send = async () => {
-    try {
-      return await api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
-    } catch (error) {
-      if (hasStatus(error, 422)) key.settled();
-      throw error;
-    }
-  };
+  const send = () => api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
   const outcome = await save(api, stock, true, send, (now) => onHandNow(now, variantId));
   if (outcome.kind !== "refused") key.settled();
   return outcome;

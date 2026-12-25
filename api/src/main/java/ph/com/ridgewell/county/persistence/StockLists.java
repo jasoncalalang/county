@@ -8,7 +8,9 @@ import java.util.List;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Role;
 import ph.com.ridgewell.county.domain.StockRules;
+import ph.com.ridgewell.county.domain.Wire;
 
 /** What the business reads of its stock (ADR 0023). The tenant comes from the verified subject. */
 @ApplicationScoped
@@ -22,6 +24,14 @@ public class StockLists {
           + " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
           + " join StockLevel s on s.tenantId = v.tenantId and s.variantId = v.id"
           + " where v.tenantId = :tenant";
+
+  // The order and the people are joined for what they are called now.
+  private static final String MOVEMENTS =
+      "select m, o.number, u.displayName, b.ownerUserId from StockMovement m"
+          + " join Business b on b.id = m.tenantId"
+          + " join AppUser u on u.id = m.actorUserId"
+          + " left join SalesOrder o on o.tenantId = m.tenantId and o.id = m.orderId"
+          + " where m.tenantId = :tenant";
 
   private static final String TRACKED = " and p.stockTracked = true";
   private static final String AFTER =
@@ -78,6 +88,40 @@ public class StockLists {
                 .setParameter("tenant", product.tenantId)
                 .setParameter("product", product.id)
                 .getResultList()));
+  }
+
+  /** What a movement of this transaction left of its variant, and the movement. */
+  Results.StockChange change(StockMovement movement) {
+    return new Results.StockChange(
+        rows(
+                movement.tenantId,
+                ProductVariant.getEntityManager()
+                    .createQuery(ROWS + " and v.id = :variant", Object[].class)
+                    .setParameter("tenant", movement.tenantId)
+                    .setParameter("variant", movement.variantId)
+                    .getResultList())
+            .getFirst(),
+        movement(
+            StockMovement.getEntityManager()
+                .createQuery(MOVEMENTS + " and m.id = :movement", Object[].class)
+                .setParameter("tenant", movement.tenantId)
+                .setParameter("movement", movement.id)
+                .getSingleResult()));
+  }
+
+  private static Results.StockMovement movement(Object[] row) {
+    var m = (StockMovement) row[0];
+    return new Results.StockMovement(
+        m.id,
+        m.at,
+        Wire.parse(StockRules.Reason.class, m.reason),
+        m.change,
+        m.onHandAfter,
+        m.note,
+        m.orderId,
+        (Long) row[1],
+        (String) row[2],
+        m.actorUserId == (Long) row[3] ? Role.OWNER : Role.STAFF);
   }
 
   private List<Results.StockRow> rows(long tenant, List<Object[]> read) {

@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * What a caller asks a service to do, once the {@code api} package has validated it. Plain values:
@@ -66,6 +67,9 @@ public final class Requests {
    * person was shown as promised of it.
    */
   public record OpeningCount(long variantId, BigDecimal counted, BigDecimal expectedCommitted) {}
+
+  /** Stock moved by hand: the reason as it was sent, a quantity above 0 and a note, null for none. */
+  public record Adjustment(String reason, BigDecimal quantity, String note, UUID idempotencyKey) {}
 
   /** A reseller's name and mobile number, the number still as it was typed. */
   public record Reseller(String name, String mobile) {}

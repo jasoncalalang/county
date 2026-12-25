@@ -95,6 +95,25 @@ public final class Results {
       BigDecimal committed,
       BigDecimal available) {}
 
+  /**
+   * One change of a variant's stock, with who made it: their name now, or null for none, and
+   * whether they are the owner. The order is of a delivery and of nothing else.
+   */
+  public record StockMovement(
+      long id,
+      Instant at,
+      StockRules.Reason reason,
+      BigDecimal change,
+      BigDecimal onHandAfter,
+      String note,
+      Long orderId,
+      Long orderNumber,
+      String actorName,
+      Role actorRole) {}
+
+  /** What a movement made by hand left of a variant, and the movement. */
+  public record StockChange(StockRow level, StockMovement movement) {}
+
   /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
   public record SellingUnit(
       long id,

@@ -19,6 +19,13 @@ public final class StockRules {
   /** The message of an opening count that is not of each of a product's variants once. */
   public static final String EVERY_VARIANT = "Count every variant of this product";
 
+  /** The message of a reason that is not one a person gives. */
+  public static final String BY_HAND =
+      "Use received, returned, damaged, spoiled, lost or own_use";
+
+  /** The most a note of a movement may hold, in characters. */
+  public static final int MAX_NOTE = 200;
+
   private static final BigDecimal LEAST = new BigDecimal("0.001");
   private static final int DECIMALS = 3;
 

@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.persistence;
 
+import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -14,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -27,6 +29,9 @@ import ph.com.ridgewell.county.domain.StockRules;
  */
 @ApplicationScoped
 public class Stock {
+  private static final String PRODUCT_OF =
+      "select v.productId from ProductVariant v where v.tenantId = :tenant and v.id = :id";
+
   @Inject AuditLog auditLog;
   @Inject Clock clock;
   @Inject StockLevels levels;
@@ -52,8 +57,7 @@ public class Stock {
     Instant at = Times.now(clock);
     product.stockTracked = true;
     for (var level : held)
-      levels.move(
-          level, StockRules.Reason.OPENING, counted.get(level.variantId), caller, at);
+      levels.move(level, StockLevels.Change.opening(counted.get(level.variantId)), caller, at);
     auditLog.record(
         caller,
         at,
@@ -74,8 +78,7 @@ public class Stock {
     var product =
         Product.inTenant(caller.tenantId(), productId, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
-    if (!product.stockTracked)
-      throw Refusal.conflict("Stock is not tracked for this product");
+    checkTracked(product);
     levels.held(product.tenantId, variants(product));
     product.stockTracked = false;
     auditLog.record(
@@ -85,6 +88,57 @@ public class Stock {
         Audit.Target.product(productId),
         List.of());
     return lists.of(product);
+  }
+
+  /** Adds or removes stock by hand: which of the two, the reason says. */
+  @Transactional
+  public Results.StockChange adjust(String subject, long variantId, Requests.Adjustment input) {
+    var caller = tenants.caller(subject);
+    var product = productOf(caller.tenantId(), variantId);
+    var reason =
+        StockRules.Reason.byHand(input.reason())
+            .orElseThrow(() -> Refusal.field("reason", StockRules.BY_HAND));
+    boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
+    var quantity = within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
+    var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
+    checkTracked(product);
+    var onHand = within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
+    return lists.change(
+        levels.move(
+            level,
+            new StockLevels.Change(reason, onHand, note(input.note()), input.idempotencyKey()),
+            caller,
+            Times.now(clock)));
+  }
+
+  /** The product of a variant of the business, held for sharing: its tracking cannot change now. */
+  private static Product productOf(long tenantId, long variantId) {
+    long productId =
+        ProductVariant.getEntityManager()
+            .createQuery(PRODUCT_OF, Long.class)
+            .setParameter("tenant", tenantId)
+            .setParameter("id", variantId)
+            .getResultStream()
+            .findFirst()
+            .orElseThrow(Refusal::notFound);
+    return Product.inTenant(tenantId, productId, PESSIMISTIC_READ).orElseThrow(Refusal::notFound);
+  }
+
+  private static void checkTracked(Product product) {
+    if (!product.stockTracked) throw Refusal.conflict("Stock is not tracked for this product");
+  }
+
+  /** What a rule answers, or its refusal beside the field. */
+  private static BigDecimal within(String field, Supplier<BigDecimal> rule) {
+    try {
+      return rule.get();
+    } catch (IllegalArgumentException e) {
+      throw Refusal.field(field, e.getMessage());
+    }
+  }
+
+  private static String note(String note) {
+    return note == null ? "" : note.trim();
   }
 
   /** The ids of a product's variants, retired ones too. */

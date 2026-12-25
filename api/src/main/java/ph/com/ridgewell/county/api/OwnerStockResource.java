@@ -11,10 +11,13 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.Stock;
@@ -75,5 +78,18 @@ public class OwnerStockResource {
   @Path("products/{id}/stock-tracking/stop")
   public Views.ProductStock stop(@PathParam("id") long id) {
     return StockViews.product(stock.stop(subject(), id));
+  }
+
+  @Requires(Access.MEMBER)
+  @POST
+  @Path("stock/{variantId}/adjustments")
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.StockChange.class)))
+  public Response adjust(
+      @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockAdjustment input) {
+    return Response.status(201)
+        .entity(StockViews.change(stock.adjust(subject(), variantId, input.toRequest())))
+        .build();
   }
 }

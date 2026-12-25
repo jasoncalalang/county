@@ -589,7 +589,7 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
 
   4. `stock_level` (PI11, ADR 0023): always the last locks of a transaction, several by ascending id. Every variant has a row, which
      a trigger writes, so there is always one to lock and the application never inserts one. Turning tracking on takes the
-     product for writing first. What is on hand is read as the row is locked (never loaded before that), and what open orders
+     product for writing first; a movement made by hand takes it for sharing first. What is on hand is read as the row is locked (never loaded before that), and what open orders
      hold is read in a statement after it. `stock_movement` is not a lock target: a movement is inserted under the lock of
      its level and never changed.
 

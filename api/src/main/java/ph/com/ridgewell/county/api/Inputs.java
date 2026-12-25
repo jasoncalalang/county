@@ -197,6 +197,23 @@ public final class Inputs {
     }
   }
 
+  /**
+   * Stock moved by hand. The reason says which way, so a quantity has no sign; its bounds depend on
+   * the product's unit and on what is on hand: {@code StockRules} has them.
+   */
+  public record StockAdjustment(
+      @NotNull
+          @Schema(
+              enumeration = {"received", "returned", "damaged", "spoiled", "lost", "own_use"})
+          String reason,
+      @NotNull BigDecimal quantity,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.Adjustment toRequest() {
+      return new Requests.Adjustment(reason, quantity, note, idempotencyKey);
+    }
+  }
+
   /** The message of an import with too few or too many rows. */
   private static final String IMPORT_ROWS = "Send 1 to 500 rows";
 

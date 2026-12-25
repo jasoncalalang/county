@@ -1572,6 +1572,88 @@ components:
         total:
           type: number
           description: "What they come to, in pesos"
+    StockAdjustment:
+      type: object
+      required:
+      - reason
+      - quantity
+      - idempotencyKey
+      properties:
+        reason:
+          type: string
+          enum:
+          - received
+          - returned
+          - damaged
+          - spoiled
+          - lost
+          - own_use
+        quantity:
+          type: number
+        note:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+    StockChangeView:
+      description: "What a movement left, and the movement"
+      type: object
+      properties:
+        level:
+          $ref: "#/components/schemas/StockRowView"
+        movement:
+          $ref: "#/components/schemas/StockMovementView"
+    StockMovementView:
+      type: object
+      description: One change of a variant's stock
+      properties:
+        id:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          enum:
+          - opening
+          - count
+          - received
+          - returned
+          - damaged
+          - spoiled
+          - lost
+          - own_use
+          - delivered
+        change:
+          type: number
+          description: Below 0 for stock that left
+        onHandAfter:
+          type: number
+        note:
+          type: string
+          description: Empty for none
+        orderId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The order delivered; null for any other reason
+        orderNumber:
+          type:
+          - integer
+          - "null"
+          format: int64
+        actorName:
+          type:
+          - string
+          - "null"
+          description: The name now of who made it
+        actorRole:
+          type: string
+          enum:
+          - owner
+          - staff
     StockRowView:
       type: object
       description: "The stock of one variant, in its product's base unit"
@@ -4048,6 +4130,38 @@ paths:
         "403":
           description: Not Allowed
       summary: Stock
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/adjustments:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockAdjustment"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockChangeView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Adjust
       security:
       - SecurityScheme: []
   /api/tenants:

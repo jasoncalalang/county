@@ -132,6 +132,35 @@ public final class Views {
       @Schema(description = "On hand less committed; below 0 when more is promised than there is")
           BigDecimal available) {}
 
+  @Schema(name = "StockMovementView", description = "One change of a variant's stock")
+  public record StockMovement(
+      long id,
+      @Schema(format = "date-time") String at,
+      @Schema(
+              enumeration = {
+                "opening",
+                "count",
+                "received",
+                "returned",
+                "damaged",
+                "spoiled",
+                "lost",
+                "own_use",
+                "delivered"
+              })
+          String reason,
+      @Schema(description = "Below 0 for stock that left") BigDecimal change,
+      BigDecimal onHandAfter,
+      @Schema(description = "Empty for none") String note,
+      @Schema(nullable = true, description = "The order delivered; null for any other reason")
+          Long orderId,
+      @Schema(nullable = true) Long orderNumber,
+      @Schema(nullable = true, description = "The name now of who made it") String actorName,
+      @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
+
+  @Schema(name = "StockChangeView", description = "What a movement left, and the movement")
+  public record StockChange(StockRow level, StockMovement movement) {}
+
   @Schema(name = "SellingUnitView", description = "A unit a product is sold by")
   public record SellingUnit(
       long id,

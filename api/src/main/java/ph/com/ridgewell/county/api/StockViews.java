@@ -29,4 +29,22 @@ final class StockViews {
         Quantity.wire(r.committed()),
         Quantity.wire(r.available()));
   }
+
+  static Views.StockChange change(Results.StockChange c) {
+    return new Views.StockChange(row(c.level()), movement(c.movement()));
+  }
+
+  static Views.StockMovement movement(Results.StockMovement m) {
+    return new Views.StockMovement(
+        m.id(),
+        WireTimes.instant(m.at()),
+        m.reason().wire(),
+        Quantity.wire(m.change()),
+        Quantity.wire(m.onHandAfter()),
+        m.note(),
+        m.orderId(),
+        m.orderNumber(),
+        m.actorName(),
+        m.actorRole().wire());
+  }
 }

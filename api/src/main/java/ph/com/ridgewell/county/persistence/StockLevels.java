@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.StockRules;
 
@@ -37,20 +38,28 @@ public class StockLevels {
         .list();
   }
 
+  /** Why a level becomes this much, with the note and the key of the request that says so. */
+  record Change(StockRules.Reason reason, BigDecimal onHand, String note, UUID idempotencyKey) {
+    static Change opening(BigDecimal counted) {
+      return new Change(StockRules.Reason.OPENING, counted, "", null);
+    }
+  }
+
   /** Changes what is on hand of a level this transaction holds, and writes who did it and why. */
-  void move(
-      StockLevel level, StockRules.Reason reason, BigDecimal onHand, Caller caller, Instant at) {
+  StockMovement move(StockLevel level, Change change, Caller caller, Instant at) {
     var movement = new StockMovement();
     movement.tenantId = level.tenantId;
     movement.variantId = level.variantId;
-    movement.change = onHand.subtract(level.onHand);
-    movement.onHandAfter = onHand;
-    movement.reason = reason.wire();
-    movement.note = "";
+    movement.change = change.onHand().subtract(level.onHand);
+    movement.onHandAfter = change.onHand();
+    movement.reason = change.reason().wire();
+    movement.note = change.note();
     movement.actorUserId = caller.userId();
     movement.at = at;
+    movement.idempotencyKey = change.idempotencyKey();
     movement.persist();
-    level.onHand = onHand;
+    level.onHand = change.onHand();
+    return movement;
   }
 
   /**

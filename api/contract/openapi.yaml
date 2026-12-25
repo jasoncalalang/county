@@ -964,6 +964,28 @@ components:
             $ref: "#/components/schemas/Product"
           minItems: 1
           maxItems: 500
+    ProductStockView:
+      description: "The stock of a product's variants, tracked or not, in its base\
+        \ unit"
+      type: object
+      properties:
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        tracked:
+          type: boolean
+        unitName:
+          type: string
+        fractional:
+          type: boolean
+          description: Whether a quantity may have decimals
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockRowView"
+          description: "Retired ones too, by id"
     ProductView:
       type: object
       properties:
@@ -989,6 +1011,9 @@ components:
         minOrderQuantity:
           type: number
           description: Least a reseller must order per delivery date; 0 means none
+        stockTracked:
+          type: boolean
+          description: Whether its stock is counted
         variants:
           type: array
           items:
@@ -1516,6 +1541,37 @@ components:
         total:
           type: number
           description: "What they come to, in pesos"
+    StockRowView:
+      type: object
+      description: "The stock of one variant, in its product's base unit"
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: The variant's id
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        active:
+          type: boolean
+          description: Whether the variant and its product are both in use
+        onHand:
+          type: number
+          description: Below 0 after a delivery of more than was counted
+        committed:
+          type: number
+          description: What placed and confirmed orders hold
+        available:
+          type: number
+          description: On hand less committed; below 0 when more is promised than
+            there is
     TierPrice:
       type: object
       required:
@@ -3037,6 +3093,31 @@ paths:
         "403":
           description: Not Allowed
       summary: Clear Selling Unit Tier Price
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/stock:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductStockView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Product
       security:
       - SecurityScheme: []
   /api/products/{id}/variants:

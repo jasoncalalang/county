@@ -92,6 +92,7 @@ public final class Views {
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
+      @Schema(description = "Whether its stock is counted") boolean stockTracked,
       @Schema(description = "The sizes or kinds it comes in, retired ones too, by id")
           List<Variant> variants,
       @Schema(
@@ -106,6 +107,30 @@ public final class Views {
       long productId,
       @Schema(description = "Empty while it is the product's only one") String label,
       @Schema(description = "A retired one cannot be ordered") boolean active) {}
+
+  @Schema(
+      name = "ProductStockView",
+      description = "The stock of a product's variants, tracked or not, in its base unit")
+  public record ProductStock(
+      long productId,
+      String productName,
+      boolean tracked,
+      String unitName,
+      @Schema(description = "Whether a quantity may have decimals") boolean fractional,
+      @Schema(description = "Retired ones too, by id") List<StockRow> variants) {}
+
+  @Schema(name = "StockRowView", description = "The stock of one variant, in its product's base unit")
+  public record StockRow(
+      @Schema(description = "The variant's id") long id,
+      long productId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "Whether the variant and its product are both in use") boolean active,
+      @Schema(description = "Below 0 after a delivery of more than was counted") BigDecimal onHand,
+      @Schema(description = "What placed and confirmed orders hold") BigDecimal committed,
+      @Schema(description = "On hand less committed; below 0 when more is promised than there is")
+          BigDecimal available) {}
 
   @Schema(name = "SellingUnitView", description = "A unit a product is sold by")
   public record SellingUnit(

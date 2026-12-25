@@ -71,6 +71,30 @@ public final class Results {
   /** A size or kind a product comes in; its label is empty while it is the only one. */
   public record Variant(long id, long productId, String label, boolean active) {}
 
+  /** The stock of a product's variants, tracked or not, in its base unit. */
+  public record ProductStock(
+      long productId,
+      String productName,
+      boolean tracked,
+      String unitName,
+      boolean fractional,
+      List<StockRow> variants) {}
+
+  /**
+   * The stock of one variant, whose id it has, in its product's base unit: what is on hand, what
+   * open orders hold of it and what is left. It is active when its product is in use too.
+   */
+  public record StockRow(
+      long id,
+      long productId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      boolean active,
+      BigDecimal onHand,
+      BigDecimal committed,
+      BigDecimal available) {}
+
   /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
   public record SellingUnit(
       long id,

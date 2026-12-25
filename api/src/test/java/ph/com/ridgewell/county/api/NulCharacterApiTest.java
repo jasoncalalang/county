@@ -195,6 +195,8 @@ class NulCharacterApiTest {
     refused(
         StockApi.adjust(variant, StockApi.adjustment("received", "5", BAD, UUID.randomUUID())),
         "note");
+    refused(
+        StockApi.count(variant, StockApi.counted("5", "0", BAD, UUID.randomUUID())), "note");
   }
 
   @Test

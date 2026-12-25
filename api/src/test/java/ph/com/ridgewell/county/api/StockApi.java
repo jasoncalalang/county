@@ -61,6 +61,27 @@ final class StockApi {
     return adjust(variant, adjustment(reason, quantity, null, UUID.randomUUID()));
   }
 
+  /** A count under a key, with what was shown as on hand: {@code note} is null for none. */
+  static String counted(String counted, String expectedOnHand, String note, UUID key) {
+    return "{\"counted\":"
+        + counted
+        + ",\"expectedOnHand\":"
+        + expectedOnHand
+        + (note == null ? "" : ",\"note\":\"" + note + "\"")
+        + ",\"idempotencyKey\":\""
+        + key
+        + "\"}";
+  }
+
+  static Response count(long variant, String body) {
+    return post("/api/stock/" + variant + "/counts", body);
+  }
+
+  /** The same with no note and a key of its own. */
+  static Response count(long variant, String counted, String expectedOnHand) {
+    return count(variant, counted(counted, expectedOnHand, null, UUID.randomUUID()));
+  }
+
   static Response list(String query) {
     return given().basePath("").get("/api/stock" + query);
   }

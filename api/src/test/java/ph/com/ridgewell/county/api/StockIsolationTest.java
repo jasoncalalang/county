@@ -103,7 +103,8 @@ class StockIsolationTest {
 
   /** Every request about a variant that a member may make, on this one. */
   private static List<Response> ofVariant(long variant) {
-    return List.of(StockApi.adjust(variant, "received", "5"));
+    return List.of(
+        StockApi.adjust(variant, "received", "5"), StockApi.count(variant, "9", "12"));
   }
 
   // I1

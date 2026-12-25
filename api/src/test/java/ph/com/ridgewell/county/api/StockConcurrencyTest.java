@@ -269,4 +269,51 @@ class StockConcurrencyTest {
       assertEquals(List.of("received 5 15"), StockShop.movements(c, s.plain()));
     }
   }
+
+  /** A count of 9 sent with 10 shown as on hand, while something else adds 5. */
+  private Response countedWhileReceiving(StockShop s, boolean commit) throws Exception {
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "10");
+    }
+    return BlockedRequest.whileHeld(
+        source,
+        c -> {
+          hold(c, s.plain());
+          TestSql.execute(
+              c, "UPDATE stock_level SET on_hand = on_hand + 5 WHERE variant_id = ?", s.plain());
+        },
+        commit,
+        () -> StockApi.count(s.plain(), "9", "10"));
+  }
+
+  // K2
+  @Test
+  @TestSecurity(
+      user = "stock-count-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-count-waits")})
+  void aCountThatWaitedForAChangeIsRefusedWithWhatIsOnHandNow() throws Exception {
+    var s = shop("stock-count-waits");
+    countedWhileReceiving(s, true)
+        .then()
+        .statusCode(409)
+        .body("detail", is("Stock on hand is now 15"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), StockShop.movements(c, s.plain()));
+    }
+  }
+
+  // K2
+  @Test
+  @TestSecurity(
+      user = "stock-count-undone",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-count-undone")})
+  void aCountThatWaitedForAChangeThatFailedIsSaved() throws Exception {
+    countedWhileReceiving(shop("stock-count-undone"), false)
+        .then()
+        .statusCode(201)
+        .body("movement.change", is(-1))
+        .body("level.onHand", is(9));
+  }
 }

@@ -89,6 +89,7 @@ final class AuditTable {
     rows.put("POST orders/{id}/discrepancy/approve", DELIVERY_REPORT);
     rows.put("POST orders/{id}/discrepancy/decline", DELIVERY_REPORT);
     rows.put("POST stock/{variantId}/adjustments", STOCK_MOVEMENT);
+    rows.put("POST stock/{variantId}/counts", STOCK_MOVEMENT);
     rows.put(
         "POST tenants",
         "creates the business: business.owner_user_id records who, and there is no log before it");

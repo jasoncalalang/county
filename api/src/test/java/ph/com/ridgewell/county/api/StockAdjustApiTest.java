@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.StockApi.adjust;
 import static ph.com.ridgewell.county.api.StockApi.adjustment;
+import static ph.com.ridgewell.county.api.StockApi.counted;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -264,7 +265,8 @@ class StockAdjustApiTest {
             adjust(s.small(), adjustment("received", "10", "From the market", key)),
             adjust(s.small(), adjustment("received", "10", null, key)),
             adjust(s.large(), first),
-            adjust(s.plain(), first));
+            adjust(s.plain(), first),
+            StockApi.count(s.small(), counted("50", "50", "From the plant", key)));
     for (Response other : others)
       other
           .then()

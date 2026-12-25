@@ -192,7 +192,7 @@ describe.each<[string, string, Press]>([
   ["an adjustment", "/stock/11/adjustments", (api, key) => saveAdjustment(api, key, stock(), 11, received)],
   ["a count", "/stock/11/counts", (api, key) => saveCount(api, key, stock(), 11, counted)],
 ])("the key of %s", (_name, path, press) => {
-  it("is the same until an answer arrives, and new after a save, a refusal and a conflict", async () => {
+  it("is the same until an answer arrives and after a refusal, and new after a save and a conflict", async () => {
     const change = { level: row(11, "250 g"), movement: {} };
     const { api, sent } = fakeApi([lost(), lost(), change, refusal(422, "x", { note: "No" }), refusal(409), change]);
     const key = keys();
@@ -200,7 +200,7 @@ describe.each<[string, string, Press]>([
     await press(api, key);
     expect(await press(api, key)).toEqual({ kind: "saved", result: change });
     for (let i = 0; i < 3; i += 1) await press(api, key);
-    expect(keysOf(sent)).toEqual(["k1", "k1", "k1", "k2", "k3", "k4"]);
+    expect(keysOf(sent)).toEqual(["k1", "k1", "k1", "k2", "k2", "k3"]);
     expect(new Set(sent.map((each) => each.path))).toEqual(new Set([path]));
   });
 
@@ -213,6 +213,17 @@ describe.each<[string, string, Press]>([
     expect(await press(api, key)).toEqual({ kind: "saved", result: change });
     await press(api, key);
     expect(keysOf(sent)).toEqual(["k1", "k1", "k1", "k1", "k1", "k2"]);
+  });
+
+  // The API reads the body before the key, so a 422 may come back under a key that an unanswered press has spent.
+  it("is the same after a refusal that follows a lost answer, so that the corrected save is a conflict", async () => {
+    const { api, sent } = fakeApi([refusal(502), refusal(422, "x", { note: "No" }), refusal(409), refusal(409)]);
+    const key = keys();
+    await press(api, key);
+    expect(await press(api, key)).toEqual({ kind: "refused", errors: { note: "No" } });
+    expect(await press(api, key)).toMatchObject({ kind: "changed" });
+    await press(api, key);
+    expect(keysOf(sent)).toEqual(["k1", "k1", "k1", "k2"]);
   });
 
   // Edited after a 502 it is a 409, and "try again" does not say that the first press was saved.

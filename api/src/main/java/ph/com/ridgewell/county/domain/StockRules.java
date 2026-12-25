@@ -101,14 +101,18 @@ public final class StockRules {
     return bounded(value, fractional);
   }
 
-  /** A counted total or a reorder point, which may be 0, as it was typed. */
+  /** A counted total or a reorder point: as it was typed, or a plain 0. */
   public static BigDecimal total(BigDecimal value, boolean fractional) {
     if (value.signum() < 0) throw new IllegalArgumentException("Use 0 or more");
     return bounded(value, fractional);
   }
 
-  /** The upper bound first: an exponent such as 1e400 is never expanded. */
+  /**
+   * The upper bound first: an exponent such as 1e400 is never expanded. Nor is that of a zero such
+   * as 0e-100000, which is within every bound: it is answered as 0.
+   */
   private static BigDecimal bounded(BigDecimal value, boolean fractional) {
+    if (value.signum() == 0) return BigDecimal.ZERO;
     if (value.compareTo(MAX) > 0)
       throw new IllegalArgumentException("Use at most " + MAX.toPlainString());
     if (value.stripTrailingZeros().scale() > DECIMALS)

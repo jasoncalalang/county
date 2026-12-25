@@ -270,6 +270,48 @@ class StockConcurrencyTest {
     }
   }
 
+  // K4. The key is read under the level of one variant: used for another at that moment, it is
+  // not seen, and its constraint refuses it.
+  @Test
+  @TestSecurity(
+      user = "stock-key-two-variants",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-key-two-variants")})
+  void oneKeySentToTwoVariantsAtOnceMovesOneOfThem() throws Exception {
+    var s = shop("stock-key-two-variants");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.small(), "10");
+      StockShop.track(c, s.plain(), "10");
+    }
+    UUID key = UUID.randomUUID();
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.small());
+              TestSql.execute(
+                  c, "UPDATE stock_level SET on_hand = 15 WHERE variant_id = ?", s.small());
+              TestSql.execute(
+                  c,
+                  "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,"
+                      + "actor_user_id,at,idempotency_key) SELECT id, ?, 5, 15, 'received',"
+                      + " owner_user_id, now(), ? FROM business WHERE id = ?",
+                  s.small(),
+                  key,
+                  s.tenant());
+            },
+            true,
+            () -> StockApi.adjust(s.plain(), StockApi.adjustment("received", "5", null, key)))
+        .then()
+        .statusCode(409)
+        .body("detail", is("A record with those details already exists"));
+
+    StockApi.ofProduct(s.puto()).then().statusCode(200).body("variants[0].onHand", is(10));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("received 5 15"), StockShop.movements(c, s.small()));
+      assertEquals(List.of(), StockShop.movements(c, s.plain()));
+    }
+  }
+
   /** A count of 9 sent with 10 shown as on hand, while something else adds 5. */
   private Response countedWhileReceiving(StockShop s, boolean commit) throws Exception {
     try (Connection c = source.getConnection()) {

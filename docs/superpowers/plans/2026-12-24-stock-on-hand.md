@@ -799,4 +799,10 @@ Where the build or its review found this plan wrong. PR B goes by these.
   messages by line, for a minimum and any other field error too.
 - **W7, the sentence.** "From then on, orders above what is available are refused.", after what to
   count. The dialog's words moved to `stock.ts` (`openingNote`). Decided by Claude, as above.
+- **Three rules no planned test held**, each true as built and now guarded: what open orders hold
+  is read after the levels are locked (T17), the clock is read after them, and an expired or
+  cancelled quote says so before stock is looked at (T3). The guards are in
+  `StockPlacementConcurrencyTest` and `StockQuoteApiTest`.
 - **Commits.** `f3c7b6e` runs and fails as it says but does not type-check; `4fe2fc4` types it.
+  `47bb659` is labelled `refactor:` but changes behaviour: it brought the order of the messages,
+  above, to placing an order. `ec48271` guards that order.

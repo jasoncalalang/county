@@ -8,9 +8,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.StockRules;
@@ -98,22 +100,29 @@ public class StockLevels {
 
   /**
    * Takes a delivered order off what is on hand of its tracked variants, whatever is left: the
-   * goods are gone. The levels are the order's, held: whoever starts or stops tracking holds them
-   * too, so which variants are tracked is final for a statement after them, with no product locked.
+   * goods are gone. The levels are the order's, held.
    */
   void delivered(SalesOrder order, List<StockLevel> held, Caller caller, Instant at) {
     var quantities = quantities(order);
-    var tracked =
-        ProductVariant.getEntityManager()
-            .createQuery(TRACKED, Long.class)
-            .setParameter("tenant", order.tenantId)
-            .setParameter("variants", quantities.keySet())
-            .getResultList();
+    var tracked = tracked(order.tenantId, quantities.keySet());
     for (var level : held)
       if (tracked.contains(level.variantId)) {
         var left = StockRules.delivered(level.onHand, quantities.get(level.variantId));
         move(level, Change.delivered(left, order.id), caller, at);
       }
+  }
+
+  /**
+   * Which of these variants of the business are of a tracked product. Whoever starts or stops
+   * tracking holds their levels: read after those, this is final with no product locked.
+   */
+  Set<Long> tracked(long tenantId, Collection<Long> variants) {
+    return new HashSet<>(
+        ProductVariant.getEntityManager()
+            .createQuery(TRACKED, Long.class)
+            .setParameter("tenant", tenantId)
+            .setParameter("variants", variants)
+            .getResultList());
   }
 
   /** How much an order has of each of its variants, in the base unit. */

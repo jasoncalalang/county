@@ -33,8 +33,9 @@ import ph.com.ridgewell.county.domain.Wire;
  * ascending id; the quote it inserts is not a lock target. Create resolves the caller by ids
  * only ({@link Tenants#caller}), so the business is first read under its lock and the quote number
  * and the counters written back are the committed ones. Accept: reseller, business, then the
- * quote; the order it inserts is not a lock target, and it reads no product, because the quote's
- * captured prices are the order's prices. Send, cancel and decline lock only the quote.
+ * quote, then the stock levels of its variants (ADR 0023); the order it inserts is not a lock
+ * target, and it locks no product, because the quote's captured prices are the order's prices.
+ * Send, cancel and decline lock only the quote.
  */
 @ApplicationScoped
 public class Quotes {
@@ -44,6 +45,7 @@ public class Quotes {
   @Inject Orders orders;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
+  @Inject StockGate stock;
   @Inject Tenants tenants;
 
   public record Acceptance(boolean replay, Results.Order order) {}
@@ -210,8 +212,9 @@ public class Quotes {
   /**
    * Places an order from a sent quote at the quote's captured prices. Unlike placing an order, it
    * does not read today's prices and does not refuse a product deactivated since the quote was
-   * created: the quote is the offer the reseller accepted. Accepting again, with any key, returns
-   * the order the quote produced.
+   * created: the quote is the offer the reseller accepted. It does refuse more than is available of
+   * a tracked product, as placing does. Accepting again, with any key, returns the order the quote
+   * produced.
    */
   @Transactional
   public Acceptance accept(String token, long id, UUID idempotencyKey) {
@@ -232,12 +235,14 @@ public class Quotes {
     if (q.acceptedOrderId != null)
       return new Acceptance(
           true, orders.resellerView(SalesOrder.<SalesOrder>findById(q.acceptedOrderId)));
+    List<QuoteLine> quoted =
+        QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id);
+    var held = stock.hold(q.tenantId, quoted);
     // Read after the locks and the replay return: a request that waited acts when it got them.
     Instant now = Times.now(clock);
     LocalDate today = today(now);
     move(q, Status.ACCEPTED, Actor.RESELLER, today);
-    List<QuoteLine> quoted =
-        QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id);
+    stock.check(held);
     var order = new SalesOrder();
     order.tenantId = reseller.tenantId;
     order.resellerId = reseller.id;

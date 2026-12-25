@@ -8,7 +8,7 @@ import type {
   OrderLineView,
 } from "./api-types";
 import { formatDayTime, formatMoney, type Status } from "./format";
-import { itemKey, lineItem } from "./items";
+import { itemKey, itemName, lineItem, lineName } from "./items";
 import { parseQuantity, takesFractions } from "./quantity";
 
 export const DISCREPANCY_STATUS_LABEL: Record<DiscrepancyStatus, string> = {
@@ -96,6 +96,23 @@ export function resolveBody(note: string): { note?: string } {
 /** Every box starts at what was ordered; the reseller changes only what differs. */
 export function receivedDefaults(lines: OrderedLine[]): Record<string, string> {
   return Object.fromEntries(lines.map((l) => [itemKey(l), String(l.quantity)]));
+}
+
+/** What the owner's form says of a line: `title` over its box, `ordered` under that, and `label` on the box itself. */
+export interface ReceivedRow {
+  key: string;
+  title: string;
+  ordered: string;
+  label: string;
+}
+
+export function receivedRow(line: Pick<OrderLineView, "sellingUnitId" | "productName" | "variantLabel" | "unit" | "quantity">): ReceivedRow {
+  return {
+    key: itemKey(line),
+    title: lineName(line.productName, line.variantLabel),
+    ordered: `Ordered ${line.quantity} ${line.unit}`,
+    label: `Received quantity of ${itemName(line)}`,
+  };
 }
 
 /**

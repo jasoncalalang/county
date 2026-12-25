@@ -6,14 +6,15 @@ import { useCallback, useState } from "react";
 import type { TierPricesView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
+  tierGroups,
   tierIdFromParam,
   tierLoadFailure,
   tierPriceBody,
   tierPriceFailure,
   tierPricesPath,
-  tierRows,
   validateTierPrice,
   withoutTierPrice,
+  type TierGroup,
   type TierRow,
 } from "@/lib/dashboard/tier-prices";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -92,7 +93,7 @@ function TierEditor({ tierId }: { tierId: number }) {
   if (error && tierLoadFailure(error) === "missing") return <NotFound />;
   if (!view) return <Placeholder />;
 
-  const rows = tierRows(view);
+  const groups = tierGroups(view);
   const tierPrice = (p: TierRow) =>
     editing === p.key ? (
       <InlineEdit
@@ -126,7 +127,7 @@ function TierEditor({ tierId }: { tierId: number }) {
       </div>
       {!view.active && <p className={ui.notice}>Retired. Resellers already on it keep these prices until you move them.</p>}
 
-      {rows.length === 0 ? (
+      {groups.length === 0 ? (
         <div className={ui.empty}>
           <h2 className={ui.heading}>No products yet</h2>
           <p>Add what you sell and its price.</p>
@@ -150,38 +151,69 @@ function TierEditor({ tierId }: { tierId: number }) {
                   </th>
                 </tr>
               </thead>
-              <tbody>
-                {rows.map((p) => (
-                  <tr key={p.key}>
-                    <td>{p.productName}</td>
-                    <td>{p.unit}</td>
-                    <td className={ui.right}>{formatMoney(p.basePrice)}</td>
-                    <td className={ui.right}>{tierPrice(p)}</td>
-                  </tr>
-                ))}
-              </tbody>
+              {groups.map(({ key, heading, rows }) => (
+                <tbody key={key}>
+                  {heading && (
+                    <tr>
+                      <th scope="rowgroup" colSpan={4}>
+                        {heading}
+                      </th>
+                    </tr>
+                  )}
+                  {rows.map((p) => (
+                    <tr key={p.key}>
+                      <td>{p.title}</td>
+                      <td>{p.unit}</td>
+                      <td className={ui.right}>{formatMoney(p.basePrice)}</td>
+                      <td className={ui.right}>{tierPrice(p)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
             </table>
           </div>
           <ul className={ui.cards}>
-            {rows.map((p) => (
-              <li key={p.key}>
-                <div className={ui.cardLine}>
-                  <strong>{p.productName}</strong>
-                  <span className={ui.small}>per {p.unit}</span>
-                </div>
-                <div className={ui.cardLine}>
-                  <span className={ui.small}>Base price</span>
-                  <span className={ui.num}>{formatMoney(p.basePrice)}</span>
-                </div>
-                <div className={ui.cardLine}>
-                  <span className={ui.small}>Tier price</span>
-                  {tierPrice(p)}
-                </div>
-              </li>
-            ))}
+            {groups.map(({ key, heading, rows }) =>
+              heading ? (
+                <li key={key}>
+                  <h2 className={ui.heading}>{heading}</h2>
+                  {rows.map((p) => (
+                    <TierCard key={p.key} row={p}>
+                      {tierPrice(p)}
+                    </TierCard>
+                  ))}
+                </li>
+              ) : (
+                rows.map((p) => (
+                  <li key={p.key}>
+                    <TierCard row={p}>{tierPrice(p)}</TierCard>
+                  </li>
+                ))
+              ),
+            )}
           </ul>
         </>
       )}
+    </>
+  );
+}
+
+/** A price on a phone; its tier price, to read or to edit, is given. */
+function TierCard({ row, children }: { row: TierGroup["rows"][number]; children: React.ReactNode }) {
+  return (
+    <>
+      <div className={ui.cardLine}>
+        <strong>{row.title}</strong>
+        <span className={ui.small}>per {row.unit}</span>
+      </div>
+      <div className={ui.cardLine}>
+        <span className={ui.small}>Base price</span>
+        <span className={ui.num}>{formatMoney(row.basePrice)}</span>
+      </div>
+      <div className={ui.cardLine}>
+        <span className={ui.small}>Tier price</span>
+        {children}
+      </div>
     </>
   );
 }

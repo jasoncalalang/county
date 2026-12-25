@@ -108,8 +108,31 @@ export interface ProductView {
   active: boolean;
   /** Least a reseller must order per delivery date; 0 means none. */
   minOrderQuantity: number;
-  /** Its base unit first, retired ones too. Absent from an API release before selling units. */
+  /** The sizes or kinds it comes in, retired ones too; one without a label when it has none. Absent from an API release before variants. */
+  variants?: VariantView[];
+  /** What its variants are sold by, each one's base unit first, retired ones too. Absent from an API release before selling units. */
   sellingUnits?: SellingUnitView[];
+}
+
+/** A size or kind a product comes in (plan PI10). */
+export interface VariantView {
+  id: number;
+  productId: number;
+  /** Empty only while it is the product's one variant. */
+  label: string;
+  /** A retired one cannot be ordered. */
+  active: boolean;
+}
+
+export interface NewVariantInput {
+  label: string;
+  /** Of its base selling unit. */
+  price: number;
+}
+
+export interface VariantInput {
+  label: string;
+  active: boolean;
 }
 
 /** A unit a product is sold by, with its own price (plan PI9). */
@@ -117,6 +140,8 @@ export interface SellingUnitView {
   id: number;
   /** The variant of the product that is sold by it. Absent from an API release before variants. */
   variantId?: number;
+  /** That variant's label, empty for none. */
+  variantLabel?: string;
   unitId: number;
   /** The unit's name now. */
   unit: string;
@@ -202,6 +227,8 @@ export interface PriceTierInput {
 export interface TierProductPriceView {
   productId: number;
   productName: string;
+  /** Its variant's label, empty for none. Absent from an API release before variants, which has a row per product. */
+  variantLabel?: string;
   unit: string;
   basePrice: number;
   tierPrice: number | null;
@@ -229,6 +256,8 @@ export interface TierPricesView {
 
 export interface OrderItemView {
   productName: string;
+  /** The label its variant had when it was ordered, empty for none. Absent from an API release before variants. */
+  variantLabel?: string;
   unit: string;
   quantity: number;
 }
@@ -269,6 +298,8 @@ export interface OrderLineView {
   sellingUnitId: number;
   productId: number;
   productName: string;
+  /** The label its variant had when it was ordered or quoted, empty for none. Absent from an API release before variants. */
+  variantLabel?: string;
   unit: string;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
@@ -319,6 +350,9 @@ export interface CatalogProductView {
 
 export interface CatalogSellingUnitView {
   id: number;
+  /** The product's variant it is of, and that variant's label, empty for none. Absent from an API release before variants. */
+  variantId?: number;
+  variantLabel?: string;
   unit: string;
   fractional: boolean;
   /** How many of the product's base unit it holds; 1 for that unit. */
@@ -358,6 +392,9 @@ export interface ProductionRunView {
   lines: {
     productId: number;
     productName: string;
+    /** Its variant, by its label now, empty for none. Absent from an API release before variants, as is the label. */
+    variantId?: number;
+    variantLabel?: string;
     unit: string;
     quantity: number;
     orderCount: number;
@@ -415,6 +452,8 @@ export interface QuoteLineView {
   sellingUnitId: number;
   productId: number;
   productName: string;
+  /** The label its variant had when it was ordered or quoted, empty for none. Absent from an API release before variants. */
+  variantLabel?: string;
   unit: string;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
@@ -468,6 +507,8 @@ export interface DiscrepancyLineView {
   sellingUnitId: number;
   productId: number;
   productName: string;
+  /** The label its variant had when it was ordered or quoted, empty for none. Absent from an API release before variants. */
+  variantLabel?: string;
   unit: string;
   /** Whether a quantity may have decimals. Absent from an API release before units could be edited. */
   fractional?: boolean;
@@ -543,6 +584,8 @@ export interface AuditEntryView {
   unitName: string | null;
   /** The unit of the selling unit it is about. Absent from an API release before selling units. */
   sellingUnitUnit?: string | null;
+  /** The label of the variant it is about, empty for none; null for no variant. Absent from an API release before variants. */
+  variantLabel?: string | null;
   invitationId: number | null;
   changes: AuditChangeView[];
 }

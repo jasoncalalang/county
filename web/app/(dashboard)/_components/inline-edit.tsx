@@ -45,7 +45,11 @@ export function InlineEdit({
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") commit();
-            if (e.key === "Escape") onCancel();
+            if (e.key === "Escape") {
+              // Or the key would also close the dialog the editor is in.
+              e.preventDefault();
+              onCancel();
+            }
           }}
         />
         <button type="button" className={ui.textButton} disabled={busy} onClick={commit}>

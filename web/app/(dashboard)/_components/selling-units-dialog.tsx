@@ -1,5 +1,5 @@
 "use client";
-// The units one product is sold by (plan PI9): its base unit, whose price is the product's, and
+// The units one variant of a product is sold by (plans PI9 and PI10): the product's base unit and
 // bigger ones, each with its own price. The owner adds, reprices, retires and restores them.
 import Link from "next/link";
 import { useState } from "react";
@@ -15,7 +15,9 @@ import {
   unitsFor,
   type SellingUnitErrors,
 } from "@/lib/dashboard/selling-units";
+import { unitsOfVariant } from "@/lib/dashboard/variant-form";
 import { formatMoney } from "@/lib/format";
+import { lineName } from "@/lib/items";
 import ui from "../../ui.module.css";
 import { Dialog, DialogActions } from "./dialog";
 import { InlineEdit } from "./inline-edit";
@@ -23,6 +25,8 @@ import { useShell } from "./shell";
 
 interface Props {
   product: ProductView | null;
+  /** The variant of the product; an API release before variants has none. */
+  variantId: number | undefined;
   /** The business's units, or null until they are loaded. */
   units: UnitView[] | null;
   onClose: () => void;
@@ -30,10 +34,14 @@ interface Props {
   onSaved: (productId: number, saved: SellingUnitView) => void;
 }
 
-export function SellingUnitsDialog({ product, units, onClose, onSaved }: Props) {
-  const sold = product?.sellingUnits ?? [];
+export function SellingUnitsDialog({ product, variantId, units, onClose, onSaved }: Props) {
+  const sold = product ? unitsOfVariant(product, variantId) : [];
   return (
-    <Dialog open={product !== null} title={product ? `Selling units of ${product.name}` : ""} onClose={onClose}>
+    <Dialog
+      open={product !== null}
+      title={product ? `Selling units of ${lineName(product.name, sold[0]?.variantLabel)}` : ""}
+      onClose={onClose}
+    >
       {product && (
         <>
           <ul className={ui.sellingUnits}>
@@ -41,7 +49,7 @@ export function SellingUnitsDialog({ product, units, onClose, onSaved }: Props) 
               <SellingUnitRow key={one.id} product={product} sold={one} onSaved={onSaved} />
             ))}
           </ul>
-          {units && <AddSellingUnit product={product} variantId={sold[0]?.variantId} units={unitsFor(sold, units)} onSaved={onSaved} />}
+          {units && <AddSellingUnit product={product} variantId={variantId} units={unitsFor(sold, units)} onSaved={onSaved} />}
           <DialogActions>
             <button type="button" className={ui.secondary} onClick={onClose}>
               Done

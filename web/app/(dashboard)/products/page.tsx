@@ -2,7 +2,7 @@
 // 6.7 Products: the price list resellers see (functional spec 3.2).
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import type { ProductEditInput, ProductView, SellingUnitView, UnitView } from "@/lib/api-types";
+import type { ProductEditInput, ProductView, SellingUnitView, UnitView, VariantView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import {
   addProductFailure,
@@ -17,9 +17,11 @@ import { sellingUnitFailure, withSellingUnit } from "@/lib/dashboard/selling-uni
 import { unitChoices } from "@/lib/dashboard/units";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
+import { withVariant } from "@/lib/dashboard/variant-form";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { LoadMore } from "../_components/load-more";
 import { ProductCard, ProductRow, type Editing } from "../_components/product-row";
+import { VariantsDialog } from "../_components/product-variants";
 import { SellingUnitsDialog } from "../_components/selling-units-dialog";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
@@ -31,7 +33,8 @@ export default function ProductsPage() {
   const owner = isOwner(role);
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
-  const [selling, setSelling] = useState<number | null>(null);
+  const [selling, setSelling] = useState<{ productId: number; variantId?: number } | null>(null);
+  const [variantsOf, setVariantsOf] = useState<number | null>(null);
 
   const {
     rows: products,
@@ -75,6 +78,11 @@ export default function ProductsPage() {
     reload();
   }
 
+  function showVariant(productId: number, saved: VariantView) {
+    editProducts((all) => all.map((p) => (p.id === productId ? withVariant(p, saved) : p)));
+    reload();
+  }
+
   async function savePrice(product: ProductView, text: string): Promise<boolean> {
     const edit = basePriceEdit(product, text);
     if (!edit) return false;
@@ -89,7 +97,18 @@ export default function ProductsPage() {
     }
   }
 
-  const shared = { units, owner, editing, onEdit: setEditing, onSave: save, onPrice: savePrice, onSellingUnits: (p: ProductView) => setSelling(p.id) };
+  const openSellingUnits = (p: ProductView, variantId: number | undefined) => setSelling({ productId: p.id, variantId });
+  const shared = {
+    units,
+    owner,
+    editing,
+    onEdit: setEditing,
+    onSave: save,
+    onPrice: savePrice,
+    onSellingUnits: openSellingUnits,
+    onVariants: (p: ProductView) => setVariantsOf(p.id),
+  };
+  const productBy = (id: number | undefined | null) => products?.find((p) => p.id === id) ?? null;
 
   return (
     <>
@@ -161,8 +180,17 @@ export default function ProductsPage() {
         </>
       )}
 
+      <VariantsDialog
+        product={productBy(variantsOf)}
+        owner={owner}
+        onClose={() => setVariantsOf(null)}
+        onSaved={showVariant}
+        onAdded={reload}
+        onSellingUnits={openSellingUnits}
+      />
       <SellingUnitsDialog
-        product={products?.find((p) => p.id === selling) ?? null}
+        product={productBy(selling?.productId)}
+        variantId={selling?.variantId}
         units={units}
         onClose={() => setSelling(null)}
         onSaved={showSold}

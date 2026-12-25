@@ -12,9 +12,14 @@ export function itemKey({ sellingUnitId }: LineItem): string {
   return `s${sellingUnitId}`;
 }
 
-/** What a label calls an item: "Longganisa, Case". */
-export function itemName({ productName, unit }: { productName: string; unit: string }): string {
-  return `${productName}, ${unit}`;
+/** What a product's variant is called: "Longganisa · 500 g", or the name alone for one without a label. */
+export function lineName(productName: string, variantLabel?: string | null): string {
+  return variantLabel ? `${productName} · ${variantLabel}` : productName;
+}
+
+/** What a label calls an item: "Longganisa · 500 g, Case". */
+export function itemName({ productName, variantLabel, unit }: { productName: string; variantLabel?: string | null; unit: string }): string {
+  return `${lineName(productName, variantLabel)}, ${unit}`;
 }
 
 /** A unit a product is sold by, with what it holds: "Case of 24 Pack". */
@@ -22,9 +27,12 @@ export function unitText({ unit, contains }: { unit: string; contains: number },
   return contains === 1 ? unit : `${unit} of ${contains} ${baseUnit}`;
 }
 
-/** A unit a product can be ordered by now, at this price. */
+/** A unit a product's variant can be ordered by now, at this price. */
 export interface SoldAs extends Item {
   key: string;
+  variantId?: number;
+  /** Empty or absent for a variant without one. */
+  variantLabel?: string;
   name: string;
   unit: string;
   fractional: boolean;
@@ -42,11 +50,13 @@ interface Product {
 export function sellingUnitsOf({ id: productId, name: productName, sellingUnits = [] }: Product): SoldAs[] {
   return sellingUnits
     .filter(({ active }) => active !== false)
-    .map(({ id: sellingUnitId, unit, fractional, contains, price }) => ({
+    .map(({ id: sellingUnitId, variantId, variantLabel, unit, fractional, contains, price }) => ({
       productId,
       sellingUnitId,
       key: itemKey({ sellingUnitId }),
-      name: itemName({ productName, unit }),
+      variantId,
+      variantLabel,
+      name: itemName({ productName, variantLabel, unit }),
       unit,
       fractional,
       contains,

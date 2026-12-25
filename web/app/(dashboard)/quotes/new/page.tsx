@@ -6,11 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import type { ProductView, QuoteView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { defaultExpiry, productFractions, quoteChoices, quoteInput, quoteSaveFailure, type DraftErrors } from "@/lib/dashboard/quotes";
-import { formatMoney, manilaDate, quoteNumber } from "@/lib/format";
+import { defaultExpiry, productFractions, quoteChoices, quoteInput, quoteItems, quoteSaveFailure, type DraftErrors } from "@/lib/dashboard/quotes";
+import { manilaDate, quoteNumber } from "@/lib/format";
 import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
-import { sellingUnitsOf, unitText } from "@/lib/items";
 import { quantityAttrs } from "@/lib/quantity";
 import { Placeholder, useShell } from "../../_components/shell";
 import ui from "../../../ui.module.css";
@@ -109,19 +108,17 @@ export default function NewQuotePage() {
             sending.
           </p>
           <div className={ui.lineRows}>
-            {products.flatMap((p) => sellingUnitsOf(p).map((item) => {
+            {quoteItems(products).map((item) => {
               const error = errors.quantities?.[item.key];
               const attrs = quantityAttrs(item.fractional);
               return (
                 <div key={item.key} className={ui.lineRow}>
                   <span>
                     <label htmlFor={`qty-${item.key}`}>
-                      <strong>{p.name}</strong>
+                      <strong>{item.title}</strong>
                     </label>
                     <br />
-                    <span className={`${ui.small} ${ui.num}`}>
-                      {unitText(item, p.unit)} · {formatMoney(item.price)}
-                    </span>
+                    <span className={`${ui.small} ${ui.num}`}>{item.offer}</span>
                     {error && (
                       <>
                         <br />
@@ -144,7 +141,7 @@ export default function NewQuotePage() {
                   />
                 </div>
               );
-            }))}
+            })}
           </div>
           {errors.lines && (
             <p className={ui.fieldError} role="alert" style={{ marginTop: -8, marginBottom: 16 }}>

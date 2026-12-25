@@ -1,7 +1,7 @@
 // Pure helpers for the dashboard's quote screens, kept apart so they can be tested.
 import type { LineItem, ProductView, QuoteCountsView, QuoteInput, QuoteStatus, QuoteView, ResellerView } from "../api-types";
-import { manilaDate, quoteNumber } from "../format";
-import { itemKey, lineItem, sellingUnitsOf } from "../items";
+import { formatMoney, manilaDate, quoteNumber } from "../format";
+import { itemKey, lineItem, lineName, sellingUnitsOf, unitText, type SoldAs } from "../items";
 import { parseQuantity } from "../quantity";
 import { fieldErrors, hasStatus } from "./errors";
 
@@ -137,9 +137,22 @@ export function quoteChoices(resellers: ResellerView[], products: ProductView[])
   return { resellers: resellers.filter((r) => r.status !== "blocked"), products: products.filter((p) => p.active) };
 }
 
+/** A quantity the new-quote form asks for: `title` is what is sold and `offer` its unit and price. */
+export type QuoteItem = SoldAs & { title: string; offer: string };
+
+/** What the form offers of these products: each unit of each variant that is sold now. */
+export function quoteItems(products: ProductView[]): QuoteItem[] {
+  return products.flatMap((p) => {
+    const retired = new Set(p.variants?.filter((v) => !v.active).map((v) => v.id));
+    return sellingUnitsOf(p)
+      .filter(({ variantId }) => variantId === undefined || !retired.has(variantId))
+      .map((item) => ({ ...item, title: lineName(p.name, item.variantLabel), offer: `${unitText(item, p.unit)} · ${formatMoney(item.price)}` }));
+  });
+}
+
 /** Whether each unit the products are sold by takes decimals, by its key, which `quoteInput` reads quantities against. */
 export function productFractions(products: ProductView[]): Record<string, boolean> {
-  return Object.fromEntries(products.flatMap(sellingUnitsOf).map(({ key, fractional }) => [key, fractional]));
+  return Object.fromEntries(quoteItems(products).map(({ key, fractional }) => [key, fractional]));
 }
 
 /** What a refused save shows on the form, or null when there is nothing to show (a 401 is already on its way to sign-in). */

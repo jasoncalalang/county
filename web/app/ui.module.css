@@ -476,7 +476,14 @@ button:disabled {
   height: 56px;
   border-bottom: 1px solid var(--border);
 }
-.table tbody tr:last-child td {
+.table tbody th {
+  font-size: inherit;
+  line-height: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
+}
+.table tbody:last-of-type tr:last-child td {
   border-bottom: 0;
 }
 .table tfoot td {

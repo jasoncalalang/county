@@ -7,6 +7,7 @@ import {
   discrepancyInput,
   partyLabel,
   receivedDefaults,
+  receivedRow,
   receivedText,
   reportState,
   reportTimeline,
@@ -325,5 +326,32 @@ describe("reportState", () => {
 
   test("any other failure is failed, so that the screen can offer a retry", () => {
     for (const status of [0, 401, 403, 409, 500, 503]) expect(reportState({ status })).toEqual({ kind: "failed" });
+  });
+});
+
+// Plan PI10, W10: two sizes of one product by one unit are two lines the owner has to tell apart.
+describe("receivedRow", () => {
+  const line = (sellingUnitId: number, variantLabel: string | undefined, quantity: number) => ({
+    sellingUnitId,
+    productName: "Longganisa",
+    variantLabel,
+    unit: "pack",
+    quantity,
+  });
+
+  test("names the size and the unit of each line, over its box and on it", () => {
+    expect([line(11, "250 g", 2), line(12, "500 g", 3)].map(receivedRow)).toEqual([
+      { key: "s11", title: "Longganisa · 250 g", ordered: "Ordered 2 pack", label: "Received quantity of Longganisa · 250 g, pack" },
+      { key: "s12", title: "Longganisa · 500 g", ordered: "Ordered 3 pack", label: "Received quantity of Longganisa · 500 g, pack" },
+    ]);
+  });
+
+  test.each(["", undefined])("reads as it did for a line with the label %j", (label) => {
+    expect(receivedRow(line(11, label, 2))).toEqual({
+      key: "s11",
+      title: "Longganisa",
+      ordered: "Ordered 2 pack",
+      label: "Received quantity of Longganisa, pack",
+    });
   });
 });

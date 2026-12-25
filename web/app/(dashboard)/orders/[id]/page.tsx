@@ -11,6 +11,7 @@ import { orderHistory } from "@/lib/dashboard/orders";
 import { findReseller } from "@/lib/dashboard/resellers";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatDayTime, formatLongDate, formatMobile, formatMoney } from "@/lib/format";
+import { lineName } from "@/lib/items";
 import { PaidBadge, StatusBadge } from "../../_components/badges";
 import { DiscrepancySection } from "../../_components/discrepancy-section";
 import { useOrderActions } from "../../_components/order-actions";
@@ -86,7 +87,7 @@ export default function OrderDetailPage() {
               <tbody>
                 {order.lines.map((line, index) => (
                   <tr key={lineKey(line, index)}>
-                    <td>{line.productName}</td>
+                    <td>{lineName(line.productName, line.variantLabel)}</td>
                     <td className={ui.right}>
                       {line.quantity} {line.unit}
                     </td>

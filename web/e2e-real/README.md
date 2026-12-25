@@ -106,6 +106,10 @@ Each file is a story on its own owner, so tenants never share data.
   Case at the tier's price; the production run says 26 pack; the order and the owner's report each show two lines; the orders file
   ends with what the unit contains, the quantity in packs, the base unit and the variant's label; another business is 404 to the unit, the product
   and the selling unit.
+- `variants.spec.ts`: a product in two sizes (PI10). The owner labels it 250 g and adds 500 g at ₱210 in the dialog, after a label already
+  taken is refused, and prices 500 g at ₱190 for a tier; a reseller on the tier (JavaScript off) sees one group and orders both; the
+  confirmation, the production run and the owner's report name each size; the Audit log names both variants and the tier price's; a
+  retired size leaves her page and stays on the order; another business is 404 to both operations, with its own product too.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 

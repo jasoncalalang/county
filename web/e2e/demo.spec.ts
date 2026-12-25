@@ -4014,3 +4014,424 @@ test("phone: the selling units dialog and a price tier with a Case fit 390 px, w
   await expect(page.getByRole("listitem").filter({ hasText: "Case of 24 pack" })).toBeVisible();
   await expectFits(page, "a price tier with a wide unit");
 });
+
+// Variants (plan PI10 B, E1 to E3): one product in several sizes.
+const variantsButton = (page: Page) => page.getByRole("button", { name: /variants of Longganisa$/i }).filter({ visible: true });
+const variants = (page: Page) => page.getByRole("dialog", { name: "Variants of Longganisa" });
+async function openVariants(page: Page) {
+  await expect(variantsButton(page)).toBeVisible();
+  await variantsButton(page).click();
+}
+const variantRow = (page: Page, label: string) => variants(page).getByRole("listitem").filter({ hasText: label });
+
+/** Longganisa by the pack in 250 g at ₱110 and in 500 g at ₱210, as an owner makes it, and Aling Rosa's link. */
+async function variantBusiness(request: APIRequestContext): Promise<string> {
+  const [link] = await freshBusiness(request, CASE_SEED);
+  const id = await productIdOf(request, "Longganisa");
+  const first = await request.put(`${API}/products/${id}/variants/${await variantOf(request, id)}`, { headers: OWNER, data: { label: "250 g", active: true } });
+  expect(first.status()).toBe(200);
+  expect((await request.post(`${API}/products/${id}/variants`, { headers: OWNER, data: { label: "500 g", price: 210 } })).status()).toBe(201);
+  return link;
+}
+
+test("variants: the owner labels what she sells now and adds a second size, and is pointed to the tier prices", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CASE_SEED);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  const errors = failures(page);
+  await page.goto("/products");
+  await openVariants(page);
+  const dialog = variants(page);
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  await expect(dialog.getByRole("listitem")).toContainText("No label");
+
+  const add = dialog.getByRole("button", { name: "Add", exact: true });
+  await add.click();
+  await expect(dialog.getByText("Use 1 to 40 characters.")).toHaveCount(2);
+  await expect(dialog.getByText("Enter a price above ₱0.00.")).toBeVisible();
+  await dialog.getByLabel("Label of what you sell now").fill("250 g");
+  await dialog.getByLabel("Label of the new variant").fill("500 g");
+  await dialog.getByLabel("Price per pack").fill("210");
+  await add.click();
+
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await expect(variantRow(page, "250 g")).toContainText("pack ₱110.00");
+  await expect(variantRow(page, "500 g")).toContainText("pack ₱210.00");
+  await expect(dialog.getByRole("status")).toContainText("500 g is on sale at ₱210.00. Resellers on a price tier pay this price until you set a tier price.");
+  await expect(dialog.getByRole("link", { name: "Price tiers" })).toHaveAttribute("href", "/price-tiers");
+  await expect(dialog.getByLabel("Label of what you sell now")).toHaveCount(0);
+  await expect(dialog.getByLabel("Label of the new variant")).toHaveValue("");
+  await shot(page, "variants-phone");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(variantsButton(page)).toHaveText("2 variants");
+  await expectFits(page, "Products with a product of two variants");
+  expect(errors).toEqual([]);
+});
+
+test("variants: a refused second size leaves the first label saved and the form as typed", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CASE_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+  const dialog = variants(page);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (/\/variants/.test(r.url())) sent.push(r.method());
+  });
+  await dialog.getByLabel("Label of what you sell now").fill("250 g");
+  await dialog.getByLabel("Label of the new variant").fill("250 G");
+  await dialog.getByLabel("Price per pack").fill("210");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+
+  await expect(dialog.getByText("An active variant already has this label")).toBeVisible();
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  await expect(dialog.getByRole("listitem")).toContainText("250 g");
+  await expect(dialog.getByLabel("Label of what you sell now")).toHaveCount(0);
+  await expect(dialog.getByLabel("Label of the new variant")).toHaveValue("250 G");
+  await expect(dialog.getByLabel("Price per pack")).toHaveValue("210");
+  expect(sent).toEqual(["PUT", "POST"]);
+
+  await dialog.getByLabel("Label of the new variant").fill("500 g");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await expect(dialog.getByText("An active variant already has this label")).toHaveCount(0);
+  expect(sent).toEqual(["PUT", "POST", "POST"]);
+});
+
+test("variants: the owner renames, retires and restores a size, and sells one of them by the Case", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  await addUnits(request, "Case");
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await expect(variantsButton(page)).toBeVisible();
+  // Each size has units of its own, so the row has no one list of them to open.
+  await expect(page.getByRole("button", { name: /^Selling units/ }).filter({ visible: true })).toHaveCount(0);
+  await openVariants(page);
+
+  await variantRow(page, "500 g").getByRole("button", { name: "500 g", exact: true }).click();
+  const label = variants(page).getByLabel("Label of Longganisa · 500 g");
+  await label.fill("250 G");
+  await variants(page).getByRole("button", { name: "Save" }).click();
+  await expect(variants(page).getByText("An active variant already has this label")).toBeVisible();
+  await label.fill("<b>Half</b> kilo");
+  await variants(page).getByRole("button", { name: "Save" }).click();
+  const half = variantRow(page, "<b>Half</b> kilo");
+  await expect(half).toBeVisible();
+  await expect(variants(page).locator("b")).toHaveCount(0);
+
+  const sold = half.getByRole("switch", { name: "Sell Longganisa · <b>Half</b> kilo" });
+  await sold.click();
+  await expect(sold).not.toBeChecked();
+  await expect(half).toContainText("Retired");
+  await sold.click();
+  await expect(sold).toBeChecked();
+
+  await half.getByRole("button", { name: "Selling units of Longganisa · <b>Half</b> kilo" }).click();
+  const units = page.getByRole("dialog", { name: "Selling units of Longganisa · <b>Half</b> kilo" });
+  await expect(units.getByRole("listitem")).toHaveCount(1);
+  await units.getByLabel("Unit", { exact: true }).selectOption("Case");
+  await units.getByLabel("How many pack it contains").fill("24");
+  await units.getByLabel("Price", { exact: true }).fill("4800");
+  await units.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(units.getByRole("listitem")).toHaveCount(2);
+  await shot(page, "variant-selling-units");
+  await units.getByRole("button", { name: "Done" }).click();
+  await expect(half).toContainText("pack ₱210.00, Case of 24 pack ₱4,800.00");
+  await expect(variantRow(page, "250 g")).toContainText("pack ₱110.00");
+  await expect(variantRow(page, "250 g")).not.toContainText("Case");
+});
+
+test("variants: Escape in a label's editor cancels the rename alone, and the next one closes the dialog", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+  const dialog = variants(page);
+  await dialog.getByLabel("Label of the new variant").fill("1 kg");
+  await dialog.getByLabel("Price per pack").fill("400");
+  await variantRow(page, "500 g").getByRole("button", { name: "500 g", exact: true }).click();
+  const label = dialog.getByLabel("Label of Longganisa · 500 g");
+  await label.fill("Half kilo");
+  await label.press("Escape");
+
+  await expect(label).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(variantRow(page, "500 g").getByRole("button", { name: "500 g", exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Label of the new variant")).toHaveValue("1 kg");
+  await expect(dialog.getByLabel("Price per pack")).toHaveValue("400");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("variants: a restore refused for its label is forgotten once the size is renamed", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const id = await productIdOf(request, "Longganisa");
+  const { id: old } = await (await request.post(`${API}/products/${id}/variants`, { headers: OWNER, data: { label: "1 kg", price: 400 } })).json();
+  expect((await request.put(`${API}/products/${id}/variants/${old}`, { headers: OWNER, data: { label: "500 g", active: false } })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+
+  const retired = variants(page).getByRole("listitem").filter({ hasText: "₱400.00" });
+  const sell = retired.getByRole("switch");
+  await sell.click();
+  await expect(retired.getByRole("alert")).toHaveText("An active variant already has this label");
+  await expect(sell).not.toBeChecked();
+  await retired.getByRole("button", { name: "500 g", exact: true }).click();
+  await retired.getByLabel("Label of Longganisa · 500 g").fill("500 g old");
+  await retired.getByRole("button", { name: "Save" }).click();
+  await expect(retired.getByRole("button", { name: "500 g old", exact: true })).toBeVisible();
+  await expect(retired.getByRole("alert")).toHaveCount(0);
+  await sell.click();
+  await expect(sell).toBeChecked();
+});
+
+test("variants: staff read them and have no control, and the API refuses them", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const id = await productIdOf(request, "Longganisa");
+  const first = await variantOf(request, id);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  expect((await request.post(`${API}/products/${id}/variants`, { headers: OWNER, data: { label: "1 kg", price: 400 } })).status()).toBe(403);
+  expect((await request.put(`${API}/products/${id}/variants/${first}`, { headers: OWNER, data: { label: "Small", active: false } })).status()).toBe(403);
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await expect(variantsButton(page)).toHaveText("2 variants");
+  await openVariants(page);
+  await expect(variantRow(page, "250 g")).toContainText("pack ₱110.00");
+  await expect(variantRow(page, "500 g")).toContainText("Active");
+  const dialog = variants(page);
+  await expect(dialog.getByRole("switch")).toHaveCount(0);
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByRole("button")).toHaveText(["Done"]);
+});
+
+test("phone: the variants dialog fits 390 px, with a label of 40 wide characters", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const id = await productIdOf(request, "Longganisa");
+  const wideLabel = unbroken("W", 40);
+  expect((await request.post(`${API}/products/${id}/variants`, { headers: OWNER, data: { label: wideLabel, price: 9999999999.99 } })).status()).toBe(201);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  await openVariants(page);
+  const dialog = variants(page);
+  const wide = variantRow(page, wideLabel);
+  await expect(wide).toBeVisible();
+  const { scrollWidth, clientWidth } = await dialog.evaluate((d) => ({ scrollWidth: d.scrollWidth, clientWidth: d.clientWidth }));
+  expect(scrollWidth, `the dialog's content is ${scrollWidth} px wide in ${clientWidth} px`).toBeLessThanOrEqual(clientWidth);
+  await expectInView(wide.getByRole("switch"), "the switch of the wide variant");
+  await expectInView(wide.getByRole("button", { name: /^Selling units/ }), "Selling units of the wide variant");
+  await wide.getByRole("button", { name: wideLabel, exact: true }).click();
+  await expectInView(dialog.getByRole("button", { name: "Cancel" }), "Cancel of the label editor");
+});
+
+test("variants: a price tier has a product's sizes under its name, and a price for each", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json();
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/price-tiers/${tier.id}`);
+  const table = page.getByRole("table");
+  await expect(table.getByRole("rowheader", { name: "Longganisa" })).toHaveCount(1);
+  await expect(table.getByRole("cell", { name: "Longganisa" })).toHaveCount(0);
+  const half = table.getByRole("row", { name: /^500 g pack/ });
+  await half.getByRole("button", { name: "Base price" }).click();
+  await table.getByLabel("Tier price of Longganisa · 500 g, pack").fill("190");
+  await table.getByRole("button", { name: "Save" }).click();
+  await expect(half.getByRole("button", { name: "₱190.00" })).toBeVisible();
+  await expect(table.getByRole("row", { name: /^250 g pack/ }).getByRole("button", { name: "Base price" })).toBeVisible();
+
+  await page.setViewportSize({ width: PHONE, height: 844 });
+  await expect(page.getByRole("listitem").getByText("Longganisa", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("listitem").getByText("500 g", { exact: true })).toBeVisible();
+  await expectFits(page, "a price tier with a product of two variants");
+  await shot(page, "tier-variants-phone");
+});
+
+test("variants: a new quote asks for each size that is sold, and not for a retired one", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  const id = await productIdOf(request, "Longganisa");
+  const added = await request.post(`${API}/products/${id}/variants`, { headers: OWNER, data: { label: "1 kg", price: 400 } });
+  const { id: big } = await added.json();
+  expect((await request.put(`${API}/products/${id}/variants/${big}`, { headers: OWNER, data: { label: "1 kg", active: false } })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/quotes/new");
+  await expect(page.getByText("Longganisa · 250 g", { exact: true })).toBeVisible();
+  await expect(page.getByText("Longganisa · 500 g", { exact: true })).toBeVisible();
+  await expect(page.getByRole("spinbutton")).toHaveCount(2);
+  await expectFits(page, "a new quote with a product of two variants");
+  await page.getByLabel("Reseller", { exact: true }).selectOption({ label: "Aling Rosa" });
+  await page.getByLabel("Quantity of Longganisa · 500 g, pack").fill("3");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("row", { name: /3 pack ₱210.00 ₱630.00/ })).toBeVisible();
+});
+
+/** Two packs of 250 g and three of 500 g, as the lines of an order or a quote. */
+async function sizeLines(request: APIRequestContext): Promise<{ sellingUnitId: number; quantity: number }[]> {
+  const { items } = await (await request.get(`${API}/products`, { headers: OWNER })).json();
+  const sold = items.find((product: { name: string }) => product.name === "Longganisa").sellingUnits as { id: number; variantLabel: string }[];
+  return [["250 g", 2] as const, ["500 g", 3] as const].map(([label, quantity]) => ({ sellingUnitId: sold.find((s) => s.variantLabel === label)!.id, quantity }));
+}
+
+/** An order of both sizes, placed through the reseller's link. */
+async function orderSizes(request: APIRequestContext, link: string): Promise<number> {
+  const placed = await request.post(`${resellerApi(link)}/orders`, { data: { idempotencyKey: randomUUID(), lines: await sizeLines(request), note: "" } });
+  expect(placed.status()).toBe(201);
+  return (await placed.json()).id;
+}
+
+test("variants: an order, a quote, the orders list and the production run name the size", async ({ browser, baseURL, request }) => {
+  const link = await variantBusiness(request);
+  const orderId = await orderSizes(request, link);
+  await confirmOrder(request, orderId);
+  const quote = await request.post(`${API}/quotes`, {
+    headers: OWNER,
+    data: { resellerId: await resellerIdOf(request, "Aling Rosa"), expiresOn: "2099-12-31", lines: await sizeLines(request) },
+  });
+  expect(quote.status()).toBe(201);
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  await expect(page.getByText("2 pack Longganisa · 250 g, 3 pack Longganisa · 500 g").filter({ visible: true })).toBeVisible();
+  for (const path of [`/orders/${orderId}`, `/quotes/${(await quote.json()).id}`]) {
+    await page.goto(path);
+    await expect(page.getByRole("row", { name: "Longganisa · 250 g 2 pack ₱110.00 ₱220.00" })).toBeVisible();
+    await expect(page.getByRole("row", { name: "Longganisa · 500 g 3 pack ₱210.00 ₱630.00" })).toBeVisible();
+  }
+  await page.goto("/production-run");
+  await expect(page.getByRole("row", { name: "Longganisa · 250 g pack 2 1" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Longganisa · 500 g pack 3 1" })).toBeVisible();
+  // What is printed is the page.
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("cell", { name: "Longganisa · 500 g" })).toBeVisible();
+});
+
+test("variants: the owner reports a short delivery of one size, and the report names it", async ({ browser, baseURL, request }) => {
+  const link = await variantBusiness(request);
+  const orderId = await orderSizes(request, link);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto(`/orders/${orderId}`);
+  await page.getByRole("button", { name: "Report a short delivery" }).click();
+  const form = page.getByRole("dialog", { name: "Report a short delivery" });
+  await expect(form.getByRole("spinbutton")).toHaveCount(2);
+  await expect(form.getByText("Longganisa · 250 g", { exact: true })).toBeVisible();
+  await expect(form.getByText("Longganisa · 500 g", { exact: true })).toBeVisible();
+  await form.getByLabel("Received quantity of Longganisa · 250 g, pack").fill("1");
+  await form.getByLabel("Received quantity of Longganisa · 500 g, pack").fill("1");
+  await form.getByRole("button", { name: "File report" }).click();
+  const report = page.getByRole("region", { name: "Delivery report" });
+  await expect(report.getByRole("row", { name: "Longganisa · 250 g 1 of 2 pack ₱110.00 short" })).toBeVisible();
+  await expect(report.getByRole("row", { name: "Longganisa · 500 g 1 of 3 pack ₱420.00 short" })).toBeVisible();
+});
+
+test("variants: the Audit log names the size a change is about, as text", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const size = { productName: "Longganisa", variantLabel: MARKUP };
+  const seeded = await request.post(`${API}/__audit`, {
+    data: {
+      entries: [
+        { ...size, action: "variant_created", changes: [{ field: "label", from: null, to: MARKUP }] },
+        { ...size, action: "variant_updated", changes: [{ field: "label", from: "", to: MARKUP }] },
+        { ...size, action: "selling_unit_updated", sellingUnitUnit: "Case", changes: [{ field: "price", from: "210.00", to: "190.00" }] },
+      ],
+    },
+  });
+  expect(seeded.status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/audit-log");
+  await expect(page.getByText(`Added variant ${MARKUP} of product Longganisa`).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(`Changed variant ${MARKUP} of product Longganisa`).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(`Changed the unit Case of product Longganisa · ${MARKUP}`).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(`Label: none → ${MARKUP}`).filter({ visible: true })).toHaveCount(2);
+});
+
+test("variants: the link to the price tiers leaves the dialog behind, and Back opens it again", async ({ browser, baseURL, request }) => {
+  await variantBusiness(request);
+  await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+  await variants(page).getByLabel("Label of the new variant").fill("1 kg");
+  await variants(page).getByLabel("Price per pack").fill("400");
+  await variants(page).getByRole("button", { name: "Add", exact: true }).click();
+  await variants(page).getByRole("link", { name: "Price tiers" }).click();
+  await expect(page.getByRole("heading", { name: "Price tiers", level: 1 })).toBeVisible();
+  // The router keeps the page it left. A modal dialog still open on it would take every click.
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll("dialog:modal").length), "modal dialogs left open").toBe(0);
+  await page.getByRole("link", { name: "Prices", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name: "Gold", level: 1 })).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(variants(page)).toBeVisible();
+  await variants(page).getByRole("button", { name: "Done" }).click();
+  await expect(variants(page)).toHaveCount(0);
+});
+
+test("variants: from a second size to an order of both, on a phone with JavaScript off for the reseller", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CASE_SEED);
+  const tier = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json();
+  const rosa = await resellerIdOf(request, "Aling Rosa");
+  expect((await request.put(`${API}/resellers/${rosa}/price-tier`, { headers: OWNER, data: { priceTierId: tier.id } })).status()).toBe(200);
+
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  await openVariants(page);
+  const dialog = variants(page);
+  await dialog.getByLabel("Label of what you sell now").fill("250 g");
+  await dialog.getByLabel("Label of the new variant").fill("500 g");
+  await dialog.getByLabel("Price per pack").fill("210");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await dialog.getByRole("link", { name: "Price tiers" }).click();
+  await page.getByRole("link", { name: "Prices", exact: true }).filter({ visible: true }).click();
+  const card = page.getByRole("listitem").filter({ hasText: "Longganisa" });
+  await card.getByRole("button", { name: "Base price" }).last().click();
+  await card.getByLabel("Tier price of Longganisa · 500 g, pack").fill("190");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByRole("button", { name: "₱190.00" })).toBeVisible();
+
+  const phone = await browser.newContext({ javaScriptEnabled: false, viewport: { width: PHONE, height: 844 } });
+  const reseller = await phone.newPage();
+  await reseller.goto(link);
+  await expect(reseller.getByRole("group", { name: "Longganisa" })).toHaveCount(1);
+  await expect(reseller.getByText("Longganisa", { exact: true })).toHaveCount(1);
+  await expect(reseller.getByText("₱110.00")).toBeVisible();
+  await expect(reseller.getByText("₱190.00")).toBeVisible();
+  await expectFits(reseller, "the order page with a product of two variants");
+  await shot(reseller, "variants-order-page");
+  await reseller.getByLabel("Quantity of Longganisa · 250 g, pack").fill("2");
+  await reseller.getByLabel("Quantity of Longganisa · 500 g, pack").fill("3");
+  await reseller.getByRole("button", { name: "Place order" }).click();
+  await expect(reseller.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
+  await expect(reseller.getByRole("row", { name: "Longganisa · 250 g 2 pack × ₱110.00 ₱220.00" })).toBeVisible();
+  await expect(reseller.getByRole("row", { name: "Longganisa · 500 g 3 pack × ₱190.00 ₱570.00" })).toBeVisible();
+  await expectFits(reseller, "the confirmation of an order of two variants");
+  await shot(reseller, "variants-confirmation");
+  await phone.close();
+});
+
+test("variants: a retired size leaves the reseller's page, and what was ordered keeps its label", async ({ browser, baseURL, request }) => {
+  const link = await variantBusiness(request);
+  const orderId = await orderSizes(request, link);
+  await confirmOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openVariants(page);
+  await variants(page).getByRole("switch", { name: "Sell Longganisa · 500 g" }).click();
+  await expect(variantRow(page, "500 g")).toContainText("Retired");
+
+  const phone = await browser.newContext({ javaScriptEnabled: false, viewport: { width: PHONE, height: 844 } });
+  const reseller = await phone.newPage();
+  await reseller.goto(link);
+  await expect(reseller.getByText("Longganisa · 250 g", { exact: true })).toBeVisible();
+  await expect(reseller.getByRole("spinbutton")).toHaveCount(1);
+  await expect(reseller.getByText("500 g")).toHaveCount(0);
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await expect(reseller.getByRole("cell", { name: "Longganisa · 500 g" })).toBeVisible();
+  await phone.close();
+
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByRole("row", { name: "Longganisa · 500 g 3 pack ₱210.00 ₱630.00" })).toBeVisible();
+  await page.goto("/production-run");
+  await expect(page.getByRole("row", { name: "Longganisa · 250 g pack 2 1" })).toBeVisible();
+  await expect(page.getByRole("row", { name: "Longganisa · 500 g pack 3 1" })).toBeVisible();
+});

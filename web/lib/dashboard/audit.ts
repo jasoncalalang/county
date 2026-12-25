@@ -1,5 +1,6 @@
 import type { AuditArea, AuditEntryView } from "../api-types";
 import { formatClock, formatLongDate, formatMoney, quoteNumber } from "../format";
+import { lineName } from "../items";
 import { WEEKDAYS } from "./business-form";
 
 // The Audit log screen's words (plan PI6): what each entry did, the fields it changed, who made
@@ -30,9 +31,12 @@ function called(kind: string, name: string | null): string {
   return name ? `${kind} ${name}` : `a ${kind}`;
 }
 
-type Names = Pick<AuditEntryView, "productName" | "tierName" | "resellerName" | "quoteNumber" | "staffName" | "unitName" | "sellingUnitUnit">;
+type Names = Pick<AuditEntryView, "productName" | "tierName" | "resellerName" | "quoteNumber" | "staffName" | "unitName" | "sellingUnitUnit" | "variantLabel">;
 
 const product = (e: Names) => called("product", e.productName);
+/** The product with the size a unit or a price is of: "product Longganisa · 500 g". */
+const sized = (e: Names) => lineName(product(e), e.variantLabel);
+const variant = (e: Names) => (e.variantLabel === "" ? "the variant" : called("variant", e.variantLabel ?? null));
 const tier = (e: Names) => called("price tier", e.tierName);
 const reseller = (e: Names) => called("reseller", e.resellerName);
 const quote = (e: Names) => (e.quoteNumber === null ? "a quote" : `quote ${quoteNumber(e.quoteNumber)}`);
@@ -47,8 +51,8 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   product_updated: (e) => `Changed ${product(e)}`,
   price_tier_created: (e) => `Added ${tier(e)}`,
   price_tier_updated: (e) => `Changed ${tier(e)}`,
-  tier_price_set: (e) => `Set ${price(e)} of ${product(e)} for ${tier(e)}`,
-  tier_price_cleared: (e) => `Cleared ${price(e)} of ${product(e)} for ${tier(e)}`,
+  tier_price_set: (e) => `Set ${price(e)} of ${sized(e)} for ${tier(e)}`,
+  tier_price_cleared: (e) => `Cleared ${price(e)} of ${sized(e)} for ${tier(e)}`,
   reseller_tier_changed: (e) => `Changed the price tier of ${reseller(e)}`,
   reseller_created: (e) => `Added ${reseller(e)}`,
   reseller_updated: (e) => `Changed ${reseller(e)}`,
@@ -70,8 +74,10 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   quote_cancelled: (e) => `Cancelled ${quote(e)}`,
   unit_created: (e) => `Added ${unit(e)}`,
   unit_updated: (e) => `Changed ${unit(e)}`,
-  selling_unit_created: (e) => `Added ${sellingUnit(e)} to ${product(e)}`,
-  selling_unit_updated: (e) => `Changed ${sellingUnit(e)} of ${product(e)}`,
+  variant_created: (e) => `Added ${variant(e)} of ${product(e)}`,
+  variant_updated: (e) => `Changed ${variant(e)} of ${product(e)}`,
+  selling_unit_created: (e) => `Added ${sellingUnit(e)} to ${sized(e)}`,
+  selling_unit_updated: (e) => `Changed ${sellingUnit(e)} of ${sized(e)}`,
 };
 
 /** What the entry did, in one sentence with the names it refers to. */
@@ -97,6 +103,7 @@ const dayCutoffs = (value: string) =>
 /** How each field the API records is called, and how its stored text reads. */
 const FIELDS: Record<string, { label: string; value: (stored: string) => string }> = {
   name: { label: "Name", value: text },
+  label: { label: "Label", value: (stored) => stored || "none" },
   unit: { label: "Unit", value: text },
   price: { label: "Price", value: (stored) => formatMoney(Number(stored)) },
   active: { label: "Active", value: yesNo },

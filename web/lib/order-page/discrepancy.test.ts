@@ -349,6 +349,33 @@ describe("a report on an order by the case and by the pack", () => {
   });
 });
 
+// Plan PI10, W4.
+describe("a report on an order of two variants of a product", () => {
+  const [ham] = order.lines;
+  const lines = [{ ...ham, variantLabel: "250 g" }, { ...ham, sellingUnitId: 12, variantLabel: "500 g" }];
+
+  test("the form tells the two lines apart, by their titles and by the names of their boxes", async () => {
+    routes[`GET ${O}`] = () => ({ status: 200, body: { ...order, lines } });
+    const page = await (await showDiscrepancy(TOKEN, "41", fakeFetch)).text();
+
+    expect(page).toContain("<b>Longganisa Hamonado · 250 g</b>");
+    expect(page).toContain("<b>Longganisa Hamonado · 500 g</b>");
+    expect(page).toContain('aria-label="Received quantity of Longganisa Hamonado · 250 g, pack"');
+    expect(page).toContain('aria-label="Received quantity of Longganisa Hamonado · 500 g, pack"');
+  });
+
+  test("the report names the variant of each line, with markup in a label as text", async () => {
+    const [reported] = report.lines;
+    const filed = [{ ...reported, variantLabel: "250 g" }, { ...reported, sellingUnitId: 12, variantLabel: "<img src=x>" }];
+    routes[`GET ${D}`] = () => ({ status: 200, body: { ...report, lines: filed } });
+    const page = await (await showDiscrepancy(TOKEN, "41", fakeFetch)).text();
+
+    expect(page).toContain("<td>Longganisa Hamonado · 250 g</td>");
+    expect(page).toContain("<td>Longganisa Hamonado · &lt;img src=x&gt;</td>");
+    expect(page).not.toContain("<img");
+  });
+});
+
 describe("the report", () => {
   test("a report the reseller filed shows the lines, shortfall and note, and waits for the supplier", async () => {
     routes[`GET ${D}`] = () => ({ status: 200, body: report });

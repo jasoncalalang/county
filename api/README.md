@@ -396,7 +396,7 @@ counts again. A variant added to a tracked product starts at 0. Once counted, a 
 `expectedOnHand` any more it is 409 ("Stock on hand is now 7"). A count of what is there already is a movement of 0. Both answer 201 with the
 level and the movement, and 200 with the first answer's movement when the key is sent again with the same reason, figure and note, also after tracking stopped;
 the key with anything else is 409. A quantity is at most 9,999,999.999, with up to three decimals, and whole unless the base unit takes fractions.
-`PUT /stock/{variantId}/reorder-point` takes `{reorderPoint}`, null for none: a variant on sale is `low` while what is available is at or under it.
+`PUT /stock/{variantId}/reorder-point` takes `{reorderPoint}`, null for none, and a body that leaves it out clears it too: a variant on sale is `low` while what is available is at or under it.
 `GET /stock?limit=&after=&low=true` pages through the variants of tracked products, `GET /products/{id}/stock` has the variants of one, tracked or not,
 `GET /stock/{variantId}/movements` pages through what changed one, newest first, with who did it, and `GET /stock/{variantId}/open-orders` has the number of orders
 that hold it and the first 50 by delivery date. On an untracked product, an adjustment, a count, a reorder point and a stop are 409; an unknown id and

@@ -214,6 +214,17 @@ describe.each<[string, string, Press]>([
     await press(api, key);
     expect(keysOf(sent)).toEqual(["k1", "k1", "k1", "k1", "k1", "k2"]);
   });
+
+  // Edited after a 502 it is a 409, and "try again" does not say that the first press was saved.
+  it("is the same after a conflict until the figures now are shown", async () => {
+    const key = keys();
+    const unread = fakeApi([refusal(409)], lost());
+    expect(await press(unread.api, key)).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+    const read = fakeApi([refusal(409), refusal(409)]);
+    expect(await press(read.api, key)).toMatchObject({ kind: "changed" });
+    await press(read.api, key);
+    expect(keysOf([...unread.sent, ...read.sent])).toEqual(["k1", "k1", "k2"]);
+  });
 });
 
 describe("a conflict", () => {

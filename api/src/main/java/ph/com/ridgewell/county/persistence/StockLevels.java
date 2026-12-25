@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.persistence;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.TypedQuery;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
@@ -30,6 +31,16 @@ public class StockLevels {
   private static final String COMMITTED =
       "select v.id, sum(l.baseQuantity)" + HOLDING + " group by v.id";
 
+  private static final String OF_ORDER =
+      "select v.id, sum(l.baseQuantity) from OrderLine l"
+          + ProductVariant.OF_ORDER_LINE
+          + " where l.tenantId = :tenant and l.orderId = :order group by v.id";
+
+  private static final String TRACKED =
+      "select v.id from ProductVariant v"
+          + " join Product p on p.tenantId = v.tenantId and p.id = v.productId"
+          + " where v.tenantId = :tenant and v.id in :variants and p.stockTracked = true";
+
   /**
    * The levels of these variants of the business, held for writing by ascending id: the last lock
    * of a transaction. What is on hand is read here as it is locked, so a level is never loaded
@@ -42,10 +53,23 @@ public class StockLevels {
         .list();
   }
 
-  /** Why a level becomes this much, with the note and the key of the request that says so. */
-  record Change(StockRules.Reason reason, BigDecimal onHand, String note, UUID idempotencyKey) {
+  /**
+   * Why a level becomes this much: with the note and the key of a request by hand, or the order a
+   * delivery is of.
+   */
+  record Change(
+      StockRules.Reason reason, BigDecimal onHand, String note, UUID idempotencyKey, Long orderId) {
     static Change opening(BigDecimal counted) {
-      return new Change(StockRules.Reason.OPENING, counted, "", null);
+      return new Change(StockRules.Reason.OPENING, counted, "", null, null);
+    }
+
+    static Change byHand(
+        StockRules.Reason reason, BigDecimal onHand, String note, UUID idempotencyKey) {
+      return new Change(reason, onHand, note, idempotencyKey, null);
+    }
+
+    static Change delivered(BigDecimal onHand, long orderId) {
+      return new Change(StockRules.Reason.DELIVERED, onHand, "", null, orderId);
     }
   }
 
@@ -58,12 +82,47 @@ public class StockLevels {
     movement.onHandAfter = change.onHand();
     movement.reason = change.reason().wire();
     movement.note = change.note();
+    movement.orderId = change.orderId();
     movement.actorUserId = caller.userId();
     movement.at = at;
     movement.idempotencyKey = change.idempotencyKey();
     movement.persist();
     level.onHand = change.onHand();
     return movement;
+  }
+
+  /** The levels of every variant on an order this transaction holds, tracked or not. */
+  List<StockLevel> held(SalesOrder order) {
+    return held(order.tenantId, quantities(order).keySet());
+  }
+
+  /**
+   * Takes a delivered order off what is on hand of its tracked variants, whatever is left: the
+   * goods are gone. The levels are the order's, held: whoever starts or stops tracking holds them
+   * too, so which variants are tracked is final for a statement after them, with no product locked.
+   */
+  void delivered(SalesOrder order, List<StockLevel> held, Caller caller, Instant at) {
+    var quantities = quantities(order);
+    var tracked =
+        ProductVariant.getEntityManager()
+            .createQuery(TRACKED, Long.class)
+            .setParameter("tenant", order.tenantId)
+            .setParameter("variants", quantities.keySet())
+            .getResultList();
+    for (var level : held)
+      if (tracked.contains(level.variantId)) {
+        var left = StockRules.delivered(level.onHand, quantities.get(level.variantId));
+        move(level, Change.delivered(left, order.id), caller, at);
+      }
+  }
+
+  /** How much an order has of each of its variants, in the base unit. */
+  private static Map<Long, BigDecimal> quantities(SalesOrder order) {
+    return sums(
+        OrderLine.getEntityManager()
+            .createQuery(OF_ORDER, Object[].class)
+            .setParameter("tenant", order.tenantId)
+            .setParameter("order", order.id));
   }
 
   /** The movement of the business that this key wrote, whichever variant it is of. */
@@ -77,14 +136,18 @@ public class StockLevels {
    * base unit; a variant none of them holds is not in it.
    */
   Map<Long, BigDecimal> committed(long tenantId, Collection<Long> variants) {
-    Map<Long, BigDecimal> committed = new HashMap<>();
-    for (Object[] row :
+    return sums(
         OrderLine.getEntityManager()
             .createQuery(COMMITTED, Object[].class)
             .setParameter("tenant", tenantId)
             .setParameter("variants", variants)
-            .setParameter("holding", SalesOrder.OPEN)
-            .getResultList()) committed.put((Long) row[0], (BigDecimal) row[1]);
-    return committed;
+            .setParameter("holding", SalesOrder.OPEN));
+  }
+
+  /** The rows of a query for a variant's id and a sum, by that id. */
+  private static Map<Long, BigDecimal> sums(TypedQuery<Object[]> query) {
+    Map<Long, BigDecimal> sums = new HashMap<>();
+    for (Object[] row : query.getResultList()) sums.put((Long) row[0], (BigDecimal) row[1]);
+    return sums;
   }
 }

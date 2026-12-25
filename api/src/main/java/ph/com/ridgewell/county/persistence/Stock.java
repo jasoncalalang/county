@@ -191,7 +191,8 @@ public class Stock {
     }
     checkTracked(product);
     var change =
-        new StockLevels.Change(key.reason(), after.apply(level.onHand), key.note(), key.id());
+        StockLevels.Change.byHand(
+            key.reason(), after.apply(level.onHand), key.note(), key.id());
     return new Outcome(false, lists.change(levels.move(level, change, caller, Times.now(clock))));
   }
 

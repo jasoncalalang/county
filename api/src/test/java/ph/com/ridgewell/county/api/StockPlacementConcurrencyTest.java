@@ -171,6 +171,62 @@ class StockPlacementConcurrencyTest {
         Map.of("lines[0].quantity", "Only 5 Pack of Tocino 250 g left"));
   }
 
+  /** Delivers a confirmed order for 6 of the 250 g Tocino, in a delivery not committed yet. */
+  private static BlockedRequest.Held deliveringSix(StockShop s, long order) {
+    return c -> {
+      TestSql.one(c, "SELECT id FROM sales_order WHERE id = ? FOR NO KEY UPDATE", order);
+      hold(c, s.small());
+      TestSql.execute(
+          c, "UPDATE stock_level SET on_hand = on_hand - 6 WHERE variant_id = ?", s.small());
+      TestSql.execute(
+          c,
+          "UPDATE sales_order SET status = 'delivered', delivered_at = now() WHERE id = ?",
+          order);
+    };
+  }
+
+  /** Order 1 of the shop, confirmed: Rosa's, for 6 of the 250 g Tocino. */
+  private long confirmedSix(StockShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long order = s.order(c, "confirmed", line(s.smallPack(), "6"));
+      TestSql.execute(c, "UPDATE business SET next_order_number = 2 WHERE id = ?", s.tenant());
+      return order;
+    }
+  }
+
+  // T17. What open orders hold is read after the levels: a delivery is not subtracted twice.
+  @Test
+  void aPlacementThatWaitedForADeliveryDoesNotCountTheDeliveredOrderAgain() throws Exception {
+    var s = shop("stock-race-delivered", "10");
+    BlockedRequest.whileHeld(
+            source,
+            deliveringSix(s, confirmedSix(s)),
+            true,
+            () -> place(s.benToken(), by(s.smallPack(), "4")))
+        .then()
+        .statusCode(201)
+        .body("number", is(2));
+  }
+
+  // T17
+  @Test
+  @TestSecurity(
+      user = "stock-race-quote-delivered",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-race-quote-delivered")})
+  void anAcceptanceThatWaitedForADeliveryDoesNotCountTheDeliveredOrderAgain() throws Exception {
+    var s = shop("stock-race-quote-delivered", "10");
+    long quote = StockQuoteApiTest.sent(s, by(s.smallPack(), "4"));
+    BlockedRequest.whileHeld(
+            source,
+            deliveringSix(s, confirmedSix(s)),
+            true,
+            () -> StockQuoteApiTest.accept(s.rosaToken(), quote))
+        .then()
+        .statusCode(201)
+        .body("number", is(2));
+  }
+
   /** A shop with plenty of both sizes of Tocino, tracked. */
   private StockShop plenty(String subject) throws SQLException {
     var s = shop(subject, "100");

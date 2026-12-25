@@ -412,10 +412,10 @@ Logic in `web/lib/dashboard/stock.ts` with tests; pages and dialogs only wire an
 - **Who did it.** A history line's actor is `auditActor(movement)`: always the role, direction
   controls stripped, "Owner" or "Staff" for no name. Not the bare name `orderHistory` shows.
 - **Keys.** A dialog makes one idempotency key and sends it on every press until the save is
-  settled: by a success, by a 422, or by a 409 once the dialog shows the figures now. The next
-  press then takes a new key. A lost answer, a 5xx and any other status, such as a 429 from the
-  edge, leave the key as it is, because an earlier press may have been saved. The same save sent
-  again is then a 200; an edited one is a 409, never "saved" (decision 23).
+  settled: by a success, or by a 409 once the dialog shows the figures now. The next press then
+  takes a new key. A lost answer and any other status, a 422, a 5xx or a 429 from the edge, leave
+  the key as it is, because an earlier press may have been saved. The same save sent again is then
+  a 200; an edited one is a 409, never "saved" (decision 23).
 - **A 409.** The web never parses a figure out of a Problem's sentence. After a 409 on adjust,
   count or start, it re-reads `GET /products/{id}/stock`. If the product is no longer tracked
   (adjust, count) or already tracked (start), the dialog closes with that message. Otherwise it
@@ -553,7 +553,7 @@ call succeeding. Rows come from `CatalogFixtures` and `SizeShop`, which write ev
 | K6 | With the higher-id stock row held, a deliver whose order names that variant first holds the lower-id row and waits on the higher | same | waits holding none, or the higher first |
 | K7 | A holder holds the product's stock rows and delivers an open order of it; a start sent with the promised figure from before waits on those rows, then is 409 | same | 200 |
 | W1 | Row sentences, short by, the low mark | `web/lib/dashboard/stock.test.ts` (new) | function missing |
-| W2 | The adjust form: each bound, the body it builds, the direction per reason. The key: the same on the next press while no answer has come, after a 500, 502, 504 or 429, and after a 409 whose re-read fails; new after a 201, a 422 and a 409 that shows the figures now. A 409 where the re-read shows the product tracked keeps the dialog open with the figure now and never reads as saved; one where it is untracked closes with "no longer tracked" | same | missing |
+| W2 | The adjust form: each bound, the body it builds, the direction per reason. The key: the same on the next press while no answer has come, after a 422, 500, 502, 504 or 429, and after a 409 whose re-read fails; new after a 201 and a 409 that shows the figures now. A 409 where the re-read shows the product tracked keeps the dialog open with the figure now and never reads as saved; one where it is untracked closes with "no longer tracked" | same | missing |
 | W3 | The count form sends `expectedOnHand` as loaded. After a 409 it re-reads the product's stock and the next body carries that figure; the text of the Problem is not parsed. The three 409s (stale, key already used, not tracked) give: figure now, figure now, closed. The key rule as W2 | same | missing |
 | W4 | The opening form needs a count for every variant, shows promised and available, and sends each `expectedCommitted` as loaded; a 409 re-reads and shows the promised figures now; "already tracked" closes | same | missing |
 | W5 | A 404 from `GET /stock` reads as an older server; a product with no `stockTracked` shows no control; staff get no owner action; `navFor` is unchanged for owner and staff | same, `roles.test.ts` | missing; the `navFor` half is a guard (mutation: a Stock item in `NAV`) |
@@ -690,7 +690,9 @@ PR B:
 23. The key of a save outlives every answer that does not say whether it was saved. Changed after
     the first review of PR A: this plan ended it on any HTTP answer, so a 502 for an adjustment
     that was saved led to a second one, against T8 and ADR 0023 Decision 3. A status only the
-    edge gives (429) keeps it too, for the same reason.
+    edge gives (429) keeps it too, for the same reason. So does a 422, since the second review:
+    the API reads the body before the key, so a 422 can follow an earlier press that was saved.
+    Decided by Claude under Jason's delegation of 2026-12-03.
 
 ### Asked of Jason, answered by Claude on his behalf
 
@@ -762,6 +764,8 @@ Where the build or its review found this plan wrong. PR B goes by these.
 - **The history page** is `/stock/{variantId}?product={productId}`: only the product's stock has
   the variant's figures. Without `product` it says "Stock not found". Link to it with `stockPath`.
 - **Keys** follow decision 23, not "until an answer arrives, whatever its status".
+- **`StockRules.total`, not `quantity`,** is the rule of `counted`, `counts[i].counted` and
+  `reorderPoint` in the table of section 3: it allows 0, and `quantity` refuses it.
 - **T16** left out a zero with a huge exponent. `0e-100000` is within every bound, and the
   arithmetic wrote out its decimals while the level was held. `StockRules` answers any zero as a
   plain 0. A decimal that `StockRules` does not bound needs `@Digits`.

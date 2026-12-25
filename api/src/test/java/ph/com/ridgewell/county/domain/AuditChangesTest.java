@@ -16,7 +16,7 @@ class AuditChangesTest {
   private static Results.Product product(
       String name, String unit, String price, boolean active, String minimum) {
     return new Results.Product(
-        7, name, unit, "pack".equals(unit) ? 1 : 2, "kg".equals(unit), new BigDecimal(price), active, new BigDecimal(minimum), List.of(), List.of());
+        7, name, unit, "pack".equals(unit) ? 1 : 2, "kg".equals(unit), new BigDecimal(price), active, new BigDecimal(minimum), false, List.of(), List.of());
   }
 
   private static final Results.Product HAMONADO = product("Hamonado", "pack", "120.00", true, "0");
@@ -60,7 +60,7 @@ class AuditChangesTest {
 
   private static Results.Product siomai(String name, long unitId, boolean fractional) {
     return new Results.Product(
-        7, name, "Tray", unitId, fractional, new BigDecimal("120"), true, BigDecimal.ZERO, List.of(), List.of());
+        7, name, "Tray", unitId, fractional, new BigDecimal("120"), true, BigDecimal.ZERO, false, List.of(), List.of());
   }
 
   @Test

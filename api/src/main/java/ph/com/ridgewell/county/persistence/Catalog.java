@@ -183,6 +183,7 @@ public class Catalog {
         variants.size() == 1 ? base.price() : null,
         p.active,
         p.minOrderQuantity,
+        false,
         variants,
         sold);
   }

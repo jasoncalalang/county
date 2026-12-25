@@ -190,7 +190,9 @@ class StaffAccessApiTest {
               "unit",
               "product_variant",
               "selling_unit",
-              "selling_unit_tier_price"))
+              "selling_unit_tier_price",
+              "stock_level",
+              "stock_movement"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }

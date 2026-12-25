@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 import static ph.com.ridgewell.county.api.StockPlacementApiTest.refused;
+import static ph.com.ridgewell.county.api.StockShop.line;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -17,9 +18,10 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
-/** An order that is placed while the stock it needs is moving, on real locks (plan PI11, H1 to H6). */
+/** Orders placed while the stock they need is moving, on real locks (plan PI11, H1 to H6). */
 @QuarkusTest
 class StockPlacementConcurrencyTest {
   @Inject AgroalDataSource source;
@@ -110,7 +112,7 @@ class StockPlacementConcurrencyTest {
       throws Exception {
     long quote = StockQuoteApiTest.sent(s, by(s.smallPack(), "8"));
     return BlockedRequest.whileHeld(
-        source, work, commit, () -> StockQuoteApiTest.accept(s, quote));
+        source, work, commit, () -> StockQuoteApiTest.accept(s.rosaToken(), quote));
   }
 
   // H3
@@ -151,5 +153,106 @@ class StockPlacementConcurrencyTest {
     refused(
         acceptingEight(s, StockConcurrencyTest.starting(s.tocino(), s.small(), "5"), true),
         Map.of("lines[0].quantity", "Only 5 Pack of Tocino 250 g left"));
+  }
+
+  // H4
+  @Test
+  void aPlacementThatWaitedForAStartIsHeldToItsCount() throws Exception {
+    StockShop s;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "stock-race-start");
+    }
+    refused(
+        BlockedRequest.whileHeld(
+            source,
+            StockConcurrencyTest.starting(s.tocino(), s.small(), "5"),
+            true,
+            () -> place(s.rosaToken(), by(s.smallPack(), "8"))),
+        Map.of("lines[0].quantity", "Only 5 Pack of Tocino 250 g left"));
+  }
+
+  /** A shop with plenty of both sizes of Tocino, tracked. */
+  private StockShop plenty(String subject) throws SQLException {
+    var s = shop(subject, "100");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.large(), "100");
+    }
+    return s;
+  }
+
+  /**
+   * The 500 g and then the 250 g: the Case is the newest selling unit, so priced lines, which are
+   * by selling unit, name the level of the higher id first.
+   */
+  private static String[] descending(StockShop s) {
+    return new String[] {by(s.largePack(), "1"), by(s.smallCase(), "1")};
+  }
+
+  /** The request that waits for the level of the higher id, and holds that of the lower. */
+  private Response waitingWithTheLowerLevel(StockShop s, Supplier<Response> request)
+      throws Exception {
+    return BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.large()),
+            holder ->
+                assertEquals(
+                    List.of(),
+                    TestSql.rows(
+                        holder,
+                        "SELECT id FROM stock_level WHERE variant_id = ?"
+                            + " FOR NO KEY UPDATE SKIP LOCKED",
+                        s.small()),
+                    "it waits without the level of the lower id"),
+            true,
+            List.of(request))
+        .getFirst();
+  }
+
+  // H6a
+  @Test
+  void aPlacementHoldsTheLevelsByAscendingIdWhateverTheOrderOfItsLines() throws Exception {
+    var s = plenty("stock-order-place");
+    waitingWithTheLowerLevel(s, () -> place(s.rosaToken(), descending(s)))
+        .then()
+        .statusCode(201);
+  }
+
+  // H6b
+  @Test
+  @TestSecurity(
+      user = "stock-order-quote",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-order-quote")})
+  void anAcceptanceHoldsTheLevelsByAscendingIdWhateverTheOrderOfItsLines() throws Exception {
+    var s = plenty("stock-order-quote");
+    long quote = StockQuoteApiTest.sent(s, descending(s));
+    waitingWithTheLowerLevel(s, () -> StockQuoteApiTest.accept(s.rosaToken(), quote))
+        .then()
+        .statusCode(201);
+  }
+
+  // H6c
+  @Test
+  @TestSecurity(
+      user = "stock-order-pair",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-order-pair")})
+  void aPlacementAndADeliveryOfTheSameVariantsDoNotDeadlock() throws Exception {
+    var s = plenty("stock-order-pair");
+    long order;
+    try (Connection c = source.getConnection()) {
+      order = s.order(c, "confirmed", line(s.smallPack(), "2"), line(s.largePack(), "3"));
+      TestSql.execute(c, "UPDATE business SET next_order_number = 2 WHERE id = ?", s.tenant());
+    }
+    var answers =
+        BlockedRequest.whileChained(
+            source,
+            c -> hold(c, s.large()),
+            () -> place(s.rosaToken(), descending(s)),
+            () -> StockApi.onOrder(order, "deliver"));
+    assertEquals(List.of(201, 200), answers.stream().map(Response::statusCode).toList());
+    assertEquals(
+        List.of("250 g 98 24 74", "500 g 97 1 96"),
+        StockApi.figures(StockApi.ofProduct(s.tocino())));
   }
 }

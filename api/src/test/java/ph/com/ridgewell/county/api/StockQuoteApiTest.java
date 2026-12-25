@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 import static ph.com.ridgewell.county.api.StockPlacementApiTest.refused;
 
 import io.agroal.api.AgroalDataSource;
@@ -47,16 +48,20 @@ class StockQuoteApiTest {
     return quote;
   }
 
-  private static String path(StockShop s, long quote) {
-    return "/api/order/" + s.rosaToken() + "/quotes/" + quote;
+  private static String path(String token, long quote) {
+    return "/api/order/" + token + "/quotes/" + quote;
   }
 
-  static Response accept(StockShop s, long quote) {
+  private static Response read(StockShop s, long quote) {
+    return given().basePath("").get(path(s.rosaToken(), quote));
+  }
+
+  static Response accept(String token, long quote) {
     return given()
         .basePath("")
         .contentType("application/json")
         .body("{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}")
-        .post(path(s, quote) + "/accept");
+        .post(path(token, quote) + "/accept");
   }
 
   private List<String> orderBook(StockShop s) throws SQLException {
@@ -76,12 +81,13 @@ class StockQuoteApiTest {
     long quote = sent(s, by(s.smallPack(), "8"));
 
     refused(
-        accept(s, quote), Map.of("lines[0].quantity", "Only 5 Pack of Tocino 250 g left"));
-    given().basePath("").get(path(s, quote)).then().statusCode(200).body("status", is("sent"));
+        accept(s.rosaToken(), quote),
+        Map.of("lines[0].quantity", "Only 5 Pack of Tocino 250 g left"));
+    read(s, quote).then().statusCode(200).body("status", is("sent"));
     assertEquals(List.of("next 1"), orderBook(s));
 
     StockApi.adjust(s.small(), "received", "3").then().statusCode(201);
-    accept(s, quote).then().statusCode(201).body("number", is(1));
+    accept(s.rosaToken(), quote).then().statusCode(201).body("number", is(1));
     assertEquals(
         List.of("250 g 8 8 0", "500 g 0 0 0"),
         StockApi.figures(StockApi.ofProduct(s.tocino())));
@@ -103,10 +109,40 @@ class StockQuoteApiTest {
       UnitFixtures.rename(c, UnitFixtures.seeded(c, s.tenant(), "pack"), "Packet");
     }
     String message = "These lines need 31 Pack of Tocino 250 g; 30 are left";
-    List<String> names =
-        given().basePath("").get(path(s, quote)).jsonPath().getList("lines.productName");
-    assertEquals(List.of("Tocino", "Tocino", "Puto"), names);
+    assertEquals(
+        List.of("Tocino", "Tocino", "Puto"), read(s, quote).jsonPath().getList("lines.productName"));
     refused(
-        accept(s, quote), Map.of("lines[0].quantity", message, "lines[1].quantity", message));
+        accept(s.rosaToken(), quote),
+        Map.of("lines[0].quantity", message, "lines[1].quantity", message));
+  }
+
+  // Q2
+  @Test
+  @TestSecurity(
+      user = "stock-quote-offer",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-quote-offer")})
+  void moreThanIsAvailableCanBeOffered() throws SQLException {
+    var s = shop("stock-quote-offer", "0");
+    long quote = sent(s, by(s.smallPack(), "8"));
+    read(s, quote).then().statusCode(200).body("status", is("sent"));
+  }
+
+  // Q3
+  @Test
+  @TestSecurity(
+      user = "stock-quote-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-quote-again")})
+  void aQuoteAcceptedAgainIsAnsweredThoughNothingIsLeft() throws SQLException {
+    var s = shop("stock-quote-again", "8");
+    long quote = sent(s, by(s.smallPack(), "8"));
+    int order = accept(s.rosaToken(), quote).then().statusCode(201).extract().path("id");
+    refused(
+        place(s.benToken(), by(s.smallPack(), "1")),
+        Map.of("lines[0].quantity", "Tocino 250 g is out of stock"));
+
+    accept(s.rosaToken(), quote).then().statusCode(200).body("id", is(order));
+    assertEquals(List.of("1 placed", "next 2"), orderBook(s));
   }
 }

@@ -4,6 +4,8 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.oneOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 import static ph.com.ridgewell.county.api.StockApi.opening;
 import static ph.com.ridgewell.county.api.StockShop.line;
 
@@ -249,5 +251,31 @@ class StockIsolationTest {
     assertEquals(
         List.of("250 g 0 4 -4", "500 g 0 0 0"),
         StockApi.figures(StockApi.ofProduct(b.tocino())));
+  }
+
+  // T3 and T14: what a link of one business can ask about the stock of another.
+  @Test
+  @TestSecurity(
+      user = "stock-iso-link",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-link")})
+  void aResellerOfAnotherBusinessIsToldNothingOfItsStock() throws SQLException {
+    var a = shop("stock-iso-link");
+    var b = another();
+    try (Connection c = source.getConnection()) {
+      for (StockShop each : List.of(a, b)) StockShop.track(c, each.small(), "0");
+    }
+    long quote = StockQuoteApiTest.sent(a, by(a.smallPack(), "8"));
+    var ofA = stored(a);
+
+    var theirs = place(b.rosaToken(), by(a.smallPack(), "8"));
+    notFound(theirs);
+    assertEquals(
+        place(b.rosaToken(), by(Long.MAX_VALUE, "8")).asString(), theirs.asString());
+    notFound(StockQuoteApiTest.accept(b.rosaToken(), quote));
+
+    assertEquals(ofA, stored(a));
+    place(b.rosaToken(), by(b.smallPack(), "8")).then().statusCode(422);
+    StockQuoteApiTest.accept(a.rosaToken(), quote).then().statusCode(422);
   }
 }

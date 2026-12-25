@@ -4,6 +4,7 @@ import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -28,6 +29,11 @@ public class ResellerResource {
 
   @POST
   @Path("orders")
+  @Operation(
+      description =
+          "422 with an error on lines[i].quantity for each line of a product under its minimum, or,"
+              + " once every other rule is met, of a product whose stock is tracked and of which"
+              + " less is available; the message says what is left")
   @APIResponse(
       responseCode = "200",
       description = "Idempotent replay",
@@ -71,6 +77,11 @@ public class ResellerResource {
 
   @POST
   @Path("quotes/{id}/accept")
+  @Operation(
+      description =
+          "422 with an error on lines[i].quantity, by the lines of the quote, for each line of a"
+              + " product whose stock is tracked and of which less is available; the quote stays"
+              + " sent")
   @APIResponse(
       responseCode = "200",
       description = "Already accepted: the order this quote placed",

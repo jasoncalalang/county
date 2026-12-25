@@ -184,6 +184,14 @@ class StockRulesTest {
     refused("a fraction", "Use a whole number", () -> StockRules.total(d("0.5"), WHOLE));
   }
 
+  // R4, T16: arithmetic on a zero of a million decimals writes out every one of them.
+  @Test
+  void aZeroIsPlainHoweverManyDecimalsItWasTypedWith() {
+    for (String zero : new String[] {"0e-100000", "0e-1000000000", "-0e-9", "0e9", "0.000"})
+      for (boolean unit : new boolean[] {WHOLE, FRACTIONAL})
+        assertEquals(BigDecimal.ZERO, StockRules.total(d(zero), unit), zero);
+  }
+
   // R4
   @Test
   void anAdjustmentStaysBetweenNothingAndTheMost() {

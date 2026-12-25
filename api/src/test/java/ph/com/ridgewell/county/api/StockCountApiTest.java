@@ -155,6 +155,20 @@ class StockCountApiTest {
     count(s.small(), "0", "40").then().statusCode(201).body("level.onHand", is(0));
   }
 
+  // C4, T16
+  @Test
+  @TestSecurity(
+      user = "stock-count-zero",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-count-zero")})
+  void aZeroTypedWithAHugeExponentIsACountOfNothing() throws SQLException {
+    var s = shop("stock-count-zero");
+    count(s.small(), "0e-100000", "40").then().statusCode(201).body("level.onHand", is(0));
+    count(s.loose(), "0e-100000", "2.5").then().statusCode(201).body("level.onHand", is(0));
+    assertEquals(List.of("count -40 0"), movements(s.small()));
+    assertEquals(List.of("count -2.5 0"), movements(s.loose()));
+  }
+
   // C4
   @Test
   @TestSecurity(

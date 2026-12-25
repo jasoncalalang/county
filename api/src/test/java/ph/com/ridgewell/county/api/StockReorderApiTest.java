@@ -60,6 +60,18 @@ class StockReorderApiTest {
     }
   }
 
+  // P1, T16
+  @Test
+  @TestSecurity(
+      user = "stock-reorder-zero",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-reorder-zero")})
+  void aZeroTypedWithAHugeExponentIsAReorderPointOfNothing() throws SQLException {
+    var s = shop("stock-reorder-zero");
+    reorderAt(s.small(), "0e-100000").then().statusCode(200).body("reorderPoint", is(0));
+    StockApi.list("").then().statusCode(200).body("items[0].reorderPoint", is(0));
+  }
+
   // P1
   @Test
   @TestSecurity(

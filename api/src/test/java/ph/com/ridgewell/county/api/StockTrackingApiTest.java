@@ -105,6 +105,20 @@ class StockTrackingApiTest {
     }
   }
 
+  // U1, T16
+  @Test
+  @TestSecurity(
+      user = "stock-start-zero",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-start-zero")})
+  void aZeroTypedWithAHugeExponentStartsFromNothing() throws SQLException {
+    var s = shop("stock-start-zero");
+    StockApi.start(s.puto(), opening(s.plain(), "0e-100000", "0")).then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("opening 0 0"), StockShop.movements(c, s.plain()));
+    }
+  }
+
   private static void refused(Response response, String field, String message) {
     response
         .then()

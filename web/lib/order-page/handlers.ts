@@ -100,15 +100,14 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
     // Field errors are keyed by JSON path into what was sent, e.g. `lines[1].sellingUnitId`:
     // "Tocino is no longer available". A deactivated product is gone from the fresh price
     // list, so its message stands in the error block with a link only when the row remains.
-    const fields = Object.entries(placed.problem.errors ?? {});
+    const fields = fieldErrors(placed.problem);
     if (!fields.length)
       // No field to blame: say it is closed when the fresh price list, read for the page, is.
       return again([], (fresh) => [{ message: orderingClosed(fresh) ? CLOSED_MESSAGE : "Please check your order and place it again." }]);
     return again(
-      fields.map(([path, message]) => {
-        const index = /^lines\[(\d+)\]/.exec(path);
-        const line = index ? lines[Number(index[1])] : undefined;
-        return { message: message.endsWith(".") ? message : `${message}.`, key: line && itemKey(line) };
+      fields.map(({ line, message }) => {
+        const sent = line === undefined ? undefined : lines[line];
+        return { message, key: sent && itemKey(sent) };
       }),
     );
   }

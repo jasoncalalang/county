@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.OrderRules;
@@ -17,6 +18,9 @@ import ph.com.ridgewell.county.domain.Wire;
 @Entity
 @Table(name = "sales_order")
 public class SalesOrder extends PanacheEntityBase {
+  /** The statuses of an order that is still to be delivered, as stored. */
+  static final List<String> OPEN = OrderRules.OPEN.stream().map(Wire::wire).toList();
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   public Long id;

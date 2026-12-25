@@ -4,9 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import ph.com.ridgewell.county.domain.OrderRules;
 
 /** The levels of the variants of a business (ADR 0023), and what its open orders hold of them. */
 @ApplicationScoped
@@ -29,9 +27,7 @@ public class StockLevels {
             .createQuery(COMMITTED, Object[].class)
             .setParameter("tenant", tenantId)
             .setParameter("variants", variants)
-            .setParameter(
-                "holding",
-                List.of(OrderRules.Status.PLACED.wire(), OrderRules.Status.CONFIRMED.wire()))
+            .setParameter("holding", SalesOrder.OPEN)
             .getResultList()) committed.put((Long) row[0], (BigDecimal) row[1]);
     return committed;
   }

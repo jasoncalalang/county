@@ -85,7 +85,7 @@ Entry points: the nine new operations (section 3); `POST /orders/{id}/deliver`; 
 | T5 | A reseller replays a key to commit twice, or to get an order after stock ran out | A replay returns the stored order and writes nothing | G8, Q3 |
 | T6 | A reseller holds stock for ever by placing and cancelling, or cancels and the stock stays held | Committed counts only placed and confirmed orders; rate limiting stays at the edge | G6 |
 | T7 | Delivery is sent twice, or two at once | Order lock and status rule; unique `(order_id, variant_id)` for `delivered` | K1, M3 |
-| T8 | An adjustment or a count is retried and applied twice; a key is reused elsewhere to read another movement; a key is reused with a corrected figure and the correction is silently dropped | Idempotency key checked under the stock row's lock, before every other refusal; unique `(tenant_id, idempotency_key)`; a key replayed with any other content, variant or action is a 409 with no data; the web keeps one key until an answer arrives | A4, C4, K4, W2, W3 |
+| T8 | An adjustment or a count is retried and applied twice; a key is reused elsewhere to read another movement; a key is reused with a corrected figure and the correction is silently dropped | Idempotency key checked under the stock row's lock, before every other refusal; unique `(tenant_id, idempotency_key)`; a key replayed with any other content, variant or action is a 409 with no data; the web keeps one key until the save is settled (3, "Keys") | A4, C4, K4, W2, W3 |
 | T9 | A count overwrites a movement made since the screen loaded; an opening count includes goods that were delivered while the dialog was open | `expectedOnHand` (count) and `expectedCommitted` (start) compared under the lock; 409, nothing written | C2, K2, U4, K7 |
 | T10 | A movement is edited or deleted to hide a loss; a request names its actor, time or resulting on hand | Append-only triggers; one writer in code; actor from the credential, time from the clock | M2, X2, A5 |
 | T11 | Staff turns tracking on or off, or sets a reorder point | `@Requires(Access.OWNER)`: 403 before the body is read, the same for any id | Z1, the staff walk |
@@ -249,7 +249,7 @@ Inputs and refusals (every 422 is keyed; none repeats a value):
 | Body | Field | Rule |
 |---|---|---|
 | adjust | `reason` | one of the six by-hand reasons |
-| | `quantity` | `StockRules.quantity`, above 0; `StockRules.adjusted`: a removal may not take on hand below 0 ("Only N on hand: count the stock instead"), an addition may not take it above `MAX` |
+| | `quantity` | `StockRules.quantity`, above 0; `StockRules.adjusted`: a removal may not take on hand below 0 ("Only N on hand: count the stock instead", or "Nothing on hand: ..." at 0 or below), an addition may not take it above `MAX` |
 | | `note` | optional, at most 200, `@Storable`, trimmed |
 | | `idempotencyKey` | a UUID, required |
 | count | `counted` | `StockRules.quantity`, 0 allowed |
@@ -411,9 +411,11 @@ Logic in `web/lib/dashboard/stock.ts` with tests; pages and dialogs only wire an
   server.
 - **Who did it.** A history line's actor is `auditActor(movement)`: always the role, direction
   controls stripped, "Owner" or "Staff" for no name. Not the bare name `orderHistory` shows.
-- **Keys.** A dialog makes one idempotency key and sends it on every press until an HTTP answer
-  arrives, whatever its status; after any answer the next press takes a new key. A lost answer
-  followed by the same save is then a 200; followed by an edited save it is a 409, never "saved".
+- **Keys.** A dialog makes one idempotency key and sends it on every press until the save is
+  settled: by a success, by a 422, or by a 409 once the dialog shows the figures now. The next
+  press then takes a new key. A lost answer, a 5xx and any other status, such as a 429 from the
+  edge, leave the key as it is, because an earlier press may have been saved. The same save sent
+  again is then a 200; an edited one is a 409, never "saved" (decision 23).
 - **A 409.** The web never parses a figure out of a Problem's sentence. After a 409 on adjust,
   count or start, it re-reads `GET /products/{id}/stock`. If the product is no longer tracked
   (adjust, count) or already tracked (start), the dialog closes with that message. Otherwise it
@@ -551,7 +553,7 @@ call succeeding. Rows come from `CatalogFixtures` and `SizeShop`, which write ev
 | K6 | With the higher-id stock row held, a deliver whose order names that variant first holds the lower-id row and waits on the higher | same | waits holding none, or the higher first |
 | K7 | A holder holds the product's stock rows and delivers an open order of it; a start sent with the promised figure from before waits on those rows, then is 409 | same | 200 |
 | W1 | Row sentences, short by, the low mark | `web/lib/dashboard/stock.test.ts` (new) | function missing |
-| W2 | The adjust form: each bound, the body it builds, the direction per reason. The key: the same on a second press while no answer has come, new after a 201, a 422 and a 409. A 409 where the re-read shows the product tracked keeps the dialog open with the figure now and never reads as saved; one where it is untracked closes with "no longer tracked" | same | missing |
+| W2 | The adjust form: each bound, the body it builds, the direction per reason. The key: the same on the next press while no answer has come, after a 500, 502, 504 or 429, and after a 409 whose re-read fails; new after a 201, a 422 and a 409 that shows the figures now. A 409 where the re-read shows the product tracked keeps the dialog open with the figure now and never reads as saved; one where it is untracked closes with "no longer tracked" | same | missing |
 | W3 | The count form sends `expectedOnHand` as loaded. After a 409 it re-reads the product's stock and the next body carries that figure; the text of the Problem is not parsed. The three 409s (stale, key already used, not tracked) give: figure now, figure now, closed. The key rule as W2 | same | missing |
 | W4 | The opening form needs a count for every variant, shows promised and available, and sends each `expectedCommitted` as loaded; a 409 re-reads and shows the promised figures now; "already tracked" closes | same | missing |
 | W5 | A 404 from `GET /stock` reads as an older server; a product with no `stockTracked` shows no control; staff get no owner action; `navFor` is unchanged for owner and staff | same, `roles.test.ts` | missing; the `navFor` half is a guard (mutation: a Stock item in `NAV`) |
@@ -685,6 +687,10 @@ PR B:
     the refresh, from the review of this run's plans; ADR 0023 Decision 1 already says it.
 22. A refusal at acceptance uses the quote's captured names and units, not today's catalog: the
     quote is the offer (ADR 0012), and the reseller reads the same words on it.
+23. The key of a save outlives every answer that does not say whether it was saved. Changed after
+    the first review of PR A: this plan ended it on any HTTP answer, so a 502 for an adjustment
+    that was saved led to a second one, against T8 and ADR 0023 Decision 3. A status only the
+    edge gives (429) keeps it too, for the same reason.
 
 ### Asked of Jason, answered by Claude on his behalf
 
@@ -738,3 +744,26 @@ Changed by the refresh:
 Not checked by the refresh, for the builder to confirm in its first cycle: that the order page's
 error block treats a `lines[i].quantity` error from the API as it does a minimum's (O1 is written
 as a guard for that reason), and the 390 px fit of the Products header with a fourth control (E1p).
+
+### As built, PR A
+
+Where the build or its review found this plan wrong. PR B goes by these.
+
+- **Z2.** `@Requires` dropped from one operation does not fail it: an operation that declares
+  nothing is refused by default, and the service looks the business up again. The test makes the
+  same calls as a member first, so it is not empty.
+- **`urlIn`** in `StaffAccessApiTest` replaced `{variantId}` under `/api/products/` only. It
+  gained a branch for `/api/stock/`.
+- **Legacy columns.** The playbook already had a row for their cleanup, `PI9-F1`. None was added.
+- **Tests that also changed**, not named under "Pinned tables": `ProductListApiTest` (the fields
+  of a row), `PageParamsApiTest` (the stock list), `AuditChangesTest` (the new component of
+  `Results.Product`) and `SellingUnitSchemaTest` (its product without a variant is inserted as
+  one, since a variant with a stock level cannot be deleted).
+- **The history page** is `/stock/{variantId}?product={productId}`: only the product's stock has
+  the variant's figures. Without `product` it says "Stock not found". Link to it with `stockPath`.
+- **Keys** follow decision 23, not "until an answer arrives, whatever its status".
+- **T16** left out a zero with a huge exponent. `0e-100000` is within every bound, and the
+  arithmetic wrote out its decimals while the level was held. `StockRules` answers any zero as a
+  plain 0. A decimal that `StockRules` does not bound needs `@Digits`.
+- **Commits with no `feat:` or `fix:` after them.** `2a27580` is a cleanup of a fixture and passes
+  before and after. `5d6c5b4`, `22b2119` and `b09f234` are guards over behaviour that already held.

@@ -391,7 +391,7 @@ promised, and when that is not so any more it is 409 ("Orders changed while you 
 count may still have. `POST /products/{id}/stock-tracking/stop` keeps the levels and their history; deliveries lower nothing from then on, and the next start
 counts again. A variant added to a tracked product starts at 0. Once counted, a product keeps its base unit, also after a stop (409).
 `POST /stock/{variantId}/adjustments` takes `{reason, quantity, note, idempotencyKey}`: `received` and `returned` add, `damaged`, `spoiled`, `lost` and
-`own_use` remove, and the quantity is always above 0. Removing more than is on hand is a 422 on `quantity` ("Only 3 on hand: count the stock instead").
+`own_use` remove, and the quantity is always above 0. Removing more than is on hand is a 422 on `quantity` ("Only 3 on hand: count the stock instead", or "Nothing on hand: ..." at 0 or below).
 `POST /stock/{variantId}/counts` takes `{counted, expectedOnHand, note, idempotencyKey}` and makes on hand the counted total; when on hand is not
 `expectedOnHand` any more it is 409 ("Stock on hand is now 7"). A count of what is there already is a movement of 0. Both answer 201 with the
 level and the movement, and 200 with the first answer's movement when the key is sent again with the same reason, figure and note, also after tracking stopped;

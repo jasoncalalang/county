@@ -70,6 +70,7 @@ components:
           - variant_created
           - variant_updated
           - stock_tracking_started
+          - stock_tracking_stopped
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -3180,6 +3181,31 @@ paths:
         "400":
           description: Bad Request
       summary: Start
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/stock-tracking/stop:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductStockView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Stop
       security:
       - SecurityScheme: []
   /api/products/{id}/variants:

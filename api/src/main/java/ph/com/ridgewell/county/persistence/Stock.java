@@ -63,15 +63,42 @@ public class Stock {
     return lists.of(product);
   }
 
+  /**
+   * Stops tracking a product: its levels and their history stay, and the next start counts again.
+   * It waits for whoever holds a level: a delivery reads whether the product is tracked under those
+   * alone.
+   */
+  @Transactional
+  public Results.ProductStock stop(String subject, long productId) {
+    var caller = tenants.caller(subject);
+    var product =
+        Product.inTenant(caller.tenantId(), productId, PESSIMISTIC_WRITE)
+            .orElseThrow(Refusal::notFound);
+    if (!product.stockTracked)
+      throw Refusal.conflict("Stock is not tracked for this product");
+    levels.held(product.tenantId, variants(product));
+    product.stockTracked = false;
+    auditLog.record(
+        caller,
+        Times.now(clock),
+        Audit.Action.STOCK_TRACKING_STOPPED,
+        Audit.Target.product(productId),
+        List.of());
+    return lists.of(product);
+  }
+
+  /** The ids of a product's variants, retired ones too. */
+  private static Set<Long> variants(Product product) {
+    return ProductVariant.<ProductVariant>list(
+            "tenantId = ?1 and productId = ?2", product.tenantId, product.id)
+        .stream()
+        .map(v -> v.id)
+        .collect(Collectors.toSet());
+  }
+
   /** What was counted, by variant: each of the product's once, within the bounds of its unit. */
   private static Map<Long, BigDecimal> counted(Product product, List<Requests.OpeningCount> counts) {
-    checkVariants(
-        ProductVariant.<ProductVariant>list(
-                "tenantId = ?1 and productId = ?2", product.tenantId, product.id)
-            .stream()
-            .map(v -> v.id)
-            .collect(Collectors.toSet()),
-        counts);
+    checkVariants(variants(product), counts);
     boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
     Map<Long, BigDecimal> counted = new HashMap<>();
     Map<String, String> errors = new LinkedHashMap<>();

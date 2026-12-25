@@ -42,4 +42,11 @@ public class OwnerStockResource {
       @PathParam("id") long id, @NotNull @Valid Inputs.StockStart input) {
     return StockViews.product(stock.start(subject(), id, input.toRequests()));
   }
+
+  @Requires(Access.OWNER)
+  @POST
+  @Path("products/{id}/stock-tracking/stop")
+  public Views.ProductStock stop(@PathParam("id") long id) {
+    return StockViews.product(stock.stop(subject(), id));
+  }
 }

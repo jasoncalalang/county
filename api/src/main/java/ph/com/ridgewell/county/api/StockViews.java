@@ -28,7 +28,8 @@ final class StockViews {
         Quantity.wire(r.onHand()),
         Quantity.wire(r.committed()),
         Quantity.wire(r.available()),
-        r.reorderPoint() == null ? null : Quantity.wire(r.reorderPoint()));
+        r.reorderPoint() == null ? null : Quantity.wire(r.reorderPoint()),
+        r.low());
   }
 
   static Views.StockChange change(Results.StockChange c) {

@@ -95,7 +95,8 @@ public final class Results {
       BigDecimal onHand,
       BigDecimal committed,
       BigDecimal available,
-      BigDecimal reorderPoint) {}
+      BigDecimal reorderPoint,
+      boolean low) {}
 
   /**
    * One change of a variant's stock, with who made it: their name now, or null for none, and

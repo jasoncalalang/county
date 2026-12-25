@@ -132,7 +132,12 @@ public final class Views {
       @Schema(description = "On hand less committed; below 0 when more is promised than there is")
           BigDecimal available,
       @Schema(nullable = true, description = "Order again at this much available; null for none")
-          BigDecimal reorderPoint) {}
+          BigDecimal reorderPoint,
+      @Schema(
+              description =
+                  "Whether what is available is at the reorder point or below it, for a tracked"
+                      + " variant in use")
+          boolean low) {}
 
   @Schema(name = "StockMovementView", description = "One change of a variant's stock")
   public record StockMovement(

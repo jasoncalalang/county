@@ -54,9 +54,15 @@ public class OwnerStockResource {
           @QueryParam("limit")
           String limit,
       @Parameter(description = "The nextCursor of the previous page") @QueryParam("after")
-          String after) {
+          String after,
+      @Parameter(
+              description = "true for only the variants to order again",
+              schema = @Schema(type = SchemaType.BOOLEAN, enumeration = "true"))
+          @QueryParam("low")
+          String low) {
+    var position = PageParams.position(uri, Cursors.STOCK);
     return Cursors.STOCK.view(
-        lists.page(subject(), PageParams.position(uri, Cursors.STOCK)), StockViews::row);
+        lists.page(subject(), PageParams.low(uri), position), StockViews::row);
   }
 
   @Requires(Access.MEMBER)

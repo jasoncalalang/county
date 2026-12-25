@@ -1,0 +1,297 @@
+import { describe, expect, it } from "vitest";
+import type { ProductStockView, StockRowView } from "../api-types";
+import { ApiError, type Verbs } from "./api";
+import {
+  countedField,
+  openingFigures,
+  readAdjustForm,
+  readCountForm,
+  readOpeningForm,
+  readReorderForm,
+  REASONS,
+  saveAdjustment,
+  saveCount,
+  saveKey,
+  saveReorderPoint,
+  startTracking,
+  stopTracking,
+} from "./stock-forms";
+
+// Plan PI11, W2 to W4: the four forms that change stock, the key of a save, and what a refusal does.
+
+const row = (id: number, variantLabel: string, more: Partial<StockRowView> = {}): StockRowView => ({
+  id,
+  productId: 7,
+  productName: "Tocino",
+  variantLabel,
+  unitName: "Pack",
+  active: true,
+  onHand: 40,
+  committed: 5,
+  available: 35,
+  reorderPoint: null,
+  low: false,
+  ...more,
+});
+const stock = (more: Partial<ProductStockView> = {}): ProductStockView => ({
+  productId: 7,
+  productName: "Tocino",
+  tracked: true,
+  unitName: "Pack",
+  fractional: false,
+  variants: [row(11, "250 g"), row(12, "500 g", { onHand: 0, committed: 20, available: -20 })],
+  ...more,
+});
+const byTheKilo = stock({ unitName: "Kilo", fractional: true });
+
+const form = (values: Record<string, string>) => {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(values)) data.set(name, value);
+  return data;
+};
+
+const ABOVE_NOTHING = "Enter a whole number from 1 to 9999999.";
+const WHOLE = "Enter a whole number from 0 to 9999999.";
+const DECIMAL = "Enter a number from 0 to 9999999.999, with up to 3 decimals.";
+
+describe("the adjust form", () => {
+  it("reads a reason, a quantity above 0 and a note, trimmed", () => {
+    expect(readAdjustForm(form({ reason: "received", quantity: " 10 ", note: " From the plant " }), stock())).toEqual({
+      ok: true,
+      input: { reason: "received", quantity: 10, note: "From the plant" },
+    });
+    expect(readAdjustForm(form({ reason: "own_use", quantity: "0.125", note: "  " }), byTheKilo)).toEqual({
+      ok: true,
+      input: { reason: "own_use", quantity: 0.125, note: undefined },
+    });
+  });
+
+  it("refuses what the API would, each under its field", () => {
+    const refused = (quantity: string, of = stock()) => {
+      const read = readAdjustForm(form({ reason: "lost", quantity }), of);
+      return read.ok ? null : read.errors.quantity;
+    };
+    for (const text of ["", "0", "-5", "1.5", "10000000", "1e3", "ten"]) expect(refused(text), text).toBe(ABOVE_NOTHING);
+    for (const text of ["", "0", "0.000", "0.0001", "10000000", "-1"]) {
+      expect(refused(text, byTheKilo), text).toBe("Enter a number from 0.001 to 9999999.999, with up to 3 decimals.");
+    }
+    expect(refused("9999999")).toBeNull();
+    expect(refused("9999999.999", byTheKilo)).toBeNull();
+    for (const reason of ["", "delivered", "count"]) {
+      expect(readAdjustForm(form({ reason, quantity: "1" }), stock())).toEqual({ ok: false, errors: { reason: "Choose a reason." } });
+    }
+    expect(readAdjustForm(form({ reason: "lost", quantity: "1", note: "a".repeat(201) }), stock())).toEqual({
+      ok: false,
+      errors: { note: "Use 200 characters or fewer." },
+    });
+    expect(readAdjustForm(form({ reason: "lost", quantity: "1", note: "a".repeat(200) }), stock()).ok).toBe(true);
+  });
+
+  it("offers each reason by the way it moves stock", () => {
+    expect(REASONS.map(({ label, reasons }) => [label, reasons.map(({ reason }) => reason)])).toEqual([
+      ["Adds to stock", ["received", "returned"]],
+      ["Takes from stock", ["damaged", "spoiled", "lost", "own_use"]],
+    ]);
+  });
+});
+
+describe("the count form", () => {
+  it("sends the figure shown as on hand with the count, which may be 0", () => {
+    expect(readCountForm(form({ counted: "37" }), stock(), 11)).toEqual({ ok: true, input: { counted: 37, expectedOnHand: 40, note: undefined } });
+    expect(readCountForm(form({ counted: "0", note: "Freezer 2" }), stock(), 12)).toEqual({
+      ok: true,
+      input: { counted: 0, expectedOnHand: 0, note: "Freezer 2" },
+    });
+  });
+
+  it("refuses what the API would", () => {
+    for (const text of ["", "-1", "1.5", "10000000"]) {
+      expect(readCountForm(form({ counted: text }), stock(), 11), text).toEqual({ ok: false, errors: { counted: WHOLE } });
+    }
+    expect(readCountForm(form({ counted: "0.0001" }), byTheKilo, 11)).toEqual({ ok: false, errors: { counted: DECIMAL } });
+    expect(readCountForm(form({ counted: "1", note: "a".repeat(201) }), stock(), 11).ok).toBe(false);
+  });
+});
+
+describe("the form that starts tracking", () => {
+  const typed = (small: string, large: string) => form({ [countedField({ id: 11 })]: small, [countedField({ id: 12 })]: large });
+
+  it("sends a count of every variant with the figure shown as promised", () => {
+    expect(readOpeningForm(typed("40", "0"), stock())).toEqual({
+      ok: true,
+      input: {
+        counts: [
+          { variantId: 11, counted: 40, expectedCommitted: 5 },
+          { variantId: 12, counted: 0, expectedCommitted: 20 },
+        ],
+      },
+    });
+  });
+
+  it("needs a count for every variant", () => {
+    expect(readOpeningForm(typed("40", ""), stock())).toEqual({ ok: false, errors: { [countedField({ id: 12 })]: WHOLE } });
+    expect(readOpeningForm(typed("-1", "1.5"), stock())).toEqual({
+      ok: false,
+      errors: { [countedField({ id: 11 })]: WHOLE, [countedField({ id: 12 })]: WHOLE },
+    });
+  });
+
+  it("says what a count leaves available before it is saved", () => {
+    expect(openingFigures({ committed: 5 }, "", false)).toBe("5 promised");
+    expect(openingFigures({ committed: 5 }, "x", false)).toBe("5 promised");
+    expect(openingFigures({ committed: 5 }, "40", false)).toBe("5 promised, so 35 available");
+    expect(openingFigures({ committed: 20 }, "15", false)).toBe("20 promised, so short by 5");
+    expect(openingFigures({ committed: 0.1 }, "0.3", true)).toBe("0.1 promised, so 0.2 available");
+  });
+});
+
+describe("the reorder point form", () => {
+  it("sends the point, or null when nothing is typed", () => {
+    expect(readReorderForm(form({ reorderPoint: "12" }), stock())).toEqual({ ok: true, input: { reorderPoint: 12 } });
+    expect(readReorderForm(form({ reorderPoint: "0" }), stock())).toEqual({ ok: true, input: { reorderPoint: 0 } });
+    expect(readReorderForm(form({ reorderPoint: " " }), stock())).toEqual({ ok: true, input: { reorderPoint: null } });
+  });
+
+  it("refuses what the API would", () => {
+    for (const text of ["-1", "1.5", "10000000"]) expect(readReorderForm(form({ reorderPoint: text }), stock())).toEqual({ ok: false, errors: { reorderPoint: WHOLE } });
+    expect(readReorderForm(form({ reorderPoint: "1.0001" }), byTheKilo)).toEqual({ ok: false, errors: { reorderPoint: DECIMAL } });
+  });
+});
+
+/** An API that gives these answers in turn to what is sent, and `now` to a read of the stock. */
+function fakeApi(answers: unknown[], now: ProductStockView | Error = stock()) {
+  const sent: { path: string; body: unknown }[] = [];
+  const reads: string[] = [];
+  const answer = async <T,>(path: string, body?: unknown): Promise<T> => {
+    sent.push({ path, body });
+    const next = answers.shift();
+    if (next instanceof Error) throw next;
+    return next as T;
+  };
+  const get: Verbs["get"] = async <T,>(path: string) => {
+    reads.push(path);
+    if (now instanceof Error) throw now;
+    return now as T;
+  };
+  return { api: { get, post: answer, put: answer }, sent, reads };
+}
+const refusal = (status: number, detail?: string, errors?: Record<string, string>) => new ApiError({ status, detail, errors });
+const lost = () => new TypeError("Failed to fetch");
+/** Keys k1, k2 and so on. */
+const keys = () => {
+  let made = 0;
+  return saveKey(() => `k${(made += 1)}`);
+};
+const keysOf = (sent: { body: unknown }[]) => sent.map(({ body }) => (body as { idempotencyKey: string }).idempotencyKey);
+const received = { reason: "received" as const, quantity: 10 };
+const counted = { counted: 37, expectedOnHand: 40 };
+
+describe("the key of a save", () => {
+  it.each([
+    ["an adjustment", "/stock/11/adjustments", (api: ReturnType<typeof fakeApi>["api"], key: ReturnType<typeof keys>) => saveAdjustment(api, key, stock(), 11, received)],
+    ["a count", "/stock/11/counts", (api: ReturnType<typeof fakeApi>["api"], key: ReturnType<typeof keys>) => saveCount(api, key, stock(), 11, counted)],
+  ])("of %s is the same until an answer arrives, and new after any answer", async (_name, path, press) => {
+    const change = { level: row(11, "250 g"), movement: {} };
+    const { api, sent } = fakeApi([lost(), lost(), change, refusal(422, "x", { note: "No" }), refusal(409), change]);
+    const key = keys();
+    expect(await press(api, key)).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+    await press(api, key);
+    expect(await press(api, key)).toEqual({ kind: "saved", result: change });
+    for (let i = 0; i < 3; i += 1) await press(api, key);
+    expect(keysOf(sent)).toEqual(["k1", "k1", "k1", "k2", "k3", "k4"]);
+    expect(new Set(sent.map((each) => each.path))).toEqual(new Set([path]));
+  });
+});
+
+describe("a conflict", () => {
+  const NOW = "On hand is now 10. It changed since you opened this, or an earlier save went through: check before saving again.";
+  const now = stock({ variants: [row(11, "250 g", { onHand: 10 }), row(12, "500 g")] });
+
+  it.each(["Idempotency key already used", "Stock on hand is now 10", "Anything 99"])(
+    "of a tracked product shows what is on hand now, by a new read and never by the refusal: %s",
+    async (detail) => {
+      const { api, reads } = fakeApi([refusal(409, detail), refusal(409, detail)], now);
+      expect(await saveAdjustment(api, keys(), stock(), 11, received)).toEqual({ kind: "changed", stock: now, message: NOW });
+      const save = await saveCount(api, keys(), stock(), 11, counted);
+      expect(save).toEqual({ kind: "changed", stock: now, message: NOW });
+      expect(reads).toEqual(["/products/7/stock", "/products/7/stock"]);
+      // The next count goes with the figure read now.
+      if (save.kind !== "changed") throw new Error("not changed");
+      expect(readCountForm(form({ counted: "37" }), save.stock, 11)).toEqual({ ok: true, input: { counted: 37, expectedOnHand: 10, note: undefined } });
+    },
+  );
+
+  it("of a product no longer tracked ends the dialog", async () => {
+    const over = { kind: "over", message: "Tocino is no longer tracked." };
+    const { api } = fakeApi([refusal(409), refusal(409), refusal(409), refusal(409)], stock({ tracked: false }));
+    expect(await saveAdjustment(api, keys(), stock(), 11, received)).toEqual(over);
+    expect(await saveCount(api, keys(), stock(), 11, counted)).toEqual(over);
+    expect(await saveReorderPoint(api, stock(), 11, { reorderPoint: 5 })).toEqual(over);
+    expect(await stopTracking(api, stock())).toEqual(over);
+  });
+
+  it("of a start shows what is promised now, and ends when another start was first", async () => {
+    const counting = stock({ tracked: false });
+    const promised = stock({ tracked: false, variants: [row(11, "250 g", { committed: 0 }), row(12, "500 g", { committed: 20 })] });
+    const input = { counts: [{ variantId: 11, counted: 40, expectedCommitted: 5 }] };
+    const first = fakeApi([refusal(409)], promised);
+    const save = await startTracking(first.api, counting, input);
+    expect(save).toEqual({
+      kind: "changed",
+      stock: promised,
+      message: "Orders changed while you were counting. Promised now: Tocino · 250 g 0, Tocino · 500 g 20. Check before saving again.",
+    });
+    expect(first.sent).toEqual([{ path: "/products/7/stock-tracking/start", body: input }]);
+    if (save.kind !== "changed") throw new Error("not changed");
+    const again = readOpeningForm(form({ [countedField({ id: 11 })]: "40", [countedField({ id: 12 })]: "0" }), save.stock);
+    expect(again.ok && again.input.counts.map((count) => count.expectedCommitted)).toEqual([0, 20]);
+    expect(await startTracking(fakeApi([refusal(409)], stock()).api, counting, input)).toEqual({ kind: "over", message: "Tocino is already tracked." });
+  });
+
+  it("whose new read fails asks to try again", async () => {
+    const { api } = fakeApi([refusal(409)], lost());
+    expect(await saveCount(api, keys(), stock(), 11, counted)).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+  });
+});
+
+describe("any other refusal", () => {
+  const refused = async (error: Error) => {
+    const save = await saveAdjustment(fakeApi([error]).api, keys(), stock(), 11, received);
+    return save.kind === "refused" ? save.errors : save;
+  };
+
+  it("is shown under its field, or on the form", async () => {
+    expect(await refused(refusal(422, "x", { quantity: "Only 5 on hand: count the stock instead", note: "Too long" }))).toEqual({
+      quantity: "Only 5 on hand: count the stock instead",
+      note: "Too long",
+    });
+    expect(await refused(refusal(422, "x", { idempotencyKey: "must not be null" }))).toEqual({ form: "must not be null" });
+    expect(await refused(refusal(404))).toEqual({ form: "This product or variant no longer exists." });
+    expect(await refused(refusal(403))).toEqual({ form: "Only the owner can do this" });
+    expect(await refused(refusal(500))).toEqual({ form: "Could not save, try again" });
+    // Already on the way to sign-in.
+    expect(await refused(refusal(401))).toEqual({});
+  });
+
+  it("of a count to start with is shown under the variant it names", async () => {
+    const start = async (errors: Record<string, string>) => startTracking(fakeApi([refusal(422, "x", errors)]).api, stock({ tracked: false }), { counts: [] });
+    expect(await start({ "counts[1].counted": "Use a whole number" })).toEqual({ kind: "refused", errors: { [countedField({ id: 12 })]: "Use a whole number" } });
+    expect(await start({ "counts[9].counted": "Use a whole number" })).toEqual({ kind: "refused", errors: { form: "Use a whole number" } });
+    expect(await start({ counts: "Count every variant of this product" })).toEqual({
+      kind: "refused",
+      errors: { form: "Count every variant of this product. Its variants changed: close this and start again." },
+    });
+  });
+});
+
+describe("a save that is answered", () => {
+  it("resolves with what the API says now", async () => {
+    const { api, sent } = fakeApi([row(11, "250 g", { reorderPoint: 12 }), stock({ tracked: false })]);
+    expect(await saveReorderPoint(api, stock(), 11, { reorderPoint: 12 })).toEqual({ kind: "saved", result: row(11, "250 g", { reorderPoint: 12 }) });
+    expect(await stopTracking(api, stock())).toEqual({ kind: "saved", result: stock({ tracked: false }) });
+    expect(sent).toEqual([
+      { path: "/stock/11/reorder-point", body: { reorderPoint: 12 } },
+      { path: "/products/7/stock-tracking/stop", body: undefined },
+    ]);
+  });
+});

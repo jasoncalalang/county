@@ -163,4 +163,63 @@ class StockListApiTest {
     }
     assertEquals(List.of((int) s.small(), (int) s.large(), (int) s.loose()), read);
   }
+
+  // C3
+  @Test
+  @TestSecurity(
+      user = "stock-holding",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-holding")})
+  void theOpenOrdersOfAVariantComeByDeliveryDateThenNumber() throws SQLException {
+    var s = shop("stock-holding");
+    long inTwoDays;
+    long bens;
+    long rosas;
+    try (Connection c = source.getConnection()) {
+      inTwoDays =
+          s.order(c, s.rosa(), 2, "placed", line(s.smallCase(), "1"), line(s.smallPack(), "3"));
+      s.order(c, "delivered", line(s.smallPack(), "4"));
+      bens = s.order(c, s.ben(), 1, "confirmed", line(s.smallPack(), "2"));
+      s.order(c, "cancelled", line(s.smallPack(), "5"));
+      rosas = s.order(c, "placed", line(s.largePack(), "9"), line(s.smallPack(), "1"));
+      s.order(c, "placed", line(s.largePack(), "9"), line(s.putoPack(), "9"));
+    }
+    StockApi.openOrders(s.small())
+        .then()
+        .statusCode(200)
+        .body("count", is(3))
+        .body("items.orderId", contains((int) bens, (int) rosas, (int) inTwoDays))
+        .body("items.number", contains(3, 5, 1))
+        .body("items.resellerName", contains("Ben", "Rosa", "Rosa"))
+        .body("items.status", contains("confirmed", "placed", "placed"))
+        .body("items.baseQuantity", contains(2, 1, 27))
+        .body(
+            "items[0].keySet()",
+            containsInAnyOrder(
+                "orderId", "number", "resellerName", "deliveryDate", "status", "baseQuantity"));
+    StockApi.openOrders(s.loose())
+        .then()
+        .statusCode(200)
+        .body("count", is(0))
+        .body("items", empty());
+  }
+
+  // C3
+  @Test
+  @TestSecurity(
+      user = "stock-holding-many",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-holding-many")})
+  void theFirstFiftyOpenOrdersAreListedAndEveryOneIsCounted() throws SQLException {
+    var s = shop("stock-holding-many");
+    try (Connection c = source.getConnection()) {
+      for (int i = 0; i < 51; i++) s.order(c, "placed", line(s.putoPack(), "1"));
+    }
+    StockApi.openOrders(s.plain())
+        .then()
+        .statusCode(200)
+        .body("count", is(51))
+        .body("items", hasSize(50))
+        .body("items[49].number", is(50));
+  }
 }

@@ -201,6 +201,7 @@ class StaffWorkApiTest {
     StockShop s = stockShop("work-stock-reads");
     StockApi.list("").then().statusCode(200).body("items.id", contains((int) s.loose()));
     StockApi.ofProduct(s.longganisa()).then().statusCode(200).body("tracked", is(true));
+    StockApi.openOrders(s.loose()).then().statusCode(200).body("count", is(0));
   }
 
   @Test

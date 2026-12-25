@@ -82,6 +82,10 @@ final class StockApi {
     return count(variant, counted(counted, expectedOnHand, null, UUID.randomUUID()));
   }
 
+  static Response openOrders(long variant) {
+    return given().basePath("").get("/api/stock/" + variant + "/open-orders");
+  }
+
   static Response list(String query) {
     return given().basePath("").get("/api/stock" + query);
   }

@@ -87,6 +87,12 @@ describe("the adjust form", () => {
     expect(readAdjustForm(form({ reason: "lost", quantity: "1", note: "a".repeat(200) }), stock()).ok).toBe(true);
   });
 
+  it("counts the characters of a note as the API does, an emoji as two", () => {
+    const noted = (emoji: number) => readAdjustForm(form({ reason: "lost", quantity: "1", note: "\u{1F4E6}".repeat(emoji) }), stock());
+    expect(noted(101)).toEqual({ ok: false, errors: { note: "Use 200 characters or fewer." } });
+    expect(noted(100).ok).toBe(true);
+  });
+
   it("offers each reason by the way it moves stock", () => {
     expect(REASONS.map(({ label, reasons }) => [label, reasons.map(({ reason }) => reason)])).toEqual([
       ["Adds to stock", ["received", "returned"]],

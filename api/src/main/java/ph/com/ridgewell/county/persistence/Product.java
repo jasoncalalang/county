@@ -25,6 +25,10 @@ public class Product extends PanacheEntityBase {
   @Column(name = "min_order_quantity")
   public BigDecimal minOrderQuantity = BigDecimal.ZERO;
 
+  /** Whether its stock is counted (ADR 0023). */
+  @Column(name = "stock_tracked")
+  public boolean stockTracked;
+
   public static Optional<Product> inTenant(long tenant, long id, LockModeType lock) {
     return find("tenantId = ?1 and id = ?2", tenant, id).withLock(lock).singleResultOptional();
   }

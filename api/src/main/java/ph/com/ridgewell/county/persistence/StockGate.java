@@ -15,10 +15,10 @@ import ph.com.ridgewell.county.domain.StockRules;
 import ph.com.ridgewell.county.domain.VariantRules;
 
 /**
- * The stock gate of placing an order and of accepting a quote (ADR 0023): the lines of a variant of a tracked product may not
- * together want more than is available of it. {@link #hold} takes the levels, the last locks of
- * the transaction; {@link #check} decides once the other gates have let the order through, so a
- * figure is shown only to an order that would otherwise be taken.
+ * The stock gate of placing an order and of accepting a quote (ADR 0023): the lines of a variant of
+ * a tracked product may not together want more than is available of it. {@link #hold} takes the
+ * levels, the last locks of the transaction; {@link #check} decides once the other gates have let
+ * the order through, so a figure is shown only to an order that would otherwise be taken.
  */
 @ApplicationScoped
 class StockGate {

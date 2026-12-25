@@ -187,3 +187,17 @@ describe("searchText", () => {
     expect(searchText(`${"a".repeat(79)}\u{1F600}\u{1F600}`)).toBe(eighty);
   });
 });
+
+// Plan PI11, W10: the stock list comes by product, then by variant, so a product's variants can
+// fall on two pages. The API calls a row by its variant's id, which is what tells the two apart.
+describe("the rows of the stock list", () => {
+  test("two variants of one product on two pages are two rows, each held once", async () => {
+    const row = (id: number, productId: number) => ({ id, productId });
+    const { get } = fakeGet([
+      { items: [row(1, 7), row(2, 7)], nextCursor: "a" },
+      { items: [row(3, 7), row(4, 8)], nextCursor: null },
+    ]);
+    const { items } = await loadRows<{ id: number; productId: number }>(get, "/stock", {}, Infinity);
+    expect(items).toEqual([row(1, 7), row(2, 7), row(3, 7), row(4, 8)]);
+  });
+});

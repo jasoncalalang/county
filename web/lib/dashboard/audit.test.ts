@@ -84,6 +84,14 @@ describe("auditSentence", () => {
     expect(about("variant_created", "500 g", { productName: null })).toBe("Added variant 500 g of a product");
   });
 
+  it("names the product whose stock is tracked and the variant of a reorder point (plan PI11, W6)", () => {
+    const about = (action: string, variantLabel: string | null) => auditSentence(entry({ action, ...named, productName: "Tocino", variantLabel }));
+    expect(about("stock_tracking_started", null)).toBe("Started tracking the stock of product Tocino");
+    expect(about("stock_tracking_stopped", null)).toBe("Stopped tracking the stock of product Tocino");
+    expect(about("reorder_point_changed", "250 g")).toBe("Changed the reorder point of product Tocino · 250 g");
+    expect(about("reorder_point_changed", "")).toBe("Changed the reorder point of product Tocino");
+  });
+
   it("names the variant whose unit or price a change is about, when it has a label", () => {
     const about = (action: string, variantLabel: string | null) => auditSentence(entry({ action, ...named, productName: "Longganisa", sellingUnitUnit: "Case", variantLabel }));
     expect(about("selling_unit_created", "500 g")).toBe("Added the unit Case to product Longganisa · 500 g");
@@ -204,6 +212,12 @@ describe("auditChangeLines", () => {
     expect(
       lines({ field: "blackout_date", from: null, to: "2026-12-25" }, { field: "blackout_date", from: null, to: "2027-12-25" }),
     ).toEqual(["Day without delivery: none → Fri, 25 Dec 2026", "Day without delivery: none → Sat, 25 Dec 2027"]);
+  });
+
+  it("reads a reorder point (plan PI11, W6)", () => {
+    expect(
+      lines({ field: "reorder_point", from: null, to: "12" }, { field: "reorder_point", from: "2.5", to: "0" }, { field: "reorder_point", from: "0", to: null }),
+    ).toEqual(["Reorder point: none → 12", "Reorder point: 2.5 → 0", "Reorder point: 0 → none"]);
   });
 
   it("shows a field it does not know by its text", () => {

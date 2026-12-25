@@ -227,7 +227,7 @@ describe("accepting", () => {
     expect(page).not.toContain("<img");
   });
 
-  test.each([{}, { idempotencyKey: "must be a UUID" }])("a refusal that names no line shows the quote as it is now: %j", async (errors) => {
+  test.each<Record<string, string>>([{}, { idempotencyKey: "must be a UUID" }])("a refusal that names no line shows the quote as it is now: %j", async (errors) => {
     routes[`POST ${Q}/accept`] = refusedOn(errors);
     const response = await acceptQuote(TOKEN, "12", form({ idempotencyKey: KEY }), fakeFetch);
     const page = await response.text();

@@ -145,6 +145,9 @@ the stock tables, and a variant it adds gets its stock level from a trigger. Two
   product that was ever tracked. Its figures would stay as they are under the new unit's name, 12 pack read as 12 kg. If
   one was changed anyway, change it back before rolling forward: the stock release then refuses both ways.
 
+It also refuses no order and no quote for stock, so while it runs a tracked product can be promised past what there is.
+Those orders stay; Stock then shows the product as short.
+
 Keep `V21__stock_on_hand.sql` unchanged on `main` after a rollback.
 
 ### Backups and restore

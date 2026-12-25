@@ -412,7 +412,7 @@ that hold it and the first 50 by delivery date. On an untracked product, an adju
 another business's are 404. Movements are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`, and `StockLevels` is the only writer of one
 and of `on_hand`. Every variant has a level, which a trigger writes with it: the application never inserts one, and the release before
 V21 does not know the table. No log and no answer repeats a note that was refused.
-Deploy note: V21 is expand-first. The release before it starts on this schema and ignores the new tables: its deliveries lower nothing and it lets a counted product change its unit. So count every
+Deploy note: V21 is expand-first. The release before it starts on this schema and ignores the new tables: its deliveries lower nothing, it refuses no order for stock and it lets a counted product change its unit. So count every
 tracked variant after a roll forward; what else to do and to avoid is in `deploy/README.md`, "Rolling back from the stock release". After a rollback, keep
 `V21__stock_on_hand.sql` unchanged on `main`.
 

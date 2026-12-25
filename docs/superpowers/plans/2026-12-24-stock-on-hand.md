@@ -780,3 +780,23 @@ Where the build or its review found this plan wrong. PR B goes by these.
   409 "A record with those details already exists", not "Idempotency key already used".
 - **A reorder point left out of the body** clears it, as null does: the `PUT` holds the whole
   point. Decided by Claude under Jason's delegation of 2026-12-03.
+
+### As built, PR B
+
+- **H4.** "`Stock.start` takes no product lock" cannot fail it: the start is the test's own SQL,
+  whose update of the product takes that lock anyway. The mutation is `Pricing` reading the
+  products with no lock.
+- **H6a to H6c.** "Naming its variants in descending id" is not a matter of the request:
+  `Pricing` returns the lines by product and then by selling unit. The tests order the 500 g by
+  the Pack and the 250 g by the Case, whose selling unit is the newest.
+- **H2, H3, H5** fail first because the request never waits for the level, not with a 201.
+- **T3 and T14 for a link** had no test of their own: `StockIsolationTest` now has another
+  business's reseller name a tracked variant and accept a quote of this one, both 404 with no figure.
+- **O2, the wording.** The page says "Your order was not placed." and then what is left, once for
+  the lines of one variant, since the rows of a quote have nothing to link to. A 422 whose errors
+  name no line shows the old notice. Decided by Claude under Jason's delegation of 2026-12-03.
+- **The order of the messages.** The API's `errors` map has no order, so the order page sorts the
+  messages by line, for a minimum and any other field error too.
+- **W7, the sentence.** "From then on, orders above what is available are refused.", after what to
+  count. The dialog's words moved to `stock.ts` (`openingNote`). Decided by Claude, as above.
+- **Commits.** `f3c7b6e` runs and fails as it says but does not type-check; `4fe2fc4` types it.

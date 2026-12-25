@@ -95,6 +95,11 @@ final class StockApi {
     return given().basePath("").get("/api/stock/" + variant + "/open-orders");
   }
 
+  /** An action of the business on an order: confirm, cancel, deliver or mark-paid. */
+  static Response onOrder(long order, String action) {
+    return post("/api/orders/" + order + "/" + action, action.equals("deliver") ? "{\"paid\":false}" : "");
+  }
+
   static Response list(String query) {
     return given().basePath("").get("/api/stock" + query);
   }

@@ -316,4 +316,148 @@ class StockConcurrencyTest {
         .body("movement.change", is(-1))
         .body("level.onHand", is(9));
   }
+
+  // K1
+  @Test
+  @TestSecurity(
+      user = "stock-deliver-twice",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-deliver-twice")})
+  void anOrderDeliveredTwiceAtOnceLeavesOnce() throws Exception {
+    var s = shop("stock-deliver-twice");
+    long order;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "10");
+      order = s.order(c, "confirmed", line(s.putoPack(), "4"));
+    }
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            c -> TestSql.one(c, "SELECT id FROM sales_order WHERE id = ? FOR NO KEY UPDATE", order),
+            true,
+            List.of(
+                () -> StockApi.onOrder(order, "deliver"),
+                () -> StockApi.onOrder(order, "deliver")));
+    assertEquals(
+        List.of(200, 409), answers.stream().map(Response::statusCode).sorted().toList());
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("delivered -4 6"), StockShop.movements(c, s.plain()));
+    }
+  }
+
+  // K3
+  @Test
+  @TestSecurity(
+      user = "stock-deliver-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-deliver-waits")})
+  void aDeliveryTakesFromWhatTheMovementBeforeItLeft() throws Exception {
+    var s = shop("stock-deliver-waits");
+    long order;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "10");
+      order = s.order(c, "confirmed", line(s.putoPack(), "4"));
+    }
+    BlockedRequest.whileHeldByAll(
+            source,
+            c -> {
+              hold(c, s.plain());
+              TestSql.execute(
+                  c, "UPDATE stock_level SET on_hand = 15 WHERE variant_id = ?", s.plain());
+            },
+            holder ->
+                assertEquals(
+                    List.of(),
+                    TestSql.rows(
+                        holder,
+                        "SELECT id FROM sales_order WHERE id = ? FOR NO KEY UPDATE SKIP LOCKED",
+                        order),
+                    "the delivery waits without its order"),
+            true,
+            List.of(() -> StockApi.onOrder(order, "deliver")))
+        .getFirst()
+        .then()
+        .statusCode(200);
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("delivered -4 11"), StockShop.movements(c, s.plain()));
+    }
+  }
+
+  // K6
+  @Test
+  @TestSecurity(
+      user = "stock-deliver-order",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-deliver-order")})
+  void aDeliveryHoldsTheLevelsByAscendingIdWhateverTheOrderOfItsLines() throws Exception {
+    var s = shop("stock-deliver-order");
+    long order;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.small(), "10");
+      StockShop.track(c, s.large(), "10");
+      order = s.order(c, "confirmed", line(s.largePack(), "1"), line(s.smallPack(), "2"));
+    }
+    BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.large()),
+            holder ->
+                assertEquals(
+                    List.of(),
+                    TestSql.rows(
+                        holder,
+                        "SELECT id FROM stock_level WHERE variant_id = ?"
+                            + " FOR NO KEY UPDATE SKIP LOCKED",
+                        s.small()),
+                    "the delivery waits without the level of the lower id"),
+            true,
+            List.of(() -> StockApi.onOrder(order, "deliver")))
+        .getFirst()
+        .then()
+        .statusCode(200);
+  }
+
+  /** Puto's tracking being switched, by whoever holds the levels a delivery needs. */
+  private List<String> deliveredWhileSwitching(StockShop s, boolean tracked) throws Exception {
+    long order;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "10");
+      TestSql.execute(c, "UPDATE product SET stock_tracked = ? WHERE id = ?", !tracked, s.puto());
+      order = s.order(c, "confirmed", line(s.putoPack(), "4"));
+    }
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              TestSql.one(c, "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE", s.puto());
+              hold(c, s.plain());
+              TestSql.execute(
+                  c, "UPDATE product SET stock_tracked = ? WHERE id = ?", tracked, s.puto());
+            },
+            true,
+            () -> StockApi.onOrder(order, "deliver"))
+        .then()
+        .statusCode(200);
+    try (Connection c = source.getConnection()) {
+      return StockShop.movements(c, s.plain());
+    }
+  }
+
+  // Whether a product is tracked is read under its levels, with no lock on the product.
+  @Test
+  @TestSecurity(
+      user = "stock-deliver-started",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-deliver-started")})
+  void aDeliveryThatWaitedForAStartTakesFromItsCount() throws Exception {
+    assertEquals(
+        List.of("delivered -4 6"), deliveredWhileSwitching(shop("stock-deliver-started"), true));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "stock-deliver-stopped",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-deliver-stopped")})
+  void aDeliveryThatWaitedForAStopMovesNothing() throws Exception {
+    assertEquals(List.of(), deliveredWhileSwitching(shop("stock-deliver-stopped"), false));
+  }
 }

@@ -147,9 +147,9 @@ class StockGate {
               + shortage.unit()
               + " of "
               + line.name()
-              + "; "
+              + "; only "
               + left
-              + " are left";
+              + " left";
       case SOME_LEFT -> "Only " + left + " " + shortage.unit() + " of " + line.name() + " left";
       case UNIT_TOO_BIG ->
           "Only "

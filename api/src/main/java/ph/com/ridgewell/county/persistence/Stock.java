@@ -35,7 +35,8 @@ public class Stock {
 
   /**
    * Starts to track a product, from a count of each of its variants, retired ones too. What open
-   * orders hold is part of a count, and never refuses one.
+   * orders hold is part of a count and never refuses one, unless it changed since it was shown: a
+   * delivery made meanwhile, of a product not tracked yet, took goods the count still has.
    */
   @Transactional
   public Results.ProductStock start(
@@ -47,6 +48,7 @@ public class Stock {
     var counted = counted(product, counts);
     if (product.stockTracked) throw Refusal.conflict("Stock is already tracked");
     var held = levels.held(product.tenantId, counted.keySet());
+    checkPromised(product.tenantId, counts);
     Instant at = Times.now(clock);
     product.stockTracked = true;
     for (var level : held)
@@ -81,6 +83,17 @@ public class Stock {
       }
     if (!errors.isEmpty()) throw Refusal.fields(errors);
     return counted;
+  }
+
+  /** Under the levels a delivery needs too, so what is promised cannot fall before the commit. */
+  private void checkPromised(long tenantId, List<Requests.OpeningCount> counts) {
+    var promised =
+        levels.committed(tenantId, counts.stream().map(Requests.OpeningCount::variantId).toList());
+    for (var count : counts)
+      if (promised
+              .getOrDefault(count.variantId(), BigDecimal.ZERO)
+              .compareTo(count.expectedCommitted())
+          != 0) throw Refusal.conflict("Orders changed while you were counting");
   }
 
   private static void checkVariants(Set<Long> variants, List<Requests.OpeningCount> counts) {

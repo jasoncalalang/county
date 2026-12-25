@@ -180,6 +180,29 @@ class StaffWorkApiTest {
         .body("status", is("approved"));
   }
 
+  /** A tracked product by the kilo, its other variants too, and a staff member of the business. */
+  private StockShop stockShop(String staffSubject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      StockShop shop = StockShop.make(c, staffSubject + "-owner");
+      TestOwners.addStaff(c, shop.tenant(), staffSubject);
+      TestSql.execute(
+          c, "UPDATE product SET stock_tracked = true WHERE id = ?", shop.longganisa());
+      return shop;
+    }
+  }
+
+  // Plan PI11, Z1
+  @Test
+  @TestSecurity(
+      user = "work-stock-reads",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "work-stock-reads")})
+  void aStaffMemberReadsTheStock() throws SQLException {
+    StockShop s = stockShop("work-stock-reads");
+    StockApi.list("").then().statusCode(200).body("items.id", contains((int) s.loose()));
+    StockApi.ofProduct(s.longganisa()).then().statusCode(200).body("tracked", is(true));
+  }
+
   @Test
   @TestSecurity(
       user = "work-removed",

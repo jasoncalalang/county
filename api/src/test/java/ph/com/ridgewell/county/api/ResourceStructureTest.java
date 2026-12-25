@@ -383,6 +383,7 @@ class ResourceStructureTest {
   void theStockIsOnlyInItsOwnAuthenticatedResource() {
     assertEquals(
         Set.of(
+            "GET stock",
             "GET products/{id}/stock",
             "POST products/{id}/stock-tracking/start",
             "POST products/{id}/stock-tracking/stop"),

@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.StockApi.opening;
@@ -131,6 +132,23 @@ class StockIsolationTest {
     notFound(StockApi.ofProduct(a.tocino()));
     notFound(StockApi.ofProduct(Long.MAX_VALUE));
     StockApi.ofProduct(b.tocino()).then().statusCode(200);
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
+      user = "stock-iso-list",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-list")})
+  void theListHasTheStockOfTheCallersBusinessAlone() throws SQLException {
+    var b = shop("stock-iso-list");
+    var a = another();
+    try (Connection c = source.getConnection()) {
+      for (StockShop each : List.of(a, b))
+        TestSql.execute(
+            c, "UPDATE product SET stock_tracked = true WHERE id = ?", each.longganisa());
+    }
+    StockApi.list("").then().statusCode(200).body("items.id", contains((int) b.loose()));
   }
 
   // I1

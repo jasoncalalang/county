@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.StockShop.line;
@@ -13,6 +14,8 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -102,5 +105,62 @@ class StockListApiTest {
     }
     StockApi.ofProduct(s.tocino()).then().statusCode(200).body("variants.active", contains(true, false));
     StockApi.ofProduct(s.puto()).then().statusCode(200).body("variants.active", contains(false));
+  }
+
+  private void track(long... products) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      for (long product : products)
+        TestSql.execute(c, "UPDATE product SET stock_tracked = true WHERE id = ?", product);
+    }
+  }
+
+  // S1
+  @Test
+  @TestSecurity(
+      user = "stock-list",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-list")})
+  void theListHasTheVariantsOfTrackedProductsByProductThenVariant() throws SQLException {
+    var s = shop("stock-list");
+    StockApi.list("").then().statusCode(200).body("items", empty()).body("nextCursor", nullValue());
+    track(s.longganisa(), s.tocino());
+    try (Connection c = source.getConnection()) {
+      s.order(c, "placed", line(s.smallCase(), "1"), line(s.kilo(), "0.5"));
+      TestSql.execute(c, "UPDATE stock_level SET on_hand = 30 WHERE variant_id = ?", s.small());
+    }
+    var list = StockApi.list("");
+    list.then()
+        .statusCode(200)
+        .body("nextCursor", nullValue())
+        .body("items.id", contains((int) s.small(), (int) s.large(), (int) s.loose()))
+        .body("items.productId", contains((int) s.tocino(), (int) s.tocino(), (int) s.longganisa()))
+        .body("items.productName", contains("Tocino", "Tocino", "Longganisa"))
+        .body("items.unitName", contains("Pack", "Pack", "Kilo"));
+    assertEquals(List.of("250 g 30 24 6", "500 g 0 0 0", " 0 0.5 -0.5"), StockApi.page(list));
+  }
+
+  // S1
+  @Test
+  @TestSecurity(
+      user = "stock-list-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-list-pages")})
+  void twoVariantsOfOneProductOnTwoPagesComeOnceEach() throws SQLException {
+    var s = shop("stock-list-pages");
+    track(s.longganisa(), s.tocino());
+    List<Integer> read = new ArrayList<>();
+    String after = "";
+    for (int page = 0; page < 3; page++) {
+      var json =
+          StockApi.list("?limit=1" + after).then().statusCode(200).extract().jsonPath();
+      read.addAll(json.getList("items.id", Integer.class));
+      after = "&after=" + json.getString("nextCursor");
+      assertEquals(page < 2, json.getString("nextCursor") != null);
+      if (page == 0)
+        assertEquals(
+            "[\"s\"," + s.tocino() + "," + s.small() + "]",
+            new String(Base64.getUrlDecoder().decode(json.getString("nextCursor")), UTF_8));
+    }
+    assertEquals(List.of((int) s.small(), (int) s.large(), (int) s.loose()), read);
   }
 }

@@ -39,15 +39,29 @@ final class StockApi {
         + "}";
   }
 
+  static Response list(String query) {
+    return given().basePath("").get("/api/stock" + query);
+  }
+
   /** The figures of a product's variants, by variant, as {@code "label onHand committed available"}. */
   static List<String> figures(Response productStock) {
-    return productStock
+    return figures(productStock, "variants");
+  }
+
+  /** The same of a page of the stock list. */
+  static List<String> page(Response list) {
+    return figures(list, "items");
+  }
+
+  private static List<String> figures(Response response, String rows) {
+    return response
         .then()
         .statusCode(200)
         .extract()
         .jsonPath()
         .getList(
-            "variants.collect { it.variantLabel + ' ' + it.onHand + ' ' + it.committed + ' ' +"
+            rows
+                + ".collect { it.variantLabel + ' ' + it.onHand + ' ' + it.committed + ' ' +"
                 + " it.available }",
             String.class);
   }

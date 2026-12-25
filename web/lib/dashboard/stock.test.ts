@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StockMovementView } from "../api-types";
 import { ApiError } from "./api";
-import { beforeStock, historyLine, idIn, lowMark, newVariantNote, stockActions, stockFigures, stockName, stockPath, trackingControl } from "./stock";
+import { beforeStock, historyLine, idIn, lowMark, newVariantNote, openingNote, stockActions, stockFigures, stockName, stockPath, trackingControl } from "./stock";
 
 // Plan PI11, W1, W5, W8 and W9: what the screens say of stock on hand.
 
@@ -57,9 +57,18 @@ describe("an older server", () => {
   });
 });
 
+describe("starting to track a product", () => {
+  // Plan PI11, W7.
+  it("says what to count, and that orders above it are refused from then on", () => {
+    expect(openingNote({ unitName: "Pack" })).toBe(
+      "Count what you have, in Pack. Count what open orders hold too, but nothing that has left. From then on, orders above what is available are refused.",
+    );
+  });
+});
+
 describe("adding a variant", () => {
   it("asks for its count when the product is tracked", () => {
-    expect(newVariantNote({ stockTracked: true })).toBe("This product is tracked: count the new variant on Stock.");
+    expect(newVariantNote({ stockTracked: true })).toBe("This product is tracked: count the new variant on Stock before resellers can order it.");
     expect(newVariantNote({ stockTracked: false })).toBeNull();
     expect(newVariantNote({})).toBeNull();
   });

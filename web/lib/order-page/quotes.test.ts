@@ -188,6 +188,55 @@ describe("accepting", () => {
     expect(page).toContain("This quote ended on");
   });
 
+  const refusedOn = (errors: Record<string, string>): Route => () => ({
+    status: 422,
+    body: { status: 422, detail: "Check the submitted fields", errors },
+  });
+
+  // Plan PI11, O2.
+  test("a quote for more than is available shows with what is left, still to be accepted", async () => {
+    routes[`POST ${Q}/accept`] = refusedOn({
+      "lines[10].quantity": "Puto is out of stock",
+      "lines[2].quantity": "Only 5 pack of Tocino 250 g left",
+    });
+    const response = await acceptQuote(TOKEN, "12", form({ idempotencyKey: KEY }), fakeFetch);
+    const page = await response.text();
+
+    expect(response.status).toBe(422);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(page).toContain('role="alert"><p>Your order was not placed.</p><p>Only 5 pack of Tocino 250 g left.</p><p>Puto is out of stock.</p></div>');
+    expect(page).toContain("10 pack × ₱100.00");
+    expect(page).toContain("Accept and place order");
+    expect(page).not.toContain("can no longer be accepted");
+  });
+
+  test("what the lines of one variant need together is said once", async () => {
+    const message = "These lines need 31 pack of Tocino 250 g; only 30 left";
+    routes[`POST ${Q}/accept`] = refusedOn({ "lines[0].quantity": message, "lines[1].quantity": message });
+    const page = await (await acceptQuote(TOKEN, "12", form({ idempotencyKey: KEY }), fakeFetch)).text();
+
+    expect(page.split(`${message}.`)).toHaveLength(2);
+  });
+
+  // Plan PI11, O3.
+  test("markup in the name of a short line is shown as text", async () => {
+    routes[`POST ${Q}/accept`] = refusedOn({ "lines[0].quantity": "Only 5 <b>Pack</b> of <img src=x onerror=alert(1)> left" });
+    const page = await (await acceptQuote(TOKEN, "12", form({ idempotencyKey: KEY }), fakeFetch)).text();
+
+    expect(page).toContain("<p>Only 5 &lt;b&gt;Pack&lt;/b&gt; of &lt;img src=x onerror=alert(1)&gt; left.</p>");
+    expect(page).not.toContain("<img");
+  });
+
+  test.each<Record<string, string>>([{}, { idempotencyKey: "must be a UUID" }])("a refusal that names no line shows the quote as it is now: %j", async (errors) => {
+    routes[`POST ${Q}/accept`] = refusedOn(errors);
+    const response = await acceptQuote(TOKEN, "12", form({ idempotencyKey: KEY }), fakeFetch);
+    const page = await response.text();
+
+    expect(response.status).toBe(409);
+    expect(page).toContain("This quote can no longer be accepted.");
+    expect(page).not.toContain("must be a UUID");
+  });
+
   test("a missing key does not reach the API", async () => {
     const response = await acceptQuote(TOKEN, "12", form({}), fakeFetch);
 

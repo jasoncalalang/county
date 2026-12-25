@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ProductView, StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { stockName } from "@/lib/dashboard/stock";
+import { openingNote, stockName } from "@/lib/dashboard/stock";
 import { countedField, openingFigures, readOpeningForm, startTracking, stopTracking } from "@/lib/dashboard/stock-forms";
 import { AmountField, StockDialog, StockFormEnd, useStockForm, type StockFormProps } from "./stock-dialog";
 
@@ -36,7 +36,7 @@ function StartForm({ loaded, onClose, onDone }: StockFormProps) {
 
   return (
     <form onSubmit={onSubmit} noValidate>
-      <p>Count what you have, in {stock.unitName}. Count what open orders hold too, but nothing that has left.</p>
+      <p>{openingNote(stock)}</p>
       {stock.variants.map((variant) => (
         <OpeningCount key={variant.id} variant={variant} fractional={stock.fractional} error={errors[countedField(variant)]} />
       ))}

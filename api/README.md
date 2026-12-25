@@ -189,7 +189,9 @@ Reseller, short-delivery reports: `POST /order/{token}/orders/{id}/discrepancy` 
 
 Accepting a quote places an order at the quote's captured prices, even if a product's
 price has changed or it has been deactivated since; placing an order directly uses today's
-prices and refuses inactive products. The order gets the delivery date of an order placed
+prices and refuses inactive products. Both refuse more than is available of a product whose stock is tracked
+(Stock, below): an acceptance is then a 422 that leaves the quote sent, to be accepted once there is enough.
+Creating and sending a quote never look at stock. The order gets the delivery date of an order placed
 at acceptance, not the estimate shown on the quote. Quotes expire on read: a sent quote
 reads as `expired` the day after its `expiresOn`, and can no longer be accepted or
 declined. Quote numbers are a per-business sequence separate from order numbers.
@@ -384,7 +386,14 @@ owner. The figures are `onHand`; `committed`, what the lines of placed and confi
 stored; and `available`, the first less the second. Placing, confirming and cancelling an order change only `committed`; delivering it
 takes its goods off `onHand`, in the transaction that delivers it, one movement for each variant whose product is tracked then. A delivery is never refused for stock, so on hand
 can go below 0: the goods have left, and a count puts the figure right. A delivery report changes no stock.
-This release counts and shows stock; it refuses no order for it.
+Placing an order and accepting a quote are refused whole when the lines of a variant of a tracked product together want more than is available of
+it (`persistence/StockGate`): a 422 with `errors` keyed `lines[i].quantity`, one entry for every line of a short variant, `i` being the line as submitted or, for a
+quote, its place among the quote's lines. The message is one of four: `Tocino 250 g is out of stock`; `Only 1 Case of Tocino 250 g left`, by the line's
+own unit, rounded down; `Only 23 Pack of Tocino 250 g left: not enough for one Case`; and, when several lines name the variant, `These lines need 31 Pack of
+Tocino 250 g; only 30 left`, both by the base unit. A quote's refusal uses the names and units the quote captured. Nothing is written by a refusal
+and no order number is used. Stock is the last gate of a placement, after the lines, the ordering window and the minimum order, so a figure is shown only
+for an order that would otherwise be taken; a line that fits, an untracked product and the price list (`GET /order/{token}`) say nothing of stock. A
+replayed key, and a quote accepted again, return the order whatever is left. Confirming, cancelling and delivering are never refused for stock.
 `POST /products/{id}/stock-tracking/start` takes `{counts: [{variantId, counted, expectedCommitted}]}`, one for each variant of the product, retired ones
 too, and writes an `opening` movement for each. What open orders hold is part of a count; `expectedCommitted` is what was shown as
 promised, and when that is not so any more it is 409 ("Orders changed while you were counting"), because an order delivered meanwhile took goods the
@@ -403,7 +412,7 @@ that hold it and the first 50 by delivery date. On an untracked product, an adju
 another business's are 404. Movements are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`, and `StockLevels` is the only writer of one
 and of `on_hand`. Every variant has a level, which a trigger writes with it: the application never inserts one, and the release before
 V21 does not know the table. No log and no answer repeats a note that was refused.
-Deploy note: V21 is expand-first. The release before it starts on this schema and ignores the new tables: its deliveries lower nothing and it lets a counted product change its unit. So count every
+Deploy note: V21 is expand-first. The release before it starts on this schema and ignores the new tables: its deliveries lower nothing, it refuses no order for stock and it lets a counted product change its unit. So count every
 tracked variant after a roll forward; what else to do and to avoid is in `deploy/README.md`, "Rolling back from the stock release". After a rollback, keep
 `V21__stock_on_hand.sql` unchanged on `main`.
 
@@ -422,7 +431,7 @@ the caller's own total. Nothing is written by a refusal and no order number is u
 only, in the token's business, and an order placed after the cut-off is tallied against the later delivery date. Cancel is
 never refused by a minimum: an order that a cancel leaves under a minimum stays as placed (ADR 0012) for the owner to confirm
 or cancel, the cancelled order leaves the tally, and the next order for that date has to bring the total back up. Changing a
-minimum affects new orders only. Accepting a quote is not gated, as for a deactivated product or a changed price, and the order
+minimum affects new orders only. Accepting a quote is not held to a minimum, as for a deactivated product or a changed price, and the order
 it places counts in the tally; creating a quote is not gated either. A replayed key returns the original order whatever
 the minimum is now. `GET /order/{token}` gives each product's `minOrderQuantity` and the reseller's `orderedQuantity`
 for the delivery date shown, without cancelled orders. V10 is expand-first (a column with a default and an index): the previous
@@ -439,11 +448,11 @@ open); the checks on the table back them up. `PUT /settings` and `POST /tenants`
 starts always open, and a `PUT /settings` keeps the stored window, so an older dashboard's save never clears it. Ordering is open when today (Manila) is not a
 closed day and, with hours, from the start up to but not including the end, as the cut-off is. Placing an order outside it is a
 `422` with the detail `Ordering is closed` and an empty `errors` map; the gate runs in `Orders.place` after the lines are priced
-(a line error is reported before a closed window) and before the minimums, on the one clock read taken after the last row lock,
+(a line error is reported before a closed window) and before the minimums and then the stock on hand, on the one clock read taken after the last row lock,
 so a placement that waited for the business lock is judged at the time it got it. Nothing is written by a refusal and no order
 number is used; the client sends no time, flag or date that the gate reads. A replayed key returns the original order whatever
-the window is now, accepting a quote is not gated (the quote is the owner's own offer, and its order counts in the minimum's
-tally), and cancel is never refused. Closed days are about placing orders only: delivery days and the cut-off are unchanged.
+the window is now, accepting a quote is not held to the window (the quote is the owner's own offer, and its order counts in the minimum's
+tally; the stock on hand does hold it), and cancel is never refused. Closed days are about placing orders only: delivery days and the cut-off are unchanged.
 `GET /order/{token}` gives `orderingOpen`, `opensAt` (the next instant ordering is open, UTC, null while open) and `closesAt`
 (today's end, null while closed or with no hours), from the same `OrderWindows.state` the gate uses. Changing the window affects new
 orders only. V11 is expand-first (nullable and defaulted columns): the previous release ignores the window and its inserts still
@@ -601,8 +610,8 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   taken in this order. Add a line here in the PR that adds a target.
   1. `price_tier`: assigning a reseller's tier share-locks it after the reseller, so a
      concurrent deactivation commits first.
-  2. `quote`: accepting locks it after the reseller and business (it locks no product,
-     since the order copies the quote's captured prices); the order it inserts is not a
+  2. `quote`: accepting locks it after the reseller and business, and the stock levels (4) after it (it locks no
+     product, since the order copies the quote's captured prices); the order it inserts is not a
      lock target. Send, cancel and decline lock only the quote. Creating a quote takes no
      quote lock: it share-locks the reseller, locks the business for the quote number,
      then share-locks products by ascending id. It resolves the caller by ids only
@@ -623,7 +632,12 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      a trigger writes, so there is always one to lock and the application never inserts one. Turning tracking on takes the
      product for writing first; a movement made by hand and a reorder point take it for sharing first. A delivery holds its order and
      then the level of every variant on it, tracked or not, and no product: which of them are tracked is read after those
-     locks, which starting and stopping take too. What is on hand is read as the row is locked (never loaded before that), and what open
+     locks, which starting and stopping take too. Placing an order takes the levels of the tracked variants on it, after the products
+     it holds for sharing; accepting a quote holds no product, so it takes the level of every variant on the quote and reads which are tracked after them, as a
+     delivery does. The order lines an acceptance inserts take a key-share lock on their products through the foreign key while it holds the
+     levels, and starting and stopping hold a product while they wait for its levels: they do not deadlock because `FOR NO KEY UPDATE`, Hibernate's
+     `PESSIMISTIC_WRITE` on PostgreSQL, does not conflict with a key share, as `FOR UPDATE` would (`StockPlacementConcurrencyTest`
+     chains a start and an acceptance). Placing and accepting read the clock after these locks. What is on hand is read as the row is locked (never loaded before that), and what open
      orders hold is read in a statement after it. Saving a product takes no level to see whether its stock was ever counted: it holds the
      product for writing, and whoever counts holds the product too. `stock_movement` is not a lock target: a movement is inserted under
      the lock of its level and never changed.

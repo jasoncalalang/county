@@ -116,7 +116,7 @@ class StockConcurrencyTest {
   }
 
   /** What a start that has not committed yet has done to a product with one variant. */
-  private static BlockedRequest.Held starting(long product, long variant, String counted) {
+  static BlockedRequest.Held starting(long product, long variant, String counted) {
     return c -> {
       TestSql.one(c, "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE", product);
       hold(c, variant);

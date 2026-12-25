@@ -1,4 +1,4 @@
-import type { ProductView, StockMovementView, StockRowView } from "../api-types";
+import type { ProductStockView, ProductView, StockMovementView, StockRowView } from "../api-types";
 import { lineName } from "../items";
 import { auditActor } from "./audit";
 import { hasStatus } from "./errors";
@@ -35,9 +35,14 @@ export function trackingControl({ stockTracked }: Pick<ProductView, "stockTracke
   return stockTracked ? "Stop tracking" : "Track stock";
 }
 
+/** What the dialog that starts to track a product says before its counts. */
+export function openingNote({ unitName }: Pick<ProductStockView, "unitName">): string {
+  return `Count what you have, in ${unitName}. Count what open orders hold too, but nothing that has left. From then on, orders above what is available are refused.`;
+}
+
 /** What adding a variant to a tracked product leaves to do. */
 export function newVariantNote({ stockTracked }: Pick<ProductView, "stockTracked">): string | null {
-  return stockTracked ? "This product is tracked: count the new variant on Stock." : null;
+  return stockTracked ? "This product is tracked: count the new variant on Stock before resellers can order it." : null;
 }
 
 /** Whether the server is of a release before stock on hand, which has no list of it. */

@@ -28,6 +28,7 @@ public class Orders {
   @Inject OrderWindows windows;
   @Inject Pricing pricing;
   @Inject ResellerLinks links;
+  @Inject StockGate stock;
   @Inject Tenants tenants;
 
   public record Placement(boolean replay, Results.Order order) {}
@@ -65,10 +66,12 @@ public class Orders {
       return new Placement(true, resellerView(existing.get()));
     }
     var priced = pricing.price(reseller, submitted);
+    var held = stock.hold(reseller.tenantId, priced);
     Instant now = Times.now(clock);
     windows.check(business, now);
     LocalDate deliveryDate = schedule.of(business, reseller, now).dateFor(now, ZONE);
     minimums.check(reseller, deliveryDate, priced);
+    stock.check(held);
     var lines =
         priced.lines().stream().map(p -> LineCapture.placed(reseller.tenantId, p)).toList();
     var order = new SalesOrder();

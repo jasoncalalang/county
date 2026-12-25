@@ -1,8 +1,10 @@
-// Stock on hand through the real stack (plan PI11 A, E2): the owner tracks a product sold by the pack
+// Stock on hand through the real stack (plan PI11, E2 and E3): the owner tracks a product sold by the pack
 // and by a Case of 24, and what she receives and counts, an order that is delivered and a colleague's
-// change meanwhile all show in its figures and its history. Another business sees none of it.
+// change meanwhile all show in its figures and its history. A reseller, with no JavaScript, is refused
+// an order and a quote for more than is available, and has both once it is received. Another business
+// sees none of it.
 import { expect, test, type Page } from "@playwright/test";
-import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
+import { addProductApi, addResellerApi, baseSellingUnitApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -12,6 +14,8 @@ const PRODUCT = "Longganisa Hamonado";
 const MARKUP = "<img src=x onerror=alert(1)>";
 let productId = 0;
 let variantId = 0;
+let resellerId = 0;
+let link = "";
 
 /** Calls the owner API for set-up, which has to work. */
 async function set(path: string, method: string, body?: unknown) {
@@ -29,9 +33,9 @@ test("the owner tracks a product from a count that knows what an open order hold
   variantId = (await ownerApi(OWNER, "/products")).body.items[0].variants[0].id;
   const unitId = (await set("/units", "POST", { name: "Case", fractional: false })).id;
   await set(`/products/${productId}/selling-units`, "POST", { variantId, unitId, contains: 24, price: 2400 });
-  const { orderLink } = await addResellerApi(OWNER, "Aling Rosa", "0917 123 4567");
+  ({ id: resellerId, orderLink: link } = await addResellerApi(OWNER, "Aling Rosa", "0917 123 4567"));
   const reseller = await resellerPage(browser);
-  await reseller.goto(orderLink);
+  await reseller.goto(link);
   await reseller.getByLabel(`Quantity of ${PRODUCT}, pack`).fill("6");
   await reseller.getByLabel(`Quantity of ${PRODUCT}, Case`).fill("1");
   await reseller.getByRole("button", { name: "Place order" }).click();
@@ -112,6 +116,66 @@ test("the owner receives with a note, sets a reorder point, and a count that was
   await expect(table.getByText(`Started tracking the stock of product ${PRODUCT}`)).toBeVisible();
   await expect(table.getByText("Reorder point: none → 20")).toBeVisible();
   await page.context().close();
+});
+
+/** Receives some of the product on the Stock screen. */
+async function receive(page: Page, quantity: string, figures: string) {
+  await page.goto("/stock");
+  await stockRow(page).getByRole("button", { name: "Received or removed" }).click();
+  const adjust = page.getByRole("dialog", { name: `Received or removed: ${PRODUCT}` });
+  await adjust.getByLabel("Reason").selectOption("Received");
+  await adjust.getByLabel("Quantity in pack").fill(quantity);
+  await adjust.getByRole("button", { name: "Save" }).click();
+  await expect(stockRow(page)).toContainText(figures);
+}
+
+/** Nothing on the reseller's page is wider than the phone it is on. */
+const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+test("a reseller is refused more than is left, and has the same order once it is received", async ({ browser }) => {
+  const reseller = await resellerPage(browser);
+  await reseller.goto(link);
+  await expect(reseller.locator("body")).not.toContainText(/available|on hand|left/);
+  await reseller.getByLabel(`Quantity of ${PRODUCT}, Case`).fill("1");
+  await reseller.getByRole("button", { name: "Place order" }).click();
+  await expect(reseller.getByRole("alert")).toHaveText(`Only 12 pack of ${PRODUCT} left: not enough for one Case.`);
+  await reseller.getByLabel(`Quantity of ${PRODUCT}, Case`).fill("");
+  await reseller.getByLabel(`Quantity of ${PRODUCT}, pack`).fill("13");
+  await reseller.getByRole("button", { name: "Place order" }).click();
+  await expect(reseller.getByRole("alert").getByRole("link", { name: `Only 12 pack of ${PRODUCT} left.` })).toBeVisible();
+  await expect(reseller.getByLabel(`Quantity of ${PRODUCT}, pack`)).toHaveValue("13");
+  await fits(reseller);
+  expect((await ownerApi(OWNER, "/orders")).body.items).toHaveLength(1);
+
+  const page = await signedIn(browser, OWNER);
+  await receive(page, "3", "15 on hand, 0 promised, 15 available");
+  await reseller.getByRole("button", { name: "Place order" }).click();
+  await expect(reseller.getByRole("heading", { name: "Order #2 placed" })).toBeVisible();
+  await page.reload();
+  await expect(stockRow(page)).toContainText("15 on hand, 13 promised, 2 available");
+  await page.context().close();
+  await reseller.context().close();
+});
+
+test("a quote for more than is left stays open, and is accepted once it is received", async ({ browser }) => {
+  const lines = [{ sellingUnitId: await baseSellingUnitApi(OWNER, productId), quantity: 5 }];
+  const { id } = await set("/quotes", "POST", { resellerId, lines, note: "", expiresOn: "2099-01-01" });
+  await set(`/quotes/${id}/send`, "POST");
+  const reseller = await resellerPage(browser);
+  await reseller.goto(`${link}/quotes/${id}`);
+  await reseller.getByRole("button", { name: "Accept and place order" }).click();
+  await expect(reseller.getByRole("alert")).toHaveText(`Your order was not placed.Only 2 pack of ${PRODUCT} left.`);
+  await expect(reseller.getByText("can no longer be accepted")).toHaveCount(0);
+  await fits(reseller);
+
+  const page = await signedIn(browser, OWNER);
+  await receive(page, "3", "18 on hand, 13 promised, 5 available");
+  await reseller.getByRole("button", { name: "Accept and place order" }).click();
+  await expect(reseller.getByRole("heading", { name: "Order #3 placed" })).toBeVisible();
+  await page.reload();
+  await expect(stockRow(page)).toContainText("18 on hand, 18 promised, 0 available");
+  await page.context().close();
+  await reseller.context().close();
 });
 
 test("a counted product keeps its unit, also once it is no longer tracked", async ({ browser }) => {

@@ -3637,17 +3637,20 @@ test("selling units: the owner sells a product by the Case of 24 too, prices, re
 
 /**
  * The API saves what this request asks at once, but its answer reaches the page only once released.
- * With `times`, only that many requests are held.
+ * With `times`, only that many requests are held. They are counted here and the route stays: an
+ * expiring route is taken off as the answer goes out, and Playwright can then miss the page's next request.
  */
-async function holdAnswer(page: Page, method: string, path: string | RegExp, options?: { times: number }): Promise<() => void> {
+async function holdAnswer(page: Page, method: string, path: string | RegExp, { times = Infinity } = {}): Promise<() => void> {
   let release = () => {};
   const released = new Promise<void>((done) => (release = done));
+  let held = 0;
   await page.route(path, async (route) => {
-    if (route.request().method() !== method) return route.fallback();
+    if (route.request().method() !== method || held === times) return route.fallback();
+    held += 1;
     const response = await route.fetch();
     await released;
     await route.fulfill({ response });
-  }, options);
+  });
   return release;
 }
 
@@ -4713,6 +4716,7 @@ test("stock: a tracked product says so where a variant is added, and keeps its u
 
   await page.getByRole("button", { name: "Track stock, Longganisa" }).filter({ visible: true }).click();
   const start = page.getByRole("dialog", { name: "Track the stock of Longganisa" });
+  await expect(start.getByText("From then on, orders above what is available are refused.")).toBeVisible();
   await start.getByLabel("Longganisa · 250 g").fill("40");
   await start.getByLabel("Longganisa · 500 g").fill("1.5");
   await start.getByRole("button", { name: "Start tracking" }).click();
@@ -4721,7 +4725,7 @@ test("stock: a tracked product says so where a variant is added, and keeps its u
   await start.getByRole("button", { name: "Start tracking" }).click();
   await expect(start).toBeHidden();
   await openVariants(page);
-  await expect(variants(page).getByText("This product is tracked: count the new variant on Stock.")).toBeVisible();
+  await expect(variants(page).getByText("This product is tracked: count the new variant on Stock before resellers can order it.")).toBeVisible();
   await variants(page).getByRole("button", { name: "Done" }).click();
 
   await page.getByRole("table").getByRole("button", { name: "pack", exact: true }).click();

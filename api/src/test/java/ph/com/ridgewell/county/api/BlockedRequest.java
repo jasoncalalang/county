@@ -110,6 +110,31 @@ final class BlockedRequest {
     }
   }
 
+  /**
+   * Runs {@code work} in a transaction that stays open and sends two requests: the first waits for
+   * that transaction, and the second, sent once it does, for the first and not for the holder.
+   * Then commits and returns both responses. {@link #whileHeldByAll} cannot tell this chain from
+   * two that wait for the holder.
+   */
+  static java.util.List<Response> whileChained(
+      DataSource source, Held work, Supplier<Response> first, Supplier<Response> second)
+      throws Exception {
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try (Connection holder = source.getConnection()) {
+      holder.setAutoCommit(false);
+      work.work(holder);
+      int held = holderPid(holder);
+      Future<Response> one = pool.submit(first::get);
+      long waiting = awaitWaiterOf(source, held, 0);
+      Future<Response> two = pool.submit(second::get);
+      awaitWaiterOf(source, waiting, held);
+      holder.commit();
+      return java.util.List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
   private static int holderPid(Connection holder) throws SQLException {
     return ((Number) TestSql.one(holder, "SELECT pg_backend_pid() AS pid").get("pid")).intValue();
   }
@@ -128,29 +153,46 @@ final class BlockedRequest {
 
   private static void awaitBlockedBy(DataSource source, int holderPid, int expected)
       throws SQLException, InterruptedException {
+    await(
+        source,
+        expected,
+        expected == 1
+            ? "The request never waited for the lock"
+            : "Fewer than " + expected + " requests waited for the lock",
+        "WITH RECURSIVE blocked(pid) AS (SELECT pid FROM pg_stat_activity"
+            + " WHERE ? = ANY(pg_blocking_pids(pid)) UNION SELECT a.pid FROM"
+            + " pg_stat_activity a JOIN blocked b"
+            + " ON b.pid = ANY(pg_blocking_pids(a.pid)))"
+            + " SELECT count(*) AS n FROM blocked",
+        holderPid);
+  }
+
+  /** The backend that waits for this one, once there is one that does not wait for the other. */
+  private static long awaitWaiterOf(DataSource source, long pid, long other)
+      throws SQLException, InterruptedException {
+    return await(
+        source,
+        1,
+        "No request waited for the lock of backend " + pid + " alone",
+        "SELECT coalesce(min(pid), 0) AS n FROM pg_stat_activity"
+            + " WHERE ? = ANY(pg_blocking_pids(pid)) AND NOT ? = ANY(pg_blocking_pids(pid))",
+        (int) pid,
+        (int) other);
+  }
+
+  /** Asks for {@code n} until it is at least this much, and returns it. */
+  private static long await(
+      DataSource source, long least, String otherwise, String sql, Object... args)
+      throws SQLException, InterruptedException {
     Instant giveUp = Instant.now().plus(Duration.ofSeconds(20));
     try (Connection watcher = source.getConnection()) {
       watcher.setAutoCommit(true);
       while (Instant.now().isBefore(giveUp)) {
-        long waiting =
-            ((Number)
-                    TestSql.one(
-                            watcher,
-                            "WITH RECURSIVE blocked(pid) AS (SELECT pid FROM pg_stat_activity"
-                                + " WHERE ? = ANY(pg_blocking_pids(pid)) UNION SELECT a.pid FROM"
-                                + " pg_stat_activity a JOIN blocked b"
-                                + " ON b.pid = ANY(pg_blocking_pids(a.pid)))"
-                                + " SELECT count(*) AS n FROM blocked",
-                            holderPid)
-                        .get("n"))
-                .longValue();
-        if (waiting >= expected) return;
+        long n = ((Number) TestSql.one(watcher, sql, args).get("n")).longValue();
+        if (n >= least) return n;
         Thread.sleep(20);
       }
     }
-    throw new AssertionError(
-        expected == 1
-            ? "The request never waited for the lock"
-            : "Fewer than " + expected + " requests waited for the lock");
+    throw new AssertionError(otherwise);
   }
 }

@@ -1,6 +1,6 @@
 // Request handling for the reseller routes under app/order. Kept apart from the route files so
 // the tests can pass a fake fetch.
-import type { CatalogView, LineItem } from "../api-types";
+import type { CatalogView, LineItem, Problem } from "../api-types";
 import { findItem, itemKey, lineItem, sellingUnitsOf, type SoldAs } from "../items";
 import { parseQuantity } from "../quantity";
 import { resellerApi, type Fetch } from "./api";
@@ -45,6 +45,19 @@ export async function showPriceList(token: string, fetchImpl?: Fetch, state?: Fo
   return state?.errors.length ? htmlResponse(page, 422) : htmlResponse(page, 200, PRICE_LIST_CACHE);
 }
 
+/** The line a refusal's field error is about, by its place among those sent or quoted. */
+const lineOf = (path: string) => {
+  const line = /^lines\[(\d+)\]/.exec(path);
+  return line ? Number(line[1]) : undefined;
+};
+
+/** The field errors of a refusal as sentences, by line; one that names no line comes first. */
+function fieldErrors(problem: Problem): { line?: number; message: string }[] {
+  return Object.entries(problem.errors ?? {})
+    .map(([path, message]) => ({ line: lineOf(path), message: message.endsWith(".") ? message : `${message}.` }))
+    .sort((a, b) => (a.line ?? -1) - (b.line ?? -1));
+}
+
 export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetch): Promise<Response> {
   const api = resellerApi(fetchImpl);
   // The units say which rows take decimals; the API applies the same rule again.
@@ -87,15 +100,14 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
     // Field errors are keyed by JSON path into what was sent, e.g. `lines[1].sellingUnitId`:
     // "Tocino is no longer available". A deactivated product is gone from the fresh price
     // list, so its message stands in the error block with a link only when the row remains.
-    const fields = Object.entries(placed.problem.errors ?? {});
+    const fields = fieldErrors(placed.problem);
     if (!fields.length)
       // No field to blame: say it is closed when the fresh price list, read for the page, is.
       return again([], (fresh) => [{ message: orderingClosed(fresh) ? CLOSED_MESSAGE : "Please check your order and place it again." }]);
     return again(
-      fields.map(([path, message]) => {
-        const index = /^lines\[(\d+)\]/.exec(path);
-        const line = index ? lines[Number(index[1])] : undefined;
-        return { message: message.endsWith(".") ? message : `${message}.`, key: line && itemKey(line) };
+      fields.map(({ line, message }) => {
+        const sent = line === undefined ? undefined : lines[line];
+        return { message, key: sent && itemKey(sent) };
       }),
     );
   }
@@ -149,15 +161,15 @@ export async function cancelOrder(token: string, rawId: string, form: FormData, 
 const quoteBase = (token: string, id: number) => `${base(token)}/quotes/${id}`;
 
 /** The quote page with a fresh key, or the page a failed read calls for. */
-async function renderQuote(token: string, id: number, fetchImpl?: Fetch, notice?: string, status = 200): Promise<Response> {
+async function renderQuote(token: string, id: number, fetchImpl?: Fetch, notices: string[] = [], status = 200): Promise<Response> {
   const api = resellerApi(fetchImpl);
   const [catalog, quote] = await Promise.all([api.catalog(token), api.quote(token, id)]);
   if (!catalog.ok) return catalog.status === 404 ? inactive() : htmlResponse(unavailablePage(token), 503);
   if (!quote.ok) return quote.status === 404 ? inactive() : htmlResponse(unavailablePage(token), 503);
-  const page = quotePage(token, catalog.body, quote.body, crypto.randomUUID(), notice);
+  const page = quotePage(token, catalog.body, quote.body, crypto.randomUUID(), notices);
   // Like the price list, an untouched quote page may come back from the back/forward cache, so
   // that Back and accept again reuses its key and returns the same order.
-  return htmlResponse(page, status, notice ? "no-store" : PRICE_LIST_CACHE);
+  return htmlResponse(page, status, notices.length ? "no-store" : PRICE_LIST_CACHE);
 }
 
 export async function showQuote(token: string, rawId: string, fetchImpl?: Fetch): Promise<Response> {
@@ -170,14 +182,17 @@ export async function acceptQuote(token: string, rawId: string, form: FormData, 
   const id = orderId(rawId);
   if (id === null) return inactive();
   const key = String(form.get("idempotencyKey") ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(key)) return renderQuote(token, id, fetchImpl, "Please accept the quote again.", 422);
+  if (!/^[0-9a-f-]{36}$/i.test(key)) return renderQuote(token, id, fetchImpl, ["Please accept the quote again."], 422);
 
   const accepted = await resellerApi(fetchImpl).accept(token, id, key);
   if (accepted.ok) return redirect(`${base(token)}/orders/${accepted.body.id}`);
   if (accepted.status === 404) return inactive();
   if (accepted.status === 409 || accepted.status === 422) {
+    // More than is available of some of its lines: it stays open, to accept once there is enough.
+    const short = new Set(fieldErrors(accepted.problem).flatMap(({ line, message }) => (line === undefined ? [] : [message])));
+    if (short.size) return renderQuote(token, id, fetchImpl, ["Your order was not placed.", ...short], 422);
     // Expired, declined or withdrawn since the page was shown, or a spent key: show it as it is now.
-    return renderQuote(token, id, fetchImpl, "This quote can no longer be accepted.", 409);
+    return renderQuote(token, id, fetchImpl, ["This quote can no longer be accepted."], 409);
   }
   return htmlResponse(unavailablePage(token), 503);
 }
@@ -196,7 +211,7 @@ export async function declineQuote(token: string, rawId: string, form: FormData,
   if (declined.status === 409) {
     const now = await api.quote(token, id);
     if (now.ok && now.body.status === "declined") return redirect(quoteBase(token, id));
-    return renderQuote(token, id, fetchImpl, "This quote can no longer be declined.", 409);
+    return renderQuote(token, id, fetchImpl, ["This quote can no longer be declined."], 409);
   }
   return htmlResponse(unavailablePage(token), 503);
 }

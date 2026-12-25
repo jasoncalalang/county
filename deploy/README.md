@@ -145,6 +145,19 @@ the stock tables, and a variant it adds gets its stock level from a trigger. Two
   product that was ever tracked. Its figures would stay as they are under the new unit's name, 12 pack read as 12 kg. If
   one was changed anyway, change it back before rolling forward: the stock release then refuses both ways.
 
+It also refuses no order and no quote for stock, so while it runs a tracked product can be promised past what there is.
+Those orders stay; Stock then shows the product as short.
+
+The stock release goes out in two parts on the one schema: the first counts and shows stock, the second refuses an
+order or a quote for more than is available.
+
+- **Rolling back from the second part to the first** leaves nothing to repair: deliveries still lower stock, and a
+  counted product still keeps its unit. Until the second part is out again, though, nothing is refused for stock, so a
+  tracked product can be promised past what there is, as above.
+- **The web goes out with the API of the second part or before it, never after.** One `image.tag` deploys both, so
+  a normal deploy does this. An older order page shows an acceptance refused for stock as "This quote can no longer
+  be accepted" while the quote is still open and can be accepted once there is enough.
+
 Keep `V21__stock_on_hand.sql` unchanged on `main` after a rollback.
 
 ### Backups and restore

@@ -290,7 +290,7 @@ name. `StockRules.shortage` picks one of four, in this order:
 | When | Text, on each line of the variant |
 |---|---|
 | available is 0 or below | `Tocino 250 g is out of stock` |
-| several lines name the variant | `These lines need 31 Pack of Tocino 250 g; 30 are left` (base unit, both figures) |
+| several lines name the variant | `These lines need 31 Pack of Tocino 250 g; only 30 left` (base unit, both figures) |
 | one line; what is left in its unit, rounded down (three decimals when the unit is fractional), is above 0 | `Only 1 Case of Tocino 250 g left` |
 | one line; the unit is bigger than what is left | `Only 23 Pack of Tocino 250 g left: not enough for one Case` (base unit) |
 
@@ -571,7 +571,7 @@ call succeeding. Rows come from `CatalogFixtures` and `SizeShop`, which write ev
 | # | Behaviour | Class | Fails first because |
 |---|---|---|---|
 | G1 | Available 10 Pack: an order of 11 is 422 on `lines[0].quantity` "Only 10 Pack of Tocino 250 g left"; an order of 10 is 201; the next of 1 is "Tocino 250 g is out of stock"; a refusal writes nothing and uses no order number | `api/StockPlacementApiTest` (new) | 201 |
-| G2 | Available 30: 1 Case and 7 Pack is 422 with "These lines need 31 Pack of Tocino 250 g; 30 are left" on both lines; 1 Case and 6 Pack is 201. Available 30: 2 Case is "Only 1 Case of Tocino 250 g left". Available 23: 1 Case is "Only 23 Pack of Tocino 250 g left: not enough for one Case", and 23 Pack is 201 | same | 201 |
+| G2 | Available 30: 1 Case and 7 Pack is 422 with "These lines need 31 Pack of Tocino 250 g; only 30 left" on both lines; 1 Case and 6 Pack is 201. Available 30: 2 Case is "Only 1 Case of Tocino 250 g left". Available 23: 1 Case is "Only 23 Pack of Tocino 250 g left: not enough for one Case", and 23 Pack is 201 | same | 201 |
 | G3 | On a refused order, a line that fits, a line of another variant and an untracked product have no entry; `GET /api/order/{token}` has the keys it had and no stock field | same | 201; the second half is a guard (mutation: `stockTracked` added to the catalog view) |
 | G4 | Longganisa, 2.5 kg available: 2.501 is "Only 2.5 kg of Longganisa left" | same | 201 |
 | G5 | A line error, then a closed window ("Ordering is closed", empty `errors`), then a minimum each win over stock, and none shows a stock figure | same | guard on the order of gates; mutation: `check` before `minimums.check` |
@@ -780,3 +780,40 @@ Where the build or its review found this plan wrong. PR B goes by these.
   409 "A record with those details already exists", not "Idempotency key already used".
 - **A reorder point left out of the body** clears it, as null does: the `PUT` holds the whole
   point. Decided by Claude under Jason's delegation of 2026-12-03.
+
+### As built, PR B
+
+- **H4.** "`Stock.start` takes no product lock" cannot fail it: the start is the test's own SQL,
+  whose update of the product takes that lock anyway. The mutation is `Pricing` reading the
+  products with no lock.
+- **H6a to H6c.** "Naming its variants in descending id" is not a matter of the request:
+  `Pricing` returns the lines by product and then by selling unit. The tests order the 500 g by
+  the Pack and the 250 g by the Case, whose selling unit is the newest.
+- **H2, H3, H5** fail first because the request never waits for the level, not with a 201.
+- **T3 and T14 for a link** had no test of their own: `StockIsolationTest` now has another
+  business's reseller name a tracked variant and accept a quote of this one, both 404 with no figure.
+- **O2, the wording.** The page says "Your order was not placed." and then what is left, once for
+  the lines of one variant, since the rows of a quote have nothing to link to. A 422 whose errors
+  name no line shows the old notice. Decided by Claude under Jason's delegation of 2026-12-03.
+- **The order of the messages.** The API's `errors` map has no order, so the order page sorts the
+  messages by line, for a minimum and any other field error too.
+- **W7, the sentence.** "From then on, orders above what is available are refused.", after what to
+  count. The dialog's words moved to `stock.ts` (`openingNote`). Decided by Claude, as above.
+- **Three rules no planned test held**, each true as built and now guarded: what open orders hold
+  is read after the levels are locked (T17), the clock is read after them, and an expired or
+  cancelled quote says so before stock is looked at (T3). The guards are in
+  `StockPlacementConcurrencyTest` and `StockQuoteApiTest`.
+- **The refusal of several lines** read "1 are left" when one was. It now ends "only 1 left", which
+  holds for any figure; section 3 and G2 above have the new sentence. Decided by Claude under
+  Jason's delegation of 2026-12-03, after the final review.
+- **An acceptance does lock its products, implicitly.** The foreign keys of the order lines it
+  inserts take a key-share lock on them while it holds the levels. That cannot deadlock with a
+  start or a stop, which hold the product `FOR NO KEY UPDATE`. `StockPlacementConcurrencyTest`
+  now chains the real start and an acceptance, and `api/README.md` says it at lock target 4.
+- **G6** is a guard: it passed when written, in `6e63033`, whose body has its mutation. The gate of
+  G1 already read what open orders hold, so a cancel freed it.
+- **Commits.** `7af8efb` is labelled `docs:` but also adds the two `@Operation` descriptions in
+  `ResellerResource` and their text in `api/contract/openapi.yaml`. `f3c7b6e` runs and fails as
+  it says but does not type-check; `4fe2fc4` types it. `47bb659` is labelled `refactor:` but
+  changes behaviour: it brought the order of the messages, above, to placing an order.
+  `ec48271` guards that order.

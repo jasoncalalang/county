@@ -27,7 +27,8 @@ record StockShop(
     long putoPack,
     long rosa,
     String rosaToken,
-    long ben) {
+    long ben,
+    String benToken) {
 
   static StockShop make(Connection c, String subject) throws SQLException {
     long tenant = TestOwners.createBusiness(c, subject);
@@ -42,6 +43,7 @@ record StockShop(
     long longganisa = CatalogFixtures.product(c, tenant, "Longganisa", "kg", "300");
     long puto = CatalogFixtures.product(c, tenant, "Puto", "pack", "50");
     String rosaToken = DiscrepancyFixtures.token();
+    String benToken = DiscrepancyFixtures.token();
     return new StockShop(
         tenant,
         tocino,
@@ -58,7 +60,8 @@ record StockShop(
         SellingUnitFixtures.base(c, puto),
         reseller(c, tenant, "Rosa", "+639171234567", rosaToken),
         rosaToken,
-        reseller(c, tenant, "Ben", "+639171234568", DiscrepancyFixtures.token()));
+        reseller(c, tenant, "Ben", "+639171234568", benToken),
+        benToken);
   }
 
   private static long reseller(Connection c, long tenant, String name, String mobile, String token)
@@ -103,6 +106,20 @@ record StockShop(
       stored.addAll(
           TestSql.rows(c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", tenant));
     return stored;
+  }
+
+  /** The orders of the business by number, as {@code "number status"}, and the next number. */
+  List<String> orderBook(Connection c) throws SQLException {
+    List<String> book = new ArrayList<>();
+    for (var order :
+        TestSql.rows(
+            c,
+            "SELECT number || ' ' || status AS o FROM sales_order WHERE tenant_id = ? ORDER BY"
+                + " number",
+            tenant)) book.add((String) order.get("o"));
+    var business = TestSql.one(c, "SELECT next_order_number AS n FROM business WHERE id = ?", tenant);
+    book.add("next " + business.get("n"));
+    return book;
   }
 
   /** How many of a selling unit an order has. */

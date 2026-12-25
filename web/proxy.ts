@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 
-const DASHBOARD = ["/setup", "/orders", "/quotes", "/discrepancies", "/production-run", "/resellers", "/price-tiers", "/products", "/settings", "/staff", "/audit-log", "/reports", "/import"];
+const DASHBOARD = ["/setup", "/orders", "/quotes", "/discrepancies", "/production-run", "/resellers", "/price-tiers", "/products", "/stock", "/settings", "/staff", "/audit-log", "/reports", "/import"];
 
 export default auth((request) => {
   const { pathname } = request.nextUrl;
@@ -21,5 +21,5 @@ export default auth((request) => {
 });
 
 export const config = {
-  matcher: ["/", "/setup", "/orders/:path*", "/quotes/:path*", "/discrepancies", "/production-run", "/resellers/:path*", "/products/:path*", "/price-tiers/:path*", "/settings", "/staff", "/audit-log", "/reports", "/import"],
+  matcher: ["/", "/setup", "/orders/:path*", "/quotes/:path*", "/discrepancies", "/production-run", "/resellers/:path*", "/products/:path*", "/stock/:path*", "/price-tiers/:path*", "/settings", "/staff", "/audit-log", "/reports", "/import"],
 };

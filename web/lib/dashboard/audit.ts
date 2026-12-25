@@ -76,6 +76,9 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   unit_updated: (e) => `Changed ${unit(e)}`,
   variant_created: (e) => `Added ${variant(e)} of ${product(e)}`,
   variant_updated: (e) => `Changed ${variant(e)} of ${product(e)}`,
+  stock_tracking_started: (e) => `Started tracking the stock of ${product(e)}`,
+  stock_tracking_stopped: (e) => `Stopped tracking the stock of ${product(e)}`,
+  reorder_point_changed: (e) => `Changed the reorder point of ${sized(e)}`,
   selling_unit_created: (e) => `Added ${sellingUnit(e)} to ${sized(e)}`,
   selling_unit_updated: (e) => `Changed ${sellingUnit(e)} of ${sized(e)}`,
 };
@@ -118,6 +121,7 @@ const FIELDS: Record<string, { label: string; value: (stored: string) => string 
   restricted_days: { label: "Closed days", value: days },
   day_cutoffs: { label: "Cut-off by day", value: dayCutoffs },
   blackout_date: { label: "Day without delivery", value: formatLongDate },
+  reorder_point: { label: "Reorder point", value: text },
   reseller_name: { label: "Name", value: text },
   reseller_mobile: { label: "Mobile number", value: text },
 };

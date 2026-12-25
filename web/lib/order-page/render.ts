@@ -192,14 +192,14 @@ export function unavailablePage(token: string): string {
 /**
  * A quote on the reseller's link. `catalog` gives the business name and the delivery date an
  * order placed now gets, which is the date accepting gives (the quote's own date is the
- * estimate from when it was made). `notice` reports a refused accept or decline.
+ * estimate from when it was made). `notices` report a refused accept or decline.
  */
 export function quotePage(
   token: string,
   catalog: Pick<CatalogView, "businessName" | "deliveryDate">,
   quote: QuoteView,
   idempotencyKey: string,
-  notice?: string,
+  notices: string[] = [],
 ): string {
   const label = quoteNumber(quote.number);
   const outcome: Record<Exclude<QuoteStatus, "sent">, Html> = {
@@ -215,7 +215,7 @@ export function quotePage(
   return page(
     `Quote ${label}`,
     html`<header><h1>${catalog.businessName}</h1></header>
-${notice ? html`<p class="errors" role="alert">${notice}</p>` : ""}<div class="card">
+${notices.length ? html`<div class="errors" role="alert">${notices.map((notice) => html`<p>${notice}</p>`)}</div>` : ""}<div class="card">
 <h1 class="title">Quote ${label}</h1>
 <p>${quoteBadge(quote.status)}${sent ? html` <span class="small">Accept by ${formatShortDate(quote.expiresOn)}</span>` : ""}</p>
 <table><thead><tr><th scope="col">Product</th><th scope="col" class="r">Qty × price</th><th scope="col" class="r">Total</th></tr></thead>

@@ -10,6 +10,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -111,5 +112,67 @@ class StockConcurrencyTest {
         .then()
         .statusCode(200)
         .body("tracked", is(false));
+  }
+
+  /** What a start that has not committed yet has done to a product with one variant. */
+  private static BlockedRequest.Held starting(long product, long variant, String counted) {
+    return c -> {
+      TestSql.one(c, "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE", product);
+      hold(c, variant);
+      TestSql.execute(c, "UPDATE product SET stock_tracked = true WHERE id = ?", product);
+      TestSql.execute(
+          c, "UPDATE stock_level SET on_hand = ?::numeric WHERE variant_id = ?", counted, variant);
+      TestSql.execute(
+          c,
+          "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,"
+              + "actor_user_id,at) SELECT b.id, v.id, ?::numeric, ?::numeric, 'opening',"
+              + " b.owner_user_id, now() FROM product_variant v JOIN business b ON b.id ="
+              + " v.tenant_id WHERE v.id = ?",
+          counted,
+          counted,
+          variant);
+    };
+  }
+
+  /** Puto saved under another unit, while its tracking is being started. */
+  private Response savedWhileStarting(StockShop s, boolean commit) throws Exception {
+    long piece;
+    try (Connection c = source.getConnection()) {
+      piece = UnitFixtures.seeded(c, s.tenant(), "pc");
+    }
+    return BlockedRequest.whileHeld(
+        source,
+        starting(s.puto(), s.plain(), "12"),
+        commit,
+        () ->
+            ProductUnitApiTest.save(
+                s.puto(),
+                ProductUnitApiTest.change("Puto", ProductUnitApiTest.by(piece), "0")));
+  }
+
+  // K8
+  @Test
+  @TestSecurity(
+      user = "stock-unit-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-unit-waits")})
+  void aUnitChangeThatWaitedForAStartIsRefused() throws Exception {
+    savedWhileStarting(shop("stock-unit-waits"), true)
+        .then()
+        .statusCode(409)
+        .body("detail", is("Unit cannot change once stock has been counted"));
+  }
+
+  // K8
+  @Test
+  @TestSecurity(
+      user = "stock-unit-undone",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-unit-undone")})
+  void aUnitChangeThatWaitedForAStartThatFailedGoesThrough() throws Exception {
+    savedWhileStarting(shop("stock-unit-undone"), false)
+        .then()
+        .statusCode(200)
+        .body("unit", is("pc"));
   }
 }

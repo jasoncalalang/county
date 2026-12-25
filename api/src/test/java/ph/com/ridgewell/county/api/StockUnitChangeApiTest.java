@@ -6,6 +6,7 @@ import static ph.com.ridgewell.county.api.ProductUnitApiTest.by;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.change;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.save;
 import static ph.com.ridgewell.county.api.StockApi.opening;
+import static ph.com.ridgewell.county.api.StockShop.line;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -98,5 +99,28 @@ class StockUnitChangeApiTest {
         .then()
         .statusCode(200)
         .body("unit", is("pc"));
+  }
+
+  // N2
+  @Test
+  @TestSecurity(
+      user = "stock-unit-reasons",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-unit-reasons")})
+  void aCountedProductWithALineOrABiggerUnitIsRefusedForThatFirst() throws SQLException {
+    var s = shop("stock-unit-reasons");
+    long piece = unit(s, "pc");
+    try (Connection c = source.getConnection()) {
+      s.order(c, "cancelled", line(s.putoPack(), "1"));
+    }
+    StockApi.start(s.puto(), opening(s.plain(), "12", "0")).then().statusCode(200);
+    StockApi.start(s.tocino(), opening(s.small(), "5", "0"), opening(s.large(), "5", "0"))
+        .then()
+        .statusCode(200);
+    conflict(
+        save(s.puto(), change("Puto", by(piece), "0")), "Unit cannot change after ordering");
+    conflict(
+        save(s.tocino(), change("Tocino", by(piece), "0")),
+        "Base unit cannot change while the product has bigger selling units");
   }
 }

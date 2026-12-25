@@ -96,4 +96,20 @@ class StockConcurrencyTest {
         .statusCode(200)
         .body("variants[0].available", is(30));
   }
+
+  // A delivery reads whether a product is tracked once it holds the levels, and no product.
+  @Test
+  @TestSecurity(
+      user = "stock-stop-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-stop-waits")})
+  void aStopWaitsForWhoeverMovesTheStock() throws Exception {
+    var s = shop("stock-stop-waits");
+    StockApi.start(s.puto(), opening(s.plain(), "5", "0")).then().statusCode(200);
+    BlockedRequest.whileHeld(
+            source, c -> hold(c, s.plain()), true, () -> StockApi.stop(s.puto()))
+        .then()
+        .statusCode(200)
+        .body("tracked", is(false));
+  }
 }

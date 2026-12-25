@@ -24,6 +24,10 @@ final class StockApi {
         "{\"counts\":[" + String.join(",", openings) + "]}");
   }
 
+  static Response stop(long product) {
+    return post("/api/products/" + product + "/stock-tracking/stop", "");
+  }
+
   /** What was counted of a variant, and what the dialog said was promised of it. */
   static String opening(long variant, String counted, String expectedCommitted) {
     return "{\"variantId\":"

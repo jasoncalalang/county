@@ -68,4 +68,29 @@ class AuditStockApiTest {
         .body("items.action", contains("stock_tracking_started"))
         .body("items[0].productName", is("Puto"));
   }
+
+  // U2
+  @Test
+  @TestSecurity(
+      user = "audit-stock-stop",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-stock-stop")})
+  void stoppingIsRecordedOnTheProductAndARefusedStopIsNot() throws SQLException {
+    var s = shop("audit-stock-stop");
+    StockApi.stop(s.puto()).then().statusCode(409);
+    StockApi.start(s.puto(), opening(s.plain(), "5", "0")).then().statusCode(200);
+    clock.pin(AT);
+    StockApi.stop(s.puto()).then().statusCode(200);
+    StockApi.stop(s.puto()).then().statusCode(409);
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("stock_tracking_started", "stock_tracking_stopped"),
+          AuditRows.actions(c, s.tenant()));
+      var entry = AuditRows.last(c, s.tenant());
+      assertEquals(s.puto(), AuditRows.id(entry, "product_id"));
+      assertEquals(AuditRows.owner(c, s.tenant()), AuditRows.id(entry, "actor_user_id"));
+      assertEquals(AT, AuditRows.instant(entry.get("at")));
+      assertEquals(List.of(), AuditRows.changes(c, TestSql.id(entry)));
+    }
+  }
 }

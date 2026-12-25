@@ -215,6 +215,38 @@ class StockTrackingApiTest {
     assertEquals(before, stored(s));
   }
 
+  // U2
+  @Test
+  @TestSecurity(
+      user = "stock-stop",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-stop")})
+  void stoppingKeepsTheLevelsAndTheHistoryAndTheNextStartCountsAgain() throws SQLException {
+    var s = shop("stock-stop");
+    StockApi.start(s.puto(), opening(s.plain(), "12", "0")).then().statusCode(200);
+
+    var stopped = StockApi.stop(s.puto());
+
+    stopped.then().statusCode(200).body("tracked", is(false));
+    assertEquals(List.of(" 12 0 12"), StockApi.figures(stopped));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("opening 12 12"), StockShop.movements(c, s.plain()));
+    }
+    var before = stored(s);
+    StockApi.stop(s.puto())
+        .then()
+        .statusCode(409)
+        .body("detail", is("Stock is not tracked for this product"));
+    assertEquals(before, stored(s));
+
+    var again = StockApi.start(s.puto(), opening(s.plain(), "9", "0"));
+    again.then().statusCode(200).body("tracked", is(true));
+    assertEquals(List.of(" 9 0 9"), StockApi.figures(again));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("opening 12 12", "opening -3 9"), StockShop.movements(c, s.plain()));
+    }
+  }
+
   private static final String CHANGED = "Orders changed while you were counting";
 
   private static Response order(long order, String action, String body) {

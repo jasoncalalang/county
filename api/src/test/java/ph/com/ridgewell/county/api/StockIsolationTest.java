@@ -64,6 +64,26 @@ class StockIsolationTest {
   // I1
   @Test
   @TestSecurity(
+      user = "stock-iso-stop",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-stop")})
+  void aTrackedProductOfAnotherBusinessIsNotStopped() throws SQLException {
+    var b = shop("stock-iso-stop");
+    var a = another();
+    try (Connection c = source.getConnection()) {
+      for (long product : new long[] {a.puto(), b.puto()})
+        TestSql.execute(c, "UPDATE product SET stock_tracked = true WHERE id = ?", product);
+    }
+    var ofA = stored(a);
+    notFound(StockApi.stop(a.puto()));
+    notFound(StockApi.stop(Long.MAX_VALUE));
+    StockApi.stop(b.puto()).then().statusCode(200);
+    assertEquals(ofA, stored(a));
+  }
+
+  // I1
+  @Test
+  @TestSecurity(
       user = "stock-iso-start-staff",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-iso-start-staff")})
@@ -75,6 +95,7 @@ class StockIsolationTest {
     }
     var ofA = stored(a);
     StockApi.start(a.puto(), opening(a.plain(), "5", "0")).then().statusCode(403);
+    StockApi.stop(a.puto()).then().statusCode(403);
     assertEquals(ofA, stored(a));
   }
 

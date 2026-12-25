@@ -222,4 +222,96 @@ class StockListApiTest {
         .body("items", hasSize(50))
         .body("items[49].number", is(50));
   }
+
+  /** A tracked variant with so much on hand and this reorder point. */
+  private static void level(Connection c, long variant, String onHand, String reorderPoint)
+      throws SQLException {
+    StockShop.track(c, variant, onHand);
+    TestSql.execute(
+        c,
+        "UPDATE stock_level SET reorder_point = ?::numeric WHERE variant_id = ?",
+        reorderPoint,
+        variant);
+  }
+
+  // S2
+  @Test
+  @TestSecurity(
+      user = "stock-low",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-low")})
+  void aVariantOnSaleIsLowFromItsReorderPointDownAndLowTrueListsOnlyThose() throws SQLException {
+    var s = shop("stock-low");
+    long retired;
+    try (Connection c = source.getConnection()) {
+      s.order(c, "placed", line(s.smallCase(), "1"));
+      s.order(c, "delivered", line(s.largePack(), "3"));
+      level(c, s.small(), "30", "6");
+      level(c, s.large(), "7", "6");
+      retired = CatalogFixtures.variant(c, s.tocino(), "1 kg", "400");
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", retired);
+      level(c, retired, "0", "6");
+      StockShop.track(c, s.loose(), "0");
+      level(c, s.plain(), "0", "6");
+      TestSql.execute(c, "UPDATE product SET active = false WHERE id = ?", s.puto());
+    }
+    StockApi.list("")
+        .then()
+        .statusCode(200)
+        .body(
+            "items.id",
+            contains(
+                (int) s.small(),
+                (int) s.large(),
+                (int) retired,
+                (int) s.loose(),
+                (int) s.plain()))
+        .body("items.low", contains(true, false, false, false, false));
+    StockApi.list("?low=true").then().statusCode(200).body("items.id", contains((int) s.small()));
+
+    StockApi.adjust(s.small(), "received", "1").then().statusCode(201).body("level.low", is(false));
+    StockApi.adjust(s.large(), "lost", "1").then().statusCode(201).body("level.low", is(true));
+    StockApi.list("?low=true").then().statusCode(200).body("items.id", contains((int) s.large()));
+
+    StockApi.stop(s.tocino()).then().statusCode(200).body("variants.low", everyItem(is(false)));
+    StockApi.list("?low=true").then().statusCode(200).body("items", empty());
+  }
+
+  // S2
+  @Test
+  @TestSecurity(
+      user = "stock-low-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-low-pages")})
+  void theLowVariantsArePagedByThemselves() throws SQLException {
+    var s = shop("stock-low-pages");
+    try (Connection c = source.getConnection()) {
+      level(c, s.small(), "9", "6");
+      level(c, s.large(), "1", "6");
+      level(c, s.loose(), "0.5", "0.5");
+    }
+    var first = StockApi.list("?low=true&limit=1");
+    first.then().statusCode(200).body("items.id", contains((int) s.large()));
+    StockApi.list("?low=true&limit=1&after=" + first.path("nextCursor"))
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) s.loose()))
+        .body("nextCursor", nullValue());
+  }
+
+  // S1
+  @Test
+  @TestSecurity(
+      user = "stock-low-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-low-refused")})
+  void anyOtherLowIsRefusedOnItsName() throws SQLException {
+    shop("stock-low-refused");
+    for (String low : List.of("low=false", "low=TRUE", "low=1", "low=", "low"))
+      StockApi.list("?" + low)
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains("low"))
+          .body("errors.low", is("Use true, or leave it out"));
+  }
 }

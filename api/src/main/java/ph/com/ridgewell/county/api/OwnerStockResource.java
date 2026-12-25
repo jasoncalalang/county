@@ -84,12 +84,20 @@ public class OwnerStockResource {
   @POST
   @Path("stock/{variantId}/adjustments")
   @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = Views.StockChange.class)))
+  @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.StockChange.class)))
   public Response adjust(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockAdjustment input) {
-    return Response.status(201)
-        .entity(StockViews.change(stock.adjust(subject(), variantId, input.toRequest())))
+    return moved(stock.adjust(subject(), variantId, input.toRequest()));
+  }
+
+  private static Response moved(Stock.Outcome outcome) {
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(StockViews.change(outcome.change()))
         .build();
   }
 }

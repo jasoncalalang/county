@@ -68,6 +68,11 @@ public final class StockRules {
     public boolean adds() {
       return direction == Direction.ADDS;
     }
+
+    /** What an adjustment by this quantity adds to what is on hand: below 0 for stock removed. */
+    public BigDecimal change(BigDecimal quantity) {
+      return adds() ? quantity : quantity.negate();
+    }
   }
 
   /** Less than nothing when more is promised than there is. */
@@ -118,7 +123,7 @@ public final class StockRules {
    * wrong, and a count puts it right. An addition may leave less than nothing, as a delivery may.
    */
   public static BigDecimal adjusted(BigDecimal onHand, Reason reason, BigDecimal quantity) {
-    BigDecimal after = reason.adds() ? onHand.add(quantity) : onHand.subtract(quantity);
+    BigDecimal after = onHand.add(reason.change(quantity));
     if (reason.adds() && after.compareTo(MAX) > 0)
       throw new IllegalArgumentException("On hand would be above " + MAX.toPlainString());
     if (!reason.adds() && after.signum() < 0)

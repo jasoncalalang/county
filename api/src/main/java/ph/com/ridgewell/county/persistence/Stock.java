@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Audit;
@@ -31,6 +32,9 @@ import ph.com.ridgewell.county.domain.StockRules;
 public class Stock {
   private static final String PRODUCT_OF =
       "select v.productId from ProductVariant v where v.tenantId = :tenant and v.id = :id";
+
+  /** What a request to move stock did, now or, for a replay, when its key was first used. */
+  public record Outcome(boolean replay, Results.StockChange change) {}
 
   @Inject AuditLog auditLog;
   @Inject Clock clock;
@@ -90,9 +94,12 @@ public class Stock {
     return lists.of(product);
   }
 
-  /** Adds or removes stock by hand: which of the two, the reason says. */
+  /**
+   * Adds or removes stock by hand: which of the two, the reason says. The key is read before every
+   * other refusal under the lock, so a replay is answered whatever became of the stock since.
+   */
   @Transactional
-  public Results.StockChange adjust(String subject, long variantId, Requests.Adjustment input) {
+  public Outcome adjust(String subject, long variantId, Requests.Adjustment input) {
     var caller = tenants.caller(subject);
     var product = productOf(caller.tenantId(), variantId);
     var reason =
@@ -101,14 +108,21 @@ public class Stock {
     boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
     var quantity = within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
     var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
+    var note = note(input.note());
+    var spent = levels.spent(product.tenantId, input.idempotencyKey());
+    if (spent.isPresent())
+      return replay(
+          spent.get(),
+          m ->
+              m.variantId == variantId
+                  && m.reason.equals(reason.wire())
+                  && m.change.compareTo(reason.change(quantity)) == 0
+                  && m.note.equals(note));
     checkTracked(product);
     var onHand = within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
-    return lists.change(
-        levels.move(
-            level,
-            new StockLevels.Change(reason, onHand, note(input.note()), input.idempotencyKey()),
-            caller,
-            Times.now(clock)));
+    var change = new StockLevels.Change(reason, onHand, note, input.idempotencyKey());
+    return new Outcome(
+        false, lists.change(levels.move(level, change, caller, Times.now(clock))));
   }
 
   /** The product of a variant of the business, held for sharing: its tracking cannot change now. */
@@ -122,6 +136,12 @@ public class Stock {
             .findFirst()
             .orElseThrow(Refusal::notFound);
     return Product.inTenant(tenantId, productId, PESSIMISTIC_READ).orElseThrow(Refusal::notFound);
+  }
+
+  /** The movement a key wrote, for the request that wrote it and for no other. */
+  private Outcome replay(StockMovement movement, Predicate<StockMovement> same) {
+    if (!same.test(movement)) throw Refusal.conflict("Idempotency key already used");
+    return new Outcome(true, lists.change(movement));
   }
 
   private static void checkTracked(Product product) {

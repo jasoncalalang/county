@@ -4150,6 +4150,12 @@ paths:
               $ref: "#/components/schemas/StockAdjustment"
         required: true
       responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockChangeView"
         "201":
           content:
             application/json:

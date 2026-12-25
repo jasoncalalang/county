@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.StockRules;
@@ -60,6 +61,12 @@ public class StockLevels {
     movement.persist();
     level.onHand = change.onHand();
     return movement;
+  }
+
+  /** The movement of the business that this key wrote, whichever variant it is of. */
+  Optional<StockMovement> spent(long tenantId, UUID idempotencyKey) {
+    return StockMovement.find("tenantId = ?1 and idempotencyKey = ?2", tenantId, idempotencyKey)
+        .firstResultOptional();
   }
 
   /**

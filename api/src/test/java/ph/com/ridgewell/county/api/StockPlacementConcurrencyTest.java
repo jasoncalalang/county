@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
+import static ph.com.ridgewell.county.api.StockApi.opening;
 import static ph.com.ridgewell.county.api.StockPlacementApiTest.refused;
 import static ph.com.ridgewell.county.api.StockShop.line;
 
@@ -363,6 +364,36 @@ class StockPlacementConcurrencyTest {
     assertEquals(List.of(201, 200), answers.stream().map(Response::statusCode).toList());
     assertEquals(
         List.of("250 g 98 24 74", "500 g 97 1 96"),
+        StockApi.figures(StockApi.ofProduct(s.tocino())));
+  }
+
+  /**
+   * The real start holds the product and waits for the acceptance's level. The acceptance then
+   * inserts order lines, whose foreign key takes a key-share lock on the product: it would wait
+   * for a start that held the product with FOR UPDATE.
+   */
+  @Test
+  @TestSecurity(
+      user = "stock-order-start",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-order-start")})
+  void anAcceptanceAndAStartOfItsProductDoNotDeadlock() throws Exception {
+    StockShop s;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "stock-order-start");
+    }
+    long quote = StockQuoteApiTest.sent(s, by(s.smallPack(), "2"), by(s.largePack(), "3"));
+    var answers =
+        BlockedRequest.whileChained(
+            source,
+            c -> hold(c, s.large()),
+            () -> StockQuoteApiTest.accept(s.rosaToken(), quote),
+            () ->
+                StockApi.start(
+                    s.tocino(), opening(s.small(), "10", "2"), opening(s.large(), "10", "3")));
+    assertEquals(List.of(201, 200), answers.stream().map(Response::statusCode).toList());
+    assertEquals(
+        List.of("250 g 10 2 8", "500 g 10 3 7"),
         StockApi.figures(StockApi.ofProduct(s.tocino())));
   }
 }

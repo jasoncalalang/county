@@ -1,4 +1,4 @@
-import type { ProductView, StockMovementView, StockRowView } from "../api-types";
+import type { ProductStockView, ProductView, StockMovementView, StockRowView } from "../api-types";
 import { lineName } from "../items";
 import { auditActor } from "./audit";
 import { hasStatus } from "./errors";
@@ -33,6 +33,11 @@ export function stockActions(owner: boolean): { action: StockAction; label: stri
 export function trackingControl({ stockTracked }: Pick<ProductView, "stockTracked">, owner: boolean): string | null {
   if (!owner || stockTracked === undefined) return null;
   return stockTracked ? "Stop tracking" : "Track stock";
+}
+
+/** What the dialog that starts to track a product says before its counts. */
+export function openingNote({ unitName }: Pick<ProductStockView, "unitName">): string {
+  throw new Error(`Not written yet: ${unitName}`);
 }
 
 /** What adding a variant to a tracked product leaves to do. */

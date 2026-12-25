@@ -4713,6 +4713,7 @@ test("stock: a tracked product says so where a variant is added, and keeps its u
 
   await page.getByRole("button", { name: "Track stock, Longganisa" }).filter({ visible: true }).click();
   const start = page.getByRole("dialog", { name: "Track the stock of Longganisa" });
+  await expect(start.getByText("From then on, orders above what is available are refused.")).toBeVisible();
   await start.getByLabel("Longganisa · 250 g").fill("40");
   await start.getByLabel("Longganisa · 500 g").fill("1.5");
   await start.getByRole("button", { name: "Start tracking" }).click();
@@ -4721,7 +4722,7 @@ test("stock: a tracked product says so where a variant is added, and keeps its u
   await start.getByRole("button", { name: "Start tracking" }).click();
   await expect(start).toBeHidden();
   await openVariants(page);
-  await expect(variants(page).getByText("This product is tracked: count the new variant on Stock.")).toBeVisible();
+  await expect(variants(page).getByText("This product is tracked: count the new variant on Stock before resellers can order it.")).toBeVisible();
   await variants(page).getByRole("button", { name: "Done" }).click();
 
   await page.getByRole("table").getByRole("button", { name: "pack", exact: true }).click();

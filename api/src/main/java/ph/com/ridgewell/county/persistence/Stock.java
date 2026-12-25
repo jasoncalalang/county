@@ -15,10 +15,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -94,10 +98,7 @@ public class Stock {
     return lists.of(product);
   }
 
-  /**
-   * Adds or removes stock by hand: which of the two, the reason says. The key is read before every
-   * other refusal under the lock, so a replay is answered whatever became of the stock since.
-   */
+  /** Adds or removes stock by hand: which of the two, the reason says. */
   @Transactional
   public Outcome adjust(String subject, long variantId, Requests.Adjustment input) {
     var caller = tenants.caller(subject);
@@ -107,22 +108,72 @@ public class Stock {
             .orElseThrow(() -> Refusal.field("reason", StockRules.BY_HAND));
     boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
     var quantity = within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
+    var key = new Key(input.idempotencyKey(), reason, note(input.note()));
+    return move(
+        caller,
+        product,
+        variantId,
+        key,
+        m -> m.change.compareTo(reason.change(quantity)) == 0,
+        onHand -> within("quantity", () -> StockRules.adjusted(onHand, reason, quantity)));
+  }
+
+  /**
+   * Makes what is on hand the counted total, unless it is not what was shown to whoever counted: a
+   * change made meanwhile may or may not be in the count. An equal count is a movement of 0, so the
+   * history says it was counted.
+   */
+  @Transactional
+  public Outcome count(String subject, long variantId, Requests.StockCount input) {
+    var caller = tenants.caller(subject);
+    var product = productOf(caller.tenantId(), variantId);
+    boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
+    var counted = within("counted", () -> StockRules.total(input.counted(), fractional));
+    var key = new Key(input.idempotencyKey(), StockRules.Reason.COUNT, note(input.note()));
+    return move(
+        caller,
+        product,
+        variantId,
+        key,
+        m -> m.onHandAfter.compareTo(counted) == 0,
+        onHand -> {
+          if (onHand.compareTo(input.expectedOnHand()) != 0)
+            throw Refusal.conflict(
+                "Stock on hand is now " + Quantity.wire(onHand).toPlainString());
+          return counted;
+        });
+  }
+
+  /** The key of a request that moves stock, with what the movement says of why. */
+  private record Key(UUID id, StockRules.Reason reason, String note) {
+    boolean wrote(StockMovement movement) {
+      return movement.reason.equals(reason.wire()) && movement.note.equals(note);
+    }
+  }
+
+  /**
+   * Moves a variant of a product held for sharing. The key is read under the level's lock and
+   * before every other refusal, so a replay is answered whatever became of the stock since: with
+   * the movement the key wrote, to the request that wrote it and to no other.
+   */
+  private Outcome move(
+      Caller caller,
+      Product product,
+      long variantId,
+      Key key,
+      Predicate<StockMovement> sameQuantity,
+      UnaryOperator<BigDecimal> after) {
     var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
-    var note = note(input.note());
-    var spent = levels.spent(product.tenantId, input.idempotencyKey());
-    if (spent.isPresent())
-      return replay(
-          spent.get(),
-          m ->
-              m.variantId == variantId
-                  && m.reason.equals(reason.wire())
-                  && m.change.compareTo(reason.change(quantity)) == 0
-                  && m.note.equals(note));
+    var spent = levels.spent(product.tenantId, key.id()).orElse(null);
+    if (spent != null) {
+      if (spent.variantId != variantId || !key.wrote(spent) || !sameQuantity.test(spent))
+        throw Refusal.conflict("Idempotency key already used");
+      return new Outcome(true, lists.change(spent));
+    }
     checkTracked(product);
-    var onHand = within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
-    var change = new StockLevels.Change(reason, onHand, note, input.idempotencyKey());
-    return new Outcome(
-        false, lists.change(levels.move(level, change, caller, Times.now(clock))));
+    var change =
+        new StockLevels.Change(key.reason(), after.apply(level.onHand), key.note(), key.id());
+    return new Outcome(false, lists.change(levels.move(level, change, caller, Times.now(clock))));
   }
 
   /** The product of a variant of the business, held for sharing: its tracking cannot change now. */
@@ -136,12 +187,6 @@ public class Stock {
             .findFirst()
             .orElseThrow(Refusal::notFound);
     return Product.inTenant(tenantId, productId, PESSIMISTIC_READ).orElseThrow(Refusal::notFound);
-  }
-
-  /** The movement a key wrote, for the request that wrote it and for no other. */
-  private Outcome replay(StockMovement movement, Predicate<StockMovement> same) {
-    if (!same.test(movement)) throw Refusal.conflict("Idempotency key already used");
-    return new Outcome(true, lists.change(movement));
   }
 
   private static void checkTracked(Product product) {

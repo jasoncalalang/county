@@ -214,6 +214,20 @@ public final class Inputs {
     }
   }
 
+  /**
+   * Stock counted again, with what was shown as on hand, below 0 when more was delivered than was
+   * counted. {@code StockRules} has the bounds of the count.
+   */
+  public record StockCount(
+      @NotNull BigDecimal counted,
+      @NotNull @Digits(integer = 11, fraction = 3) BigDecimal expectedOnHand,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.StockCount toRequest() {
+      return new Requests.StockCount(counted, expectedOnHand, note, idempotencyKey);
+    }
+  }
+
   /** The message of an import with too few or too many rows. */
   private static final String IMPORT_ROWS = "Send 1 to 500 rows";
 

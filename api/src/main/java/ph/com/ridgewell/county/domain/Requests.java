@@ -71,6 +71,10 @@ public final class Requests {
   /** Stock moved by hand: the reason as it was sent, a quantity above 0 and a note, null for none. */
   public record Adjustment(String reason, BigDecimal quantity, String note, UUID idempotencyKey) {}
 
+  /** A counted total, with what was shown as on hand, and a note, null for none. */
+  public record StockCount(
+      BigDecimal counted, BigDecimal expectedOnHand, String note, UUID idempotencyKey) {}
+
   /** A reseller's name and mobile number, the number still as it was typed. */
   public record Reseller(String name, String mobile) {}
 

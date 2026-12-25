@@ -95,6 +95,21 @@ public class OwnerStockResource {
     return moved(stock.adjust(subject(), variantId, input.toRequest()));
   }
 
+  @Requires(Access.MEMBER)
+  @POST
+  @Path("stock/{variantId}/counts")
+  @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = Views.StockChange.class)))
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.StockChange.class)))
+  public Response count(
+      @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockCount input) {
+    return moved(stock.count(subject(), variantId, input.toRequest()));
+  }
+
   private static Response moved(Stock.Outcome outcome) {
     return Response.status(outcome.replay() ? 200 : 201)
         .entity(StockViews.change(outcome.change()))

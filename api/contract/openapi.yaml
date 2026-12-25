@@ -1603,6 +1603,23 @@ components:
           $ref: "#/components/schemas/StockRowView"
         movement:
           $ref: "#/components/schemas/StockMovementView"
+    StockCount:
+      type: object
+      required:
+      - counted
+      - expectedOnHand
+      - idempotencyKey
+      properties:
+        counted:
+          type: number
+        expectedOnHand:
+          type: number
+          multipleOf: 0.001
+        note:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
     StockMovementView:
       type: object
       description: One change of a variant's stock
@@ -4168,6 +4185,44 @@ paths:
         "400":
           description: Bad Request
       summary: Adjust
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/counts:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockCount"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockChangeView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockChangeView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Count
       security:
       - SecurityScheme: []
   /api/tenants:

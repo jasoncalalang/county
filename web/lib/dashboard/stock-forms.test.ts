@@ -186,11 +186,13 @@ const keysOf = (sent: { body: unknown }[]) => sent.map(({ body }) => (body as { 
 const received = { reason: "received" as const, quantity: 10 };
 const counted = { counted: 37, expectedOnHand: 40 };
 
-describe("the key of a save", () => {
-  it.each([
-    ["an adjustment", "/stock/11/adjustments", (api: ReturnType<typeof fakeApi>["api"], key: ReturnType<typeof keys>) => saveAdjustment(api, key, stock(), 11, received)],
-    ["a count", "/stock/11/counts", (api: ReturnType<typeof fakeApi>["api"], key: ReturnType<typeof keys>) => saveCount(api, key, stock(), 11, counted)],
-  ])("of %s is the same until an answer arrives, and new after any answer", async (_name, path, press) => {
+type Press = (api: ReturnType<typeof fakeApi>["api"], key: ReturnType<typeof keys>) => Promise<unknown>;
+
+describe.each<[string, string, Press]>([
+  ["an adjustment", "/stock/11/adjustments", (api, key) => saveAdjustment(api, key, stock(), 11, received)],
+  ["a count", "/stock/11/counts", (api, key) => saveCount(api, key, stock(), 11, counted)],
+])("the key of %s", (_name, path, press) => {
+  it("is the same until an answer arrives, and new after a save, a refusal and a conflict", async () => {
     const change = { level: row(11, "250 g"), movement: {} };
     const { api, sent } = fakeApi([lost(), lost(), change, refusal(422, "x", { note: "No" }), refusal(409), change]);
     const key = keys();
@@ -200,6 +202,17 @@ describe("the key of a save", () => {
     for (let i = 0; i < 3; i += 1) await press(api, key);
     expect(keysOf(sent)).toEqual(["k1", "k1", "k1", "k2", "k3", "k4"]);
     expect(new Set(sent.map((each) => each.path))).toEqual(new Set([path]));
+  });
+
+  // The API may have saved before the edge answered 502 or 504 for it, or refused the next press itself with a 429.
+  it("is the same after an answer that does not say whether it was saved", async () => {
+    const change = { level: row(11, "250 g"), movement: {} };
+    const { api, sent } = fakeApi([refusal(502), refusal(504), refusal(500), refusal(429), change, change]);
+    const key = keys();
+    for (let i = 0; i < 4; i += 1) expect(await press(api, key)).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+    expect(await press(api, key)).toEqual({ kind: "saved", result: change });
+    await press(api, key);
+    expect(keysOf(sent)).toEqual(["k1", "k1", "k1", "k1", "k1", "k2"]);
   });
 });
 

@@ -145,4 +145,42 @@ class StockQuoteApiTest {
     accept(s.rosaToken(), quote).then().statusCode(200).body("id", is(order));
     assertEquals(List.of("1 placed", "next 2"), orderBook(s));
   }
+
+  /** A quote for 8 with 5 available can no longer be accepted, and no figure is shown. */
+  private void isNow(String status, StockShop s, long quote) throws SQLException {
+    accept(s.rosaToken(), quote)
+        .then()
+        .statusCode(409)
+        .body("detail", is("Quote is now " + status))
+        .body("errors", is(Map.of()));
+    assertEquals(List.of("next 1"), orderBook(s));
+  }
+
+  // T3. Stock is the last gate of an acceptance too.
+  @Test
+  @TestSecurity(
+      user = "stock-quote-expired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-quote-expired")})
+  void anExpiredQuoteAboveWhatIsAvailableShowsNoFigureOfIt() throws SQLException {
+    var s = shop("stock-quote-expired", "5");
+    long quote = sent(s, by(s.smallPack(), "8"));
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE quote SET expires_on = '2026-01-01' WHERE id = ?", quote);
+    }
+    isNow("expired", s, quote);
+  }
+
+  // T3
+  @Test
+  @TestSecurity(
+      user = "stock-quote-cancelled",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-quote-cancelled")})
+  void aCancelledQuoteAboveWhatIsAvailableShowsNoFigureOfIt() throws SQLException {
+    var s = shop("stock-quote-cancelled", "5");
+    long quote = sent(s, by(s.smallPack(), "8"));
+    given().basePath("").post("/api/quotes/" + quote + "/cancel").then().statusCode(200);
+    isNow("cancelled", s, quote);
+  }
 }

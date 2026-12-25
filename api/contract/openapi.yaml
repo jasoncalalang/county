@@ -2946,6 +2946,9 @@ paths:
       - SecurityScheme: []
   /api/products/{id}:
     put:
+      description: "409 for another unit once an order or a quote has a line of the\
+        \ product, one of its variants is sold by a bigger unit, or its stock has\
+        \ been counted"
       tags:
       - Owner Resource
       parameters:

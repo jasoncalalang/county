@@ -7,6 +7,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
+import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
@@ -64,6 +65,10 @@ public class OwnerCatalogResource {
   @Requires(Access.OWNER)
   @PUT
   @Path("products/{id}")
+  @Operation(
+      description =
+          "409 for another unit once an order or a quote has a line of the product, one of its"
+              + " variants is sold by a bigger unit, or its stock has been counted")
   public Views.Product product(
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.ProductEdit input) {

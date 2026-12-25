@@ -45,4 +45,14 @@ public class StockMovement extends PanacheEntityBase {
   /** The key a person's request carried, or null for a movement the system made. */
   @Column(name = "idempotency_key")
   public UUID idempotencyKey;
+
+  /** Whether any variant of the product was ever moved, that is, whether it was ever tracked. */
+  static boolean ofProduct(long tenantId, long productId) {
+    return count(
+            "tenantId = ?1 and variantId in (select v.id from ProductVariant v"
+                + " where v.tenantId = ?1 and v.productId = ?2)",
+            tenantId,
+            productId)
+        > 0;
+  }
 }

@@ -34,9 +34,6 @@ import ph.com.ridgewell.county.domain.StockRules;
  */
 @ApplicationScoped
 public class Stock {
-  private static final String PRODUCT_OF =
-      "select v.productId from ProductVariant v where v.tenantId = :tenant and v.id = :id";
-
   /** What a request to move stock did, now or, for a replay, when its key was first used. */
   public record Outcome(boolean replay, Results.StockChange change) {}
 
@@ -179,13 +176,7 @@ public class Stock {
   /** The product of a variant of the business, held for sharing: its tracking cannot change now. */
   private static Product productOf(long tenantId, long variantId) {
     long productId =
-        ProductVariant.getEntityManager()
-            .createQuery(PRODUCT_OF, Long.class)
-            .setParameter("tenant", tenantId)
-            .setParameter("id", variantId)
-            .getResultStream()
-            .findFirst()
-            .orElseThrow(Refusal::notFound);
+        ProductVariant.productOf(tenantId, variantId).orElseThrow(Refusal::notFound);
     return Product.inTenant(tenantId, productId, PESSIMISTIC_READ).orElseThrow(Refusal::notFound);
   }
 

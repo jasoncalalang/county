@@ -584,6 +584,41 @@ components:
         expiresAt:
           type: string
           format: date-time
+    OpenOrderView:
+      description: A placed or confirmed order that holds a variant
+      type: object
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        resellerName:
+          type: string
+        deliveryDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - placed
+          - confirmed
+        baseQuantity:
+          type: number
+          description: "How much of the variant it holds, in the base unit"
+    OpenOrdersView:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: How many hold the variant
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenOrderView"
+          description: "The first 50, by delivery date then number"
     OpeningCount:
       type: object
       required:
@@ -4223,6 +4258,31 @@ paths:
         "400":
           description: Bad Request
       summary: Count
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/open-orders:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenOrdersView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Open Orders
       security:
       - SecurityScheme: []
   /api/tenants:

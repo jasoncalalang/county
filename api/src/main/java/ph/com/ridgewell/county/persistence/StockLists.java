@@ -2,10 +2,13 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import ph.com.ridgewell.county.domain.Paging;
+import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Role;
@@ -32,6 +35,14 @@ public class StockLists {
           + " join AppUser u on u.id = m.actorUserId"
           + " left join SalesOrder o on o.tenantId = m.tenantId and o.id = m.orderId"
           + " where m.tenantId = :tenant";
+
+  private static final int MAX_OPEN = 50;
+  private static final String OPEN_ORDERS =
+      "select o.id, o.number, (select r.name from Reseller r where r.tenantId = :tenant and"
+          + " r.id = o.resellerId), o.deliveryDate, o.status, sum(l.baseQuantity)"
+          + StockLevels.HOLDING
+          + " group by o.id, o.number, o.resellerId, o.deliveryDate, o.status"
+          + " order by o.deliveryDate, o.number";
 
   private static final String TRACKED = " and p.stockTracked = true";
   private static final String AFTER =
@@ -88,6 +99,38 @@ public class StockLists {
                 .setParameter("tenant", product.tenantId)
                 .setParameter("product", product.id)
                 .getResultList()));
+  }
+
+  /** The placed and confirmed orders that hold a variant: how many, and the first to deliver. */
+  @Transactional
+  public Results.OpenOrders openOrders(String subject, long variantId) {
+    long tenant = tenants.caller(subject).tenantId();
+    ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
+    long count =
+        holding("select count(distinct o.id)" + StockLevels.HOLDING, Long.class, tenant, variantId)
+            .getSingleResult();
+    var first = holding(OPEN_ORDERS, Object[].class, tenant, variantId).setMaxResults(MAX_OPEN);
+    return new Results.OpenOrders(
+        count, first.getResultList().stream().map(StockLists::openOrder).toList());
+  }
+
+  private static <T> TypedQuery<T> holding(
+      String query, Class<T> result, long tenant, long variantId) {
+    return OrderLine.getEntityManager()
+        .createQuery(query, result)
+        .setParameter("tenant", tenant)
+        .setParameter("variants", List.of(variantId))
+        .setParameter("holding", SalesOrder.OPEN);
+  }
+
+  private static Results.OpenOrder openOrder(Object[] row) {
+    return new Results.OpenOrder(
+        (Long) row[0],
+        (Long) row[1],
+        (String) row[2],
+        (LocalDate) row[3],
+        Wire.parse(OrderRules.Status.class, (String) row[4]),
+        (BigDecimal) row[5]);
   }
 
   /** What a movement of this transaction left of its variant, and the movement. */

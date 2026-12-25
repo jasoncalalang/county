@@ -111,6 +111,18 @@ public final class Results {
       String actorName,
       Role actorRole) {}
 
+  /** An open order that holds a variant, with how much of it in the base unit. */
+  public record OpenOrder(
+      long orderId,
+      long number,
+      String resellerName,
+      LocalDate deliveryDate,
+      OrderRules.Status status,
+      BigDecimal baseQuantity) {}
+
+  /** How many open orders hold a variant, and the first of them by delivery date. */
+  public record OpenOrders(long count, List<OpenOrder> items) {}
+
   /** What a movement made by hand left of a variant, and the movement. */
   public record StockChange(StockRow level, StockMovement movement) {}
 

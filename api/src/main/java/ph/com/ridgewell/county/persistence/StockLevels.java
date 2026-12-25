@@ -20,12 +20,15 @@ import ph.com.ridgewell.county.domain.StockRules;
  */
 @ApplicationScoped
 public class StockLevels {
-  private static final String COMMITTED =
-      "select v.id, sum(l.baseQuantity) from OrderLine l"
+  /** The lines {@code l} of open orders {@code o} of the business that hold these variants. */
+  static final String HOLDING =
+      " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + ProductVariant.OF_ORDER_LINE
-          + " where l.tenantId = :tenant and v.id in :variants and o.status in :holding"
-          + " group by v.id";
+          + " where l.tenantId = :tenant and v.id in :variants and o.status in :holding";
+
+  private static final String COMMITTED =
+      "select v.id, sum(l.baseQuantity)" + HOLDING + " group by v.id";
 
   /**
    * The levels of these variants of the business, held for writing by ascending id: the last lock

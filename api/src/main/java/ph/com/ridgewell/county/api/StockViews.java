@@ -47,4 +47,20 @@ final class StockViews {
         m.actorName(),
         m.actorRole().wire());
   }
+
+  static Views.OpenOrders openOrders(Results.OpenOrders orders) {
+    return new Views.OpenOrders(
+        orders.count(),
+        orders.items().stream()
+            .map(
+                o ->
+                    new Views.OpenOrder(
+                        o.orderId(),
+                        o.number(),
+                        o.resellerName(),
+                        o.deliveryDate().toString(),
+                        o.status().wire(),
+                        Quantity.wire(o.baseQuantity())))
+            .toList());
+  }
 }

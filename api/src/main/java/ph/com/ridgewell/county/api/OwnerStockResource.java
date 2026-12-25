@@ -65,6 +65,13 @@ public class OwnerStockResource {
     return StockViews.product(lists.product(subject(), id));
   }
 
+  @Requires(Access.MEMBER)
+  @GET
+  @Path("stock/{variantId}/open-orders")
+  public Views.OpenOrders openOrders(@PathParam("variantId") long variantId) {
+    return StockViews.openOrders(lists.openOrders(subject(), variantId));
+  }
+
   @Requires(Access.OWNER)
   @POST
   @Path("products/{id}/stock-tracking/start")

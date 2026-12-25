@@ -158,6 +158,21 @@ public final class Views {
       @Schema(nullable = true, description = "The name now of who made it") String actorName,
       @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
 
+  @Schema(name = "OpenOrderView", description = "A placed or confirmed order that holds a variant")
+  public record OpenOrder(
+      long orderId,
+      long number,
+      String resellerName,
+      @Schema(format = "date") String deliveryDate,
+      @Schema(enumeration = {"placed", "confirmed"}) String status,
+      @Schema(description = "How much of the variant it holds, in the base unit")
+          BigDecimal baseQuantity) {}
+
+  @Schema(name = "OpenOrdersView")
+  public record OpenOrders(
+      @Schema(description = "How many hold the variant") long count,
+      @Schema(description = "The first 50, by delivery date then number") List<OpenOrder> items) {}
+
   @Schema(name = "StockChangeView", description = "What a movement left, and the movement")
   public record StockChange(StockRow level, StockMovement movement) {}
 

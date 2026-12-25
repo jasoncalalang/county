@@ -132,9 +132,9 @@ export interface SaveKey {
 }
 
 /**
- * One key for every press until the API says whether it saved: a success, a 422 or a 409. Then a
- * new one. A lost answer, a 5xx or a refusal by the edge does not say, so the next press sends the
- * same key and is not a second save.
+ * One key for every press until it is known whether it saved: by a success, a 422, or a 409 once
+ * the dialog shows the figures now. Then a new one. A lost answer, a 5xx or a refusal by the edge
+ * does not say, so the next press sends the same key and is not a second save.
  */
 export function saveKey(newKey: () => string): SaveKey {
   let key: string | null = null;
@@ -156,18 +156,18 @@ export function saveCount(api: StockApi, key: SaveKey, stock: ProductStockView, 
   return saveMovement(api, key, stock, variantId, "counts", input);
 }
 
-function saveMovement(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, path: string, input: object) {
+async function saveMovement(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, path: string, input: object) {
   const send = async () => {
     try {
-      const change = await api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
-      key.settled();
-      return change;
+      return await api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
     } catch (error) {
-      if (hasStatus(error, 409, 422)) key.settled();
+      if (hasStatus(error, 422)) key.settled();
       throw error;
     }
   };
-  return save(api, stock, true, send, (now) => onHandNow(now, variantId));
+  const outcome = await save(api, stock, true, send, (now) => onHandNow(now, variantId));
+  if (outcome.kind !== "refused") key.settled();
+  return outcome;
 }
 
 export function saveReorderPoint(api: StockApi, stock: ProductStockView, variantId: number, input: ReorderPointInput): Promise<StockSave<StockRowView>> {

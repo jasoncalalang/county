@@ -314,4 +314,98 @@ class StockListApiTest {
           .body("errors.keySet()", contains("low"))
           .body("errors.low", is("Use true, or leave it out"));
   }
+
+  // S3
+  @Test
+  @TestSecurity(
+      user = "stock-history",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history")})
+  void theMovementsOfAVariantComeNewestFirstWithWhoMadeThem() throws SQLException {
+    var s = shop("stock-history");
+    long order;
+    try (Connection c = source.getConnection()) {
+      long staff = TestOwners.addStaff(c, s.tenant(), "stock-history-staff");
+      TestSql.execute(c, "UPDATE app_user SET display_name = 'Ana' WHERE id = ?", staff);
+      TestSql.execute(
+          c, "UPDATE app_user SET display_name = 'Jo' WHERE id = ?", AuditRows.owner(c, s.tenant()));
+      s.order(c, "cancelled", line(s.putoPack(), "1"));
+      order = s.order(c, "confirmed", line(s.smallCase(), "1"));
+      StockShop.track(c, s.small(), "0");
+      StockShop.track(c, s.large(), "0");
+      TestSql.execute(
+          c,
+          "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,note,"
+              + "actor_user_id,at) VALUES (?,?,30,30,'returned','From Ben',?,now())",
+          s.tenant(),
+          s.small(),
+          staff);
+      TestSql.execute(c, "UPDATE stock_level SET on_hand = 30 WHERE variant_id = ?", s.small());
+    }
+    StockApi.adjust(s.large(), "received", "7").then().statusCode(201);
+    StockApi.onOrder(order, "deliver").then().statusCode(200);
+    StockApi.count(s.small(), "5", "6").then().statusCode(201);
+
+    StockApi.movements(s.small(), "")
+        .then()
+        .statusCode(200)
+        .body("nextCursor", nullValue())
+        .body("items.reason", contains("count", "delivered", "returned"))
+        .body("items.change", contains(-1, -24, 30))
+        .body("items.onHandAfter", contains(5, 6, 30))
+        .body("items.note", contains("", "", "From Ben"))
+        .body("items.actorName", contains("Jo", "Jo", "Ana"))
+        .body("items.actorRole", contains("owner", "owner", "staff"))
+        .body("items.orderId", contains(nullValue(), is((int) order), nullValue()))
+        .body("items.orderNumber", contains(nullValue(), is(2), nullValue()));
+    StockApi.movements(s.loose(), "").then().statusCode(200).body("items", empty());
+  }
+
+  // S3
+  @Test
+  @TestSecurity(
+      user = "stock-history-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history-pages")})
+  void theMovementsComeInPages() throws SQLException {
+    var s = shop("stock-history-pages");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "0");
+    }
+    for (String quantity : List.of("1", "2", "3"))
+      StockApi.adjust(s.plain(), "received", quantity).then().statusCode(201);
+    var first = StockApi.movements(s.plain(), "?limit=2");
+    first.then().statusCode(200).body("items.change", contains(3, 2));
+    String after = first.path("nextCursor");
+    assertEquals(
+        "[\"m\"," + first.path("items[1].id") + "]",
+        new String(Base64.getUrlDecoder().decode(after), UTF_8));
+    StockApi.movements(s.plain(), "?limit=2&after=" + after)
+        .then()
+        .statusCode(200)
+        .body("items.change", contains(1))
+        .body("nextCursor", nullValue());
+  }
+
+  // S3
+  @Test
+  @TestSecurity(
+      user = "stock-history-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history-refused")})
+  void aBadLimitOrACursorOfAnotherListIsRefusedOnItsName() throws SQLException {
+    var s = shop("stock-history-refused");
+    for (String limit : List.of("0", "201", "x", ""))
+      StockApi.movements(s.plain(), "?limit=" + limit)
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains("limit"));
+    for (String cursor : List.of("[\"s\",1,2]", "[\"a\",1]", "[\"m\",0]", "[\"m\",1,2]", "[\"m\"]", "m"))
+      StockApi.movements(
+              s.plain(),
+              "?after=" + Base64.getUrlEncoder().withoutPadding().encodeToString(cursor.getBytes(UTF_8)))
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains("after"));
+  }
 }

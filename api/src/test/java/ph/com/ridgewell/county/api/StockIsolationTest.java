@@ -106,7 +106,8 @@ class StockIsolationTest {
     return List.of(
         StockApi.adjust(variant, "received", "5"),
         StockApi.count(variant, "9", "12"),
-        StockApi.openOrders(variant));
+        StockApi.openOrders(variant),
+        StockApi.movements(variant, ""));
   }
 
   // I1

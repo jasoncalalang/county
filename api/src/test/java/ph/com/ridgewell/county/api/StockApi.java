@@ -91,6 +91,10 @@ final class StockApi {
         .put("/api/stock/" + variant + "/reorder-point");
   }
 
+  static Response movements(long variant, String query) {
+    return given().basePath("").get("/api/stock/" + variant + "/movements" + query);
+  }
+
   static Response openOrders(long variant) {
     return given().basePath("").get("/api/stock/" + variant + "/open-orders");
   }

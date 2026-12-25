@@ -385,6 +385,7 @@ class ResourceStructureTest {
         Set.of(
             "GET stock",
             "GET stock/{variantId}/open-orders",
+            "GET stock/{variantId}/movements",
             "POST stock/{variantId}/adjustments",
             "POST stock/{variantId}/counts",
             "PUT stock/{variantId}/reorder-point",

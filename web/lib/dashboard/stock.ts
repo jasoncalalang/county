@@ -1,9 +1,59 @@
 import type { ProductView, StockMovementView, StockRowView } from "../api-types";
+import { lineName } from "../items";
+import { auditActor } from "./audit";
+import { hasStatus } from "./errors";
 
 // What the Stock screens and the Products screen say of stock on hand (plan PI11). The forms
 // that change it are in stock-forms.ts.
 
+export const stockName = ({ productName, variantLabel }: Pick<StockRowView, "productName" | "variantLabel">): string => lineName(productName, variantLabel);
+
+/** "12 on hand, 5 promised, 7 available", or how much short of what is promised. */
+export function stockFigures({ onHand, committed, available }: Pick<StockRowView, "onHand" | "committed" | "available">): string {
+  return `${onHand} on hand, ${committed} promised, ${available < 0 ? `short by ${-available}` : `${available} available`}`;
+}
+
+/** The mark of a variant to order again, or null. */
+export function lowMark({ low, reorderPoint }: Pick<StockRowView, "low" | "reorderPoint">): string | null {
+  return low ? `Low: order again at ${reorderPoint}` : null;
+}
+
 export type StockAction = "adjust" | "count" | "reorder";
+
+/** What a member may do to a variant's stock; the reorder point is the owner's. */
+export function stockActions(owner: boolean): { action: StockAction; label: string }[] {
+  return [
+    { action: "adjust", label: "Received or removed" },
+    { action: "count", label: "Count" },
+    ...(owner ? [{ action: "reorder" as const, label: "Reorder point" }] : []),
+  ];
+}
+
+/** What the owner does with a product's tracking; nothing for staff and for an API release before stock on hand. */
+export function trackingControl({ stockTracked }: Pick<ProductView, "stockTracked">, owner: boolean): string | null {
+  if (!owner || stockTracked === undefined) return null;
+  return stockTracked ? "Stop tracking" : "Track stock";
+}
+
+/** What adding a variant to a tracked product leaves to do. */
+export function newVariantNote({ stockTracked }: Pick<ProductView, "stockTracked">): string | null {
+  return stockTracked ? "This product is tracked: count the new variant on Stock." : null;
+}
+
+/** Whether the server is of a release before stock on hand, which has no list of it. */
+export const beforeStock = (error: unknown): boolean => hasStatus(error, 404);
+
+const MOVED: Record<string, string> = {
+  opening: "First count",
+  count: "Counted",
+  received: "Received",
+  returned: "Returned",
+  damaged: "Damaged",
+  spoiled: "Spoiled",
+  lost: "Lost",
+  own_use: "Used by the business",
+  delivered: "Delivered",
+};
 
 /** One line of a variant's history. */
 export interface HistoryLine {
@@ -13,17 +63,18 @@ export interface HistoryLine {
   who: string;
 }
 
-const unwritten = (): never => {
-  throw new Error("Not written yet");
-};
+/** Who made it is the audit log's rule: the role always, and no name that can pass for the other. */
+export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "actorName" | "actorRole">): HistoryLine {
+  const { reason, change } = movement;
+  return {
+    what: Object.hasOwn(MOVED, reason) ? MOVED[reason] : "Changed",
+    change: change > 0 ? `+${change}` : String(change),
+    who: auditActor(movement),
+  };
+}
 
-export const stockName: (row: Pick<StockRowView, "productName" | "variantLabel">) => string = unwritten;
-export const stockFigures: (row: Pick<StockRowView, "onHand" | "committed" | "available">) => string = unwritten;
-export const lowMark: (row: Pick<StockRowView, "low" | "reorderPoint">) => string | null = unwritten;
-export const stockActions: (owner: boolean) => { action: StockAction; label: string }[] = unwritten;
-export const trackingControl: (product: Pick<ProductView, "stockTracked">, owner: boolean) => string | null = unwritten;
-export const newVariantNote: (product: Pick<ProductView, "stockTracked">) => string | null = unwritten;
-export const beforeStock: (error: unknown) => boolean = unwritten;
-export const historyLine: (movement: Pick<StockMovementView, "reason" | "change" | "actorName" | "actorRole">) => HistoryLine = unwritten;
-export const stockPath: (row: Pick<StockRowView, "id" | "productId">) => string = unwritten;
-export const idIn: (text: string | null | undefined) => number | null = unwritten;
+/** The history of a variant. The product is in the address because only its stock has the variant's figures. */
+export const stockPath = ({ id, productId }: Pick<StockRowView, "id" | "productId">): string => `/stock/${id}?product=${productId}`;
+
+/** An id from the address, or null for anything else there. */
+export const idIn = (text: string | null | undefined): number | null => (/^[1-9]\d{0,14}$/.test(text ?? "") ? Number(text) : null);

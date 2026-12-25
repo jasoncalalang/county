@@ -221,6 +221,17 @@ describe.each<[string, string, Press]>([
     expect(keysOf(sent)).toEqual(["k1", "k1", "k1", "k1", "k1", "k2"]);
   });
 
+  // `api.ts` reads a 2xx whose body was cut off as {}: it was saved, but nothing says what is on hand.
+  it("is the same after an answer that does not hold the level", async () => {
+    const change = { level: row(11, "250 g"), movement: {} };
+    const { api, sent } = fakeApi([{}, change, change]);
+    const key = keys();
+    expect(await press(api, key)).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+    expect(await press(api, key)).toEqual({ kind: "saved", result: change });
+    await press(api, key);
+    expect(keysOf(sent)).toEqual(["k1", "k1", "k2"]);
+  });
+
   // The API reads the body before the key, so a 422 may come back under a key that an unanswered press has spent.
   it("is the same after a refusal that follows a lost answer, so that the corrected save is a conflict", async () => {
     const { api, sent } = fakeApi([refusal(502), refusal(422, "x", { note: "No" }), refusal(409), refusal(409)]);

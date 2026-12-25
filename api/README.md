@@ -390,7 +390,7 @@ Placing an order and accepting a quote are refused whole when the lines of a var
 it (`persistence/StockGate`): a 422 with `errors` keyed `lines[i].quantity`, one entry for every line of a short variant, `i` being the line as submitted or, for a
 quote, its place among the quote's lines. The message is one of four: `Tocino 250 g is out of stock`; `Only 1 Case of Tocino 250 g left`, by the line's
 own unit, rounded down; `Only 23 Pack of Tocino 250 g left: not enough for one Case`; and, when several lines name the variant, `These lines need 31 Pack of
-Tocino 250 g; 30 are left`, both by the base unit. A quote's refusal uses the names and units the quote captured. Nothing is written by a refusal
+Tocino 250 g; only 30 left`, both by the base unit. A quote's refusal uses the names and units the quote captured. Nothing is written by a refusal
 and no order number is used. Stock is the last gate of a placement, after the lines, the ordering window and the minimum order, so a figure is shown only
 for an order that would otherwise be taken; a line that fits, an untracked product and the price list (`GET /order/{token}`) say nothing of stock. A
 replayed key, and a quote accepted again, return the order whatever is left. Confirming, cancelling and delivering are never refused for stock.
@@ -634,7 +634,10 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      then the level of every variant on it, tracked or not, and no product: which of them are tracked is read after those
      locks, which starting and stopping take too. Placing an order takes the levels of the tracked variants on it, after the products
      it holds for sharing; accepting a quote holds no product, so it takes the level of every variant on the quote and reads which are tracked after them, as a
-     delivery does. Both read the clock after these locks. What is on hand is read as the row is locked (never loaded before that), and what open
+     delivery does. The order lines an acceptance inserts take a key-share lock on their products through the foreign key while it holds the
+     levels, and starting and stopping hold a product while they wait for its levels: they do not deadlock because `FOR NO KEY UPDATE`, Hibernate's
+     `PESSIMISTIC_WRITE` on PostgreSQL, does not conflict with a key share, as `FOR UPDATE` would (`StockPlacementConcurrencyTest`
+     chains a start and an acceptance). Placing and accepting read the clock after these locks. What is on hand is read as the row is locked (never loaded before that), and what open
      orders hold is read in a statement after it. Saving a product takes no level to see whether its stock was ever counted: it holds the
      product for writing, and whoever counts holds the product too. `stock_movement` is not a lock target: a movement is inserted under
      the lock of its level and never changed.

@@ -206,9 +206,10 @@ class StockRulesTest {
     refused(
         "a removal below nothing", "Only 12 on hand: count the stock instead",
         () -> StockRules.adjusted(d("12.000"), Reason.LOST, d("12.001")));
-    refused(
-        "a removal from a negative", "Only -3 on hand: count the stock instead",
-        () -> StockRules.adjusted(d("-3.000"), Reason.LOST, d("1")));
+    for (String none : new String[] {"0.000", "-3.000"})
+      refused(
+          "a removal from " + none, "Nothing on hand: count the stock instead",
+          () -> StockRules.adjusted(d(none), Reason.LOST, d("1")));
     assertEquals(d("-2"), StockRules.adjusted(d("-5"), Reason.RECEIVED, d("3")));
   }
 

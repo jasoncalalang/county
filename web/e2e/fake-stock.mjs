@@ -74,7 +74,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, actor, resell
     if (bad) return field(res, "quantity", bad);
     const change = ADDS.includes(reason) ? quantity : -quantity;
     return moveByHand(res, variantId, { idempotencyKey, reason, note: note.trim() }, (m) => m.change === change, (onHand) => {
-      if (change < 0 && onHand + change < 0) return field(res, "quantity", `Only ${onHand} on hand: count the stock instead`), null;
+      if (change < 0 && onHand + change < 0) return field(res, "quantity", `${onHand > 0 ? `Only ${onHand}` : "Nothing"} on hand: count the stock instead`), null;
       return three(onHand + change);
     });
   }

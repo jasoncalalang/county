@@ -210,7 +210,7 @@ class StockAdjustApiTest {
     refused(
         adjust(s.small(), "lost", "1"),
         "quantity",
-        "Only -7 on hand: count the stock instead");
+        "Nothing on hand: count the stock instead");
   }
 
   // A4

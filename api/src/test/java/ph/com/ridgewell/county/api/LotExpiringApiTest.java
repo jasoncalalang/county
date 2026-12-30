@@ -173,6 +173,27 @@ class LotExpiringApiTest {
         .body("withoutLot", hasSize(50));
   }
 
+  // Q2: the release before lots lets stock tracking stop while they are on (deploy/README.md).
+  @Test
+  @TestSecurity(
+      user = "lot-expiring-untracked",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-expiring-untracked")})
+  void whatIsInNoLotIsNotListedOnceStockIsNotTracked() throws SQLException {
+    StockShop s;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "lot-expiring-untracked");
+      for (long variant : new long[] {s.small(), s.loose()}) StockShop.track(c, variant, "4");
+      for (long product : new long[] {s.tocino(), s.longganisa()}) StockShop.lots(c, product);
+      TestSql.execute(c, "UPDATE product SET stock_tracked = false WHERE id = ?", s.tocino());
+    }
+    LotApi.expiring("")
+        .then()
+        .statusCode(200)
+        .body("withoutLotCount", is(1))
+        .body("withoutLot.id", contains((int) s.loose()));
+  }
+
   // Q3
   @Test
   @TestSecurity(

@@ -1,7 +1,7 @@
 // The reseller's short-delivery pages: the form, the report and the confirmation that comes
 // before approving or declining. Every value from the API or the form goes through `html`.
 import type { DiscrepancyView, OrderView } from "../api-types";
-import { canResolve, partyLabel, receivedText, reportTimeline, shortfallText, type FormErrors } from "../discrepancy";
+import { canResolve, partyLabel, receivedCount, reportTimeline, shortfallText, type FormErrors } from "../discrepancy";
 import { itemKey, itemName, lineName } from "../items";
 import { quantityAttrs, takesFractions } from "../quantity";
 import { html, type Html } from "./html";
@@ -80,7 +80,7 @@ export function reportPage(token: string, report: DiscrepancyView, notice?: stri
 <p>${reportBadge(report.status)} <span class="small">${filed}</span></p>
 <table><thead><tr><th scope="col">Product</th><th scope="col" class="r">Received</th><th scope="col" class="r">Difference</th></tr></thead>
 <tbody>${report.lines.map(
-      (l) => html`<tr><td>${lineName(l.productName, l.variantLabel)}</td><td class="r">${receivedText(l)}</td><td class="r">${shortfallText(l.shortfallTotal)}</td></tr>`,
+      (l) => html`<tr><td>${lineName(l.productName, l.variantLabel)}</td><td class="r">${receivedCount(l)} <span class="unit">${l.unit}</span></td><td class="r">${shortfallText(l.shortfallTotal)}</td></tr>`,
     )}</tbody></table>
 <p>In value: <b>${shortfallText(report.shortfallTotal)}</b></p>
 ${report.note ? html`<p class="small">${who === "You" ? "Your note" : "Note from your supplier"}</p><blockquote>${report.note}</blockquote>` : ""}

@@ -752,7 +752,6 @@ button:disabled {
   padding: 0;
 }
 
-/* Print: the production run goes to the kitchen on A4 (UI design 6.5) */
 /* A purchase order, which goes to the supplier. What is typed in it breaks when it has no space. */
 .paper {
   display: grid;
@@ -771,6 +770,8 @@ button:disabled {
   line-height: 32px;
   font-weight: 600;
 }
+
+/* Print: the production run goes to the kitchen on A4 (UI design 6.5) */
 .printHeader,
 .printOnly {
   display: none;

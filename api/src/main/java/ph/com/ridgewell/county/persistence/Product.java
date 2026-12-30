@@ -29,6 +29,10 @@ public class Product extends PanacheEntityBase {
   @Column(name = "stock_tracked")
   public boolean stockTracked;
 
+  /** Whether goods in must name a lot (ADR 0025). */
+  @Column(name = "lots_tracked")
+  public boolean lotsTracked;
+
   public static Optional<Product> inTenant(long tenant, long id, LockModeType lock) {
     return find("tenantId = ?1 and id = ?2", tenant, id).withLock(lock).singleResultOptional();
   }

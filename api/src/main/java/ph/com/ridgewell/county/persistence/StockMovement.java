@@ -37,6 +37,10 @@ public class StockMovement extends PanacheEntityBase {
   @Column(name = "order_id")
   public Long orderId;
 
+  /** The lot it was of, and null for the goods in none. */
+  @Column(name = "lot_id")
+  public Long lotId;
+
   @Column(name = "actor_user_id")
   public long actorUserId;
 

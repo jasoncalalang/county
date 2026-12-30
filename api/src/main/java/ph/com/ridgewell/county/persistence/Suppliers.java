@@ -6,6 +6,7 @@ import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.util.List;
 import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
 import ph.com.ridgewell.county.domain.PurchaseRules;
@@ -63,18 +64,20 @@ public class Suppliers {
         Supplier.<Supplier>find("tenantId = ?1 and id = ?2", caller.tenantId(), id)
             .firstResultOptional()
             .orElseThrow(Refusal::notFound);
+    var before = PurchaseLists.supplier(supplier);
     boolean kept = active == null ? supplier.active : active;
     if (kept) checkName(caller.tenantId(), id, details.name());
     write(supplier, details);
     supplier.active = kept;
     Supplier.flush();
-    auditLog.record(
+    var saved = PurchaseLists.supplier(supplier);
+    auditLog.recordIfChanged(
         caller,
         Times.now(clock),
         Audit.Action.SUPPLIER_UPDATED,
         Audit.Target.supplier(id),
-        List.of());
-    return PurchaseLists.supplier(supplier);
+        AuditChanges.supplier(before, saved));
+    return saved;
   }
 
   /**

@@ -22,6 +22,7 @@ final class AuditViews {
         e.unitName(),
         e.sellingUnitUnit(),
         e.variantLabel(),
+        e.supplierName(),
         e.changes().stream()
             .map(c -> new Views.AuditChange(c.field().wire(), c.from(), c.to()))
             .toList());

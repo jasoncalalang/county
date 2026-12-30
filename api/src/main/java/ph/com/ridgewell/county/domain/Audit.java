@@ -1,10 +1,13 @@
 package ph.com.ridgewell.county.domain;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 /**
  * The audit log's words (plan PI6): what was done, in which area, to which kind of record, and
  * which stored values changed. Each is a {@link Wire} enum: the stored and sent text is its
  * lower-case name. Nothing here holds personal data: a reseller's name and mobile are recorded as
- * changed, never as values.
+ * changed, never as values, and so is what is known of a supplier.
  */
 public final class Audit {
   private Audit() {}
@@ -142,12 +145,21 @@ public final class Audit {
     RESELLER_NAME,
     /** A reseller's mobile number: personal data, recorded as changed with no value. */
     RESELLER_MOBILE,
+    /** What a supplier is called: the business's own, recorded as changed with no value. */
     SUPPLIER_NAME,
+    /**
+     * How a supplier is reached, or what is noted of it: personal data, recorded as changed with no
+     * value and without which of them it was.
+     */
     SUPPLIER_CONTACT;
+
+    private static final Set<Field> WITHOUT_VALUE =
+        EnumSet.of(
+            RESELLER_NAME, RESELLER_MOBILE, RECIPE_INGREDIENTS, SUPPLIER_NAME, SUPPLIER_CONTACT);
 
     /** Whether the change of this field is recorded with its values. */
     public boolean carriesValue() {
-      return this != RESELLER_NAME && this != RESELLER_MOBILE && this != RECIPE_INGREDIENTS;
+      return !WITHOUT_VALUE.contains(this);
     }
   }
 

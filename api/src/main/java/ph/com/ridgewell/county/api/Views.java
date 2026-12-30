@@ -841,13 +841,15 @@ public final class Views {
           String sellingUnitUnit,
       @Schema(nullable = true, description = "The label of the product's variant, empty for none")
           String variantLabel,
+      @Schema(nullable = true, description = "What the supplier is called now") String supplierName,
       List<AuditChange> changes) {}
 
   @Schema(
       name = "AuditChangeView",
       description =
           "A field the change set: what it was and what it became, null for nothing; a reseller's"
-              + " name and mobile number, and what goes into a recipe, never carry a value")
+              + " name and mobile number, what goes into a recipe, and what a supplier is called and"
+              + " how it is reached never carry a value")
   public record AuditChange(
       @Schema(
               enumeration = {
@@ -873,7 +875,9 @@ public final class Views {
                 "recipe_yield",
                 "recipe_ingredients",
                 "reseller_name",
-                "reseller_mobile"
+                "reseller_mobile",
+                "supplier_name",
+                "supplier_contact"
               })
           String field,
       @Schema(nullable = true) String from,

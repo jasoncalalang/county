@@ -11,8 +11,8 @@ components:
           $ref: "#/components/schemas/UUID"
     AuditChangeView:
       description: "A field the change set: what it was and what it became, null for\
-        \ nothing; a reseller's name and mobile number, and what goes into a recipe,\
-        \ never carry a value"
+        \ nothing; a reseller's name and mobile number, what goes into a recipe, and\
+        \ what a supplier is called and how it is reached never carry a value"
       type: object
       properties:
         field:
@@ -41,6 +41,8 @@ components:
           - recipe_ingredients
           - reseller_name
           - reseller_mobile
+          - supplier_name
+          - supplier_contact
         from:
           type:
           - string
@@ -153,6 +155,11 @@ components:
           - string
           - "null"
           description: "The label of the product's variant, empty for none"
+        supplierName:
+          type:
+          - string
+          - "null"
+          description: What the supplier is called now
         changes:
           type: array
           items:

@@ -274,7 +274,8 @@ you need me."), not by Jason; each can be overruled:
   inside its card. Breaking the unit needs either new markup with a fixed
   width cap, which breaks ordinary unit names longer than the cap, or a
   quantity cell that wraps, which changes how every ordinary order reads. The
-  dashboard already made this choice for its tables.
+  dashboard already made this choice for its tables. Changed in section 8: the
+  quantity cell does wrap, between words.
 - D3: no unit test asserts the CSS text; the browser rows are the tests and
   the existing budget test bounds the size. A string match on a stylesheet
   pins spelling, not behaviour.
@@ -330,9 +331,22 @@ Decided by Claude under Jason's delegation of 2026-12-30, not by Jason; he can o
   by their text. With `overflow-wrap: anywhere` in a lines table the name column shrinks below a word, and an
   ordinary order read "Longgani/sa". `table` has `overflow-wrap: normal` instead of `th`, as the dashboard's
   tables do: a long name is broken on the price list, in a refusal and on the report's form, and in a lines
-  table it scrolls inside the card. The cost: beside a large amount the last figures are reached by scrolling
-  in the card, where the page scrolled before.
+  table it scrolls inside the card.
+- That scrolling cut the amounts of ordinary orders at the card's edge (round 1 review), with no sign that the
+  card scrolls. On main the table was drawn over the card's border into the page's margin of 16 px, and the page
+  scrolled only once that was used up: at 390 px, in the local font, a total of ₱15,600.00 was whole and the page
+  was 390 px wide, and on this branch it was cut by 7 px. `.r` no longer has `white-space: nowrap`, so a
+  quantity, a report's difference and the header "Qty × price" break between their words and leave the room to
+  the amounts, which have no space to break at. This departs from D2, which rejected a quantity cell that
+  wraps, and from A3, whose control was that the cell stays `nowrap`. The reason: a total the reseller cannot read is worse than a quantity
+  over two lines. The cost: "50 pack × ₱120.00" reads over two lines on most ordinary orders on a phone, also on
+  some where it fitted on one, and over three at 360 px in the wider font. What is left: with the two products of
+  the test every total up to ₱984,000.00 is whole at 390 and 360 px in both fonts; one of ₱10,589,001.00 is cut
+  at 360 px, and so is a table with a longer word than these in its name or unit, and scrolls inside its card.
 - In print, `.table td` broke a unit such as "Garapon" beside a long name. The rule is on `.table td:first-child`.
-- Two rows were added for these, so the fake-API browser count rises by six, not four: "phone: the reseller's
-  lines tables keep ordinary words whole beside a large amount" and "the printout of the production run keeps
-  an ordinary unit whole beside a long name".
+- Three rows were added for these, so the fake-API browser count rises by seven, not four: "phone: the reseller's
+  lines tables keep ordinary words whole beside a large amount", "phone: an ordinary order, quote and report show
+  every amount whole inside the card, at 390 and at 360 px" and "the printout of the production run keeps an
+  ordinary unit whole beside a long name".
+- Item 4 left one line of the playbook behind: the decision register's note on PD6 said that ADR 0023 is not
+  accepted yet. It says accepted now, as row PI11 does.

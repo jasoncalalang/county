@@ -6940,3 +6940,107 @@ test("made: a run that cannot be read says so, and Try again reads it", async ({
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(runTitle(page, "5 pack Tocino · 250 g")).toBeVisible();
 });
+
+/** Fails when a dialog scrolls sideways or a button of it is outside the screen. */
+async function expectDialogFits(page: Page, dialog: Locator, what: string) {
+  const { scrollWidth, clientWidth } = await dialog.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+  expect(scrollWidth, what).toBeLessThanOrEqual(clientWidth);
+  for (const button of await dialog.getByRole("button").all()) await expectInView(button, `${what}: ${await button.innerText()}`);
+  for (const box of await dialog.getByRole("textbox").all()) await expectInView(box, `${what}: a field`);
+  await expectFits(page, what);
+}
+
+for (const [what, wide] of [["ordinary names", false], ["names, a label, a unit and a lot code without a space", true]] as const) {
+  test(`phone: what was made, its dialogs, its list and a run fit 390 px with ${what}`, async ({ browser, baseURL, request }) => {
+    const [made, ingredient] = wide ? [WIDE_NAME, unbroken("M", 80)] : ["Tocino", "Pork shoulder"];
+    const code = wide ? unbroken("W", 40) : "B7";
+    const link = wide ? await wideBusiness(request) : (await freshBusiness(request, PANTRY_SEED))[0];
+    const productId = await productIdOf(request, made);
+    if (!wide) await labelFirst(request, productId, "250 g");
+    const variantId = await variantOf(request, productId);
+    const full = `${made} · ${wide ? WIDE_LABEL : "250 g"}`;
+    const flour = await addNotForSale(request, ingredient, "kg");
+    await saveRecipe(request, productId, variantId, 1, [[flour.variantId, 1000]]);
+    await trackStock(request, ingredient, () => 9999.125);
+    await trackStock(request, made, () => 0);
+    await switchLots(request, productId, "start");
+    await confirmOrder(request, await placeOrder(request, link, [[made, 9999]]));
+    const page = await signedIn(browser, baseURL!, PHONE);
+    await page.goto("/production-run");
+    const open = madeButton(page, full);
+    await expect(open).toBeVisible();
+    await expectInView(open, "Made");
+    await expectInView(otherButton(page), "Make something else");
+    await expectFits(page, "the day");
+
+    await open.click();
+    const dialog = madeDialog(page, full);
+    await expect(dialog.getByRole("textbox").first()).toHaveValue("9999");
+    await expect(dialog.getByText(/9989000\.875 short$/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Add ingredient" }).click();
+    await dialog.getByLabel("Lot code").fill(code);
+    await expectDialogFits(page, dialog, "the dialog");
+    await expectInView(dialog.getByText(/9989000\.875 short$/), "what is short");
+    await expectInView(movesOf(dialog).first(), "what it changes");
+    await shot(page, `made-dialog-phone-${wide}`);
+    await dialog.getByRole("button", { name: "Remove this line" }).click();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    await expectInView(page.getByText(/^Recorded 9999 /), "what the save says");
+    await expect(dayRow(page, full)).toContainText("made 9999 of 9999");
+    const item = madeList(page).getByRole("listitem");
+    await expect(item).toContainText("E2E (owner)");
+    await expectInView(item.getByRole("link"), "a run of the list");
+    await expectInView(item.getByText("E2E (owner)"), "who made it");
+    await expectFits(page, "the day once it is made");
+    await shot(page, `made-day-phone-${wide}`);
+
+    await otherButton(page).click();
+    const other = otherDialog(page);
+    await other.getByLabel("What was made").selectOption(full);
+    await expect(other.getByLabel("Lot code")).toBeVisible();
+    await expectDialogFits(page, other, "the dialog for something else");
+    await other.getByRole("button", { name: "Cancel" }).click();
+
+    await item.getByRole("link").click();
+    await expect(page.getByText(`Lot: ${code}, no expiry date`)).toBeVisible();
+    await expectFits(page, "a run");
+    await expectInView(page.getByText(/^planned /), "what was planned and used");
+    await shot(page, `made-run-phone-${wide}`);
+    await page.goto(`/stock/${variantId}?product=${productId}`);
+    await expect(movedLine(page, /Made · the run/)).toBeVisible();
+    await expectInView(movedLine(page, /Made · the run/).getByRole("link", { name: "the run" }), "the run of a movement");
+    await expectFits(page, "the history");
+  });
+}
+
+test("made: names and labels like markup are text in the dialogs, in the list and in a run", async ({ browser, baseURL, request }) => {
+  const { link, made } = await markupBusiness(request);
+  await trackStock(request, MARKUP, () => 1);
+  await trackStock(request, MARKUP_MADE, () => 0);
+  await confirmOrder(request, await placeOrder(request, link, [[MARKUP_MADE, 96]]));
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  const full = `${MARKUP_MADE} · ${MARKUP_LABEL}`;
+  await page.goto("/production-run");
+  await madeButton(page, full).click();
+  const dialog = madeDialog(page, full);
+  await expect(dialog.getByText(`${MARKUP_ITEM}: 1 on hand, this takes 20: 19 short`, { exact: true })).toBeVisible();
+  await expect(movesOf(dialog)).toHaveText([`+96 pack ${full}`, `-20 kg ${MARKUP_ITEM}`]);
+  await expectText();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(`Recorded 96 pack ${full}`)).toBeVisible();
+  await expectText();
+  await otherButton(page).click();
+  await otherDialog(page).getByLabel("What was made").selectOption(full);
+  await expect(usedLine(otherDialog(page), MARKUP_ITEM)).toBeVisible();
+  await expectText();
+  await otherDialog(page).getByRole("button", { name: "Cancel" }).click();
+  await madeList(page).getByRole("link", { name: `96 pack ${full}` }).click();
+  await expect(runTitle(page, `96 pack ${full}`)).toBeVisible();
+  await expect(page.getByRole("list", { name: "What went in" }).getByText(MARKUP_ITEM, { exact: true })).toBeVisible();
+  await expectText();
+  await page.goto(`/stock/${await variantOf(request, made)}?product=${made}`);
+  await expect(page.getByRole("link", { name: "the run" }).filter({ visible: true })).toHaveCount(1);
+  await expectText();
+});

@@ -37,6 +37,10 @@ public class OwnerLotResource {
   @Requires(Access.OWNER)
   @POST
   @Path("products/{id}/lot-tracking/start")
+  @APIResponse(
+      responseCode = "200",
+      content = @Content(schema = @Schema(implementation = Views.ProductStock.class)))
+  @APIResponse(responseCode = "409", description = "Its stock is not tracked, or its lots already are")
   public Views.ProductStock start(@PathParam("id") long id) {
     return StockViews.product(tracking.start(subject(), id));
   }
@@ -44,6 +48,10 @@ public class OwnerLotResource {
   @Requires(Access.OWNER)
   @POST
   @Path("products/{id}/lot-tracking/stop")
+  @APIResponse(
+      responseCode = "200",
+      content = @Content(schema = @Schema(implementation = Views.ProductStock.class)))
+  @APIResponse(responseCode = "409", description = "Its lots are not tracked, or one of them still holds stock")
   public Views.ProductStock stop(@PathParam("id") long id) {
     return StockViews.product(tracking.stop(subject(), id));
   }

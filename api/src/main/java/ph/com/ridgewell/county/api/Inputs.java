@@ -224,7 +224,11 @@ public final class Inputs {
       @NotNull @Schema(enumeration = {"received", "returned"}) String reason,
       @NotNull BigDecimal quantity,
       @Size(max = LotRules.MAX_CODE) @Storable String code,
-      @Schema(description = "The last day it is good, null for none")
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The last day it is good, null for none")
           @JsonDeserialize(using = DayDeserializer.class)
           LocalDate expiresOn,
       @Size(max = StockRules.MAX_NOTE) @Storable String note,

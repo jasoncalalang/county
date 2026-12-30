@@ -587,9 +587,11 @@ components:
           type: string
           maxLength: 40
         expiresOn:
+          type:
+          - string
+          - "null"
           description: "The last day it is good, null for none"
-          type: string
-          $ref: "#/components/schemas/LocalDate"
+          format: date
         note:
           type: string
           maxLength: 200
@@ -3412,6 +3414,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductStockView"
+        "409":
+          description: "Its stock is not tracked, or its lots already are"
         "401":
           description: Not Authorized
         "403":
@@ -3437,6 +3441,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductStockView"
+        "409":
+          description: "Its lots are not tracked, or one of them still holds stock"
         "401":
           description: Not Authorized
         "403":

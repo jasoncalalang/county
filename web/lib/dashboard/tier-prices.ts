@@ -1,7 +1,7 @@
 import type { TierPricesView } from "../api-types";
 import { itemKey, itemName, unitText } from "../items";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
-import { readPrice } from "./price";
+import { readPrice, unpriced } from "./price";
 
 const PRICE_MESSAGE = "Enter a price above ₱0.00, or use Clear.";
 
@@ -43,11 +43,11 @@ export interface TierRow {
   path: string;
 }
 
-/** A row for each unit a variant is sold by, its base unit first; none where an older API names no unit. */
+/** A row for each unit a variant is sold by, its base unit first; none for one without a price, nor where an older API names no unit. */
 export function tierRows({ id, products }: TierPricesView): TierRow[] {
   return products.flatMap((product) =>
     [{ ...product, contains: 1 }, ...(product.sellingUnits ?? [])].flatMap(({ sellingUnitId, unit, contains, basePrice, tierPrice }) => {
-      if (sellingUnitId === undefined) return [];
+      if (sellingUnitId === undefined || unpriced({ price: basePrice })) return [];
       const item = { productId: product.productId, productName: product.productName, variantLabel: product.variantLabel, sellingUnitId };
       return {
         ...item,

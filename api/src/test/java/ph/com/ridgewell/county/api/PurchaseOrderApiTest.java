@@ -33,6 +33,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,9 +75,32 @@ class PurchaseOrderApiTest {
     }
   }
 
-  /** Refused on this field alone. */
   private static void refused(Map<String, Object> body, String field) {
-    createOrder(body).then().statusCode(422).body("errors.keySet()", contains(field));
+    refused(createOrder(body), body, field);
+  }
+
+  /** Refused on this field alone, in words that do not repeat what was sent in it. */
+  private static void refused(Response response, Map<String, Object> body, String field) {
+    String answer =
+        response
+            .then()
+            .statusCode(422)
+            .body("errors.keySet()", contains(field))
+            .extract()
+            .asString();
+    var sent = sent(body, field);
+    // What is shorter may be in the words of any answer.
+    if (sent != null && sent.toString().length() > 3)
+      assertFalse(
+          answer.contains(sent.toString()), "the answer repeats what was sent in " + field);
+  }
+
+  /** What a body holds at the path of an error, such as {@code lines[1].cost}. */
+  private static Object sent(Map<String, Object> body, String field) {
+    var ofALine = Pattern.compile("lines\\[(\\d+)]\\.(\\w+)").matcher(field);
+    if (!ofALine.matches()) return body.get(field);
+    var line = ((List<?>) body.get("lines")).get(Integer.parseInt(ofALine.group(1)));
+    return ((Map<?, ?>) line).get(ofALine.group(2));
   }
 
   // P1: 1.5 of 33.33 is 49.995, half up 50.00
@@ -226,10 +250,8 @@ class PurchaseOrderApiTest {
         order(s.supplier(), with(s.tenSacks(), "cost", new BigDecimal("1e-50000000")));
     for (Supplier<Response> sent :
         List.<Supplier<Response>>of(() -> createOrder(tiny), () -> saveOrder(id, tiny)))
-      assertTimeoutPreemptively(Duration.ofSeconds(5), sent::get)
-          .then()
-          .statusCode(422)
-          .body("errors.keySet()", contains("lines[0].cost"));
+      refused(
+          assertTimeoutPreemptively(Duration.ofSeconds(5), sent::get), tiny, "lines[0].cost");
     assertEquals(before, stored(s));
   }
 
@@ -482,10 +504,7 @@ class PurchaseOrderApiTest {
                 with(body, "lines", List.of(with(s.tenSacks(), "quantity", 0))),
             "lines[1].variantId", with(body, "lines", List.of(s.tenSacks(), s.tenSacks())));
     for (var each : refusals.entrySet())
-      saveOrder(id, each.getValue())
-          .then()
-          .statusCode(422)
-          .body("errors.keySet()", contains(each.getKey()));
+      refused(saveOrder(id, each.getValue()), each.getValue(), each.getKey());
     saveOrder(id, with(body, "supplierId", Long.MAX_VALUE)).then().statusCode(404);
     saveOrder(Long.MAX_VALUE, body).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, stored(s));

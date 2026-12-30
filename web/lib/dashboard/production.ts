@@ -29,9 +29,14 @@ export interface StartsWith {
   made: string | null;
 }
 
+const NOTHING_LEFT: StartsWith = { produced: "", made: null };
+
 /** What is left to make of a variant as the day has it now, whatever the page behind the form still shows. */
-export async function startOf(_get: Get, _variantId: number, _forDate?: string): Promise<StartsWith> {
-  throw new Error("Not built yet");
+export async function startOf(get: Get, variantId: number, forDate?: string): Promise<StartsWith> {
+  if (!forDate) return NOTHING_LEFT;
+  const { lines } = await get<ProductionRunView>(`/production-run?date=${forDate}`);
+  const row = lines.find((line) => line.variantId === variantId && canBeMade(line));
+  return row ? { produced: leftToMake(row), made: madeText(row) } : NOTHING_LEFT;
 }
 
 /** Whether what was made of a row can be recorded: not in a unit its product no longer has. */

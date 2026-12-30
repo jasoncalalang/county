@@ -1,11 +1,11 @@
 "use client";
-// Records what was made of a variant (plan PI13): its recipe and what else can go in are read when it opens.
+// Records what was made of a variant (plan PI13): its recipe, what else can go in and what is left of it to make are read when it opens.
 import { useCallback, useState } from "react";
 import type { ProductView, RecipeView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { loadRows, type Get } from "@/lib/dashboard/paging";
-import { madeChoices } from "@/lib/dashboard/production";
+import { madeChoices, startOf } from "@/lib/dashboard/production";
 import { recipePath } from "@/lib/dashboard/recipes";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
@@ -19,8 +19,6 @@ export interface ToMake {
   variantId: number;
   /** "Tocino · 250 g" */
   name: string;
-  /** What the form starts with. */
-  produced: string;
   /** The day it is made for, if any. */
   forDate?: string;
 }
@@ -74,7 +72,7 @@ function Other({ onClose, onDone }: FormProps) {
         )}
       </StockField>
       {choice ? (
-        <Loaded key={choice.variantId} toMake={{ ...choice, produced: "" }} onClose={onClose} onDone={onDone} />
+        <Loaded key={choice.variantId} toMake={choice} onClose={onClose} onDone={onDone} />
       ) : (
         <DialogActions>
           <button type="button" className={ui.secondary} onClick={onClose}>
@@ -88,14 +86,14 @@ function Other({ onClose, onDone }: FormProps) {
 
 function Loaded({ toMake, onClose, onDone }: FormProps & { toMake: ToMake }) {
   const api = useApi();
-  const { productId, variantId } = toMake;
+  const { productId, variantId, forDate } = toMake;
   const fetchGoods = useCallback(async () => {
-    const [recipe, products] = await Promise.all([api.get<RecipeView>(recipePath(productId, variantId)), productsOf(api.get)]);
-    return { recipe, products };
-  }, [api, productId, variantId]);
+    const [recipe, products, start] = await Promise.all([api.get<RecipeView>(recipePath(productId, variantId)), productsOf(api.get), startOf(api.get, variantId, forDate)]);
+    return { recipe, products, start };
+  }, [api, productId, variantId, forDate]);
   const { data, error } = useLoad(fetchGoods, { enabled: api.ready });
-  if (data) return <MadeForm {...data} toMake={toMake} onClose={onClose} onDone={onDone} />;
-  const why = hasStatus(error, 404) ? "This product no longer exists." : "Could not load the recipe, try again";
+  if (data) return <MadeForm {...data} forDate={forDate} onClose={onClose} onDone={onDone} />;
+  const why = hasStatus(error, 404) ? "This product no longer exists." : "Could not load this, try again";
   return <NotRead why={error ? why : null} onClose={onClose} />;
 }
 

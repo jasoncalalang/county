@@ -7,7 +7,7 @@ import type { OrderCountsView, ProductionRecordRowView, ProductionRunView } from
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
 import { confirmedFooter, runRowKey } from "@/lib/dashboard/orders";
-import { beforeRuns, canBeMade, leftToMake, madeText } from "@/lib/dashboard/production";
+import { beforeRuns, canBeMade, madeText } from "@/lib/dashboard/production";
 import { stockText } from "@/lib/dashboard/recipes";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
@@ -44,7 +44,7 @@ function RecordMade({ line, date, onAsk }: { line: DayLine; date: string; onAsk:
   const name = lineName(productName, variantLabel);
   return (
     <div className={ui.noPrint}>
-      <button type="button" className={ui.textButton} aria-label={`Made, ${name}`} onClick={() => onAsk({ productId, variantId, name, produced: leftToMake(line), forDate: date })}>
+      <button type="button" className={ui.textButton} aria-label={`Made, ${name}`} onClick={() => onAsk({ productId, variantId, name, forDate: date })}>
         Made
       </button>
     </div>
@@ -82,6 +82,11 @@ function Day() {
     runs.reload();
   };
   const { asked: toMake, ask, close, done } = useAsked<ToMake>(readAgain);
+  // Pressed on a page that may have read the day before a run that is kept: the row says so too.
+  const askMade = (row: ToMake) => {
+    ask(row);
+    readAgain();
+  };
   const other = useAsked<true>(readAgain);
   const run = loaded?.run ?? null;
   const footer = confirmedFooter(loaded?.counts ?? null);
@@ -143,7 +148,7 @@ function Day() {
                       <tr key={runRowKey(line, position)}>
                         <td>
                           {lineName(line.productName, line.variantLabel)}
-                          <RecordMade line={line} date={run.date} onAsk={ask} />
+                          <RecordMade line={line} date={run.date} onAsk={askMade} />
                         </td>
                         <td>{line.unit}</td>
                         <td className={ui.right}>

@@ -18,12 +18,12 @@ import {
   withUsed,
   type MadeErrors,
   type MadeRow,
+  type StartsWith,
 } from "@/lib/dashboard/production";
 import { choicesFor, ingredientsFor, withChange, withoutRow, withRow, type Ingredient } from "@/lib/dashboard/recipes";
 import { saveKey } from "@/lib/dashboard/stock-forms";
 import ui from "../../ui.module.css";
 import { LotFields, unfinishedDate } from "./lot-fields";
-import type { ToMake } from "./made-dialog";
 import { useShell } from "./shell";
 import { StockFormEnd } from "./stock-dialog";
 
@@ -31,17 +31,19 @@ interface Props {
   recipe: RecipeView;
   /** What an ingredient the recipe lacks is chosen from. */
   products: ProductView[];
-  toMake: Pick<ToMake, "produced" | "forDate">;
+  start: StartsWith;
+  /** The day it is made for, if any. */
+  forDate?: string;
   onClose: () => void;
   onDone: () => void;
 }
 
-export function MadeForm({ recipe: opened, products, toMake, onClose, onDone }: Props) {
+export function MadeForm({ recipe: opened, products, start, forDate, onClose, onDone }: Props) {
   const api = useApi();
   const { toast } = useShell();
   const [key] = useState(() => saveKey(() => crypto.randomUUID()));
   const [recipe, setRecipe] = useState(opened);
-  const [draft, setDraft] = useState(() => madeDraft(opened, toMake.produced));
+  const [draft, setDraft] = useState(() => madeDraft(opened, start.produced));
   const [errors, setErrors] = useState<MadeErrors>({});
   const [changed, setChanged] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,7 +57,7 @@ export function MadeForm({ recipe: opened, products, toMake, onClose, onDone }: 
     event.preventDefault();
     const form = event.currentTarget;
     const lot = byLot ? readCorrectForm(new FormData(form), new Date(), unfinishedDate(form)) : undefined;
-    const read = readMade(draft, recipe, { forDate: toMake.forDate, lot });
+    const read = readMade(draft, recipe, { forDate, lot });
     setErrors(read.ok ? {} : read.errors);
     if (!read.ok) return;
     setBusy(true);
@@ -88,6 +90,7 @@ export function MadeForm({ recipe: opened, products, toMake, onClose, onDone }: 
           onChange={(event) => setDraft(withProduced(draft, recipe, event.target.value))}
         />
         {errors.produced && <span className={ui.fieldError}>{errors.produced}</span>}
+        {start.made && <span className={ui.small}>{start.made}</span>}
       </div>
       <h3 className={ui.label}>What went in</h3>
       <ul className={ui.recipeRows} aria-label="Ingredients">

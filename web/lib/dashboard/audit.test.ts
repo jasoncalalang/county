@@ -106,6 +106,23 @@ describe("auditSentence", () => {
     expect(auditChangeLines({ changes: changes(["", "A1"], ["2027-02-14", ""]) })).toEqual(["Lot code: no code → A1", "Expiry: 14 Feb 2027 → no date"]);
   });
 
+  // Plan PI13, A37
+  it("says whose recipe was saved or removed, and what it makes of it", () => {
+    const saved = entry({
+      action: "recipe_saved",
+      ...named,
+      productName: "Tocino",
+      variantLabel: "250 g",
+      changes: [
+        { field: "recipe_yield", from: null, to: "48" },
+        { field: "recipe_ingredients", from: null, to: null },
+      ],
+    });
+    expect(auditSentence(saved)).toBe("Saved the recipe of product Tocino · 250 g");
+    expect(auditChangeLines(saved)).toEqual(["A batch makes: none → 48", "Ingredients changed"]);
+    expect(auditSentence({ ...saved, action: "recipe_removed", variantLabel: "" })).toBe("Removed the recipe of product Tocino");
+  });
+
   it("names the variant whose unit or price a change is about, when it has a label", () => {
     const about = (action: string, variantLabel: string | null) => auditSentence(entry({ action, ...named, productName: "Longganisa", sellingUnitUnit: "Case", variantLabel }));
     expect(about("selling_unit_created", "500 g")).toBe("Added the unit Case to product Longganisa · 500 g");

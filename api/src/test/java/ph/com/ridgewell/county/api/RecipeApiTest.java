@@ -324,6 +324,29 @@ class RecipeApiTest {
     save(s.tocino(), s.large(), made("10", part(s.small(), "2"))).then().statusCode(200);
   }
 
+  // A17, for what is not sold now
+  @Test
+  @TestSecurity(
+      user = "recipe-not-sold",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-not-sold")})
+  void aRecipeIsSavedForARetiredVariantAndForAnInactiveProduct() throws SQLException {
+    var r = shop("recipe-not-sold");
+    var s = r.shop();
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", s.small());
+      TestSql.execute(c, "UPDATE product SET active = false WHERE id = ?", s.puto());
+    }
+    save(s.tocino(), s.small(), made("48", part(r.pork().variant(), "10")))
+        .then()
+        .statusCode(200)
+        .body("yield", is(48));
+    save(s.puto(), s.plain(), made("30", part(r.sugar().variant(), "2")))
+        .then()
+        .statusCode(200)
+        .body("yield", is(30));
+  }
+
   // A20
   @Test
   @TestSecurity(

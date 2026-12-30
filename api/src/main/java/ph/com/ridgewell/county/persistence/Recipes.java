@@ -39,6 +39,12 @@ public class Recipes {
           + " where l.tenantId = :tenant and l.madeVariantId = :made"
           + " order by p.id, v.id";
 
+  private static final String IN_A_RECIPE =
+      "select count(*) from ProductVariant v where v.tenantId = :tenant and v.productId = :product"
+          + " and (exists (select 1 from Recipe r where r.tenantId = v.tenantId and"
+          + " r.variantId = v.id) or exists (select 1 from RecipeLine l where"
+          + " l.tenantId = v.tenantId and l.ingredientVariantId = v.id))";
+
   /** The recipe of a product's variant, retired or not: with no yield and no line for none. */
   @Transactional
   public Results.Recipe of(String subject, long productId, long variantId) {
@@ -101,6 +107,16 @@ public class Recipes {
         Audit.Action.RECIPE_REMOVED,
         Audit.Target.variant(productId, variantId),
         AuditChanges.recipe(before, view(product, made)));
+  }
+
+  /** Whether a recipe makes a variant of the product, or takes one. */
+  boolean use(Product product) {
+    return Recipe.getEntityManager()
+            .createQuery(IN_A_RECIPE, Long.class)
+            .setParameter("tenant", product.tenantId)
+            .setParameter("product", product.id)
+            .getSingleResult()
+        > 0;
   }
 
   private static void clear(Recipe recipe) {

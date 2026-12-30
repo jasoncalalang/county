@@ -25,6 +25,7 @@ import ph.com.ridgewell.county.domain.UnitRules;
 public class Catalog {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject Recipes recipes;
   @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
   @Inject Units units;
@@ -136,16 +137,18 @@ public class Catalog {
   }
 
   /**
-   * Refuses another unit once a line, a bigger selling unit, in use or not, or a stock movement
-   * counts in this one. The product is held for writing: a movement that could still come needs
-   * it, or is of a delivery, whose order has a line.
+   * Refuses another unit once a line, a bigger selling unit, in use or not, a stock movement or a
+   * recipe counts in this one. The product is held for writing: a movement that could still come
+   * needs it, or is of a delivery, whose order has a line.
    */
-  private static void checkUnitChange(Product product, Results.Product before) {
+  private void checkUnitChange(Product product, Results.Product before) {
     if (onALine(product)) throw Refusal.conflict("Unit cannot change after ordering");
     if (before.sellingUnits().stream().anyMatch(s -> s.contains() > 1))
       throw Refusal.conflict("Base unit cannot change while the product has bigger selling units");
     if (StockMovement.ofProduct(product.tenantId, product.id))
       throw Refusal.conflict("Unit cannot change once stock has been counted");
+    if (recipes.use(product))
+      throw Refusal.conflict("Unit cannot change while a recipe makes or uses this product");
   }
 
   /** Whether an order or a quote has a line of the product, whose quantity its unit gave meaning. */

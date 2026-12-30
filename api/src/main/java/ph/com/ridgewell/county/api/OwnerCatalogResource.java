@@ -85,7 +85,8 @@ public class OwnerCatalogResource {
   @Operation(
       description =
           "409 for another unit once an order or a quote has a line of the product, one of its"
-              + " variants is sold by a bigger unit, or its stock has been counted")
+              + " variants is sold by a bigger unit, its stock has been counted, or a recipe makes or"
+              + " uses it")
   public Views.Product product(
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.ProductEdit input) {

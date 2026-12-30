@@ -99,6 +99,16 @@ describe("adding a variant", () => {
 describe("a line of the history", () => {
   const movement = (more: Partial<StockMovementView>) => historyLine({ reason: "received", change: 10, actorName: "Jason", actorRole: "owner", ...more });
 
+  // Plan PI13, B31
+  it("says what a run made and what it used, with the address of the run, of a lot or of none", () => {
+    for (const lotId of [null, 21, undefined]) {
+      expect(movement({ reason: "produced", change: 96, lotId, productionRunId: 7 })).toMatchObject({ what: "Made", change: "+96", run: "/production-run?made=7" });
+      expect(movement({ reason: "used", change: -20, lotId, productionRunId: 8 })).toMatchObject({ what: "Used to make", change: "-20", run: "/production-run?made=8" });
+    }
+    expect(movement({ reason: "delivered", productionRunId: null }).run).toBeNull();
+    expect(movement({ reason: "delivered" }).run).toBeNull();
+  });
+
   it("says what moved the stock and which way", () => {
     const said = (reason: string, change: number) => {
       const line = movement({ reason, change });
@@ -130,7 +140,7 @@ describe("a line of the history", () => {
 describe("a line of a lot", () => {
   it("says to whom a delivery went, and nothing of an API release that does not", () => {
     const delivered = { reason: "delivered", change: -3, actorName: "Jason", actorRole: "owner" as const };
-    expect(historyLine({ ...delivered, resellerName: "Rosa" })).toEqual({ what: "Delivered", to: "to Rosa", change: "-3", who: "Jason (owner)" });
+    expect(historyLine({ ...delivered, resellerName: "Rosa" })).toEqual({ what: "Delivered", to: "to Rosa", change: "-3", who: "Jason (owner)", run: null });
     expect(historyLine(delivered).to).toBeNull();
     expect(historyLine({ ...delivered, reason: "received", resellerName: null }).to).toBeNull();
   });

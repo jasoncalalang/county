@@ -408,6 +408,10 @@ export interface RecipeLineView {
   quantity: number;
   /** False once the product or the variant is no longer in use. */
   active: boolean;
+  /** Whether its stock is tracked; then what is on hand of it and how much of that is expired, else null. All absent from an API release before runs. */
+  tracked?: boolean;
+  onHand?: number | null;
+  expired?: number | null;
 }
 
 /** What one variant is made of (plan PI13). */
@@ -420,7 +424,45 @@ export interface RecipeView {
   fractional: boolean;
   /** How many of its unit a batch makes; null when it has no recipe, which has no lines either. */
   yield: number | null;
+  /** Whether its stock is tracked, and by lot. Both absent from an API release before runs. */
+  tracked?: boolean;
+  lotsTracked?: boolean;
   lines: RecipeLineView[];
+}
+
+/** What was made of a variant, under the names of then (plan PI13), as the list says it. */
+export interface ProductionRecordRowView {
+  id: number;
+  at: string;
+  /** The delivery date it was made for, or null. */
+  forDate: string | null;
+  variantId: number;
+  productName: string;
+  variantLabel: string;
+  unitName: string;
+  produced: number;
+  actorName: string | null;
+  actorRole: "owner" | "staff";
+}
+
+/** The same with what went in. */
+export interface ProductionRecordView extends ProductionRecordRowView {
+  /** What a batch of its recipe made then; null when it had none. */
+  yield: number | null;
+  /** What names the lot it entered, as typed then: empty and null for none. */
+  lotCode: string;
+  expiresOn: string | null;
+  lines: { ingredientVariantId: number; productName: string; variantLabel: string; unitName: string; planned: number; used: number }[];
+}
+
+export interface ProductionRecordInput {
+  variantId: number;
+  produced: number;
+  forDate?: string;
+  lotCode?: string;
+  expiresOn?: string;
+  lines: { ingredientVariantId: number; used: number }[];
+  idempotencyKey: string;
 }
 
 export interface RecipeInput {
@@ -451,6 +493,9 @@ export interface ProductionRunView {
     variantLabel?: string;
     unit: string;
     quantity: number;
+    /** What was made of it for the date and what is left; null for a row in a unit its product no longer has. Absent from an API release before runs. */
+    made?: number | null;
+    left?: number | null;
     orderCount: number;
     /** Whether its variant has a recipe, what is on hand of it and how much of that is expired; the last two null when its stock is not tracked. All absent from an API release before recipes. */
     recipe?: boolean;
@@ -674,6 +719,8 @@ export interface StockMovementView {
   lotId?: number | null;
   lotCode?: string | null;
   lotExpiresOn?: string | null;
+  /** The run that made it or used it, null for any other reason. Absent from an API release before runs. */
+  productionRunId?: number | null;
   actorName: string | null;
   actorRole: "owner" | "staff";
 }

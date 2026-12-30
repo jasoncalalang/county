@@ -87,6 +87,8 @@ export interface HistoryLine {
   /** "+10", "-27" or "0". */
   change: string;
   who: string;
+  /** The page of the run that made it or used it, or null. */
+  run: string | null;
 }
 
 /** Who made it is the audit log's rule: the role always, and no name that can pass for the other. */
@@ -97,6 +99,7 @@ export function historyLine(movement: Pick<StockMovementView, "reason" | "change
     to: resellerName ? `to ${resellerName}` : null,
     change: change > 0 ? `+${change}` : String(change),
     who: auditActor(movement),
+    run: null,
   };
 }
 

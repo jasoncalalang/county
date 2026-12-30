@@ -52,8 +52,8 @@ ul.recent form{margin-left:auto}
 .sent,.open{color:var(--confirmed-ink);background:var(--confirmed-ground)}
 .accepted,.approved{color:var(--delivered-ink);background:var(--delivered-ground)}
 .actions{display:flex;flex-direction:column;gap:8px;margin:16px 0}
-table{width:100%;border-collapse:collapse;margin:12px 0}
-th{font-size:13px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:8px 4px;border-bottom:1px solid var(--border);overflow-wrap:normal}
+table{width:100%;border-collapse:collapse;margin:12px 0;overflow-wrap:normal}
+th{font-size:13px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:8px 4px;border-bottom:1px solid var(--border)}
 td{padding:8px 4px;border-bottom:1px solid var(--border);vertical-align:top}
 .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tfoot td{font-weight:600;border-bottom:0}

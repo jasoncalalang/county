@@ -78,6 +78,8 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   variant_updated: (e) => `Changed ${variant(e)} of ${product(e)}`,
   stock_tracking_started: (e) => `Started tracking the stock of ${product(e)}`,
   stock_tracking_stopped: (e) => `Stopped tracking the stock of ${product(e)}`,
+  lot_tracking_started: (e) => `Started tracking the lots of ${product(e)}`,
+  lot_tracking_stopped: (e) => `Stopped tracking the lots of ${product(e)}`,
   reorder_point_changed: (e) => `Changed the reorder point of ${sized(e)}`,
   selling_unit_created: (e) => `Added ${sellingUnit(e)} to ${sized(e)}`,
   selling_unit_updated: (e) => `Changed ${sellingUnit(e)} of ${sized(e)}`,

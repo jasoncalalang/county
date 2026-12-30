@@ -108,6 +108,7 @@ components:
           - supplier_updated
           - purchase_order_created
           - purchase_order_ordered
+          - purchase_order_closed
         actorName:
           type:
           - string
@@ -4997,6 +4998,33 @@ paths:
         "403":
           description: Not Allowed
       summary: One
+      security:
+      - SecurityScheme: []
+  /api/purchase-orders/{id}/close:
+    post:
+      description: Nothing more is to come of an ordered one; from another status
+        a 409
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrderView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Close
       security:
       - SecurityScheme: []
   /api/purchase-orders/{id}/order:

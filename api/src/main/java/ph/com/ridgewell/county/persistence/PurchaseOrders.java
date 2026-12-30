@@ -26,7 +26,7 @@ import ph.com.ridgewell.county.domain.Wire;
  *
  * <p>Locks follow ADR 0013 and ADR 0015. Create: the business for writing, which has the key and the
  * number, then the products of the lines, shared, by ascending id; the purchase order it inserts is not a
- * lock target. Order: the purchase order alone.
+ * lock target. Order and close: the purchase order alone.
  */
 @ApplicationScoped
 public class PurchaseOrders {
@@ -103,6 +103,19 @@ public class PurchaseOrders {
     order.orderedByUserId = caller.userId();
     order.orderedAt = now;
     return recorded(caller, now, Audit.Action.PURCHASE_ORDER_ORDERED, order);
+  }
+
+  /** Closes an ordered one: nothing more is to come. */
+  @Transactional
+  public Purchases.Order close(String subject, long id) {
+    var caller = tenants.caller(subject);
+    var order = held(caller, id);
+    var status = moved(order, PurchaseRules::closed);
+    Instant now = Times.now(clock);
+    order.status = status.wire();
+    order.closedByUserId = caller.userId();
+    order.closedAt = now;
+    return recorded(caller, now, Audit.Action.PURCHASE_ORDER_CLOSED, order);
   }
 
   /** The purchase order, locked for writing: whatever is done to one waits for the last. */

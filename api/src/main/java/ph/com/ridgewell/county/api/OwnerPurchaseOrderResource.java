@@ -65,4 +65,12 @@ public class OwnerPurchaseOrderResource {
       @PathParam("id") long id, @NotNull @Valid PurchaseInputs.PurchaseOrderRevision input) {
     return PurchaseViews.order(orders.order(subject(), id, input.revision()));
   }
+
+  @Requires(Access.OWNER)
+  @POST
+  @Path("purchase-orders/{id}/close")
+  @Operation(description = "Nothing more is to come of an ordered one; from another status a 409")
+  public PurchaseViews.PurchaseOrder close(@PathParam("id") long id) {
+    return PurchaseViews.order(orders.close(subject(), id));
+  }
 }

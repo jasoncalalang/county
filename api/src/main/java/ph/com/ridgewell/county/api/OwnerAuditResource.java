@@ -47,7 +47,9 @@ public class OwnerAuditResource {
               schema =
                   @Schema(
                       type = SchemaType.STRING,
-                      enumeration = {"catalog", "resellers", "settings", "staff", "quotes"}))
+                      enumeration = {
+                        "catalog", "resellers", "settings", "staff", "quotes", "purchasing"
+                      }))
           @QueryParam("area")
           String area) {
     // An empty `area=` arrives as null: read it as the empty text so that it is refused.
@@ -60,10 +62,12 @@ public class OwnerAuditResource {
         AuditViews::entry);
   }
 
-  /** Exactly one of the five areas' names, or a 422 on `area` that does not repeat the text. */
+  /** Exactly one of the six areas' names, or a 422 on `area` that does not repeat the text. */
   private static Audit.Area area(String text) {
     return Wire.exact(Audit.Area.class, text)
         .orElseThrow(
-            () -> Problem.field("area", "Use catalog, resellers, settings, staff or quotes"));
+            () ->
+                Problem.field(
+                    "area", "Use catalog, resellers, settings, staff, quotes or purchasing"));
   }
 }

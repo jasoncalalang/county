@@ -3,7 +3,7 @@
 // The page printed is the paper, whatever it is that is on the screen.
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { PurchaseOrderView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
@@ -37,6 +37,8 @@ function PurchaseOrder() {
   const [busy, setBusy] = useState(false);
   /** Why the last thing asked was not done. */
   const [refusal, setRefusal] = useState<string | null>(null);
+  // The router keeps this page once it is left: by the time it is come back to, that may no longer be so.
+  useEffect(() => () => setRefusal(null), []);
   const fetchOrder = useCallback(() => api.get<PurchaseOrderView>(`/purchase-orders/${encodeURIComponent(id)}`), [api, id]);
   const { data: order, error, replace: setOrder } = useLoad(fetchOrder, {
     enabled: api.ready,

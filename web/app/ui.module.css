@@ -812,12 +812,14 @@ button:disabled {
 
 /* Quote statuses. A sent quote waits on the reseller, as a confirmed order waits on delivery. */
 .sent,
-.open {
+.open,
+.ordered {
   color: var(--confirmed-ink);
   background: var(--confirmed-ground);
 }
 .accepted,
-.approved {
+.approved,
+.closed {
   color: var(--delivered-ink);
   background: var(--delivered-ground);
 }
@@ -917,6 +919,34 @@ button:disabled {
 .recipeRows select {
   width: 100%;
   min-width: 0;
+}
+.purchaseForm {
+  max-width: 720px;
+}
+/* A line of a purchase order: its item over the figures, and what they come to under them. */
+.purchaseRows .field {
+  flex: 1 1 128px;
+}
+.purchaseRows .field:first-child {
+  flex-basis: 100%;
+}
+.purchaseRows .label {
+  overflow-wrap: anywhere;
+}
+.purchaseRows input {
+  width: 100%;
+  min-width: 0;
+}
+.purchaseRowEnd {
+  flex: 1 1 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.purchaseRowEnd > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .recipeAmount {
   display: flex;

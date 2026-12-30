@@ -6,12 +6,13 @@ import { useState } from "react";
 import type { StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { receivePath } from "@/lib/dashboard/lots";
+import { isOwner } from "@/lib/dashboard/roles";
 import { beforeStock, lowMark, stockFigures, stockName, stockPath } from "@/lib/dashboard/stock";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { Freshness } from "../_components/freshness";
 import { LoadMore } from "../_components/load-more";
 import { StockTabs } from "../_components/section-tabs";
-import { Placeholder } from "../_components/shell";
+import { Placeholder, useShell } from "../_components/shell";
 import { useStockActions } from "../_components/stock-actions";
 import ui from "../../ui.module.css";
 
@@ -19,6 +20,7 @@ const POLL_MS = 30_000;
 
 export default function StockPage() {
   const api = useApi();
+  const { role } = useShell();
   const [lowOnly, setLowOnly] = useState(false);
   const [older, setOlder] = useState(false);
   const { rows, more, loading, reload, loadMore, loadedAt, failures } = useRows<StockRowView>(api.get, "/stock", { low: lowOnly ? "true" : null }, {
@@ -37,7 +39,7 @@ export default function StockPage() {
           Low stock only
         </label>
       </div>
-      <StockTabs />
+      <StockTabs owner={isOwner(role)} />
 
       {rows === null ? (
         older ? (

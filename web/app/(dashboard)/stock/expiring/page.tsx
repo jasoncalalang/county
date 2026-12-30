@@ -6,18 +6,20 @@ import { useCallback } from "react";
 import type { ExpiringLotsView, StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { EXPIRING_DAYS, expiringDays, expiringFailure, expiringGroups, expiringPath, shownOf, withoutLot } from "@/lib/dashboard/lots";
+import { isOwner } from "@/lib/dashboard/roles";
 import { stockName, stockPath } from "@/lib/dashboard/stock";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { ExpiringLots } from "../../_components/expiring-lots";
 import { Freshness } from "../../_components/freshness";
 import { StockTabs } from "../../_components/section-tabs";
-import { Placeholder } from "../../_components/shell";
+import { Placeholder, useShell } from "../../_components/shell";
 import ui from "../../../ui.module.css";
 
 const POLL_MS = 30_000;
 
 export default function ExpiringPage() {
   const api = useApi();
+  const { role } = useShell();
   const router = useRouter();
   const days = expiringDays(useSearchParams().get("days"));
   const fetchExpiring = useCallback(() => api.get<ExpiringLotsView>(`/lots/expiring?days=${days}`), [api, days]);
@@ -29,7 +31,7 @@ export default function ExpiringPage() {
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>Expiring</h1>
       </div>
-      <StockTabs />
+      <StockTabs owner={isOwner(role)} />
       <div className={ui.chips} role="group" aria-label="Days ahead">
         {EXPIRING_DAYS.map((each) => (
           <button key={each} type="button" className={ui.chip} aria-pressed={each === days} onClick={() => router.replace(expiringPath(each), { scroll: false })}>

@@ -33,7 +33,9 @@ public final class Audit {
     QUOTE,
     INVITATION,
     STAFF,
-    BUSINESS
+    BUSINESS,
+    SUPPLIER,
+    PURCHASE_ORDER
   }
 
   /** What was done: one constant per recorded kind of change. */
@@ -179,55 +181,74 @@ public final class Audit {
       Long invitationId,
       Long unitId,
       Long sellingUnitId,
-      Long variantId) {
+      Long variantId,
+      Long supplierId,
+      Long purchaseOrderId) {
     public static Target product(long id) {
-      return new Target(Kind.PRODUCT, id, null, null, null, null, null, null, null, null);
+      return new Target(
+          Kind.PRODUCT, id, null, null, null, null, null, null, null, null, null, null);
     }
 
     /** A selling unit's price under a tier. */
     public static Target tierPrice(long productId, long sellingUnitId, long priceTierId) {
       return new Target(
-          Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, sellingUnitId, null);
+          Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, sellingUnitId,
+          null, null, null);
     }
 
     public static Target priceTier(long id) {
-      return new Target(Kind.PRICE_TIER, null, id, null, null, null, null, null, null, null);
+      return new Target(
+          Kind.PRICE_TIER, null, id, null, null, null, null, null, null, null, null, null);
     }
 
     public static Target unit(long id) {
-      return new Target(Kind.UNIT, null, null, null, null, null, null, id, null, null);
+      return new Target(Kind.UNIT, null, null, null, null, null, null, id, null, null, null, null);
     }
 
     /** A unit a product is sold by. */
     public static Target sellingUnit(long productId, long id) {
-      return new Target(Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id, null);
+      return new Target(
+          Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id, null, null, null);
     }
 
     /** One of the sizes or kinds a product comes in. */
     public static Target variant(long productId, long id) {
-      return new Target(Kind.VARIANT, productId, null, null, null, null, null, null, null, id);
+      return new Target(
+          Kind.VARIANT, productId, null, null, null, null, null, null, null, id, null, null);
     }
 
     public static Target reseller(long id) {
-      return new Target(Kind.RESELLER, null, null, id, null, null, null, null, null, null);
+      return new Target(
+          Kind.RESELLER, null, null, id, null, null, null, null, null, null, null, null);
     }
 
     public static Target quote(long id) {
-      return new Target(Kind.QUOTE, null, null, null, id, null, null, null, null, null);
+      return new Target(Kind.QUOTE, null, null, null, id, null, null, null, null, null, null, null);
     }
 
     public static Target invitation(long id) {
-      return new Target(Kind.INVITATION, null, null, null, null, null, id, null, null, null);
+      return new Target(
+          Kind.INVITATION, null, null, null, null, null, id, null, null, null, null, null);
     }
 
     /** A staff member, by their user id. */
     public static Target staff(long userId) {
-      return new Target(Kind.STAFF, null, null, null, null, userId, null, null, null, null);
+      return new Target(
+          Kind.STAFF, null, null, null, null, userId, null, null, null, null, null, null);
+    }
+
+    public static Target supplier(long id) {
+      throw new UnsupportedOperationException();
+    }
+
+    public static Target purchaseOrder(long id) {
+      throw new UnsupportedOperationException();
     }
 
     /** The business itself, whose id every entry already carries. */
     public static Target business() {
-      return new Target(Kind.BUSINESS, null, null, null, null, null, null, null, null, null);
+      return new Target(
+          Kind.BUSINESS, null, null, null, null, null, null, null, null, null, null, null);
     }
   }
 }

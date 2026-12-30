@@ -113,7 +113,9 @@ class AuditSchemaTest {
               "invitation_id bigint",
               "unit_id bigint",
               "selling_unit_id bigint",
-              "variant_id bigint"),
+              "variant_id bigint",
+              "supplier_id bigint",
+              "purchase_order_id bigint"),
           columns(c, "audit_entry"));
       assertEquals(
           List.of(
@@ -214,6 +216,40 @@ class AuditSchemaTest {
               "INSERT INTO audit_change(tenant_id,entry_id,field,to_value) VALUES (?,?,'name','x')",
               a.tenant(),
               entryOfA));
+    }
+  }
+
+  /** Plan PI14, M4. */
+  @Test
+  void anEntryCanNameASupplierOrAPurchaseOrderOfItsOwnBusinessOnly() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestSql.requireTable(c, "supplier");
+      Shop a = shop(c);
+      Shop b = shop(c);
+      long supplier =
+          TestSql.id(
+              TestSql.one(
+                  c, "INSERT INTO supplier(tenant_id,name) VALUES (?,'Acme') RETURNING id", a.tenant()));
+      long order =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "INSERT INTO purchase_order(tenant_id,number,supplier_id,status,total,"
+                      + "created_by_user_id,created_at,idempotency_key) VALUES"
+                      + " (?,1,?,'draft',0,?,now(),?) RETURNING id",
+                  a.tenant(),
+                  supplier,
+                  a.owner(),
+                  UUID.randomUUID()));
+      String insert =
+          "INSERT INTO audit_entry(tenant_id,at,actor_user_id,action,%s) VALUES (?,now(),?,"
+              + "'supplier_updated',?)";
+      for (var reference :
+          List.of(Map.entry("supplier_id", supplier), Map.entry("purchase_order_id", order))) {
+        String sql = insert.formatted(reference.getKey());
+        refused(c, sql, b.tenant(), b.owner(), reference.getValue());
+        assertEquals(1, TestSql.execute(c, sql, a.tenant(), a.owner(), reference.getValue()));
+      }
     }
   }
 

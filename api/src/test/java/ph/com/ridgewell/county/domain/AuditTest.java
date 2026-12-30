@@ -124,9 +124,19 @@ class AuditTest {
     assertNull(sellingUnit.unitId());
     assertNull(unit.sellingUnitId());
     var variant = Target.variant(12, 15);
-    assertEquals(new Target(Kind.VARIANT, 12L, null, null, null, null, null, null, null, 15L), variant);
+    assertEquals(
+        new Target(Kind.VARIANT, 12L, null, null, null, null, null, null, null, 15L, null, null),
+        variant);
     assertNull(sellingUnit.variantId());
     assertNull(tierPrice.variantId());
+    var supplier = Target.supplier(16);
+    assertEquals(Kind.SUPPLIER, supplier.kind());
+    assertEquals(16L, supplier.supplierId());
+    assertNull(supplier.purchaseOrderId());
+    var purchaseOrder = Target.purchaseOrder(17);
+    assertEquals(Kind.PURCHASE_ORDER, purchaseOrder.kind());
+    assertEquals(17L, purchaseOrder.purchaseOrderId());
+    assertNull(purchaseOrder.supplierId());
     var business = Target.business();
     assertEquals(Kind.BUSINESS, business.kind());
     assertNull(business.unitId());

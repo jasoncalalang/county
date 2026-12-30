@@ -130,12 +130,14 @@ public final class StockRules {
     BigDecimal after = onHand.add(reason.change(quantity));
     if (reason.adds() && after.compareTo(MAX) > 0)
       throw new IllegalArgumentException("On hand would be above " + MAX.toPlainString());
-    if (!reason.adds() && after.signum() < 0) {
-      String left =
-          onHand.signum() > 0 ? "Only " + Quantity.wire(onHand).toPlainString() : "Nothing";
-      throw new IllegalArgumentException(left + " on hand: count the stock instead");
-    }
+    if (!reason.adds() && after.signum() < 0)
+      throw new IllegalArgumentException(only(onHand) + " on hand: count the stock instead");
     return after;
+  }
+
+  /** How a refusal to remove more than there is begins: with how much there is. */
+  static String only(BigDecimal there) {
+    return there.signum() > 0 ? "Only " + Quantity.wire(there).toPlainString() : "Nothing";
   }
 
   /** On hand after a delivery, which is never refused: the goods have left. */

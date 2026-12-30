@@ -76,17 +76,17 @@ public final class LotRules {
 
   /** Refuses to remove more of the goods in no lot than there is: the rest is in a lot. */
   public static void checkWithoutLot(BigDecimal there, BigDecimal quantity) {
-    if (quantity.compareTo(there) <= 0) return;
-    String left = there.signum() > 0 ? "Only " + Quantity.wire(there).toPlainString() : "Nothing";
-    throw Refusal.field(
-        "quantity", left + " without a lot: write off from its lot, or count");
+    checkLeft(there, quantity, " without a lot: write off from its lot, or count");
   }
 
   /** Refuses to remove more of a lot than there is: what is there is then wrong. */
   public static void checkInLot(BigDecimal there, BigDecimal quantity) {
-    if (quantity.compareTo(there) <= 0) return;
-    String left = there.signum() > 0 ? "Only " + Quantity.wire(there).toPlainString() : "Nothing";
-    throw Refusal.field("quantity", left + " in this lot: count it instead");
+    checkLeft(there, quantity, " in this lot: count it instead");
+  }
+
+  private static void checkLeft(BigDecimal there, BigDecimal quantity, String where) {
+    if (quantity.compareTo(there) > 0)
+      throw Refusal.field("quantity", StockRules.only(there) + where);
   }
 
   /** Takes a quantity from the lots that expire first, passing over the expired ones. */

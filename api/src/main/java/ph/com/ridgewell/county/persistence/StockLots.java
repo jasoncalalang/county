@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.TypedQuery;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,21 +17,15 @@ import ph.com.ridgewell.county.domain.LotRules;
  */
 @ApplicationScoped
 class StockLots {
-  private static final String IN_LOTS =
-      "select s.variantId, sum(t.onHand) from StockLot t"
-          + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
-          + " where t.tenantId = :tenant and s.variantId in :variants and t.onHand > 0"
-          + " group by s.variantId";
-
   /** {@link LotRules#expired} of a lot {@code t}, said again for the database to sum and page by. */
   static final String EXPIRED = "t.expiresOn < :today";
 
-  private static final String EXPIRED_OF =
+  private static final String HELD =
       "select s.variantId, sum(t.onHand) from StockLot t"
           + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
-          + " where t.tenantId = :tenant and s.variantId in :variants and t.onHand > 0 and "
-          + EXPIRED
-          + " group by s.variantId";
+          + " where t.tenantId = :tenant and s.variantId in :variants and t.onHand > 0";
+
+  private static final String BY_VARIANT = " group by s.variantId";
 
   private static final String VARIANT =
       "select s.variantId from StockLot t"
@@ -89,20 +84,21 @@ class StockLots {
 
   /** How much of each of these variants is in lots; one with no lot with stock is not in it. */
   Map<Long, BigDecimal> inLots(long tenantId, Collection<Long> variants) {
-    return StockLevels.sums(
-        StockLot.getEntityManager()
-            .createQuery(IN_LOTS, Object[].class)
-            .setParameter("tenant", tenantId)
-            .setParameter("variants", variants));
+    return StockLevels.sums(held("", tenantId, variants));
   }
 
   /** How much of each of these variants is expired on this day; one with none is not in it. */
   Map<Long, BigDecimal> expired(long tenantId, Collection<Long> variants, LocalDate today) {
     return StockLevels.sums(
-        StockLot.getEntityManager()
-            .createQuery(EXPIRED_OF, Object[].class)
-            .setParameter("tenant", tenantId)
-            .setParameter("variants", variants)
-            .setParameter("today", today));
+        held(" and " + EXPIRED, tenantId, variants).setParameter("today", today));
+  }
+
+  /** What each variant has in its lots that meet a condition of the code's own. */
+  private static TypedQuery<Object[]> held(
+      String condition, long tenantId, Collection<Long> variants) {
+    return StockLot.getEntityManager()
+        .createQuery(HELD + condition + BY_VARIANT, Object[].class)
+        .setParameter("tenant", tenantId)
+        .setParameter("variants", variants);
   }
 }

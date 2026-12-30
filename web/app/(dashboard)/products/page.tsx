@@ -122,9 +122,6 @@ export default function ProductsPage() {
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>Products</h1>
         <div className={ui.actions}>
-          <Link href="/stock" className={ui.secondary}>
-            Stock
-          </Link>
           {owner && (
             <>
               <Link href="/import" className={ui.secondary}>
@@ -132,6 +129,9 @@ export default function ProductsPage() {
               </Link>
               <Link href="/products/units" className={ui.secondary}>
                 Units
+              </Link>
+              <Link href="/price-tiers" className={ui.secondary}>
+                Price tiers
               </Link>
               <button type="button" className={ui.primary} onClick={() => setAdding(true)}>
                 Add product

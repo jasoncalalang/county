@@ -29,9 +29,6 @@ export default function StockPage() {
 
   return (
     <>
-      <Link href="/products" className={ui.back}>
-        ← Products
-      </Link>
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>Stock</h1>
         <label className={ui.toggle}>

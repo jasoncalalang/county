@@ -118,6 +118,9 @@ function PriceTiers() {
 
   return (
     <>
+      <Link href="/products" className={ui.back}>
+        ← Products
+      </Link>
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>Price tiers</h1>
         <button type="button" className={ui.primary} onClick={() => setAdding(true)}>

@@ -62,6 +62,33 @@ public class Lots {
             }));
   }
 
+  /** Puts goods on hand that are in no lot into the lot of a code and a date: nothing comes in. */
+  @Transactional
+  public Outcome sort(String subject, long variantId, Requests.LotSort input) {
+    var caller = tenants.caller(subject);
+    var product = moves.productOf(caller.tenantId(), variantId);
+    boolean fractional = moves.fractional(product);
+    var quantity =
+        within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
+    var typed = LotRules.Identity.typed(input.code(), input.expiresOn());
+    var key =
+        StockMoves.Key.of(input.idempotencyKey(), StockRules.Reason.LOTTED, input.note());
+    return outcome(
+        moves.move(
+            product,
+            variantId,
+            key,
+            m -> lots.names(typed, m) && m.change.compareTo(quantity) == 0,
+            (level, at) -> {
+              checkLotsTracked(product);
+              var identity =
+                  LotRules.identity(input.code(), input.expiresOn(), Quotes.today(at));
+              LotRules.checkToSort(levels.withoutLot(level), quantity);
+              return levels.sort(
+                  level, lots.named(level, identity, at), key.change(quantity), caller, at);
+            }));
+  }
+
   /** Writes goods off from one lot, an expired one too, and never more than it has. */
   @Transactional
   public Outcome remove(String subject, long lotId, Requests.Adjustment input) {

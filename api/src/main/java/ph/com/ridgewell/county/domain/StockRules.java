@@ -46,7 +46,9 @@ public final class StockRules {
     SPOILED(Direction.REMOVES),
     LOST(Direction.REMOVES),
     OWN_USE(Direction.REMOVES),
-    DELIVERED(Direction.SYSTEM);
+    DELIVERED(Direction.SYSTEM),
+    /** Put into a lot, or taken out of one: what is on hand stays. */
+    LOTTED(Direction.SYSTEM);
 
     private final Direction direction;
 

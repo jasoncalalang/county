@@ -97,6 +97,11 @@ public final class LotRules {
     checkLeft(there, quantity, " without a lot: write off from its lot, or count");
   }
 
+  /** Refuses to put more of the goods in no lot into one than there is. */
+  public static void checkToSort(BigDecimal there, BigDecimal quantity) {
+    checkLeft(there, quantity, " without a lot");
+  }
+
   /** Refuses to remove more of a lot than there is: what is there is then wrong. */
   public static void checkInLot(BigDecimal there, BigDecimal quantity) {
     checkLeft(there, quantity, " in this lot: count it instead");

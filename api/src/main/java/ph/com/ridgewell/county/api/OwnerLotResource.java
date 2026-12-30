@@ -83,6 +83,26 @@ public class OwnerLotResource {
 
   @Requires(Access.MEMBER)
   @POST
+  @Path("stock/{variantId}/sorts")
+  @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
+  @APIResponse(
+      responseCode = "409",
+      description =
+          "Its stock or its lots are not tracked, 50 lots hold stock and this would fill another,"
+              + " or the key was used for another request")
+  public Response sort(
+      @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotSort input) {
+    return moved(lots.sort(subject(), variantId, input.toRequest()));
+  }
+
+  @Requires(Access.MEMBER)
+  @POST
   @Path("lots/{lotId}/removals")
   @APIResponse(
       responseCode = "200",

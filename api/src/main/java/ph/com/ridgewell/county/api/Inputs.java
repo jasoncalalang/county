@@ -238,6 +238,24 @@ public final class Inputs {
     }
   }
 
+  /** Goods on hand put into a lot, named as {@link LotReceipt} names it. */
+  public record LotSort(
+      @NotNull BigDecimal quantity,
+      @Size(max = LotRules.MAX_CODE) @Storable String code,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The last day it is good, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate expiresOn,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.LotSort toRequest() {
+      return new Requests.LotSort(quantity, code, expiresOn, note, idempotencyKey);
+    }
+  }
+
   /** Goods written off from one lot; {@code LotRules} refuses more than it has. */
   public record LotRemoval(
       @NotNull @Schema(enumeration = {"damaged", "spoiled", "lost", "own_use"}) String reason,

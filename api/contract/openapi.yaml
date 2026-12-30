@@ -618,6 +618,28 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+    LotSort:
+      type: object
+      required:
+      - quantity
+      - idempotencyKey
+      properties:
+        quantity:
+          type: number
+        code:
+          type: string
+          maxLength: 40
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "The last day it is good, null for none"
+          format: date
+        note:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
     LotView:
       description: Goods of a variant with one code and one expiry date
       type: object
@@ -1824,6 +1846,7 @@ components:
           - lost
           - own_use
           - delivered
+          - lotted
         change:
           type: number
           description: Below 0 for stock that left
@@ -4755,6 +4778,47 @@ paths:
         "400":
           description: Bad Request
       summary: Reorder Point
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/sorts:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LotSort"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
+        "409":
+          description: "Its stock or its lots are not tracked, 50 lots hold stock\
+            \ and this would fill another, or the key was used for another request"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Sort
       security:
       - SecurityScheme: []
   /api/tenants:

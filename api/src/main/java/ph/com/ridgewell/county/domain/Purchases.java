@@ -85,4 +85,53 @@ public final class Purchases {
   /** How a variant was last bought of a supplier: by which unit, of how much, at which cost. */
   public record LastLine(
       long variantId, long unitId, String unitName, int contains, BigDecimal cost) {}
+
+  /** An ordered purchase order in the list of what is to come. */
+  public record ReceivingRow(
+      long id,
+      long number,
+      String supplierName,
+      LocalDate expectedOn,
+      PurchaseRules.Progress progress) {}
+
+  /** What whoever receives sees of a purchase order: no cost, no total and no note. */
+  public record Receiving(
+      long id,
+      long number,
+      PurchaseRules.Status status,
+      String supplierName,
+      LocalDate expectedOn,
+      PurchaseRules.Progress progress,
+      List<ReceivingLine> lines,
+      List<Receipt> receipts) {}
+
+  /** What is to come of a line and what came, in the product's base unit. */
+  public record ReceivingLine(
+      long id,
+      long variantId,
+      long productId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      int contains,
+      String baseUnitName,
+      boolean baseFractional,
+      BigDecimal ordered,
+      BigDecimal received,
+      BigDecimal outstanding,
+      boolean tracked,
+      boolean lotsTracked) {}
+
+  /** Goods that came for a purchase order, who received them and when. */
+  public record Receipt(
+      long id,
+      Instant at,
+      String reference,
+      String actorName,
+      Role actorRole,
+      List<ReceiptLine> lines) {}
+
+  /** What came of a line, in the base unit; the lot as it was typed, empty and null for none. */
+  public record ReceiptLine(
+      long lineId, BigDecimal baseQuantity, String lotCode, LocalDate expiresOn) {}
 }

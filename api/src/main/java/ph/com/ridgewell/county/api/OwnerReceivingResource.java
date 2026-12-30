@@ -1,0 +1,62 @@
+package ph.com.ridgewell.county.api;
+
+import io.quarkus.security.Authenticated;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.UriInfo;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.ReceivingLists;
+
+/** Goods coming in of what was ordered, which every member receives (plan PI14). */
+@Path("/")
+@Authenticated
+@Produces("application/json")
+@Tag(name = "Owner Resource")
+public class OwnerReceivingResource {
+  @Inject io.quarkus.security.identity.SecurityIdentity identity;
+  @Inject ReceivingLists lists;
+  @Context UriInfo uri;
+
+  private String subject() {
+    return Subjects.of(identity);
+  }
+
+  @Requires(Access.MEMBER)
+  @GET
+  @Path("receiving")
+  @Operation(description = "What is ordered and not closed, by the day it is expected, those with none last")
+  public Views.Page<ReceivingViews.Row> toCome(
+      @Parameter(
+              description = "Rows in the page, 1 to 200",
+              schema =
+                  @Schema(
+                      type = SchemaType.INTEGER,
+                      minimum = "1",
+                      maximum = "200",
+                      defaultValue = "50"))
+          @QueryParam("limit")
+          String limit,
+      @Parameter(description = "The nextCursor of the previous page") @QueryParam("after")
+          String after) {
+    return Cursors.RECEIVING.view(
+        lists.page(subject(), PageParams.position(uri, Cursors.RECEIVING)), ReceivingViews::row);
+  }
+
+  @Requires(Access.MEMBER)
+  @GET
+  @Path("receiving/{purchaseOrderId}")
+  @Operation(description = "An ordered or a closed purchase order; a draft or a cancelled one is a 404")
+  public ReceivingViews.Receiving one(@PathParam("purchaseOrderId") long purchaseOrderId) {
+    return ReceivingViews.receiving(lists.one(subject(), purchaseOrderId));
+  }
+}

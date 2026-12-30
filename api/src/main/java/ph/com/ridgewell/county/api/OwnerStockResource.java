@@ -132,6 +132,11 @@ public class OwnerStockResource {
   @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.StockChange.class)))
+  @APIResponse(
+      responseCode = "409",
+      description =
+          "Its stock is not tracked, goods in must name a lot, or the key was used for another"
+              + " request")
   public Response adjust(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockAdjustment input) {
     return moved(stock.adjust(subject(), variantId, input.toRequest()));

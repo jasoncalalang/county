@@ -18,6 +18,7 @@ import java.util.Set;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -118,7 +119,11 @@ public class Stock {
             key,
             m -> m.lotId == null && m.change.compareTo(by) == 0,
             (level, at) -> {
-              within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
+              if (product.lotsTracked && reason.adds())
+                throw Refusal.conflict("This product is tracked by lot: receive into a lot");
+              if (product.lotsTracked)
+                LotRules.checkWithoutLot(levels.withoutLot(level), quantity);
+              else within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
               return levels.move(level, key.change(by), caller, at);
             }));
   }

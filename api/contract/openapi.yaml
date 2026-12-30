@@ -4418,6 +4418,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StockChangeView"
+        "409":
+          description: "Its stock is not tracked, goods in must name a lot, or the\
+            \ key was used for another request"
         "401":
           description: Not Authorized
         "403":

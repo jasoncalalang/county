@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.persistence;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import jakarta.persistence.TypedQuery;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -42,6 +43,8 @@ public class StockLevels {
       "select v.id from ProductVariant v"
           + " join Product p on p.tenantId = v.tenantId and p.id = v.productId"
           + " where v.tenantId = :tenant and v.id in :variants and p.stockTracked = true";
+
+  @Inject StockLots lots;
 
   /**
    * The levels of these variants of the business, held for writing by ascending id: the last lock
@@ -104,6 +107,12 @@ public class StockLevels {
     movement.idempotencyKey = change.idempotencyKey();
     movement.persist();
     return movement;
+  }
+
+  /** How much of a held level is in no lot: below 0 when more left than the lots held. */
+  BigDecimal withoutLot(StockLevel level) {
+    var inLots = lots.inLots(level.tenantId, List.of(level.variantId));
+    return level.onHand.subtract(inLots.getOrDefault(level.variantId, BigDecimal.ZERO));
   }
 
   /** The levels of every variant on an order this transaction holds, tracked or not. */

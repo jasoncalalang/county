@@ -23,8 +23,8 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.StockRules;
 
 /**
- * Receives what was ordered (plan PI14). Lock order: the purchase order, then the levels of what
- * came, by ascending id.
+ * Receives what was ordered (plan PI14). Lock order: the products of what came, shared, by
+ * ascending id, then the purchase order, then the levels of what is tracked, by ascending id.
  */
 @ApplicationScoped
 public class Receiving {
@@ -35,20 +35,26 @@ public class Receiving {
   /** What came of a line, checked; {@code at} is where the request says so. */
   private record Came(String at, OrderedGoods goods, BigDecimal quantity) {}
 
-  /** Writes down what came for an ordered purchase order, and adds it to what is on hand. */
+  /**
+   * Writes down what came for an ordered purchase order, and adds what is tracked of it to what is
+   * on hand.
+   */
   @Transactional
   public Purchases.Receiving receive(String subject, long id, Purchases.Arrival input) {
     var caller = tenants.caller(subject);
+    OrderedGoods.hold(
+        caller.tenantId(), id, input.lines().stream().map(line -> line.lineId()).toList());
     var order = PurchaseOrders.held(caller, id);
     PurchaseOrders.moved(order, status -> PurchaseRules.received(status, false));
     var came = came(order, input.lines());
-    var held = held(order.tenantId, came);
+    var held = tracked(order.tenantId, came);
     // Read after the last lock: a request that waited acts when it got it.
     Instant at = Times.now(clock);
     var receipt = receipt(caller, order, input, at);
     for (var each : came) {
       line(receipt, each).persist();
-      move(held.get(each.goods().line().variantId), each, receipt, caller);
+      var level = held.get(each.goods().line().variantId);
+      if (level != null) move(level, each, receipt, caller);
     }
     PurchaseReceipt.flush();
     return ReceivingLists.shown(order);
@@ -78,10 +84,18 @@ public class Receiving {
     return came;
   }
 
-  /** The levels of what came, by variant, held together: by ascending id, as a delivery does. */
-  private Map<Long, StockLevel> held(long tenant, List<Came> came) {
+  /**
+   * The levels of what came that is tracked, by variant, held together: by ascending id, as a
+   * delivery does.
+   */
+  private Map<Long, StockLevel> tracked(long tenant, List<Came> came) {
     return levels
-        .held(tenant, came.stream().map(each -> each.goods().line().variantId).toList())
+        .held(
+            tenant,
+            came.stream()
+                .filter(each -> each.goods().product().stockTracked)
+                .map(each -> each.goods().line().variantId)
+                .toList())
         .stream()
         .collect(Collectors.toMap(level -> level.variantId, Function.identity()));
   }

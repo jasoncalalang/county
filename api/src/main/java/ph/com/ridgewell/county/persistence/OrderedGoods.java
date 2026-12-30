@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.persistence;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -13,6 +14,26 @@ record OrderedGoods(PurchaseOrderLine line, Product product, boolean fractional)
           + " join Product p on p.tenantId = v.tenantId and p.id = v.productId"
           + " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
           + " where l.tenantId = :tenant and l.poId = :order order by l.id";
+
+  private static final String PRODUCTS =
+      "select v.productId from PurchaseOrderLine l"
+          + " join ProductVariant v on v.tenantId = l.tenantId and v.id = l.variantId"
+          + " where l.tenantId = :tenant and l.poId = :order and l.id in :lines";
+
+  /**
+   * Holds the products of these lines of a purchase order for sharing, by ascending id, so that
+   * what is tracked and the unit stay as they are read. Only ids are read before the locks.
+   */
+  static void hold(long tenant, long order, Collection<Long> lines) {
+    Product.shared(
+        tenant,
+        PurchaseOrderLine.getEntityManager()
+            .createQuery(PRODUCTS, Long.class)
+            .setParameter("tenant", tenant)
+            .setParameter("order", order)
+            .setParameter("lines", lines)
+            .getResultList());
+  }
 
   /** Every line of a purchase order. */
   static List<OrderedGoods> of(PurchaseOrder order) {

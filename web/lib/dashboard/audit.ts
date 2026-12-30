@@ -19,6 +19,7 @@ export const AUDIT_AREAS: AuditAreaChip[] = [
   { area: "settings", label: "Settings" },
   { area: "staff", label: "Staff" },
   { area: "quotes", label: "Quotes" },
+  { area: "purchasing", label: "Purchasing" },
 ];
 
 /** The area the address asks for; anything the page does not list is every area. */
@@ -31,7 +32,7 @@ function called(kind: string, name: string | null): string {
   return name ? `${kind} ${name}` : `a ${kind}`;
 }
 
-type Names = Pick<AuditEntryView, "productName" | "tierName" | "resellerName" | "quoteNumber" | "staffName" | "unitName" | "sellingUnitUnit" | "variantLabel">;
+type Names = Pick<AuditEntryView, "productName" | "tierName" | "resellerName" | "quoteNumber" | "staffName" | "unitName" | "sellingUnitUnit" | "variantLabel" | "supplierName" | "purchaseOrderNumber">;
 
 const product = (e: Names) => called("product", e.productName);
 /** The product with the size a unit or a price is of: "product Longganisa · 500 g". */
@@ -40,6 +41,8 @@ const variant = (e: Names) => (e.variantLabel === "" ? "the variant" : called("v
 const tier = (e: Names) => called("price tier", e.tierName);
 const reseller = (e: Names) => called("reseller", e.resellerName);
 const quote = (e: Names) => (e.quoteNumber === null ? "a quote" : `quote ${quoteNumber(e.quoteNumber)}`);
+const supplier = (e: Names) => called("supplier", e.supplierName ?? null);
+const purchaseOrder = (e: Names) => called("purchase order", e.purchaseOrderNumber ? String(e.purchaseOrderNumber) : null);
 const theUnit = (name?: string | null) => (name ? `the unit ${name}` : "a unit");
 const unit = (e: Names) => theUnit(e.unitName);
 const sellingUnit = (e: Names) => theUnit(e.sellingUnitUnit);
@@ -86,6 +89,13 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   recipe_removed: (e) => `Removed the recipe of ${sized(e)}`,
   selling_unit_created: (e) => `Added ${sellingUnit(e)} to ${sized(e)}`,
   selling_unit_updated: (e) => `Changed ${sellingUnit(e)} of ${sized(e)}`,
+  supplier_created: (e) => `Added ${supplier(e)}`,
+  supplier_updated: (e) => `Changed ${supplier(e)}`,
+  purchase_order_created: (e) => `Created ${purchaseOrder(e)}`,
+  purchase_order_updated: (e) => `Changed ${purchaseOrder(e)}`,
+  purchase_order_ordered: (e) => `Ordered ${purchaseOrder(e)}`,
+  purchase_order_closed: (e) => `Closed ${purchaseOrder(e)}`,
+  purchase_order_cancelled: (e) => `Cancelled ${purchaseOrder(e)}`,
 };
 
 /** What the entry did, in one sentence with the names it refers to. */
@@ -133,6 +143,8 @@ const FIELDS: Record<string, { label: string; value: (stored: string) => string 
   lot_expiry: { label: "Expiry", value: (stored) => (stored ? formatDate(stored) : "no date") },
   reseller_name: { label: "Name", value: text },
   reseller_mobile: { label: "Mobile number", value: text },
+  supplier_name: { label: "Name", value: text },
+  supplier_contact: { label: "Contact", value: text },
 };
 
 /** One line for each field the entry changed: from and to, or "changed" for a field with no value. */

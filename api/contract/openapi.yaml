@@ -3465,7 +3465,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProductStockView"
         "409":
-          description: "Its lots are not tracked, or one of them still holds stock"
+          description: Its lots are not tracked
         "401":
           description: Not Authorized
         "403":

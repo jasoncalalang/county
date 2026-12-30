@@ -118,6 +118,15 @@ public class StockLevels {
     return moveLot(level, lot, change, caller, at);
   }
 
+  /** Puts what every lot of a held level holds with the goods in no lot: what is on hand stays. */
+  void emptyLots(StockLevel level, Caller caller, Instant at) {
+    for (var lot : lots.open(level)) {
+      BigDecimal held = lot.onHand;
+      moveLot(level, lot, Change.lotted(held.negate()), caller, at);
+      move(level, Change.lotted(held), caller, at);
+    }
+  }
+
   /**
    * Takes what a change takes from a held level, out of the lots that expire first on this day, and what
    * they do not hold out of the goods in no lot: one movement for each. It is never refused.

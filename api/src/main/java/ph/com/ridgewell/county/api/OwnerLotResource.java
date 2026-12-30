@@ -51,7 +51,7 @@ public class OwnerLotResource {
   @APIResponse(
       responseCode = "200",
       content = @Content(schema = @Schema(implementation = Views.ProductStock.class)))
-  @APIResponse(responseCode = "409", description = "Its lots are not tracked, or one of them still holds stock")
+  @APIResponse(responseCode = "409", description = "Its lots are not tracked")
   public Views.ProductStock stop(@PathParam("id") long id) {
     return StockViews.product(tracking.stop(subject(), id));
   }

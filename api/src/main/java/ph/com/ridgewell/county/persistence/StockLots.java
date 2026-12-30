@@ -66,9 +66,9 @@ class StockLots {
     return lot;
   }
 
-  /** The lots of a held level that hold stock, in no order. */
+  /** The lots of a held level that hold stock, the oldest first. */
   List<StockLot> open(StockLevel level) {
-    return StockLot.list("levelId = ?1 and onHand > 0", level.id);
+    return StockLot.list("levelId = ?1 and onHand > 0 order by id", level.id);
   }
 
   /** How many lots of a held level hold stock. */

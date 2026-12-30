@@ -6,6 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.Caller;
@@ -22,7 +23,6 @@ public class LotTracking {
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject StockLists lists;
-  @Inject StockLots lots;
   @Inject Tenants tenants;
 
   /** Turns lots on. Nothing moves: what is on hand is in no lot until it is sorted or counted. */
@@ -34,21 +34,23 @@ public class LotTracking {
     if (product.lotsTracked) throw Refusal.conflict("Lots are already tracked");
     levels.held(product.tenantId, ProductVariant.idsOf(product));
     product.lotsTracked = true;
-    return recorded(caller, product, Audit.Action.LOT_TRACKING_STARTED);
+    return recorded(caller, product, Audit.Action.LOT_TRACKING_STARTED, Times.now(clock));
   }
 
-  /** Turns lots off, once none of the product's lots holds stock; the lots themselves stay. */
+  /**
+   * Turns lots off: what is in the product's lots is then in none, and what of it is expired is
+   * available again (plan PI12, decision 26). The lots themselves stay, with their codes and dates.
+   */
   @Transactional
   public Results.ProductStock stop(String subject, long productId) {
     var caller = tenants.caller(subject);
     var product = held(caller, productId);
     Lots.checkLotsTracked(product);
-    var variants = ProductVariant.idsOf(product);
-    levels.held(product.tenantId, variants);
-    if (lots.inLots(product.tenantId, variants).values().stream().anyMatch(n -> n.signum() > 0))
-      throw Refusal.conflict("Empty the lots first");
+    var held = levels.held(product.tenantId, ProductVariant.idsOf(product));
+    Instant at = Times.now(clock);
+    for (var level : held) levels.emptyLots(level, caller, at);
     product.lotsTracked = false;
-    return recorded(caller, product, Audit.Action.LOT_TRACKING_STOPPED);
+    return recorded(caller, product, Audit.Action.LOT_TRACKING_STOPPED, at);
   }
 
   private static Product held(Caller caller, long productId) {
@@ -56,9 +58,9 @@ public class LotTracking {
         .orElseThrow(Refusal::notFound);
   }
 
-  private Results.ProductStock recorded(Caller caller, Product product, Audit.Action action) {
-    auditLog.record(
-        caller, Times.now(clock), action, Audit.Target.product(product.id), List.of());
+  private Results.ProductStock recorded(
+      Caller caller, Product product, Audit.Action action, Instant at) {
+    auditLog.record(caller, at, action, Audit.Target.product(product.id), List.of());
     return lists.of(product);
   }
 }

@@ -153,6 +153,42 @@ class StockPlacementConcurrencyTest {
     acceptingEight(s, removingFive(s), false).then().statusCode(201).body("number", is(1));
   }
 
+  /** Receives 5 of the 250 g Tocino that ended yesterday, in a receipt not committed yet. */
+  private static BlockedRequest.Held receivingFiveExpired(StockShop s) {
+    return c -> {
+      hold(c, s.small());
+      StockShop.lot(c, s.small(), "B7", "2027-02-13", "5");
+    };
+  }
+
+  // Plan PI12, AV5. What is expired is read under the levels, as what is on hand is.
+  @Test
+  void aPlacementThatWaitedForAReceiptOfExpiredGoodsDoesNotCountThem() throws Exception {
+    var s = shop("stock-race-expired", "10");
+    clock.pin(manila("2027-02-14T10:00:00"));
+    refused(
+        BlockedRequest.whileHeld(
+            source,
+            receivingFiveExpired(s),
+            true,
+            () -> place(s.rosaToken(), by(s.smallPack(), "11"))),
+        Map.of("lines[0].quantity", "Only 10 Pack of Tocino 250 g left"));
+  }
+
+  // Plan PI12, AV5
+  @Test
+  @TestSecurity(
+      user = "stock-race-quote-expired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-race-quote-expired")})
+  void anAcceptanceThatWaitedForAReceiptOfExpiredGoodsDoesNotCountThem() throws Exception {
+    var s = shop("stock-race-quote-expired", "7");
+    clock.pin(manila("2027-02-14T10:00:00"));
+    refused(
+        acceptingEight(s, receivingFiveExpired(s), true),
+        Map.of("lines[0].quantity", "Only 7 Pack of Tocino 250 g left"));
+  }
+
   // H5. An acceptance holds no product: it learns that the product is tracked under the levels.
   @Test
   @TestSecurity(

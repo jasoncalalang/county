@@ -30,7 +30,7 @@ legend{padding:0}
 .row span{flex:1}
 .row b,.product b{font-weight:600;display:block}
 .product{padding-top:12px}
-.product .small{display:block}
+.product .small,.row .small{display:block}
 input[type=number]{width:64px;height:44px;font:inherit;text-align:right;padding:0 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink)}
 .bad input,input.bad{border-color:var(--danger)}
 .bad .small{color:var(--danger)}

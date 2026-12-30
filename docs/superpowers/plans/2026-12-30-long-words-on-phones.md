@@ -326,3 +326,13 @@ Decided by Claude under Jason's delegation of 2026-12-30, not by Jason; he can o
 - R2, a refused report: a received quantity above the ordered one is not refused, it is filed as
   over-delivery. The test empties the box instead: the refusal names the product, so it holds the long words.
 - D1 passed as written, so no screen of the dashboard changed. P1 failed as predicted and got its rule.
+- Section 3 breaks ordinary words, which A3 says it must not, and no row of the list saw it: X1 matches rows
+  by their text. With `overflow-wrap: anywhere` in a lines table the name column shrinks below a word, and an
+  ordinary order read "Longgani/sa". `table` has `overflow-wrap: normal` instead of `th`, as the dashboard's
+  tables do: a long name is broken on the price list, in a refusal and on the report's form, and in a lines
+  table it scrolls inside the card. The cost: beside a large amount the last figures are reached by scrolling
+  in the card, where the page scrolled before.
+- In print, `.table td` broke a unit such as "Garapon" beside a long name. The rule is on `.table td:first-child`.
+- Two rows were added for these, so the fake-API browser count rises by six, not four: "phone: the reseller's
+  lines tables keep ordinary words whole beside a large amount" and "the printout of the production run keeps
+  an ordinary unit whole beside a long name".

@@ -21,11 +21,13 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
+import ph.com.ridgewell.county.api.RecipeShop.Part;
 
 /** What was made and what went into it (plan PI13, B6 to B14). */
 @QuarkusTest
@@ -244,7 +246,7 @@ class ProductionApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "production-every-ingredient")})
   void anIngredientOfTheRecipeThatWasNotSentIsOnTheRunAsNotUsed() throws SQLException {
     var r = shop("production-every-ingredient");
-    var sent = new RecipeShop.Part[] {
+    var sent = new Part[] {
       part(r.sugar().variant(), "3"), part(r.casing().variant(), "100")
     };
     var answer = ProductionApi.record(made(r.shop().small(), "96", sent));
@@ -318,5 +320,121 @@ class ProductionApiTest {
         .statusCode(201);
     // Of what is not tracked nothing is on hand, so there is nothing to pass.
     ProductionApi.record(made(r.shop().plain(), "9999999")).then().statusCode(201);
+  }
+
+  private List<Object> stored(StockShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ProductionApi.stored(c, s);
+    }
+  }
+
+  /** The body with one field left out, or with another value for it. */
+  private static String with(String body, String field, String value) {
+    String pattern = "\"" + field + "\":(\"[^\"]*\"|\\[.*?]|[^,}]+),?";
+    String other = value == null ? "" : "\"" + field + "\":" + value + ",";
+    return body.replaceFirst(pattern, other).replace(",}", "}");
+  }
+
+  // B10
+  @Test
+  @TestSecurity(
+      user = "production-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-refused")})
+  void aRunThatCannotBeIsRefusedOnItsFieldAndNothingIsWritten() throws SQLException {
+    var r = shop("production-refused");
+    var s = r.shop();
+    long pork = r.pork().variant();
+    long casing = r.casing().variant();
+    var good = part(pork, "10");
+    var refused = new LinkedHashMap<String, String>();
+    String rightful = made(s.small(), "48", good);
+    for (String id : new String[] {null, "null", "0", "-7"})
+      refused.put(with(rightful, "variantId", id), "variantId");
+    for (String produced :
+        new String[] {null, "null", "0", "-3", "0.0004", "10000000", "1e400", "12.75"})
+      refused.put(with(rightful, "produced", produced), "produced");
+    refused.put(made(s.loose(), "3.2525", good), "produced");
+    for (String lines : new String[] {null, "null"})
+      refused.put(with(rightful, "lines", lines), "lines");
+    refused.put(made(s.small(), "48", good, part(pork, "3.25")), "lines");
+    var many = new Part[31];
+    for (int n = 0; n < many.length; n++) many[n] = part(1_000_000_000L + n, "1");
+    refused.put(made(s.small(), "48", many), "lines");
+    String ingredient = "lines[0].ingredientVariantId";
+    for (String id : new String[] {null, "null", "0", "-7"})
+      refused.put(with(rightful, "ingredientVariantId", id), ingredient);
+    refused.put(made(s.small(), "48", good, part(s.small(), "1")), "lines[1].ingredientVariantId");
+    for (String used : new String[] {null, "null", "-3", "3.2525", "10000000", "1e400"})
+      refused.put(with(rightful, "used", used), "lines[0].used");
+    refused.put(made(s.small(), "48", good, part(casing, "12.75")), "lines[1].used");
+    for (String key : new String[] {null, "null", "\"12.75\""})
+      refused.put(with(rightful, "idempotencyKey", key), "idempotencyKey");
+    var before = stored(s);
+    for (var each : refused.entrySet()) {
+      String body =
+          ProductionApi.record(each.getKey())
+              .then()
+              .statusCode(422)
+              .body("errors.keySet()", contains(each.getValue()))
+              .extract()
+              .asString();
+      for (String input : List.of("12.75", "3.25", "10000000", "1e400", "Pork", "Tocino"))
+        assertEquals(-1, body.indexOf(input), body);
+    }
+    assertEquals(before, stored(s));
+    ProductionApi.record(rightful).then().statusCode(201);
+  }
+
+  // B10
+  @Test
+  @TestSecurity(
+      user = "production-largest",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-largest")})
+  void aRunOfTheMostWithThirtyIngredientsIsKept() throws SQLException {
+    var s = shop("production-largest").shop();
+    var used = new Part[30];
+    try (Connection c = source.getConnection()) {
+      for (int n = 0; n < used.length; n++)
+        used[n] =
+            part(
+                RecipeShop.notForSale(c, s.tenant(), "Spice " + n, "kg").variant(),
+                n == 0 ? "0e-100000" : "9999999.999");
+      RecipeShop.recipe(c, s.loose(), "0.001", part(used[1].ingredient(), "9999999.999"));
+    }
+    ProductionApi.record(made(s.loose(), "9999999.999", used))
+        .then()
+        .statusCode(201)
+        .body("produced", is(9999999.999f))
+        .body("lines.size()", is(30))
+        .body("lines.used[0]", is(0))
+        .body("lines.used[1]", is(9999999.999f))
+        .body("lines.planned[1]", is(9.999999998e16f));
+  }
+
+  // B10
+  @Test
+  @TestSecurity(
+      user = "production-of-nothing",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-of-nothing")})
+  void aRunOfOrFromNothingKnownIsNotFoundAndNothingIsWritten() throws SQLException {
+    var r = shop("production-of-nothing");
+    RecipeShop other;
+    try (Connection c = source.getConnection()) {
+      other = stocked(c, "production-of-nothing-other");
+    }
+    var good = part(r.pork().variant(), "10");
+    var before = List.of(stored(r.shop()), stored(other.shop()));
+    for (String unknown :
+        List.of(
+            made(Long.MAX_VALUE, "48", good),
+            made(other.shop().small(), "48", good),
+            made(r.shop().small(), "48", good, part(Long.MAX_VALUE, "1")),
+            made(r.shop().small(), "48", good, part(other.pork().variant(), "1"))))
+      ProductionApi.record(unknown).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, List.of(stored(r.shop()), stored(other.shop())));
+    ProductionApi.record(made(r.shop().small(), "48", good)).then().statusCode(201);
   }
 }

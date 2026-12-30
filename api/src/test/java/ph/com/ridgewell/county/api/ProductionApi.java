@@ -82,4 +82,14 @@ final class ProductionApi {
                 .get("n"))
         .longValue();
   }
+
+  /** Everything a run could write in this business. */
+  static List<Object> stored(Connection c, StockShop s) throws SQLException {
+    List<Object> stored = s.stored(c);
+    for (String table : List.of("production_run", "production_run_line"))
+      stored.addAll(
+          TestSql.rows(
+              c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", s.tenant()));
+    return stored;
+  }
 }

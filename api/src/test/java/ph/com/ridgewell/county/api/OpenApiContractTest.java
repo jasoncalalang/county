@@ -193,7 +193,7 @@ class OpenApiContractTest {
             .statusCode(200)
             .extract()
             .jsonPath();
-    for (String body : java.util.List.of("LotReceipt", "LotSort", "LotCorrection")) {
+    for (String body : java.util.List.of("LotReceipt", "LotSort", "LotCorrection", "ProductionRecord")) {
       Map<String, Object> schema =
           contract.getMap("components.schemas." + body + ".properties.expiresOn");
       assertNotNull(schema, body + " has no date");

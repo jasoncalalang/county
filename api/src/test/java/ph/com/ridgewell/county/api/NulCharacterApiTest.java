@@ -275,4 +275,23 @@ class NulCharacterApiTest {
         .statusCode(422)
         .body("errors", hasKey("mobile"));
   }
+
+  // Plan PI13, B10
+  @Test
+  @TestSecurity(
+      user = "nul-run",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-run")})
+  void theLotCodeOfARunWithANulCharacterIsRefusedOnTheCode() throws SQLException {
+    Shop s = shop("nul-run");
+    long variant;
+    try (var c = source.getConnection()) {
+      variant = CatalogFixtures.firstVariant(c, s.ham());
+    }
+    refused(
+        ProductionApi.record(
+            ProductionApi.and(
+                ProductionApi.made(variant, "5"), "lotCode", "\"x" + NUL + "y\"")),
+        "lotCode");
+  }
 }

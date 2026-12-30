@@ -387,6 +387,66 @@ class StockListApiTest {
         .body("nextCursor", nullValue());
   }
 
+  /**
+   * Writes a movement of 1 for a reason no release knows, as a later one would: the check on the
+   * reason is dropped for it and put back as it was, for every row from then on.
+   */
+  private static void movedForALaterReason(Connection c, StockShop s, long variant)
+      throws SQLException {
+    c.setAutoCommit(false);
+    String check =
+        (String)
+            TestSql.one(
+                    c,
+                    "SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname ="
+                        + " 'stock_movement_reason_check' AND conrelid = 'stock_movement'::regclass")
+                .get("d");
+    TestSql.execute(c, "ALTER TABLE stock_movement DROP CONSTRAINT stock_movement_reason_check");
+    TestSql.execute(
+        c,
+        "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,"
+            + "actor_user_id,at) SELECT id, ?, 1, 1, 'zz_later', owner_user_id, now() FROM business"
+            + " WHERE id = ?",
+        variant,
+        s.tenant());
+    TestSql.execute(
+        c,
+        "ALTER TABLE stock_movement ADD CONSTRAINT stock_movement_reason_check "
+            + check
+            + (check.endsWith("NOT VALID") ? "" : " NOT VALID"));
+    c.commit();
+    c.setAutoCommit(true);
+  }
+
+  // Plan PI12, F1: a release rolled back to reads what the one after it wrote (ADR 0009).
+  @Test
+  @TestSecurity(
+      user = "stock-history-later",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history-later")})
+  void aMovementForAReasonThisReleaseDoesNotKnowIsLeftOut() throws SQLException {
+    var s = shop("stock-history-later");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "0");
+      StockApi.adjust(s.plain(), "received", "2").then().statusCode(201);
+      movedForALaterReason(c, s, s.plain());
+    }
+    StockApi.adjust(s.plain(), "received", "3").then().statusCode(201);
+
+    StockApi.movements(s.plain(), "")
+        .then()
+        .statusCode(200)
+        .body("items.change", contains(3, 2))
+        .body("nextCursor", nullValue());
+    var first = StockApi.movements(s.plain(), "?limit=1");
+    first.then().statusCode(200).body("items.change", contains(3));
+    StockApi.movements(s.plain(), "?limit=1&after=" + first.path("nextCursor"))
+        .then()
+        .statusCode(200)
+        .body("items.change", contains(2))
+        .body("nextCursor", nullValue());
+  }
+
   // S3
   @Test
   @TestSecurity(

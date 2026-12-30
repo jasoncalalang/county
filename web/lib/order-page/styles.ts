@@ -1,7 +1,8 @@
 // The order page's own stylesheet, inlined into every response (interface design, section 5).
 // It repeats the token values of app/tokens.css and must stay under 8 KB.
-// In a lines table a name's word or a unit wider than its max-width breaks, so the amounts stay in the card. An
-// amount never breaks. A browser that ignores the max-width of a table cell (the name's) scrolls the card.
+// In a lines table a word of a name wider than its cell's max-width breaks, and so does a word of a unit wider than
+// its column, so the amounts stay in the card. An amount never breaks. The min-width of the unit's column is the room
+// that keeps an ordinary unit whole. A browser that ignores the max-width of a table cell scrolls the card.
 export const ORDER_PAGE_CSS = `
 :root{--ink:#1c1917;--ink-muted:#57534e;--surface:#ffffff;--surface-page:#f5f2ee;--border:#d6d0c8;--accent:#176b3a;--accent-strong:#125530;--danger:#b42318;--placed-ink:#7c4a03;--placed-ground:#fef3c7;--confirmed-ink:#1e3a8a;--confirmed-ground:#dbeafe;--delivered-ink:#14532d;--delivered-ground:#dcfce7;--cancelled-ink:#57534e;--cancelled-ground:#e7e5e4}
 *{box-sizing:border-box}
@@ -58,7 +59,8 @@ table{width:100%;border-collapse:collapse;margin:12px 0;overflow-wrap:normal}
 th{font-size:13px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:8px 4px;border-bottom:1px solid var(--border)}
 td{padding:8px 4px;border-bottom:1px solid var(--border);vertical-align:top}
 tbody td:first-child{overflow-wrap:break-word;max-width:min(32vw,9em)}
-.unit{display:inline-block;overflow-wrap:break-word;max-width:min(23vw,7em)}
+tbody td:nth-child(2){min-width:min(24vw,7em)}
+.unit{overflow-wrap:anywhere}
 .r{text-align:right;font-variant-numeric:tabular-nums}
 tfoot td{font-weight:600;border-bottom:0}
 blockquote{margin:8px 0;padding:8px 12px;border-left:3px solid var(--border)}

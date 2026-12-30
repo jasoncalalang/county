@@ -532,4 +532,69 @@ class ProductionApiTest {
           .body("id", is(i(run)));
     ProductionApi.record(made(r.shop().small(), "96", key)).then().statusCode(409);
   }
+
+  // B13
+  @Test
+  @TestSecurity(
+      user = "production-told",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-told")})
+  void whatARequestSaysOfWhatTheServerKnowsIsNotRead() throws SQLException {
+    var r = shop("production-told");
+    RecipeShop other;
+    try (Connection c = source.getConnection()) {
+      other = stocked(c, "production-told-other");
+      clock.pin(manila("2027-02-14T07:00:00"));
+      String body =
+          "{\"yield\":7,\"at\":\"2020-01-01T00:00:00Z\",\"actorUserId\":"
+              + AuditRows.owner(c, other.tenant())
+              + ",\"actorName\":\"Someone\",\"actorRole\":\"staff\",\"tenantId\":"
+              + other.tenant()
+              + ",\"onHand\":1000,\"id\":7,\"productName\":\"Something\","
+              + made(r.shop().small(), "96", part(r.pork().variant(), "20"))
+                  .substring(1)
+                  .replace(
+                      "\"used\":20",
+                      "\"used\":20,\"planned\":999,\"onHand\":1000,\"productName\":\"Tofu\"");
+      var answer = ProductionApi.record(body);
+      answer
+          .then()
+          .statusCode(201)
+          .body("yield", is(48))
+          .body("at", is("2027-02-13T23:00:00Z"))
+          .body("productName", is("Tocino"))
+          .body("actorRole", is("owner"))
+          .body("lines.productName", contains("Pork", "Sugar", "Casing"))
+          .body("lines.planned", contains(20, 3, 100));
+      long run = recorded(answer);
+      assertEquals(List.of(AuditRows.owner(c, r.tenant())), whoMoved(c, run));
+      assertEquals(1, ProductionApi.runs(c, r.tenant()));
+      assertEquals(0, ProductionApi.runs(c, other.tenant()));
+      assertEquals(List.of("used -20 5"), StockShop.movements(c, r.pork().variant()));
+    }
+  }
+
+  // B14
+  @Test
+  @TestSecurity(
+      user = "production-history",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-history")})
+  void aRecipeChangedOrRemovedLaterChangesNoRun() throws SQLException {
+    var r = shop("production-history");
+    var s = r.shop();
+    String body = made(s.small(), "96", part(r.pork().variant(), "22"));
+    String first = ProductionApi.record(body).then().statusCode(201).extract().asString();
+    long tocino = s.tocino();
+    RecipeApi.save(tocino, s.small(), RecipeApi.made("24", part(r.sugar().variant(), "9")))
+        .then()
+        .statusCode(200);
+    assertEquals(first, ProductionApi.record(body).then().statusCode(200).extract().asString());
+    RecipeApi.remove(tocino, s.small()).then().statusCode(204);
+    assertEquals(first, ProductionApi.record(body).then().statusCode(200).extract().asString());
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("used -22 3"), StockShop.movements(c, r.pork().variant()));
+      assertEquals(List.of("produced 96 104"), StockShop.movements(c, s.small()));
+    }
+  }
 }

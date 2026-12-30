@@ -133,4 +133,8 @@ final class PurchaseApi {
   static Response saveOrder(long id, Map<String, Object> body) {
     return send("PUT", "purchase-orders/" + id, body);
   }
+
+  static Response lastLines(long supplier) {
+    return given().basePath("").get("/api/suppliers/" + supplier + "/last-lines");
+  }
 }

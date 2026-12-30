@@ -472,7 +472,11 @@ class ResourceStructureTest {
   @Test
   void theSuppliersAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
     onlyTheOwners(
-        "OwnerSupplierResource", "GET suppliers", "POST suppliers", "PUT suppliers/{id}");
+        "OwnerSupplierResource",
+        "GET suppliers",
+        "POST suppliers",
+        "PUT suppliers/{id}",
+        "GET suppliers/{id}/last-lines");
   }
 
   /** Plan PI14, X1. */

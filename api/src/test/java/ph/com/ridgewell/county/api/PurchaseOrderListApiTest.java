@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.PurchaseApi.cancelOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.closeOrder;
+import static ph.com.ridgewell.county.api.PurchaseApi.lastLines;
+import static ph.com.ridgewell.county.api.PurchaseApi.line;
 import static ph.com.ridgewell.county.api.PurchaseApi.order;
 import static ph.com.ridgewell.county.api.PurchaseApi.orderId;
 import static ph.com.ridgewell.county.api.PurchaseApi.orderedId;
@@ -180,5 +182,72 @@ class PurchaseOrderListApiTest {
 
   private static void refused(String path, String after) {
     page(path, after).then().statusCode(422).body("errors", hasKey("after"));
+  }
+
+  /** What was last bought of a supplier, as {@code "variant unit contains cost"}. */
+  private static Set<String> last(long supplier) {
+    return lastLines(supplier)
+        .then()
+        .statusCode(200)
+        .extract()
+        .jsonPath()
+        .getList("$", Map.class)
+        .stream()
+        .map(
+            l ->
+                l.get("variantId")
+                    + " "
+                    + l.get("unitName")
+                    + " "
+                    + l.get("contains")
+                    + " "
+                    + new BigDecimal(l.get("cost").toString()).stripTrailingZeros().toPlainString())
+        .collect(java.util.stream.Collectors.toSet());
+  }
+
+  // P11
+  @Test
+  @TestSecurity(
+      user = "po-last",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-last")})
+  void whatWasLastBoughtOfASupplierIsItsNewestOrderedLineForEachVariant() throws SQLException {
+    var s = shop("po-last");
+    long flour = s.flour().variant();
+    long tocino = s.shop().small();
+    assertEquals(Set.of(), last(s.supplier()));
+    closeOrder(
+            orderedId(
+                order(
+                    s.supplier(),
+                    line(flour, s.sack(), 25, "10", "1250"),
+                    line(tocino, s.crate(), 24, "1", "2400"))))
+        .then()
+        .statusCode(200);
+    long second = orderedId(order(s.supplier(), line(flour, s.sack(), 50, "4", "2300")));
+    assertEquals(
+        Set.of(flour + " Sack 50 2300", tocino + " Case 24 2400"), last(s.supplier()));
+    assertEquals(
+        Set.of("variantId", "unitId", "unitName", "contains", "cost"),
+        lastLines(s.supplier()).jsonPath().getMap("[0]").keySet());
+
+    // Of a draft, of one cancelled as a draft and of one cancelled after it was ordered: nothing.
+    orderId(order(s.supplier(), line(flour, s.kilo(), 1, "1", "99")));
+    cancelOrder(orderId(order(s.supplier(), line(flour, s.kilo(), 1, "1", "98"))))
+        .then()
+        .statusCode(200);
+    cancelOrder(second).then().statusCode(200);
+    assertEquals(
+        Set.of(flour + " Sack 25 1250", tocino + " Case 24 2400"), last(s.supplier()));
+
+    long other;
+    try (Connection c = source.getConnection()) {
+      other = PurchaseFixtures.supplier(c, s.tenant(), "Bayan");
+    }
+    orderedId(order(other, line(flour, s.sack(), 25, "1", "1300")));
+    assertEquals(
+        Set.of(flour + " Sack 25 1250", tocino + " Case 24 2400"), last(s.supplier()));
+    assertEquals(Set.of(flour + " Sack 25 1300"), last(other));
+    lastLines(Long.MAX_VALUE).then().statusCode(404).body("detail", is("Not found"));
   }
 }

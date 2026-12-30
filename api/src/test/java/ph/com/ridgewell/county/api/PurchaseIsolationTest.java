@@ -230,4 +230,54 @@ class PurchaseIsolationTest {
     assertEquals(ofB, stored(b));
     PurchaseApi.saveOrder(b.draft(), good).then().statusCode(200);
   }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-last",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-last")})
+  void whatAnotherBusinessLastBoughtIsNotRead() throws SQLException {
+    var b = buyer("purchase-iso-last", "Acme");
+    var a = another();
+    ordered(a);
+    notFound(PurchaseApi.lastLines(a.supplier()));
+    PurchaseApi.lastLines(b.supplier()).then().statusCode(200).body("size()", is(0));
+    ordered(b);
+    PurchaseApi.lastLines(b.supplier()).then().statusCode(200).body("size()", is(1));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-log",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-log")})
+  void thePurchasingLogHoldsNothingOfAnotherBusiness() throws SQLException {
+    var b = buyer("purchase-iso-log", "Acme");
+    var a = another();
+    // Entries of A's own, of a supplier and of a purchase order, as its operations write them.
+    try (Connection c = source.getConnection()) {
+      for (String[] entry :
+          new String[][] {
+            {"supplier_updated", "supplier_id", String.valueOf(a.supplier())},
+            {"purchase_order_ordered", "purchase_order_id", String.valueOf(a.draft())}
+          })
+        TestSql.execute(
+            c,
+            "INSERT INTO audit_entry(tenant_id,at,actor_user_id,action,"
+                + entry[1]
+                + ") VALUES (?, now(), ?, ?, ?)",
+            a.shop().tenant(),
+            AuditRows.owner(c, a.shop().tenant()),
+            entry[0],
+            Long.parseLong(entry[2]));
+    }
+    PurchaseApi.placeOrder(b.draft(), 1).then().statusCode(200);
+    io.restassured.RestAssured.given()
+        .basePath("")
+        .get("/api/audit-log?area=purchasing")
+        .then()
+        .statusCode(200)
+        .body("items.action", contains("purchase_order_ordered"))
+        .body("items.purchaseOrderNumber", contains(1));
+  }
 }

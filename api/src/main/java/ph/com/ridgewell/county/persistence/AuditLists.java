@@ -28,7 +28,7 @@ public class AuditLists {
   // is the entry's own, or that of the selling unit it is about.
   private static final String ENTRIES =
       "select e, actor.displayName, p.name, t.name, r.name, q.number, staff.displayName,"
-          + " u.name, su.name, v.label, sup.name"
+          + " u.name, su.name, v.label, sup.name, po.number"
           + " from AuditEntry e"
           + " left join AppUser actor on actor.id = e.actorUserId"
           + " left join Product p on p.tenantId = e.tenantId and p.id = e.productId"
@@ -42,6 +42,7 @@ public class AuditLists {
           + " left join ProductVariant v on v.tenantId = e.tenantId"
           + " and v.id = coalesce(e.variantId, s.variantId)"
           + " left join Supplier sup on sup.tenantId = e.tenantId and sup.id = e.supplierId"
+          + " left join PurchaseOrder po on po.tenantId = e.tenantId and po.id = e.purchaseOrderId"
           + " where e.tenantId = :tenant and e.action in :actions";
   private static final String AFTER = " and e.id < :keyId";
   private static final String ORDER = " order by e.id desc";
@@ -96,6 +97,7 @@ public class AuditLists {
                   (String) row[8],
                   (String) row[9],
                   (String) row[10],
+                  (Long) row[11],
                   changes.getOrDefault(e.id, List.of()));
             })
         .toList();

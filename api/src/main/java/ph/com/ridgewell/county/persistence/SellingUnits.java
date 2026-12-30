@@ -39,6 +39,9 @@ public class SellingUnits {
   /** Why a unit a variant is already sold by is not added or restored. */
   private static final String ALREADY_SOLD = "This variant is already sold by this unit";
 
+  /** Why a unit does not fit the unit of a product. */
+  static final String NO_FRACTIONS = "A unit that takes fractions cannot contain whole units";
+
   /** The selling units {@code s} of variants {@code v}, each with its unit {@code u}. */
   private static final String SOLD =
       "select v.productId, s.id, v.id, v.label, u.id, u.name, u.fractional, s.contains, s.price, s.active"
@@ -184,7 +187,7 @@ public class SellingUnits {
     if (sold.stream().anyMatch(s -> s.active() && s.unitId() == unit.id))
       throw Refusal.field("unitId", ALREADY_SOLD);
     if (!SellingUnitRules.fractionsFit(base.fractional(), unit.fractional))
-      throw Refusal.field("unitId", "A unit that takes fractions cannot contain whole units");
+      throw Refusal.field("unitId", NO_FRACTIONS);
     if (sold.size() >= SellingUnitRules.MAX_PER_VARIANT)
       throw Refusal.conflict(
           "A variant has at most " + SellingUnitRules.MAX_PER_VARIANT + " selling units");

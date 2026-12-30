@@ -701,9 +701,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   taken in this order. Add a line here in the PR that adds a target.
   1. `price_tier`: assigning a reseller's tier share-locks it after the reseller, so a
      concurrent deactivation commits first.
-  2. `quote`: accepting locks it after the reseller and business, and the stock levels (4) after it (it takes no
+  2. `quote`: accepting locks it after the reseller and business, and the stock levels (5) after it (it takes no
      lock on a product itself, since the order copies the quote's captured prices; the lines it inserts key-share lock
-     theirs, see 4); the order it inserts is not a
+     theirs, see 5); the order it inserts is not a
      lock target. Send, cancel and decline lock only the quote. Creating a quote takes no
      quote lock: it share-locks the reseller, locks the business for the quote number,
      then share-locks products by ascending id. It resolves the caller by ids only
@@ -720,7 +720,14 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      run one after the other and the second is a 409. `staff_member` is not a lock target: rows are inserted and
      deleted, and nothing waits on one. A request running when a removal commits finishes; the next is refused.
 
-  4. `stock_level` (PI11, ADR 0023): always the last locks of a transaction, several by ascending id. Every variant has a row, which
+  4. `purchase_order` (PI14, ADR 0015): creating one takes the business for writing, which gives its number, and then the products of
+     its lines for sharing, by ascending id, as creating a quote does; the purchase order it inserts is not a lock target. The products
+     are held so that neither the unit nor the name of one changes until the line is stored. `purchase_order_line` is not a lock target:
+     it is written under the lock of its purchase order. Nor is `supplier`: adding and saving one take the business for writing and
+     nothing else, as its units do, so two at once cannot both take the last of the 200 places or one name twice. A supplier may be
+     retired while a purchase order that names it is written: a retired supplier keeps its purchase orders.
+
+  5. `stock_level` (PI11, ADR 0023): always the last locks of a transaction, several by ascending id. Every variant has a row, which
      a trigger writes, so there is always one to lock and the application never inserts one. Turning tracking on takes the
      product for writing first; a movement made by hand and a reorder point take it for sharing first. A delivery holds its order and
      then the level of every variant on it, tracked or not, and no product: which of them are tracked is read after those

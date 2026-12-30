@@ -1,0 +1,44 @@
+package ph.com.ridgewell.county.api;
+
+import io.quarkus.security.Authenticated;
+import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.PurchaseOrders;
+
+/** What the business orders of its suppliers, and what it pays: the owner's alone (plan PI14). */
+@Path("/")
+@Authenticated
+@Produces("application/json")
+@Tag(name = "Owner Resource")
+public class OwnerPurchaseOrderResource {
+  @Inject io.quarkus.security.identity.SecurityIdentity identity;
+  @Inject PurchaseOrders orders;
+
+  private String subject() {
+    return Subjects.of(identity);
+  }
+
+  @Requires(Access.OWNER)
+  @POST
+  @Path("purchase-orders")
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = PurchaseViews.PurchaseOrder.class)))
+  public Response create(@NotNull @Valid PurchaseInputs.PurchaseOrder input) {
+    return Response.status(201)
+        .entity(
+            PurchaseViews.order(
+                orders.create(subject(), input.toRequest(), input.idempotencyKey())))
+        .build();
+  }
+}

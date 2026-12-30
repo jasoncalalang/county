@@ -825,7 +825,8 @@ public final class Views {
                 "quote_sent",
                 "quote_cancelled",
                 "supplier_created",
-                "supplier_updated"
+                "supplier_updated",
+                "purchase_order_created"
               })
           String action,
       @Schema(nullable = true) String actorName,
@@ -842,6 +843,7 @@ public final class Views {
       @Schema(nullable = true, description = "The label of the product's variant, empty for none")
           String variantLabel,
       @Schema(nullable = true, description = "What the supplier is called now") String supplierName,
+      @Schema(nullable = true) Long purchaseOrderNumber,
       List<AuditChange> changes) {}
 
   @Schema(

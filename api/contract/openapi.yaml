@@ -106,6 +106,7 @@ components:
           - quote_cancelled
           - supplier_created
           - supplier_updated
+          - purchase_order_created
         actorName:
           type:
           - string
@@ -160,6 +161,11 @@ components:
           - string
           - "null"
           description: What the supplier is called now
+        purchaseOrderNumber:
+          type:
+          - integer
+          - "null"
+          format: int64
         changes:
           type: array
           items:
@@ -557,6 +563,11 @@ components:
         created:
           type: integer
           format: int32
+    Instant:
+      type: string
+      format: date-time
+      examples:
+      - 2022-03-10T16:15:50Z
     Invitation:
       type: object
       required:
@@ -1686,6 +1697,167 @@ components:
         unconfirmedCount:
           type: integer
           format: int64
+    PurchaseLine:
+      type: object
+      required:
+      - variantId
+      - unitId
+      - contains
+      - quantity
+      - cost
+      properties:
+        variantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        unitId:
+          type: integer
+          format: int64
+          description: The unit it is bought in
+          exclusiveMinimum: 0
+        contains:
+          description: How much of the product's own unit one of that unit contains
+          format: int32
+          type: integer
+          multipleOf: 1
+          maximum: 1000
+          minimum: 1
+        quantity:
+          type: number
+        cost:
+          type: number
+          description: Of one of the unit it is bought in; 0 for goods given free
+    PurchaseOrder:
+      type: object
+      required:
+      - supplierId
+      - lines
+      - idempotencyKey
+      properties:
+        supplierId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        expectedOn:
+          type:
+          - string
+          - "null"
+          description: "The day the goods are expected, null for none"
+          format: date
+        note:
+          type: string
+          description: Shown to the supplier
+          maxLength: 200
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseLine"
+          maxItems: 50
+          minItems: 1
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+    PurchaseOrderLineView:
+      type: object
+      description: "What is bought of a variant, as it was called when the draft was\
+        \ last saved"
+      properties:
+        id:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for a product with one variant
+        unitId:
+          type: integer
+          format: int64
+        unitName:
+          type: string
+          description: The unit it is bought in
+        fractional:
+          type: boolean
+          description: Whether that unit takes fractions
+        contains:
+          type: integer
+          format: int32
+          description: How much of the base unit one of that unit contains
+        baseUnitName:
+          type: string
+          description: The product's own unit
+        quantity:
+          type: number
+        cost:
+          type: number
+          description: Of one of the unit it is bought in
+        total:
+          type: number
+        baseQuantity:
+          type: number
+          description: The quantity in the product's own unit
+    PurchaseOrderView:
+      description: What is ordered of a supplier; only the owner sees it
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+          description: Runs from 1 in each business
+        status:
+          type: string
+          enum:
+          - draft
+          - ordered
+          - closed
+          - cancelled
+        revision:
+          type: integer
+          format: int32
+          description: One more at each save of the draft; ordering names it
+        supplierId:
+          type: integer
+          format: int64
+        supplierName:
+          type: string
+          description: As it was when it was ordered; until then as it is now
+        expectedOn:
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/LocalDate"
+          - type: "null"
+        note:
+          type: string
+        total:
+          type: number
+        createdAt:
+          $ref: "#/components/schemas/Instant"
+        orderedAt:
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        closedAt:
+          description: When it was closed or cancelled
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/Instant"
+          - type: "null"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseOrderLineView"
     Quote:
       type: object
       required:
@@ -4758,6 +4930,31 @@ paths:
         "403":
           description: Not Allowed
       summary: Recipe
+      security:
+      - SecurityScheme: []
+  /api/purchase-orders:
+    post:
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseOrder"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrderView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Create
       security:
       - SecurityScheme: []
   /api/quotes:

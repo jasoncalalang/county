@@ -1,13 +1,30 @@
 package ph.com.ridgewell.county.api;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.Purchases;
+import ph.com.ridgewell.county.domain.SellingUnitRules;
 
 /** What the owner sends of the suppliers and of what is ordered of them (plan PI14). */
 public final class PurchaseInputs {
   private PurchaseInputs() {}
+
+  private static final String CONTAINS =
+      "Use a whole number from 1 to " + SellingUnitRules.MAX_CONTAINS;
 
   /** A new supplier. Only its name is needed. */
   public record Supplier(
@@ -33,6 +50,52 @@ public final class PurchaseInputs {
       Boolean active) {
     Purchases.SupplierDetails toRequest() {
       return new Purchases.SupplierDetails(name, contactName, mobile, email, address, note);
+    }
+  }
+
+  /**
+   * A new purchase order. Its number, status, totals and what its lines are called come from the
+   * server. {@code PurchaseRules} has the bounds of the date.
+   */
+  public record PurchaseOrder(
+      @NotNull @Positive Long supplierId,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The day the goods are expected, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate expectedOn,
+      @Schema(description = "Shown to the supplier") @Size(max = 200) @Storable String note,
+      @NotEmpty @Size(max = 50) List<@NotNull @Valid PurchaseLine> lines,
+      @NotNull UUID idempotencyKey) {
+    Purchases.Draft toRequest() {
+      return new Purchases.Draft(
+          supplierId, expectedOn, note, lines.stream().map(PurchaseLine::toRequest).toList());
+    }
+  }
+
+  /**
+   * What is bought of one variant. {@code contains} is read as any number and checked: read as an
+   * integer, 2.5 would be taken as 2. {@code PurchaseRules} has the bounds of the other two.
+   */
+  public record PurchaseLine(
+      @NotNull @Positive Long variantId,
+      @Schema(description = "The unit it is bought in") @NotNull @Positive Long unitId,
+      @NotNull(message = CONTAINS)
+          @Min(value = 1, message = CONTAINS)
+          @Max(value = SellingUnitRules.MAX_CONTAINS, message = CONTAINS)
+          @Digits(integer = 4, fraction = 0, message = CONTAINS)
+          @Schema(
+              type = SchemaType.INTEGER,
+              format = "int32",
+              description = "How much of the product's own unit one of that unit contains")
+          BigDecimal contains,
+      @NotNull BigDecimal quantity,
+      @Schema(description = "Of one of the unit it is bought in; 0 for goods given free") @NotNull
+          BigDecimal cost) {
+    Purchases.Line toRequest() {
+      return new Purchases.Line(variantId, unitId, contains.intValueExact(), quantity, cost);
     }
   }
 }

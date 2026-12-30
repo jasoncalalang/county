@@ -1,5 +1,10 @@
 package ph.com.ridgewell.county.domain;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
 /**
  * What the services of purchasing take and answer (plan PI14): who the business buys from and what
  * it orders of them. They stand apart from {@link Requests} and {@link Results}, which are as big as
@@ -27,4 +32,43 @@ public final class Purchases {
       String email,
       String address,
       String note) {}
+
+  /** What is bought of one variant, by which unit and for how much, as it was typed. */
+  public record Line(
+      long variantId, long unitId, int contains, BigDecimal quantity, BigDecimal cost) {}
+
+  /** What a draft says; the date is null for none, and the note for what was left out. */
+  public record Draft(long supplierId, LocalDate expectedOn, String note, List<Line> lines) {}
+
+  /** A purchase order as it is stored; the supplier's name is the captured one once ordered. */
+  public record Order(
+      long id,
+      long number,
+      PurchaseRules.Status status,
+      int revision,
+      long supplierId,
+      String supplierName,
+      LocalDate expectedOn,
+      String note,
+      BigDecimal total,
+      Instant createdAt,
+      Instant orderedAt,
+      Instant closedAt,
+      List<OrderLine> lines) {}
+
+  /** A line of a purchase order, as the catalog called it when the draft was last saved. */
+  public record OrderLine(
+      long id,
+      long variantId,
+      String productName,
+      String variantLabel,
+      long unitId,
+      String unitName,
+      boolean fractional,
+      int contains,
+      String baseUnitName,
+      BigDecimal quantity,
+      BigDecimal cost,
+      BigDecimal total,
+      BigDecimal baseQuantity) {}
 }

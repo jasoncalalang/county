@@ -19,7 +19,6 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
@@ -86,7 +85,7 @@ public class Stock {
         Product.inTenant(caller.tenantId(), productId, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
     checkTracked(product);
-    levels.held(product.tenantId, variants(product));
+    levels.held(product.tenantId, ProductVariant.idsOf(product));
     product.stockTracked = false;
     auditLog.record(
         caller,
@@ -221,18 +220,9 @@ public class Stock {
     return note == null ? "" : note.trim();
   }
 
-  /** The ids of a product's variants, retired ones too. */
-  static Set<Long> variants(Product product) {
-    return ProductVariant.<ProductVariant>list(
-            "tenantId = ?1 and productId = ?2", product.tenantId, product.id)
-        .stream()
-        .map(v -> v.id)
-        .collect(Collectors.toSet());
-  }
-
   /** What was counted, by variant: each of the product's once, within the bounds of its unit. */
   private static Map<Long, BigDecimal> counted(Product product, List<Requests.OpeningCount> counts) {
-    checkVariants(variants(product), counts);
+    checkVariants(ProductVariant.idsOf(product), counts);
     boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
     Map<Long, BigDecimal> counted = new HashMap<>();
     Map<String, String> errors = new LinkedHashMap<>();

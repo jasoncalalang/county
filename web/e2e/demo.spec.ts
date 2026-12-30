@@ -6892,6 +6892,8 @@ test("made: something else is made on a day with nothing to make, and the list s
   const dialog = otherDialog(page);
   await expect(dialog.getByLabel("Made in")).toHaveCount(0);
   const choice = dialog.getByLabel("What was made");
+  // The products are read once the dialog is open.
+  await expect(choice.getByRole("option")).toHaveCount(4);
   expect(await optionsOf(choice)).toEqual(["Choose a product", "Sauce", "Tocino", "Vinegar"]);
   await choice.selectOption("Tocino");
   await expect(dialog.getByLabel("Made in pack")).toHaveValue("");

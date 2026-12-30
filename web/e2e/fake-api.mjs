@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { fakeProduction } from "./fake-production.mjs";
+import { fakePurchasing } from "./fake-purchasing.mjs";
 import { fakeRecipes } from "./fake-recipes.mjs";
 import { fakeStock, noStock } from "./fake-stock.mjs";
 
@@ -17,7 +18,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [] };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [] };
 }
 reset();
 
@@ -113,6 +114,14 @@ const OWNER_ONLY = [
   ["PUT", /^\/resellers\/\d+\/delivery-days$/],
   ["GET", /^\/exports\/[^/]+$/],
   ["GET", /^\/resellers\/\d+\/statement$/],
+  ["GET", /^\/suppliers$/],
+  ["POST", /^\/suppliers$/],
+  ["PUT", /^\/suppliers\/\d+$/],
+  ["GET", /^\/suppliers\/\d+\/last-lines$/],
+  ["GET", /^\/purchase-orders(\/\d+)?$/],
+  ["POST", /^\/purchase-orders$/],
+  ["PUT", /^\/purchase-orders\/\d+$/],
+  ["POST", /^\/purchase-orders\/\d+\/(order|close|cancel)$/],
 ];
 
 /** Price times quantity in centavos, rounded half up, from integers so floats cannot drift. */
@@ -584,6 +593,16 @@ const stock = fakeStock(() => db, {
 });
 const recipes = fakeRecipes(() => db, { send, problem, field, there: stock.there });
 const production = fakeProduction(() => db, { send, problem, field, pageOf, now, actor, recipes, stock });
+const purchasing = fakePurchasing(() => db, {
+  send,
+  problem,
+  field,
+  pageOf,
+  now,
+  audit: (entry) => recordAudit({ actorName: OWNER_NAME, ...entry }),
+  lineTotal,
+  sumTotals,
+});
 const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
@@ -593,6 +612,7 @@ const AUDIT_AREA = [
   [/^((settings|order_window|day_cutoffs)_changed|delivery_blackout_(set|removed))$/, "settings"],
   [/^staff_/, "staff"],
   [/^quote_/, "quotes"],
+  [/^(supplier|purchase_order)_/, "purchasing"],
 ];
 const auditArea = (action) => AUDIT_AREA.find(([pattern]) => pattern.test(action))?.[1];
 /** One entry of the audit log. It names at least its action; who made it is the owner unless it says otherwise. */
@@ -612,6 +632,8 @@ const recordAudit = (e) =>
     sellingUnitUnit: e.sellingUnitUnit ?? null,
     variantLabel: e.variantLabel ?? null,
     invitationId: e.invitationId ?? null,
+    supplierName: e.supplierName ?? null,
+    purchaseOrderNumber: e.purchaseOrderNumber ?? null,
     changes: e.changes ?? [],
   });
 /** The audit log: newest entry first. It has no search. */
@@ -1254,7 +1276,7 @@ createServer(async (req, res) => {
       // An API from before staff, or from before the log, has no such path.
       if (db.legacy || db.noAuditLog) return problem(res, 404, "Not found");
       const area = url.searchParams.get("area");
-      if (area !== null && !AUDIT_AREA.some(([, name]) => name === area)) return field(res, "area", "Use catalog, resellers, settings, staff or quotes");
+      if (area !== null && !AUDIT_AREA.some(([, name]) => name === area)) return field(res, "area", "Use catalog, resellers, settings, staff, quotes or purchasing");
       // The log has no search: a q is ignored like any parameter it does not know.
       const paging = new URL(url);
       paging.searchParams.delete("q");
@@ -1300,6 +1322,7 @@ createServer(async (req, res) => {
     }
     if (stock.owns(path)) return stock.answer(req, res, url, path, await body(req));
     if (production.owns(path)) return production.answer(req.method, res, url, path, await body(req));
+    if (purchasing.owns(path)) return purchasing.answer(req.method, res, url, path, await body(req));
     if (recipes.owns(path)) return recipes.answer(req.method, res, path, await body(req));
     if (path === "/products") {
       if (req.method === "POST") {
@@ -1325,6 +1348,7 @@ createServer(async (req, res) => {
       if (unit.id !== p.unitId && p.sellingUnits.some((s) => s.contains > 1)) return problem(res, 409, "Base unit cannot change while the product has bigger selling units");
       if (unit.id !== p.unitId && stock.counted(p)) return problem(res, 409, "Unit cannot change once stock has been counted");
       if (unit.id !== p.unitId && recipes.use(p)) return problem(res, 409, "Unit cannot change while a recipe makes or uses this product");
+      if (unit.id !== p.unitId && purchasing.bought(p)) return problem(res, 409, "Unit cannot change once the product is on a purchase order");
       const { name, active = p.active, minOrderQuantity = p.minOrderQuantity } = input;
       return send(res, 200, productView(sell(Object.assign(p, { name, active, minOrderQuantity }), unit)));
     }

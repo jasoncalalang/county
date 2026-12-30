@@ -7167,3 +7167,123 @@ test("made: names and labels like markup are text in the dialogs, in the list an
   await expect(page.getByRole("link", { name: "the run" }).filter({ visible: true })).toHaveCount(1);
   await expectText();
 });
+
+// Purchasing (plan PI14, E1): suppliers and what is ordered of them, the owner's alone.
+
+interface SupplierSeed {
+  name: string;
+  contactName?: string;
+  mobile?: string;
+  email?: string;
+  address?: string;
+  note?: string;
+}
+
+async function addSupplier(request: APIRequestContext, supplier: SupplierSeed): Promise<number> {
+  const added = await request.post(`${API}/suppliers`, { headers: OWNER, data: supplier });
+  expect(added.status()).toBe(201);
+  return (await added.json()).id;
+}
+
+const supplierRow = (page: Page, name: string) => lineOf(page, name).filter({ visible: true });
+const supplierDialog = (page: Page, title: string) => page.getByRole("dialog", { name: title, exact: true });
+
+test("suppliers: the owner adds one, is told what does not check, changes it, retires it and restores it", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  const expectText = markupCheck(page);
+  await page.goto("/stock/suppliers");
+  await expect(page.getByRole("heading", { name: "Suppliers", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No suppliers yet" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add supplier" }).first().click();
+  const adding = supplierDialog(page, "Add supplier");
+  await adding.getByLabel("Mobile number (optional)").fill("12345");
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(adding.getByText("Enter a name.")).toBeVisible();
+  await expect(adding.getByText("Enter a Philippine mobile number")).toBeVisible();
+  await adding.getByLabel("Name", { exact: true }).fill("<b>Acme</b> Flour");
+  await adding.getByLabel("Contact person (optional)").fill("Ms. Reyes");
+  await adding.getByLabel("Mobile number (optional)").fill("0917 555 0101");
+  await adding.getByLabel("Email address (optional)").fill("orders@example.com");
+  await adding.getByLabel("Address (optional)").fill("12 Mabini St, Lucban");
+  await adding.getByLabel("Note (optional)").fill("Delivers on Tuesdays");
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(adding).toBeHidden();
+  await expect(page.getByText("<b>Acme</b> Flour added")).toBeVisible();
+  const acme = supplierRow(page, "<b>Acme</b> Flour");
+  await expect(acme).toContainText("Ms. Reyes");
+  await expect(acme).toContainText("0917 555 0101");
+  await expect(acme).toContainText("Active");
+  await expectText();
+  await shot(page, "suppliers");
+
+  // A name is taken once among those in use, and the dialog keeps what was typed.
+  await page.getByRole("button", { name: "Add supplier" }).first().click();
+  await adding.getByLabel("Name", { exact: true }).fill("<B>ACME</B> flour");
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(adding.getByText("An active supplier already has this name")).toBeVisible();
+  await expect(adding.getByLabel("Name", { exact: true })).toHaveValue("<B>ACME</B> flour");
+  await adding.getByRole("button", { name: "Cancel" }).click();
+  await expect(adding).toBeHidden();
+
+  await acme.getByRole("button", { name: "<b>Acme</b> Flour", exact: true }).click();
+  const changing = supplierDialog(page, "Change <b>Acme</b> Flour");
+  await expect(changing.getByLabel("Email address (optional)")).toHaveValue("orders@example.com");
+  await changing.getByLabel("Name", { exact: true }).fill("Acme");
+  await changing.getByLabel("Note (optional)").fill("");
+  await changing.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(changing).toBeHidden();
+  const renamed = supplierRow(page, "Acme");
+  await expect(renamed).toContainText("Ms. Reyes");
+
+  await renamed.getByRole("button", { name: "Retire" }).click();
+  await expect(renamed).toContainText("Retired");
+  await renamed.getByRole("button", { name: "Restore" }).click();
+  await expect(renamed).toContainText("Active");
+  const stored = await (await request.get(`${API}/suppliers`, { headers: OWNER })).json();
+  expect(stored).toEqual([{ id: 1, name: "Acme", contactName: "Ms. Reyes", mobile: "0917 555 0101", email: "orders@example.com", address: "12 Mabini St, Lucban", note: "", active: true }]);
+  expect(errors).toEqual([]);
+});
+
+test("suppliers: staff see why not and ask for nothing, and an older API says it has none", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  await addSupplier(request, { name: "Acme" });
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  const page = await signedIn(browser, baseURL!);
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (/\/api\/(suppliers|purchase-orders)/.test(r.url())) asked.push(r.url());
+  });
+  await page.goto("/stock/suppliers");
+  await expect(page.getByRole("heading", { name: "Only the owner can open this page" })).toBeVisible();
+  await expect(page.getByText("Acme")).toHaveCount(0);
+  expect(asked).toEqual([]);
+
+  await request.post(`${API}/__role`, { data: { role: "owner" } });
+  await request.post(`${API}/__legacy`);
+  await page.goto("/stock/suppliers");
+  await expect(page.getByText("Suppliers are not available yet. Try again in a few minutes.")).toBeVisible();
+});
+
+test("phone: suppliers and their dialog fit 390 px with ordinary details and with words that have no space", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const long = unbroken("W", 200);
+  await addSupplier(request, { name: "Acme Flour Mills", contactName: "Ms. Reyes", mobile: "09175550101", email: "orders@example.com" });
+  await addSupplier(request, { name: WIDE_NAME, contactName: unbroken("M", 80), mobile: "09175550102", email: `${unbroken("w", 64)}@${unbroken("w", 60)}.example.com`, address: long, note: long });
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/stock/suppliers");
+  await expect(page.getByRole("heading", { name: "Suppliers", level: 1 })).toBeVisible();
+  for (const name of ["Acme Flour Mills", WIDE_NAME]) {
+    const card = supplierRow(page, name);
+    await expectInView(card.getByRole("button", { name, exact: true }), name);
+    await expectInView(card.getByRole("button", { name: "Retire" }), `Retire ${name}`);
+    await card.getByRole("button", { name, exact: true }).click();
+    const dialog = supplierDialog(page, `Change ${name}`);
+    await expectDialogFits(page, dialog, `the dialog of ${name}`);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+  }
+  await shot(page, "suppliers-phone");
+  await expectFits(page, "Suppliers");
+});

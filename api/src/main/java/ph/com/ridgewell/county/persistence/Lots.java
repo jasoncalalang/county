@@ -6,10 +6,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Quantity;
@@ -27,6 +31,8 @@ public class Lots {
   /** What a request to move a lot did, now or, for a replay, when its key was first used. */
   public record Outcome(boolean replay, Results.LotChange change) {}
 
+  @Inject AuditLog auditLog;
+  @Inject Clock clock;
   @Inject MovementLists movements;
   @Inject StockLevels levels;
   @Inject StockLots lots;
@@ -152,6 +158,30 @@ public class Lots {
                 "This lot now holds " + Quantity.wire(onHand).toPlainString());
           return counted.subtract(onHand);
         });
+  }
+
+  /**
+   * Gives a lot the code and the date it should have had, whatever it holds and whatever is still
+   * tracked: the record is put right and nothing moves. Nothing merges with another lot.
+   */
+  @Transactional
+  public Results.Lot correct(String subject, long lotId, Requests.LotCorrection input) {
+    var caller = tenants.caller(subject);
+    var of = of(caller, lotId);
+    levels.held(caller.tenantId(), List.of(of.variantId()));
+    Instant at = Times.now(clock);
+    var today = Quotes.today(at);
+    var identity = LotRules.identity(input.code(), input.expiresOn(), today);
+    StockLot lot = StockLot.findById(lotId);
+    var before = new LotRules.Identity(lot.code, lot.expiresOn);
+    lots.rename(lot, identity);
+    auditLog.recordIfChanged(
+        caller,
+        at,
+        Audit.Action.LOT_CORRECTED,
+        Audit.Target.variant(of.product().id, of.variantId()),
+        AuditChanges.lot(before, identity));
+    return LotLists.row(lot, of.variantId(), today);
   }
 
   /** A lot of the business by its id, not loaded, with its variant and the product, held. */

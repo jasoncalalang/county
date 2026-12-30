@@ -34,6 +34,8 @@ components:
           - day_cutoffs
           - blackout_date
           - reorder_point
+          - lot_code
+          - lot_expiry
           - reseller_name
           - reseller_mobile
         from:
@@ -74,6 +76,7 @@ components:
           - stock_tracking_stopped
           - lot_tracking_started
           - lot_tracking_stopped
+          - lot_corrected
           - reorder_point_changed
           - reseller_tier_changed
           - reseller_created
@@ -579,6 +582,18 @@ components:
           $ref: "#/components/schemas/LotView"
         movement:
           $ref: "#/components/schemas/StockMovementView"
+    LotCorrection:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 40
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "The last day it is good, null for none"
+          format: date
     LotCount:
       type: object
       required:
@@ -2605,6 +2620,40 @@ paths:
         "403":
           description: Not Allowed
       summary: Lot
+      security:
+      - SecurityScheme: []
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: lotId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LotCorrection"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotView"
+        "409":
+          description: Another lot of the variant has this code and date
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Correct
       security:
       - SecurityScheme: []
   /api/lots/{lotId}/counts:

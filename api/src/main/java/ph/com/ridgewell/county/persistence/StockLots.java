@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.LotRules;
+import ph.com.ridgewell.county.domain.Refusal;
 
 /**
  * The lots under the levels of a business's variants (ADR 0025), read. Whoever changes one holds
@@ -59,6 +60,20 @@ class StockLots {
     return StockLot.count(
             "id = ?1 and " + SAME, movement.lotId, identity.code(), identity.expiresOn())
         > 0;
+  }
+
+  /** Gives a lot of a held level another code and date, unless another of its lots has them. */
+  void rename(StockLot lot, LotRules.Identity identity) {
+    long others =
+        StockLot.count(
+            "levelId = ?1 and " + SAME + " and id <> ?4",
+            lot.levelId,
+            identity.code(),
+            identity.expiresOn(),
+            lot.id);
+    if (others > 0) throw Refusal.conflict("Another lot has this code and date");
+    lot.code = identity.code();
+    lot.expiresOn = identity.expiresOn();
   }
 
   private static StockLot made(StockLevel level, LotRules.Identity identity, Instant at) {

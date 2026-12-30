@@ -60,7 +60,7 @@ final class LotViews {
         StockViews.row(c.level()), lot(c.lot()), StockViews.movement(c.movement()));
   }
 
-  private static Views.Lot lot(Results.Lot l) {
+  static Views.Lot lot(Results.Lot l) {
     return new Views.Lot(
         l.id(),
         l.variantId(),

@@ -19,7 +19,8 @@ import java.util.stream.Collectors;
  * Which stored values a save changed, as the audit log records them: one function per kind of
  * save, over what the service returns before and after it. Only fields that differ are listed, in
  * a fixed order, and equal values give none, except a reseller's tier and a product's unit, which
- * are decided by id and so may record the same name before and after. Values are text as the
+ * are decided by id and so may record the same name before and after, and a lot's code and date,
+ * which are recorded together. Values are text as the
  * API writes them: money with two decimals, a quantity without trailing zeros,
  * {@code true}/{@code false}, a time as {@code HH:mm} or, with seconds, {@code HH:mm:ss}, weekdays
  * as {@code 1,2,3} ascending; nothing is null.
@@ -86,9 +87,14 @@ public final class AuditChanges {
         one(Audit.Field.REORDER_POINT, quantity(after)));
   }
 
-  /** What names a lot before and after: both or neither, so the entry says which lot it was. */
+  /**
+   * The code and the date of a lot before and after, empty for none. Both are recorded when either
+   * changed: the entry is of the variant, and only they say which of its lots it was.
+   */
   public static List<Audit.Change> lot(LotRules.Identity before, LotRules.Identity after) {
-    throw new UnsupportedOperationException();
+    if (before.equals(after)) return List.of();
+    return diff(
+        values(before), values(after), EnumSet.of(Audit.Field.LOT_CODE, Audit.Field.LOT_EXPIRY));
   }
 
   /**
@@ -175,6 +181,14 @@ public final class AuditChanges {
     var values = nothing();
     values.put(Audit.Field.LABEL, v.label());
     values.put(Audit.Field.ACTIVE, flag(v.active()));
+    return values;
+  }
+
+  private static Map<Audit.Field, String> values(LotRules.Identity lot) {
+    var values = nothing();
+    values.put(Audit.Field.LOT_CODE, lot.code());
+    values.put(
+        Audit.Field.LOT_EXPIRY, lot.expiresOn() == null ? "" : lot.expiresOn().toString());
     return values;
   }
 

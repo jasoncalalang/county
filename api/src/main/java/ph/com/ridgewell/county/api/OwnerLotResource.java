@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -106,6 +107,18 @@ public class OwnerLotResource {
   @Path("lots/{lotId}")
   public Views.LotDetail lot(@PathParam("lotId") long lotId) {
     return LotViews.detail(lists.lot(subject(), lotId));
+  }
+
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("lots/{lotId}")
+  @APIResponse(
+      responseCode = "200",
+      content = @Content(schema = @Schema(implementation = Views.Lot.class)))
+  @APIResponse(responseCode = "409", description = "Another lot of the variant has this code and date")
+  public Views.Lot correct(
+      @PathParam("lotId") long lotId, @NotNull @Valid Inputs.LotCorrection input) {
+    return LotViews.lot(lots.correct(subject(), lotId, input.toRequest()));
   }
 
   @Requires(Access.MEMBER)

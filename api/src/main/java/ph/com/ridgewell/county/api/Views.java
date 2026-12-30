@@ -672,6 +672,7 @@ public final class Views {
                 "stock_tracking_stopped",
                 "lot_tracking_started",
                 "lot_tracking_stopped",
+                "lot_corrected",
                 "reorder_point_changed",
                 "reseller_tier_changed",
                 "reseller_created",
@@ -734,6 +735,8 @@ public final class Views {
                 "day_cutoffs",
                 "blackout_date",
                 "reorder_point",
+                "lot_code",
+                "lot_expiry",
                 "reseller_name",
                 "reseller_mobile"
               })

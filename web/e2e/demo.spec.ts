@@ -5050,3 +5050,19 @@ test("phone: the reseller's lines tables keep ordinary words whole beside a larg
   }
   await page.context().close();
 });
+
+test("the printout of the production run keeps an ordinary unit whole beside a long name", async ({ browser, baseURL, request }) => {
+  const name = "Longganisa Hamonado with extra garlic and brown sugar from Lucban, Quezon";
+  const [link] = await freshBusiness(request, { products: [[name, "pack", 120]], resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const productId = await productIdOf(request, name);
+  const [unitId] = await addUnits(request, "Garapon");
+  expect((await request.put(`${API}/products/${productId}`, { headers: OWNER, data: { name: name, unitId } })).status()).toBe(200);
+  await confirmOrder(request, await placeOrder(request, link, [[name, 9999]]));
+  const page = await signedIn(browser, baseURL!, PAPER);
+  await page.goto("/production-run");
+  await expect(page.getByRole("cell", { name: "Garapon" })).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await shot(page, "ordinary-printout");
+  await expectFits(page, "the printout");
+  expect(await brokenWords(page.getByRole("table")), "broken words").toEqual([]);
+});

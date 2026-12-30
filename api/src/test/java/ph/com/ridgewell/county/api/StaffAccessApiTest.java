@@ -836,6 +836,47 @@ class StaffAccessApiTest {
       stockWalk(w, operation).then().statusCode(201);
   }
 
+  /** Plan PI12, Z1: what only the owner does with lots. */
+  private static final List<String> LOT_SWITCHES =
+      List.of("POST products/{id}/lot-tracking/start", "POST products/{id}/lot-tracking/stop");
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-lots",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-lots")})
+  void staffAreRefusedTheOwnersLotOperationsWhateverTheIdAndNothingIsWritten()
+      throws SQLException {
+    World w = world("access-staff-lots-owner", "access-staff-lots");
+    World other = world("access-staff-lots-other", "access-staff-lots-other-staff");
+    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE);
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, w.variant, "0");
+    }
+    String before = everythingOf(w);
+    String ofOther = everythingOf(other);
+    for (String operation : LOT_SWITCHES)
+      for (World ids : List.of(w, other, nowhere)) refusedAsOwnerOnly(stockWalk(ids, operation));
+    assertEquals(before, everythingOf(w));
+    assertEquals(ofOther, everythingOf(other));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-lots",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-lots")})
+  void theOwnerMakesTheLotCallsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-lots", "access-owner-lots-staff");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, w.variant, "0");
+    }
+    for (String operation : LOT_SWITCHES) stockWalk(w, operation).then().statusCode(200);
+  }
+
   /** Plan PI12, Z2: what every member does with lots. */
   private static final List<String> LOTS = List.of("GET stock/{variantId}/lots");
 
@@ -872,8 +913,9 @@ class StaffAccessApiTest {
       TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
     }
     String before = everythingOf(w);
-    for (String operation : LOTS)
-      stockWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
+    for (List<String> operations : List.of(LOTS, LOT_SWITCHES))
+      for (String operation : operations)
+        stockWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
 

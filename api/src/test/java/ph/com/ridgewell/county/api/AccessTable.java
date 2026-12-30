@@ -93,6 +93,8 @@ final class AccessTable {
           "PUT products/{id}/variants/{variantId}",
           "POST products/{id}/stock-tracking/start",
           "POST products/{id}/stock-tracking/stop",
+          "POST products/{id}/lot-tracking/start",
+          "POST products/{id}/lot-tracking/stop",
           "PUT stock/{variantId}/reorder-point",
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",

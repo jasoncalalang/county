@@ -49,6 +49,28 @@ class LotIsolationTest {
 
   @Test
   @TestSecurity(
+      user = "lot-iso-switch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-switch")})
+  void theLotsOfAnotherBusinessesProductAreNotTurnedOnOrOff() throws SQLException {
+    var b = shop("lot-iso-switch").shop();
+    var a = another();
+    try (Connection c = source.getConnection()) {
+      for (StockShop each : List.of(a.shop(), b)) StockShop.track(c, each.plain(), "5");
+    }
+    var ofA = stored(a);
+    for (long product : new long[] {a.shop().puto(), Long.MAX_VALUE})
+      notFound(LotApi.start(product));
+    for (long product : new long[] {a.shop().tocino(), Long.MAX_VALUE})
+      notFound(LotApi.stop(product));
+    assertEquals(ofA, stored(a));
+    LotApi.start(b.puto()).then().statusCode(200);
+    LotApi.stop(b.puto()).then().statusCode(200);
+    assertEquals(ofA, stored(a));
+  }
+
+  @Test
+  @TestSecurity(
       user = "lot-iso-list",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-list")})

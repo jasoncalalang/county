@@ -197,6 +197,10 @@ class ResourceStructureTest {
         .removeIf(
             operation ->
                 operation.matches("[A-Z]+ (stock(/.*)?|products/\\{id}/stock(-tracking)?(/.*)?)"));
+    // And the lots, which PI12 added after that.
+    before
+        .keySet()
+        .removeIf(operation -> operation.matches("[A-Z]+ products/\\{id}/lot-tracking(/.*)?"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -227,6 +231,7 @@ class ResourceStructureTest {
     areas.put("products/{id}/variants", "OwnerVariantResource");
     areas.put("products/{id}/stock-tracking", "OwnerStockResource");
     areas.put("products/{id}/stock", "OwnerStockResource");
+    areas.put("products/{id}/lot-tracking", "OwnerLotResource");
     areas.put("stock/{variantId}/lots", "OwnerLotResource");
     areas.put("stock", "OwnerStockResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
@@ -401,7 +406,12 @@ class ResourceStructureTest {
   /** Plan PI12, X1. */
   @Test
   void theLotsAreOnlyInTheirOwnAuthenticatedResource() {
-    assertEquals(Set.of("GET stock/{variantId}/lots"), operations("OwnerLotResource"));
+    assertEquals(
+        Set.of(
+            "POST products/{id}/lot-tracking/start",
+            "POST products/{id}/lot-tracking/stop",
+            "GET stock/{variantId}/lots"),
+        operations("OwnerLotResource"));
     Class<?> resource = load(API + "OwnerLotResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }

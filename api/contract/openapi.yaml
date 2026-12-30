@@ -3883,11 +3883,19 @@ paths:
               $ref: "#/components/schemas/ProductionRecord"
         required: true
       responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionRecordView"
         "201":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductionRecordView"
+        "409":
+          description: The key was used for another run
         "401":
           description: Not Authorized
         "403":

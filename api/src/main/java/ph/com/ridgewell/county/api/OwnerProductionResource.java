@@ -43,11 +43,17 @@ public class OwnerProductionResource {
   @POST
   @Path("production-runs")
   @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = Views.ProductionRecord.class)))
+  @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.ProductionRecord.class)))
+  @APIResponse(responseCode = "409", description = "The key was used for another run")
   public Response record(@NotNull @Valid Inputs.ProductionRecord input) {
-    return Response.status(201)
-        .entity(ProductionViews.record(production.record(subject(), input.toRequest())))
+    var outcome = production.record(subject(), input.toRequest());
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(ProductionViews.record(outcome.run()))
         .build();
   }
 }

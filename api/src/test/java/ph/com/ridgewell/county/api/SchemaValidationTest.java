@@ -51,6 +51,15 @@ class SchemaValidationTest {
       assertTrue(mapped.contains(entity), entity + " is not mapped");
   }
 
+  /** Plan PI13, B4: the tables of production runs are mapped, so the check above covers them. */
+  @Test
+  void productionRunsAreMappedAndSoValidated() {
+    var mapped =
+        sessions.getMetamodel().getEntities().stream().map(entity -> entity.getName()).toList();
+    for (String entity : java.util.List.of("ProductionRun", "ProductionRunLine"))
+      assertTrue(mapped.contains(entity), entity + " is not mapped");
+  }
+
   @Test
   void aColumnMissingFromTheRunSchemaIsRefused() throws Exception {
     try (Connection c = source.getConnection()) {

@@ -485,7 +485,7 @@ always stop. Its answers of 2026-12-30 are Claude's, under Jason's delegation of
 One thing is left for the next item with a migration, or a later ADR: a receipt or a sort sent again after its lot was corrected is a 409, not the
 replay ADR 0025 has for a request sent twice (section 10, 2 of the plan).
 
-Recipes (PI13) have no ADR of their own: ADR 0020 accepts the increment and ADR 0023 has the stock they read. The 33 decisions in section 6 of the plan
+Recipes (PI13) have no ADR of their own: ADR 0020 accepts the increment and ADR 0023 has the stock they read. The 34 decisions in section 6 of the plan
 (`docs/superpowers/plans/2026-12-30-recipes.md`) are Claude's, under Jason's delegation of 2026-12-30, and so are these three of the build of PR A. He can overrule any of them:
 
 - `RecipeRules` refuses a quantity above 1,000,000,000,000,000,000, so that a number written as `1e400` is never expanded. No order comes near it. Overrule by raising the bound.
@@ -503,7 +503,8 @@ The build of PR B made these, Claude's too, under the same delegation:
 - A lot refused where the form shows no fields for one (lots were turned on while it was open) is said under the form. Overrule by reading the form anew.
 - The year 0000 is refused in the dates of a request body that go by a day (a lot's expiry, and a run's and its day), because PostgreSQL has none and the run sent again would not be the one stored. No date anybody means is touched.
 
-Open for Jason, and not in the way of the build: whether a count is enough to undo a production run; whether finished goods on hand come off what is to make; whether the cap of 50
+Open for Jason, and not in the way of the build: whether a count is enough to undo a production run (it mends the stock, and
+the day still says "made 96 of 96" with 0 left when 60 were made); whether finished goods on hand come off what is to make; whether the cap of 50
 lots gives way for production; what a batch that is a total loss is recorded as; whether a second variant of a product that is not for sale can be made without a price; whether
 staff read every recipe; and whether an ingredient that is itself sold, which ADR 0023 does not describe, needs an ADR.
 

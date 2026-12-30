@@ -502,7 +502,8 @@ cannot. Being short of an ingredient refuses nothing: on hand goes below 0, as a
 from no lot.
 `forDate` is the delivery date it was made for, or absent. `GET /production-run` has for each row `made`, the sum of the runs for that date and variant, and `left`, never below 0; both are null for a row without a variant or whose unit now
 is not that of its lines. `ingredients` is what is left takes: an ingredient that nothing left needs is not listed. A recipe says of its product `tracked` and `lotsTracked`, and of each ingredient `tracked`, `onHand` and `expired`.
-`GET /production-runs?limit=&after=` has the runs newest first, without their lines, and `GET /production-runs/{id}` one of them; another business's is 404. No run is changed or removed: a mistake is mended by a count.
+`GET /production-runs?limit=&after=` has the runs newest first, without their lines, and `GET /production-runs/{id}` one of them; another business's is 404. No run is changed or removed. A count mends the stock after a mistake, and nothing mends the day: a run typed as 96
+when 60 were made for a date leaves `made` 96 and `left` 0 there, whatever is counted. One typed too low is made good by a second run of the rest.
 Deploy note: V24 is expand-only, and the recipes release starts on it, see `deploy/README.md`, "Rolling back from the production runs release". Keep `V24__production_runs.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,

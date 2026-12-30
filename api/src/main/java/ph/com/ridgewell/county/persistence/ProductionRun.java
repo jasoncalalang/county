@@ -15,7 +15,8 @@ import org.hibernate.annotations.Immutable;
 
 /**
  * How much of a variant was made, by whom and when (plan PI13), under the names of that moment.
- * Never updated or deleted, which the database also refuses; a count puts a mistake right.
+ * Never updated or deleted, which the database also refuses. After a mistake a count puts the stock
+ * right, and nothing what the day says was made for it.
  */
 @Entity
 @Immutable

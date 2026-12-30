@@ -20,4 +20,12 @@ final class RecipeApi {
         .body(body)
         .post("/api/products/not-for-sale");
   }
+
+  static String path(long product, long variant) {
+    return "/api/products/" + product + "/variants/" + variant + "/recipe";
+  }
+
+  static Response recipe(long product, long variant) {
+    return given().basePath("").get(path(product, variant));
+  }
 }

@@ -44,6 +44,7 @@ final class AccessTable {
           "GET production-run",
           "GET products",
           "GET products/{id}/stock",
+          "GET products/{id}/variants/{variantId}/recipe",
           "GET stock",
           "GET stock/{variantId}/open-orders",
           "GET stock/{variantId}/movements",

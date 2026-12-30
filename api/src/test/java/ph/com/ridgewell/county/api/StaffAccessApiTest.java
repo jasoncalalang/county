@@ -998,6 +998,20 @@ class StaffAccessApiTest {
       stockWalk(w, operation).then().statusCode(is(oneOf(200, 201, 204)));
   }
 
+  /** Plan PI13, A28: what every member reads of recipes. */
+  private static final List<String> RECIPES =
+      List.of("GET products/{id}/variants/{variantId}/recipe");
+
+  @Test
+  @TestSecurity(
+      user = "access-member-recipes",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-recipes")})
+  void aStaffMemberReadsTheRecipes() throws SQLException {
+    World w = world("access-member-recipes-owner", "access-member-recipes");
+    for (String operation : RECIPES) stockWalk(w, operation).then().statusCode(200);
+  }
+
   // Plan PI13, A29
   @Test
   @TestSecurity(
@@ -1010,8 +1024,9 @@ class StaffAccessApiTest {
       TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
     }
     String before = everythingOf(w);
-    for (String operation : OWNERS_RECIPES)
-      stockWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
+    for (List<String> operations : List.of(OWNERS_RECIPES, RECIPES))
+      for (String operation : operations)
+        stockWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
 

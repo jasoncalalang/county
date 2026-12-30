@@ -855,6 +855,35 @@ export interface ReorderPointInput {
   reorderPoint: number | null;
 }
 
+/** Who the business buys from (plan PI14). Only the owner reads one. */
+export interface SupplierView {
+  id: number;
+  name: string;
+  /** Who to ask for; this, the address and the note are empty for none. */
+  contactName: string;
+  mobile: string | null;
+  email: string | null;
+  address: string;
+  note: string;
+  /** A retired one takes no new purchase order. */
+  active: boolean;
+}
+
+/** The whole of a supplier: what is left out is none. */
+export interface SupplierInput {
+  name: string;
+  contactName?: string;
+  mobile?: string;
+  email?: string;
+  address?: string;
+  note?: string;
+}
+
+export interface SupplierEditInput extends SupplierInput {
+  /** Left out, the stored state is kept. */
+  active?: boolean;
+}
+
 /** The areas of the audit log, as `GET /audit-log?area=` takes them. */
 export type AuditArea = "catalog" | "resellers" | "settings" | "staff" | "quotes";
 

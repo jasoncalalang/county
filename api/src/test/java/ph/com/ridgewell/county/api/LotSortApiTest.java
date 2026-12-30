@@ -104,6 +104,7 @@ class LotSortApiTest {
         .body("items.reason", contains("lotted", "lotted", "opening"))
         .body("items.change", contains(3, -3, 4))
         .body("items.onHandAfter", contains(4, 1, 4))
+        .body("items.note", contains("Top shelf", "", ""))
         .body("items.lotId", contains(is(lot), nullValue(), nullValue()));
     sort(s.small(), "1", "a1", "2027-02-20")
         .then()

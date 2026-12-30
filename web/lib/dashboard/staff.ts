@@ -14,10 +14,13 @@ export const removeWarning =
 const ADDRESS = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const ADDRESS_MAX = 254;
 
+/** Whether the API takes this as a person's address. */
+export const isAddress = (text: string): boolean => text.length <= ADDRESS_MAX && ADDRESS.test(text);
+
 /** Reads the invite form into a request, or the message for the address. The API folds the case. */
 export function readInviteForm(data: FormData): { ok: true; input: InvitationInput } | { ok: false; errors: InviteErrors } {
   const email = String(data.get("email") ?? "").trim();
-  if (email.length > ADDRESS_MAX || !ADDRESS.test(email)) return { ok: false, errors: { email: INVITE_ADDRESS_MESSAGE } };
+  if (!isAddress(email)) return { ok: false, errors: { email: INVITE_ADDRESS_MESSAGE } };
   return { ok: true, input: { email } };
 }
 

@@ -7,14 +7,16 @@ import type { LotDetailView, StockMovementView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { lotName } from "@/lib/dashboard/lots";
+import { isOwner } from "@/lib/dashboard/roles";
 import { idIn, stockName, stockPath } from "@/lib/dashboard/stock";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { formatDate, manilaDate } from "@/lib/format";
 import { Freshness } from "../../../_components/freshness";
 import { LoadMore } from "../../../_components/load-more";
+import { useLotCorrection } from "../../../_components/lot-correct-dialog";
 import { LotMark } from "../../../_components/lots-table";
-import { Placeholder } from "../../../_components/shell";
+import { Placeholder, useShell } from "../../../_components/shell";
 import { LotHistory } from "../../../_components/stock-history";
 import ui from "../../../../ui.module.css";
 
@@ -40,8 +42,10 @@ function Lot({ lotId }: { lotId: number }) {
   const api = useApi();
   const options = { enabled: api.ready, pollMs: POLL_MS };
   const fetchLot = useCallback(() => api.get<LotDetailView>(`/lots/${lotId}`), [api, lotId]);
-  const { data: lot, error, loadedAt, failures } = useLoad(fetchLot, options);
+  const { role } = useShell();
+  const { data: lot, error, reload, loadedAt, failures } = useLoad(fetchLot, options);
   const history = useRows<StockMovementView>(api.get, `/lots/${lotId}/movements`, {}, options);
+  const { ask, dialog } = useLotCorrection(reload);
 
   if (hasStatus(error, 404)) return <NotFound />;
   if (!lot) return <Placeholder />;
@@ -53,6 +57,11 @@ function Lot({ lotId }: { lotId: number }) {
       </Link>
       <div className={ui.pageHeader}>
         <h1 className={ui.title}>{lotName(lot)}</h1>
+        {isOwner(role) && (
+          <button type="button" className={ui.secondary} onClick={() => ask(lot)}>
+            Correct
+          </button>
+        )}
       </div>
       <p className={ui.note}>
         <Link href={stockPath({ id: lot.variantId, productId: lot.productId })}>{stockName(lot)}</Link>
@@ -72,6 +81,7 @@ function Lot({ lotId }: { lotId: number }) {
         <LoadMore more={history.more} loading={history.loading} onClick={history.loadMore} />
       </section>
       <Freshness updatedAt={loadedAt} failures={failures} />
+      {dialog}
     </>
   );
 }

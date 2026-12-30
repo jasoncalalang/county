@@ -214,6 +214,11 @@ describe("the lots of an order", () => {
     ]);
   });
 
+  it("say of a product with no lots that it was without one, on an order that has some of another's", () => {
+    const longganisa = of({ variantId: 12, productName: "Longganisa", variantLabel: "", unitName: "Kilo", lotId: null, code: null, expiresOn: null, quantity: 1.25 });
+    expect(orderLots([of({}), longganisa]).map(({ name, lot }) => `${name}: ${lot}`)).toEqual(["Tocino · 250 g: A1, expires 20 Feb 2027", "Longganisa: Without a lot"]);
+  });
+
   it("are none when nothing of it was of a lot: the goods of a product with lots off are not said to lack one", () => {
     expect(orderLots([of({ lotId: null, code: null, expiresOn: null })])).toEqual([]);
     expect(orderLots([])).toEqual([]);

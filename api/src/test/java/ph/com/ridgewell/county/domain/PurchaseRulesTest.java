@@ -89,7 +89,19 @@ class PurchaseRulesTest {
             Status.ORDERED, "cancelled",
             Status.CLOSED, "This purchase order is now closed",
             Status.CANCELLED, "This purchase order is now cancelled"),
-        moves(PurchaseRules::cancelled));
+        moves(current -> PurchaseRules.cancelled(current, false)));
+  }
+
+  // R4
+  @Test
+  void whatSomethingWasReceivedOfIsClosedAndNotCancelled() {
+    assertEquals(
+        Map.of(
+            Status.DRAFT, "cancelled",
+            Status.ORDERED, "Goods were received: close it instead",
+            Status.CLOSED, "This purchase order is now closed",
+            Status.CANCELLED, "This purchase order is now cancelled"),
+        moves(current -> PurchaseRules.cancelled(current, true)));
   }
 
   // R2

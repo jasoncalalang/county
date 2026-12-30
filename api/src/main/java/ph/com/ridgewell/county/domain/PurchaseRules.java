@@ -60,6 +60,11 @@ public final class PurchaseRules {
     return moved(current, Set.of(Status.DRAFT, Status.ORDERED), Status.CANCELLED);
   }
 
+  /** The same, unless something was received of it. */
+  public static Status cancelled(Status current, boolean anyReceived) {
+    throw new UnsupportedOperationException();
+  }
+
   /** Goods came for an ordered one, which the last of them closes. */
   public static Status received(Status current, boolean complete) {
     return moved(current, Set.of(Status.ORDERED), complete ? Status.CLOSED : Status.ORDERED);

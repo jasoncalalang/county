@@ -9,6 +9,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.PurchaseApi.came;
 import static ph.com.ridgewell.county.api.PurchaseApi.cancelOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.closeOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.order;
@@ -16,9 +17,12 @@ import static ph.com.ridgewell.county.api.PurchaseApi.orderId;
 import static ph.com.ridgewell.county.api.PurchaseApi.orderedId;
 import static ph.com.ridgewell.county.api.PurchaseApi.placeOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.readOrder;
+import static ph.com.ridgewell.county.api.PurchaseApi.receipt;
+import static ph.com.ridgewell.county.api.PurchaseApi.receive;
 import static ph.com.ridgewell.county.api.PurchaseApi.saveSupplier;
 import static ph.com.ridgewell.county.api.PurchaseApi.supplier;
 import static ph.com.ridgewell.county.api.PurchaseApi.with;
+import static ph.com.ridgewell.county.api.PurchaseApi.without;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -316,5 +320,70 @@ class PurchaseOrderStatusApiTest {
         .body("closedByName", nullValue())
         .body("$", hasKey("closedByRole"))
         .body("closedByRole", nullValue());
+  }
+
+  // C10
+  @Test
+  @TestSecurity(
+      user = "po-received",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-received")})
+  void whatIsClosedShortKeepsWhatCameAndTheOwnerSeesIt() throws SQLException {
+    var s = shop("po-received");
+    long id = orderedId(order(s.supplier(), s.tenSacks()));
+    long line = readOrder(id).jsonPath().getLong("lines[0].id");
+    readOrder(id)
+        .then()
+        .body("progress", is("none"))
+        .body("lines.received", contains(0))
+        .body("lines.outstanding", contains(250))
+        .body("receipts", hasSize(0));
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.flour().variant(), "0");
+      TestSql.execute(c, "UPDATE app_user SET display_name = 'Jo' WHERE id = ?", owner(s));
+    }
+    receive(id, receipt(came(line, "100.5", "0"))).then().statusCode(201);
+    clock.pin(LATER);
+    receive(id, without(receipt(came(line, "50", "100.5")), "reference")).then().statusCode(201);
+    readOrder(id).then().body("status", is("ordered")).body("progress", is("partly"));
+    closeOrder(id)
+        .then()
+        .statusCode(200)
+        .body("status", is("closed"))
+        .body("progress", is("partly"))
+        .body("lines.baseQuantity", contains(250))
+        .body("lines.received", contains(150.5f))
+        .body("lines.outstanding", contains(99.5f))
+        .body("receipts", hasSize(2))
+        .body("receipts.at", contains("2027-01-05T02:00:00Z", "2027-01-06T01:30:00Z"))
+        .body("receipts.reference", contains("DR 1042", ""))
+        .body("receipts.actorName", contains("Jo", "Jo"))
+        .body("receipts.actorRole", contains("owner", "owner"))
+        .body("receipts[0].lines.lineId", contains((int) line))
+        .body("receipts[0].lines.baseQuantity", contains(100.5f))
+        .body("receipts[0].lines.lotCode", contains(""));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("received 100.5 100.5", "received 50 150.5"),
+          StockShop.movements(c, s.flour().variant()));
+    }
+  }
+
+  // C10
+  @Test
+  @TestSecurity(
+      user = "po-cancel-received",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-cancel-received")})
+  void whatGoodsCameForIsNotCancelled() throws SQLException {
+    var s = shop("po-cancel-received");
+    long id = orderedId(order(s.supplier(), s.tenSacks()));
+    long line = readOrder(id).jsonPath().getLong("lines[0].id");
+    receive(id, receipt(came(line, "100", "0"))).then().statusCode(201);
+    var before = stored(s);
+    refused(cancelOrder(id), "Goods were received: close it instead");
+    assertEquals(before, stored(s));
+    closeOrder(id).then().statusCode(200);
+    refused(cancelOrder(id), "This purchase order is now closed");
   }
 }

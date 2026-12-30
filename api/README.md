@@ -610,8 +610,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   taken in this order. Add a line here in the PR that adds a target.
   1. `price_tier`: assigning a reseller's tier share-locks it after the reseller, so a
      concurrent deactivation commits first.
-  2. `quote`: accepting locks it after the reseller and business, and the stock levels (4) after it (it locks no
-     product, since the order copies the quote's captured prices); the order it inserts is not a
+  2. `quote`: accepting locks it after the reseller and business, and the stock levels (4) after it (it takes no
+     lock on a product itself, since the order copies the quote's captured prices; the lines it inserts key-share lock
+     theirs, see 4); the order it inserts is not a
      lock target. Send, cancel and decline lock only the quote. Creating a quote takes no
      quote lock: it share-locks the reseller, locks the business for the quote number,
      then share-locks products by ascending id. It resolves the caller by ids only

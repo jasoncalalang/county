@@ -1,7 +1,7 @@
 "use client";
 // The form of a purchase order (plan PI14): a new one, or one that is still a draft.
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProductView, PurchaseLastLineView, PurchaseOrderView, SupplierView, UnitView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadRows } from "@/lib/dashboard/paging";
@@ -85,6 +85,8 @@ function Form({ order, onStored, moves, goods, suppliers, units }: Props & Choic
   // An earlier press of a new one, whose answer was lost: the form is of that draft from then on.
   const [earlier, setEarlier] = useState<{ order: PurchaseOrderView; message: string } | null>(null);
   const [errors, setErrors] = useState<PurchaseErrors>({});
+  // The router keeps the form once its page is left: what was typed stays, why it was refused may no longer be so.
+  useEffect(() => () => setErrors({}), []);
   const [busy, setBusy] = useState(false);
   const stored = order ?? earlier?.order ?? null;
   const last = useLastLines(draft.supplierId);

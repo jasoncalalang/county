@@ -6397,7 +6397,7 @@ test("recipes: each size has its own", async ({ browser, baseURL, request }) => 
   const { tocino } = await recipeBusiness(request);
   const page = await signedIn(browser, baseURL!);
   await page.goto(`/products/${tocino}/recipe`);
-  const size = page.getByLabel("Variant");
+  const size = page.getByLabel("Variant", { exact: true });
   await expect(size.locator("option:checked")).toHaveText("250 g");
   await expect(page.getByLabel("A batch makes")).toHaveValue("48");
   await size.selectOption("500 g");
@@ -6423,7 +6423,7 @@ test("recipes: staff read them and have no control", async ({ browser, baseURL, 
   await shot(page, "recipe-staff");
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
-  await page.getByLabel("Variant").selectOption("500 g");
+  await page.getByLabel("Variant", { exact: true }).selectOption("500 g");
   await expect(page.getByText("No recipe yet. The owner writes it.")).toBeVisible();
   expect((await request.delete(`${API}/products/${tocino}/variants/1/recipe`, { headers: OWNER })).status()).toBe(403);
 });

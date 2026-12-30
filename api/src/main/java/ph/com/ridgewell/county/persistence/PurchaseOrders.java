@@ -44,7 +44,7 @@ public class PurchaseOrders {
     long tenant = caller.tenantId();
     var business = tenants.locked(caller);
     var spent = byKey(tenant, idempotencyKey);
-    if (spent.isPresent()) return new Outcome(true, stored(spent.get()));
+    if (spent.isPresent()) return new Outcome(true, PurchaseLists.stored(spent.get()));
     var supplier = supplier(tenant, draft.supplierId());
     var goods = PurchaseGoods.held(tenant, draft.lines());
     // Read after the locks: a request that waited acts when it got them.
@@ -81,14 +81,6 @@ public class PurchaseOrders {
   private static Optional<PurchaseOrder> byKey(long tenant, UUID key) {
     return PurchaseOrder.find("tenantId = ?1 and idempotencyKey = ?2", tenant, key)
         .firstResultOptional();
-  }
-
-  private static Purchases.Order stored(PurchaseOrder order) {
-    return PurchaseLists.order(
-        order,
-        Supplier.<Supplier>findById(order.supplierId).name,
-        PurchaseOrderLine.list(
-            "tenantId = ?1 and poId = ?2 order by id", order.tenantId, order.id));
   }
 
   /** A supplier of the business that a draft may name. */

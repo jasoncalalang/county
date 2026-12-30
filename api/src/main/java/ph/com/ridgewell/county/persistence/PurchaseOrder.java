@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.PurchaseRules;
 
@@ -63,4 +64,8 @@ public class PurchaseOrder extends PanacheEntityBase {
 
   /** One more at each edit of the draft. */
   public int revision = 1;
+
+  static Optional<PurchaseOrder> inTenant(long tenant, long id, LockModeType lock) {
+    return find("tenantId = ?1 and id = ?2", tenant, id).withLock(lock).singleResultOptional();
+  }
 }

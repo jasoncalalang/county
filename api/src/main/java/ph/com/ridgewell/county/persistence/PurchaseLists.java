@@ -2,10 +2,12 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.util.List;
 import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.Purchases;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Wire;
 
 /** What is read of the suppliers and of what is ordered of them (plan PI14). It locks nothing. */
@@ -26,6 +28,23 @@ public class PurchaseLists {
   static Purchases.Supplier supplier(Supplier s) {
     return new Purchases.Supplier(
         s.id, s.name, s.contactName, s.mobile, s.email, s.address, s.note, s.active);
+  }
+
+  /** One purchase order of the business. */
+  @Transactional
+  public Purchases.Order one(String subject, long id) {
+    return stored(
+        PurchaseOrder.inTenant(tenants.caller(subject).tenantId(), id, LockModeType.NONE)
+            .orElseThrow(Refusal::notFound));
+  }
+
+  /** A purchase order as it is stored, with its lines in the order they were sent. */
+  static Purchases.Order stored(PurchaseOrder order) {
+    return order(
+        order,
+        Supplier.<Supplier>findById(order.supplierId).name,
+        PurchaseOrderLine.list(
+            "tenantId = ?1 and poId = ?2 order by id", order.tenantId, order.id));
   }
 
   /** A purchase order with its lines; the supplier's name of now stands until one is captured. */

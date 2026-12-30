@@ -4,8 +4,10 @@ import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -13,6 +15,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.PurchaseLists;
 import ph.com.ridgewell.county.persistence.PurchaseOrders;
 
 /** What the business orders of its suppliers, and what it pays: the owner's alone (plan PI14). */
@@ -22,6 +25,7 @@ import ph.com.ridgewell.county.persistence.PurchaseOrders;
 @Tag(name = "Owner Resource")
 public class OwnerPurchaseOrderResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
+  @Inject PurchaseLists lists;
   @Inject PurchaseOrders orders;
 
   private String subject() {
@@ -43,5 +47,12 @@ public class OwnerPurchaseOrderResource {
     return Response.status(outcome.replay() ? 200 : 201)
         .entity(PurchaseViews.order(outcome.order()))
         .build();
+  }
+
+  @Requires(Access.OWNER)
+  @GET
+  @Path("purchase-orders/{id}")
+  public PurchaseViews.PurchaseOrder one(@PathParam("id") long id) {
+    return PurchaseViews.order(lists.one(subject(), id));
   }
 }

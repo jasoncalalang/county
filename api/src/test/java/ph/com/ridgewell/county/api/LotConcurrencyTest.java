@@ -22,7 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 
-/** Two that move one variant's lots at once, on real locks (plan PI12, K1 to K7). */
+/** Two that move one variant's lots at once, on real locks (plan PI12, K1 to K8). */
 @QuarkusTest
 class LotConcurrencyTest {
   @Inject AgroalDataSource source;
@@ -80,6 +80,37 @@ class LotConcurrencyTest {
     assertEquals(List.of("A1 2027-02-20 5"), LotApi.lots(s.small()));
     try (Connection c = source.getConnection()) {
       assertEquals(List.of("received 5 5"), StockShop.movements(c, s.small()));
+    }
+  }
+
+  // K8
+  @Test
+  @TestSecurity(
+      user = "lot-sort-two",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-sort-two")})
+  void twoSortsAtOncePutNoMoreIntoALotThanIsInNone() throws Exception {
+    var s = shop("lot-sort-two");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.small(), "4");
+    }
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.small()),
+            true,
+            List.of(
+                () -> LotApi.sort(s.small(), "3", "A1", "2027-02-20"),
+                () -> LotApi.sort(s.small(), "3", "A1", "2027-02-20")));
+
+    assertEquals(
+        List.of(201, 422), answers.stream().map(Response::statusCode).sorted().toList());
+    for (Response answer : answers)
+      if (answer.statusCode() == 422)
+        answer.then().body("errors.quantity", is("Only 1 without a lot"));
+    assertEquals(List.of("A1 2027-02-20 3"), LotApi.lots(s.small()));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("lotted -3 1", "lotted 3 4"), StockShop.movements(c, s.small()));
     }
   }
 

@@ -183,8 +183,9 @@ export function ingredientText(ingredient: ProductionIngredientView): string {
   return [`needs ${needed} ${unit}`, stockText(ingredient) ?? "not tracked", ...(shortBy ? [`short by ${shortBy}`] : [])].join(", ");
 }
 
-/** What the day takes, with the rows it leaves out for want of a recipe; null when there is nothing to show. */
+/** What the day takes, with the rows still to make that it leaves out for want of a recipe; null when there is nothing to show. */
 export function ingredientsOfDay({ ingredients, lines }: ProductionRunView): { needs: ProductionIngredientView[]; without: string[] } | null {
   if (!ingredients?.length) return null;
-  return { needs: ingredients, without: lines.filter(({ recipe }) => !recipe).map(({ productName, variantLabel }) => lineName(productName, variantLabel)) };
+  const uncounted = lines.filter(({ recipe, left }) => !recipe && left !== 0);
+  return { needs: ingredients, without: uncounted.map(({ productName, variantLabel }) => lineName(productName, variantLabel)) };
 }

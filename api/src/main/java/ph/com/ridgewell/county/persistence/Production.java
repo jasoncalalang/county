@@ -1,6 +1,5 @@
 package ph.com.ridgewell.county.persistence;
 
-import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
 import static ph.com.ridgewell.county.persistence.StockMoves.within;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -14,9 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.RecipeRules;
@@ -36,30 +33,13 @@ public class Production {
 
   @Inject Clock clock;
   @Inject StockLevels levels;
-  @Inject StockLots lots;
   @Inject ProductionLists lists;
+  @Inject ProductionMoves moves;
   @Inject ProductionReplays replays;
   @Inject Recipes recipes;
   @Inject Tenants tenants;
 
   private static final String NO_LOTS = "Lots are not tracked for this product";
-
-  /** What a run keeps of what a variant is called. */
-  private record Named(String product, String label, String unit) {}
-
-  /** A variant of a product this transaction holds. */
-  private record Goods(Product product, Named named, boolean fractional) {
-    static Goods of(Product product, long variant) {
-      var unit = Unit.<Unit>findById(product.unitId);
-      return new Goods(
-          product,
-          new Named(
-              product.name,
-              ProductVariant.of(product, variant).orElseThrow(Refusal::notFound).label,
-              unit.name),
-          unit.fractional);
-    }
-  }
 
   /**
    * Adds what was made to the stock of its variant and takes what went in from that of each
@@ -71,8 +51,8 @@ public class Production {
   public Outcome record(String subject, Requests.ProductionRecord input) {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
-    var goods = held(tenant, variants(input));
-    var tracked = tracked(levels.held(tenant, goods.keySet()), goods);
+    var goods = ProductionGoods.held(tenant, input);
+    var tracked = ProductionGoods.tracked(levels.held(tenant, goods.keySet()), goods);
     var spent = replays.of(tenant, input);
     if (spent.isPresent()) return new Outcome(true, lists.of(spent.get()));
     Instant at = Times.now(clock);
@@ -86,14 +66,13 @@ public class Production {
     var run = run(caller, input, made, produced, lot, batch, at);
     var lines = lines(run, used, goods, batch);
     lines.forEach(line -> line.persist());
-    add(run, tracked, lot, caller, at);
-    take(run, tracked, lines, caller, at);
+    moves.write(run, lot, lines, tracked, caller, at);
     return new Outcome(false, lists.of(run));
   }
 
   /** How much of each ingredient went in, by variant: each once, and never what was made. */
   private static Map<Long, BigDecimal> used(
-      Requests.ProductionRecord input, Map<Long, Goods> goods) {
+      Requests.ProductionRecord input, Map<Long, ProductionGoods> goods) {
     Map<Long, BigDecimal> used = new HashMap<>();
     for (int i = 0; i < input.lines().size(); i++) {
       var line = input.lines().get(i);
@@ -139,32 +118,10 @@ public class Production {
           () -> StockRules.adjusted(level.onHand, StockRules.Reason.PRODUCED, produced));
   }
 
-  /** What was made and what went in. */
-  private static Set<Long> variants(Requests.ProductionRecord input) {
-    Set<Long> variants = new TreeSet<>();
-    variants.add(input.variantId());
-    for (var line : input.lines()) variants.add(line.ingredientVariantId());
-    return variants;
-  }
-
-  /** These variants of the business, by id, their products locked by ascending id. */
-  private static Map<Long, Goods> held(long tenant, Set<Long> variants) {
-    Map<Long, Long> ids = new HashMap<>();
-    for (long variant : variants)
-      ids.put(variant, ProductVariant.productOf(tenant, variant).orElseThrow(Refusal::notFound));
-    Map<Long, Product> products = new HashMap<>();
-    for (long id : new TreeSet<>(ids.values()))
-      products.put(
-          id, Product.inTenant(tenant, id, PESSIMISTIC_READ).orElseThrow(Refusal::notFound));
-    Map<Long, Goods> goods = new HashMap<>();
-    ids.forEach((variant, product) -> goods.put(variant, Goods.of(products.get(product), variant)));
-    return goods;
-  }
-
   private static ProductionRun run(
       Caller caller,
       Requests.ProductionRecord input,
-      Goods goods,
+      ProductionGoods goods,
       BigDecimal produced,
       Optional<LotRules.Identity> lot,
       Recipes.Batch batch,
@@ -197,7 +154,7 @@ public class Production {
   private static List<ProductionRunLine> lines(
       ProductionRun run,
       Map<Long, BigDecimal> used,
-      Map<Long, Goods> goods,
+      Map<Long, ProductionGoods> goods,
       Recipes.Batch batch) {
     Map<Long, ProductionRunLine> lines = new TreeMap<>();
     if (batch != null)
@@ -207,7 +164,7 @@ public class Production {
             line(
                 run,
                 of.ingredientVariantId(),
-                new Named(of.productName(), of.variantLabel(), of.unitName()),
+                new ProductionGoods.Named(of.productName(), of.variantLabel(), of.unitName()),
                 RecipeRules.needed(
                     of.quantity(), run.produced, batch.yield(), of.fractional())));
     for (var each : used.entrySet())
@@ -219,7 +176,7 @@ public class Production {
 
   /** An ingredient of a run of which nothing was used. */
   private static ProductionRunLine line(
-      ProductionRun run, long ingredient, Named named, BigDecimal planned) {
+      ProductionRun run, long ingredient, ProductionGoods.Named named, BigDecimal planned) {
     var line = new ProductionRunLine();
     line.tenantId = run.tenantId;
     line.runId = run.id;
@@ -230,45 +187,5 @@ public class Production {
     line.planned = planned;
     line.used = BigDecimal.ZERO;
     return line;
-  }
-
-  /** The held levels of what is tracked, by variant. */
-  private static Map<Long, StockLevel> tracked(List<StockLevel> held, Map<Long, Goods> goods) {
-    Map<Long, StockLevel> tracked = new HashMap<>();
-    for (var level : held)
-      if (goods.get(level.variantId).product().stockTracked) tracked.put(level.variantId, level);
-    return tracked;
-  }
-
-  /** Adds what was made to its lot, found or made, or to the goods in none; if it is tracked. */
-  private void add(
-      ProductionRun run,
-      Map<Long, StockLevel> tracked,
-      Optional<LotRules.Identity> lot,
-      Caller caller,
-      Instant at) {
-    var level = tracked.get(run.variantId);
-    if (level == null) return;
-    var change = StockLevels.Change.produced(run.produced, run.id);
-    if (lot.isPresent())
-      levels.moveLot(level, lots.named(level, lot.get(), at), change, caller, at);
-    else levels.move(level, change, caller, at);
-  }
-
-  /** Takes what went in of each ingredient that is tracked. */
-  private void take(
-      ProductionRun run,
-      Map<Long, StockLevel> tracked,
-      List<ProductionRunLine> lines,
-      Caller caller,
-      Instant at) {
-    for (var line : lines)
-      if (line.used.signum() > 0 && tracked.containsKey(line.ingredientVariantId))
-        levels.takeFirstExpiring(
-            tracked.get(line.ingredientVariantId),
-            StockLevels.Change.used(line.used, run.id),
-            Quotes.today(at),
-            caller,
-            at);
   }
 }

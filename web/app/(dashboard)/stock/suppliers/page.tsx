@@ -10,6 +10,7 @@ import { sortSuppliers, supplierEdit, supplierFailure } from "@/lib/dashboard/su
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatMobile } from "@/lib/format";
 import { OwnerOnly } from "../../_components/owner-only";
+import { StockTabs } from "../../_components/section-tabs";
 import { Placeholder, useShell } from "../../_components/shell";
 import { SupplierDialog } from "../../_components/supplier-dialog";
 import ui from "../../../ui.module.css";
@@ -69,6 +70,7 @@ function Suppliers() {
 
   return (
     <>
+      <StockTabs owner />
       <Link href="/stock/purchase-orders" className={ui.back}>
         ← Purchase orders
       </Link>

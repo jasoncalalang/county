@@ -4846,3 +4846,112 @@ for (const [what, name, label, unit] of STOCK_NAMES) {
     await shot(page, `stock-history-phone-${name.length}`);
   });
 }
+
+// Long words (SF2). The widest text the API accepts, with no place to wrap: a name of 80, a label of 40 and a unit of 20.
+const WIDE_NAME = unbroken("W", 80);
+const WIDE_LABEL = unbroken("W", 40);
+const WIDE_UNIT = unbroken("W", 20);
+const WIDE_SEED: Seed = { products: [[WIDE_NAME, "pack", 210]], resellers: [["Aling Rosa", "0917 123 4567"]] };
+
+/** Gives the first variant of a product its label. */
+async function labelFirst(request: APIRequestContext, productId: number, label: string) {
+  const variantId = await variantOf(request, productId);
+  expect((await request.put(`${API}/products/${productId}/variants/${variantId}`, { headers: OWNER, data: { label, active: true } })).status()).toBe(200);
+}
+
+/** The wide product, sold by the wide unit in the wide label, and Aling Rosa's link. */
+async function wideBusiness(request: APIRequestContext, { minOrderQuantity = 0, seed = WIDE_SEED } = {}): Promise<string> {
+  const [link] = await freshBusiness(request, seed);
+  const productId = await productIdOf(request, WIDE_NAME);
+  const [unitId] = await addUnits(request, WIDE_UNIT);
+  expect((await request.put(`${API}/products/${productId}`, { headers: OWNER, data: { name: WIDE_NAME, unitId, minOrderQuantity } })).status()).toBe(200);
+  await labelFirst(request, productId, WIDE_LABEL);
+  return link;
+}
+
+/** A reseller's phone with JavaScript off. */
+async function resellerPhone(browser: Browser): Promise<Page> {
+  const phone = await browser.newContext({ javaScriptEnabled: false, viewport: { width: PHONE, height: 844 } });
+  return phone.newPage();
+}
+
+test("phone: the reseller's price list, a refused order and a placed one fit 390 px with words that have no space", async ({ browser, request }) => {
+  const other = unbroken("M", 80);
+  const link = await wideBusiness(request, { minOrderQuantity: 5, seed: { ...WIDE_SEED, products: [...WIDE_SEED.products!, [other, "pack", 110]] } });
+  const otherId = await productIdOf(request, other);
+  await labelFirst(request, otherId, WIDE_LABEL);
+  expect((await request.post(`${API}/products/${otherId}/variants`, { headers: OWNER, data: { label: unbroken("M", 40), price: 210 } })).status()).toBe(201);
+
+  const page = await resellerPhone(browser);
+  await page.goto(link);
+  await expect(page.getByRole("spinbutton")).toHaveCount(3);
+  await shot(page, "wide-price-list");
+  await expectFits(page, "the price list");
+  await expectInView(page.getByRole("button", { name: "Place order" }), "Place order");
+
+  const wide = page.getByLabel(`Quantity of ${WIDE_NAME}`);
+  await wide.fill("2");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("alert")).toContainText(`${WIDE_NAME} has a minimum of 5 ${WIDE_UNIT}`);
+  await shot(page, "wide-price-list-refused");
+  await expectFits(page, "a refused order");
+  await expectInView(page.getByRole("button", { name: "Place order" }), "Place order after a refusal");
+
+  await wide.fill("5");
+  await page.getByLabel(`Quantity of ${other} · ${WIDE_LABEL}`).fill("3");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
+  await shot(page, "wide-confirmation");
+  await expectFits(page, "the confirmation");
+  await expectInView(page.getByRole("link", { name: "Back to price list" }), "Back to price list");
+  const lines = await page.getByRole("columnheader", { name: "Product" }).evaluate((header) => {
+    const text = document.createRange();
+    text.selectNodeContents(header);
+    return text.getClientRects().length;
+  });
+  expect(lines, "the lines the header Product is broken over").toBe(1);
+  await page.context().close();
+});
+
+test("phone: a quote, its refusal, a report's form, its refusal and the report fit 390 px with words that have no space", async ({ browser, request }) => {
+  const link = await wideBusiness(request);
+  const orderId = await placeOrder(request, link, [[WIDE_NAME, 9]]);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await trackStock(request, WIDE_NAME, () => 2);
+  const quoteId = await draftQuote(request, [[WIDE_NAME, 3]]);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+
+  const page = await resellerPhone(browser);
+  await page.goto(`${link}/quotes/${quoteId}`);
+  const accept = page.getByRole("button", { name: "Accept and place order" });
+  await expect(accept).toBeVisible();
+  await shot(page, "wide-quote");
+  await expectFits(page, "a sent quote");
+  await expectInView(accept, "Accept and place order");
+  await accept.click();
+  await expect(page.getByRole("alert")).toContainText(`Only 2 ${WIDE_UNIT} of ${WIDE_NAME} ${WIDE_LABEL} left`);
+  await shot(page, "wide-quote-refused");
+  await expectFits(page, "a refused acceptance");
+  await expectInView(accept, "Accept and place order after a refusal");
+
+  await page.goto(`${link}/orders/${orderId}/discrepancy`);
+  const send = page.getByRole("button", { name: "Send report" });
+  const received = page.getByRole("spinbutton");
+  await expect(received).toHaveValue("9");
+  await shot(page, "wide-report-form");
+  await expectFits(page, "the report's form");
+  await expectInView(send, "Send report");
+  await received.fill("");
+  await send.click();
+  await expect(page.getByRole("alert")).toContainText(`${WIDE_NAME} · ${WIDE_LABEL}, ${WIDE_UNIT}: `);
+  await shot(page, "wide-report-refused");
+  await expectFits(page, "a refused report");
+  await expectInView(send, "Send report after a refusal");
+  await received.fill("7");
+  await send.click();
+  await expect(page.getByRole("heading", { name: "Delivery report for order #1" })).toBeVisible();
+  await shot(page, "wide-report");
+  await expectFits(page, "the filed report");
+  await page.context().close();
+});

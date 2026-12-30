@@ -99,7 +99,7 @@ placement and quote acceptance through a link (B, the new "available").
 | T12 | A delivery racing a receipt, a lot count, a sort or the lot switch; two deliveries of one lot | `stock_lot` is read and written only under its level's lock; the levels keep their order (ADR 0023); pairs on real locks | K1 to K7 |
 | T13 | An unbounded or malformed code, date, quantity, reason, note or `days` | Typed inputs, explicit bounds, enums; 422 with the errors map; no answer repeats the input | G3, W2, C4, N2, U3, Q3 |
 | T14 | A request states today's date, that a lot is expired, an actor or a tenant | Never read from a request: the date is the injected clock's in Manila | R1, AV1 |
-| T15 | One code typed as `a1`, `A1` and `A1 ` makes three lots, splitting a recall | Trimmed; found by level, `lower(code)` and expiry, in SQL with the function the unique index uses, never Java's lower-casing | G2, M1 |
+| T15 | One code typed as `a1`, `A1` and `A1 ` makes three lots, splitting a recall | Trimmed of every space nobody sees (section 9, 3); found by level, `lower(code)` and expiry, in SQL with the function the unique index uses, never Java's lower-casing | G2, M1 |
 | T16 | Thousands of lots make every delivery of a variant slow | At most 50 lots with stock per variant: the one writer refuses (409) any change that takes a lot from 0 to above 0 when 50 hold stock, whichever operation asks; the pick reads only lots with stock | G5, N3 |
 | T17 | A lot or a movement is removed or rewritten to hide where goods went | Movements are append-only; a lot is never deleted (its movements reference it) and its on hand is assigned only by the one writer; a correction is audited | M2, X2, U1 |
 | T18 | The previous release delivers, counts or receives without knowing lots, and the figures stop adding up | "Without a lot" is worked out, so its movements (no lot) keep every sum true; its history never meets a reason it does not know | P1, P2, F1 |
@@ -113,7 +113,8 @@ data. Rate limiting stays at the Cloudflare edge.
 
 ### What a lot is, and the rules (`domain/LotRules`, pure, new) — A unless marked
 
-- A lot is `(level, code, expires_on)`. `code`: trimmed, 0 to 40 characters, typed off the pack.
+- A lot is `(level, code, expires_on)`. `code`: trimmed (section 9, 3), 0 to 40 characters, typed
+  off the pack.
   `expires_on`: a date or none. **At least one of the two.** Nothing is generated.
 - The same level, code (case ignored) and expiry is the same lot: goods in add to it.
 - `expired(expiresOn, today)`: `expiresOn` is before `today`. The day itself is still good; a lot
@@ -875,3 +876,14 @@ Decided by Claude under Jason's delegation of 2026-12-30, not by Jason; he can o
 2. **A date is text of four, two and two digits, checked before the key.** It needs no clock, so
    it belongs with the shape of the body (section 3, order of the checks), and a year PostgreSQL
    has no date for never reaches it. Which years are taken stays a rule, after the key.
+3. **A code is trimmed of every space nobody sees**, before it and after it: spaces of every kind,
+   the no-break ones too, controls, and format characters such as the zero-width space. "Trimmed"
+   was built as Java's `trim()`, which stops at U+0020, so through the API `A1` and a no-break
+   space was a second lot (T15) and a no-break space alone was a code. Java's `strip()` leaves the
+   no-break spaces too. It is the set `VariantRules` calls unseen in a label. One inside a code
+   stays: it was typed there, and taking it out would change what the pack says.
+4. **The sum of a variant's lots leaves the emptied ones out, and gets no index.** The figure is the
+   same. PostgreSQL still reads the emptied lots to pass over them: with a new lot each day for
+   three years, 50 variants took 7 ms instead of 17 on a scratch table. An index of the lots with
+   stock alone would end that (under 1 ms) and can be added by any later migration, once a
+   business's figures ask for it.

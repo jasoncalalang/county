@@ -426,7 +426,7 @@ every rule and needs no database: an expiry date is the last good day in Manila,
 counts from today. While lots are on:
 - goods come in into a lot: `POST /stock/{variantId}/lots` takes `{reason, quantity, code, expiresOn, note, idempotencyKey}` with `received` or
   `returned`, and makes the lot when the variant has none of that code (whatever its case) and date. It needs one of the two (422 on `code`), a
-  code of at most 40 characters and a date written `yyyy-MM-dd`, from 2000 to ten years ahead (422 on `expiresOn`, "Check the year"); one already past is taken. A
+  code of at most 40 characters, trimmed of every space nobody sees, a no-break or a zero-width one too, and a date written `yyyy-MM-dd`, from 2000 to ten years ahead (422 on `expiresOn`, "Check the year"); one already past is taken. A
   `received` or `returned` adjustment of the variant is 409 ("This product is tracked by lot: receive into a lot");
 - `POST /lots/{lotId}/removals` writes off from one lot, an expired one too, and `POST /lots/{lotId}/counts` counts one, with `expectedOnHand` as the
   lot's (409 "This lot now holds 7"). More than the lot holds is a 422 on `quantity`. A removal by the variant takes only what is in no lot ("Only 2

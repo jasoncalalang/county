@@ -185,6 +185,17 @@ final class Cursors {
           key -> List.of(key.number()),
           parts -> id(parts.get(0)).map(Paging.PurchaseKey::new));
 
+  static final Codec<Paging.ReceivingKey> RECEIVING =
+      new Codec<>(
+          "rcv",
+          2,
+          key -> {
+            throw new UnsupportedOperationException();
+          },
+          parts -> {
+            throw new UnsupportedOperationException();
+          });
+
   /** The resellers have this letter too, with one part more: neither is read as the other. */
   static final Codec<Paging.RunKey> RUNS =
       new Codec<>(

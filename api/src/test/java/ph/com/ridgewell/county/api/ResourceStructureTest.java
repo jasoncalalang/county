@@ -210,10 +210,11 @@ class ResourceStructureTest {
         .removeIf(
             operation ->
                 operation.matches("[A-Z]+ (products/not-for-sale|production-runs(/.*)?)"));
-    // And the suppliers and purchase orders, which PI14 added after that.
+    // And the suppliers, the purchase orders and what came of them, which PI14 added after that.
     before
         .keySet()
-        .removeIf(operation -> operation.matches("[A-Z]+ (suppliers|purchase-orders)(/.*)?"));
+        .removeIf(
+            operation -> operation.matches("[A-Z]+ (suppliers|purchase-orders|receiving)(/.*)?"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -273,6 +274,7 @@ class ResourceStructureTest {
     areas.put("units", "OwnerUnitResource");
     areas.put("suppliers", "OwnerSupplierResource");
     areas.put("purchase-orders", "OwnerPurchaseOrderResource");
+    areas.put("receiving", "OwnerReceivingResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;
@@ -493,13 +495,28 @@ class ResourceStructureTest {
         "POST purchase-orders/{id}/cancel");
   }
 
+  /** Plan PI14, X2. */
+  @Test
+  void whatIsToComeIsOnlyInTheReceivingResourceAndForEveryMember() {
+    only(
+        Access.MEMBER,
+        "OwnerReceivingResource",
+        "GET receiving",
+        "GET receiving/{purchaseOrderId}");
+  }
+
   /** The class is authenticated and has exactly these operations, each for the owner alone. */
   private static void onlyTheOwners(String name, String... expected) {
+    only(Access.OWNER, name, expected);
+  }
+
+  /** The same with each at this level. */
+  private static void only(Access level, String name, String... expected) {
     assertEquals(Set.of(expected), operations(name));
     Class<?> resource = load(API + name);
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())
-      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
+      if (verb(m) != null) assertEquals(level, m.getAnnotation(Requires.class).value());
   }
 
   @Test

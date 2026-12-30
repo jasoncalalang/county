@@ -244,7 +244,9 @@ class StaffAccessApiTest {
               "production_run_line",
               "supplier",
               "purchase_order",
-              "purchase_order_line"))
+              "purchase_order_line",
+              "purchase_receipt",
+              "purchase_receipt_line"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -695,6 +697,8 @@ class StaffAccessApiTest {
       return path.replace("{id}", String.valueOf(w.supplier));
     if (path.startsWith("/api/purchase-orders/"))
       return path.replace("{id}", String.valueOf(w.purchaseOrder));
+    if (path.startsWith("/api/receiving/"))
+      return path.replace("{purchaseOrderId}", String.valueOf(w.purchaseOrder));
     if (path.startsWith("/api/resellers/")) return path.replace("{id}", String.valueOf(w.reseller));
     if (path.startsWith("/api/staff/invitations/"))
       return path.replace("{id}", String.valueOf(invitation));
@@ -1175,6 +1179,70 @@ class StaffAccessApiTest {
     String before = everythingOf(w);
     for (String operation : PURCHASING)
       purchaseWalk(w, ready.get(operation), operation)
+          .then()
+          .statusCode(404)
+          .body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  /** Plan PI14, Z4: what every member does with what is ordered. */
+  private static final List<String> RECEIVING =
+      List.of("GET receiving", "GET receiving/{purchaseOrderId}");
+
+  @Test
+  void everyOperationOfReceivingIsInItsWalk() {
+    var ofReceiving = new TreeSet<>(AccessTable.LEVELS.keySet());
+    ofReceiving.removeIf(operation -> !operation.contains("receiving"));
+    assertEquals(ofReceiving, new TreeSet<>(RECEIVING));
+  }
+
+  /** The operation on a purchase order that is ordered, of the world's ingredient. */
+  private Response receivingWalk(World w, long ordered, String operation) {
+    String[] parts = operation.split(" ");
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(ofTheWorld(w, operation))
+        .request(
+            parts[0], "/api/" + parts[1].replace("{purchaseOrderId}", String.valueOf(ordered)));
+  }
+
+  private long ordered(World w) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return PurchaseFixtures.order(c, w.tenant, w.supplier, w.ingredient, "ordered");
+    }
+  }
+
+  // Plan PI14, Z4
+  @Test
+  @TestSecurity(
+      user = "access-member-receiving",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-receiving")})
+  void aStaffMemberMakesEveryCallOfReceiving() throws SQLException {
+    World w = world("access-member-receiving-owner", "access-member-receiving");
+    long ordered = ordered(w);
+    for (String operation : RECEIVING)
+      receivingWalk(w, ordered, operation)
+          .then()
+          .statusCode(operation.startsWith("POST") ? 201 : 200);
+  }
+
+  // Plan PI14, Z4
+  @Test
+  @TestSecurity(
+      user = "access-removed-receiving",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-receiving")})
+  void aRemovedStaffMemberIsNotFoundOnTheReceiving() throws SQLException {
+    World w = world("access-removed-receiving-owner", "access-removed-receiving");
+    long ordered = ordered(w);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (String operation : RECEIVING)
+      receivingWalk(w, ordered, operation)
           .then()
           .statusCode(404)
           .body("detail", is("Not found"));

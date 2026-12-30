@@ -133,9 +133,22 @@ class PageParamsApiTest {
               b64("[\"po\",null]"),
               b64("[\"PO\",1]")));
 
+  private static final Listing RECEIVING =
+      new Listing(
+          "/api/receiving",
+          b64("[\"r\",\"2027-01-05\",1]"),
+          List.of(
+              b64("[\"rcv\",\"2027-01-05\",0]"),
+              b64("[\"rcv\",\"2027-02-30\",1]"),
+              b64("[\"rcv\",\"10000-01-01\",1]"),
+              b64("[\"rcv\",20270105,1]"),
+              b64("[\"rcv\",null,\"1\"]"),
+              b64("[\"rcv\",null]"),
+              b64("[\"rcv\",null,1,2]")));
+
   /** The lists that take a limit and a cursor. */
   private static final List<Listing> LISTS =
-      List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES, AUDIT, STOCK, RUNS, PURCHASE_ORDERS);
+      List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES, AUDIT, STOCK, RUNS, PURCHASE_ORDERS, RECEIVING);
 
   /** The lists that also take a search. */
   private static final List<Listing> SEARCHED = List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES);

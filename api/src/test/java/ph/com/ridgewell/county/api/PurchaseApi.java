@@ -137,4 +137,14 @@ final class PurchaseApi {
   static Response lastLines(long supplier) {
     return given().basePath("").get("/api/suppliers/" + supplier + "/last-lines");
   }
+
+  /** What is still to come, with this query, such as {@code limit=2}. */
+  static Response receiving(String query) {
+    return given().basePath("").get("/api/receiving" + (query.isEmpty() ? "" : "?" + query));
+  }
+
+  /** What came and what is still to come of one purchase order. */
+  static Response toReceive(long order) {
+    return given().basePath("").get("/api/receiving/" + order);
+  }
 }

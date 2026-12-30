@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** Suppliers and purchase orders across tenants (plan PI14, I1). */
+/** Suppliers, purchase orders and what came of them across tenants (plan PI14, I1 and I2). */
 @QuarkusTest
 class PurchaseIsolationTest {
   @Inject AgroalDataSource source;
@@ -279,5 +279,24 @@ class PurchaseIsolationTest {
         .statusCode(200)
         .body("items.action", contains("purchase_order_ordered"))
         .body("items.purchaseOrderNumber", contains(1));
+  }
+
+  // I2
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-to-come",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-to-come")})
+  void whatIsToComeToAnotherBusinessIsNotRead() throws SQLException {
+    var b = buyer("purchase-iso-to-come", "Acme");
+    long ofA = ordered(another());
+    long ofB = ordered(b);
+    notFound(PurchaseApi.toReceive(ofA));
+    PurchaseApi.toReceive(ofB).then().statusCode(200).body("supplierName", is("Acme"));
+    PurchaseApi.receiving("")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) ofB))
+        .body("items.supplierName", contains("Acme"));
   }
 }

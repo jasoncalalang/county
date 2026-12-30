@@ -427,4 +427,53 @@ class AuditChangesTest {
         List.of(new Change(Field.LABEL, "500 g", ""), new Change(Field.ACTIVE, "true", "false")),
         AuditChanges.variant(before, variant("", false)));
   }
+
+  /** A recipe that makes this much, null for none, from ingredients as {@code "variant quantity"}. */
+  private static Results.Recipe recipe(String yield, String... lines) {
+    return new Results.Recipe(
+        7,
+        3,
+        "Tocino",
+        "250 g",
+        "Pack",
+        false,
+        yield == null ? null : new BigDecimal(yield),
+        java.util.Arrays.stream(lines)
+            .map(line -> line.split(" "))
+            .map(
+                line ->
+                    new Results.RecipeLine(
+                        Long.parseLong(line[0]),
+                        8,
+                        "Pork",
+                        "",
+                        "Kilo",
+                        true,
+                        new BigDecimal(line[1]),
+                        true))
+            .toList());
+  }
+
+  // Plan PI13, A21
+  @Test
+  void aSavedRecipeRecordsItsYieldAndOnlyThatItsIngredientsChanged() {
+    var none = recipe(null);
+    var saved = recipe("48", "4 10", "5 1.5");
+    var ingredients = Change.changed(Field.RECIPE_INGREDIENTS);
+    assertEquals(
+        List.of(new Change(Field.RECIPE_YIELD, null, "48"), ingredients),
+        AuditChanges.recipe(none, saved));
+    assertEquals(
+        List.of(new Change(Field.RECIPE_YIELD, "48", null), ingredients),
+        AuditChanges.recipe(saved, none));
+    assertEquals(
+        List.of(new Change(Field.RECIPE_YIELD, "48", "50")),
+        AuditChanges.recipe(saved, recipe("50.000", "4 10", "5 1.5")));
+    for (var other :
+        List.of(recipe("48", "4 11", "5 1.5"), recipe("48", "4 10"), recipe("48", "4 10", "6 1.5")))
+      assertEquals(List.of(ingredients), AuditChanges.recipe(saved, other));
+    assertEquals(
+        List.of(), AuditChanges.recipe(saved, recipe("48.000", "5 1.500", "4 10.000")));
+    assertEquals(List.of(), AuditChanges.recipe(none, none));
+  }
 }

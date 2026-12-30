@@ -97,6 +97,10 @@ public final class AuditChanges {
         values(before), values(after), EnumSet.of(Audit.Field.LOT_CODE, Audit.Field.LOT_EXPIRY));
   }
 
+  public static List<Audit.Change> recipe(Results.Recipe before, Results.Recipe after) {
+    throw new UnsupportedOperationException();
+  }
+
   /**
    * A reseller's tier before and after, by id and name; a null id and name is no tier, so base
    * prices. The ids decide whether it changed, since an inactive tier and an active one may share

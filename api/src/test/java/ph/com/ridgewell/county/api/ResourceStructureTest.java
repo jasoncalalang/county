@@ -448,7 +448,9 @@ class ResourceStructureTest {
   @Test
   void recipesAreOnlyInTheRecipeResource() {
     assertEquals(
-        Set.of("GET products/{id}/variants/{variantId}/recipe"),
+        Set.of(
+            "GET products/{id}/variants/{variantId}/recipe",
+            "PUT products/{id}/variants/{variantId}/recipe"),
         operations("OwnerRecipeResource"));
     Class<?> resource = load(API + "OwnerRecipeResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

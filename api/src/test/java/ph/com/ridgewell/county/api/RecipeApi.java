@@ -3,6 +3,9 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 
 import io.restassured.response.Response;
+import java.util.Arrays;
+import java.util.stream.Collectors;
+import ph.com.ridgewell.county.api.RecipeShop.Part;
 
 /** The requests of the recipe tests, as the signed-in caller. */
 final class RecipeApi {
@@ -27,5 +30,30 @@ final class RecipeApi {
 
   static Response recipe(long product, long variant) {
     return given().basePath("").get(path(product, variant));
+  }
+
+  /** A recipe that makes this much from these. */
+  static String made(String yield, Part... parts) {
+    return "{\"yield\":"
+        + yield
+        + ",\"lines\":"
+        + Arrays.stream(parts)
+            .map(
+                p ->
+                    "{\"ingredientVariantId\":"
+                        + p.ingredient()
+                        + ",\"quantity\":"
+                        + p.quantity()
+                        + "}")
+            .collect(Collectors.joining(",", "[", "]"))
+        + "}";
+  }
+
+  static Response save(long product, long variant, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .put(path(product, variant));
   }
 }

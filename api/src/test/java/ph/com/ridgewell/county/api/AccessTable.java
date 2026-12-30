@@ -69,6 +69,7 @@ final class AccessTable {
         new String[] {
           "POST products",
           "POST products/not-for-sale",
+          "PUT products/{id}/variants/{variantId}/recipe",
           "PUT products/{id}",
           "POST price-tiers",
           "PUT price-tiers/{id}",
@@ -168,6 +169,8 @@ final class AccessTable {
       case "POST units" -> "{\"name\":\"Walk unit\",\"fractional\":false}";
       case "PUT units/{id}" -> "{\"name\":\"Walked unit\",\"active\":true}";
       case "POST products/{id}/variants" -> "{\"label\":\"Walk 500 g\",\"price\":220}";
+      case "PUT products/{id}/variants/{variantId}/recipe" ->
+          "{\"yield\":48,\"lines\":[{\"ingredientVariantId\":1,\"quantity\":10}]}";
       case "PUT products/{id}/variants/{variantId}" -> "{\"label\":\"Walk 1 kg\",\"active\":true}";
       case "POST products/{id}/stock-tracking/start" ->
           "{\"counts\":[{\"variantId\":1,\"counted\":5,\"expectedCommitted\":0}]}";

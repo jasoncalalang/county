@@ -1,7 +1,11 @@
 package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.RecipeApi.made;
 import static ph.com.ridgewell.county.api.RecipeApi.recipe;
+import static ph.com.ridgewell.county.api.RecipeApi.save;
+import static ph.com.ridgewell.county.api.RecipeShop.part;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -12,6 +16,8 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -49,5 +55,39 @@ class RecipeIsolationTest {
     notFound(recipe(b.tocino(), a.small()));
     notFound(recipe(a.tocino(), b.small()));
     recipe(b.tocino(), b.small()).then().statusCode(200).body("yield", is(48));
+  }
+
+  /** The recipes of a business as stored, with their lines and the audit log. */
+  private List<Object> stored(RecipeShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      List<Object> stored = new ArrayList<>();
+      for (String table : List.of("recipe", "recipe_line", "audit_entry"))
+        stored.addAll(
+            TestSql.rows(
+                c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", s.tenant()));
+      return stored;
+    }
+  }
+
+  // A30, and the 404 of A18
+  @Test
+  @TestSecurity(
+      user = "recipe-iso-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-iso-saved")})
+  void aRecipeIsNeitherOfNorFromAnotherBusiness() throws SQLException {
+    var b = shop("recipe-iso-saved");
+    var a = another();
+    var ofA = stored(a);
+    var ofB = stored(b);
+    String own = made("24", part(b.pork().variant(), "5"));
+    String foreign = made("24", part(b.pork().variant(), "5"), part(a.pork().variant(), "5"));
+    notFound(save(a.shop().tocino(), a.shop().small(), own));
+    notFound(save(a.shop().tocino(), b.shop().small(), own));
+    notFound(save(b.shop().tocino(), a.shop().small(), own));
+    notFound(save(b.shop().tocino(), b.shop().small(), foreign));
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    save(b.shop().tocino(), b.shop().small(), own).then().statusCode(200);
   }
 }

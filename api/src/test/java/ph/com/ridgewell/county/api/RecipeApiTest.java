@@ -4,7 +4,10 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.RecipeApi.made;
 import static ph.com.ridgewell.county.api.RecipeApi.recipe;
+import static ph.com.ridgewell.county.api.RecipeApi.save;
 import static ph.com.ridgewell.county.api.RecipeShop.part;
 
 import io.agroal.api.AgroalDataSource;
@@ -15,7 +18,11 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.api.RecipeShop.Part;
 
 /** What a variant is made of (plan PI13, A16 to A20). */
 @QuarkusTest
@@ -136,5 +143,183 @@ class RecipeApiTest {
         .body("lines.quantity", contains(2, 10, 1.5f, 50))
         .body("lines.active", contains(false, true, false, true));
     recipe(s.tocino(), s.large()).then().statusCode(200).body("yield", nullValue());
+  }
+
+  /** The recipes of a business as stored, with their lines and the audit log. */
+  private List<Object> stored(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      List<Object> stored = new ArrayList<>();
+      for (String table : List.of("recipe", "recipe_line", "audit_entry"))
+        stored.addAll(
+            TestSql.rows(c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", tenant));
+      return stored;
+    }
+  }
+
+  // A17
+  @Test
+  @TestSecurity(
+      user = "recipe-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-saved")})
+  void aSaveIsTheWholeRecipeAndReplacesTheOneBefore() throws SQLException {
+    var r = shop("recipe-saved");
+    var s = r.shop();
+    save(
+            s.tocino(),
+            s.small(),
+            made(
+                "48",
+                part(r.casing().variant(), "50"),
+                part(r.sugar().variant(), "1.500"),
+                part(r.pork().variant(), "10")))
+        .then()
+        .statusCode(200)
+        .body("variantId", is(i(s.small())))
+        .body("yield", is(48))
+        .body("lines.productName", contains("Pork", "Sugar", "Casing"))
+        .body("lines.quantity", contains(10, 1.5f, 50));
+    save(
+            s.tocino(),
+            s.small(),
+            made("24", part(r.vinegar().variant(), "0.001"), part(r.pork().variant(), "5.25")))
+        .then()
+        .statusCode(200);
+    recipe(s.tocino(), s.small())
+        .then()
+        .statusCode(200)
+        .body("yield", is(24))
+        .body("lines.productName", contains("Pork", "Vinegar"))
+        .body("lines.quantity", contains(5.25f, 0.001f));
+    recipe(s.tocino(), s.large()).then().statusCode(200).body("yield", nullValue());
+    // What is made by the Kilo has a yield of its own with decimals.
+    save(s.longganisa(), s.loose(), made("12.5", part(r.pork().variant(), "9999999.999")))
+        .then()
+        .statusCode(200)
+        .body("yield", is(12.5f));
+  }
+
+  private static String line(String ingredient, String quantity) {
+    return "{\"yield\":48,\"lines\":[{\"ingredientVariantId\":"
+        + ingredient
+        + ",\"quantity\":"
+        + quantity
+        + "}]}";
+  }
+
+  // A18
+  @Test
+  @TestSecurity(
+      user = "recipe-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-refused")})
+  void aRecipeThatCannotBeIsRefusedOnItsFieldAndNothingIsWritten() throws SQLException {
+    var r = shop("recipe-refused");
+    var s = r.shop();
+    try (Connection c = source.getConnection()) {
+      r.tocino(c);
+      TestSql.execute(c, "UPDATE product_variant SET active = false WHERE id = ?", s.large());
+      TestSql.execute(c, "UPDATE product SET active = false WHERE id = ?", r.sugar().product());
+    }
+    long pork = r.pork().variant();
+    long casing = r.casing().variant();
+    var good = part(pork, "10");
+    var refused = new LinkedHashMap<String, String>();
+    refused.put("{\"lines\":[{\"ingredientVariantId\":" + pork + ",\"quantity\":10}]}", "yield");
+    for (String yield : List.of("null", "0", "-1", "0.0001", "10000000", "1e400", "1.5"))
+      refused.put(made(yield, good), "yield");
+    refused.put("{\"yield\":48}", "lines");
+    refused.put(made("48"), "lines");
+    refused.put(made("48", good, part(pork, "3.25")), "lines");
+    var many = new Part[31];
+    for (int n = 0; n < many.length; n++) many[n] = part(1_000_000_000L + n, "1");
+    refused.put(made("48", many), "lines");
+    String ingredient = "lines[0].ingredientVariantId";
+    for (String id : List.of("null", "0", "-7")) refused.put(line(id, "10"), ingredient);
+    refused.put(line(String.valueOf(s.large()), "1"), ingredient);
+    refused.put(line(String.valueOf(r.sugar().variant()), "1.25"), ingredient);
+    for (String quantity : List.of("null", "0", "-3", "0.0004", "10000000", "1e400"))
+      refused.put(line(String.valueOf(pork), quantity), "lines[0].quantity");
+    refused.put(line(String.valueOf(casing), "12.75"), "lines[0].quantity");
+    refused.put(made("48", good, part(casing, "12.75")), "lines[1].quantity");
+    var before = stored(s.tenant());
+    for (var each : refused.entrySet()) {
+      String body =
+          save(s.tocino(), s.small(), each.getKey())
+              .then()
+              .statusCode(422)
+              .body("errors.keySet()", contains(each.getValue()))
+              .extract()
+              .asString();
+      for (String input : List.of("12.75", "3.25", "1.25", "10000000", "1e400", "Sugar", "500 g"))
+        assertEquals(-1, body.indexOf(input), body);
+    }
+    assertEquals(before, stored(s.tenant()));
+    save(s.tocino(), s.small(), made("48", good, part(casing, "12"))).then().statusCode(200);
+  }
+
+  // A18
+  @Test
+  @TestSecurity(
+      user = "recipe-largest",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-largest")})
+  void aRecipeHasThirtyIngredients() throws SQLException {
+    var s = shop("recipe-largest").shop();
+    var parts = new Part[30];
+    try (Connection c = source.getConnection()) {
+      for (int n = 0; n < parts.length; n++)
+        parts[n] =
+            part(RecipeShop.notForSale(c, s.tenant(), "Spice " + n, "kg").variant(), "0.25");
+    }
+    save(s.tocino(), s.small(), made("48", parts))
+        .then()
+        .statusCode(200)
+        .body("lines.size()", is(30));
+  }
+
+  // A18
+  @Test
+  @TestSecurity(
+      user = "recipe-of-nothing",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-of-nothing")})
+  void aRecipeOfOrFromNothingKnownIsNotFoundAndNothingIsWritten() throws SQLException {
+    var r = shop("recipe-of-nothing");
+    var s = r.shop();
+    var good = part(r.pork().variant(), "10");
+    var before = stored(s.tenant());
+    for (var unknown :
+        List.of(
+            save(Long.MAX_VALUE, s.small(), made("48", good)),
+            save(s.tocino(), Long.MAX_VALUE, made("48", good)),
+            save(s.puto(), s.small(), made("48", good)),
+            save(s.tocino(), s.small(), made("48", good, part(Long.MAX_VALUE, "1")))))
+      unknown.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, stored(s.tenant()));
+  }
+
+  // A19
+  @Test
+  @TestSecurity(
+      user = "recipe-of-itself",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-of-itself")})
+  void nothingIsMadeOfItselfButTwoMayBeMadeOfEachOther() throws SQLException {
+    var r = shop("recipe-of-itself");
+    var s = r.shop();
+    var before = stored(s.tenant());
+    save(
+            s.tocino(),
+            s.small(),
+            made("48", part(r.pork().variant(), "10"), part(s.small(), "1")))
+        .then()
+        .statusCode(422)
+        .body("errors.keySet()", contains("lines[1].ingredientVariantId"));
+    assertEquals(before, stored(s.tenant()));
+    save(s.tocino(), s.small(), made("48", part(s.plain(), "2"))).then().statusCode(200);
+    save(s.puto(), s.plain(), made("10", part(s.small(), "1"))).then().statusCode(200);
+    // Nor is another variant of the same product itself.
+    save(s.tocino(), s.large(), made("10", part(s.small(), "2"))).then().statusCode(200);
   }
 }

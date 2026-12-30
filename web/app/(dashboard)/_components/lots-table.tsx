@@ -32,7 +32,7 @@ export function LotsTable({ lots, buttons }: Props) {
               <tr key={lot.id}>
                 <td className={ui.note}>
                   {lotName(lot)}
-                  <Mark lot={lot} />
+                  <LotMark lot={lot} />
                 </td>
                 <td className={ui.right}>{lot.onHand}</td>
                 <td>{buttons(lot)}</td>
@@ -48,7 +48,7 @@ export function LotsTable({ lots, buttons }: Props) {
               <strong>{lotName(lot)}</strong>
               <span className={ui.num}>{lot.onHand} on hand</span>
             </div>
-            <Mark lot={lot} />
+            <LotMark lot={lot} />
             {buttons(lot)}
           </li>
         ))}
@@ -57,7 +57,8 @@ export function LotsTable({ lots, buttons }: Props) {
   );
 }
 
-function Mark({ lot }: { lot: LotView }) {
+/** Whether a lot is expired, or how long it is good. */
+export function LotMark({ lot }: { lot: LotView }) {
   const mark = lotMark(lot);
   return mark && <div className={`${ui.small} ${lot.expired ? ui.warnText : ""}`}>{mark}</div>;
 }

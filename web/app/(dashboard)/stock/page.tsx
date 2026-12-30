@@ -10,6 +10,7 @@ import { beforeStock, lowMark, stockFigures, stockName, stockPath } from "@/lib/
 import { useRows } from "@/lib/dashboard/use-rows";
 import { Freshness } from "../_components/freshness";
 import { LoadMore } from "../_components/load-more";
+import { StockTabs } from "../_components/section-tabs";
 import { Placeholder } from "../_components/shell";
 import { useStockActions } from "../_components/stock-actions";
 import ui from "../../ui.module.css";
@@ -36,6 +37,7 @@ export default function StockPage() {
           Low stock only
         </label>
       </div>
+      <StockTabs />
 
       {rows === null ? (
         older ? (

@@ -115,12 +115,12 @@ describe("what a refused save says", () => {
     });
   });
 
-  it("says why a conflict was one: the name, or the most a business has", () => {
-    expect(failure(409, "An active supplier already has this name")).toEqual({ name: "An active supplier already has this name" });
-    expect(failure(409, "A business has at most 200 suppliers")).toEqual({
-      form: "A business has at most 200 suppliers, retired ones included. Rename or restore one you have.",
-    });
-  });
+  it.each(["An active supplier already has this name", "A business has at most 200 suppliers", "A business has at most 300 suppliers"])(
+    "says why a conflict was one in the API's own words, on the form and under no field: %s",
+    (detail) => {
+      expect(failure(409, detail)).toEqual({ form: detail });
+    },
+  );
 
   it("says that it is gone, that only the owner may, or to try again; nothing for a sign-in", () => {
     expect(failure(404, "Not found")).toEqual({ form: "This supplier no longer exists." });

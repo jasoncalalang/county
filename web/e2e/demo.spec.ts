@@ -5269,6 +5269,62 @@ for (const width of [1280, PHONE]) {
   });
 }
 
+for (const width of [1280, PHONE]) {
+  test(`expiring at ${width} px: what is expired, what expires within the days in the address, and the goods in no lot`, async ({ browser, baseURL, request }) => {
+    const { productId, variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    await receiveLot(request, variantId, "A1", "2027-02-20", 5);
+    await receiveLot(request, variantId, "OLD", "2027-02-13", 2);
+    await receiveLot(request, variantId, "MAR", "2027-04-30", 7);
+    await receiveLot(request, variantId, "NONE", null, 1);
+    expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+
+    await page.goto("/stock");
+    const tabs = page.getByRole("navigation", { name: "Stock" });
+    await expect(tabs.getByRole("link", { name: "On hand" })).toHaveAttribute("aria-current", "page");
+    await tabs.getByRole("link", { name: "Expiring" }).click();
+    await expect(page).toHaveURL(/\/stock\/expiring$/);
+    await expect(tabs.getByRole("link", { name: "Expiring" })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "On hand" })).not.toHaveAttribute("aria-current", "page");
+
+    const part = (name: string) => page.getByRole("region", { name });
+    await expect(lineOf(part("Expired"), "OLD, expires 13 Feb 2027")).toContainText("2 kg");
+    await expect(lineOf(part("Expires soon"), "A1, expires 20 Feb 2027")).toContainText("Expires in 6 days");
+    await expect(lineOf(part("Expires soon"), "A1, expires 20 Feb 2027")).toContainText("Tocino");
+    await expect(page.getByText("MAR, expires 30 Apr 2027")).toHaveCount(0);
+    await expect(page.getByText("NONE")).toHaveCount(0);
+    const loose = lineOf(part("Without a lot"), "4 without a lot");
+    await expect(loose.getByRole("link", { name: "Tocino" })).toHaveAttribute("href", `/stock/${variantId}?product=${productId}`);
+    await expectFits(page, "Expiring");
+    await shot(page, `expiring-${width}`);
+
+    // The days are in the address, so a reload keeps them.
+    await page.getByRole("button", { name: "90 days" }).click();
+    await expect(page).toHaveURL(/\/stock\/expiring\?days=90$/);
+    await expect(lineOf(part("Expires soon"), "MAR, expires 30 Apr 2027")).toContainText("Expires in 75 days");
+    await page.reload();
+    await expect(page.getByRole("button", { name: "90 days" })).toHaveAttribute("aria-pressed", "true");
+    await expect(lineOf(part("Expires soon"), "MAR, expires 30 Apr 2027")).toBeVisible();
+    await page.getByRole("button", { name: "30 days" }).click();
+    await expect(page).toHaveURL(/\/stock\/expiring$/);
+    await expect(page.getByText("MAR, expires 30 Apr 2027")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("expiring: says when nothing expires, and when the API is of a release before the list", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/expiring?days=7");
+  await expect(page.getByText("Nothing expires in the next 7 days.")).toBeVisible();
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  await page.goto("/stock/expiring");
+  await expect(page.getByText("The expiring list is not available yet. Try again in a few minutes.")).toBeVisible();
+});
+
 test("phone: a lot whose code is 40 wide letters with no space fits 390 px, with its dialogs and its history", async ({ browser, baseURL, request }) => {
   const { productId, variantId } = await lotBusiness(request);
   await pinDay(request, LOTS_DAY);

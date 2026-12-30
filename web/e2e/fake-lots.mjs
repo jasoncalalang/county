@@ -3,6 +3,9 @@
 
 const MAX_CODE = 40;
 const MAX_WITH_STOCK = 50;
+const EXPIRING_DAYS = [7, 30, 60, 90];
+const MAX_EXPIRING = 100;
+const MAX_WITHOUT_LOT = 50;
 const EARLIEST = "2000-01-01";
 const YEARS_AHEAD = 10;
 const FIRST_ID = 5000;
@@ -11,12 +14,12 @@ const three = (n) => Math.round(n * 1000) / 1000;
 const firstToExpire = (a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresOn ?? "9999") || a.id - b.id;
 
 /** Lots over the fake's records; `today` answers the day in Manila, and `stock` is what fake-stock.mjs does with a level. */
-export function fakeLots(db, { send, problem, field, today, stock }) {
-  const { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move } = stock;
+export function fakeLots(db, { send, problem, field, now, today, stock }) {
+  const { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move, rowOf } = stock;
   const ofVariant = (variantId) => db().stock.lots.filter((lot) => lot.variantId === variantId && lot.onHand > 0).sort(firstToExpire);
   const lotBy = (id) => db().stock.lots.find((lot) => lot.id === id);
   const expired = ({ expiresOn }) => expiresOn !== null && expiresOn < today();
-  const view = (lot) => ({ ...lot, expired: expired(lot), daysLeft: lot.expiresOn && (Date.parse(lot.expiresOn) - Date.parse(today())) / 86_400_000 });
+  const view = ({ id, variantId, code, expiresOn, onHand }) => ({ id, variantId, code, expiresOn, onHand, expired: expired({ expiresOn }), daysLeft: expiresOn && (Date.parse(expiresOn) - Date.parse(today())) / 86_400_000 });
   const sum = (lots) => three(lots.reduce((all, lot) => all + lot.onHand, 0));
   const inLots = (variantId) => sum(ofVariant(variantId));
 
@@ -28,7 +31,7 @@ export function fakeLots(db, { send, problem, field, today, stock }) {
   }
   const named = (variantId, code, expiresOn) => db().stock.lots.find((lot) => lot.variantId === variantId && lot.code.toLowerCase() === code.toLowerCase() && lot.expiresOn === expiresOn);
   function made(variantId, code, expiresOn) {
-    const lot = { id: FIRST_ID + db().stock.lots.length, variantId, code, expiresOn, onHand: 0 };
+    const lot = { id: FIRST_ID + db().stock.lots.length, variantId, code, expiresOn, onHand: 0, createdAt: now() };
     db().stock.lots.push(lot);
     return lot;
   }
@@ -98,6 +101,19 @@ export function fakeLots(db, { send, problem, field, today, stock }) {
     });
   }
 
+  /** A lot with what it is of. */
+  function detail(lot) {
+    const product = productOf(lot.variantId);
+    return { ...view(lot), createdAt: lot.createdAt, productId: product.id, productName: product.name, variantLabel: product.variants.find((v) => v.id === lot.variantId).label, unitName: product.unit };
+  }
+  function expiring(res, url) {
+    const days = Number(url.searchParams.get("days") ?? 30);
+    if (!EXPIRING_DAYS.includes(days)) return field(res, "days", "Use 7, 30, 60 or 90");
+    const due = db().stock.lots.filter((lot) => lot.onHand > 0 && lot.expiresOn !== null && view(lot).daysLeft <= days).sort(firstToExpire);
+    const loose = db().products.filter((p) => p.stockTracked && p.lotsTracked).flatMap((p) => p.variants.map((v) => rowOf(p, v))).filter((row) => row.withoutLot !== 0);
+    return send(res, 200, { days, count: due.length, items: due.slice(0, MAX_EXPIRING).map(detail), withoutLotCount: loose.length, withoutLot: loose.slice(0, MAX_WITHOUT_LOT) });
+  }
+
   function start(res, product) {
     if (!product.stockTracked) return problem(res, 409, "Track stock first");
     if (product.lotsTracked) return problem(res, 409, "Lots are already tracked");
@@ -119,6 +135,7 @@ export function fakeLots(db, { send, problem, field, today, stock }) {
     ofVariant: { "GET lots": (res, id) => send(res, 200, { items: ofVariant(id).map(view) }), "POST lots": (res, id, url, input) => receive(res, id, input), "POST sorts": (res, id, url, input) => sort(res, id, input) },
     ofProduct: { "POST lot-tracking/start": start, "POST lot-tracking/stop": stop },
     ofLot: { "POST removals": remove, "POST counts": count },
+    expiring,
     lotBy,
     view,
     inLots,

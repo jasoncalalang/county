@@ -158,7 +158,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     return send(res, 200, { count: orders.length, items });
   }
 
-  const lots = fakeLots(db, { send, problem, field, today, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move } });
+  const lots = fakeLots(db, { send, problem, field, now, today, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move, rowOf } });
   const OF_VARIANT = {
     ...lots.ofVariant,
     "GET movements": (res, id, url) => pageOf(res, url, db().stock.movements.filter((m) => m.variantId === id), MOVEMENT_LIST),
@@ -182,6 +182,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
       // An API from before stock on hand has none of these paths.
       if (db().legacy) return problem(res, 404, "Not found");
       if (req.method === "GET" && path === "/stock") return list(res, url);
+      if (req.method === "GET" && path === "/lots/expiring") return lots.expiring(res, url);
       const [, area, id, rest] = /^\/(stock|products|lots)\/(\d+)\/(.+)$/.exec(path) ?? [];
       if (area === "lots") {
         const lot = lots.lotBy(Number(id));

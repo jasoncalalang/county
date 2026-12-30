@@ -50,6 +50,13 @@ public class OwnerLotTraceResource {
 
   @Requires(Access.MEMBER)
   @GET
+  @Path("orders/{id}/lots")
+  public Views.OrderLots ofOrder(@PathParam("id") long id) {
+    return LotViews.ofOrder(lists.ofOrder(subject(), id));
+  }
+
+  @Requires(Access.MEMBER)
+  @GET
   @Path("lots/{lotId}/movements")
   public Views.Page<Views.StockMovement> movements(
       @PathParam("lotId") long lotId,

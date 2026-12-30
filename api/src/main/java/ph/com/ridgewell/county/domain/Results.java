@@ -184,6 +184,22 @@ public final class Results {
       long withoutLotCount,
       List<StockRow> withoutLot) {}
 
+  /**
+   * How much of a variant an order was delivered from one lot, in its product's base unit; the lot,
+   * its code and its date are null for what was in no lot.
+   */
+  public record OrderLot(
+      long variantId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      Long lotId,
+      String code,
+      LocalDate expiresOn,
+      BigDecimal quantity) {}
+
+  public record OrderLots(List<OrderLot> items) {}
+
   /** What a movement of a lot made by hand left of its variant and of the lot, and the movement. */
   public record LotChange(StockRow level, Lot lot, StockMovement movement) {}
 

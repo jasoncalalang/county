@@ -258,6 +258,26 @@ public final class Views {
                       + " below 0: at most 50")
           List<StockRow> withoutLot) {}
 
+  @Schema(name = "OrderLotView", description = "What an order was delivered of a variant from one lot")
+  public record OrderLot(
+      long variantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(nullable = true, description = "Null for goods in no lot") Long lotId,
+      @Schema(nullable = true, description = "That lot's code, empty for none") String code,
+      @Schema(format = "date", nullable = true, description = "That lot's expiry date, if any")
+          String expiresOn,
+      @Schema(description = "In the product's base unit") BigDecimal quantity) {}
+
+  @Schema(name = "OrderLotsView")
+  public record OrderLots(
+      @Schema(
+              description =
+                  "In the order they were taken; none for an order that is not delivered or whose"
+                      + " products were not tracked then")
+          List<OrderLot> items) {}
+
   @Schema(
       name = "LotChangeView",
       description = "What a movement left of the variant and of the lot, and the movement")

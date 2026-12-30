@@ -38,6 +38,23 @@ final class LotViews {
         WireTimes.instant(d.createdAt()));
   }
 
+  static Views.OrderLots ofOrder(List<Results.OrderLot> lots) {
+    return new Views.OrderLots(
+        lots.stream()
+            .map(
+                l ->
+                    new Views.OrderLot(
+                        l.variantId(),
+                        l.productName(),
+                        l.variantLabel(),
+                        l.unitName(),
+                        l.lotId(),
+                        l.code(),
+                        date(l.expiresOn()),
+                        Quantity.wire(l.quantity())))
+            .toList());
+  }
+
   static Views.LotChange change(Results.LotChange c) {
     return new Views.LotChange(
         StockViews.row(c.level()), lot(c.lot()), StockViews.movement(c.movement()));

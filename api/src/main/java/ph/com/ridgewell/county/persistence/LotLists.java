@@ -2,14 +2,17 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.StockRules;
 
 /** What the business reads of its lots (ADR 0025). The tenant comes from the verified subject. */
 @ApplicationScoped
@@ -42,6 +45,15 @@ public class LotLists {
           + " where s.tenantId = :tenant and p.stockTracked = true and p.lotsTracked = true"
           + " and s.onHand <> coalesce((select sum(t.onHand) from StockLot t where t.tenantId ="
           + " s.tenantId and t.levelId = s.id and t.onHand > 0), 0)";
+
+  private static final String DELIVERED =
+      "select v, p.name, u.name, t, m.change from StockMovement m"
+          + " join ProductVariant v on v.tenantId = m.tenantId and v.id = m.variantId"
+          + " join Product p on p.tenantId = v.tenantId and p.id = v.productId"
+          + " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
+          + " left join StockLot t on t.tenantId = m.tenantId and t.id = m.lotId"
+          + " where m.tenantId = :tenant and m.orderId = :order and m.reason = :reason"
+          + " order by m.id";
 
   @Inject Clock clock;
   @Inject StockLists levels;
@@ -126,6 +138,33 @@ public class LotLists {
         .findFirst()
         .map(row -> detail(row, today))
         .orElseThrow(Refusal::notFound);
+  }
+
+  /** What an order was delivered from: each lot, and what was in none, as they were taken. */
+  @Transactional
+  public List<Results.OrderLot> ofOrder(String subject, long orderId) {
+    long tenant = tenants.caller(subject).tenantId();
+    SalesOrder.inTenant(tenant, orderId, null, LockModeType.NONE).orElseThrow(Refusal::notFound);
+    return read(DELIVERED, Object[].class, tenant)
+        .setParameter("order", orderId)
+        .setParameter("reason", StockRules.Reason.DELIVERED.wire())
+        .getResultStream()
+        .map(LotLists::delivered)
+        .toList();
+  }
+
+  private static Results.OrderLot delivered(Object[] row) {
+    var variant = (ProductVariant) row[0];
+    var lot = (StockLot) row[3];
+    return new Results.OrderLot(
+        variant.id,
+        (String) row[1],
+        variant.label,
+        (String) row[2],
+        lot == null ? null : lot.id,
+        lot == null ? null : lot.code,
+        lot == null ? null : lot.expiresOn,
+        ((BigDecimal) row[4]).negate());
   }
 
   /** What a lot of a variant says on this day. */

@@ -201,6 +201,10 @@ Until you roll forward again:
 Nothing has to be counted or mended after rolling forward. **A dashboard opened on the expiry release needs a reload**: until then its
 Expiring tab says that the list is not available yet, and a sort or a correction cannot be saved.
 
+**A dashboard opened on the lots release needs a reload once the expiry release is out**, before an owner turns lots off: until then
+"Stop lot tracking" still says "Its lots have to be empty first", but it now empties every lot, and does not say how many expired
+goods become available again.
+
 ### Backups and restore
 
 Backups are Longhorn recurring snapshots of the postgres volume, daily at 02:00 Asia/Manila, retain 7

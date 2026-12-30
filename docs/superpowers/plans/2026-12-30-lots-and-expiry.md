@@ -345,7 +345,7 @@ level, as today.
 | New dashboard | the release before A | `GET /stock/{variantId}/lots` is 404: the lots table and the lot controls do not show (`lotsTracked` absent) |
 | Old dashboard (PI11's, or a tab opened before A) | A or B API | Works for products with lots off. For a lot-tracked product nothing wrong is written, but it reads badly: its `save()` turns every 409 into its own text, so "Received" answers "On hand is now N. It changed since you opened this..." on each press and "Stop tracking" answers "Could not save, try again". Its count and its removals work. Shipped code cannot be changed; reloading the page gets the new dashboard, and lot tracking can only have been turned on from one. `deploy/README.md` says so |
 | B dashboard | A's API (during a rollout, or the API alone rolled back) | `expired` is absent from a stock row: `lots.ts` `beforeExpiry` then hides the sort button, the lot links and "Correct", and the figures read as A's ("20 on hand, 6 promised, 14 available"). The Expiring tab's read is 404: "The expiring list is not available yet. Try again in a few minutes.", as Stock says of an older API. `GET /orders/{id}/lots` is 404: an order's page shows no "Lots delivered" and nothing else changes. Stopping lot tracking with stock in a lot shows A's sentence, "Empty the lots first" |
-| A dashboard | B API | Shows a `lotted` line as "Changed" (already how an unknown reason reads) |
+| A dashboard (a tab opened before B) | B API | Shows a `lotted` line as "Changed" (already how an unknown reason reads). Its stop dialog still says "Its lots have to be empty first", but B empties every lot, expired ones too, without the sentence on how many expired goods become available: T20's control on the screen is missing until a reload. Still owner only and audited. Shipped code cannot be changed; `deploy/README.md` says so |
 
 Keep the migration file unchanged on `main` after a rollback.
 
@@ -900,8 +900,12 @@ Decided by Claude under Jason's delegation of 2026-12-30, not by Jason; he can o
    depends on it.
 2. **A receipt or a sort sent again after its lot was corrected is 409, not the 200 of T9.** The key
    is compared with the code and date the lot has now, because no movement stores what was typed.
-   Nothing is written twice. A 200 needs those two on the movement, a migration, and B has none; it
-   can come with the next item that has one. `LotCorrectApiTest` holds the 409.
+   That request writes nothing twice. A 200 needs those two on the movement, a migration, and B has
+   none; it can come with the next item that has one. `LotCorrectApiTest` holds the 409. What is left:
+   the dialog takes a new key after a 409, so a person who presses Save again can receive or sort
+   twice. It takes an answer that was lost and a correction of that same lot before the retry, and the
+   dialog first says "On hand is now N" (of a sort, "Without a lot is now N") "... or an earlier save
+   went through: check before saving again", unless other movements put that figure back.
 3. **K8 is new in `LotConcurrencyTest`**: two sorts of 3 from 4 without a lot, both waiting for the
    level, answer 201 and 422 "Only 1 without a lot". T11 and T12 name the case and K1 to K7 did not.
 4. **"Without a lot" is said of a product with no lots when something else on its order was of one.**

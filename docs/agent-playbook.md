@@ -481,6 +481,8 @@ that was decided by Claude under Jason's delegation of 2026-12-30, and he can ov
 Lots and expiry are worked out by ADR 0025, merged in `county-architecture` (#13; its own status line says it becomes accepted when merged). It changes ADR 0023
 where that says that there are no lots, what is available, that a delivery is one movement for each variant, and that stock tracking can
 always stop. Its answers of 2026-12-30 are Claude's, under Jason's delegation of that day; what is open for him is in section 6 of the plan.
+One thing is left for the next item with a migration, or a later ADR: a receipt or a sort sent again after its lot was corrected is a 409, not the
+replay ADR 0025 has for a request sent twice (section 10, 2 of the plan).
 
 ADRs are in `county-architecture/adr/`. A new decision goes in this table with "open" in the Answer column
 until a human answers it. Do not implement against a guessed answer.

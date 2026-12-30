@@ -102,4 +102,11 @@ final class PurchaseApi {
   static long orderId(Map<String, Object> body) {
     return createOrder(body).then().statusCode(201).extract().jsonPath().getLong("id");
   }
+
+  /** Orders the draft that a screen showed at this revision. */
+  static Response placeOrder(long id, Integer revision) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("revision", revision);
+    return send("POST", "purchase-orders/" + id + "/order", body);
+  }
 }

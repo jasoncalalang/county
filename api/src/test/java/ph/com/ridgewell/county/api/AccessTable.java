@@ -120,7 +120,8 @@ final class AccessTable {
           "POST suppliers",
           "PUT suppliers/{id}",
           "POST purchase-orders",
-          "GET purchase-orders/{id}"
+          "GET purchase-orders/{id}",
+          "POST purchase-orders/{id}/order"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -208,6 +209,7 @@ final class AccessTable {
               + "\"quantity\":10,\"cost\":5}],\"idempotencyKey\":\""
               + UUID.randomUUID()
               + "\"}";
+      case "POST purchase-orders/{id}/order" -> "{\"revision\":1}";
       // One row whose name and number no other body here uses, and a key of its own.
       case "POST imports/products" ->
           ImportFixtures.body(

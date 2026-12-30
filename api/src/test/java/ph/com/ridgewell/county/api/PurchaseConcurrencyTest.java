@@ -123,4 +123,35 @@ class PurchaseConcurrencyTest {
     assertEquals(
         List.of(1, 2), answers.stream().map(a -> a.jsonPath().getInt("number")).sorted().toList());
   }
+
+  /** What an action takes to write a purchase order; then it is ordered as the action does. */
+  private static void ordered(Connection holder, long order) throws SQLException {
+    TestSql.rows(holder, "SELECT id FROM purchase_order WHERE id = ? FOR NO KEY UPDATE", order);
+    TestSql.execute(
+        holder,
+        "UPDATE purchase_order SET status = 'ordered', supplier_name = 'Acme', ordered_at = now(),"
+            + " ordered_by_user_id = created_by_user_id WHERE id = ?",
+        order);
+  }
+
+  // K4
+  @Test
+  @TestSecurity(
+      user = "purchase-lock-order",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-lock-order")})
+  void aSecondOrderOfADraftWaitsForTheFirstAndIsRefused() throws Exception {
+    PurchaseShop s;
+    long draft;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "purchase-lock-order");
+      draft =
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), "draft");
+    }
+    BlockedRequest.whileHeld(
+            source, holder -> ordered(holder, draft), true, () -> PurchaseApi.placeOrder(draft, 1))
+        .then()
+        .statusCode(409)
+        .body("detail", is("This purchase order is now ordered"));
+  }
 }

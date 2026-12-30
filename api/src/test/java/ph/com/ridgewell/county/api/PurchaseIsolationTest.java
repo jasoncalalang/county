@@ -132,4 +132,20 @@ class PurchaseIsolationTest {
     notFound(PurchaseApi.readOrder(another().draft()));
     PurchaseApi.readOrder(b.draft()).then().statusCode(200).body("supplierName", is("Acme"));
   }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-ordered",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-ordered")})
+  void aPurchaseOrderOfAnotherBusinessIsNotOrdered() throws SQLException {
+    var b = buyer("purchase-iso-ordered", "Acme");
+    var a = another();
+    var ofA = stored(a);
+    var ofB = stored(b);
+    notFound(PurchaseApi.placeOrder(a.draft(), 1));
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    PurchaseApi.placeOrder(b.draft(), 1).then().statusCode(200);
+  }
 }

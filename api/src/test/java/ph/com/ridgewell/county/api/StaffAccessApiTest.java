@@ -1082,8 +1082,13 @@ class StaffAccessApiTest {
 
   /** Plan PI14, Z1: the suppliers and the purchase orders, all of them the owner's. */
   private static final List<String> PURCHASING =
-      List.of("GET suppliers", "POST suppliers", "PUT suppliers/{id}",
-          "POST purchase-orders", "GET purchase-orders/{id}");
+      List.of(
+          "GET suppliers",
+          "POST suppliers",
+          "PUT suppliers/{id}",
+          "POST purchase-orders",
+          "GET purchase-orders/{id}",
+          "POST purchase-orders/{id}/order");
 
   @Test
   void everyOperationOfPurchasingIsInItsWalk() {

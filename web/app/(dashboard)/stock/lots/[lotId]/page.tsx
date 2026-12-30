@@ -1,0 +1,77 @@
+"use client";
+// One lot (plan PI12): what it holds, where it came from, and each reseller who received of it. A recall starts here.
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback } from "react";
+import type { LotDetailView, StockMovementView } from "@/lib/api-types";
+import { useApi } from "@/lib/dashboard/api";
+import { hasStatus } from "@/lib/dashboard/errors";
+import { lotName } from "@/lib/dashboard/lots";
+import { idIn, stockName, stockPath } from "@/lib/dashboard/stock";
+import { useLoad } from "@/lib/dashboard/use-load";
+import { useRows } from "@/lib/dashboard/use-rows";
+import { formatDate, manilaDate } from "@/lib/format";
+import { Freshness } from "../../../_components/freshness";
+import { LoadMore } from "../../../_components/load-more";
+import { LotMark } from "../../../_components/lots-table";
+import { Placeholder } from "../../../_components/shell";
+import { LotHistory } from "../../../_components/stock-history";
+import ui from "../../../../ui.module.css";
+
+const POLL_MS = 30_000;
+
+export default function LotPage() {
+  const lotId = idIn(useParams<{ lotId: string }>().lotId);
+  return lotId === null ? <NotFound /> : <Lot key={lotId} lotId={lotId} />;
+}
+
+function NotFound() {
+  return (
+    <div className={ui.empty}>
+      <h1 className={ui.heading}>Lot not found</h1>
+      <Link href="/stock" className={ui.primary}>
+        Go to stock
+      </Link>
+    </div>
+  );
+}
+
+function Lot({ lotId }: { lotId: number }) {
+  const api = useApi();
+  const options = { enabled: api.ready, pollMs: POLL_MS };
+  const fetchLot = useCallback(() => api.get<LotDetailView>(`/lots/${lotId}`), [api, lotId]);
+  const { data: lot, error, loadedAt, failures } = useLoad(fetchLot, options);
+  const history = useRows<StockMovementView>(api.get, `/lots/${lotId}/movements`, {}, options);
+
+  if (hasStatus(error, 404)) return <NotFound />;
+  if (!lot) return <Placeholder />;
+
+  return (
+    <>
+      <Link href="/stock" className={ui.back}>
+        ← Stock
+      </Link>
+      <div className={ui.pageHeader}>
+        <h1 className={ui.title}>{lotName(lot)}</h1>
+      </div>
+      <p className={ui.note}>
+        <Link href={stockPath({ id: lot.variantId, productId: lot.productId })}>{stockName(lot)}</Link>
+      </p>
+      <p>
+        <span className={ui.num}>
+          {lot.onHand} {lot.unitName} in this lot
+        </span>
+      </p>
+      <LotMark lot={lot} />
+      <p className={ui.small}>First recorded {formatDate(manilaDate(new Date(lot.createdAt)))}</p>
+      <section aria-labelledby="lot-history">
+        <h2 id="lot-history" className={ui.heading}>
+          History
+        </h2>
+        {history.rows === null ? <Placeholder /> : <LotHistory movements={history.rows} />}
+        <LoadMore more={history.more} loading={history.loading} onClick={history.loadMore} />
+      </section>
+      <Freshness updatedAt={loadedAt} failures={failures} />
+    </>
+  );
+}

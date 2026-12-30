@@ -11,22 +11,39 @@ const when = (iso: string) => `${formatShortDate(manilaDate(new Date(iso)))} ${m
 
 /** What moved, with the order when it was a delivery. */
 function What({ movement }: { movement: StockMovementView }) {
-  const { what } = historyLine(movement);
+  const { what, to } = historyLine(movement);
   if (movement.orderId === null) return what;
   return (
     <>
-      {what} <Link href={`/orders/${movement.orderId}`}>order #{movement.orderNumber}</Link>
+      {what} <Link href={`/orders/${movement.orderId}`}>order #{movement.orderNumber}</Link> {to}
     </>
   );
 }
 
 /** The lot a movement was of, under what moved. */
-function OfLot({ movement }: { movement: StockMovementView }) {
+function OfLot({ movement, pageOf }: { movement: StockMovementView; pageOf: (lotId: number) => string | null }) {
   const lot = movedLot(movement);
-  return lot && <div className={`${ui.small} ${ui.note}`}>{lot}</div>;
+  const page = movement.lotId ? pageOf(movement.lotId) : null;
+  return lot && <div className={`${ui.small} ${ui.note}`}>{page ? <Link href={page}>{lot}</Link> : lot}</div>;
 }
 
-export function StockHistory({ movements }: { movements: StockMovementView[] }) {
+/** The history of a variant, with what each change left on hand of all of it. */
+export function StockHistory({ movements, pageOf }: { movements: StockMovementView[]; pageOf: (lotId: number) => string | null }) {
+  return <Movements movements={movements} left={(movement) => movement.onHandAfter} under={(movement) => <OfLot movement={movement} pageOf={pageOf} />} />;
+}
+
+/** The history of one lot. What a change left on hand is of the whole variant, so it is not said here. */
+export function LotHistory({ movements }: { movements: StockMovementView[] }) {
+  return <Movements movements={movements} />;
+}
+
+interface Props {
+  movements: StockMovementView[];
+  left?: (movement: StockMovementView) => number;
+  under?: (movement: StockMovementView) => React.ReactNode;
+}
+
+function Movements({ movements, left, under }: Props) {
   if (movements.length === 0) return <p>Nothing was counted yet.</p>;
   return (
     <>
@@ -38,9 +55,11 @@ export function StockHistory({ movements }: { movements: StockMovementView[] }) 
               <th scope="col" className={ui.right}>
                 Change
               </th>
-              <th scope="col" className={ui.right}>
-                On hand
-              </th>
+              {left && (
+                <th scope="col" className={ui.right}>
+                  On hand
+                </th>
+              )}
               <th scope="col">When</th>
               <th scope="col">Who</th>
             </tr>
@@ -52,11 +71,11 @@ export function StockHistory({ movements }: { movements: StockMovementView[] }) 
                 <tr key={movement.id}>
                   <td>
                     <What movement={movement} />
-                    <OfLot movement={movement} />
+                    {under?.(movement)}
                     {movement.note && <div className={`${ui.small} ${ui.note}`}>{movement.note}</div>}
                   </td>
                   <td className={ui.right}>{change}</td>
-                  <td className={ui.right}>{movement.onHandAfter}</td>
+                  {left && <td className={ui.right}>{left(movement)}</td>}
                   <td className={ui.small}>{when(movement.at)}</td>
                   <td className={ui.small}>{who}</td>
                 </tr>
@@ -75,10 +94,11 @@ export function StockHistory({ movements }: { movements: StockMovementView[] }) 
                   <What movement={movement} />
                 </strong>
                 <span className={ui.num}>
-                  {change}, {movement.onHandAfter} on hand
+                  {change}
+                  {left && `, ${left(movement)} on hand`}
                 </span>
               </div>
-              <OfLot movement={movement} />
+              {under?.(movement)}
               {movement.note && <div className={ui.small}>{movement.note}</div>}
               <div className={ui.small}>
                 {when(movement.at)} by {who}

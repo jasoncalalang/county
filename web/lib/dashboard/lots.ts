@@ -76,8 +76,11 @@ export const beforeExpiry = ({ expired }: Pick<StockRowView, "expired">): boolea
 export const maySort = (row: Pick<StockRowView, "lotsTracked" | "withoutLot" | "expired">): boolean =>
   Boolean(row.lotsTracked) && !beforeExpiry(row) && (row.withoutLot ?? 0) > 0;
 
-/** A lot's own page, or null when the API has none. */
-export const lotPath = (row: Pick<StockRowView, "expired">, { id }: Pick<LotView, "id">): string | null => (beforeExpiry(row) ? null : `/stock/lots/${id}`);
+/** A lot's own page. */
+export const lotPage = (id: number): string => `/stock/lots/${id}`;
+
+/** The same from a variant's row, or null when the API has none. */
+export const lotPath = (row: Pick<StockRowView, "expired">, { id }: Pick<LotView, "id">): string | null => (beforeExpiry(row) ? null : lotPage(id));
 
 /** What an order was delivered from: "5 Pack" of a variant, from a lot or from the goods in none. */
 export function orderLots(lots: OrderLotView[]): { name: string; lot: string; lotId: number | null; quantity: string }[] {

@@ -7,7 +7,7 @@ import type { OpenOrdersView, StockMovementView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { lotsOf } from "@/lib/dashboard/lot-forms";
-import { withoutLot } from "@/lib/dashboard/lots";
+import { lotPath, withoutLot } from "@/lib/dashboard/lots";
 import { idIn, lowMark, stockFigures, stockName } from "@/lib/dashboard/stock";
 import { stockOf } from "@/lib/dashboard/stock-forms";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -90,7 +90,7 @@ function VariantStock({ variantId, productId }: { variantId: number; productId: 
             {stock.tracked && ofLots.intoLot(row)}
           </div>
           {inNone && <p className={(row.withoutLot ?? 0) < 0 ? ui.warnText : ui.small}>{inNone}</p>}
-          <LotsTable lots={lots.items} buttons={(lot) => stock.tracked && ofLots.buttons(row, lot)} />
+          <LotsTable lots={lots.items} buttons={(lot) => stock.tracked && ofLots.buttons(row, lot)} pageOf={(lot) => lotPath(row, lot)} />
         </section>
       )}
       <div className={ui.detail}>
@@ -98,7 +98,7 @@ function VariantStock({ variantId, productId }: { variantId: number; productId: 
           <h2 id="stock-history" className={ui.heading}>
             History
           </h2>
-          {history.rows === null ? <Placeholder /> : <StockHistory movements={history.rows} />}
+          {history.rows === null ? <Placeholder /> : <StockHistory movements={history.rows} pageOf={(id) => lotPath(row, { id })} />}
           <LoadMore more={history.more} loading={history.loading} onClick={history.loadMore} />
         </section>
         <section aria-labelledby="stock-orders" className={ui.card}>

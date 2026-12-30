@@ -1,5 +1,6 @@
 "use client";
 // The lots of a variant that hold stock (plan PI12), the soonest to expire first, as the API sorts them.
+import Link from "next/link";
 import type { LotView } from "@/lib/api-types";
 import { lotMark, lotName } from "@/lib/dashboard/lots";
 import ui from "../../ui.module.css";
@@ -8,9 +9,11 @@ interface Props {
   lots: LotView[];
   /** What is done to one of them. */
   buttons: (lot: LotView) => React.ReactNode;
+  /** The page of one of them, or null when the API has none. */
+  pageOf: (lot: LotView) => string | null;
 }
 
-export function LotsTable({ lots, buttons }: Props) {
+export function LotsTable({ lots, buttons, pageOf }: Props) {
   if (lots.length === 0) return <p>No lot has stock.</p>;
   return (
     <>
@@ -31,7 +34,7 @@ export function LotsTable({ lots, buttons }: Props) {
             {lots.map((lot) => (
               <tr key={lot.id}>
                 <td className={ui.note}>
-                  {lotName(lot)}
+                  <LotName lot={lot} page={pageOf(lot)} />
                   <LotMark lot={lot} />
                 </td>
                 <td className={ui.right}>{lot.onHand}</td>
@@ -45,7 +48,9 @@ export function LotsTable({ lots, buttons }: Props) {
         {lots.map((lot) => (
           <li key={lot.id}>
             <div className={ui.cardLine}>
-              <strong>{lotName(lot)}</strong>
+              <strong>
+                <LotName lot={lot} page={pageOf(lot)} />
+              </strong>
               <span className={ui.num}>{lot.onHand} on hand</span>
             </div>
             <LotMark lot={lot} />
@@ -55,6 +60,10 @@ export function LotsTable({ lots, buttons }: Props) {
       </ul>
     </>
   );
+}
+
+function LotName({ lot, page }: { lot: LotView; page: string | null }) {
+  return page ? <Link href={page}>{lotName(lot)}</Link> : lotName(lot);
 }
 
 /** Whether a lot is expired, or how long it is good. */

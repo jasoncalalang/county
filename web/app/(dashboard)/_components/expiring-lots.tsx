@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId } from "react";
 import type { LotDetailView } from "@/lib/api-types";
-import { lotName } from "@/lib/dashboard/lots";
+import { lotName, lotPage } from "@/lib/dashboard/lots";
 import { stockName, stockPath } from "@/lib/dashboard/stock";
 import ui from "../../ui.module.css";
 import { LotMark } from "./lots-table";
@@ -35,7 +35,7 @@ export function ExpiringLots({ title, lots }: { title: string; lots: LotDetailVi
             {lots.map((lot) => (
               <tr key={lot.id}>
                 <td className={ui.note}>
-                  {lotName(lot)}
+                  <Link href={lotPage(lot.id)}>{lotName(lot)}</Link>
                   <LotMark lot={lot} />
                 </td>
                 <td className={ui.note}>
@@ -53,7 +53,9 @@ export function ExpiringLots({ title, lots }: { title: string; lots: LotDetailVi
         {lots.map((lot) => (
           <li key={lot.id}>
             <div className={ui.cardLine}>
-              <strong>{lotName(lot)}</strong>
+              <strong>
+                <Link href={lotPage(lot.id)}>{lotName(lot)}</Link>
+              </strong>
               <span className={ui.num}>
                 {lot.onHand} {lot.unitName}
               </span>

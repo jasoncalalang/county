@@ -81,12 +81,8 @@ function Day() {
     reload();
     runs.reload();
   };
-  const { asked: toMake, ask, close, done } = useAsked<ToMake>(readAgain);
-  // Pressed on a page that may have read the day before a run that is kept: the row says so too.
-  const askMade = (row: ToMake) => {
-    ask(row);
-    readAgain();
-  };
+  // `done` also when a dialog is cancelled: a run may be kept whose answer was lost, or that another phone recorded.
+  const row = useAsked<ToMake>(readAgain);
   const other = useAsked<true>(readAgain);
   const run = loaded?.run ?? null;
   const footer = confirmedFooter(loaded?.counts ?? null);
@@ -148,7 +144,7 @@ function Day() {
                       <tr key={runRowKey(line, position)}>
                         <td>
                           {lineName(line.productName, line.variantLabel)}
-                          <RecordMade line={line} date={run.date} onAsk={askMade} />
+                          <RecordMade line={line} date={run.date} onAsk={row.ask} />
                         </td>
                         <td>{line.unit}</td>
                         <td className={ui.right}>
@@ -168,8 +164,8 @@ function Day() {
           <MadeList runs={runs} onOther={() => other.ask(true)} />
         </>
       )}
-      <MadeDialog toMake={toMake} onClose={close} onDone={done} />
-      <MadeOtherDialog open={other.asked !== null} onClose={other.close} onDone={other.done} />
+      <MadeDialog toMake={row.asked} onClose={row.done} onDone={row.done} />
+      <MadeOtherDialog open={other.asked !== null} onClose={other.done} onDone={other.done} />
     </>
   );
 }

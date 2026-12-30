@@ -5664,3 +5664,102 @@ test("the printout of the production run keeps an ordinary unit whole beside a l
   await expectFits(page, "the printout");
   expect(await brokenWords(page.getByRole("table")), "broken words").toEqual([]);
 });
+
+// The lines of a row (SF3): the price, and what is ordered already, are read one under the other.
+// 10:00 on a Wednesday in Manila, so that no run crosses the cut-off between an order and the page that counts it.
+const TEN_ON_WEDNESDAY = "2026-12-02T02:00:00Z";
+
+/** Aling Rosa's link to a price list of two products. Of the first, that much is ordered for the date; of the second, nothing. */
+async function orderedBusiness(request: APIRequestContext, ordered: number, minOrderQuantity = 0): Promise<{ link: string; orderId: number }> {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  await pinDay(request, TEN_ON_WEDNESDAY);
+  const productId = await productIdOf(request, "Longganisa Hamonado");
+  const data = { name: "Longganisa Hamonado", unitId: (await unitIds(request)).pack, minOrderQuantity };
+  expect((await request.put(`${API}/products/${productId}`, { headers: OWNER, data })).status()).toBe(200);
+  return { link, orderId: await placeOrder(request, link, [["Longganisa Hamonado", ordered]]) };
+}
+
+/** Fails unless the last line of one text ends above the first line of the other. An inline text's own box would not tell. */
+async function expectAbove(upper: Locator, lower: Locator, what: string) {
+  const lines = (text: Locator) =>
+    text.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return Array.from(range.getClientRects(), ({ top, bottom }) => ({ top, bottom }));
+    });
+  const end = (await lines(upper)).at(-1)!.bottom;
+  const start = (await lines(lower))[0].top;
+  expect(end, `${what}: the first text ends at ${end}, the second starts at ${start}`).toBeLessThanOrEqual(start);
+}
+
+/** Fails when the row's quantity box is not whole inside the card of the rows. */
+async function expectBoxInCard(row: Locator, what: string) {
+  const { box, card } = await row.evaluate((el) => {
+    const edges = ({ left, right }: DOMRect) => ({ left, right });
+    return { box: edges(el.querySelector("input")!.getBoundingClientRect()), card: edges(el.closest(".rows")!.getBoundingClientRect()) };
+  });
+  expect(box.left, `${what}: the quantity box starts inside the card`).toBeGreaterThanOrEqual(card.left);
+  expect(box.right, `${what}: the quantity box ends inside the card`).toBeLessThanOrEqual(card.right);
+}
+
+const rowOf = (page: Page, name: string) => page.locator("label.row", { hasText: name });
+
+test("price list: the price of a product and what is already ordered are two lines, at 390 and at 1280 px", async ({ browser, request }) => {
+  const { link } = await orderedBusiness(request, 10);
+  const page = await resellerPhone(browser);
+  for (const width of [PHONE, 1280]) {
+    const at = `at ${width} px`;
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(link);
+    const row = rowOf(page, "Longganisa Hamonado");
+    await shot(page, `ordered-${width}`);
+    await expectAbove(row.getByText("pack · ₱120.00"), row.getByText("10 pack already ordered"), at);
+    expect(await row.innerText(), at).toContain("₱120.00\n10 pack already ordered");
+    await expectFits(page, `the price list ${at}`);
+    await expectBoxInCard(row, at);
+    const [ordered, nothing] = [await row.getByRole("spinbutton").boundingBox(), await rowOf(page, "Tocino").getByRole("spinbutton").boundingBox()];
+    expect(ordered!.x, `${at}: the quantity boxes start at one edge`).toBe(nothing!.x);
+  }
+  await page.context().close();
+});
+
+test("price list: a minimum and what is already ordered are two lines, in a refused row too, at 390 and at 1280 px", async ({ browser, request }) => {
+  const { link } = await orderedBusiness(request, 20, 20);
+  const page = await resellerPhone(browser);
+  for (const width of [PHONE, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(link);
+    const row = rowOf(page, "Longganisa Hamonado");
+    const least = row.getByText("pack · ₱120.00 · minimum 20 pack per delivery date");
+    const ordered = row.getByText("20 pack already ordered");
+    await shot(page, `ordered-minimum-${width}`);
+    await expectAbove(least, ordered, `at ${width} px`);
+
+    // The browser stops a half pack before it is sent; without its check the page refuses it.
+    await page.locator("form#order").evaluate((form: HTMLFormElement) => (form.noValidate = true));
+    await row.getByRole("spinbutton").fill("1.5");
+    await page.getByRole("button", { name: "Place order" }).click();
+    await expect(page.getByRole("alert")).toContainText("Enter a whole number from 0 to 9999");
+    await expect(row).toHaveClass("row bad");
+    await shot(page, `ordered-refused-${width}`);
+    await expectAbove(least, ordered, `refused, at ${width} px`);
+    for (const text of [least, ordered]) await expect(text).toHaveCSS("color", "rgb(180, 35, 24)");
+    await expectFits(page, `a refused order at ${width} px`);
+  }
+  await page.context().close();
+});
+
+test("phone: a delivery report's form keeps what was ordered under the name, and the row its height and its box", async ({ browser, request }) => {
+  const { link, orderId } = await orderedBusiness(request, 10);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  const page = await resellerPhone(browser);
+  await page.goto(`${link}/orders/${orderId}/discrepancy`);
+  const row = rowOf(page, "Longganisa Hamonado");
+  await expect(row.getByText("Ordered 10 pack")).toBeVisible();
+  await shot(page, "ordered-report-form");
+  await expectAbove(row.getByText("Longganisa Hamonado"), row.getByText("Ordered 10 pack"), "the report's form");
+  expect((await row.boundingBox())!.height, "the row's height").toBeGreaterThanOrEqual(64);
+  await expectBoxInCard(row, "the report's form");
+  await page.context().close();
+});

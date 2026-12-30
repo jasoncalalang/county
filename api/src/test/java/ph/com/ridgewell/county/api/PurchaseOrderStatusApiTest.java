@@ -351,7 +351,7 @@ class PurchaseOrderStatusApiTest {
         .statusCode(200)
         .body("status", is("closed"))
         .body("progress", is("partly"))
-        .body("lines.baseQuantity", contains(250))
+        .body("lines.baseQuantity", contains(250f))
         .body("lines.received", contains(150.5f))
         .body("lines.outstanding", contains(99.5f))
         .body("receipts", hasSize(2))

@@ -48,4 +48,10 @@ final class PurchaseFixtures {
         variant);
     return order;
   }
+
+  /** The only line of a purchase order; its id. */
+  static long lineOf(Connection c, long order) throws SQLException {
+    return TestSql.id(
+        TestSql.one(c, "SELECT id FROM purchase_order_line WHERE po_id = ?", order));
+  }
 }

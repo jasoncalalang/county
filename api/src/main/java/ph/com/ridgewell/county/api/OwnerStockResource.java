@@ -114,6 +114,10 @@ public class OwnerStockResource {
   @Requires(Access.OWNER)
   @POST
   @Path("products/{id}/stock-tracking/stop")
+  @APIResponse(
+      responseCode = "200",
+      content = @Content(schema = @Schema(implementation = Views.ProductStock.class)))
+  @APIResponse(responseCode = "409", description = "Its stock is not tracked, or its lots still are")
   public Views.ProductStock stop(@PathParam("id") long id) {
     return StockViews.product(stock.stop(subject(), id));
   }

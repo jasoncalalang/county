@@ -3510,6 +3510,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductStockView"
+        "409":
+          description: "Its stock is not tracked, or its lots still are"
         "401":
           description: Not Authorized
         "403":

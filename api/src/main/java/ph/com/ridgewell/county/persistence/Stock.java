@@ -85,6 +85,7 @@ public class Stock {
         Product.inTenant(caller.tenantId(), productId, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
     checkTracked(product);
+    if (product.lotsTracked) throw Refusal.conflict("Stop lot tracking first");
     levels.held(product.tenantId, ProductVariant.idsOf(product));
     product.stockTracked = false;
     auditLog.record(

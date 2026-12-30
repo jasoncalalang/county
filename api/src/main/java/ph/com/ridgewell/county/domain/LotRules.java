@@ -17,6 +17,9 @@ public final class LotRules {
   /** The most a lot's code may hold, in characters. */
   public static final int MAX_CODE = 40;
 
+  /** The message of a reason that does not bring goods in. */
+  public static final String GOODS_IN = "Use received or returned";
+
   private static final LocalDate EARLIEST = LocalDate.of(2000, 1, 1);
   private static final int YEARS_AHEAD = 10;
 

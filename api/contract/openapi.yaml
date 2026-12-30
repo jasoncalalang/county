@@ -541,6 +541,42 @@ components:
       format: date
       examples:
       - 2022-03-10
+    LotChangeView:
+      description: "What a movement left of the variant and of the lot, and the movement"
+      type: object
+      properties:
+        level:
+          $ref: "#/components/schemas/StockRowView"
+        lot:
+          $ref: "#/components/schemas/LotView"
+        movement:
+          $ref: "#/components/schemas/StockMovementView"
+    LotReceipt:
+      type: object
+      required:
+      - reason
+      - quantity
+      - idempotencyKey
+      properties:
+        reason:
+          type: string
+          enum:
+          - received
+          - returned
+        quantity:
+          type: number
+        code:
+          type: string
+          maxLength: 40
+        expiresOn:
+          description: "The last day it is good, null for none"
+          type: string
+          $ref: "#/components/schemas/LocalDate"
+        note:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
     LotView:
       description: Goods of a variant with one code and one expiry date
       type: object
@@ -4430,6 +4466,39 @@ paths:
       security:
       - SecurityScheme: []
   /api/stock/{variantId}/lots:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LotReceipt"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
+        "409":
+          description: Its stock or its lots are not tracked
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Receive
+      security:
+      - SecurityScheme: []
     get:
       tags:
       - Owner Resource

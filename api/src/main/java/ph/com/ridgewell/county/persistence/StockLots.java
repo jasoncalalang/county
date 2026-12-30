@@ -2,8 +2,10 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
+import ph.com.ridgewell.county.domain.LotRules;
 
 /**
  * The lots under the levels of a business's variants (ADR 0025), read. Whoever changes one holds
@@ -15,6 +17,30 @@ class StockLots {
       "select s.variantId, sum(t.onHand) from StockLot t"
           + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
           + " where t.tenantId = :tenant and s.variantId in :variants group by s.variantId";
+
+  private static final String NAMED =
+      "levelId = ?1 and lower(code) = lower(?2) and expiresOn is not distinct from ?3";
+
+  /**
+   * The lot of a held level that this names, made with nothing in it when there is none yet. The
+   * database compares the code, as its unique index does.
+   */
+  StockLot named(StockLevel level, LotRules.Identity identity, Instant at) {
+    return StockLot.<StockLot>find(NAMED, level.id, identity.code(), identity.expiresOn())
+        .firstResultOptional()
+        .orElseGet(() -> made(level, identity, at));
+  }
+
+  private static StockLot made(StockLevel level, LotRules.Identity identity, Instant at) {
+    var lot = new StockLot();
+    lot.tenantId = level.tenantId;
+    lot.levelId = level.id;
+    lot.code = identity.code();
+    lot.expiresOn = identity.expiresOn();
+    lot.createdAt = at;
+    lot.persist();
+    return lot;
+  }
 
   /** How much of each of these variants is in lots; a variant with no lot is not in it. */
   Map<Long, BigDecimal> inLots(long tenantId, Collection<Long> variants) {

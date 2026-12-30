@@ -153,6 +153,9 @@ public final class Results {
 
   public record Lots(List<Lot> items) {}
 
+  /** What a movement of a lot made by hand left of its variant and of the lot, and the movement. */
+  public record LotChange(StockRow level, Lot lot, StockMovement movement) {}
+
   /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
   public record SellingUnit(
       long id,

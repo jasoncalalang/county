@@ -12,6 +12,11 @@ final class LotViews {
     return new Views.Lots(lots.stream().map(LotViews::lot).toList());
   }
 
+  static Views.LotChange change(Results.LotChange c) {
+    return new Views.LotChange(
+        StockViews.row(c.level()), lot(c.lot()), StockViews.movement(c.movement()));
+  }
+
   private static Views.Lot lot(Results.Lot l) {
     return new Views.Lot(
         l.id(),

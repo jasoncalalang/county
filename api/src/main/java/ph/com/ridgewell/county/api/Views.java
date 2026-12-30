@@ -214,6 +214,11 @@ public final class Views {
       @Schema(description = "Those with stock, the first to expire first and the undated last")
           List<Lot> items) {}
 
+  @Schema(
+      name = "LotChangeView",
+      description = "What a movement left of the variant and of the lot, and the movement")
+  public record LotChange(StockRow level, Lot lot, StockMovement movement) {}
+
   @Schema(name = "SellingUnitView", description = "A unit a product is sold by")
   public record SellingUnit(
       long id,

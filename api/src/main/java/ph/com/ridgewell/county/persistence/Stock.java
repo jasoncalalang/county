@@ -198,18 +198,18 @@ public class Stock {
   }
 
   /** The product of a variant of the business, held for sharing: its tracking cannot change now. */
-  private static Product productOf(long tenantId, long variantId) {
+  static Product productOf(long tenantId, long variantId) {
     long productId =
         ProductVariant.productOf(tenantId, variantId).orElseThrow(Refusal::notFound);
     return Product.inTenant(tenantId, productId, PESSIMISTIC_READ).orElseThrow(Refusal::notFound);
   }
 
-  private static void checkTracked(Product product) {
+  static void checkTracked(Product product) {
     if (!product.stockTracked) throw Refusal.conflict("Stock is not tracked for this product");
   }
 
   /** What a rule answers, or its refusal beside the field. */
-  private static BigDecimal within(String field, Supplier<BigDecimal> rule) {
+  static BigDecimal within(String field, Supplier<BigDecimal> rule) {
     try {
       return rule.get();
     } catch (IllegalArgumentException e) {
@@ -217,7 +217,7 @@ public class Stock {
     }
   }
 
-  private static String note(String note) {
+  static String note(String note) {
     return note == null ? "" : note.trim();
   }
 

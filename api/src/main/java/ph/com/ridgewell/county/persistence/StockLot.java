@@ -33,7 +33,7 @@ public class StockLot extends PanacheEntityBase {
 
   /** Never below 0. */
   @Column(name = "on_hand")
-  public BigDecimal onHand;
+  public BigDecimal onHand = BigDecimal.ZERO;
 
   @Column(name = "created_at")
   public Instant createdAt;

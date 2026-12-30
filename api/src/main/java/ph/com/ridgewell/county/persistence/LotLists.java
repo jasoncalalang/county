@@ -38,7 +38,8 @@ public class LotLists {
         .toList();
   }
 
-  private static Results.Lot row(StockLot lot, long variantId, LocalDate today) {
+  /** What a lot of a variant says on this day. */
+  static Results.Lot row(StockLot lot, long variantId, LocalDate today) {
     return new Results.Lot(
         lot.id,
         variantId,

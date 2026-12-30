@@ -75,8 +75,20 @@ public class StockLevels {
     }
   }
 
-  /** Changes what is on hand of a level this transaction holds, and writes who did it and why. */
+  /** Changes the goods of a held level that are in no lot, and writes who did it and why. */
   StockMovement move(StockLevel level, Change change, Caller caller, Instant at) {
+    return write(level, null, change, caller, at);
+  }
+
+  /** Puts goods into a lot of a held level: the lot and the level gain the same. */
+  StockMovement intoLot(
+      StockLevel level, StockLot lot, Change change, Caller caller, Instant at) {
+    lot.onHand = lot.onHand.add(change.onHand().subtract(level.onHand));
+    return write(level, lot.id, change, caller, at);
+  }
+
+  private static StockMovement write(
+      StockLevel level, Long lot, Change change, Caller caller, Instant at) {
     var movement = new StockMovement();
     movement.tenantId = level.tenantId;
     movement.variantId = level.variantId;
@@ -85,6 +97,7 @@ public class StockLevels {
     movement.reason = change.reason().wire();
     movement.note = change.note();
     movement.orderId = change.orderId();
+    movement.lotId = lot;
     movement.actorUserId = caller.userId();
     movement.at = at;
     movement.idempotencyKey = change.idempotencyKey();

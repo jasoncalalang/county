@@ -2,15 +2,22 @@ package ph.com.ridgewell.county.api;
 
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.LotLists;
 import ph.com.ridgewell.county.persistence.LotTracking;
+import ph.com.ridgewell.county.persistence.Lots;
 
 /** The lots of the business's stock (ADR 0025). Tenant comes from the verified subject. */
 @Path("/")
@@ -20,6 +27,7 @@ import ph.com.ridgewell.county.persistence.LotTracking;
 public class OwnerLotResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
   @Inject LotLists lists;
+  @Inject Lots lots;
   @Inject LotTracking tracking;
 
   private String subject() {
@@ -45,5 +53,19 @@ public class OwnerLotResource {
   @Path("stock/{variantId}/lots")
   public Views.Lots lots(@PathParam("variantId") long variantId) {
     return LotViews.lots(lists.ofVariant(subject(), variantId));
+  }
+
+  @Requires(Access.MEMBER)
+  @POST
+  @Path("stock/{variantId}/lots")
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
+  @APIResponse(responseCode = "409", description = "Its stock or its lots are not tracked")
+  public Response receive(
+      @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotReceipt input) {
+    return Response.status(201)
+        .entity(LotViews.change(lots.receive(subject(), variantId, input.toRequest())))
+        .build();
   }
 }

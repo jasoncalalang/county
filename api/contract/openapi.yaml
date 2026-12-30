@@ -3841,6 +3841,8 @@ paths:
       - SecurityScheme: []
   /api/products/{id}/selling-units/{sellingUnitId}:
     put:
+      description: "422 on active for a unit that has never had a price, unless active\
+        \ is true: it is priced by putting it on sale"
       tags:
       - Owner Resource
       parameters:

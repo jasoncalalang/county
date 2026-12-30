@@ -116,6 +116,8 @@ public class SellingUnits {
   /**
    * Reprices, retires or restores a selling unit, the base unit too, whose price is its variant's.
    * What a selling unit contains and its unit never change; another size is another selling unit.
+   * One that never had a price is priced only by putting it on sale, so a retired one with a price
+   * was sold once.
    */
   @Transactional
   public Results.SellingUnit update(
@@ -126,6 +128,8 @@ public class SellingUnits {
         Product.inTenant(tenant, productId, PESSIMISTIC_WRITE).orElseThrow(Refusal::notFound);
     var before = of(product, id);
     boolean active = input.active() == null ? before.active() : input.active();
+    if (!active && SellingUnitRules.unpriced(before.price()))
+      throw Refusal.field("active", "Put it on sale to give it a price");
     if (active && !before.active() && soldBesides(tenant, before))
       throw Refusal.field("active", ALREADY_SOLD);
     BigDecimal price = Money.price(input.price());

@@ -10,6 +10,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -46,6 +47,10 @@ public class OwnerSellingUnitResource {
   @Requires(Access.OWNER)
   @PUT
   @Path("products/{id}/selling-units/{sellingUnitId}")
+  @Operation(
+      description =
+          "422 on active for a unit that has never had a price, unless active is true: it is"
+              + " priced by putting it on sale")
   public Views.SellingUnit sellingUnit(
       @PathParam("id") long id,
       @PathParam("sellingUnitId") long sellingUnitId,

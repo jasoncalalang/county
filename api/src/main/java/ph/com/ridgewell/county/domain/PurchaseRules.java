@@ -82,17 +82,19 @@ public final class PurchaseRules {
     return value;
   }
 
-  /** What one of the unit it is bought in costs: never rounded, and 0 for goods given free. */
+  /**
+   * What one of the unit it is bought in costs: never rounded, and 0 for goods given free. Its
+   * decimals are counted before it is written with two: an exponent such as 1e-50000000 is never
+   * expanded.
+   */
   public static BigDecimal cost(BigDecimal value) {
     if (value.signum() == 0) return NOTHING;
     if (value.signum() < 0) throw new IllegalArgumentException("Use 0 or more");
     if (value.compareTo(Money.MAXIMUM) > 0)
       throw new IllegalArgumentException("Use at most " + Money.MAXIMUM);
-    try {
-      return Money.price(value);
-    } catch (ArithmeticException e) {
-      throw new IllegalArgumentException("Use up to 2 decimal places", e);
-    }
+    if (value.stripTrailingZeros().scale() > NOTHING.scale())
+      throw new IllegalArgumentException("Use up to " + NOTHING.scale() + " decimal places");
+    return Money.price(value);
   }
 
   /** What a line comes to, half up to centavos (ADR 0017). */

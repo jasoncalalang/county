@@ -111,11 +111,16 @@ public final class Requests {
   /** How much of an ingredient a batch takes. */
   public record RecipeLine(long ingredientVariantId, BigDecimal quantity) {}
 
-  /** How much of a variant was made, what went into it, and the day it was for, null for none. */
+  /**
+   * How much of a variant was made, what went into it, the day it was for, null for none, and what
+   * names the lot it is in, both null when it is in none.
+   */
   public record ProductionRecord(
       long variantId,
       BigDecimal produced,
       LocalDate forDate,
+      String lotCode,
+      LocalDate expiresOn,
       List<UsedIngredient> lines,
       UUID idempotencyKey) {}
 

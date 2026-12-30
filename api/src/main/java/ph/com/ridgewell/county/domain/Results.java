@@ -357,7 +357,8 @@ public final class Results {
 
   /**
    * What was made of a variant, by whom, for which day if any, and what went in, under the names of
-   * then. The yield is what a batch of its recipe made then, null for none.
+   * then. The yield is what a batch of its recipe made then, null for none. The code and the date
+   * are those typed for the lot it entered, whatever that is called now.
    */
   public record ProductionRecord(
       long id,
@@ -371,6 +372,8 @@ public final class Results {
       String actorName,
       Role actorRole,
       BigDecimal yield,
+      String lotCode,
+      LocalDate expiresOn,
       List<ProductionRecordLine> lines) {}
 
   /** What a list says of a run: what was made and by whom, not what went in. */

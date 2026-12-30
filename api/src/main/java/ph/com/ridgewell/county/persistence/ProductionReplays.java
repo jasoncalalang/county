@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 
@@ -41,6 +42,8 @@ class ProductionReplays {
             .map(line -> new Requests.UsedIngredient(line.ingredientVariantId, line.used));
     return run.variantId == input.variantId()
         && Objects.equals(run.forDate, input.forDate())
+        && new LotRules.Identity(run.lotCode, run.expiresOn)
+            .equals(LotRules.Identity.typed(input.lotCode(), input.expiresOn()))
         && run.produced.compareTo(input.produced()) == 0
         && used(stored).equals(used(input.lines().stream()));
   }

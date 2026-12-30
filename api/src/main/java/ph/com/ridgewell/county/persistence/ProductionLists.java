@@ -77,6 +77,7 @@ public class ProductionLists {
             .getResultStream()
             .findFirst()
             .orElseThrow(Refusal::notFound);
+    var kept = (ProductionRun) row[0];
     var run = row(row);
     return new Results.ProductionRecord(
         run.id(),
@@ -89,7 +90,9 @@ public class ProductionLists {
         run.produced(),
         run.actorName(),
         run.actorRole(),
-        ((ProductionRun) row[0]).yield,
+        kept.yield,
+        kept.lotCode,
+        kept.expiresOn,
         ProductionRunLine.<ProductionRunLine>list(
                 "tenantId = ?1 and runId = ?2 order by ingredientVariantId", tenant, id)
             .stream()

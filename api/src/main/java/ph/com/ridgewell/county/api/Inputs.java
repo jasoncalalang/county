@@ -409,6 +409,17 @@ public final class Inputs {
               description = "The delivery date it was made for, null for none")
           @JsonDeserialize(using = DayDeserializer.class)
           LocalDate forDate,
+      @Schema(nullable = true, description = "With lots, this or the date; without, neither")
+          @Size(max = LotRules.MAX_CODE)
+          @Storable
+          String lotCode,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The last day it is good, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate expiresOn,
       @NotNull
           @Size(
               max = RecipeRules.MAX_LINES,
@@ -420,6 +431,8 @@ public final class Inputs {
           variantId,
           produced,
           forDate,
+          lotCode,
+          expiresOn,
           lines.stream()
               .map(l -> new Requests.UsedIngredient(l.ingredientVariantId(), l.used()))
               .toList(),

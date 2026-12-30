@@ -1521,6 +1521,18 @@ components:
           - "null"
           description: "The delivery date it was made for, null for none"
           format: date
+        lotCode:
+          type:
+          - string
+          - "null"
+          description: "With lots, this or the date; without, neither"
+          maxLength: 40
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "The last day it is good, null for none"
+          format: date
         lines:
           type: array
           items:
@@ -1632,6 +1644,15 @@ components:
           - number
           - "null"
           description: What a batch of its recipe made then; null for none
+        lotCode:
+          type: string
+          description: The code of its lot as typed then; empty for none
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "The expiry date typed then, if any"
+          format: date
         lines:
           type: array
           items:
@@ -4028,7 +4049,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProductionRecordView"
         "409":
-          description: The key was used for another run
+          description: "The key was used for another run, or as many lots as may be\
+            \ hold stock"
         "401":
           description: Not Authorized
         "403":

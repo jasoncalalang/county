@@ -9,13 +9,16 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.RecipeRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -33,10 +36,13 @@ public class Production {
 
   @Inject Clock clock;
   @Inject StockLevels levels;
+  @Inject StockLots lots;
   @Inject ProductionLists lists;
   @Inject ProductionReplays replays;
   @Inject Recipes recipes;
   @Inject Tenants tenants;
+
+  private static final String NO_LOTS = "Lots are not tracked for this product";
 
   /** What a run keeps of what a variant is called. */
   private record Named(String product, String label, String unit) {}
@@ -75,11 +81,13 @@ public class Production {
     var produced =
         within("produced", () -> StockRules.quantity(input.produced(), made.fractional()));
     var used = used(input, goods);
+    var lot = lot(made.product(), input, Quotes.today(at));
     checkMost(tracked.get(input.variantId()), produced);
-    var run = run(caller, input, made, produced, batch, at);
+    var run = run(caller, input, made, produced, lot, batch, at);
     var lines = lines(run, used, goods, batch);
     lines.forEach(line -> line.persist());
-    move(run, tracked, lines, caller, at);
+    add(run, tracked, lot, caller, at);
+    take(run, tracked, lines, caller, at);
     return new Outcome(false, lists.of(run));
   }
 
@@ -100,6 +108,27 @@ public class Production {
               () -> StockRules.total(line.used(), goods.get(id).fractional())));
     }
     return used;
+  }
+
+  /**
+   * What names the lot of what was made, for a product with lots; one without may be told of none.
+   * {@code LotRules} calls the code of a lot {@code code}: a run has more than one thing with one.
+   */
+  private static Optional<LotRules.Identity> lot(
+      Product made, Requests.ProductionRecord input, LocalDate today) {
+    if (made.stockTracked && made.lotsTracked)
+      try {
+        return Optional.of(LotRules.identity(input.lotCode(), input.expiresOn(), today));
+      } catch (Refusal refused) {
+        String message = refused.errors().get("code");
+        throw message == null ? refused : Refusal.field("lotCode", message);
+      }
+    var typed = LotRules.Identity.typed(input.lotCode(), input.expiresOn());
+    Map<String, String> errors = new HashMap<>();
+    if (!typed.code().isEmpty()) errors.put("lotCode", NO_LOTS);
+    if (typed.expiresOn() != null) errors.put("expiresOn", NO_LOTS);
+    if (!errors.isEmpty()) throw Refusal.fields(errors);
+    return Optional.empty();
   }
 
   /** Refuses to pass the most there may be on hand, as an addition by hand is; null: not tracked. */
@@ -137,6 +166,7 @@ public class Production {
       Requests.ProductionRecord input,
       Goods goods,
       BigDecimal produced,
+      Optional<LotRules.Identity> lot,
       Recipes.Batch batch,
       Instant at) {
     var run = new ProductionRun();
@@ -150,6 +180,11 @@ public class Production {
     run.actorUserId = caller.userId();
     run.at = at;
     run.forDate = input.forDate();
+    lot.ifPresent(
+        identity -> {
+          run.lotCode = identity.code();
+          run.expiresOn = identity.expiresOn();
+        });
     run.idempotencyKey = input.idempotencyKey();
     run.persist();
     return run;
@@ -205,19 +240,28 @@ public class Production {
     return tracked;
   }
 
-  /** Moves what is tracked: what was made first, then each ingredient of which some went in. */
-  private void move(
+  /** Adds what was made to its lot, found or made, or to the goods in none; if it is tracked. */
+  private void add(
+      ProductionRun run,
+      Map<Long, StockLevel> tracked,
+      Optional<LotRules.Identity> lot,
+      Caller caller,
+      Instant at) {
+    var level = tracked.get(run.variantId);
+    if (level == null) return;
+    var change = StockLevels.Change.produced(run.produced, run.id);
+    if (lot.isPresent())
+      levels.moveLot(level, lots.named(level, lot.get(), at), change, caller, at);
+    else levels.move(level, change, caller, at);
+  }
+
+  /** Takes what went in of each ingredient that is tracked. */
+  private void take(
       ProductionRun run,
       Map<Long, StockLevel> tracked,
       List<ProductionRunLine> lines,
       Caller caller,
       Instant at) {
-    if (tracked.containsKey(run.variantId))
-      levels.move(
-          tracked.get(run.variantId),
-          StockLevels.Change.produced(run.produced, run.id),
-          caller,
-          at);
     for (var line : lines)
       if (line.used.signum() > 0 && tracked.containsKey(line.ingredientVariantId))
         levels.takeFirstExpiring(

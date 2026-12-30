@@ -565,6 +565,9 @@ public final class Views {
       @Schema(enumeration = {"owner", "staff"}) String actorRole,
       @Schema(nullable = true, description = "What a batch of its recipe made then; null for none")
           BigDecimal yield,
+      @Schema(description = "The code of its lot as typed then; empty for none") String lotCode,
+      @Schema(format = "date", nullable = true, description = "The expiry date typed then, if any")
+          String expiresOn,
       @Schema(description = "By variant") List<ProductionRecordLine> lines) {}
 
   @Schema(

@@ -86,7 +86,7 @@ public class OwnerProductionResource {
   @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.ProductionRecord.class)))
-  @APIResponse(responseCode = "409", description = "The key was used for another run")
+  @APIResponse(responseCode = "409", description = "The key was used for another run, or as many lots as may be hold stock")
   public Response record(@NotNull @Valid Inputs.ProductionRecord input) {
     var outcome = production.record(subject(), input.toRequest());
     return Response.status(outcome.replay() ? 200 : 201)

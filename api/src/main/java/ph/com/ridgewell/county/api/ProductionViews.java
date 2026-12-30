@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Results;
 
@@ -49,7 +50,7 @@ final class ProductionViews {
     return new Views.ProductionRecordRow(
         r.id(),
         WireTimes.instant(r.at()),
-        r.forDate() == null ? null : r.forDate().toString(),
+        day(r.forDate()),
         r.variantId(),
         r.productName(),
         r.variantLabel(),
@@ -63,7 +64,7 @@ final class ProductionViews {
     return new Views.ProductionRecord(
         r.id(),
         WireTimes.instant(r.at()),
-        r.forDate() == null ? null : r.forDate().toString(),
+        day(r.forDate()),
         r.variantId(),
         r.productName(),
         r.variantLabel(),
@@ -72,6 +73,8 @@ final class ProductionViews {
         r.actorName(),
         r.actorRole().wire(),
         known(r.yield()),
+        r.lotCode(),
+        day(r.expiresOn()),
         r.lines().stream().map(ProductionViews::line).toList());
   }
 
@@ -83,6 +86,10 @@ final class ProductionViews {
         l.unitName(),
         Quantity.wire(l.planned()),
         Quantity.wire(l.used()));
+  }
+
+  private static String day(LocalDate day) {
+    return day == null ? null : day.toString();
   }
 
   private static BigDecimal known(BigDecimal quantity) {

@@ -15,6 +15,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.api.ContractOperations.Operation;
@@ -886,6 +887,16 @@ class StaffAccessApiTest {
           "POST stock/{variantId}/lots",
           "POST lots/{lotId}/removals",
           "POST lots/{lotId}/counts");
+
+  // Plan PI12, Z1 and Z2: StaffRemovalApiTest leaves the lots to the walks here.
+  @Test
+  void everyOperationOnLotsIsInOneOfTheirWalks() {
+    var walked = new TreeSet<>(LOTS);
+    walked.addAll(LOT_SWITCHES);
+    var ofLots = new TreeSet<>(AccessTable.LEVELS.keySet());
+    ofLots.removeIf(operation -> !operation.contains("lot"));
+    assertEquals(ofLots, walked);
+  }
 
   /** Tracks the world's variant by lot, with 10 of it in its lot. */
   private void trackByLot(World w) throws SQLException {

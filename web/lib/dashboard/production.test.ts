@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProductionRecordRowView, ProductView, RecipeLineView, RecipeView } from "../api-types";
-import { ApiError } from "./api";
+import { ApiError, type Verbs } from "./api";
 import {
   beforeRuns,
   canBeMade,
@@ -12,6 +12,7 @@ import {
   namesALot,
   neededFor,
   readMade,
+  saveRun,
   shortage,
   stockChanges,
   withProduced,
@@ -19,6 +20,7 @@ import {
   type MadeDraft,
 } from "./production";
 import { withChange, withoutRow, withRow, type Ingredient } from "./recipes";
+import { saveKey } from "./stock-forms";
 
 // Plan PI13 B: what the screens say of what was made, and the form that records it.
 
@@ -257,5 +259,105 @@ describe("what the form says of the stock", () => {
     const added = withUsed(withChange(withRow(madeDraft(shown, "96")), 0, { ingredient: vinegar }), 0, "0.5");
     expect(stockChanges(added, shown, products)).toEqual(["+96 Pack Tocino · 250 g", "-0.5 kg Vinegar"]);
     expect(stockChanges(added, shown, [])).toEqual(["+96 Pack Tocino · 250 g"]);
+  });
+});
+
+// B30
+describe("the save of what was made", () => {
+  const TRY_AGAIN = "Could not save, try again";
+  const FULL = "This variant already has 50 lots with stock";
+  const SPENT = "Idempotency key already used";
+  const refusal = (status: number, detail?: string, errors?: Record<string, string>) => new ApiError({ status, detail, errors });
+  const saved = { id: 5, lines: [] };
+  const lots = recipe({ lotsTracked: true });
+  const pork = (onHand: number | null, expired: number | null) => recipe({ lotsTracked: true, lines: [{ ...lots.lines[0], onHand, expired }, ...lots.lines.slice(1)] });
+  const draft = madeDraft(lots, "96");
+
+  const fakeApi = (answers: unknown[], now: unknown = lots) => {
+    const sent: { path: string; body: { idempotencyKey: string } }[] = [];
+    const reads: string[] = [];
+    const answer = async (value: unknown) => {
+      if (value instanceof Error) throw value;
+      return value as never;
+    };
+    const api: Pick<Verbs, "get" | "post"> = {
+      post: (path, body) => {
+        sent.push({ path, body: body as never });
+        return answer(answers.shift());
+      },
+      get: (path) => {
+        reads.push(path);
+        return answer(now);
+      },
+    };
+    return { api, sent, reads };
+  };
+  const keys = () => {
+    let made = 0;
+    return saveKey(() => `k${(made += 1)}`);
+  };
+  const press = (api: ReturnType<typeof fakeApi>["api"], key = keys(), shown = lots, form = draft) => {
+    const read = readMade(form, shown, { forDate: "2027-02-14" });
+    if (!read.ok) throw new Error("The form does not read");
+    return saveRun(api, key, shown, form, read.input);
+  };
+
+  it("goes under one key until it is known what it saved, then under a new one", async () => {
+    const { api, sent, reads } = fakeApi([new TypeError("Failed to fetch"), refusal(502), {}, refusal(422, "x", { produced: "No" }), saved, refusal(409), saved]);
+    const key = keys();
+    // An answer that was cut off reads as {}, and does not say that anything was saved.
+    for (let i = 0; i < 3; i += 1) expect(await press(api, key)).toEqual({ kind: "refused", errors: { form: TRY_AGAIN } });
+    expect(await press(api, key)).toEqual({ kind: "refused", errors: { produced: "No" } });
+    expect(await press(api, key)).toEqual({ kind: "saved", run: saved });
+    expect(await press(api, key)).toEqual({ kind: "changed", recipe: lots, message: TRY_AGAIN });
+    await press(api, key);
+    expect(sent.map(({ body }) => body.idempotencyKey)).toEqual(["k1", "k1", "k1", "k1", "k1", "k2", "k3"]);
+    expect(new Set(sent.map(({ path }) => path))).toEqual(new Set(["/production-runs"]));
+    expect(sent[0].body).toMatchObject({ variantId: 11, produced: 96, forDate: "2027-02-14", lines: [{ ingredientVariantId: 31, used: 20 }, { used: 3 }, { used: 100 }] });
+    expect(reads).toEqual(["/products/1/variants/11/recipe"]);
+  });
+
+  it.each([FULL, SPENT])("shows a conflict's own sentence when nothing moved: %s", async (detail) => {
+    expect(await press(fakeApi([refusal(409, detail)]).api)).toEqual({ kind: "changed", recipe: lots, message: detail });
+  });
+
+  it.each([FULL, SPENT])("shows what moved instead of the conflict's sentence: %s", async (detail) => {
+    const since = "It changed since you opened this, or an earlier save went through: check before saving again.";
+    const shows = async (now: RecipeView, figure: string) =>
+      expect(await press(fakeApi([refusal(409, detail)], now).api)).toEqual({ kind: "changed", recipe: now, message: `On hand is now ${figure}. ${since}` });
+    await shows(pork(12, 0), "Pork 12");
+    await shows(pork(1000, 4), "Pork 1000 (4 expired)");
+    await shows(pork(null, null), "Pork not tracked");
+    const both = recipe({ lotsTracked: true, lines: lots.lines.map((each) => ({ ...each, onHand: 7, expired: 0 })) });
+    await shows(both, "Pork 7, Sugar 7, Casing 7");
+  });
+
+  it("keeps its key after a conflict until the figures now are read", async () => {
+    const key = keys();
+    const unread = fakeApi([refusal(409, SPENT)], new TypeError("Failed to fetch"));
+    expect(await press(unread.api, key)).toEqual({ kind: "refused", errors: { form: TRY_AGAIN } });
+    const read = fakeApi([refusal(409, SPENT)]);
+    await press(read.api, key);
+    expect([...unread.sent, ...read.sent].map(({ body }) => body.idempotencyKey)).toEqual(["k1", "k1"]);
+  });
+
+  it("shows a refusal under the field it is of", async () => {
+    const without = withoutRow(draft, 0);
+    const refused = async (errors: Record<string, string>, shown = lots, form = without) => {
+      const save = await press(fakeApi([refusal(422, "x", errors)]).api, keys(), shown, form);
+      return save.kind === "refused" ? save.errors : save;
+    };
+    expect(await refused({ lotCode: "Give a lot code", expiresOn: "Check the year" })).toEqual({ code: "Give a lot code", expiresOn: "Check the year" });
+    expect(await refused({ "lines[1].used": "Too much", "lines[0].ingredientVariantId": "Not this" })).toEqual({ rows: { 1: { ingredient: "Not this" }, 2: { used: "Too much" } } });
+    expect(await refused({ lines: "Name each ingredient once" })).toEqual({ form: "Name each ingredient once" });
+    // The form of goods without lots has no field for it.
+    expect(await refused({ lotCode: "Give a lot code" }, recipe())).toEqual({ form: "Give a lot code" });
+  });
+
+  it("says what else a refusal is", async () => {
+    const refused = (status: number) => press(fakeApi([refusal(status)]).api);
+    expect(await refused(404)).toEqual({ kind: "refused", errors: { form: "This product or an ingredient no longer exists." } });
+    expect(await refused(403)).toEqual({ kind: "refused", errors: { form: "Only the owner can do this" } });
+    expect(await refused(401)).toEqual({ kind: "refused", errors: {} });
   });
 });

@@ -1,10 +1,11 @@
-import type { LotCorrectionInput, ProductionRecordInput, ProductionRecordRowView, ProductionRunView, ProductView, RecipeView } from "../api-types";
+import type { LotCorrectionInput, ProductionRecordInput, ProductionRecordRowView, ProductionRecordView, ProductionRunView, ProductView, RecipeView } from "../api-types";
 import { formatShortDate } from "../format";
 import { lineName } from "../items";
 import { auditActor } from "./audit";
+import type { Verbs } from "./api";
 import { hasStatus } from "./errors";
 import { CHOOSE_INGREDIENT, ingredientOf, needed, quantityMessage, readQuantity, type RecipeRow } from "./recipes";
-import { amountMessage, readAmount, type Read } from "./stock-forms";
+import { amountMessage, readAmount, type Read, type SaveKey } from "./stock-forms";
 
 // What was made (plan PI13): what the day says of it, the form that records it and the list of it.
 
@@ -146,4 +147,12 @@ export function readMade(draft: MadeDraft, recipe: RecipeView, { forDate, lot }:
   if (!produced || Object.keys(errors).length > 0) return { ok: false, errors };
   const { code: lotCode, expiresOn } = lot?.ok ? lot.input : {};
   return { ok: true, input: { variantId: recipe.variantId, produced, forDate, lotCode, expiresOn, lines } };
+}
+
+/** What a press of Save came to: after a conflict the recipe as it is now, whose figures are then shown. */
+export type RunSave = { kind: "saved"; run: ProductionRecordView } | { kind: "changed"; recipe: RecipeView; message: string } | { kind: "refused"; errors: MadeErrors };
+
+/** Records what was made under the dialog's key, which ends once it is known what it saved. */
+export async function saveRun(_api: Pick<Verbs, "get" | "post">, _key: SaveKey, _shown: RecipeView, _draft: MadeDraft, _input: Unkeyed<ProductionRecordInput>): Promise<RunSave> {
+  return { kind: "refused", errors: {} };
 }

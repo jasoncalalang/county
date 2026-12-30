@@ -124,7 +124,7 @@ describe("a line of the history", () => {
     expect(said("own_use", -1)).toBe("Used by the business -1");
     expect(said("delivered", -27)).toBe("Delivered -27");
     // A newer server may have one more, and a name the page looks up must not be one of Object's.
-    expect(said("produced", 5)).toBe("Changed +5");
+    expect(said("repacked", 5)).toBe("Changed +5");
     expect(said("constructor", 5)).toBe("Changed +5");
   });
 

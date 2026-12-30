@@ -5011,3 +5011,42 @@ test("the printout of the production run fits the paper with a name, a label and
   const width = (await table.boundingBox())!.width;
   expect(width, `the table is ${width} px wide in ${paper} px of paper`).toBeLessThanOrEqual(paper);
 });
+
+/** The words of an element's text that are broken over more than one line. */
+const brokenWords = (text: Locator) =>
+  text.evaluate((el) => {
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const broken: string[] = [];
+    while (texts.nextNode()) {
+      const node = texts.currentNode as Text;
+      for (const word of node.data.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        if (range.getClientRects().length > 1) broken.push(word[0]);
+      }
+    }
+    return broken;
+  });
+
+test("phone: the reseller's lines tables keep ordinary words whole beside a large amount", async ({ browser, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 1320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const orderId = await placeOrder(request, link, ORDINARY_LINES);
+  const quoteId = await draftQuote(request);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  for (const path of [`orders/${orderId}`, `quotes/${quoteId}`]) {
+    await page.goto(`${link}/${path}`);
+    await expect(page.getByRole("cell", { name: "Longganisa Hamonado" })).toBeVisible();
+    await shot(page, `ordinary-${path.replace("/", "-")}`);
+    await expectFits(page, path);
+    expect(await brokenWords(page.getByRole("table")), `${path}: broken words`).toEqual([]);
+  }
+  await page.context().close();
+});

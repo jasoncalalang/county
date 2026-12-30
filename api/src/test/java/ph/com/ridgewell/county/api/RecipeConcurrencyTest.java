@@ -7,6 +7,7 @@ import static ph.com.ridgewell.county.api.ProductUnitApiTest.by;
 import static ph.com.ridgewell.county.api.ProductUnitApiTest.change;
 import static ph.com.ridgewell.county.api.RecipeApi.made;
 import static ph.com.ridgewell.county.api.RecipeApi.recipe;
+import static ph.com.ridgewell.county.api.RecipeApi.remove;
 import static ph.com.ridgewell.county.api.RecipeApi.save;
 import static ph.com.ridgewell.county.api.RecipeShop.part;
 
@@ -174,5 +175,36 @@ class RecipeConcurrencyTest {
         s.tocino(),
         pork.product(),
         () -> save(s.tocino(), s.small(), made("48", part(pork.variant(), "10"))));
+  }
+
+  // Beside A24
+  @Test
+  @TestSecurity(
+      user = "recipe-lock-removal",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-lock-removal")})
+  void aRemovalWaitsForASaveOfTheRecipeAndRecordsWhatThatLeft() throws Exception {
+    var r = shop("recipe-lock-removal");
+    var s = r.shop();
+    try (Connection c = source.getConnection()) {
+      r.tocino(c);
+    }
+    BlockedRequest.whileHeld(
+            source,
+            holder -> {
+              TestSql.rows(holder, HOLD, s.tocino());
+              TestSql.execute(
+                  holder, "UPDATE recipe SET yield = 24 WHERE variant_id = ?", s.small());
+            },
+            true,
+            () -> remove(s.tocino(), s.small()))
+        .then()
+        .statusCode(204);
+    recipe(s.tocino(), s.small()).then().statusCode(200).body("lines.size()", is(0));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("recipe_yield 24 -> null", "recipe_ingredients null -> null"),
+          AuditRows.changes(c, AuditRows.id(AuditRows.only(c, r.tenant()), "id")));
+    }
   }
 }

@@ -521,6 +521,12 @@ Suppliers and purchase orders (PI14) have no ADR of their own: ADR 0020 accepts 
 - Closing and cancelling are asked first and ordering is not. The form says beside Order that nothing can be changed after it. Overrule by asking there too.
 - A new purchase order with nobody to buy of, or with nothing to buy, says what to add first. Overrule by showing the empty form.
 - What is copied as text has the number, the dates, from, to, each numbered item with its amount, cost and total, the total and the note, one under the other. Overrule by any other order.
+- A purchase order is ordered by the `revision` the screen read, and one that is left out or is no whole number from 1 (1.9, 0) is refused with 422 and "Use the revision that
+  was read", because reading 1.9 as 1 would order a draft that nobody was shown. One sentence says all of it, since no person types it. Overrule by a sentence for each reason.
+- The Suppliers screen has those in use first and the retired ones after them, each group by name, because an order is written to one in use. The API still lists all by name
+  alone, as section 3 of the plan says, so the order is the screen's. Overrule by dropping `sortSuppliers`, or by moving the order into the API.
+- A supplier's save that is a conflict says so under the form in the API's own words, a name that is taken included, because only those words tell the two conflicts apart and the
+  screen reads no meaning from them. Overrule by having the API name the field, which would put a taken name under Name again.
 
 ADRs are in `county-architecture/adr/`. A new decision goes in this table with "open" in the Answer column
 until a human answers it. Do not implement against a guessed answer.

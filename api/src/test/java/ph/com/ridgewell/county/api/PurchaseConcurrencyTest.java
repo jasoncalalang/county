@@ -221,6 +221,45 @@ class PurchaseConcurrencyTest {
         .body("lines.baseUnitName", contains("Sack"));
   }
 
+  // K3e: in the other order, an edit and what holds the product first could wait for each other
+  @Test
+  @TestSecurity(
+      user = "purchase-lock-edit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-lock-edit")})
+  void aSaveThatWaitsForAProductDoesNotHoldThePurchaseOrderYet() throws Exception {
+    PurchaseShop s;
+    long draft;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "purchase-lock-edit");
+      draft =
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), "draft");
+    }
+    BlockedRequest.whileHeldByAll(
+            source,
+            holder ->
+                TestSql.rows(
+                    holder,
+                    "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE",
+                    s.flour().product()),
+            holder ->
+                assertEquals(
+                    1,
+                    TestSql.rows(
+                            holder,
+                            "SELECT id FROM purchase_order WHERE id = ? FOR UPDATE SKIP LOCKED",
+                            draft)
+                        .size(),
+                    "the purchase order is held before the product"),
+            true,
+            List.of(
+                () -> PurchaseApi.saveOrder(draft, PurchaseApi.order(s.supplier(), s.tenSacks()))))
+        .getFirst()
+        .then()
+        .statusCode(200)
+        .body("revision", is(2));
+  }
+
   // K3
   @Test
   @TestSecurity(

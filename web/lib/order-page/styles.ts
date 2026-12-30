@@ -55,7 +55,7 @@ ul.recent form{margin-left:auto}
 table{width:100%;border-collapse:collapse;margin:12px 0;overflow-wrap:normal}
 th{font-size:13px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:8px 4px;border-bottom:1px solid var(--border)}
 td{padding:8px 4px;border-bottom:1px solid var(--border);vertical-align:top}
-.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.r{text-align:right;font-variant-numeric:tabular-nums}
 tfoot td{font-weight:600;border-bottom:0}
 blockquote{margin:8px 0;padding:8px 12px;border-left:3px solid var(--border)}
 .center{text-align:center;margin-top:96px}

@@ -736,8 +736,9 @@ button:disabled {
     font-size: 12pt;
     border: 0;
   }
-  /* Paper does not scroll: a word too long for its column breaks instead of running off the page. */
-  .table td {
+  /* Paper does not scroll: a name too long for its column breaks instead of running off the page.
+     The other cells keep their words, or a long name would take their room. */
+  .table td:first-child {
     overflow-wrap: anywhere;
   }
   .tableWrap {

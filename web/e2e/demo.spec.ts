@@ -5106,6 +5106,38 @@ test("phone: an ordinary order, quote and report show every amount whole inside 
   await page.context().close();
 });
 
+test("phone: an order, a quote and a report show every amount inside the card beside words that have no space, at 390 and at 360 px", async ({ browser, request }) => {
+  const ordinary = "Strawberry Marshmallow";
+  const link = await wideBusiness(request, { seed: { ...WIDE_SEED, products: [...WIDE_SEED.products!, [ordinary, "pack", 120]] } });
+  const lines: Lines = [
+    [WIDE_NAME, 5],
+    [ordinary, 50],
+  ];
+  const orderId = await placeOrder(request, link, lines);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await fileReport(request, orderId, [[WIDE_NAME, 3], [ordinary, 48]], "Some of it is missing", link);
+  const quoteId = await draftQuote(request, lines);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  const cut: string[] = [];
+  for (const width of [PHONE, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of [`orders/${orderId}`, `quotes/${quoteId}`, `orders/${orderId}/discrepancy`]) {
+      await page.goto(`${link}/${path}`);
+      const table = page.getByRole("table");
+      await expect(table.getByRole("cell", { name: ordinary })).toBeVisible();
+      await shot(page, `wide-amounts-${width}-${path.replaceAll("/", "-")}`);
+      await expectFits(page, `${path} at ${width} px`);
+      const ordinaryWords = (await brokenWords(table)).filter((word) => !/^W+$/.test(word));
+      expect(ordinaryWords, `${path} at ${width} px: broken words`).toEqual([]);
+      cut.push(...(await cutOff(table)).map((text) => `${path} at ${width} px: ${text}`));
+    }
+  }
+  expect(cut, "cut off at the card's edge").toEqual([]);
+  await page.context().close();
+});
+
 test("the printout of the production run keeps an ordinary unit whole beside a long name", async ({ browser, baseURL, request }) => {
   const name = "Longganisa Hamonado with extra garlic and brown sugar from Lucban, Quezon";
   const [link] = await freshBusiness(request, { products: [[name, "pack", 120]], resellers: [["Aling Rosa", "0917 123 4567"]] });

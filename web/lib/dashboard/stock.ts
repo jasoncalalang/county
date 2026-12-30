@@ -6,6 +6,19 @@ import { hasStatus } from "./errors";
 // What the Stock screens and the Products screen say of stock on hand (plan PI11). The forms
 // that change it are in stock-forms.ts.
 
+/** A screen of Stock, and whether the page shown is of it. */
+export interface StockTab {
+  href: string;
+  label: string;
+  current: boolean;
+}
+
+export function stockTabs(owner: boolean, pathname: string): StockTab[] {
+  void owner;
+  void pathname;
+  return [];
+}
+
 export const stockName = ({ productName, variantLabel }: Pick<StockRowView, "productName" | "variantLabel">): string => lineName(productName, variantLabel);
 
 /** "12 on hand, 5 promised, 7 available", or how much short of what is promised; with what is expired, if any is. */

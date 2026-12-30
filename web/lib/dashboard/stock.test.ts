@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StockMovementView } from "../api-types";
 import { ApiError } from "./api";
-import { beforeStock, historyLine, idIn, lowMark, newVariantNote, openingNote, stockActions, stockFigures, stockName, stockPath, trackingControl } from "./stock";
+import { beforeStock, historyLine, idIn, lowMark, newVariantNote, openingNote, stockActions, stockFigures, stockName, stockPath, stockTabs, trackingControl } from "./stock";
 
 // Plan PI11, W1, W5, W8 and W9: what the screens say of stock on hand.
 
@@ -165,5 +165,28 @@ describe("the address of a variant's history", () => {
   it("is read back as ids, and anything else as none", () => {
     expect(idIn("12")).toBe(12);
     for (const text of [null, undefined, "", "0", "-1", "1.5", "1e3", "12/..", "9999999999999999"]) expect(idIn(text)).toBeNull();
+  });
+});
+
+// Plan PI14: purchase orders are the owner's, and the pages under a tab are of it.
+describe("the tabs of Stock", () => {
+  const labels = (owner: boolean) => stockTabs(owner, "/stock").map(({ label }) => label);
+  const current = (pathname: string) => stockTabs(true, pathname).filter((tab) => tab.current).map(({ label }) => label);
+
+  it("are of the owner and of staff", () => {
+    expect(labels(true)).toEqual(["On hand", "Expiring", "Purchase orders"]);
+    expect(labels(false)).toEqual(["On hand", "Expiring"]);
+  });
+
+  it("lead to the pages", () => {
+    expect(stockTabs(true, "/stock").map(({ href }) => href)).toEqual(["/stock", "/stock/expiring", "/stock/purchase-orders"]);
+  });
+
+  it("mark the one a page is under", () => {
+    expect(current("/stock")).toEqual(["On hand"]);
+    expect(current("/stock/expiring")).toEqual(["Expiring"]);
+    for (const path of ["/stock/purchase-orders", "/stock/purchase-orders/new", "/stock/purchase-orders/12", "/stock/suppliers"]) {
+      expect(current(path)).toEqual(["Purchase orders"]);
+    }
   });
 });

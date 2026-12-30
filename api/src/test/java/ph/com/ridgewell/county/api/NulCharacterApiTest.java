@@ -13,6 +13,7 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -320,5 +321,30 @@ class NulCharacterApiTest {
           .body("errors.keySet()", contains(field));
     }
     PurchaseApi.suppliers().then().body("name", contains("Acme"));
+  }
+
+  // Plan PI14, P2
+  @Test
+  @TestSecurity(
+      user = "nul-purchase",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-purchase")})
+  void aPurchaseOrderWithANulCharacterInItsNoteIsRefusedOnTheNote() throws SQLException {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "nul-purchase");
+    }
+    String good =
+        "{\"supplierId\":"
+            + s.supplier()
+            + ",\"idempotencyKey\":\""
+            + java.util.UUID.randomUUID()
+            + "\",\"lines\":[{\"variantId\":"
+            + s.flour().variant()
+            + ",\"unitId\":"
+            + s.sack()
+            + ",\"contains\":25,\"quantity\":10,\"cost\":5}],\"note\":\"";
+    refused(json("POST", "/api/purchase-orders", good + BAD + "\"}"), "note");
+    json("POST", "/api/purchase-orders", good + "x\"}").then().statusCode(201);
   }
 }

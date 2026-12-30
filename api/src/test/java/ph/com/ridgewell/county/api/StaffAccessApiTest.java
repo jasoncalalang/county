@@ -799,6 +799,7 @@ class StaffAccessApiTest {
   /** The operation's valid body, naming a unit the world's business has. */
   private static String ofTheWorld(World w, String operation) {
     return AccessTable.validBody(operation)
+        .replace("\"supplierId\":1,", "\"supplierId\":" + w.supplier + ",")
         .replace("\"variantId\":1,", "\"variantId\":" + w.variant + ",")
         .replace("\"ingredientVariantId\":1,", "\"ingredientVariantId\":" + w.ingredient + ",")
         .replace("\"unitId\":1,", "\"unitId\":" + w.unit + ",");
@@ -1081,7 +1082,7 @@ class StaffAccessApiTest {
 
   /** Plan PI14, Z1: the suppliers and the purchase orders, all of them the owner's. */
   private static final List<String> PURCHASING =
-      List.of("GET suppliers", "POST suppliers", "PUT suppliers/{id}");
+      List.of("GET suppliers", "POST suppliers", "PUT suppliers/{id}", "POST purchase-orders");
 
   @Test
   void everyOperationOfPurchasingIsInItsWalk() {

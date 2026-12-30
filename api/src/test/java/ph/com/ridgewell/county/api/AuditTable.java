@@ -88,6 +88,7 @@ final class AuditTable {
     rows.put("POST imports/resellers", List.of(Action.RESELLER_CREATED));
     rows.put("POST suppliers", List.of(Action.SUPPLIER_CREATED));
     rows.put("PUT suppliers/{id}", List.of(Action.SUPPLIER_UPDATED));
+    rows.put("POST purchase-orders", List.of(Action.PURCHASE_ORDER_CREATED));
     return Map.copyOf(rows);
   }
 

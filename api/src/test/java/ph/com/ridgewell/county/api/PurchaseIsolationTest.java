@@ -84,4 +84,41 @@ class PurchaseIsolationTest {
     assertEquals(ofB, stored(b));
     PurchaseApi.saveSupplier(b.supplier(), PurchaseApi.acme()).then().statusCode(200);
   }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-made",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-made")})
+  void aPurchaseOrderNamesNothingOfAnotherBusiness() throws SQLException {
+    PurchaseShop a;
+    PurchaseShop b;
+    try (Connection c = source.getConnection()) {
+      a = PurchaseShop.make(c, "purchase-iso-made-a-" + UUID.randomUUID());
+      b = PurchaseShop.make(c, "purchase-iso-made");
+    }
+    var good = PurchaseApi.order(b.supplier(), b.tenSacks());
+    List<Object> ofA;
+    List<Object> ofB;
+    try (Connection c = source.getConnection()) {
+      ofA = a.stored(c);
+      ofB = b.stored(c);
+    }
+    notFound(PurchaseApi.createOrder(PurchaseApi.with(good, "supplierId", a.supplier())));
+    notFound(
+        PurchaseApi.createOrder(
+            PurchaseApi.with(
+                good,
+                "lines",
+                List.of(PurchaseApi.with(b.tenSacks(), "variantId", a.flour().variant())))));
+    notFound(
+        PurchaseApi.createOrder(
+            PurchaseApi.with(
+                good, "lines", List.of(PurchaseApi.with(b.tenSacks(), "unitId", a.sack())))));
+    try (Connection c = source.getConnection()) {
+      assertEquals(ofA, a.stored(c));
+      assertEquals(ofB, b.stored(c));
+    }
+    PurchaseApi.createOrder(good).then().statusCode(201);
+  }
 }

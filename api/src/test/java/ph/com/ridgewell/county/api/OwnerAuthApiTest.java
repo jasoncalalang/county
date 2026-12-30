@@ -92,6 +92,7 @@ class OwnerAuthApiTest {
           "get /api/suppliers",
           "post /api/suppliers",
           "put /api/suppliers/{id}",
+          "post /api/purchase-orders",
           "get /api/units",
           "post /api/units",
           "put /api/units/{id}",

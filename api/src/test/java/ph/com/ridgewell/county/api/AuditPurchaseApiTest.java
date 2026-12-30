@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static ph.com.ridgewell.county.TestClock.manila;
@@ -107,5 +108,30 @@ class AuditPurchaseApiTest {
     for (String kept : List.of("Acme", "Maria", "555", "acme.example", "Mabini", "noon"))
       assertFalse(page.contains(kept), "the log has " + kept);
     given().basePath("").get("/api/audit-log?area=catalog").then().body("items", hasSize(0));
+  }
+
+  // P1
+  @Test
+  @TestSecurity(
+      user = "audit-po",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-po")})
+  void aPurchaseOrderIsRecordedByItsNumberAndNotByWhatItHolds() throws SQLException {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "audit-po");
+    }
+    clock.pin(AT);
+    PurchaseApi.createOrder(PurchaseApi.order(s.supplier(), s.tenSacks())).then().statusCode(201);
+    log()
+        .body("items.action", contains("purchase_order_created"))
+        .body("items.purchaseOrderNumber", contains(1))
+        .body("items[0].supplierName", nullValue())
+        .body("items[0].changes", hasSize(0));
+    try (Connection c = source.getConnection()) {
+      var entry = AuditRows.only(c, s.tenant());
+      assertEquals(AT, AuditRows.instant(entry.get("at")));
+      assertEquals(AuditRows.owner(c, s.tenant()), AuditRows.id(entry, "actor_user_id"));
+    }
   }
 }

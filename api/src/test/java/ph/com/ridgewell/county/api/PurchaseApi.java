@@ -3,8 +3,11 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 
 import io.restassured.response.Response;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /** The requests of the purchasing tests, as the signed-in caller. */
 final class PurchaseApi {
@@ -63,5 +66,31 @@ final class PurchaseApi {
   /** The id of a supplier made with nothing but its name. */
   static long supplierId(String name) {
     return createSupplier(supplier(name)).then().statusCode(201).extract().jsonPath().getLong("id");
+  }
+
+  /** A line of a purchase order: this many of the unit, of so much of the base unit, at this cost. */
+  static Map<String, Object> line(
+      long variant, long unit, int contains, String quantity, String cost) {
+    Map<String, Object> line = new LinkedHashMap<>();
+    line.put("variantId", variant);
+    line.put("unitId", unit);
+    line.put("contains", contains);
+    line.put("quantity", new BigDecimal(quantity));
+    line.put("cost", new BigDecimal(cost));
+    return line;
+  }
+
+  /** A new purchase order of these lines, with a key of its own. */
+  @SafeVarargs
+  static Map<String, Object> order(long supplier, Map<String, Object>... lines) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("supplierId", supplier);
+    body.put("lines", List.of(lines));
+    body.put("idempotencyKey", UUID.randomUUID());
+    return body;
+  }
+
+  static Response createOrder(Map<String, Object> body) {
+    return send("POST", "purchase-orders", body);
   }
 }

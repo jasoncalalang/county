@@ -272,6 +272,7 @@ class ResourceStructureTest {
     areas.put("imports", "OwnerImportResource");
     areas.put("units", "OwnerUnitResource");
     areas.put("suppliers", "OwnerSupplierResource");
+    areas.put("purchase-orders", "OwnerPurchaseOrderResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;
@@ -470,10 +471,20 @@ class ResourceStructureTest {
   /** Plan PI14, X1. */
   @Test
   void theSuppliersAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
-    assertEquals(
-        Set.of("GET suppliers", "POST suppliers", "PUT suppliers/{id}"),
-        operations("OwnerSupplierResource"));
-    Class<?> resource = load(API + "OwnerSupplierResource");
+    onlyTheOwners(
+        "OwnerSupplierResource", "GET suppliers", "POST suppliers", "PUT suppliers/{id}");
+  }
+
+  /** Plan PI14, X1. */
+  @Test
+  void thePurchaseOrdersAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    onlyTheOwners("OwnerPurchaseOrderResource", "POST purchase-orders");
+  }
+
+  /** The class is authenticated and has exactly these operations, each for the owner alone. */
+  private static void onlyTheOwners(String name, String... expected) {
+    assertEquals(Set.of(expected), operations(name));
+    Class<?> resource = load(API + name);
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())
       if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());

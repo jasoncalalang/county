@@ -42,6 +42,10 @@ public class Business extends PanacheEntityBase {
   @Column(name = "next_quote_number")
   public long nextQuoteNumber = 1;
 
+  /** Next visible purchase order number, a sequence of its own. */
+  @Column(name = "next_purchase_number")
+  public long nextPurchaseNumber = 1;
+
   /**
    * The id of the business a user owns, or null. It selects the id only, so no Business is loaded
    * into the session: a request that locks the row afterwards reads it as committed.

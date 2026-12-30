@@ -53,4 +53,10 @@ public class AuditEntry extends PanacheEntityBase {
 
   @Column(name = "variant_id")
   public Long variantId;
+
+  @Column(name = "supplier_id")
+  public Long supplierId;
+
+  @Column(name = "purchase_order_id")
+  public Long purchaseOrderId;
 }

@@ -238,11 +238,14 @@ public final class Audit {
     }
 
     public static Target supplier(long id) {
-      throw new UnsupportedOperationException();
+      return new Target(
+          Kind.SUPPLIER, null, null, null, null, null, null, null, null, null, id, null);
     }
 
+    /** What the business orders of a supplier. */
     public static Target purchaseOrder(long id) {
-      throw new UnsupportedOperationException();
+      return new Target(
+          Kind.PURCHASE_ORDER, null, null, null, null, null, null, null, null, null, null, id);
     }
 
     /** The business itself, whose id every entry already carries. */

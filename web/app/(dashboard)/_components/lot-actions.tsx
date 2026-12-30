@@ -1,6 +1,5 @@
 "use client";
 // What a member does to the lots of one variant, on its own page.
-import { useState } from "react";
 import type { LotView, StockRowView } from "@/lib/api-types";
 import { lotName } from "@/lib/dashboard/lots";
 import { stockName } from "@/lib/dashboard/stock";
@@ -9,6 +8,7 @@ import { LotCountForm } from "./lot-count-dialog";
 import { LotReceiveForm } from "./lot-receive-dialog";
 import { LotRemoveForm } from "./lot-remove-dialog";
 import { StockDialog } from "./stock-dialog";
+import { useAsked } from "./use-asked";
 
 const ON_LOT = [
   { label: "Remove", title: "Remove from lot", Form: LotRemoveForm },
@@ -19,23 +19,17 @@ type Open = { row: StockRowView } & ({ on?: undefined } | { on: (typeof ON_LOT)[
 
 /** `onDone` reads again what is behind the dialog. */
 export function useLotActions(onDone: () => void) {
-  const [open, setOpen] = useState<Open | null>(null);
-  // A save may be answered after its dialog was closed and another opened: that one stays.
-  const close = () => setOpen((now) => (now === open ? null : now));
-  const done = () => {
-    close();
-    onDone();
-  };
+  const { asked: open, ask, close, done } = useAsked<Open>(onDone);
 
   const receive = (row: StockRowView) => (
-    <button type="button" className={ui.secondary} onClick={() => setOpen({ row })}>
+    <button type="button" className={ui.secondary} onClick={() => ask({ row })}>
       Receive into a lot
     </button>
   );
   const buttons = (row: StockRowView, lot: LotView) => (
     <div className={ui.actions}>
       {ON_LOT.map((on) => (
-        <button key={on.label} type="button" className={ui.textButton} aria-label={`${on.label}, ${lotName(lot)}`} onClick={() => setOpen({ row, on, lot })}>
+        <button key={on.label} type="button" className={ui.textButton} aria-label={`${on.label}, ${lotName(lot)}`} onClick={() => ask({ row, on, lot })}>
           {on.label}
         </button>
       ))}

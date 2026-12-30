@@ -1,6 +1,5 @@
 "use client";
 // What a member does to a variant's stock, shared by the Stock list and a variant's history.
-import { useState } from "react";
 import type { StockRowView } from "@/lib/api-types";
 import { rowActions } from "@/lib/dashboard/lots";
 import { isOwner } from "@/lib/dashboard/roles";
@@ -11,6 +10,7 @@ import { useShell } from "./shell";
 import { StockAdjustForm } from "./stock-adjust-dialog";
 import { StockCountForm } from "./stock-count-dialog";
 import { StockDialog, type VariantFormProps } from "./stock-dialog";
+import { useAsked } from "./use-asked";
 
 const DIALOGS: Record<StockAction, { title: (name: string, byLot?: boolean) => string; Form: (props: VariantFormProps) => React.ReactNode }> = {
   adjust: { title: (name, byLot) => `${byLot ? "Removed without a lot" : "Received or removed"}: ${name}`, Form: StockAdjustForm },
@@ -21,17 +21,15 @@ const DIALOGS: Record<StockAction, { title: (name: string, byLot?: boolean) => s
 /** `onDone` reads again what is behind the dialog. */
 export function useStockActions(onDone: () => void) {
   const { role } = useShell();
-  const [open, setOpen] = useState<{ action: StockAction; row: StockRowView } | null>(null);
+  const { asked: open, ask, close, done } = useAsked<{ action: StockAction; row: StockRowView }>(onDone);
   const { title, Form } = DIALOGS[open?.action ?? "adjust"];
-  // A save may be answered after its dialog was closed and another opened: that one stays.
-  const close = () => setOpen((now) => (now === open ? null : now));
 
   /** `first` stands before them: what the screen itself offers for the row. */
   const buttons = (row: StockRowView, first?: React.ReactNode) => (
     <div className={ui.actions}>
       {first}
       {rowActions(row, isOwner(role)).map(({ action, label }) => (
-        <button key={action} type="button" className={ui.textButton} onClick={() => setOpen({ action, row })}>
+        <button key={action} type="button" className={ui.textButton} onClick={() => ask({ action, row })}>
           {label}
         </button>
       ))}
@@ -40,19 +38,7 @@ export function useStockActions(onDone: () => void) {
 
   const dialog = (
     <StockDialog title={open ? title(stockName(open.row), open.row.lotsTracked) : ""} productId={open?.row.productId ?? null} onClose={close}>
-      {(loaded) =>
-        open && (
-          <Form
-            row={open.row}
-            loaded={loaded}
-            onClose={close}
-            onDone={() => {
-              close();
-              onDone();
-            }}
-          />
-        )
-      }
+      {(loaded) => open && <Form row={open.row} loaded={loaded} onClose={close} onDone={done} />}
     </StockDialog>
   );
 

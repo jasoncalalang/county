@@ -1,10 +1,10 @@
 "use client";
 // The owner turns the lots of a product on, on top of its stock being tracked, or off.
-import { useState } from "react";
 import type { ProductView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { startLots, stopLots } from "@/lib/dashboard/lot-forms";
 import { StockDialog, StockFormEnd, useStockForm, type StockFormProps } from "./stock-dialog";
+import { useAsked } from "./use-asked";
 
 const START = {
   title: (name: string) => `Track the lots of ${name}`,
@@ -24,27 +24,15 @@ const STOP: typeof START = {
 /** `onDone` reads again what is behind the dialog. */
 export function useLotTracking(onDone: () => void) {
   /** The product as it was when the dialog was asked for. */
-  const [product, setProduct] = useState<ProductView | null>(null);
-  // A save may be answered after its dialog was closed and another opened: that one stays.
-  const close = () => setProduct((now) => (now === product ? null : now));
+  const { asked: product, ask, close, done } = useAsked<ProductView>(onDone);
   const change = product?.lotsTracked ? STOP : START;
 
   const dialog = (
     <StockDialog title={product ? change.title(product.name) : ""} productId={product?.id ?? null} onClose={close}>
-      {(loaded) => (
-        <SwitchForm
-          change={change}
-          loaded={loaded}
-          onClose={close}
-          onDone={() => {
-            close();
-            onDone();
-          }}
-        />
-      )}
+      {(loaded) => <SwitchForm change={change} loaded={loaded} onClose={close} onDone={done} />}
     </StockDialog>
   );
-  return { ask: setProduct, dialog };
+  return { ask, dialog };
 }
 
 function SwitchForm({ change, loaded, onClose, onDone }: StockFormProps & { change: typeof START }) {

@@ -103,6 +103,7 @@ components:
           - quote_sent
           - quote_cancelled
           - supplier_created
+          - supplier_updated
         actorName:
           type:
           - string
@@ -2487,6 +2488,35 @@ components:
         note:
           type: string
           maxLength: 200
+    SupplierEdit:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          pattern: \S
+          maxLength: 80
+        contactName:
+          type: string
+          maxLength: 80
+        mobile:
+          type:
+          - string
+          - "null"
+          description: A Philippine mobile number
+        email:
+          type:
+          - string
+          - "null"
+        address:
+          type: string
+          maxLength: 200
+        note:
+          type: string
+          maxLength: 200
+        active:
+          type: boolean
     SupplierView:
       description: Who the business buys from; only the owner sees it
       type: object
@@ -5798,6 +5828,40 @@ paths:
         required: true
       responses:
         "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Supplier
+      security:
+      - SecurityScheme: []
+  /api/suppliers/{id}:
+    put:
+      description: "The whole supplier: a field left out is none, but for active"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupplierEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
           content:
             application/json:
               schema:

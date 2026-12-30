@@ -13,6 +13,9 @@ import java.util.Set;
 public final class PurchaseRules {
   private PurchaseRules() {}
 
+  /** Most suppliers a business has, retired ones included. */
+  public static final int MAX_SUPPLIERS = 200;
+
   private static final BigDecimal LEAST = new BigDecimal("0.001");
   private static final BigDecimal MOST = new BigDecimal("9999");
   private static final BigDecimal NOTHING = new BigDecimal("0.00");

@@ -6,10 +6,13 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
+import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -52,5 +55,15 @@ public class OwnerSupplierResource {
     return Response.status(201)
         .entity(PurchaseViews.supplier(suppliers.create(subject(), input.toRequest())))
         .build();
+  }
+
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("suppliers/{id}")
+  @Operation(description = "The whole supplier: a field left out is none, but for active")
+  public PurchaseViews.Supplier supplier(
+      @PathParam("id") long id, @NotNull @Valid PurchaseInputs.SupplierEdit input) {
+    return PurchaseViews.supplier(
+        suppliers.update(subject(), id, input.toRequest(), input.active()));
   }
 }

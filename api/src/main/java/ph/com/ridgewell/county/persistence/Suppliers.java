@@ -8,6 +8,7 @@ import java.util.List;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
+import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
 
@@ -18,6 +19,9 @@ import ph.com.ridgewell.county.domain.Refusal;
  */
 @ApplicationScoped
 public class Suppliers {
+  /** The id of a supplier that has none yet: no stored one has it. */
+  private static final long NEW = 0;
+
   @Inject AuditLog auditLog;
   @Inject Clock clock;
   @Inject Tenants tenants;
@@ -25,10 +29,15 @@ public class Suppliers {
   @Transactional
   public Purchases.Supplier create(String subject, Purchases.SupplierDetails input) {
     var caller = tenants.caller(subject);
+    var details = stored(input);
     tenants.locked(caller);
+    if (Supplier.count("tenantId", caller.tenantId()) >= PurchaseRules.MAX_SUPPLIERS)
+      throw Refusal.conflict(
+          "A business has at most " + PurchaseRules.MAX_SUPPLIERS + " suppliers");
     var supplier = new Supplier();
     supplier.tenantId = caller.tenantId();
-    write(supplier, input);
+    checkName(caller.tenantId(), NEW, details.name());
+    write(supplier, details);
     supplier.persist();
     Supplier.flush();
     auditLog.record(
@@ -40,13 +49,65 @@ public class Suppliers {
     return PurchaseLists.supplier(supplier);
   }
 
-  private static void write(Supplier supplier, Purchases.SupplierDetails input) {
-    supplier.name = input.name().trim();
-    supplier.contactName = text(input.contactName());
-    supplier.mobile = mobile(input.mobile());
-    supplier.email = InvitationRules.canonical(input.email()).orElse(null);
-    supplier.address = text(input.address());
-    supplier.note = text(input.note());
+  /**
+   * Saves the whole supplier; whether it is active stays as it is when {@code active} is null.
+   * Retiring one leaves its purchase orders as they are.
+   */
+  @Transactional
+  public Purchases.Supplier update(
+      String subject, long id, Purchases.SupplierDetails input, Boolean active) {
+    var caller = tenants.caller(subject);
+    var details = stored(input);
+    tenants.locked(caller);
+    var supplier =
+        Supplier.<Supplier>find("tenantId = ?1 and id = ?2", caller.tenantId(), id)
+            .firstResultOptional()
+            .orElseThrow(Refusal::notFound);
+    boolean kept = active == null ? supplier.active : active;
+    if (kept) checkName(caller.tenantId(), id, details.name());
+    write(supplier, details);
+    supplier.active = kept;
+    Supplier.flush();
+    auditLog.record(
+        caller,
+        Times.now(clock),
+        Audit.Action.SUPPLIER_UPDATED,
+        Audit.Target.supplier(id),
+        List.of());
+    return PurchaseLists.supplier(supplier);
+  }
+
+  /**
+   * Refuses the name of another active supplier. It is asked before anything is written, since a
+   * query writes first what has changed; the business is held, so none is added meanwhile.
+   */
+  private static void checkName(long tenant, long id, String name) {
+    if (Supplier.count(
+            "tenantId = ?1 and id <> ?2 and active and lower(name) = lower(?3)",
+            tenant,
+            id,
+            name)
+        > 0) throw Refusal.conflict("An active supplier already has this name");
+  }
+
+  /** What was typed in the form it is stored in, or refused on its field before anything is read. */
+  private static Purchases.SupplierDetails stored(Purchases.SupplierDetails typed) {
+    return new Purchases.SupplierDetails(
+        typed.name().trim(),
+        text(typed.contactName()),
+        mobile(typed.mobile()),
+        InvitationRules.canonical(typed.email()).orElse(null),
+        text(typed.address()),
+        text(typed.note()));
+  }
+
+  private static void write(Supplier supplier, Purchases.SupplierDetails details) {
+    supplier.name = details.name();
+    supplier.contactName = details.contactName();
+    supplier.mobile = details.mobile();
+    supplier.email = details.email();
+    supplier.address = details.address();
+    supplier.note = details.note();
   }
 
   private static String text(String typed) {

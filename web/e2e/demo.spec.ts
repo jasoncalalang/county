@@ -5349,7 +5349,7 @@ for (const width of [1280, PHONE]) {
     await page.goto("/stock/expiring");
     await lineOf(page, "OLD, expires 13 Feb 2027").getByRole("link", { name: "OLD, expires 13 Feb 2027" }).click();
     await expect(page.getByRole("heading", { name: "OLD, expires 13 Feb 2027", level: 1 })).toBeVisible();
-    await expect(page.getByText("Expired", { exact: true })).toBeVisible();
+    await expect(page.getByText("Expired", { exact: true }).filter({ visible: true })).toHaveCount(1);
 
     for (const nobodys of ["99999", "abc"]) {
       await page.goto(`/stock/lots/${nobodys}`);

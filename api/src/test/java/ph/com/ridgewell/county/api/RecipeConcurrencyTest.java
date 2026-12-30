@@ -29,6 +29,9 @@ class RecipeConcurrencyTest {
   /** The lock a service takes to write the row; a foreign key's check of it does not wait. */
   private static final String HOLD = "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE";
 
+  /** The same for a row nobody has locked, and no row for one somebody has. */
+  private static final String FREE = HOLD + " SKIP LOCKED";
+
   @Inject AgroalDataSource source;
 
   private RecipeShop shop(String subject) throws SQLException {
@@ -135,5 +138,41 @@ class RecipeConcurrencyTest {
       assertEquals(
           List.of("recipe_saved", "recipe_saved"), AuditRows.actions(c, r.tenant()));
     }
+  }
+
+  /** Saves while the first product is held, and finds the second not locked yet. */
+  private void waitsForTheFirstWithoutTheSecond(
+      long first, long second, Supplier<Response> saveOfBoth) throws Exception {
+    BlockedRequest.whileHeldByAll(
+            source,
+            holder -> TestSql.rows(holder, HOLD, first),
+            holder ->
+                assertEquals(
+                    1, TestSql.rows(holder, FREE, second).size(), "locked before the lower id"),
+            true,
+            List.of(saveOfBoth))
+        .getFirst()
+        .then()
+        .statusCode(200);
+  }
+
+  // The order of ADR 0013 and ADR 0015, for A24
+  @Test
+  @TestSecurity(
+      user = "recipe-lock-order",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-lock-order")})
+  void aSaveLocksByAscendingIdWhetherWhatItMakesComesFirstOrLast() throws Exception {
+    var r = shop("recipe-lock-order");
+    var s = r.shop();
+    var pork = r.pork();
+    waitsForTheFirstWithoutTheSecond(
+        s.tocino(),
+        pork.product(),
+        () -> save(pork.product(), pork.variant(), made("10", part(s.small(), "2"))));
+    waitsForTheFirstWithoutTheSecond(
+        s.tocino(),
+        pork.product(),
+        () -> save(s.tocino(), s.small(), made("48", part(pork.variant(), "10"))));
   }
 }

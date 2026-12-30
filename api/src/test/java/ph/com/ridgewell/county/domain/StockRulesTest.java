@@ -30,7 +30,7 @@ class StockRulesTest {
     assertEquals(
         List.of(
             "opening", "count", "received", "returned", "damaged", "spoiled", "lost", "own_use",
-            "delivered", "lotted"),
+            "delivered", "lotted", "produced", "used"),
         Arrays.stream(Reason.values()).map(Reason::wire).toList());
     assertEquals(
         List.of(
@@ -44,6 +44,17 @@ class StockRulesTest {
     assertEquals(
         List.of(Reason.RECEIVED, Reason.RETURNED),
         Arrays.stream(Reason.values()).filter(Reason::byHand).filter(Reason::adds).toList());
+  }
+
+  // Plan PI13, B1
+  @Test
+  void whatWasMadeIsAddedAndWhatWentInIsRemovedAndOnlyTheSystemSaysSo() {
+    assertEquals(
+        List.of("produced 5 false", "used -5 false"),
+        Arrays.stream(Reason.values())
+            .filter(reason -> List.of("produced", "used").contains(reason.wire()))
+            .map(reason -> reason.wire() + " " + reason.change(d("5")) + " " + reason.byHand())
+            .toList());
   }
 
   // R1

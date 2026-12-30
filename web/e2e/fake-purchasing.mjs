@@ -31,9 +31,8 @@ export function fakePurchasing(db, { send, problem, field, pageOf, now, audit, l
     view: rowView,
   };
 
-  /** Active first, each group by name in lower case. */
-  const sorted = () =>
-    [...db().suppliers].sort((a, b) => Number(b.active) - Number(a.active) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+  /** By name in lower case, those retired among the others. */
+  const sorted = () => [...db().suppliers].sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
 
   function saveSupplier(res, input, stored) {
     const name = text(input.name);

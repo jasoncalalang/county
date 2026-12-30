@@ -7814,3 +7814,13 @@ test("purchase orders: a draft that is come back to is as it is stored now", asy
   await expect(itemRow(page, 1).getByLabel("Quantity")).toHaveValue("99");
   await expect(page.getByRole("button", { name: "Order", exact: true })).toBeEnabled();
 });
+
+test("suppliers: those in use come first, from the first look at them", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const acme = await addSupplier(request, { name: "Acme" });
+  for (const name of ["Zamora", "bayan"]) await addSupplier(request, { name });
+  expect((await request.put(`${API}/suppliers/${acme}`, { headers: OWNER, data: { name: "Acme", active: false } })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/suppliers");
+  await expect(page.getByRole("table").locator("tbody tr").locator("td:first-child")).toHaveText(["bayan", "Zamora", "Acme"]);
+});

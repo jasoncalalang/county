@@ -9,6 +9,15 @@ const ADDS = ["received", "returned"];
 const REMOVES = ["damaged", "spoiled", "lost", "own_use"];
 const three = (n) => Math.round(n * 1000) / 1000;
 
+/** What the API says of a number typed for a product, or null. */
+export function amountProblem(value, { fractional }, least) {
+  if (typeof value !== "number") return "must not be null";
+  if (value < least) return least === 0 ? "Use 0 or more" : `Use at least ${least}`;
+  if (value > MAX) return `Use at most ${MAX}`;
+  if (Math.abs(value * 1000 - Math.round(value * 1000)) > 1e-6) return "Use up to 3 decimal places";
+  return fractional || Number.isInteger(value) ? null : "Use a whole number";
+}
+
 /** What is kept of stock, empty: fake-api.mjs keeps it with the rest and drops it on a reset. */
 export const noStock = () => ({ levels: new Map(), movements: [], lots: [] });
 
@@ -52,15 +61,6 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   const lotOf = ({ lotId }) => ({ code: null, expiresOn: null, ...lots.lotBy(lotId) });
   const shown = (movement) => Object.fromEntries(Object.entries(movement).filter(([name]) => !["variantId", "key", "lotAfter"].includes(name)));
   const movementView = (movement) => ({ ...shown(movement), lotCode: lotOf(movement).code, lotExpiresOn: lotOf(movement).expiresOn });
-
-  /** What the API says of a number typed for a product, or null. */
-  function amountProblem(value, { fractional }, least) {
-    if (typeof value !== "number") return "must not be null";
-    if (value < least) return least === 0 ? "Use 0 or more" : `Use at least ${least}`;
-    if (value > MAX) return `Use at most ${MAX}`;
-    if (Math.abs(value * 1000 - Math.round(value * 1000)) > 1e-6) return "Use up to 3 decimal places";
-    return fractional || Number.isInteger(value) ? null : "Use a whole number";
-  }
 
   /** Makes a movement by hand once for each key; `make` answers what is on hand `after` and the `lot` it is of, if any, or null once it has refused. */
   function moveByHand(res, variantId, { idempotencyKey, reason, note }, same, make) {

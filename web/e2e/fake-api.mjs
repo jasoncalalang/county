@@ -3,6 +3,7 @@
 // Owner calls need any bearer token: the dashboard's Google sign-in cannot run in a test.
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
+import { fakeRecipes } from "./fake-recipes.mjs";
 import { fakeStock, noStock } from "./fake-stock.mjs";
 
 const port = Number(process.env.FAKE_API_PORT ?? 3199);
@@ -15,7 +16,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock() };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map() };
 }
 reset();
 
@@ -82,6 +83,8 @@ const OWNER_ONLY = [
   ["PUT", /^\/products\/\d+$/],
   ["POST", /^\/products\/\d+\/variants$/],
   ["PUT", /^\/products\/\d+\/variants\/\d+$/],
+  ["PUT", /^\/products\/\d+\/variants\/\d+\/recipe$/],
+  ["DELETE", /^\/products\/\d+\/variants\/\d+\/recipe$/],
   ["POST", /^\/products\/\d+\/(stock|lot)-tracking\/(start|stop)$/],
   ["PUT", /^\/stock\/\d+\/reorder-point$/],
   ["PUT", /^\/lots\/\d+$/],
@@ -577,6 +580,7 @@ const stock = fakeStock(() => db, {
   resellerName,
   baseQuantity,
 });
+const recipes = fakeRecipes(() => db, { send, problem, field });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
@@ -1292,6 +1296,7 @@ createServer(async (req, res) => {
       return send(res, 201, unitViews().find((u) => u.id === unit.id));
     }
     if (stock.owns(path)) return stock.answer(req, res, url, path, await body(req));
+    if (recipes.owns(path)) return recipes.answer(req.method, res, path, await body(req));
     if (path === "/products") {
       if (req.method === "POST") {
         const input = await body(req);
@@ -1315,6 +1320,7 @@ createServer(async (req, res) => {
       if (!unit) return;
       if (unit.id !== p.unitId && p.sellingUnits.some((s) => s.contains > 1)) return problem(res, 409, "Base unit cannot change while the product has bigger selling units");
       if (unit.id !== p.unitId && stock.counted(p)) return problem(res, 409, "Unit cannot change once stock has been counted");
+      if (unit.id !== p.unitId && recipes.use(p)) return problem(res, 409, "Unit cannot change while a recipe makes or uses this product");
       const { name, active = p.active, minOrderQuantity = p.minOrderQuantity } = input;
       return send(res, 200, productView(sell(Object.assign(p, { name, active, minOrderQuantity }), unit)));
     }

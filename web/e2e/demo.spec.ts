@@ -6298,3 +6298,166 @@ test("phone: a product that is not for sale and what puts it on sale fit 390 px"
   const { scrollWidth, clientWidth } = await onSale(page).evaluate((d) => ({ scrollWidth: d.scrollWidth, clientWidth: d.clientWidth }));
   expect(scrollWidth, `the dialog's content is ${scrollWidth} px wide in ${clientWidth} px`).toBeLessThanOrEqual(clientWidth);
 });
+
+const recipeHeading = (page: Page, name: string) => page.getByRole("heading", { name: `Recipe of ${name}`, level: 1 });
+const ingredientRow = (page: Page, position: number) => page.getByRole("list", { name: "Ingredients" }).getByRole("listitem").nth(position - 1);
+
+/** Opens a product's recipe from its row, or from its card on a phone. */
+async function openRecipe(page: Page, name: string) {
+  const link = page.getByRole("link", { name: `Recipe of ${name}` }).filter({ visible: true });
+  await expect(link).toBeVisible();
+  await link.click();
+}
+
+async function saveRecipe(request: APIRequestContext, productId: number, variantId: number, makes: number, lines: [variantId: number, quantity: number][]) {
+  const data = { yield: makes, lines: lines.map(([ingredientVariantId, quantity]) => ({ ingredientVariantId, quantity })) };
+  expect((await request.put(`${API}/products/${productId}/variants/${variantId}/recipe`, { headers: OWNER, data })).status()).toBe(200);
+}
+
+test("recipes: the owner writes what a product is made of, from products beyond the first page too, and removes it", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "pack", 110], ...ITEMS] });
+  await addNotForSale(request, "Pork", "kg");
+  const casing = await addNotForSale(request, "Casing", "pc");
+  await addNotForSale(request, MARKUP, "kg");
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/products");
+  await expect(productRow(page, "Tocino")).toBeVisible();
+  await expect(productRow(page, "Pork")).toHaveCount(0);
+  await openRecipe(page, "Tocino");
+  await expect(recipeHeading(page, "Tocino")).toBeVisible();
+  await expect(page.getByText("Enter what you use, trimmings included.")).toBeVisible();
+
+  await page.getByLabel("A batch makes").fill("48");
+  const first = ingredientRow(page, 1);
+  await first.getByLabel("Ingredient").selectOption("Pork");
+  await first.getByLabel("Quantity in kg").fill("10.5");
+  await page.getByRole("button", { name: "Add ingredient" }).click();
+  const second = ingredientRow(page, 2);
+  const offered = await optionsOf(second.getByLabel("Ingredient"));
+  expect(offered).toContain("Casing");
+  expect(offered).toContain(MARKUP);
+  expect(offered).not.toContain("Pork");
+  expect(offered).not.toContain("Tocino");
+  await second.getByLabel("Ingredient").selectOption("Casing");
+  await second.getByLabel("Quantity in pc").fill("1.5");
+  await page.getByRole("button", { name: "Add ingredient" }).click();
+  await ingredientRow(page, 3).getByLabel("Ingredient").selectOption(MARKUP);
+  await ingredientRow(page, 3).getByLabel("Quantity in kg").fill("1");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(second.getByText("Enter a whole number from 1 to 9999999.")).toBeVisible();
+  await second.getByLabel("Quantity in pc").fill("50");
+  await shot(page, "recipe");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByText("Recipe saved")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel("A batch makes")).toHaveValue("48");
+  await expect(first.getByLabel("Quantity in kg")).toHaveValue("10.5");
+  await expect(second.getByLabel("Ingredient").locator("option:checked")).toHaveText("Casing");
+  await expect(ingredientRow(page, 3).getByLabel("Ingredient").locator("option:checked")).toHaveText(MARKUP);
+  await expect(page.locator('img[src="x"]')).toHaveCount(0);
+
+  // What the API refuses of a line is said on that line.
+  const retired = { headers: OWNER, data: { name: "Casing", unitId: (await unitIds(request)).pc, active: false } };
+  expect((await request.put(`${API}/products/${casing.productId}`, retired)).status()).toBe(200);
+  await first.getByRole("button", { name: "Remove Pork" }).click();
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(first.getByText("This ingredient is no longer in use")).toBeVisible();
+  await expect(second.getByText("This ingredient is no longer in use")).toHaveCount(0);
+  await page.reload();
+  await expect(second.getByLabel("Ingredient").locator("option:checked")).toHaveText("Casing (no longer in use)");
+  await expect(first.getByLabel("Ingredient").locator("option:checked")).toHaveText("Pork");
+
+  await page.getByRole("button", { name: "Remove recipe" }).click();
+  const remove = page.getByRole("dialog", { name: "Remove the recipe of Tocino?" });
+  await remove.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByText("Recipe removed")).toBeVisible();
+  await expect(page.getByLabel("A batch makes")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Remove recipe" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel("A batch makes")).toHaveValue("");
+  expect(errors.filter((error) => !error.includes("422"))).toEqual([]);
+});
+
+/** Tocino in two sizes, of which the first is made of pork and casing. */
+async function recipeBusiness(request: APIRequestContext): Promise<{ link: string; tocino: number; small: number; pork: number; casing: number }> {
+  const [link] = await freshBusiness(request, PANTRY_SEED);
+  const pork = await addNotForSale(request, "Pork", "kg");
+  const casing = await addNotForSale(request, "Casing", "pc");
+  const tocino = await productIdOf(request, "Tocino");
+  await labelFirst(request, tocino, "250 g");
+  expect((await request.post(`${API}/products/${tocino}/variants`, { headers: OWNER, data: { label: "500 g", price: 210 } })).status()).toBe(201);
+  const small = await variantOf(request, tocino);
+  await saveRecipe(request, tocino, small, 48, [[pork.variantId, 10], [casing.variantId, 50]]);
+  return { link, tocino, small, pork: pork.variantId, casing: casing.variantId };
+}
+
+test("recipes: each size has its own", async ({ browser, baseURL, request }) => {
+  const { tocino } = await recipeBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/products/${tocino}/recipe`);
+  const size = page.getByLabel("Variant");
+  await expect(size.locator("option:checked")).toHaveText("250 g");
+  await expect(page.getByLabel("A batch makes")).toHaveValue("48");
+  await size.selectOption("500 g");
+  await expect(page.getByLabel("A batch makes")).toHaveValue("");
+  // One size can go into another, never into itself.
+  const offered = await optionsOf(ingredientRow(page, 1).getByLabel("Ingredient"));
+  expect(offered).toContain("Tocino · 250 g");
+  expect(offered).not.toContain("Tocino · 500 g");
+  await size.selectOption("250 g");
+  await expect(page.getByLabel("A batch makes")).toHaveValue("48");
+});
+
+test("recipes: staff read them and have no control", async ({ browser, baseURL, request }) => {
+  const { tocino } = await recipeBusiness(request);
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openRecipe(page, "Tocino");
+  await expect(recipeHeading(page, "Tocino")).toBeVisible();
+  await expect(page.getByText("A batch makes 48 pack")).toBeVisible();
+  await expect(ingredientRow(page, 1)).toHaveText("Pork10 kg");
+  await expect(ingredientRow(page, 2)).toHaveText("Casing50 pc");
+  await shot(page, "recipe-staff");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  await page.getByLabel("Variant").selectOption("500 g");
+  await expect(page.getByText("No recipe yet. The owner writes it.")).toBeVisible();
+  expect((await request.delete(`${API}/products/${tocino}/variants/1/recipe`, { headers: OWNER })).status()).toBe(403);
+});
+
+test("recipes: a product that is not there says so, as does an API from before recipes, and signed out you sign in", async ({ browser, baseURL, request, page: visitor }) => {
+  const { tocino } = await recipeBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  for (const id of ["999999", "abc"]) {
+    await page.goto(`/products/${id}/recipe`);
+    await expect(page.getByRole("heading", { name: "This product no longer exists" })).toBeVisible();
+  }
+  await request.post(`${API}/__legacy`);
+  await page.goto(`/products/${tocino}/recipe`);
+  await expect(page.getByRole("heading", { name: "Recipes are not available yet" })).toBeVisible();
+  await visitor.goto(`/products/${tocino}/recipe`);
+  await expect(visitor.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("phone: a recipe fits 390 px with a name, a label and a unit that have no space", async ({ browser, baseURL, request }) => {
+  await wideBusiness(request);
+  const productId = await productIdOf(request, WIDE_NAME);
+  const madeId = await variantOf(request, productId);
+  const flour = await addNotForSale(request, unbroken("M", 80), "kg");
+  await saveRecipe(request, productId, madeId, 9999999, [[flour.variantId, 9999999.999]]);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  await openRecipe(page, WIDE_NAME);
+  await expect(ingredientRow(page, 1).getByLabel("Quantity in kg")).toHaveValue("9999999.999");
+  await expectFits(page, "the recipe of the owner");
+  await expectInView(ingredientRow(page, 1).getByRole("button", { name: /^Remove/ }), "Remove");
+  await expectInView(ingredientRow(page, 1).getByLabel("Quantity in kg"), "the quantity");
+  await shot(page, "recipe-phone");
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.reload();
+  await expect(ingredientRow(page, 1)).toContainText("9999999.999 kg");
+  await expectFits(page, "the recipe of staff");
+});

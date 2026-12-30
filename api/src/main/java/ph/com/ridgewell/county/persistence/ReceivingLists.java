@@ -22,7 +22,7 @@ import ph.com.ridgewell.county.domain.Wire;
 @ApplicationScoped
 public class ReceivingLists {
   private static final String ORDERED =
-      "select o from PurchaseOrder o where o.tenantId = :tenant and o.status = :ordered";
+      "select o from PurchaseOrder o where o.tenantId = :tenant and o.status = :status";
   private static final String AFTER_DATED =
       " and (o.expectedOn > :keyDay or o.expectedOn = :keyDay and o.number > :keyNumber"
           + " or o.expectedOn is null)";
@@ -67,7 +67,7 @@ public class ReceivingLists {
                     + BY_DAY,
                 PurchaseOrder.class)
             .setParameter("tenant", tenant)
-            .setParameter("ordered", PurchaseRules.Status.ORDERED.wire())
+            .setParameter("status", PurchaseRules.Status.ORDERED.wire())
             .setMaxResults(request.limit() + 1);
     after.ifPresent(
         key -> {

@@ -20,6 +20,7 @@ import { useRows } from "@/lib/dashboard/use-rows";
 import { withVariant } from "@/lib/dashboard/variant-form";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { LoadMore } from "../_components/load-more";
+import { useLotTracking } from "../_components/lot-tracking-dialog";
 import { ProductCard, ProductRow, type Editing } from "../_components/product-row";
 import { VariantsDialog } from "../_components/product-variants";
 import { SellingUnitsDialog } from "../_components/selling-units-dialog";
@@ -52,6 +53,7 @@ export default function ProductsPage() {
     enabled: api.ready,
     onError: () => toast("Could not load products, try again", "error"),
   });
+  const lots = useLotTracking(reload);
   // The API answers staff 403, and they change no unit.
   const fetchUnits = useCallback(() => api.get<UnitView[]>("/units"), [api]);
   const { data: units } = useLoad(fetchUnits, {
@@ -110,6 +112,7 @@ export default function ProductsPage() {
     onSellingUnits: openSellingUnits,
     onVariants: (p: ProductView) => setVariantsOf(p.id),
     onTracking: setTracking,
+    onLots: lots.ask,
   };
   // A save may be answered after its dialog was closed and another opened: that one stays.
   const closeTracking = () => setTracking((now) => (now === tracking ? null : now));
@@ -213,6 +216,7 @@ export default function ProductsPage() {
           reload();
         }}
       />
+      {lots.dialog}
       {owner && (
         <AddProduct
           open={adding}

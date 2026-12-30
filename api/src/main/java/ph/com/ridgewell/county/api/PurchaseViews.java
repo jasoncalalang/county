@@ -123,4 +123,19 @@ public final class PurchaseViews {
         o.total(),
         o.createdAt());
   }
+
+  @Schema(
+      name = "PurchaseLastLineView",
+      description = "How a variant was last bought of a supplier, on what was ordered or closed")
+  public record LastLine(
+      long variantId,
+      long unitId,
+      @Schema(description = "The unit it was bought in, as it was called then") String unitName,
+      @Schema(description = "How much of the product's own unit one of that unit contained")
+          int contains,
+      BigDecimal cost) {}
+
+  static LastLine lastLine(Purchases.LastLine l) {
+    return new LastLine(l.variantId(), l.unitId(), l.unitName(), l.contains(), l.cost());
+  }
 }

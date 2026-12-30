@@ -21,6 +21,19 @@ public class PurchaseLists {
           + " join Supplier s on s.tenantId = o.tenantId and s.id = o.supplierId"
           + " where o.tenantId = :tenant";
 
+  /** The purchase order {@code o} of a line {@code l}, agreed with the supplier. */
+  private static final String LAST_LINES =
+      "select l from PurchaseOrderLine l"
+          + " join PurchaseOrder o on o.tenantId = l.tenantId and o.id = l.poId"
+          + " where l.tenantId = :tenant and o.supplierId = :supplier and o.status in :agreed"
+          + " and o.number = (select max(n.number) from PurchaseOrderLine m"
+          + " join PurchaseOrder n on n.tenantId = m.tenantId and n.id = m.poId"
+          + " where m.tenantId = :tenant and m.variantId = l.variantId"
+          + " and n.supplierId = :supplier and n.status in :agreed)"
+          + " order by o.number desc, l.id";
+
+  private static final int MAX_LAST_LINES = 200;
+
   @Inject Tenants tenants;
 
   /** Every supplier of the business, retired ones too, by name; there are few enough for one list. */
@@ -36,6 +49,29 @@ public class PurchaseLists {
   static Purchases.Supplier supplier(Supplier s) {
     return new Purchases.Supplier(
         s.id, s.name, s.contactName, s.mobile, s.email, s.address, s.note, s.active);
+  }
+
+  /**
+   * How each variant was last bought of a supplier: its line on the newest purchase order that is
+   * ordered or closed now, newest first. What a draft says was not agreed, nor was what was
+   * cancelled.
+   */
+  @Transactional
+  public List<Purchases.LastLine> lastLines(String subject, long supplier) {
+    long tenant = tenants.caller(subject).tenantId();
+    if (Supplier.count("tenantId = ?1 and id = ?2", tenant, supplier) == 0)
+      throw Refusal.notFound();
+    return PurchaseOrderLine.getEntityManager()
+        .createQuery(LAST_LINES, PurchaseOrderLine.class)
+        .setParameter("tenant", tenant)
+        .setParameter("supplier", supplier)
+        .setParameter(
+            "agreed",
+            List.of(PurchaseRules.Status.ORDERED.wire(), PurchaseRules.Status.CLOSED.wire()))
+        .setMaxResults(MAX_LAST_LINES)
+        .getResultStream()
+        .map(l -> new Purchases.LastLine(l.variantId, l.unitId, l.unitName, l.contains, l.cost))
+        .toList();
   }
 
   /** A page of the business's purchase orders, of one status or of all when it is null. */

@@ -1713,6 +1713,26 @@ components:
         unconfirmedCount:
           type: integer
           format: int64
+    PurchaseLastLineView:
+      description: "How a variant was last bought of a supplier, on what was ordered\
+        \ or closed"
+      type: object
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        unitId:
+          type: integer
+          format: int64
+        unitName:
+          type: string
+          description: "The unit it was bought in, as it was called then"
+        contains:
+          type: integer
+          format: int32
+          description: How much of the product's own unit one of that unit contained
+        cost:
+          type: number
     PurchaseLine:
       type: object
       required:
@@ -6346,6 +6366,34 @@ paths:
         "400":
           description: Bad Request
       summary: Supplier
+      security:
+      - SecurityScheme: []
+  /api/suppliers/{id}/last-lines:
+    get:
+      description: "How each variant was last bought of the supplier, at most 200"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PurchaseLastLineView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Last Lines
       security:
       - SecurityScheme: []
   /api/tenants:

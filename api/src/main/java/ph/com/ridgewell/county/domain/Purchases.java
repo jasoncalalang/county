@@ -81,4 +81,8 @@ public final class Purchases {
       LocalDate expectedOn,
       BigDecimal total,
       Instant createdAt) {}
+
+  /** How a variant was last bought of a supplier: by which unit, of how much, at which cost. */
+  public record LastLine(
+      long variantId, long unitId, String unitName, int contains, BigDecimal cost) {}
 }

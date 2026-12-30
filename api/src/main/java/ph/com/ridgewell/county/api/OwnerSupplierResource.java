@@ -66,4 +66,12 @@ public class OwnerSupplierResource {
     return PurchaseViews.supplier(
         suppliers.update(subject(), id, input.toRequest(), input.active()));
   }
+
+  @Requires(Access.OWNER)
+  @GET
+  @Path("suppliers/{id}/last-lines")
+  @Operation(description = "How each variant was last bought of the supplier, at most 200")
+  public List<PurchaseViews.LastLine> lastLines(@PathParam("id") long id) {
+    return lists.lastLines(subject(), id).stream().map(PurchaseViews::lastLine).toList();
+  }
 }

@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -10,6 +12,17 @@ import java.util.List;
  */
 public final class LotRules {
   private LotRules() {}
+
+  /** The most a lot's code may hold, in characters. */
+  public static final int MAX_CODE = 40;
+
+  private static final LocalDate EARLIEST = LocalDate.of(2000, 1, 1);
+  private static final int YEARS_AHEAD = 10;
+
+  /** By date, the undated last, and then the older lot. */
+  private static final Comparator<Lot> FIRST_TO_EXPIRE =
+      Comparator.comparing(Lot::expiresOn, Comparator.nullsLast(Comparator.naturalOrder()))
+          .thenComparing(Lot::id);
 
   /** What names a lot of a variant: a code off the pack, empty for none, and a date or null. */
   public record Identity(String code, LocalDate expiresOn) {}
@@ -23,15 +36,38 @@ public final class LotRules {
   /** The lots a delivery takes, in order, and the rest, which no lot covers. */
   public record Picked(List<Taken> lots, BigDecimal withoutLot) {}
 
+  /** The day itself is still good, and a lot with no date never expires. Only this decides it. */
   public static boolean expired(LocalDate expiresOn, LocalDate today) {
-    throw new UnsupportedOperationException();
+    return expiresOn != null && expiresOn.isBefore(today);
   }
 
+  /**
+   * What names a lot, as it was typed off the pack. A date already past is taken: goods found
+   * expired are recorded and then written off.
+   */
   public static Identity identity(String code, LocalDate expiresOn, LocalDate today) {
-    throw new UnsupportedOperationException();
+    String trimmed = code == null ? "" : code.trim();
+    if (trimmed.isEmpty() && expiresOn == null)
+      throw Refusal.field("code", "Give a lot code or an expiry date");
+    if (trimmed.length() > MAX_CODE)
+      throw Refusal.field("code", "Use at most " + MAX_CODE + " characters");
+    if (expiresOn != null
+        && (expiresOn.isBefore(EARLIEST) || expiresOn.isAfter(today.plusYears(YEARS_AHEAD))))
+      throw Refusal.field("expiresOn", "Check the year");
+    return new Identity(trimmed, expiresOn);
   }
 
+  /** Takes a quantity from the lots that expire first, passing over the expired ones. */
   public static Picked pick(List<Lot> lots, BigDecimal quantity, LocalDate today) {
-    throw new UnsupportedOperationException();
+    List<Taken> taken = new ArrayList<>();
+    BigDecimal left = quantity;
+    for (var lot : lots.stream().sorted(FIRST_TO_EXPIRE).toList()) {
+      if (left.signum() <= 0) break;
+      if (lot.onHand().signum() <= 0 || expired(lot.expiresOn(), today)) continue;
+      var part = left.min(lot.onHand());
+      taken.add(new Taken(lot.id(), part));
+      left = left.subtract(part);
+    }
+    return new Picked(taken, left);
   }
 }

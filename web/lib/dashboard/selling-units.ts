@@ -43,6 +43,22 @@ export function sellingUnitEdit(sellingUnit: Pick<SellingUnitView, "price">, cha
   return { price: sellingUnit.price, ...change };
 }
 
+/** The body that gives a selling unit its first price, which puts it on sale. */
+export function putOnSale(price: number): SellingUnitEditInput {
+  return { price };
+}
+
+/** What the owner is asked before that. */
+export function putOnSaleQuestion(productName: string, sellingUnit: Pick<SellingUnitView, "variantLabel" | "unit">, price: number): string {
+  void [productName, sellingUnit, price];
+  return "";
+}
+
+/** What the switch of a selling unit says; null for one that has none. */
+export function saleSwitch({ active }: Pick<SellingUnitView, "price" | "active">): "Active" | "Retired" | null {
+  return active ? "Active" : "Retired";
+}
+
 /** "1 Case = 24 Pack", or that it is the unit the others are counted in. */
 export function containsText(product: Pick<ProductView, "unit">, { unit, contains }: Pick<SellingUnitView, "unit" | "contains">): string {
   return contains === 1 ? "Base unit" : `1 ${unit} = ${contains} ${product.unit}`;

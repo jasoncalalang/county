@@ -120,4 +120,8 @@ final class PurchaseApi {
     placeOrder(id, 1).then().statusCode(200);
     return id;
   }
+
+  static Response cancelOrder(long id) {
+    return send("POST", "purchase-orders/" + id + "/cancel", Map.of());
+  }
 }

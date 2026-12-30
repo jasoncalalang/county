@@ -483,7 +483,8 @@ class ResourceStructureTest {
         "POST purchase-orders",
         "GET purchase-orders/{id}",
         "POST purchase-orders/{id}/order",
-        "POST purchase-orders/{id}/close");
+        "POST purchase-orders/{id}/close",
+        "POST purchase-orders/{id}/cancel");
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

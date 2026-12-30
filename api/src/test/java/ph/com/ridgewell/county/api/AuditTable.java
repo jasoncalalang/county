@@ -91,6 +91,7 @@ final class AuditTable {
     rows.put("POST purchase-orders", List.of(Action.PURCHASE_ORDER_CREATED));
     rows.put("POST purchase-orders/{id}/order", List.of(Action.PURCHASE_ORDER_ORDERED));
     rows.put("POST purchase-orders/{id}/close", List.of(Action.PURCHASE_ORDER_CLOSED));
+    rows.put("POST purchase-orders/{id}/cancel", List.of(Action.PURCHASE_ORDER_CANCELLED));
     return Map.copyOf(rows);
   }
 

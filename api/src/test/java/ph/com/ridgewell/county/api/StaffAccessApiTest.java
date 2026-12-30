@@ -1089,7 +1089,8 @@ class StaffAccessApiTest {
           "POST purchase-orders",
           "GET purchase-orders/{id}",
           "POST purchase-orders/{id}/order",
-          "POST purchase-orders/{id}/close");
+          "POST purchase-orders/{id}/close",
+          "POST purchase-orders/{id}/cancel");
 
   @Test
   void everyOperationOfPurchasingIsInItsWalk() {
@@ -1100,8 +1101,12 @@ class StaffAccessApiTest {
   }
 
   private static Response purchaseWalk(World w, String operation) {
+    return purchaseWalk(w, w.purchaseOrder, operation);
+  }
+
+  private static Response purchaseWalk(World w, long purchaseOrder, String operation) {
     String[] parts = operation.split(" ");
-    long id = parts[1].startsWith("suppliers") ? w.supplier : w.purchaseOrder;
+    long id = parts[1].startsWith("suppliers") ? w.supplier : purchaseOrder;
     return given()
         .basePath("")
         .contentType("application/json")
@@ -1137,8 +1142,15 @@ class StaffAccessApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-purchasing")})
   void theOwnerMakesThePurchasingCallsStaffAreRefused() throws SQLException {
     World w = world("access-owner-purchasing", "access-owner-purchasing-staff");
-    for (String operation : PURCHASING)
-      purchaseWalk(w, operation).then().statusCode(is(oneOf(200, 201)));
+    for (String operation : PURCHASING) {
+      // Each on a purchase order of its own: what one does to it would refuse the next.
+      String status = operation.endsWith("/close") ? "ordered" : "draft";
+      long purchaseOrder;
+      try (Connection c = source.getConnection()) {
+        purchaseOrder = PurchaseFixtures.order(c, w.tenant, w.supplier, w.ingredient, status);
+      }
+      purchaseWalk(w, purchaseOrder, operation).then().statusCode(is(oneOf(200, 201)));
+    }
   }
 
   private static Response importWalk(World w, String operation) {

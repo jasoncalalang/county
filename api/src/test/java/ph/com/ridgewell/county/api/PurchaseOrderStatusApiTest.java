@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.PurchaseApi.cancelOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.closeOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.order;
 import static ph.com.ridgewell.county.api.PurchaseApi.orderId;
@@ -195,5 +196,46 @@ class PurchaseOrderStatusApiTest {
     refused(closeOrder(draft), "This purchase order is now draft");
     closeOrder(Long.MAX_VALUE).then().statusCode(404);
     assertEquals(before, stored(s));
+  }
+
+  // P8
+  @Test
+  @TestSecurity(
+      user = "po-cancelled",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-cancelled")})
+  void aDraftAndAnOrderedOneAreCancelledAndAreThenDoneWith() throws SQLException {
+    var s = shop("po-cancelled");
+    long draft = orderId(order(s.supplier(), s.tenSacks()));
+    long ordered = orderedId(order(s.supplier(), s.tenSacks()));
+    long closed = orderedId(order(s.supplier(), s.tenSacks()));
+    closeOrder(closed).then().statusCode(200);
+    clock.pin(LATER);
+    int number = 0;
+    for (long id : new long[] {draft, ordered}) {
+      cancelOrder(id)
+          .then()
+          .statusCode(200)
+          .body("status", is("cancelled"))
+          .body("supplierName", is("Acme"))
+          .body("closedAt", is("2027-01-06T01:30:00Z"));
+      assertEquals(owner(s), AuditRows.id(row(id), "closed_by_user_id"));
+      logged("purchase_order_cancelled", ++number);
+    }
+    saveSupplier(s.supplier(), supplier("Bayan Mills")).then().statusCode(200);
+    // What was never ordered has captured no name; what was, has.
+    readOrder(draft).then().body("supplierName", is("Bayan Mills"));
+    readOrder(ordered).then().body("supplierName", is("Acme"));
+    var before = stored(s);
+    for (long id : new long[] {draft, ordered})
+      for (var again : List.of(cancelOrder(id), placeOrder(id, 1), closeOrder(id)))
+        refused(again, "This purchase order is now cancelled");
+    refused(cancelOrder(closed), "This purchase order is now closed");
+    cancelOrder(Long.MAX_VALUE).then().statusCode(404);
+    assertEquals(before, stored(s));
+    PurchaseApi.createOrder(order(s.supplier(), s.tenSacks()))
+        .then()
+        .statusCode(201)
+        .body("number", is(4));
   }
 }

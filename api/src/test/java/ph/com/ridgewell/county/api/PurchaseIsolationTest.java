@@ -171,4 +171,18 @@ class PurchaseIsolationTest {
           c, b.shop().tenant(), b.supplier(), b.shop().small(), "ordered");
     }
   }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-cancelled",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-cancelled")})
+  void aPurchaseOrderOfAnotherBusinessIsNotCancelled() throws SQLException {
+    var b = buyer("purchase-iso-cancelled", "Acme");
+    var a = another();
+    var before = stored(a);
+    notFound(PurchaseApi.cancelOrder(a.draft()));
+    assertEquals(before, stored(a));
+    PurchaseApi.cancelOrder(b.draft()).then().statusCode(200);
+  }
 }

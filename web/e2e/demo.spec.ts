@@ -5763,3 +5763,18 @@ test("phone: a delivery report's form keeps what was ordered under the name, and
   await expectBoxInCard(row, "the report's form");
   await page.context().close();
 });
+
+test("phone: the delivery banner says the cut-off and today's closing time on two lines", async ({ browser, request }) => {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  await pinDay(request, TEN_ON_WEDNESDAY);
+  const hours = { start: "08:00", end: "17:00", restrictedDays: [] };
+  expect((await request.put(`${API}/settings/order-window`, { headers: OWNER, data: hours })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  await page.goto(link);
+  const banner = page.locator(".banner");
+  await shot(page, "banner-closes-today");
+  await expectAbove(banner.getByText("Orders placed after 4:00 PM go to the next delivery day."), banner.getByText("Order by 5:00 PM today."), "the banner");
+  expect(await banner.innerText()).toContain("go to the next delivery day.\nOrder by 5:00 PM today.");
+  await expectFits(page, "the price list with the time ordering closes");
+  await page.context().close();
+});

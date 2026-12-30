@@ -1,7 +1,7 @@
 import type { ProductEditInput, NotForSaleInput, ProductInput, ProductView, SellingUnitEditInput, SellingUnitView, UnitView } from "../api-types";
 import { parseQuantity, takesFractions } from "../quantity";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
-import { priceText, readPrice } from "./price";
+import { priceText, readPrice, unpriced } from "./price";
 
 export type ProductErrors = { name?: string; unit?: string; price?: string; minOrderQuantity?: string; form?: string };
 
@@ -111,8 +111,9 @@ export function basePriceEdit(product: Pick<ProductView, "id" | "sellingUnits">,
 
 /** The first price of a product's base unit, typed on its row: it is asked about before it is saved. Null when that unit has one, or for text that does not read. */
 export function firstPrice(product: Pick<ProductView, "sellingUnits">, text: string): { sold: SellingUnitView; price: number } | null {
-  void [product, text];
-  return null;
+  const sold = basePrice(product);
+  const price = readPrice(text);
+  return sold && unpriced(sold) && price !== null ? { sold, price } : null;
 }
 
 /** What a product's row shows as its price: that of its one variant, or how many variants have their own. */

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import type { ProductEditInput, ProductView, SellingUnitView, UnitView, VariantView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { basePriceEdit, productBody, saveProductFailure } from "@/lib/dashboard/product-form";
+import { basePriceEdit, firstPrice, productBody, saveProductFailure } from "@/lib/dashboard/product-form";
 import { isOwner } from "@/lib/dashboard/roles";
 import { sellingUnitFailure, withSellingUnit } from "@/lib/dashboard/selling-units";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -15,6 +15,7 @@ import { LoadMore } from "../_components/load-more";
 import { useLotTracking } from "../_components/lot-tracking-dialog";
 import { ProductCard, ProductRow, type Editing } from "../_components/product-row";
 import { VariantsDialog } from "../_components/product-variants";
+import { PutOnSaleDialog, type FirstPrice } from "../_components/put-on-sale-dialog";
 import { SellingUnitsDialog } from "../_components/selling-units-dialog";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
@@ -47,6 +48,7 @@ export default function ProductsPage() {
   });
   const tracking = useAsked<ProductView>(reload);
   const lots = useLotTracking(reload);
+  const onSale = useAsked<FirstPrice>(reload);
   // The API answers staff 403, and they change no unit.
   const fetchUnits = useCallback(() => api.get<UnitView[]>("/units"), [api]);
   const { data: units } = useLoad(fetchUnits, {
@@ -81,6 +83,11 @@ export default function ProductsPage() {
   }
 
   async function savePrice(product: ProductView, text: string): Promise<boolean> {
+    const first = firstPrice(product, text);
+    if (first) {
+      onSale.ask({ product, ...first });
+      return true;
+    }
     const edit = basePriceEdit(product, text);
     if (!edit) return false;
     try {
@@ -198,7 +205,9 @@ export default function ProductsPage() {
         units={units}
         onClose={() => setSelling(null)}
         onSaved={showSold}
+        onFirstPrice={onSale.ask}
       />
+      <PutOnSaleDialog asked={onSale.asked} onClose={onSale.close} onSaved={showSold} />
       <StockTrackingDialog product={tracking.asked} onClose={tracking.close} onDone={tracking.done} />
       {lots.dialog}
       {owner && (

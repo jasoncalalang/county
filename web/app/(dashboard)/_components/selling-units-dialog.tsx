@@ -6,9 +6,10 @@ import { useState } from "react";
 import type { ProductView, SellingUnitEditInput, SellingUnitView, UnitView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { validateProductPrice } from "@/lib/dashboard/product-form";
-import { readPrice } from "@/lib/dashboard/price";
+import { priceInitial, priceText, readPrice, unpriced } from "@/lib/dashboard/price";
 import {
   containsText,
+  saleSwitch,
   sellingUnitEdit,
   sellingUnitFailure,
   sellingUnitInput,
@@ -16,11 +17,11 @@ import {
   type SellingUnitErrors,
 } from "@/lib/dashboard/selling-units";
 import { unitsOfVariant } from "@/lib/dashboard/variant-form";
-import { formatMoney } from "@/lib/format";
 import { lineName } from "@/lib/items";
 import ui from "../../ui.module.css";
 import { Dialog, DialogActions } from "./dialog";
 import { InlineEdit } from "./inline-edit";
+import type { FirstPrice } from "./put-on-sale-dialog";
 import { useShell } from "./shell";
 
 interface Props {
@@ -32,9 +33,11 @@ interface Props {
   onClose: () => void;
   /** One selling unit of the product was added or saved; the others may have changed meanwhile. */
   onSaved: (productId: number, saved: SellingUnitView) => void;
+  /** A first price was typed for a unit, which is asked about before it is saved. */
+  onFirstPrice: (first: FirstPrice) => void;
 }
 
-export function SellingUnitsDialog({ product, variantId, units, onClose, onSaved }: Props) {
+export function SellingUnitsDialog({ product, variantId, units, onClose, onSaved, onFirstPrice }: Props) {
   const sold = product ? unitsOfVariant(product, variantId) : [];
   return (
     <Dialog
@@ -46,7 +49,7 @@ export function SellingUnitsDialog({ product, variantId, units, onClose, onSaved
         <>
           <ul className={ui.sellingUnits}>
             {sold.map((one) => (
-              <SellingUnitRow key={one.id} product={product} sold={one} onSaved={onSaved} />
+              <SellingUnitRow key={one.id} product={product} sold={one} onSaved={onSaved} onFirstPrice={onFirstPrice} />
             ))}
           </ul>
           {units && <AddSellingUnit product={product} variantId={variantId} units={unitsFor(sold, units)} onSaved={onSaved} />}
@@ -61,11 +64,17 @@ export function SellingUnitsDialog({ product, variantId, units, onClose, onSaved
   );
 }
 
-function SellingUnitRow({ product, sold, onSaved }: { product: ProductView; sold: SellingUnitView; onSaved: Props["onSaved"] }) {
+interface RowProps extends Pick<Props, "onSaved" | "onFirstPrice"> {
+  product: ProductView;
+  sold: SellingUnitView;
+}
+
+function SellingUnitRow({ product, sold, onSaved, onFirstPrice }: RowProps) {
   const api = useApi();
   const { toast } = useShell();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const status = saleSwitch(sold);
 
   /** Resolves with the API's message when it refused the price itself. */
   async function save(change: Partial<SellingUnitEditInput>): Promise<string | void> {
@@ -82,6 +91,13 @@ function SellingUnitRow({ product, sold, onSaved }: { product: ProductView; sold
     }
   }
 
+  async function savePrice(text: string): Promise<string | void> {
+    const price = readPrice(text) ?? sold.price;
+    if (!unpriced(sold)) return save({ price });
+    onFirstPrice({ product, sold, price });
+    setEditing(false);
+  }
+
   return (
     <li>
       <span>
@@ -92,28 +108,30 @@ function SellingUnitRow({ product, sold, onSaved }: { product: ProductView; sold
       {editing ? (
         <InlineEdit
           label={`Price by the ${sold.unit}`}
-          initial={sold.price.toFixed(2)}
+          initial={priceInitial(sold)}
           decimal
           validate={validateProductPrice}
           onCancel={() => setEditing(false)}
-          onSave={(text) => save({ price: readPrice(text) ?? sold.price })}
+          onSave={savePrice}
         />
       ) : (
         <button type="button" className={`${ui.cellButton} ${ui.num}`} disabled={busy} onClick={() => setEditing(true)}>
-          {formatMoney(sold.price)}
+          {priceText(sold)}
         </button>
       )}
-      <label className={ui.toggle}>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-label={`Sell by the ${sold.unit}`}
-          checked={sold.active}
-          disabled={busy || editing}
-          onChange={() => save({ active: !sold.active })}
-        />
-        {sold.active ? "Active" : "Retired"}
-      </label>
+      {status && (
+        <label className={ui.toggle}>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label={`Sell by the ${sold.unit}`}
+            checked={sold.active}
+            disabled={busy || editing}
+            onChange={() => save({ active: !sold.active })}
+          />
+          {status}
+        </label>
+      )}
     </li>
   );
 }

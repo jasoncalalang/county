@@ -25,5 +25,5 @@ export function priceText(sellingUnit: Pick<SellingUnitView, "price">): string {
 
 /** Where an edit of a selling unit's price starts. */
 export function priceInitial(sellingUnit: Pick<SellingUnitView, "price">): string {
-  return sellingUnit.price.toFixed(2);
+  return unpriced(sellingUnit) ? "" : sellingUnit.price.toFixed(2);
 }

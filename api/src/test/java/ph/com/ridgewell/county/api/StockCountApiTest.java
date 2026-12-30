@@ -238,4 +238,31 @@ class StockCountApiTest {
     count(s.loose(), "9999999.999", "-5").then().statusCode(201);
     assertEquals(List.of("count 10000004.999 9999999.999"), movements(s.loose()));
   }
+
+  // Plan PI12, V3: a count is of all of a variant, and what differs is put on the goods in no lot.
+  @Test
+  @TestSecurity(
+      user = "stock-count-by-lot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-count-by-lot")})
+  void aCountOfAVariantChangesNoLot() throws SQLException {
+    var s = shop("stock-count-by-lot");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.small(), "2");
+      StockShop.lots(c, s.tocino());
+      StockShop.lot(c, s.small(), "A1", "2027-02-20", "8");
+    }
+    count(s.small(), "11", "10")
+        .then()
+        .statusCode(201)
+        .body("level.onHand", is(11))
+        .body("level.withoutLot", is(3))
+        .body("movement.lotId", nullValue());
+    count(s.small(), "5", "11")
+        .then()
+        .statusCode(201)
+        .body("level.onHand", is(5))
+        .body("level.withoutLot", is(-3));
+    assertEquals(List.of("A1 2027-02-20 8"), LotApi.lots(s.small()));
+  }
 }

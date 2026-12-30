@@ -228,4 +228,34 @@ class ReceivingLotApiTest {
           .body("detail", is("Idempotency key already used"));
     assertEquals(before, stored(p));
   }
+
+  // C13
+  @Test
+  @TestSecurity(
+      user = "receive-lots-fifty",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-lots-fifty")})
+  void aFiftyFirstLotWithStockRefusesTheWholeReceiptAndOneOfTheFiftyTakesIt() throws SQLException {
+    var p = shop("receive-lots-fifty");
+    try (Connection c = source.getConnection()) {
+      StockShop.fiftyLots(c, p.small());
+    }
+    var flour = came(p.flour(), "4", "0");
+    var tocino = came(p.tocino(), "48", "0");
+    var before = stored(p);
+    for (var body :
+        List.of(
+            receipt(inLot(tocino, "L51", null)),
+            receipt(flour, inLot(tocino, "L50", "2027-02-01"))))
+      receive(p.order(), body)
+          .then()
+          .statusCode(409)
+          .body("detail", is("This variant already has 50 lots with stock"));
+    assertEquals(before, stored(p));
+    receive(p.order(), receipt(flour, inLot(tocino, "L50", null)))
+        .then()
+        .statusCode(201)
+        .body("lines.received", contains(48, 4, 0));
+    assertEquals(List.of("L50 48 98"), moved(p.small()));
+  }
 }

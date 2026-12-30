@@ -806,4 +806,26 @@ class ReceivingApiTest {
         .body("receipts[0].lines.baseQuantity", contains(262.5f));
     onHand(s.flour().variant(), "262.5");
   }
+
+  // C6
+  @Test
+  @TestSecurity(
+      user = "receive-not-sold",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-not-sold")})
+  void whatIsNotForSaleIsReceived() throws SQLException {
+    var s = shop("receive-not-sold");
+    long line = flourToCome(s, "3");
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          0,
+          TestSql.rows(
+                  c,
+                  "SELECT id FROM selling_unit WHERE variant_id = ? AND active",
+                  s.flour().variant())
+              .size());
+    }
+    receive(orderOf(line), receipt(came(line, "25", "0"))).then().statusCode(201);
+    onHand(s.flour().variant(), "28");
+  }
 }

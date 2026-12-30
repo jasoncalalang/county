@@ -195,4 +195,40 @@ class ReceivingConcurrencyTest {
     assertEquals(answers.get(0).asString(), answers.get(1).asString());
     assertEquals(List.of("received 4 4"), movements(f.variant()));
   }
+
+  // K7
+  @Test
+  @TestSecurity(
+      user = "receive-lock-levels",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-lock-levels")})
+  void aReceiptTakesItsLevelsByAscendingIdWhateverTheOrderOfItsLines() throws Exception {
+    PurchaseShop s;
+    long order;
+    long lower;
+    long higher;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "receive-lock-levels");
+      StockShop.track(c, s.shop().small(), "0");
+      StockShop.track(c, s.shop().large(), "0");
+      order = PurchaseFixtures.empty(c, s.tenant(), s.supplier(), "ordered");
+      lower = PurchaseFixtures.line(c, order, s.shop().small(), s.pack(), 1, "10");
+      higher = PurchaseFixtures.line(c, order, s.shop().large(), s.pack(), 1, "10");
+    }
+    BlockedRequest.whileHeldByAll(
+            source,
+            holder -> free(holder, s.shop().small()),
+            holder ->
+                assertEquals(
+                    1,
+                    free(holder, s.shop().large()).size(),
+                    "the receipt waits with the level of the higher id"),
+            true,
+            List.of(() -> receive(order, receipt(came(higher, "4", "0"), came(lower, "3", "0")))))
+        .getFirst()
+        .then()
+        .statusCode(201);
+    assertEquals(List.of("received 3 3"), movements(s.shop().small()));
+    assertEquals(List.of("received 4 4"), movements(s.shop().large()));
+  }
 }

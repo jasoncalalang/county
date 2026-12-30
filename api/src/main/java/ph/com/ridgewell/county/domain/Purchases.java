@@ -162,4 +162,7 @@ public final class Purchases {
       reference = reference == null ? "" : reference.trim();
     }
   }
+
+  /** The purchase order goods came with, and what its supplier was called when it was ordered. */
+  public record Source(long orderId, long number, String supplierName) {}
 }

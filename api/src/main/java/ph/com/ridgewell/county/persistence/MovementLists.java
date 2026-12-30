@@ -5,7 +5,10 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Paging;
+import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Role;
@@ -72,11 +75,24 @@ public class MovementLists {
     return Paging.page(
         query.getResultList(),
         request.limit(),
-        page -> page.stream().map(MovementLists::movement).toList(),
+        page -> movements(tenant, page),
         last -> new Paging.MovementKey(((StockMovement) last[0]).id));
   }
 
-  /** What a movement of this transaction left of its variant, and the movement. */
+  /** The movements read, those of a receipt with the purchase order they came with. */
+  private static List<Results.StockMovement> movements(long tenant, List<Object[]> read) {
+    var receipts =
+        read.stream()
+            .map(row -> ((StockMovement) row[0]).purchaseReceiptId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    var sources = ReceivingLists.sources(tenant, receipts);
+    return read.stream()
+        .map(row -> movement(row, sources.get(((StockMovement) row[0]).purchaseReceiptId)))
+        .toList();
+  }
+
+  /** What a movement by hand of this transaction left of its variant, and the movement. */
   Results.StockChange change(StockMovement movement) {
     return new Results.StockChange(
         levels.variant(movement.tenantId, movement.variantId),
@@ -85,10 +101,12 @@ public class MovementLists {
                 .createQuery(MOVEMENTS + " and m.id = :movement", Object[].class)
                 .setParameter("tenant", movement.tenantId)
                 .setParameter("movement", movement.id)
-                .getSingleResult()));
+                .getSingleResult(),
+            null));
   }
 
-  private static Results.StockMovement movement(Object[] row) {
+  /** One movement; the source is null for what did not come with a purchase order. */
+  private static Results.StockMovement movement(Object[] row, Purchases.Source source) {
     var m = (StockMovement) row[0];
     var lot = (StockLot) row[4];
     return new Results.StockMovement(
@@ -105,6 +123,9 @@ public class MovementLists {
         lot == null ? null : lot.code,
         lot == null ? null : lot.expiresOn,
         m.productionRunId,
+        source == null ? null : source.orderId(),
+        source == null ? null : source.number(),
+        source == null ? null : source.supplierName(),
         (String) row[2],
         m.actorUserId == (Long) row[3] ? Role.OWNER : Role.STAFF);
   }

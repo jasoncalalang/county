@@ -2912,6 +2912,22 @@ components:
           format: int64
           description: "What was made, or what it was used to make; null for any other\
             \ reason"
+        purchaseOrderId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The purchase order it was received of; null for any other movement
+        purchaseOrderNumber:
+          type:
+          - integer
+          - "null"
+          format: int64
+        supplierName:
+          type:
+          - string
+          - "null"
+          description: "Its supplier, as they were called when it was ordered"
         actorName:
           type:
           - string

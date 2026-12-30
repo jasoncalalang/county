@@ -219,6 +219,13 @@ public final class Views {
               nullable = true,
               description = "What was made, or what it was used to make; null for any other reason")
           Long productionRunId,
+      @Schema(
+              nullable = true,
+              description = "The purchase order it was received of; null for any other movement")
+          Long purchaseOrderId,
+      @Schema(nullable = true) Long purchaseOrderNumber,
+      @Schema(nullable = true, description = "Its supplier, as they were called when it was ordered")
+          String supplierName,
       @Schema(nullable = true, description = "The name now of who made it") String actorName,
       @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
 

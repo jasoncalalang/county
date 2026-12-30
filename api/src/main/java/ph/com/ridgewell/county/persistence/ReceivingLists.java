@@ -41,6 +41,11 @@ public class ReceivingLists {
           + " join AppUser u on u.id = r.actorUserId"
           + " where r.tenantId = :tenant and r.poId = :order order by r.id";
 
+  private static final String SOURCES =
+      "select r.id, o from PurchaseReceipt r"
+          + " join PurchaseOrder o on o.tenantId = r.tenantId and o.id = r.poId"
+          + " where r.tenantId = :tenant and r.id in :receipts";
+
   @Inject Tenants tenants;
 
   /** A page of what is ordered and not closed, by the day it is expected, those with none last. */
@@ -211,5 +216,19 @@ public class ReceivingLists {
                       .toList());
             })
         .toList();
+  }
+
+  /** Which purchase order each of these receipts of the business is of, by the receipt's id. */
+  static Map<Long, Purchases.Source> sources(long tenant, Collection<Long> receipts) {
+    return PurchaseReceipt.getEntityManager()
+        .createQuery(SOURCES, Object[].class)
+        .setParameter("tenant", tenant)
+        .setParameter("receipts", receipts)
+        .getResultStream()
+        .collect(Collectors.toMap(row -> (Long) row[0], row -> source((PurchaseOrder) row[1])));
+  }
+
+  private static Purchases.Source source(PurchaseOrder order) {
+    return new Purchases.Source(order.id, order.number, order.supplierName);
   }
 }

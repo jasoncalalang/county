@@ -203,6 +203,9 @@ public final class Results {
       String lotCode,
       LocalDate lotExpiresOn,
       Long productionRunId,
+      Long purchaseOrderId,
+      Long purchaseOrderNumber,
+      String supplierName,
       String actorName,
       Role actorRole) {}
 

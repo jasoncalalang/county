@@ -12,7 +12,7 @@ const three = (n) => Math.round(n * 1000) / 1000;
 export const noStock = () => ({ levels: new Map(), movements: [], lots: [] });
 
 /** Stock over the fake's records. `db` reads them now, `about` is what the rest of the fake knows. */
-export function fakeStock(db, { send, problem, field, pageOf, now, today, actor, resellerName, baseQuantity }) {
+export function fakeStock(db, { send, problem, field, pageOf, now, today, actor, audit, resellerName, baseQuantity }) {
   const levelOf = (variantId) => {
     const { levels } = db().stock;
     if (!levels.has(variantId)) levels.set(variantId, { onHand: 0, reorderPoint: null });
@@ -158,7 +158,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     return send(res, 200, { count: orders.length, items });
   }
 
-  const lots = fakeLots(db, { send, problem, field, now, today, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move, rowOf } });
+  const lots = fakeLots(db, { send, problem, field, now, today, audit, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move, rowOf } });
   const OF_VARIANT = {
     ...lots.ofVariant,
     "GET movements": (res, id, url) => pageOf(res, url, db().stock.movements.filter((m) => m.variantId === id), MOVEMENT_LIST),

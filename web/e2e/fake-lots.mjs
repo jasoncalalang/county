@@ -14,7 +14,7 @@ const three = (n) => Math.round(n * 1000) / 1000;
 const firstToExpire = (a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresOn ?? "9999") || a.id - b.id;
 
 /** Lots over the fake's records; `today` answers the day in Manila, and `stock` is what fake-stock.mjs does with a level. */
-export function fakeLots(db, { send, problem, field, now, today, stock }) {
+export function fakeLots(db, { send, problem, field, now, today, audit, stock }) {
   const { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move, rowOf } = stock;
   const ofVariant = (variantId) => db().stock.lots.filter((lot) => lot.variantId === variantId && lot.onHand > 0).sort(firstToExpire);
   const lotBy = (id) => db().stock.lots.find((lot) => lot.id === id);
@@ -39,13 +39,17 @@ export function fakeLots(db, { send, problem, field, now, today, stock }) {
   const notByLot = (res, variantId) => !productOf(variantId).lotsTracked && (problem(res, 409, "Lots are not tracked for this product"), true);
   const full = (res, variantId) => ofVariant(variantId).length >= MAX_WITH_STOCK && (problem(res, 409, `This variant already has ${MAX_WITH_STOCK} lots with stock`), true);
 
+  /** Whether a lot may have the code and the date; false once it has refused. */
+  function wellNamed(res, code, expiresOn) {
+    if (!code && expiresOn === null) return field(res, "code", "Give a lot code or an expiry date"), false;
+    if (code.length > MAX_CODE) return field(res, "code", `Use at most ${MAX_CODE} characters`), false;
+    const wrong = dateProblem(expiresOn);
+    return wrong ? (field(res, "expiresOn", wrong), false) : true;
+  }
+
   /** How to get the lot that goods go into, there already or new; null once it has refused. */
   function lotFor(res, variantId, code, expiresOn) {
-    if (notByLot(res, variantId)) return null;
-    if (!code && expiresOn === null) return field(res, "code", "Give a lot code or an expiry date"), null;
-    if (code.length > MAX_CODE) return field(res, "code", `Use at most ${MAX_CODE} characters`), null;
-    const wrong = dateProblem(expiresOn);
-    if (wrong) return field(res, "expiresOn", wrong), null;
+    if (notByLot(res, variantId) || !wellNamed(res, code, expiresOn)) return null;
     const there = named(variantId, code, expiresOn);
     if (!there?.onHand && full(res, variantId)) return null;
     return () => there ?? made(variantId, code, expiresOn);
@@ -114,6 +118,28 @@ export function fakeLots(db, { send, problem, field, now, today, stock }) {
     return send(res, 200, { days, count: due.length, items: due.slice(0, MAX_EXPIRING).map(detail), withoutLotCount: loose.length, withoutLot: loose.slice(0, MAX_WITHOUT_LOT) });
   }
 
+  /** Gives a lot the code and the date it should have had: no stock moves, and the audit log has both, before and after. */
+  function correct(res, lot, { code: typed, expiresOn = null }) {
+    const code = (typed ?? "").trim();
+    if (!wellNamed(res, code, expiresOn)) return undefined;
+    const there = named(lot.variantId, code, expiresOn);
+    if (there && there !== lot) return problem(res, 409, "Another lot has this code and date");
+    if (lot.code !== code || lot.expiresOn !== expiresOn) {
+      const product = productOf(lot.variantId);
+      audit({
+        action: "lot_corrected",
+        productName: product.name,
+        variantLabel: product.variants.find((v) => v.id === lot.variantId).label,
+        changes: [
+          { field: "lot_code", from: lot.code, to: code },
+          { field: "lot_expiry", from: lot.expiresOn ?? "", to: expiresOn ?? "" },
+        ],
+      });
+      Object.assign(lot, { code, expiresOn });
+    }
+    return send(res, 200, view(lot));
+  }
+
   function start(res, product) {
     if (!product.stockTracked) return problem(res, 409, "Track stock first");
     if (product.lotsTracked) return problem(res, 409, "Lots are already tracked");
@@ -134,7 +160,7 @@ export function fakeLots(db, { send, problem, field, now, today, stock }) {
   return {
     ofVariant: { "GET lots": (res, id) => send(res, 200, { items: ofVariant(id).map(view) }), "POST lots": (res, id, url, input) => receive(res, id, input), "POST sorts": (res, id, url, input) => sort(res, id, input) },
     ofProduct: { "POST lot-tracking/start": start, "POST lot-tracking/stop": stop },
-    ofLot: { "GET lot": (res, lot) => send(res, 200, detail(lot)), "POST removals": remove, "POST counts": count },
+    ofLot: { "GET lot": (res, lot) => send(res, 200, detail(lot)), "PUT lot": correct, "POST removals": remove, "POST counts": count },
     expiring,
     lotBy,
     view,

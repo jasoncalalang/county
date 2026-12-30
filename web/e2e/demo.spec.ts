@@ -5359,6 +5359,49 @@ for (const width of [1280, PHONE]) {
   });
 }
 
+for (const width of [1280, PHONE]) {
+  test(`a lot at ${width} px: the owner corrects its date, and the audit log says which lot it was`, async ({ browser, baseURL, request }) => {
+    const { variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    const b7 = await receiveLot(request, variantId, "B7", "2028-02-14", 1);
+    const a1 = await receiveLot(request, variantId, "A1", "2028-02-14", 5);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+    await page.goto(`/stock/lots/${a1}`);
+    await page.getByRole("button", { name: "Correct" }).click();
+    const correct = page.getByRole("dialog", { name: "Correct A1, expires 14 Feb 2028" });
+    await expect(correct.getByLabel("Lot code")).toHaveValue("A1");
+    await expect(correct.getByLabel("Expiry date")).toHaveValue("2028-02-14");
+    await correct.getByLabel("Lot code").fill("B7");
+    await correct.getByRole("button", { name: "Save" }).click();
+    await expect(correct.getByRole("alert")).toHaveText("Another lot has this code and date");
+    await correct.getByLabel("Lot code").fill("");
+    await correct.getByLabel("Expiry date").fill("");
+    await correct.getByRole("button", { name: "Save" }).click();
+    await expect(correct.getByText("Give a lot code or an expiry date.")).toBeVisible();
+    await correct.getByLabel("Lot code").fill("A1");
+    await correct.getByLabel("Expiry date").fill("2027-02-13");
+    await expect(correct.getByText("This date has passed.")).toBeVisible();
+    await expectFits(page, "the dialog that corrects a lot");
+    await shot(page, `lot-correct-${width}`);
+    await correct.getByRole("button", { name: "Save" }).click();
+    await expect(correct).toBeHidden();
+    await expect(page.getByRole("heading", { name: "A1, expires 13 Feb 2027", level: 1 })).toBeVisible();
+    await expect(page.getByText("Expired", { exact: true })).toBeVisible();
+    await expect(page.getByText("5 kg in this lot")).toBeVisible();
+    await expect(movedLine(page, /Received.*\+5/)).toBeVisible();
+
+    await page.goto("/audit-log");
+    const entry = page.getByRole("row", { name: /Corrected a lot of product Tocino/ });
+    await expect(entry).toContainText("Lot code: A1 → A1");
+    await expect(entry).toContainText("Expiry: 14 Feb 2028 → 13 Feb 2027");
+    await page.goto(`/stock/lots/${b7}`);
+    await expect(page.getByRole("heading", { name: "B7, expires 14 Feb 2028", level: 1 })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
 test("expiring: says when nothing expires, and when the API is of a release before the list", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, STAFF_SEED);
   const page = await signedIn(browser, baseURL!);

@@ -57,4 +57,14 @@ public class PurchaseOrderLine extends PanacheEntityBase {
   @Generated
   @Column(name = "base_quantity", insertable = false, updatable = false)
   public BigDecimal baseQuantity;
+
+  /** Whether a variant of the product is on a purchase order, whatever became of that. */
+  static boolean ofProduct(long tenantId, long productId) {
+    return count(
+            "tenantId = ?1 and variantId in (select v.id from ProductVariant v"
+                + " where v.tenantId = ?1 and v.productId = ?2)",
+            tenantId,
+            productId)
+        > 0;
+  }
 }

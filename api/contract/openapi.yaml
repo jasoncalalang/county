@@ -4543,7 +4543,7 @@ paths:
     put:
       description: "409 for another unit once an order or a quote has a line of the\
         \ product, one of its variants is sold by a bigger unit, its stock has been\
-        \ counted, or a recipe makes or uses it"
+        \ counted, a recipe makes or uses it, or it is on a purchase order"
       tags:
       - Owner Resource
       parameters:

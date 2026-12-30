@@ -26,7 +26,8 @@ import ph.com.ridgewell.county.domain.Wire;
  *
  * <p>Locks follow ADR 0013 and ADR 0015. Create: the business for writing, which has the key and the
  * number, then the products of the lines, shared, by ascending id; the purchase order it inserts is not a
- * lock target. Order and close: the purchase order alone.
+ * lock target. Order, close and cancel: the purchase order
+ * alone.
  */
 @ApplicationScoped
 public class PurchaseOrders {
@@ -111,11 +112,16 @@ public class PurchaseOrders {
     var caller = tenants.caller(subject);
     var order = held(caller, id);
     var status = moved(order, PurchaseRules::closed);
-    Instant now = Times.now(clock);
-    order.status = status.wire();
-    order.closedByUserId = caller.userId();
-    order.closedAt = now;
-    return recorded(caller, now, Audit.Action.PURCHASE_ORDER_CLOSED, order);
+    return ended(caller, status, Audit.Action.PURCHASE_ORDER_CLOSED, order);
+  }
+
+  /** Cancels a draft or an ordered one; it stays in the list, and its number is not used again. */
+  @Transactional
+  public Purchases.Order cancel(String subject, long id) {
+    var caller = tenants.caller(subject);
+    var order = held(caller, id);
+    var status = moved(order, PurchaseRules::cancelled);
+    return ended(caller, status, Audit.Action.PURCHASE_ORDER_CANCELLED, order);
   }
 
   /** The purchase order, locked for writing: whatever is done to one waits for the last. */
@@ -132,6 +138,16 @@ public class PurchaseOrders {
     } catch (IllegalArgumentException e) {
       throw Refusal.conflict(e.getMessage());
     }
+  }
+
+  /** Closed or cancelled, by whom and when. */
+  private Purchases.Order ended(
+      Caller caller, PurchaseRules.Status status, Audit.Action action, PurchaseOrder order) {
+    Instant now = Times.now(clock);
+    order.status = status.wire();
+    order.closedByUserId = caller.userId();
+    order.closedAt = now;
+    return recorded(caller, now, action, order);
   }
 
   /** Writes what was done to a purchase order, records it, and answers what is stored. */

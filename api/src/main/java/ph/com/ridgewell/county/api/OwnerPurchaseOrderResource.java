@@ -73,4 +73,12 @@ public class OwnerPurchaseOrderResource {
   public PurchaseViews.PurchaseOrder close(@PathParam("id") long id) {
     return PurchaseViews.order(orders.close(subject(), id));
   }
+
+  @Requires(Access.OWNER)
+  @POST
+  @Path("purchase-orders/{id}/cancel")
+  @Operation(description = "Cancels a draft or an ordered one; from another status a 409")
+  public PurchaseViews.PurchaseOrder cancel(@PathParam("id") long id) {
+    return PurchaseViews.order(orders.cancel(subject(), id));
+  }
 }

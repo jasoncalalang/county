@@ -80,7 +80,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 41 operations are `MEMBER` (the owner or a staff member of the business); 46 are `OWNER` only (the 11 before staff,
+verified token; 44 operations are `MEMBER` (the owner or a staff member of the business); 46 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -484,8 +484,26 @@ false. While a recipe makes or uses any variant of a product, its base unit is 4
 recipe take together, one for each ingredient: `needed`, `onHand`, `expired` and `shortBy`, which is `needed` less what is on hand and not expired, never below 0. What several rows take is
 added as exact fractions and rounded once (`RecipeRules`): half up to three decimals, or up to the next whole number where the unit is whole. Only confirmed orders count, and finished goods on hand
 are not taken off. A row whose lines took fractions where the unit now does not, or the other way round, counts for no recipe and shows no stock.
+What was already made for the day is taken off its rows, below.
 Deploy note: V23 is expand-only. The release before it starts on this schema, ignores recipes and shows a unit without a price as ₱0.00 and retired. What it can still do to one, and what to clear before
 rolling forward, is in `deploy/README.md`, "Rolling back from the recipes release". Keep `V23__recipes.sql` unchanged on `main`.
+
+Production runs (PI13 PR B; V24 `production_run`, `production_run_line`, `stock_movement.production_run_id`): what was made and what went in, append-only. Its three
+operations are in `OwnerProductionResource`, with the day's `GET /production-run`, for every member of the business and not in the audit log, as a movement by hand is not: the run
+and its movements name who recorded it.
+`POST /production-runs` takes `{variantId, produced, forDate, lotCode, expiresOn, lines: [{ingredientVariantId, used}], idempotencyKey}`. `produced` is above 0 in the base unit of what is made, and
+on hand may not pass 9,999,999.999 by it (422 on `produced`). `lines` has at most 30 ingredients, each once and never what is made, with `used` from 0 in the base unit of each; one the recipe
+lacks is taken too, and one of the recipe that is not sent is kept with `used` 0. A variant with no recipe can be made. It answers 201 with the run: the names, the unit and the `yield` of that day, who and when, and each
+ingredient with `planned`, what the recipe asked for, beside `used`. No later change of a product, a recipe or a lot changes it. The key sent again with the same run is 200 with it, whatever became of the stock; a line at 0
+and no line are the same; with anything else it is 409 ("Idempotency key already used"), and the key is read before every other refusal.
+Where its stock is tracked, what was made is added by a `produced` movement and what went in is taken by `used` ones, whose `productionRunId` leads to the run. Nothing else writes these two reasons: an adjustment
+cannot. Being short of an ingredient refuses nothing: on hand goes below 0, as at a delivery. With lots, what was made enters the lot of `lotCode` and `expiresOn`, one of which has to be given
+(422 on `lotCode`), under the rules and the cap of 50 lots of a receipt (409); a product without lots refuses either. What went in is taken from the lots that expire first and never from an expired one, the rest
+from no lot.
+`forDate` is the delivery date it was made for, or absent. `GET /production-run` has for each row `made`, the sum of the runs for that date and variant, and `left`, never below 0; both are null for a row without a variant or whose unit now
+is not that of its lines. `ingredients` is what is left takes: an ingredient that nothing left needs is not listed. A recipe says of its product `tracked` and `lotsTracked`, and of each ingredient `tracked`, `onHand` and `expired`.
+`GET /production-runs?limit=&after=` has the runs newest first, without their lines, and `GET /production-runs/{id}` one of them; another business's is 404. No run is changed or removed: a mistake is mended by a count.
+Deploy note: V24 is expand-only, and the recipes release starts on it, see `deploy/README.md`, "Rolling back from the production runs release". Keep `V24__production_runs.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
 means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on
@@ -719,6 +737,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      product, as its selling units are. A save holds that product for writing and the products of its ingredients for sharing, all by ascending id, so
      neither changes its unit while a quantity in that unit is written; a unit change holds its product for writing and then looks for a recipe.
      Reading a recipe or a production day locks nothing.
+     Recording what was made holds the products of what was made and of every ingredient sent for sharing, by ascending id, and then their levels, tracked or
+     not: what is tracked, the recipe and the clock are read after them. `production_run` and its lines are not a lock target: they are inserted under
+     those levels, as the movements are, and never changed.
 
   `discrepancy_report` and its lines are not a lock target: filing and resolving lock the order for
   writing (the reseller first, on a reseller's request) and nothing locks a report on its own; the

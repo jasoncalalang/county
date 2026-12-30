@@ -258,3 +258,34 @@ describe("a tier's rows by product", () => {
     expect(groups.map((g) => g.rows.map((r) => r.sellingUnitId))).toEqual([[11], [15]]);
   });
 });
+
+// Plan PI13, A44: a base unit that never had a price takes no tier price, so it has no row to type
+// one in, while a bigger unit of it keeps its own.
+describe("a tier's product whose base unit has no price", () => {
+  const flour = (basePrice: number): TierPricesView => ({
+    id: 7,
+    name: "Gold",
+    active: true,
+    products: [
+      {
+        productId: 1,
+        productName: "Flour",
+        sellingUnitId: 11,
+        unit: "kg",
+        basePrice,
+        tierPrice: null,
+        sellingUnits: [{ sellingUnitId: 12, unit: "Sack", contains: 25, basePrice: 1200, tierPrice: 1100 }],
+      },
+    ],
+  });
+  const shown = (view: TierPricesView) => tierRows(view).map(({ unit, tierPrice, path }) => [unit, tierPrice, path]);
+  const sack = ["Sack of 25 kg", 1100, "/products/1/selling-units/12/tier-prices/7"];
+
+  it("has the row of its bigger unit alone", () => {
+    expect(shown(flour(0))).toEqual([sack]);
+  });
+
+  it("has both once the base unit has a price", () => {
+    expect(shown(flour(50))).toEqual([["kg", null, "/products/1/selling-units/11/tier-prices/7"], sack]);
+  });
+});

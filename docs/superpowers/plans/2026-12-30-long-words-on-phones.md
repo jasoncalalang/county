@@ -79,7 +79,7 @@ Non-goals:
 |---|---|---|---|
 | A1 | An owner or staff member types or imports a name, label or unit of one long word (by accident or to spoil the page); the reseller's page scrolls sideways and its buttons leave the screen | Text breaks inside the page (`overflow-wrap:anywhere`); a table too wide for its card scrolls inside the card, never the page | R1, R2 |
 | A2 | The same word widens a dashboard screen or is cut off on the kitchen's printout | The dashboard's existing phone rules; a print rule only if P1 fails | D1, P1 |
-| A3 | The fix makes ordinary words break, or the "Product" header break | `th` keeps `overflow-wrap:normal`; the quantity cell stays `nowrap` | R1 (header on one line), X1 |
+| A3 | The fix makes ordinary words break, or the "Product" header break | `th` keeps `overflow-wrap:normal`; the quantity cell stays `nowrap`. Changed in section 8: `table` keeps `overflow-wrap:normal`, and the quantity cell wraps between words | R1 (header on one line), "phone: the reseller's lines tables keep ordinary words whole beside a large amount" (section 8; X1 cannot see a broken word) |
 | A4 | Markup in a name runs on the reseller's page | Unchanged: every value goes through the escaping `html` template; no `raw` is added | X2 (existing) |
 | A5 | The stylesheet outgrows the page budget | Unchanged test: CSS under 8 KB, page under 50 KB | X3 (existing) |
 | A6 | A real-stack test passes on the wrong row ("kg" for "g") and hides a defect, or fails at random | The row is matched by its exact name | T1 |
@@ -104,12 +104,13 @@ touched; nothing oversized grows.
   only it lowers the min-content width, which is what lets the flex item
   `.row span` and a table's name column shrink.
 - `th{…;overflow-wrap:normal}`, so a squeezed name column never breaks the
-  word "Product".
+  word "Product". Changed in section 8: the declaration is on `table`.
 - `.banner,.card{…;overflow-x:auto}` on the existing rule (or `.card` alone if
   shorter). The three tables are all inside a `.card`. The quantity cell
   (`.r`, `nowrap`) keeps "2 Tray × ₱210.00" on one line; with a unit of 20 wide
   characters the table is wider than the card and scrolls inside it, as the
-  dashboard's tables do in `ui.module.css` ("Never the page").
+  dashboard's tables do in `ui.module.css` ("Never the page"). Changed in
+  section 8: `.r` has no `nowrap`, so a quantity wraps between words.
 
 If the browser test shows one of these declarations does not do its job in
 one of the two fonts, the builder changes declarations in `styles.ts` only,

@@ -7876,3 +7876,15 @@ test("suppliers: those in use come first, from the first look at them", async ({
   await page.goto("/stock/suppliers");
   await expect(page.getByRole("table").locator("tbody tr").locator("td:first-child")).toHaveText(["bayan", "Zamora", "Acme"]);
 });
+
+test("suppliers: the tabs of Stock are on the page, under Purchase orders", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/suppliers");
+  await expect(page.getByRole("heading", { name: "Suppliers", level: 1 })).toBeVisible();
+  const tabs = stockTabs(page).getByRole("link");
+  await expect(tabs).toHaveText(["On hand", "Expiring", "Purchase orders"]);
+  await expect(tabs.and(page.locator('[aria-current="page"]'))).toHaveText(["Purchase orders"]);
+  await stockTabs(page).getByRole("link", { name: "Expiring" }).click();
+  await expect(page).toHaveURL(/\/stock\/expiring$/);
+});

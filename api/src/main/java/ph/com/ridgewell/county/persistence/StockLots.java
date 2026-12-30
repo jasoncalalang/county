@@ -18,7 +18,8 @@ class StockLots {
   private static final String IN_LOTS =
       "select s.variantId, sum(t.onHand) from StockLot t"
           + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
-          + " where t.tenantId = :tenant and s.variantId in :variants group by s.variantId";
+          + " where t.tenantId = :tenant and s.variantId in :variants and t.onHand > 0"
+          + " group by s.variantId";
 
   private static final String VARIANT =
       "select s.variantId from StockLot t"
@@ -75,7 +76,7 @@ class StockLots {
     return StockLot.count("levelId = ?1 and onHand > 0", level.id);
   }
 
-  /** How much of each of these variants is in lots; a variant with no lot is not in it. */
+  /** How much of each of these variants is in lots; one with no lot with stock is not in it. */
   Map<Long, BigDecimal> inLots(long tenantId, Collection<Long> variants) {
     return StockLevels.sums(
         StockLot.getEntityManager()

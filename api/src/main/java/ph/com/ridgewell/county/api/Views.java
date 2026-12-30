@@ -220,6 +220,42 @@ public final class Views {
       @Schema(description = "Those with stock, the first to expire first and the undated last")
           List<Lot> items) {}
 
+  @Schema(name = "LotDetailView", description = "A lot, with the variant it is of")
+  public record LotDetail(
+      long id,
+      long variantId,
+      @Schema(description = "As typed off the pack, empty for none") String code,
+      @Schema(format = "date", nullable = true, description = "The last day it is good; null for none")
+          String expiresOn,
+      @Schema(description = "In the product's base unit") BigDecimal onHand,
+      @Schema(description = "Whether its last day was before today, in Manila") boolean expired,
+      @Schema(
+              nullable = true,
+              description = "Days it is good after today; below 0 once expired, null for no date")
+          Integer daysLeft,
+      long productId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(format = "date-time") String createdAt) {}
+
+  @Schema(name = "ExpiringLotsView")
+  public record ExpiringLots(
+      @Schema(description = "How many days ahead it looks") int days,
+      @Schema(description = "How many lots there are, shown here or not") long count,
+      @Schema(
+              description =
+                  "The lots with stock that are expired or will be within the days, the first to"
+                      + " expire first: at most 100")
+          List<LotDetail> items,
+      @Schema(description = "How many variants there are with goods in no lot, shown here or not")
+          long withoutLotCount,
+      @Schema(
+              description =
+                  "The variants of products tracked by lot whose goods in no lot are above or"
+                      + " below 0: at most 50")
+          List<StockRow> withoutLot) {}
+
   @Schema(
       name = "LotChangeView",
       description = "What a movement left of the variant and of the lot, and the movement")

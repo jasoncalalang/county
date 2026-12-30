@@ -154,6 +154,35 @@ public final class Results {
 
   public record Lots(List<Lot> items) {}
 
+  /**
+   * A lot, as {@link Lot} has it, with what it is of, in whose base unit it is counted, and when it
+   * was first made.
+   */
+  public record LotDetail(
+      long id,
+      long variantId,
+      String code,
+      LocalDate expiresOn,
+      BigDecimal onHand,
+      boolean expired,
+      Integer daysLeft,
+      long productId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      Instant createdAt) {}
+
+  /**
+   * The lots that are expired or will be within so many days, and the variants of products tracked
+   * by lot with goods in no lot, whose date nobody knows: the first of each, and how many in all.
+   */
+  public record ExpiringLots(
+      int days,
+      long count,
+      List<LotDetail> items,
+      long withoutLotCount,
+      List<StockRow> withoutLot) {}
+
   /** What a movement of a lot made by hand left of its variant and of the lot, and the movement. */
   public record LotChange(StockRow level, Lot lot, StockMovement movement) {}
 

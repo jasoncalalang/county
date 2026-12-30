@@ -155,15 +155,19 @@ public class StockLists {
 
   /** The same by the ids of the business and the variant. */
   Results.StockRow variant(long tenant, long variantId) {
+    return variants(tenant, List.of(variantId)).getFirst();
+  }
+
+  /** The rows of these variants, by product then variant. */
+  List<Results.StockRow> variants(long tenant, List<Long> variants) {
     return rows(
-            tenant,
-            ProductVariant.getEntityManager()
-                .createQuery(ROWS + " and v.id = :variant", Object[].class)
-                .setParameter("tenant", tenant)
-                .setParameter("variant", variantId)
-                .getResultList(),
-            today())
-        .getFirst();
+        tenant,
+        ProductVariant.getEntityManager()
+            .createQuery(ROWS + " and v.id in :variants" + ORDER, Object[].class)
+            .setParameter("tenant", tenant)
+            .setParameter("variants", variants)
+            .getResultList(),
+        today());
   }
 
   private LocalDate today() {

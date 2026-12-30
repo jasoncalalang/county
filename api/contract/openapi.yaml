@@ -505,6 +505,34 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DiscrepancyLineView"
+    ExpiringLotsView:
+      type: object
+      properties:
+        days:
+          type: integer
+          format: int32
+          description: How many days ahead it looks
+        count:
+          type: integer
+          format: int64
+          description: "How many lots there are, shown here or not"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LotDetailView"
+          description: "The lots with stock that are expired or will be within the\
+            \ days, the first to expire first: at most 100"
+        withoutLotCount:
+          type: integer
+          format: int64
+          description: "How many variants there are with goods in no lot, shown here\
+            \ or not"
+        withoutLot:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockRowView"
+          description: "The variants of products tracked by lot whose goods in no\
+            \ lot are above or below 0: at most 50"
     ImportView:
       description: How many rows a file import created
       type: object
@@ -569,6 +597,51 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+    LotDetailView:
+      type: object
+      description: "A lot, with the variant it is of"
+      properties:
+        id:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        code:
+          type: string
+          description: "As typed off the pack, empty for none"
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: The last day it is good; null for none
+          format: date
+        onHand:
+          type: number
+          description: In the product's base unit
+        expired:
+          type: boolean
+          description: "Whether its last day was before today, in Manila"
+        daysLeft:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Days it is good after today; below 0 once expired, null for\
+            \ no date"
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
     LotReceipt:
       type: object
       required:
@@ -2429,6 +2502,36 @@ paths:
         "403":
           description: Not Allowed
       summary: Accept
+      security:
+      - SecurityScheme: []
+  /api/lots/expiring:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - description: How many days ahead to look
+        schema:
+          type: integer
+          default: 30
+          enum:
+          - 7
+          - 30
+          - 60
+          - 90
+        name: days
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpiringLotsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Expiring
       security:
       - SecurityScheme: []
   /api/lots/{lotId}/counts:

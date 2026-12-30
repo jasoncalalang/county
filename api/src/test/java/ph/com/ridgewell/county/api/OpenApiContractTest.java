@@ -182,6 +182,48 @@ class OpenApiContractTest {
     assertEquals(java.util.List.of(), limited);
   }
 
+  @Test
+  void theDateOfAReceiptIntoALotIsADayOrNull() {
+    Map<String, Object> schema =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getMap("components.schemas.LotReceipt.properties.expiresOn");
+    assertAll(
+        () -> assertTrue(allowsNull(schema), "null is no date: " + schema),
+        () -> assertEquals("date", schema.get("format"), "a day: " + schema),
+        () -> assertFalse(schema.containsKey("$ref"), "a type that takes no null: " + schema));
+  }
+
+  @Test
+  void theSwitchOfAProductsLotsSaysItMayBeRefused() {
+    var paths =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath();
+    assertAll(
+        java.util.stream.Stream.of("start", "stop")
+            .map(
+                each ->
+                    () -> {
+                      Map<String, Object> responses =
+                          paths.getMap(
+                              "paths.'/api/products/{id}/lot-tracking/" + each + "'.post.responses");
+                      assertTrue(responses.containsKey("409"), each + ": " + responses.keySet());
+                      assertTrue(responses.containsKey("200"), each + ": " + responses.keySet());
+                    }));
+  }
+
   /** The operations that answer 204 with no body, as {@code "verb path"}. */
   private static final java.util.List<String> NO_CONTENT =
       java.util.List.of(

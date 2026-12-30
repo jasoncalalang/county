@@ -802,7 +802,8 @@ class StaffAccessApiTest {
                     .replace("orders/{id}", "orders/" + w.order)
                     .replace("{id}", String.valueOf(w.product))
                     .replace("{variantId}", String.valueOf(w.variant))
-                    .replace("{lotId}", String.valueOf(w.lot)));
+                    .replace("{lotId}", String.valueOf(w.lot))
+                + AccessTable.validQuery(operation));
   }
 
   @Test
@@ -1007,7 +1008,21 @@ class StaffAccessApiTest {
 
   /** Plan PI13, A28: what every member reads of recipes. */
   private static final List<String> RECIPES =
-      List.of("GET products/{id}/variants/{variantId}/recipe");
+      List.of("GET products/{id}/variants/{variantId}/recipe", "GET production-run");
+
+  // Plan PI13, A28 and A29: StaffRemovalApiTest leaves the recipes to the walks here.
+  @Test
+  void everyOperationOfRecipesIsInOneOfTheirWalks() {
+    var walked = new TreeSet<>(OWNERS_RECIPES);
+    walked.addAll(RECIPES);
+    var ofRecipes = new TreeSet<>(AccessTable.LEVELS.keySet());
+    ofRecipes.removeIf(
+        operation ->
+            !operation.endsWith("/recipe")
+                && !operation.contains("not-for-sale")
+                && !operation.contains("production"));
+    assertEquals(ofRecipes, walked);
+  }
 
   @Test
   @TestSecurity(

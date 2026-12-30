@@ -16,12 +16,14 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /** Recipes and what they need across tenants (plan PI13, A30). */
@@ -146,5 +148,49 @@ class RecipeIsolationTest {
         .body("ingredients.needed", contains(10, 1.5f, 50))
         .body("ingredients.onHand", contains(7, 0, 0))
         .body("ingredients.shortBy", contains(3, 1.5f, 50));
+  }
+
+  // A29
+  @Test
+  void aResellersLinkTokenAsTheBearerIsUnauthorizedForTheRecipesOfItsOwnShop()
+      throws SQLException {
+    var a = another();
+    var ofA = stored(a);
+    String recipe = RecipeApi.path(a.shop().tocino(), a.shop().small());
+    Supplier<RequestSpecification> as =
+        () ->
+            given()
+                .basePath("")
+                .contentType("application/json")
+                .header("Authorization", "Bearer " + a.shop().rosaToken());
+    for (var response :
+        List.of(
+            as.get()
+                .body(RecipeApi.notForSale("Flour", 1))
+                .post("/api/products/not-for-sale"),
+            as.get().get(recipe),
+            as.get().body(made("24", part(a.pork().variant(), "5"))).put(recipe),
+            as.get().delete(recipe),
+            as.get().get("/api/production-run?date=2027-02-14"))) response.then().statusCode(401);
+    assertEquals(ofA, stored(a));
+  }
+
+  // A28
+  @Test
+  @TestSecurity(
+      user = "recipe-iso-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-iso-staff")})
+  void aRefusedStaffMembersBodyIsNotRead() throws SQLException {
+    var a = another();
+    try (Connection c = source.getConnection()) {
+      TestOwners.addStaff(c, a.tenant(), "recipe-iso-staff");
+    }
+    var ofA = stored(a);
+    for (String body : List.of("{\"yield\":0}", "{\"yield\":", "[]")) {
+      save(a.shop().tocino(), a.shop().small(), body).then().statusCode(403);
+      RecipeApi.createNotForSale(body).then().statusCode(403);
+    }
+    assertEquals(ofA, stored(a));
   }
 }

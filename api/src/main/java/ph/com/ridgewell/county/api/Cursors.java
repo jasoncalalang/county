@@ -177,6 +177,9 @@ final class Cursors {
           key -> List.of(key.id()),
           parts -> id(parts.get(0)).map(Paging.MovementKey::new));
 
+  static final Codec<Paging.PurchaseKey> PURCHASE_ORDERS =
+      new Codec<>("po", 1, key -> List.of(), parts -> Optional.empty());
+
   /** The resellers have this letter too, with one part more: neither is read as the other. */
   static final Codec<Paging.RunKey> RUNS =
       new Codec<>(

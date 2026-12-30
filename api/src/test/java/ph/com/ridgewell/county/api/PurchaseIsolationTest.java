@@ -185,4 +185,19 @@ class PurchaseIsolationTest {
     assertEquals(before, stored(a));
     PurchaseApi.cancelOrder(b.draft()).then().statusCode(200);
   }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-listed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-listed")})
+  void thePurchaseOrdersOfAnotherBusinessAreNotListed() throws SQLException {
+    var b = buyer("purchase-iso-listed", "Acme");
+    another();
+    PurchaseApi.orders("")
+        .then()
+        .statusCode(200)
+        .body("items.supplierName", contains("Acme"))
+        .body("items.id", contains((int) b.draft()));
+  }
 }

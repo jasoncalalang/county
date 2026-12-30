@@ -124,4 +124,9 @@ final class PurchaseApi {
   static Response cancelOrder(long id) {
     return send("POST", "purchase-orders/" + id + "/cancel", Map.of());
   }
+
+  /** The list of purchase orders with this query, such as {@code status=draft}. */
+  static Response orders(String query) {
+    return given().basePath("").get("/api/purchase-orders" + (query.isEmpty() ? "" : "?" + query));
+  }
 }

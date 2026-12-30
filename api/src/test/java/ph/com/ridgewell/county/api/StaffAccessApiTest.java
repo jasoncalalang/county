@@ -1086,6 +1086,7 @@ class StaffAccessApiTest {
           "GET suppliers",
           "POST suppliers",
           "PUT suppliers/{id}",
+          "GET purchase-orders",
           "POST purchase-orders",
           "GET purchase-orders/{id}",
           "POST purchase-orders/{id}/order",

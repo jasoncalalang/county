@@ -480,6 +480,7 @@ class ResourceStructureTest {
   void thePurchaseOrdersAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
     onlyTheOwners(
         "OwnerPurchaseOrderResource",
+        "GET purchase-orders",
         "POST purchase-orders",
         "GET purchase-orders/{id}",
         "POST purchase-orders/{id}/order",

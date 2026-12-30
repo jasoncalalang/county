@@ -123,7 +123,8 @@ final class AccessTable {
           "GET purchase-orders/{id}",
           "POST purchase-orders/{id}/order",
           "POST purchase-orders/{id}/close",
-          "POST purchase-orders/{id}/cancel"
+          "POST purchase-orders/{id}/cancel",
+          "GET purchase-orders"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }

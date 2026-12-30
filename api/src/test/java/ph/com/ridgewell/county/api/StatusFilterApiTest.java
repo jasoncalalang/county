@@ -31,6 +31,7 @@ class StatusFilterApiTest {
   private static final String QUOTE_STATUSES =
       "Use draft, sent, accepted, declined, expired or cancelled";
   private static final String REPORT_STATUSES = "Use open, approved or declined";
+  private static final String PURCHASE_STATUSES = "Use draft, ordered, closed or cancelled";
 
   /**
    * Text that is not a status, including an empty value, padding and SQL, which must never reach a
@@ -208,5 +209,22 @@ class StatusFilterApiTest {
       list("/api/quotes", status).then().statusCode(200).body("items", empty());
     list("/api/quotes", "sent").then().statusCode(200).body("items", hasSize(1));
     given().basePath("").get("/api/quotes").then().body("items", hasSize(1));
+  }
+
+  // Plan PI14, P10
+  @Test
+  @TestSecurity(
+      user = "filter-purchases",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "filter-purchases")})
+  void thePurchaseOrderListTakesEachStatusAndRefusesAnythingElseOnTheStatusField() throws SQLException {
+    shop("filter-purchases");
+    for (String status : new String[] {"draft", "ordered", "closed", "cancelled"})
+      list("/api/purchase-orders", status).then().statusCode(200);
+    given().basePath("").get("/api/purchase-orders").then().statusCode(200);
+    for (String status : NOT_A_STATUS)
+      refused(list("/api/purchase-orders", status), PURCHASE_STATUSES);
+    for (String status : new String[] {"DRAFT", "Ordered"})
+      refused(list("/api/purchase-orders", status), PURCHASE_STATUSES);
   }
 }

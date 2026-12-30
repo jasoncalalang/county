@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 
 import io.restassured.response.Response;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -152,10 +153,12 @@ final class PurchaseApi {
     return came;
   }
 
-  /** The same into the lot this names; null for a field that is not sent. */
+  /** The same into the lot this names, a day as its text; null for a field that is not sent. */
   static Map<String, Object> inLot(Map<String, Object> came, String code, Object expiresOn) {
     var coded = code == null ? came : with(came, "lotCode", code);
-    return expiresOn == null ? coded : with(coded, "expiresOn", expiresOn);
+    if (expiresOn == null) return coded;
+    return with(
+        coded, "expiresOn", expiresOn instanceof LocalDate day ? day.toString() : expiresOn);
   }
 
   /** A receipt of these lines, with a key of its own. */

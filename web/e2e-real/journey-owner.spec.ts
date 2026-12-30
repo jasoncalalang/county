@@ -363,7 +363,8 @@ test("J1.9 files a delivery report", async () => {
 
 test("J1.10 gives a reseller her own prices", async () => {
   await journey.step("Price tiers start empty", owner, async () => {
-    await nav(owner).getByRole("link", { name: "Price tiers" }).click();
+    await nav(owner).getByRole("link", { name: "Products", exact: true }).click();
+    await owner.getByRole("link", { name: "Price tiers", exact: true }).click();
     await expect(owner.getByRole("heading", { name: "No price tiers yet" })).toBeVisible();
   });
 
@@ -425,6 +426,11 @@ test("J1.11 invites a staff member, who joins and is removed", async ({ browser 
     await staff.getByRole("button", { name: "Join", exact: true }).click();
     await expect(staff).toHaveURL(/\/orders/);
     for (const name of ["Price tiers", "Settings", "Staff"]) await expect(nav(staff).getByRole("link", { name })).toHaveCount(0);
+    await nav(staff).getByRole("link", { name: "Products", exact: true }).click();
+    await expect(staff.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
+    await expect(staff.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
+    await nav(staff).getByRole("link", { name: "Orders" }).click();
+    await expect(staff).toHaveURL(/\/orders/);
   });
 
   await journey.step("The owner's Staff screen lists the member", owner, async () => {

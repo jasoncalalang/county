@@ -99,7 +99,8 @@ test("J3.3 looks through the rest", async () => {
   });
 
   await journey.step("Price tiers as cards", phone, async () => {
-    await nav(phone).getByRole("link", { name: "Price tiers" }).click();
+    await nav(phone).getByRole("link", { name: "Products", exact: true }).click();
+    await phone.getByRole("link", { name: "Price tiers", exact: true }).click();
     await expect(phone.getByRole("heading", { name: "Price tiers", level: 1 })).toBeVisible();
     await expect(phone.getByRole("listitem").filter({ hasText: "Suki" })).toBeVisible();
     await expect(phone.getByRole("table")).toHaveCount(0);

@@ -586,10 +586,13 @@ test("price tiers: signed out, both screens send you to sign in", async ({ page 
 test("price tiers: add, refuse a duplicate and a blank name, rename, and show markup as text", async ({ browser, baseURL, request }) => {
   await freshBusiness(request);
   const page = await signedIn(browser, baseURL!);
-  await page.goto("/orders");
-  await page.getByRole("link", { name: "Price tiers" }).click();
+  await page.goto("/products");
+  await page.getByRole("link", { name: "Price tiers", exact: true }).click();
   await expect(page).toHaveURL(/\/price-tiers$/);
   await expect(page.getByRole("heading", { name: "Price tiers", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "← Products", exact: true }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await page.getByRole("link", { name: "Price tiers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No price tiers yet" })).toBeVisible();
   await expect(page.getByText("Add a tier to give some resellers their own prices.")).toBeVisible();
 
@@ -2198,7 +2201,7 @@ test("staff: no Price tiers or Settings link, and Products and Resellers offer o
 
   await page.goto("/orders");
   const nav = page.getByRole("navigation", { name: "Dashboard" });
-  for (const name of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products"]) {
+  for (const name of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock"]) {
     await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
@@ -2211,6 +2214,7 @@ test("staff: no Price tiers or Settings link, and Products and Resellers offer o
   await expect(table.getByRole("cell", { name: "₱120.00" })).toBeVisible();
   await expect(table.getByRole("cell", { name: "₱320.00" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add product" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
   await expect(table.getByRole("button")).toHaveCount(0);
   await expect(table.getByRole("switch")).toHaveCount(0);
 
@@ -2273,10 +2277,11 @@ test("an API from before staff sends no role: every owner screen and control is 
 
   await page.goto("/orders");
   const nav = page.getByRole("navigation", { name: "Dashboard" });
-  await expect(nav.getByRole("link", { name: "Price tiers" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Stock", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
 
   await page.goto("/products");
+  await expect(page.getByRole("link", { name: "Price tiers", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add product" })).toBeVisible();
   await expect(page.getByRole("table").getByRole("switch").first()).toBeVisible();
   await page.goto("/resellers");
@@ -2407,6 +2412,9 @@ test("set-up: a signed-in user with no business and one invitation sees who is s
   await expect(nav.getByRole("link", { name: "Orders", exact: true })).toBeVisible();
   for (const name of ["Price tiers", "Settings", "Staff"]) await expect(nav.getByRole("link", { name })).toHaveCount(0);
   await expect(page.getByText(MARKUP, { exact: true })).toBeVisible();
+  await nav.getByRole("link", { name: "Products", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
   expect(alerts).toEqual([]);
 });
 
@@ -2605,6 +2613,8 @@ test("the app bar keeps the business name whole beside every owner link, from 90
     const nav = page.getByRole("navigation", { name: "Dashboard" });
     await expect(nav.getByRole("link", { name: "Audit log" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Reports", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Stock", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
     const name = page.getByRole("banner").getByText("Nena's Longganisa House");
     await expect(name).toBeVisible();
     const { scrollWidth, clientWidth } = await name.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
@@ -4877,15 +4887,15 @@ test("stock: a history that is not there says so, and an API from before stock h
   await expect(page.getByRole("button", { name: /track/i })).toHaveCount(0);
 });
 
-test("phone: the Products header fits 390 px with Stock, for the owner and for staff", async ({ browser, baseURL, request }) => {
+test("phone: the Products header fits 390 px with Price tiers for the owner and without it for staff, and Stock is in the bar", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, STAFF_SEED);
   const page = await signedIn(browser, baseURL!, PHONE);
   await page.goto("/products");
   await expect(page.getByRole("button", { name: "Track stock, Tocino" }).filter({ visible: true })).toBeVisible();
   await expectFits(page, "Products for the owner");
-  const link = page.getByRole("link", { name: "Stock", exact: true });
+  const tiers = page.getByRole("link", { name: "Price tiers", exact: true });
   for (const [control, what] of [
-    [link, "Stock"],
+    [tiers, "Price tiers"],
     [page.getByRole("link", { name: "Import", exact: true }), "Import"],
     [page.getByRole("link", { name: "Units", exact: true }), "Units"],
     [page.getByRole("button", { name: "Add product" }), "Add product"],
@@ -4895,10 +4905,14 @@ test("phone: the Products header fits 390 px with Stock, for the owner and for s
   await shot(page, "stock-products-phone");
   await request.post(`${API}/__role`, { data: { role: "staff" } });
   await page.reload();
-  await expect(link).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add product" })).toHaveCount(0);
+  await expect(tiers).toHaveCount(0);
   await expectFits(page, "Products for staff");
-  await expectInView(link, "Stock for staff");
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Stock", exact: true }).click();
+  await expect(page).toHaveURL(/\/stock$/);
+  await expect(page.getByRole("link", { name: "← Products" })).toHaveCount(0);
+  await expectFits(page, "Stock for staff");
 });
 
 const STOCK_NAMES: [what: string, name: string, label: string, unit: string][] = [

@@ -6830,6 +6830,24 @@ test("made: goods tracked by lot enter one, named by the code and the date of th
   await expect(page.locator("b", { hasText: "B7" })).toHaveCount(0);
 });
 
+test("made: a key sent again with its lot's code in other letters made another run", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { tocino } = await dayToMake(request, page);
+  await switchLots(request, tocino, "start");
+  await page.goto("/production-run");
+  await loseRun(page);
+  await madeButton(page, "Tocino · 250 g").click();
+  const dialog = madeDialog(page, "Tocino · 250 g");
+  await dialog.getByLabel("Lot code").fill("A1");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+  // It is the same lot, but the run kept "A1" as it was typed: the API answers 409, never the run.
+  await dialog.getByLabel("Lot code").fill("a1");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(/^On hand is now Pork -1 \(4 expired\)\. It changed since you opened this/);
+  expect(await runsKept(request)).toHaveLength(1);
+});
+
 test("made: an API from before it has no control, and the day's ingredients are for all of it", async ({ browser, baseURL, request }) => {
   const page = await signedIn(browser, baseURL!);
   await dayToMake(request, page);

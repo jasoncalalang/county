@@ -6546,12 +6546,14 @@ const MARKUP_ITEM = `${MARKUP} · ${MARKUP_LABEL}`;
 const MARKUP_MADE = `Tocino ${MARKUP}`;
 const MARKUP_WITHOUT = "<b>Longganisa</b>";
 
-/** What is made and what goes into it, each named like markup. The first takes 10 kg of the second for 48; one more product has no recipe. */
+/** What is made and what goes into it, each named like markup. The first comes in two sizes, and the one labelled like markup takes 10 kg of the second for 48; one more product has no recipe. */
 async function markupBusiness(request: APIRequestContext): Promise<{ link: string; made: number }> {
   const [link] = await freshBusiness(request, { products: [[MARKUP_MADE, "pack", 110], [MARKUP_WITHOUT, "pack", 120]], resellers: PANTRY_SEED.resellers });
   const flour = await addNotForSale(request, MARKUP, "kg");
   await labelFirst(request, flour.productId, MARKUP_LABEL);
   const made = await productIdOf(request, MARKUP_MADE);
+  await labelFirst(request, made, MARKUP_LABEL);
+  expect((await request.post(`${API}/products/${made}/variants`, { headers: OWNER, data: { label: "500 g", price: 210 } })).status()).toBe(201);
   await saveRecipe(request, made, await variantOf(request, made), 48, [[flour.variantId, 10]]);
   return { link, made };
 }
@@ -6587,17 +6589,18 @@ test("not for sale: a name and a label like markup are text on the row and in wh
   await expectText();
 });
 
-test("recipes: names and a label like markup are text to the owner, to staff and on the production run, also on paper", async ({ browser, baseURL, request }) => {
+test("recipes: names and labels like markup are text to the owner, to staff and on the production run, also on paper", async ({ browser, baseURL, request }) => {
   const { link, made } = await markupBusiness(request);
   await confirmOrder(request, await placeOrder(request, link, [[MARKUP_MADE, 96], [MARKUP_WITHOUT, 1]]));
   const page = await signedIn(browser, baseURL!);
   const expectText = markupCheck(page);
   await page.goto(`/products/${made}/recipe`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Recipe of ${MARKUP_MADE}`);
+  await expect(page.getByLabel("Variant", { exact: true }).getByRole("option")).toHaveText([MARKUP_LABEL, "500 g"]);
   await expect(ingredientRow(page, 1).getByLabel("Ingredient").locator("option:checked")).toHaveText(MARKUP_ITEM);
   await expectText();
   await page.getByRole("button", { name: "Remove recipe" }).click();
-  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText(`Remove the recipe of ${MARKUP_MADE}?`);
+  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText(`Remove the recipe of ${MARKUP_MADE} · ${MARKUP_LABEL}?`);
   await expectText();
 
   await request.post(`${API}/__role`, { data: { role: "staff" } });

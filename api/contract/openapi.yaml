@@ -1634,6 +1634,62 @@ components:
         placedAt:
           type: string
           format: date-time
+    RecipeLineView:
+      type: object
+      description: An ingredient and how much of it a batch takes
+      properties:
+        ingredientVariantId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        fractional:
+          type: boolean
+          description: Whether the quantity may have decimals
+        quantity:
+          type: number
+          description: In unitName
+        active:
+          type: boolean
+          description: Whether the variant and its product are both in use
+    RecipeView:
+      description: What a variant is made of
+      type: object
+      properties:
+        productId:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        fractional:
+          type: boolean
+          description: Whether the yield may have decimals
+        yield:
+          type:
+          - number
+          - "null"
+          description: "What a batch makes, in unitName; null for no recipe"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeLineView"
+          description: "By product, then by variant"
     ReorderPoint:
       type: object
       properties:
@@ -4113,6 +4169,37 @@ paths:
         "400":
           description: Bad Request
       summary: Variant
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/variants/{variantId}/recipe:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Recipe
       security:
       - SecurityScheme: []
   /api/quotes:

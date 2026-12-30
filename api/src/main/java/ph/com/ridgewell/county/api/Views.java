@@ -123,6 +123,30 @@ public final class Views {
       @Schema(description = "Whether a quantity may have decimals") boolean fractional,
       @Schema(description = "Retired ones too, by id") List<StockRow> variants) {}
 
+  @Schema(name = "RecipeView", description = "What a variant is made of")
+  public record Recipe(
+      long productId,
+      long variantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "Whether the yield may have decimals") boolean fractional,
+      @Schema(nullable = true, description = "What a batch makes, in unitName; null for no recipe")
+          BigDecimal yield,
+      @Schema(description = "By product, then by variant") List<RecipeLine> lines) {}
+
+  @Schema(name = "RecipeLineView", description = "An ingredient and how much of it a batch takes")
+  public record RecipeLine(
+      long ingredientVariantId,
+      long productId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "Whether the quantity may have decimals") boolean fractional,
+      @Schema(description = "In unitName") BigDecimal quantity,
+      @Schema(description = "Whether the variant and its product are both in use")
+          boolean active) {}
+
   @Schema(name = "StockRowView", description = "The stock of one variant, in its product's base unit")
   public record StockRow(
       @Schema(description = "The variant's id") long id,

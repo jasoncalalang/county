@@ -105,6 +105,31 @@ public final class Results {
       boolean low) {}
 
   /**
+   * What a variant is made of, in its product's base unit: a batch makes the yield, null for no
+   * recipe. The names and units are today's.
+   */
+  public record Recipe(
+      long productId,
+      long variantId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      boolean fractional,
+      BigDecimal yield,
+      List<RecipeLine> lines) {}
+
+  /** How much of an ingredient a batch takes. It is active when its product is in use too. */
+  public record RecipeLine(
+      long ingredientVariantId,
+      long productId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      boolean fractional,
+      BigDecimal quantity,
+      boolean active) {}
+
+  /**
    * One change of a variant's stock, with who made it: their name now, or null for none, and
    * whether they are the owner. The order, and the reseller it is of, are of a delivery and of
    * nothing else; the lot is null for goods in none.

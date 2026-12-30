@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.PurchaseApi.cancelOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.closeOrder;
@@ -25,6 +26,7 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -150,6 +152,32 @@ class PurchaseOrderStatusApiTest {
     placeOrder(Long.MAX_VALUE, 1).then().statusCode(404);
     assertEquals(before, stored(s));
     placeOrder(id, 1).then().statusCode(200);
+  }
+
+  // P7: what is ordered stays so, and 1.9 read as 1 would order it
+  @Test
+  @TestSecurity(
+      user = "po-order-revision",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-order-revision")})
+  void aRevisionThatIsNoWholeNumberOrTooLargeIsRefusedOnItsField() throws SQLException {
+    var s = shop("po-order-revision");
+    long id = orderId(order(s.supplier(), s.tenSacks()));
+    var before = stored(s);
+    for (String revision : List.of("1.9", "0.5", "2147483648", "99999999999", "1e400", "1e-400")) {
+      var sent = new BigDecimal(revision);
+      var answer =
+          placeOrder(id, sent)
+              .then()
+              .statusCode(422)
+              .body("errors.keySet()", contains("revision"))
+              .extract()
+              .asString();
+      assertFalse(answer.contains(sent.toString()), answer);
+    }
+    refused(
+        placeOrder(id, Integer.MAX_VALUE), "This draft was changed: check it before ordering");
+    assertEquals(before, stored(s));
   }
 
   // P7

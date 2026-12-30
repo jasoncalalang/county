@@ -104,7 +104,7 @@ final class PurchaseApi {
   }
 
   /** Orders the draft that a screen showed at this revision. */
-  static Response placeOrder(long id, Integer revision) {
+  static Response placeOrder(long id, Object revision) {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("revision", revision);
     return send("POST", "purchase-orders/" + id + "/order", body);

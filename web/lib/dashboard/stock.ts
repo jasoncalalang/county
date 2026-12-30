@@ -65,8 +65,19 @@ const MOVED: Record<string, string> = {
   lost: "Lost",
   own_use: "Used by the business",
   delivered: "Delivered",
-  lotted: "Sorted into a lot",
 };
+
+/**
+ * What moved the stock. Goods between a lot and none are two movements: the one that names the lot
+ * says which way they went, and the other is the same goods from the other side.
+ */
+function moved({ reason, change, lotId }: Pick<StockMovementView, "reason" | "change" | "lotId">): string {
+  if (reason === "lotted") {
+    if (!lotId) return "Moved between lots and no lot";
+    return change < 0 ? "Taken out of the lot" : "Sorted into a lot";
+  }
+  return Object.hasOwn(MOVED, reason) ? MOVED[reason] : "Changed";
+}
 
 /** One line of a variant's history. */
 export interface HistoryLine {
@@ -79,10 +90,10 @@ export interface HistoryLine {
 }
 
 /** Who made it is the audit log's rule: the role always, and no name that can pass for the other. */
-export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "resellerName" | "actorName" | "actorRole">): HistoryLine {
-  const { reason, change, resellerName } = movement;
+export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "lotId" | "resellerName" | "actorName" | "actorRole">): HistoryLine {
+  const { change, resellerName } = movement;
   return {
-    what: Object.hasOwn(MOVED, reason) ? MOVED[reason] : "Changed",
+    what: moved(movement),
     to: resellerName ? `to ${resellerName}` : null,
     change: change > 0 ? `+${change}` : String(change),
     who: auditActor(movement),

@@ -337,4 +337,21 @@ class PurchaseIsolationTest {
     assertEquals(before, List.of(stored(a), stored(b)));
     PurchaseApi.receive(ofB, receipt(came(lineOfB, "4", "0"))).then().statusCode(201);
   }
+
+  // O1
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-on-order",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-on-order")})
+  void whatAnotherBusinessOrderedIsNotOnOrder() throws SQLException {
+    var b = buyer("purchase-iso-on-order", "Acme");
+    ordered(another());
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, b.shop().small(), "0");
+    }
+    StockApi.list("").then().statusCode(200).body("items.onOrder", contains(0, 0));
+    ordered(b);
+    StockApi.list("").then().body("items.onOrder", contains(10, 0));
+  }
 }

@@ -1,4 +1,4 @@
-import type { ProductionIngredientView, ProductionRunView, ProductView, RecipeInput, RecipeView } from "../api-types";
+import type { ProductionIngredientView, ProductionRunView, ProductView, RecipeInput, RecipeLineView, RecipeView } from "../api-types";
 import { lineName } from "../items";
 import { takesFractions } from "../quantity";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
@@ -63,21 +63,20 @@ export function ingredientsFor(products: ProductView[], madeVariantId: number): 
     );
 }
 
+/** What a line of a recipe takes, as a form holds it. */
+export const ingredientOf = (line: RecipeLineView): Ingredient => ({
+  variantId: line.ingredientVariantId,
+  name: lineName(line.productName, line.variantLabel),
+  unit: line.unitName,
+  fractional: line.fractional,
+  active: line.active,
+});
+
 /** The form of a recipe as it is stored, with a first line to fill in when there is none. */
 export function recipeDraft(recipe: RecipeView): RecipeDraft {
   const stored = {
     yield: recipe.yield === null ? "" : String(recipe.yield),
-    rows: recipe.lines.map((line, key) => ({
-      key,
-      ingredient: {
-        variantId: line.ingredientVariantId,
-        name: lineName(line.productName, line.variantLabel),
-        unit: line.unitName,
-        fractional: line.fractional,
-        active: line.active,
-      },
-      quantity: String(line.quantity),
-    })),
+    rows: recipe.lines.map((line, key) => ({ key, ingredient: ingredientOf(line), quantity: String(line.quantity) })),
   };
   return stored.rows.length ? stored : withRow(stored);
 }
@@ -105,9 +104,11 @@ export function choicesFor(draft: WithRows, key: number, ingredients: Ingredient
   return own && !free.some(({ variantId }) => variantId === own.variantId) ? [...free, own] : free;
 }
 
+export const CHOOSE_INGREDIENT = "Choose an ingredient.";
+
 /** Null for what does not read, and 0 is no quantity either. */
-const readQuantity = (text: string, fractional: boolean) => readAmount(text.trim(), fractional);
-const quantityMessage = (fractional: boolean) => amountMessage(fractional, fractional ? "0.001" : "1");
+export const readQuantity = (text: string, fractional: boolean) => readAmount(text.trim(), fractional);
+export const quantityMessage = (fractional: boolean) => amountMessage(fractional, fractional ? "0.001" : "1");
 
 /** Reads the form into a request, or the messages for the fields that do not check. */
 export function readRecipe(draft: RecipeDraft, made: Pick<RecipeView, "fractional">): { ok: true; input: RecipeInput } | { ok: false; errors: RecipeErrors } {
@@ -119,7 +120,7 @@ export function readRecipe(draft: RecipeDraft, made: Pick<RecipeView, "fractiona
     const taken = ingredient && readQuantity(quantity, ingredient.fractional);
     if (ingredient && taken) return [{ ingredientVariantId: ingredient.variantId, quantity: taken }];
     // Without its ingredient a quantity cannot be judged.
-    const error = ingredient ? { quantity: quantityMessage(ingredient.fractional) } : { ingredient: "Choose an ingredient." };
+    const error = ingredient ? { quantity: quantityMessage(ingredient.fractional) } : { ingredient: CHOOSE_INGREDIENT };
     errors.rows = { ...errors.rows, [key]: error };
     return [];
   });

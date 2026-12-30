@@ -5421,9 +5421,9 @@ for (const width of [1280, PHONE]) {
     await expect(lots).toHaveCount(0);
     await page.getByRole("button", { name: "Deliver" }).click();
     await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
-    const ofA1 = lots.getByRole("row", { name: "Tocino A1, expires 20 Feb 2027 3 kg" });
+    const ofA1 = lineOf(lots, /Tocino.*3 kg/);
     await expect(ofA1.getByRole("link", { name: "A1, expires 20 Feb 2027" })).toHaveAttribute("href", `/stock/lots/${a1}`);
-    await expect(lots.getByRole("row", { name: "Tocino Without a lot 2 kg" })).toBeVisible();
+    await expect(lineOf(lots, /Tocino.*2 kg/)).toContainText("Without a lot");
     await expectFits(page, "a delivered order with its lots");
     await shot(page, `order-lots-${width}`);
 
@@ -5545,10 +5545,10 @@ test("phone: a lot whose code is 40 wide letters fits 390 px on the Expiring tab
 
   await page.goto(`/orders/${order}`);
   const lots = page.getByRole("region", { name: "Lots delivered" });
-  await expect(lots.getByRole("link", { name: `${code}, expires 21 Feb 2027` })).toBeVisible();
+  await expect(lineOf(lots, "Tocino").getByRole("link", { name: `${code}, expires 21 Feb 2027` })).toBeVisible();
   await expectFits(page, "the order");
-  await expectInView(lots.getByRole("link"), "the lot of the order");
-  await expectInView(lots.getByText("1.125 kg"), "how much of it");
+  await expectInView(lineOf(lots, "Tocino").getByRole("link"), "the lot of the order");
+  await expectInView(lineOf(lots, "Tocino").getByText("1.125 kg"), "how much of it");
   await shot(page, "order-long-code-phone");
 
   await page.goto("/audit-log");
@@ -5700,6 +5700,34 @@ test("phone: a name, a label and a unit with no space do not widen a dashboard p
     await page.goto(path);
     await expect(ready, `${path} did not show`).toBeVisible();
     await shot(page, `wide${path.replace(/\W+/g, "-")}`);
+    await expectFits(page, path);
+  }
+});
+
+test("phone: a name, a label, a unit and a reseller with no space do not widen the screens of a lot", async ({ browser, baseURL, request }) => {
+  const link = await wideBusiness(request, { seed: { ...WIDE_SEED, resellers: [[unbroken("R", 80), "0917 123 4567"]] } });
+  const { productId, variantIds } = await trackStock(request, WIDE_NAME, () => 4);
+  await switchLots(request, productId, "start");
+  await pinDay(request, LOTS_DAY);
+  const lotId = await receiveLot(request, variantIds[0], WIDE_LABEL, "2027-02-20", 9999000);
+  const order = await placeOrder(request, link, [[WIDE_NAME, 9999]]);
+  await confirmOrder(request, order);
+  await deliverOrder(request, order);
+
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await pinDay(request, LOTS_DAY, page);
+  const pages: [path: string, ready: Locator][] = [
+    ["/stock/expiring", page.getByRole("region", { name: "Expires soon" }).getByRole("listitem")],
+    [`/stock/lots/${lotId}`, movedLine(page, /Delivered order #1 to R.*-9999/)],
+    [`/stock/${variantIds[0]}?product=${productId}`, movedLine(page, /Delivered order #1 to R.*-9999/)],
+    [`/orders/${order}`, lineOf(page.getByRole("region", { name: "Lots delivered" }), WIDE_NAME)],
+  ];
+  for (const [path, ready] of pages) {
+    await page.goto(path);
+    await expect(ready, `${path} did not show`).toBeVisible();
+    for (const link of await ready.getByRole("link").all()) await expectInView(link, `a link of ${path}`);
+    for (const amount of await ready.getByText("9999").all()) await expectInView(amount, `an amount of ${path}`);
+    await shot(page, `wide-lot${path.replace(/\W+/g, "-")}`);
     await expectFits(page, path);
   }
 });

@@ -7207,7 +7207,7 @@ test("suppliers: the owner adds one, is told what does not check, changes it, re
   await adding.getByLabel("Contact person (optional)").fill("Ms. Reyes");
   await adding.getByLabel("Mobile number (optional)").fill("0917 555 0101");
   await adding.getByLabel("Email address (optional)").fill("orders@example.com");
-  await adding.getByLabel("Address (optional)").fill("12 Mabini St, Lucban");
+  await adding.getByLabel("Address (optional)", { exact: true }).fill("12 Mabini St, Lucban");
   await adding.getByLabel("Note (optional)").fill("Delivers on Tuesdays");
   await adding.getByRole("button", { name: "Add", exact: true }).click();
   await expect(adding).toBeHidden();

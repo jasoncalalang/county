@@ -327,4 +327,46 @@ class OpenApiContractTest {
     assertNotNull(description);
     assertTrue(description.contains("purchase order"), description);
   }
+
+  /** Plan PI14, Z3: what the business pays, whom it buys from and what is to come are its own. */
+  @Test
+  void nothingAResellersLinkAnswersOrTakesNamesACostOrASupplier() {
+    var contract =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath();
+    Map<String, Object> paths = contract.getMap("paths");
+    Map<String, Object> schemas = contract.getMap("components.schemas");
+    var reached = new java.util.TreeSet<String>();
+    var properties = new java.util.TreeSet<String>();
+    var waiting = new java.util.ArrayDeque<Object>();
+    paths.forEach(
+        (path, operations) -> {
+          if (path.startsWith("/api/order/{token}")) waiting.add(operations);
+        });
+    while (!waiting.isEmpty()) {
+      Object node = waiting.remove();
+      if (node instanceof java.util.List<?> list) waiting.addAll(list);
+      if (!(node instanceof Map<?, ?> map)) continue;
+      if (map.get("$ref") instanceof String ref) {
+        String name = ref.substring(ref.lastIndexOf('/') + 1);
+        if (reached.add(name)) waiting.add(schemas.get(name));
+      }
+      if (map.get("properties") instanceof Map<?, ?> fields)
+        fields.keySet().forEach(field -> properties.add(field.toString()));
+      waiting.addAll(map.values());
+    }
+    assertTrue(
+        reached.containsAll(
+            java.util.List.of("CatalogView", "OrderView", "OrderLineView", "QuoteView")),
+        "The walk must reach what a link answers: " + reached);
+    properties.removeIf(
+        name -> !name.equals("cost") && !name.equals("onOrder") && !name.startsWith("supplier"));
+    assertEquals(java.util.Set.of(), properties);
+  }
 }

@@ -1145,15 +1145,40 @@ class StaffAccessApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-purchasing")})
   void theOwnerMakesThePurchasingCallsStaffAreRefused() throws SQLException {
     World w = world("access-owner-purchasing", "access-owner-purchasing-staff");
-    for (String operation : PURCHASING) {
-      // Each on a purchase order of its own: what one does to it would refuse the next.
-      String status = operation.endsWith("/close") ? "ordered" : "draft";
-      long purchaseOrder;
-      try (Connection c = source.getConnection()) {
-        purchaseOrder = PurchaseFixtures.order(c, w.tenant, w.supplier, w.ingredient, status);
-      }
-      purchaseWalk(w, purchaseOrder, operation).then().statusCode(is(oneOf(200, 201)));
+    for (String operation : PURCHASING)
+      purchaseWalk(w, readyFor(w, operation), operation)
+          .then()
+          .statusCode(is(oneOf(200, 201)));
+  }
+
+  /** A purchase order the operation can be made on: what one does to it would refuse the next. */
+  private long readyFor(World w, String operation) throws SQLException {
+    String status = operation.endsWith("/close") ? "ordered" : "draft";
+    try (Connection c = source.getConnection()) {
+      return PurchaseFixtures.order(c, w.tenant, w.supplier, w.ingredient, status);
     }
+  }
+
+  // Plan PI14, Z2
+  @Test
+  @TestSecurity(
+      user = "access-removed-purchasing",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-purchasing")})
+  void aRemovedStaffMemberIsNotFoundOnThePurchasing() throws SQLException {
+    World w = world("access-removed-purchasing-owner", "access-removed-purchasing");
+    var ready = new java.util.HashMap<String, Long>();
+    for (String operation : PURCHASING) ready.put(operation, readyFor(w, operation));
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (String operation : PURCHASING)
+      purchaseWalk(w, ready.get(operation), operation)
+          .then()
+          .statusCode(404)
+          .body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
   }
 
   private static Response importWalk(World w, String operation) {

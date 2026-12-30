@@ -138,12 +138,17 @@ public class PurchaseOrders {
     return ended(caller, status, Audit.Action.PURCHASE_ORDER_CLOSED, order);
   }
 
-  /** Cancels a draft or an ordered one; it stays in the list, and its number is not used again. */
+  /**
+   * Cancels a draft or an ordered one of which nothing came; it stays in the list, and its number is
+   * not used again. What came is read under the lock every receipt is written under.
+   */
   @Transactional
   public Purchases.Order cancel(String subject, long id) {
     var caller = tenants.caller(subject);
     var order = held(caller, id);
-    var status = moved(order, PurchaseRules::cancelled);
+    boolean anyReceived =
+        !ReceivingLists.received(order.tenantId, List.of(order.id)).isEmpty();
+    var status = moved(order, current -> PurchaseRules.cancelled(current, anyReceived));
     return ended(caller, status, Audit.Action.PURCHASE_ORDER_CANCELLED, order);
   }
 

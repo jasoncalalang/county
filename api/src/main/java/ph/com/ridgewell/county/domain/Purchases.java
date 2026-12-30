@@ -58,12 +58,17 @@ public final class Purchases {
       Instant createdAt,
       Instant orderedAt,
       Closed closed,
-      List<OrderLine> lines) {}
+      PurchaseRules.Progress progress,
+      List<OrderLine> lines,
+      List<Receipt> receipts) {}
 
   /** When a purchase order was closed or cancelled, and by whom. */
   public record Closed(Instant at, String byName, Role byRole) {}
 
-  /** A line of a purchase order, as the catalog called it when the draft was last saved. */
+  /**
+   * A line of a purchase order, as the catalog called it when the draft was last saved, with what
+   * came and what is still to come in the product's base unit.
+   */
   public record OrderLine(
       long id,
       long variantId,
@@ -77,7 +82,9 @@ public final class Purchases {
       BigDecimal quantity,
       BigDecimal cost,
       BigDecimal total,
-      BigDecimal baseQuantity) {}
+      BigDecimal baseQuantity,
+      BigDecimal received,
+      BigDecimal outstanding) {}
 
   /** A purchase order in the list of them. */
   public record OrderRow(

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.Purchases;
+import ph.com.ridgewell.county.domain.Quantity;
 
 /** The wire form of the suppliers and of what is ordered of them (plan PI14). */
 public final class PurchaseViews {
@@ -53,7 +54,12 @@ public final class PurchaseViews {
       @Schema(nullable = true, description = "Who closed or cancelled it, or received the last of it")
           String closedByName,
       @Schema(nullable = true, enumeration = {"owner", "staff"}) String closedByRole,
-      List<PurchaseOrderLine> lines) {}
+      @Schema(
+              enumeration = {"none", "partly", "fully"},
+              description = "How much of what was ordered came")
+          String progress,
+      List<PurchaseOrderLine> lines,
+      @Schema(description = "The first first") List<ReceivingViews.Receipt> receipts) {}
 
   @Schema(
       name = "PurchaseOrderLineView",
@@ -71,7 +77,9 @@ public final class PurchaseViews {
       BigDecimal quantity,
       @Schema(description = "Of one of the unit it is bought in") BigDecimal cost,
       BigDecimal total,
-      @Schema(description = "The quantity in the product's own unit") BigDecimal baseQuantity) {}
+      @Schema(description = "The quantity in the product's own unit") BigDecimal baseQuantity,
+      @Schema(description = "How much of that came") BigDecimal received,
+      @Schema(description = "How much of it did not, never below 0") BigDecimal outstanding) {}
 
   static PurchaseOrder order(Purchases.Order o) {
     var closed = Optional.ofNullable(o.closed());
@@ -90,7 +98,9 @@ public final class PurchaseViews {
         closed.map(Purchases.Closed::at).orElse(null),
         closed.map(Purchases.Closed::byName).orElse(null),
         closed.map(by -> by.byRole().wire()).orElse(null),
-        o.lines().stream().map(PurchaseViews::line).toList());
+        o.progress().wire(),
+        o.lines().stream().map(PurchaseViews::line).toList(),
+        o.receipts().stream().map(ReceivingViews::receipt).toList());
   }
 
   private static PurchaseOrderLine line(Purchases.OrderLine l) {
@@ -107,7 +117,9 @@ public final class PurchaseViews {
         l.quantity(),
         l.cost(),
         l.total(),
-        l.baseQuantity());
+        l.baseQuantity(),
+        Quantity.wire(l.received()),
+        Quantity.wire(l.outstanding()));
   }
 
   @Schema(name = "PurchaseOrderRowView")

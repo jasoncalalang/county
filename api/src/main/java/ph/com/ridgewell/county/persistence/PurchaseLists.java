@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.Paging;
@@ -143,6 +144,7 @@ public class PurchaseLists {
 
   /** A purchase order with its lines; the supplier's name of now stands until one is captured. */
   static Purchases.Order order(PurchaseOrder o, String supplierName, List<PurchaseOrderLine> lines) {
+    var received = ReceivingLists.received(o.tenantId, List.of(o.id));
     return new Purchases.Order(
         o.id,
         o.number,
@@ -156,7 +158,9 @@ public class PurchaseLists {
         o.createdAt,
         o.orderedAt,
         closed(o),
-        lines.stream().map(PurchaseLists::line).toList());
+        ReceivingLists.progress(lines, received),
+        lines.stream().map(line -> line(line, ReceivingLists.of(line, received))).toList(),
+        ReceivingLists.receipts(o));
   }
 
   private static Purchases.Closed closed(PurchaseOrder order) {
@@ -168,7 +172,7 @@ public class PurchaseLists {
         order.closedByUserId == owner ? Role.OWNER : Role.STAFF);
   }
 
-  private static Purchases.OrderLine line(PurchaseOrderLine l) {
+  private static Purchases.OrderLine line(PurchaseOrderLine l, BigDecimal received) {
     return new Purchases.OrderLine(
         l.id,
         l.variantId,
@@ -182,6 +186,8 @@ public class PurchaseLists {
         l.quantity,
         l.cost,
         l.total,
-        l.baseQuantity);
+        l.baseQuantity,
+        received,
+        PurchaseRules.outstanding(l.baseQuantity, received));
   }
 }

@@ -106,7 +106,7 @@ public final class ReceivingViews {
         l.lotsTracked());
   }
 
-  private static Receipt receipt(Purchases.Receipt r) {
+  static Receipt receipt(Purchases.Receipt r) {
     return new Receipt(
         r.id(),
         WireTimes.instant(r.at()),

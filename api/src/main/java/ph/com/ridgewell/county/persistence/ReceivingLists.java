@@ -100,13 +100,15 @@ public class ReceivingLists {
         == PurchaseRules.Progress.FULLY;
   }
 
-  private static PurchaseRules.Progress progress(
+  /** How much of these lines came, by what was received of each. */
+  static PurchaseRules.Progress progress(
       List<PurchaseOrderLine> lines, Map<Long, BigDecimal> received) {
     return PurchaseRules.progress(
         lines.stream().map(line -> new Arrived(line.baseQuantity, of(line, received))).toList());
   }
 
-  private static BigDecimal of(PurchaseOrderLine line, Map<Long, BigDecimal> received) {
+  /** What came of a line. */
+  static BigDecimal of(PurchaseOrderLine line, Map<Long, BigDecimal> received) {
     return received.getOrDefault(line.id, BigDecimal.ZERO);
   }
 
@@ -174,7 +176,7 @@ public class ReceivingLists {
   }
 
   /** What came for a purchase order, the first first, with who received it. */
-  private static List<Purchases.Receipt> receipts(PurchaseOrder order) {
+  static List<Purchases.Receipt> receipts(PurchaseOrder order) {
     var receipts =
         PurchaseReceipt.getEntityManager()
             .createQuery(RECEIPTS, Object[].class)

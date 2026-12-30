@@ -55,14 +55,12 @@ public final class PurchaseRules {
     return moved(current, Set.of(Status.ORDERED), Status.CLOSED);
   }
 
-  /** A draft or an ordered one is cancelled. */
-  public static Status cancelled(Status current) {
-    return moved(current, Set.of(Status.DRAFT, Status.ORDERED), Status.CANCELLED);
-  }
-
-  /** The same, unless something was received of it. */
+  /** A draft or an ordered one is cancelled, unless goods came for it: those stay in the books. */
   public static Status cancelled(Status current, boolean anyReceived) {
-    throw new UnsupportedOperationException();
+    var status = moved(current, Set.of(Status.DRAFT, Status.ORDERED), Status.CANCELLED);
+    if (current == Status.ORDERED && anyReceived)
+      throw new IllegalArgumentException("Goods were received: close it instead");
+    return status;
   }
 
   /** Goods came for an ordered one, which the last of them closes. */

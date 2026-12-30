@@ -1872,6 +1872,12 @@ components:
         baseQuantity:
           type: number
           description: The quantity in the product's own unit
+        received:
+          type: number
+          description: How much of that came
+        outstanding:
+          type: number
+          description: "How much of it did not, never below 0"
     PurchaseOrderRevision:
       type: object
       required:
@@ -1980,10 +1986,22 @@ components:
           enum:
           - owner
           - staff
+        progress:
+          type: string
+          description: How much of what was ordered came
+          enum:
+          - none
+          - partly
+          - fully
         lines:
           type: array
           items:
             $ref: "#/components/schemas/PurchaseOrderLineView"
+        receipts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseReceiptView"
+          description: The first first
     PurchaseReceipt:
       type: object
       properties:
@@ -2052,8 +2070,8 @@ components:
           - $ref: "#/components/schemas/LocalDate"
           - type: "null"
     PurchaseReceiptView:
-      description: Goods that came for a purchase order
       type: object
+      description: Goods that came for a purchase order
       properties:
         id:
           type: integer

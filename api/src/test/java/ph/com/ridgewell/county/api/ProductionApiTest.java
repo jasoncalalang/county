@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
@@ -24,6 +25,7 @@ import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
@@ -436,5 +438,98 @@ class ProductionApiTest {
       ProductionApi.record(unknown).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, List.of(stored(r.shop()), stored(other.shop())));
     ProductionApi.record(made(r.shop().small(), "48", good)).then().statusCode(201);
+  }
+
+  // B12
+  @Test
+  @TestSecurity(
+      user = "production-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-again")})
+  void theSameRunSentAgainIsTheRunItMadeWhateverBecameOfTheStockSince() throws SQLException {
+    var r = shop("production-again");
+    var s = r.shop();
+    long pork = r.pork().variant();
+    long sugar = r.sugar().variant();
+    UUID key = UUID.randomUUID();
+    clock.pin(manila("2027-02-14T07:00:00"));
+    String first =
+        ProductionApi.record(made(s.small(), "96", key, part(pork, "20"), part(sugar, "3")))
+            .then()
+            .statusCode(201)
+            .extract()
+            .asString();
+    clock.pin(manila("2027-02-15T07:00:00"));
+    StockApi.stop(r.sugar().product()).then().statusCode(200);
+    StockApi.count(pork, "0", "5").then().statusCode(201);
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.small(), "9999999");
+      TestSql.execute(c, "UPDATE product SET name = 'Tocino 2' WHERE id = ?", s.tocino());
+    }
+    var before = stored(s);
+    for (String again :
+        List.of(
+            made(s.small(), "96", key, part(pork, "20"), part(sugar, "3")),
+            made(s.small(), "96.000", key, part(sugar, "3.0"), part(pork, "2e1"))))
+      assertEquals(first, ProductionApi.record(again).then().statusCode(200).extract().asString());
+    assertEquals(before, stored(s));
+  }
+
+  // B12
+  @Test
+  @TestSecurity(
+      user = "production-spent",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-spent")})
+  void aKeyThatMadeAnotherRunIsRefusedBeforeEverythingElse() throws SQLException {
+    var r = shop("production-spent");
+    var s = r.shop();
+    var pork = part(r.pork().variant(), "20");
+    var sugar = part(r.sugar().variant(), "3");
+    UUID key = UUID.randomUUID();
+    ProductionApi.record(made(s.small(), "96", key, pork, sugar)).then().statusCode(201);
+    var before = stored(s);
+    for (String other :
+        List.of(
+            made(s.small(), "95", key, pork, sugar),
+            made(s.small(), "0", key, pork, sugar),
+            made(s.small(), "96", key, part(r.pork().variant(), "19"), sugar),
+            made(s.small(), "96", key, pork),
+            made(s.small(), "96", key, pork, sugar, part(r.casing().variant(), "100")),
+            made(s.small(), "96", key, pork, sugar, sugar),
+            made(s.small(), "96", key, pork, part(r.casing().variant(), "3")),
+            made(s.large(), "96", key, pork, sugar)))
+      ProductionApi.record(other)
+          .then()
+          .statusCode(409)
+          .body("detail", is("Idempotency key already used"))
+          .body("errors", anyOf(nullValue(), is(Map.of())));
+    assertEquals(before, stored(s));
+  }
+
+  // B35
+  @Test
+  @TestSecurity(
+      user = "production-again-unused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-again-unused")})
+  void aRunSentAgainIsTheSameWithOrWithoutWhatWasNotUsed() throws SQLException {
+    var r = shop("production-again-unused");
+    var sugar = part(r.sugar().variant(), "3");
+    UUID key = UUID.randomUUID();
+    long run = recorded(ProductionApi.record(made(r.shop().small(), "96", key, sugar)));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("Pork 20 0", "Sugar 3 3", "Casing 100 0"), lines(c, run));
+    }
+    for (var sent :
+        List.of(
+            new Part[] {sugar},
+            new Part[] {sugar, part(r.pork().variant(), "0")},
+            new Part[] {part(r.vinegar().variant(), "0.0"), sugar}))
+      ProductionApi.record(made(r.shop().small(), "96", key, sent))
+          .then()
+          .statusCode(200)
+          .body("id", is(i(run)));
+    ProductionApi.record(made(r.shop().small(), "96", key)).then().statusCode(409);
   }
 }

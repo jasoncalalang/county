@@ -226,4 +226,13 @@ class AuditTest {
     assertThrows(IllegalArgumentException.class, () -> new Change(Field.NAME, eighty + "b", "x"));
     assertThrows(IllegalArgumentException.class, () -> new Change(Field.NAME, "x", eighty + "b"));
   }
+
+  // Plan PI14, S6
+  @Test
+  void whatASupplierIsCalledAndHowItIsReachedAreRecordedAsChangedWithNoValue() {
+    for (Field field : new Field[] {Field.SUPPLIER_NAME, Field.SUPPLIER_CONTACT}) {
+      assertEquals(new Change(field, null, null), Change.changed(field));
+      assertThrows(IllegalArgumentException.class, () -> new Change(field, "Acme", "Bayan"));
+    }
+  }
 }

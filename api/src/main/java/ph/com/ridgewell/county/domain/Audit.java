@@ -141,7 +141,9 @@ public final class Audit {
     /** A reseller's name: personal data, recorded as changed with no value. */
     RESELLER_NAME,
     /** A reseller's mobile number: personal data, recorded as changed with no value. */
-    RESELLER_MOBILE;
+    RESELLER_MOBILE,
+    SUPPLIER_NAME,
+    SUPPLIER_CONTACT;
 
     /** Whether the change of this field is recorded with its values. */
     public boolean carriesValue() {

@@ -9,7 +9,7 @@ import { hasStatus } from "./errors";
 export const stockName = ({ productName, variantLabel }: Pick<StockRowView, "productName" | "variantLabel">): string => lineName(productName, variantLabel);
 
 /** "12 on hand, 5 promised, 7 available", or how much short of what is promised. */
-export function stockFigures({ onHand, committed, available }: Pick<StockRowView, "onHand" | "committed" | "available">): string {
+export function stockFigures({ onHand, committed, available }: Pick<StockRowView, "onHand" | "expired" | "committed" | "available">): string {
   return `${onHand} on hand, ${committed} promised, ${available < 0 ? `short by ${-available}` : `${available} available`}`;
 }
 
@@ -70,16 +70,19 @@ const MOVED: Record<string, string> = {
 /** One line of a variant's history. */
 export interface HistoryLine {
   what: string;
+  /** "to Rosa", of a delivery, or null. */
+  to: string | null;
   /** "+10", "-27" or "0". */
   change: string;
   who: string;
 }
 
 /** Who made it is the audit log's rule: the role always, and no name that can pass for the other. */
-export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "actorName" | "actorRole">): HistoryLine {
+export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "resellerName" | "actorName" | "actorRole">): HistoryLine {
   const { reason, change } = movement;
   return {
     what: Object.hasOwn(MOVED, reason) ? MOVED[reason] : "Changed",
+    to: null,
     change: change > 0 ? `+${change}` : String(change),
     who: auditActor(movement),
   };

@@ -574,9 +574,11 @@ export interface StockRowView {
   onHand: number;
   /** On hand less what is in its lots; below 0 when more left than the lots held. */
   withoutLot?: number;
+  /** What is in lots whose last day is over. Absent from an API release before the expiring list. */
+  expired?: number;
   /** What placed and confirmed orders hold. */
   committed: number;
-  /** On hand less committed. */
+  /** On hand less expired and committed. */
   available: number;
   reorderPoint: number | null;
   low: boolean;
@@ -610,6 +612,8 @@ export interface StockMovementView {
   /** The order a delivery was of; null for any other reason. */
   orderId: number | null;
   orderNumber: number | null;
+  /** Who that order was of. Absent from an API release before the expiring list. */
+  resellerName?: string | null;
   /** The lot it was of, null for the goods in none. All three are absent from an API release before lots. */
   lotId?: number | null;
   lotCode?: string | null;
@@ -636,6 +640,42 @@ export interface LotView {
 /** The lots of a variant that hold stock, the first to expire first. */
 export interface LotsView {
   items: LotView[];
+}
+
+/** A lot, with the variant it is of. */
+export interface LotDetailView extends LotView {
+  productId: number;
+  productName: string;
+  variantLabel: string;
+  unitName: string;
+  createdAt: string;
+}
+
+/** What is expired or will be within the days, and the goods whose date no lot says. */
+export interface ExpiringLotsView {
+  days: number;
+  /** How many lots there are; the first 100 are here, the soonest first. */
+  count: number;
+  items: LotDetailView[];
+  /** How many variants have goods in no lot; the first 50 are here. */
+  withoutLotCount: number;
+  withoutLot: StockRowView[];
+}
+
+/** What an order was delivered of a variant from one lot; the lot is null for goods in none. */
+export interface OrderLotView {
+  variantId: number;
+  productName: string;
+  variantLabel: string;
+  unitName: string;
+  lotId: number | null;
+  code: string | null;
+  expiresOn: string | null;
+  quantity: number;
+}
+
+export interface OrderLotsView {
+  items: OrderLotView[];
 }
 
 /** What a movement of a lot made by hand left, and the movement. */

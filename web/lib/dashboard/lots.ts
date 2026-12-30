@@ -1,4 +1,4 @@
-import type { LotView, ProductView, StockMovementView, StockRowView } from "../api-types";
+import type { LotDetailView, LotView, OrderLotView, ProductView, StockMovementView, StockRowView } from "../api-types";
 import { formatDate } from "../format";
 import { stockActions, stockPath } from "./stock";
 
@@ -44,3 +44,42 @@ export function rowActions({ lotsTracked }: Pick<StockRowView, "lotsTracked">, o
 
 /** Where a variant tracked by lot receives: on its own page, beside its lots. Null for any other. */
 export const receivePath = (row: Pick<StockRowView, "id" | "productId" | "lotsTracked">): string | null => (row.lotsTracked ? stockPath(row) : null);
+
+/** The days ahead that the expiring list may look. */
+export const EXPIRING_DAYS = [7, 30, 60, 90];
+
+export function expiringDays(text: string | null): number {
+  throw new Error(`Not built: ${text}`);
+}
+
+export function expiringPath(days: number): string {
+  throw new Error(`Not built: ${days}`);
+}
+
+export function expiringGroups(lots: LotDetailView[]): { title: string; lots: LotDetailView[] }[] {
+  throw new Error(`Not built: ${lots.length}`);
+}
+
+export function shownOf(shown: number, count: number, what: string): string | null {
+  throw new Error(`Not built: ${shown} ${count} ${what}`);
+}
+
+export function expiringFailure(error: unknown): string | null {
+  throw new Error(`Not built: ${error}`);
+}
+
+export function beforeExpiry({ expired }: Pick<StockRowView, "expired">): boolean {
+  throw new Error(`Not built: ${expired}`);
+}
+
+export function maySort({ expired }: Pick<StockRowView, "lotsTracked" | "withoutLot" | "expired">): boolean {
+  throw new Error(`Not built: ${expired}`);
+}
+
+export function lotPath({ expired }: Pick<StockRowView, "expired">, { id }: Pick<LotView, "id">): string | null {
+  throw new Error(`Not built: ${expired} ${id}`);
+}
+
+export function orderLots(lots: OrderLotView[]): { name: string; lot: string; lotId: number | null; quantity: string }[] {
+  throw new Error(`Not built: ${lots.length}`);
+}

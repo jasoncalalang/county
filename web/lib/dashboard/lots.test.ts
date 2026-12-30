@@ -30,10 +30,10 @@ describe("a lot's mark", () => {
 });
 
 describe("the goods in no lot", () => {
-  it("are said once lots are on, with what to do when the lots hold more than there is", () => {
+  it("are said once lots are on, and when short with the two counts that mend it: each lot, then the variant", () => {
     expect(withoutLot({ lotsTracked: true, withoutLot: 3 })).toBe("3 without a lot");
     expect(withoutLot({ lotsTracked: true, withoutLot: 0 })).toBe("0 without a lot");
-    expect(withoutLot({ lotsTracked: true, withoutLot: -2.5 })).toBe("2.5 short without a lot: count the lots");
+    expect(withoutLot({ lotsTracked: true, withoutLot: -2.5 })).toBe("2.5 short without a lot: count each lot, then all of it");
   });
 
   it("are not said with lots off, nor of an API release before lots", () => {

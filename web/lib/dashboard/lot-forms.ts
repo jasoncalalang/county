@@ -1,7 +1,9 @@
 import type {
   LotChangeView,
+  LotCorrectionInput,
   LotCountInput,
   LotReceiptInput,
+  LotSortInput,
   LotsView,
   LotView,
   ProductStockView,
@@ -73,6 +75,14 @@ export function readReceiveForm(data: FormData, { fractional }: ProductStockView
   return { ok: true, input: { reason, quantity, code: code || undefined, expiresOn: expiresOn || undefined, note } };
 }
 
+export function readSortForm(data: FormData, { productId }: ProductStockView, now: Date, unfinishedDate = false): Read<Unkeyed<LotSortInput>> {
+  throw new Error(`Not built: ${productId} ${now} ${unfinishedDate}`);
+}
+
+export function readCorrectForm(data: FormData, now: Date, unfinishedDate = false): Read<LotCorrectionInput> {
+  throw new Error(`Not built: ${now} ${unfinishedDate}`);
+}
+
 /** What is said under a date as it is typed: goods found expired are recorded, and then written off. */
 export function expiryHint(typed: string, now: Date): string | null {
   return calendarDay(typed) && typed < manilaDate(now) ? "This date has passed." : null;
@@ -98,6 +108,19 @@ export function saveRemoval(api: StockApi, key: SaveKey, shown: LotStock, input:
 
 export function saveLotCount(api: StockApi, key: SaveKey, shown: LotStock, input: Unkeyed<LotCountInput>): Promise<StockSave<LotChangeView, LotStock>> {
   return saveMovement(api, key, shown, `/lots/${shown.lot.id}/counts`, input, ofLot(api, shown));
+}
+
+export function saveSort(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<LotSortInput>): Promise<StockSave<LotChangeView>> {
+  throw new Error(`Not built: ${variantId} ${input.quantity}`);
+}
+
+export function saveCorrection(api: StockApi, shown: LotStock, input: LotCorrectionInput): Promise<StockSave<LotView, LotStock>> {
+  throw new Error(`Not built: ${shown.lot.id} ${input.code}`);
+}
+
+/** What the dialog that turns lots off says before it does. */
+export function stopLotsNotes({ productId }: ProductStockView): string[] {
+  throw new Error(`Not built: ${productId}`);
 }
 
 export function startLots(api: StockApi, stock: ProductStockView): Promise<StockSave<ProductStockView>> {

@@ -3,15 +3,20 @@ import type { LotView, ProductStockView, StockRowView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
 import {
   expiryHint,
+  readCorrectForm,
   readLotCountForm,
   readReceiveForm,
   readRemovalForm,
+  readSortForm,
   RECEIVE_REASONS,
+  saveCorrection,
   saveLotCount,
   saveReceipt,
   saveRemoval,
+  saveSort,
   startLots,
   stopLots,
+  stopLotsNotes,
   type LotStock,
 } from "./lot-forms";
 import { saveKey } from "./stock-forms";
@@ -106,6 +111,44 @@ describe("the form that receives into a lot", () => {
   });
 });
 
+// Plan PI12, WB2
+describe("the form that sorts goods into a lot", () => {
+  const sorted = { quantity: "3", code: "A1", expiresOn: "2027-02-20" };
+  const read = (values: Record<string, string>, of = stock()) => readSortForm(form({ ...sorted, ...values }), of, NOW);
+
+  it("reads how many, and the code, the date or both off the pack", () => {
+    expect(read({ code: " A1 ", note: " From the shelf " })).toEqual({ ok: true, input: { quantity: 3, code: "A1", expiresOn: "2027-02-20", note: "From the shelf" } });
+    expect(read({ code: "" })).toEqual({ ok: true, input: { quantity: 3, code: undefined, expiresOn: "2027-02-20", note: undefined } });
+    expect(read({ quantity: "0.125" }, byTheKilo).ok).toBe(true);
+  });
+
+  it("refuses what the API would, each under its field", () => {
+    expect(read({ quantity: "0" })).toEqual({ ok: false, errors: { quantity: WHOLE } });
+    expect(read({ code: "a".repeat(41) })).toEqual({ ok: false, errors: { code: "Use 40 characters or fewer." } });
+    expect(read({ code: "", expiresOn: "" })).toEqual({ ok: false, errors: { code: "Give a lot code or an expiry date." } });
+    expect(read({ expiresOn: "2037-02-15" })).toEqual({ ok: false, errors: { expiresOn: "Check the year." } });
+    expect(read(NOTE)).toEqual({ ok: false, errors: NOTE_REFUSED });
+    expect(readSortForm(form({ ...sorted, expiresOn: "" }), stock(), NOW, true)).toEqual({ ok: false, errors: { expiresOn: "Enter the whole date, or clear it." } });
+  });
+});
+
+// Plan PI12, WB2
+describe("the form that corrects a lot", () => {
+  const read = (code: string, expiresOn: string) => readCorrectForm(form({ code, expiresOn }), NOW);
+
+  it("sends the whole code and date, without the one that is none", () => {
+    expect(read(" A2 ", "2027-02-20")).toEqual({ ok: true, input: { code: "A2", expiresOn: "2027-02-20" } });
+    expect(read("", "2027-02-20")).toEqual({ ok: true, input: { code: undefined, expiresOn: "2027-02-20" } });
+    expect(read("A2", "")).toEqual({ ok: true, input: { code: "A2", expiresOn: undefined } });
+  });
+
+  it("refuses what the API would, each under its field", () => {
+    expect(read("", "")).toEqual({ ok: false, errors: { code: "Give a lot code or an expiry date." } });
+    expect(read("a".repeat(41), "1999-12-31")).toEqual({ ok: false, errors: { code: "Use 40 characters or fewer.", expiresOn: "Check the year." } });
+    expect(readCorrectForm(form({ code: "A2", expiresOn: "" }), NOW, true)).toEqual({ ok: false, errors: { expiresOn: "Enter the whole date, or clear it." } });
+  });
+});
+
 describe("the hint of a date", () => {
   it("says that it has passed, which still saves", () => {
     expect(expiryHint("2027-02-13", NOW)).toBe("This date has passed.");
@@ -169,6 +212,7 @@ const keys = () => {
 const keysOf = (sent: { body: unknown }[]) => sent.map(({ body }) => (body as { idempotencyKey: string }).idempotencyKey);
 
 const receipt = { reason: "received" as const, quantity: 10, code: "A1" };
+const sorted = { quantity: 3, code: "A1" };
 const removal = { reason: "lost" as const, quantity: 3 };
 const counted = { counted: 8, expectedOnHand: 10 };
 const change = { level: row(), lot: lot(), movement: {} };
@@ -176,6 +220,7 @@ const change = { level: row(), lot: lot(), movement: {} };
 type Press = (api: ReturnType<typeof fakeApi>["api"], key: ReturnType<typeof keys>) => Promise<unknown>;
 const SAVES: [string, string, object, Press][] = [
   ["a receipt", "/stock/11/lots", receipt, (api, key) => saveReceipt(api, key, stock(), 11, receipt)],
+  ["a sort", "/stock/11/sorts", sorted, (api, key) => saveSort(api, key, stock(), 11, sorted)],
   ["a removal", "/lots/21/removals", removal, (api, key) => saveRemoval(api, key, shown(), removal)],
   ["a count", "/lots/21/counts", counted, (api, key) => saveLotCount(api, key, shown(), counted)],
 ];
@@ -239,6 +284,63 @@ describe("a conflict on a lot", () => {
       stock: now,
       message: "On hand is now 9. It changed since you opened this, or an earlier save went through: check before saving again.",
     });
+  });
+});
+
+// Plan PI12, WB2
+describe("a conflict on a sort", () => {
+  it("goes by what is without a lot, the figure its dialog shows", async () => {
+    const now = stock({ variants: [row({ withoutLot: 2 })] });
+    expect(await saveSort(fakeApi([refusal(409, "A rule")], { stock: now }).api, keys(), stock(), 11, sorted)).toEqual({
+      kind: "changed",
+      stock: now,
+      message: "Without a lot is now 2. It changed since you opened this, or an earlier save went through: check before saving again.",
+    });
+  });
+});
+
+// Plan PI12, WB2
+describe("the save of a correction", () => {
+  const input = { code: "A2", expiresOn: "2027-02-20" };
+
+  it("sends the whole code and date and resolves with the lot", async () => {
+    const { api, sent } = fakeApi([lot({ code: "A2" })]);
+    expect(await saveCorrection(api, shown(), input)).toEqual({ kind: "saved", result: lot({ code: "A2" }) });
+    expect(sent).toEqual([{ path: "/lots/21", body: input }]);
+  });
+
+  it("shows why another lot stands in its way, whatever is still tracked", async () => {
+    for (const now of [stock(), stock({ tracked: false, lotsTracked: false })]) {
+      const answer = await saveCorrection(fakeApi([refusal(409, "Another lot has this code and date")], { stock: now }).api, shown(), input);
+      expect(answer).toMatchObject({ kind: "changed", message: "Another lot has this code and date" });
+    }
+  });
+
+  it("shows a refusal of a field under it, and asks to try again when the answer is lost", async () => {
+    expect(await saveCorrection(fakeApi([refusal(422, "x", { expiresOn: "Check the year" })]).api, shown(), input)).toEqual({ kind: "refused", errors: { expiresOn: "Check the year" } });
+    expect(await saveCorrection(fakeApi([lost()]).api, shown(), input)).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+  });
+});
+
+// Plan PI12, WB2
+describe("what the dialog that turns lots off says", () => {
+  const EMPTIED = "What is in its lots is then without a lot, and goods come in without one. The lots stay in its history.";
+
+  it("is what becomes of the lots", () => {
+    expect(stopLotsNotes(stock({ variants: [row({ expired: 0 })] }))).toEqual([EMPTIED]);
+  });
+
+  it("warns of the expired goods that resellers could order again, of every variant together", () => {
+    expect(stopLotsNotes(stock({ variants: [row({ expired: 4 }), row({ id: 12, expired: 0 })] }))).toEqual([
+      EMPTIED,
+      "4 expired Pack will count as available again. Write them off first if they must not be sold.",
+    ]);
+    const kilos = stock({ unitName: "Kilo", variants: [row({ expired: 0.1 }), row({ id: 12, expired: 0.2 })] });
+    expect(stopLotsNotes(kilos)[1]).toBe("0.3 expired Kilo will count as available again. Write them off first if they must not be sold.");
+  });
+
+  it("is that they have to be empty first on an API release that does not empty them", () => {
+    expect(stopLotsNotes(stock())).toEqual(["Its lots have to be empty first. They stay in its history, and goods then come in without a lot."]);
   });
 });
 

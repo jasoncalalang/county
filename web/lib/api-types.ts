@@ -733,6 +733,12 @@ export interface LotReceiptInput {
   idempotencyKey: string;
 }
 
+/** Goods on hand in no lot that go into the lot of a code, a date or both. */
+export type LotSortInput = Omit<LotReceiptInput, "reason">;
+
+/** The whole code and date a lot should have: one that is left out is none. */
+export type LotCorrectionInput = Pick<LotReceiptInput, "code" | "expiresOn">;
+
 /** A lot counted, with what it was shown to hold: the API refuses the count when that moved. */
 export type LotCountInput = StockCountInput;
 

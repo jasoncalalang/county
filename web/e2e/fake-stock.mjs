@@ -241,6 +241,11 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
       }
       return Object.keys(errors).length ? errors : null;
     },
+    /** What there is of a variant and how much of it is expired; null for both when its product is not tracked. */
+    there(variantId) {
+      const tracked = productOf(variantId).stockTracked;
+      return { onHand: tracked ? levelOf(variantId).onHand : null, expired: tracked ? lots.expiredOf(variantId) : null };
+    },
     /** Whether a variant of the product was ever counted: its unit stays then. */
     counted: (product) => db().stock.movements.some((m) => product.variants.some((v) => v.id === m.variantId)),
   };

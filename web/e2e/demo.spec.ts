@@ -6461,3 +6461,80 @@ test("phone: a recipe fits 390 px with a name, a label and a unit that have no s
   await expect(ingredientRow(page, 1)).toContainText("9999999.999 kg");
   await expectFits(page, "the recipe of staff");
 });
+
+const ingredientsNeeded = (page: Page) => page.getByRole("region", { name: "Ingredients for everything above" });
+const neededRow = (page: Page, name: string) => ingredientsNeeded(page).getByRole("listitem").filter({ hasText: name });
+
+/** The day before the one the tests of lots read as today, in Manila. */
+const dayBeforeLots = () => new Date(Date.parse(LOTS_DAY) + 8 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
+
+/** 96 packs of the size with a recipe and 4 of the one without, confirmed: Pork is counted by lot, 15 kg good and 4 kg expired; Casing is not tracked. */
+async function dayToMake(request: APIRequestContext, page?: Page) {
+  const made = await recipeBusiness(request);
+  await pinDay(request, LOTS_DAY, page);
+  const tocino = await trackStock(request, "Tocino", (index) => [12, 0][index]);
+  const { productId, variantIds } = await trackStock(request, "Pork", () => 15);
+  await switchLots(request, productId, "start");
+  await receiveLot(request, variantIds[0], "OLD", dayBeforeLots(), 4);
+  const [small, big] = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items.find((p: { id: number }) => p.id === tocino.productId).sellingUnits;
+  const lines = [{ sellingUnitId: small.id, quantity: 96 }, { sellingUnitId: big.id, quantity: 4 }];
+  const order = await request.post(`${resellerApi(made.link)}/orders`, { data: { lines, note: "", idempotencyKey: randomUUID() } });
+  expect(order.status()).toBe(201);
+  await confirmOrder(request, (await order.json()).id);
+  return made;
+}
+
+test("recipes: the production run says what everything takes, what there is of it and what is short, also on paper", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  await dayToMake(request, page);
+  // The kitchen reads it too.
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.goto("/production-run");
+  await expect(page.getByRole("row", { name: "Tocino · 250 g pack 96 12 on hand 1" })).toBeVisible();
+  await expect(neededRow(page, "Pork")).toContainText("needs 20 kg, 19 on hand, 4 expired, short by 5");
+  await expect(neededRow(page, "Casing")).toContainText("needs 100 pc, not tracked");
+  await expect(ingredientsNeeded(page).getByText("Not counted, for want of a recipe: Tocino · 500 g")).toBeVisible();
+  await shot(page, "ingredients-needed");
+
+  await page.setViewportSize({ width: PAPER, height: 900 });
+  await page.emulateMedia({ media: "print" });
+  await expect(neededRow(page, "Pork")).toBeVisible();
+  await shot(page, "ingredients-printout");
+  await expectFits(page, "the printout");
+});
+
+test("recipes: a day whose products have none says nothing of ingredients, nor does an API from before them", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { tocino, small } = await dayToMake(request, page);
+  await page.goto("/production-run");
+  await expect(ingredientsNeeded(page)).toBeVisible();
+  await request.post(`${API}/__legacy`);
+  await page.reload();
+  await expect(page.getByRole("row", { name: "Tocino · 250 g pack 96 1", exact: true })).toBeVisible();
+  await expect(ingredientsNeeded(page)).toHaveCount(0);
+  await request.post(`${API}/__paged`);
+  expect((await request.delete(`${API}/products/${tocino}/variants/${small}/recipe`, { headers: OWNER })).status()).toBe(204);
+  await page.reload();
+  await expect(page.getByRole("row", { name: "Tocino · 250 g pack 96 12 on hand 1" })).toBeVisible();
+  await expect(ingredientsNeeded(page)).toHaveCount(0);
+});
+
+test("phone: what the production run needs fits 390 px and the paper, with names, a label and a unit that have no space", async ({ browser, baseURL, request }) => {
+  const link = await wideBusiness(request);
+  const productId = await productIdOf(request, WIDE_NAME);
+  const flour = await addNotForSale(request, unbroken("M", 80), "kg");
+  await saveRecipe(request, productId, await variantOf(request, productId), 1, [[flour.variantId, 9999999.999]]);
+  await trackStock(request, unbroken("M", 80), () => 9999999.999);
+  await trackStock(request, WIDE_NAME, () => 9999999);
+  await confirmOrder(request, await placeOrder(request, link, [[WIDE_NAME, 9999]]));
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/production-run");
+  const row = ingredientsNeeded(page).getByRole("listitem");
+  await expect(row).toContainText("on hand, short by");
+  await expectInView(row.getByText(/^needs/), "what is needed");
+  await expectFits(page, "the production run");
+  await shot(page, "ingredients-phone");
+  await page.setViewportSize({ width: PAPER, height: 900 });
+  await page.emulateMedia({ media: "print" });
+  await expectFits(page, "the printout");
+});

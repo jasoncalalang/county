@@ -580,7 +580,7 @@ const stock = fakeStock(() => db, {
   resellerName,
   baseQuantity,
 });
-const recipes = fakeRecipes(() => db, { send, problem, field });
+const recipes = fakeRecipes(() => db, { send, problem, field, there: stock.there });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
@@ -1514,7 +1514,7 @@ createServer(async (req, res) => {
         }
       return send(res, 200, {
         date,
-        lines: [...lines.values()].sort((a, b) => a.productId - b.productId || a.variantId - b.variantId),
+        ...recipes.ofDay([...lines.values()].sort((a, b) => a.productId - b.productId || a.variantId - b.variantId)),
         unconfirmedCount: db.orders.filter((o) => o.deliveryDate === date && o.status === "placed").length,
       });
     }

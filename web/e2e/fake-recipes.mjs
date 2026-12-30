@@ -6,7 +6,7 @@ const RECIPE = /^\/products\/(\d+)\/variants\/(\d+)\/recipe$/;
 const MAX_LINES = 30;
 
 /** Recipes over the fake's records, by the variant each makes. `db` reads them now. */
-export function fakeRecipes(db, { send, problem, field }) {
+export function fakeRecipes(db, { send, problem, field, there }) {
   const productOf = (variantId) => db().products.find((p) => p.variants.some((v) => v.id === variantId));
   const variantIn = (product, variantId) => product.variants.find((v) => v.id === variantId);
 
@@ -44,7 +44,28 @@ export function fakeRecipes(db, { send, problem, field }) {
     return send(res, 200, view(product, variantId));
   }
 
+  /** What the lines of a day take together: added up, then rounded once as the API rounds it. */
+  function ingredientsOf(lines) {
+    const taken = new Map();
+    for (const { variantId, quantity } of lines) {
+      const recipe = db().recipes.get(variantId);
+      for (const l of recipe?.lines ?? []) taken.set(l.ingredientVariantId, (taken.get(l.ingredientVariantId) ?? 0) + (l.quantity * quantity) / recipe.yield);
+    }
+    return [...taken]
+      .map(([variantId, exact]) => {
+        const product = productOf(variantId);
+        // A hair under, so that the binary 53.00000000000001 is not 54.
+        const needed = product.fractional ? Math.round(exact * 1000) / 1000 : Math.ceil(exact - 1e-9);
+        const { onHand, expired } = there(variantId);
+        const shortBy = onHand === null ? null : Math.max(0, Math.round((needed - onHand + expired) * 1000) / 1000);
+        return { variantId, productId: product.id, productName: product.name, variantLabel: variantIn(product, variantId).label, unit: product.unit, needed, onHand, expired, shortBy };
+      })
+      .sort((a, b) => a.productId - b.productId || a.variantId - b.variantId);
+  }
+
   return {
+    /** What a day's production run says since recipes; an API from before them says none of it. */
+    ofDay: (lines) => (db().legacy ? { lines } : { lines: lines.map((l) => ({ ...l, recipe: db().recipes.has(l.variantId), ...there(l.variantId) })), ingredients: ingredientsOf(lines) }),
     owns: (path) => RECIPE.test(path),
     /** Whether a recipe makes a variant of the product, or takes one: then its unit stays. */
     use: ({ variants }) =>

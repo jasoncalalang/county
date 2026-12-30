@@ -237,6 +237,7 @@ class ResourceStructureTest {
     areas.put("stock/{variantId}/lots", "OwnerLotResource");
     areas.put("stock/{variantId}/sorts", "OwnerLotResource");
     areas.put("stock", "OwnerStockResource");
+    areas.put("lots/expiring", "OwnerLotTraceResource");
     areas.put("lots", "OwnerLotResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
@@ -421,6 +422,14 @@ class ResourceStructureTest {
             "POST lots/{lotId}/counts"),
         operations("OwnerLotResource"));
     Class<?> resource = load(API + "OwnerLotResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  /** Plan PI12, X1: what is only read of the lots, across variants and orders. */
+  @Test
+  void whatIsReadAcrossTheLotsIsOnlyInTheirTraceResource() {
+    assertEquals(Set.of("GET lots/expiring"), operations("OwnerLotTraceResource"));
+    Class<?> resource = load(API + "OwnerLotTraceResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 

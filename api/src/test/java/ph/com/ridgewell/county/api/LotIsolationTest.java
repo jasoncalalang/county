@@ -1,8 +1,10 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.TestClock.manila;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -17,12 +19,20 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** The lots of one business, the owner and the staff of another, and a reseller (plan PI12, I1, I2, Z2, RS2). */
 @QuarkusTest
 class LotIsolationTest {
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   /** A shop whose tocino is tracked by lot, with 10 of its 250 g in a lot. */
   private record Lots(StockShop shop, long lot) {}
@@ -123,6 +133,24 @@ class LotIsolationTest {
     assertEquals(ofA, stored(a));
   }
 
+  @Test
+  @TestSecurity(
+      user = "lot-iso-expiring",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-expiring")})
+  void whatExpiresIsOfTheCallersBusinessOnly() throws SQLException {
+    var b = shop("lot-iso-expiring");
+    another();
+    clock.pin(manila("2027-02-14T10:00:00"));
+    LotApi.expiring("")
+        .then()
+        .statusCode(200)
+        .body("count", is(1))
+        .body("items.id", contains((int) b.lot()))
+        .body("withoutLotCount", is(1))
+        .body("withoutLot.id", contains((int) b.shop().small()));
+  }
+
   /** The operations of lots, each with a body it would take from a member. */
   private static List<Response> calls(Lots of, String bearer) {
     Supplier<RequestSpecification> as =
@@ -146,6 +174,7 @@ class LotIsolationTest {
         as.get()
             .body(LotApi.sorting("2", "A1", "2027-02-20", null, key))
             .post(stock + "/sorts"),
+        as.get().get("/api/lots/expiring"),
         as.get().body(StockApi.adjustment("lost", "1", null, key)).post(lot + "/removals"),
         as.get().body(StockApi.counted("9", "10", null, key)).post(lot + "/counts"));
   }

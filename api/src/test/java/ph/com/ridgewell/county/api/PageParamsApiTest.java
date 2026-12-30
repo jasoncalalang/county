@@ -208,6 +208,23 @@ class PageParamsApiTest {
         get(list, "q", q).then().statusCode(200);
   }
 
+  // Plan PI12, Q3
+  @Test
+  @TestSecurity(
+      user = "params-days",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "params-days")})
+  void daysThatAreNotOneOfTheChoicesAreRefusedOnTheDaysField() throws SQLException {
+    shop("params-days");
+    for (String days : new String[] {"", "0", "31", "-7", "abcde", "30;DROP", "2147483655"})
+      refused(
+          given().basePath("").queryParam("days", days).get("/api/lots/expiring"),
+          "days",
+          "Use 7, 30, 60 or 90",
+          days);
+    given().basePath("").get("/api/lots/expiring").then().statusCode(200);
+  }
+
   @Test
   void aBadLimitCursorOrSearchWithoutACredentialIsUnauthorizedNotRefused() {
     for (Listing list : LISTS) {

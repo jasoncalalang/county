@@ -92,6 +92,13 @@ final class LotApi {
     return count(lot, StockApi.counted(counted, expectedOnHand, null, UUID.randomUUID()));
   }
 
+  /** What expires within these days, or with {@code ""} within the days nobody chose. */
+  static Response expiring(String days) {
+    return given()
+        .basePath("")
+        .get("/api/lots/expiring" + (days.isEmpty() ? "" : "?days=" + days));
+  }
+
   static Response list(long variant) {
     return given().basePath("").get("/api/stock/" + variant + "/lots");
   }

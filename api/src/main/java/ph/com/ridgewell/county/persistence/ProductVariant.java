@@ -31,11 +31,19 @@ public class ProductVariant extends PanacheEntityBase {
   public String label = "";
   public boolean active = true;
 
-  /** The product of a variant of the business, which never changes, so no lock is needed. */
+  /**
+   * The product of a variant of the business, which never changes, so no lock is needed. Only that
+   * is read: the variant itself is still to be read after the product's lock.
+   */
   static Optional<Long> productOf(long tenantId, long id) {
-    return find("tenantId = ?1 and id = ?2", tenantId, id)
-        .<ProductVariant>firstResultOptional()
-        .map(v -> v.productId);
+    return getEntityManager()
+        .createQuery(
+            "select v.productId from ProductVariant v where v.tenantId = ?1 and v.id = ?2",
+            Long.class)
+        .setParameter(1, tenantId)
+        .setParameter(2, id)
+        .getResultStream()
+        .findFirst();
   }
 
   /** The variant of the product that has this id, retired or not. */

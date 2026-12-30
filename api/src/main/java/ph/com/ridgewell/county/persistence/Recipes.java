@@ -1,13 +1,25 @@
 package ph.com.ridgewell.county.persistence;
 
 import static jakarta.persistence.LockModeType.NONE;
+import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
+import static ph.com.ridgewell.county.persistence.StockMoves.within;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeSet;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.StockRules;
 
 /**
  * What the variants of the business are made of (plan PI13), one level deep. A recipe is guarded by
@@ -15,6 +27,8 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class Recipes {
+  @Inject AuditLog auditLog;
+  @Inject Clock clock;
   @Inject Tenants tenants;
 
   private static final String LINES =
@@ -33,11 +47,100 @@ public class Recipes {
     return view(product, ProductVariant.of(product, variantId).orElseThrow(Refusal::notFound));
   }
 
+  /**
+   * Saves the whole recipe of a product's variant in place of the one it had, under the product's
+   * write lock: of two saves at once the second replaces the first.
+   */
+  @Transactional
+  public Results.Recipe save(
+      String subject, long productId, long variantId, Requests.Recipe input) {
+    var caller = tenants.caller(subject);
+    long tenant = caller.tenantId();
+    if (productOf(tenant, variantId) != productId) throw Refusal.notFound();
+    var used =
+        input.lines().stream().map(line -> productOf(tenant, line.ingredientVariantId())).toList();
+    var products = held(tenant, productId, used);
+    var product = products.get(productId);
+    var made = ProductVariant.of(product, variantId).orElseThrow(Refusal::notFound);
+    BigDecimal yield =
+        within("yield", () -> StockRules.quantity(input.yield(), fractional(product)));
+    checkOnce(input.lines());
+    for (int i = 0; i < used.size(); i++)
+      check("lines[" + i + "].", input.lines().get(i), products.get(used.get(i)), variantId);
+    var before = view(product, made);
+    write(made, yield, input.lines());
+    var saved = view(product, made);
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.RECIPE_SAVED,
+        Audit.Target.variant(productId, variantId),
+        AuditChanges.recipe(before, saved));
+    return saved;
+  }
+
+  private static long productOf(long tenant, long variantId) {
+    return ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
+  }
+
+  /** The products of a recipe, by ascending id: the one it makes for writing. */
+  private static Map<Long, Product> held(long tenant, long made, List<Long> used) {
+    var ids = new TreeSet<>(used);
+    ids.add(made);
+    Map<Long, Product> products = new HashMap<>();
+    for (long id : ids)
+      products.put(
+          id,
+          Product.inTenant(tenant, id, id == made ? PESSIMISTIC_WRITE : NONE)
+              .orElseThrow(Refusal::notFound));
+    return products;
+  }
+
+  private static boolean fractional(Product product) {
+    return Unit.<Unit>findById(product.unitId).fractional;
+  }
+
+  private static void checkOnce(List<Requests.RecipeLine> lines) {
+    if (lines.stream().map(Requests.RecipeLine::ingredientVariantId).distinct().count()
+        < lines.size()) throw Refusal.field("lines", "Name each ingredient once");
+  }
+
+  /** Refuses a line of what the recipe makes, of what is no longer in use, or of no such amount. */
+  private static void check(String at, Requests.RecipeLine line, Product product, long made) {
+    long id = line.ingredientVariantId();
+    if (id == made) throw Refusal.field(at + "ingredientVariantId", "Nothing is made of itself");
+    var variant = ProductVariant.of(product, id).orElseThrow(Refusal::notFound);
+    if (!product.active || !variant.active)
+      throw Refusal.field(at + "ingredientVariantId", "This ingredient is no longer in use");
+    within(at + "quantity", () -> StockRules.quantity(line.quantity(), fractional(product)));
+  }
+
+  private static void write(ProductVariant made, BigDecimal yield, List<Requests.RecipeLine> lines) {
+    var recipe = of(made).orElseGet(Recipe::new);
+    recipe.tenantId = made.tenantId;
+    recipe.variantId = made.id;
+    recipe.yield = yield;
+    recipe.persist();
+    RecipeLine.delete("tenantId = ?1 and recipeId = ?2", recipe.tenantId, recipe.id);
+    for (var line : lines) {
+      var row = new RecipeLine();
+      row.tenantId = recipe.tenantId;
+      row.recipeId = recipe.id;
+      row.madeVariantId = made.id;
+      row.ingredientVariantId = line.ingredientVariantId();
+      row.quantity = line.quantity();
+      row.persist();
+    }
+    RecipeLine.flush();
+  }
+
+  private static Optional<Recipe> of(ProductVariant made) {
+    return Recipe.find("tenantId = ?1 and variantId = ?2", made.tenantId, made.id)
+        .firstResultOptional();
+  }
+
   private static Results.Recipe view(Product product, ProductVariant made) {
     var unit = Unit.<Unit>findById(product.unitId);
-    var recipe =
-        Recipe.<Recipe>find("tenantId = ?1 and variantId = ?2", made.tenantId, made.id)
-            .firstResultOptional();
     return new Results.Recipe(
         product.id,
         made.id,
@@ -45,7 +148,7 @@ public class Recipes {
         made.label,
         unit.name,
         unit.fractional,
-        recipe.map(r -> r.yield).orElse(null),
+        of(made).map(recipe -> recipe.yield).orElse(null),
         lines(made));
   }
 

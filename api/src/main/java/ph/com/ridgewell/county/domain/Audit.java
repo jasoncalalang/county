@@ -139,7 +139,7 @@ public final class Audit {
 
     /** Whether the change of this field is recorded with its values. */
     public boolean carriesValue() {
-      return this != RESELLER_NAME && this != RESELLER_MOBILE;
+      return this != RESELLER_NAME && this != RESELLER_MOBILE && this != RECIPE_INGREDIENTS;
     }
   }
 

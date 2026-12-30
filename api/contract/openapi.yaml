@@ -11,7 +11,8 @@ components:
           $ref: "#/components/schemas/UUID"
     AuditChangeView:
       description: "A field the change set: what it was and what it became, null for\
-        \ nothing; a reseller's name and mobile number never carry a value"
+        \ nothing; a reseller's name and mobile number, and what goes into a recipe,\
+        \ never carry a value"
       type: object
       properties:
         field:
@@ -36,6 +37,8 @@ components:
           - reorder_point
           - lot_code
           - lot_expiry
+          - recipe_yield
+          - recipe_ingredients
           - reseller_name
           - reseller_mobile
         from:
@@ -78,6 +81,7 @@ components:
           - lot_tracking_stopped
           - lot_corrected
           - reorder_point_changed
+          - recipe_saved
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -1634,6 +1638,32 @@ components:
         placedAt:
           type: string
           format: date-time
+    Recipe:
+      type: object
+      required:
+      - yield
+      - lines
+      properties:
+        yield:
+          type: number
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeLine"
+          minItems: 1
+          maxItems: 30
+    RecipeLine:
+      type: object
+      required:
+      - ingredientVariantId
+      - quantity
+      properties:
+        ingredientVariantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        quantity:
+          type: number
     RecipeLineView:
       type: object
       description: An ingredient and how much of it a batch takes
@@ -4172,6 +4202,45 @@ paths:
       security:
       - SecurityScheme: []
   /api/products/{id}/variants/{variantId}/recipe:
+    put:
+      description: "The whole recipe: it replaces the yield and every line"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Recipe"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Save
+      security:
+      - SecurityScheme: []
     get:
       tags:
       - Owner Resource

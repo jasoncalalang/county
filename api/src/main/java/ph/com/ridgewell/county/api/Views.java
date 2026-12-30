@@ -702,6 +702,7 @@ public final class Views {
                 "lot_tracking_stopped",
                 "lot_corrected",
                 "reorder_point_changed",
+                "recipe_saved",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -742,7 +743,7 @@ public final class Views {
       name = "AuditChangeView",
       description =
           "A field the change set: what it was and what it became, null for nothing; a reseller's"
-              + " name and mobile number never carry a value")
+              + " name and mobile number, and what goes into a recipe, never carry a value")
   public record AuditChange(
       @Schema(
               enumeration = {
@@ -765,6 +766,8 @@ public final class Views {
                 "reorder_point",
                 "lot_code",
                 "lot_expiry",
+                "recipe_yield",
+                "recipe_ingredients",
                 "reseller_name",
                 "reseller_mobile"
               })

@@ -2,10 +2,14 @@ package ph.com.ridgewell.county.api;
 
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.Recipes;
@@ -28,5 +32,16 @@ public class OwnerRecipeResource {
   @Path("products/{id}/variants/{variantId}/recipe")
   public Views.Recipe recipe(@PathParam("id") long id, @PathParam("variantId") long variantId) {
     return RecipeViews.recipe(recipes.of(subject(), id, variantId));
+  }
+
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("products/{id}/variants/{variantId}/recipe")
+  @Operation(description = "The whole recipe: it replaces the yield and every line")
+  public Views.Recipe save(
+      @PathParam("id") long id,
+      @PathParam("variantId") long variantId,
+      @NotNull @Valid Inputs.Recipe input) {
+    return RecipeViews.recipe(recipes.save(subject(), id, variantId, input.toRequest()));
   }
 }

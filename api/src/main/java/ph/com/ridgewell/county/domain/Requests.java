@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -103,6 +104,12 @@ public final class Requests {
 
   /** A reseller's name and mobile number, the number still as it was typed. */
   public record Reseller(String name, String mobile) {}
+
+  /** What a variant is made of: a batch makes the yield from these lines. */
+  public record Recipe(BigDecimal yield, List<RecipeLine> lines) {}
+
+  /** How much of an ingredient a batch takes. */
+  public record RecipeLine(long ingredientVariantId, BigDecimal quantity) {}
 
   /** How many of a selling unit an order or a quote has. */
   public record Line(long sellingUnitId, BigDecimal quantity) {}

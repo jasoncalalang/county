@@ -5507,6 +5507,57 @@ test("phone: a lot whose code is 40 wide letters with no space fits 390 px, with
   await dialogFits("Receive into a lot: Tocino");
 });
 
+test("phone: a lot whose code is 40 wide letters fits 390 px on the Expiring tab, on its page, on an order and in the audit log", async ({ browser, baseURL, request }) => {
+  const code = unbroken("W", 40);
+  const { link, variantId } = await lotBusiness(request);
+  await pinDay(request, LOTS_DAY);
+  const lotId = await receiveLot(request, variantId, code, "2027-02-20", 9999000.125);
+  const order = await placeOrder(request, link, [["Tocino", 1.125]]);
+  await confirmOrder(request, order);
+  await deliverOrder(request, order);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await pinDay(request, LOTS_DAY, page);
+  const name = `${code}, expires 20 Feb 2027`;
+
+  await page.goto("/stock/expiring");
+  const soon = lineOf(page.getByRole("region", { name: "Expires soon" }), name);
+  await expect(soon).toBeVisible();
+  await expectFits(page, "Expiring");
+  await expectInView(soon.getByRole("link", { name }), "the lot");
+  await expectInView(soon.getByText("9998999 kg"), "what it holds");
+  await shot(page, "expiring-long-code-phone");
+
+  await page.goto(`/stock/lots/${lotId}`);
+  await expect(movedLine(page, /Delivered order #1 to Aling Rosa.*-1\.125/)).toBeVisible();
+  await expectFits(page, "the lot's page");
+  await expectInView(page.getByRole("heading", { name, level: 1 }), "the lot's name");
+  const correct = page.getByRole("button", { name: "Correct" });
+  await expectInView(correct, "Correct");
+  await shot(page, "lot-page-long-code-phone");
+  await correct.click();
+  const dialog = page.getByRole("dialog", { name: `Correct ${name}` });
+  await expect(dialog.getByLabel("Lot code")).toHaveValue(code);
+  await expectFits(page, "the dialog that corrects it");
+  await dialog.getByLabel("Expiry date").fill("2027-02-21");
+  for (const button of await dialog.getByRole("button").all()) await expectInView(button, await button.innerText());
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto(`/orders/${order}`);
+  const lots = page.getByRole("region", { name: "Lots delivered" });
+  await expect(lots.getByRole("link", { name: `${code}, expires 21 Feb 2027` })).toBeVisible();
+  await expectFits(page, "the order");
+  await expectInView(lots.getByRole("link"), "the lot of the order");
+  await expectInView(lots.getByText("1.125 kg"), "how much of it");
+  await shot(page, "order-long-code-phone");
+
+  await page.goto("/audit-log");
+  const line = page.getByText(`Lot code: ${code} → ${code}`);
+  await expect(line).toBeVisible();
+  await expectFits(page, "the audit log");
+  await shot(page, "audit-long-code-phone");
+});
+
 // Long words (SF2). The widest text the API accepts, with no place to wrap: a name of 80, a label of 40 and a unit of 20.
 const WIDE_NAME = unbroken("W", 80);
 const WIDE_LABEL = unbroken("W", 40);

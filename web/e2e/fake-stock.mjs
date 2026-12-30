@@ -42,13 +42,16 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   function move(variantId, { reason, after, note = "", order = null, key = null, lot = null }) {
     const level = levelOf(variantId);
     const { movements } = db().stock;
-    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null, lotCode: lot?.code ?? null, lotExpiresOn: lot?.expiresOn ?? null };
+    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null };
     level.onHand = after;
     if (lot) lot.onHand = movement.lotAfter = three(lot.onHand + movement.change);
     movements.push(movement);
     return movement;
   }
-  const movementView = (movement) => Object.fromEntries(Object.entries(movement).filter(([name]) => !["variantId", "key", "lotAfter"].includes(name)));
+  /** The code and the date a movement's lot has by now: it may have been corrected since. */
+  const lotOf = ({ lotId }) => ({ code: null, expiresOn: null, ...lots.lotBy(lotId) });
+  const shown = (movement) => Object.fromEntries(Object.entries(movement).filter(([name]) => !["variantId", "key", "lotAfter"].includes(name)));
+  const movementView = (movement) => ({ ...shown(movement), lotCode: lotOf(movement).code, lotExpiresOn: lotOf(movement).expiresOn });
 
   /** What the API says of a number typed for a product, or null. */
   function amountProblem(value, { fractional }, least) {
@@ -164,9 +167,10 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     if (!order) return problem(res, 404, "Not found");
     const items = db()
       .stock.movements.filter((m) => m.orderId === order.id)
-      .map(({ variantId, change, lotId, lotCode, lotExpiresOn }) => {
+      .map((movement) => {
+        const { variantId, change, lotId } = movement;
         const { productName, variantLabel, unitName } = rowOf(productOf(variantId), productOf(variantId).variants.find((v) => v.id === variantId));
-        return { variantId, productName, variantLabel, unitName, lotId, code: lotCode, expiresOn: lotExpiresOn, quantity: -change };
+        return { variantId, productName, variantLabel, unitName, lotId, code: lotOf(movement).code, expiresOn: lotOf(movement).expiresOn, quantity: -change };
       });
     return send(res, 200, { items });
   }

@@ -7838,6 +7838,35 @@ test("purchase orders: a refusal is not shown again once its page was left", asy
   await expect(page.getByText("Purchase order 1 ordered")).toBeVisible();
 });
 
+test("purchase orders: a save's refusal is not shown again once its page was left, and what was typed is kept", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await buyingBusiness(request);
+  await buy(request, acme, [{ variantId: flour.variantId, unitId: kg, contains: 1, quantity: 10, cost: 50 }]);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/purchase-orders/1");
+  await expect(page.getByRole("button", { name: "Order", exact: true })).toBeEnabled();
+  expect((await request.put(`${API}/suppliers/${acme}`, { headers: OWNER, data: { name: "Acme", active: false } })).status()).toBe(200);
+  const note = page.getByLabel("Note for the supplier (optional)");
+  await note.fill("Back gate");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const supplier = page.getByLabel("Supplier", { exact: true });
+  const refusal = page.getByRole("main").getByText("This supplier is retired");
+  await expect(refusal).toBeVisible();
+  await expect(supplier).toHaveAttribute("aria-invalid", "true");
+
+  await page.getByRole("link", { name: "← Purchase orders" }).click();
+  await page.getByRole("link", { name: "Suppliers" }).click();
+  await supplierRow(page, "Acme").getByRole("button", { name: "Restore" }).click();
+  await expect(supplierRow(page, "Acme")).toContainText("Active");
+  await page.getByRole("link", { name: "← Purchase orders" }).click();
+  await purchaseRow(page, 1).getByRole("link").click();
+  await expect(purchaseHeading(page, 1)).toBeVisible();
+  await expect(note).toHaveValue("Back gate");
+  await expect(refusal).toHaveCount(0);
+  await expect(supplier).toHaveAttribute("aria-invalid", "false");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Purchase order 1 saved")).toBeVisible();
+});
+
 test("suppliers: those in use come first, from the first look at them", async ({ browser, baseURL, request }) => {
   await freshBusiness(request);
   const acme = await addSupplier(request, { name: "Acme" });

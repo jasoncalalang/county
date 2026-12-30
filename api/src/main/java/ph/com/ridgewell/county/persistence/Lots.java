@@ -5,7 +5,11 @@ import static ph.com.ridgewell.county.persistence.StockMoves.within;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
 import java.util.Objects;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -62,30 +66,24 @@ public class Lots {
   @Transactional
   public Outcome remove(String subject, long lotId, Requests.Adjustment input) {
     var caller = tenants.caller(subject);
-    long variantId =
-        StockLots.variantOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
-    var product = StockMoves.productOf(caller.tenantId(), variantId);
+    var of = of(caller, lotId);
     var reason =
         StockRules.Reason.byHand(input.reason())
             .filter(r -> !r.adds())
             .orElseThrow(() -> Refusal.field("reason", LotRules.WRITTEN_OFF));
-    boolean fractional = StockMoves.fractional(product);
+    boolean fractional = StockMoves.fractional(of.product());
     var quantity =
         within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
     var by = reason.change(quantity);
-    var key = StockMoves.Key.of(input.idempotencyKey(), reason, input.note());
-    return outcome(
-        moves.move(
-            product,
-            variantId,
-            key,
-            m -> Objects.equals(m.lotId, lotId) && m.change.compareTo(by) == 0,
-            (level, at) -> {
-              checkLotsTracked(product);
-              StockLot lot = StockLot.findById(lotId);
-              LotRules.checkInLot(lot.onHand, quantity);
-              return levels.moveLot(level, lot, key.change(by), caller, at);
-            }));
+    return moveLot(
+        caller,
+        of,
+        StockMoves.Key.of(input.idempotencyKey(), reason, input.note()),
+        m -> m.change.compareTo(by) == 0,
+        onHand -> {
+          LotRules.checkInLot(onHand, quantity);
+          return by;
+        });
   }
 
   /**
@@ -95,27 +93,48 @@ public class Lots {
   @Transactional
   public Outcome count(String subject, long lotId, Requests.StockCount input) {
     var caller = tenants.caller(subject);
+    var of = of(caller, lotId);
+    boolean fractional = StockMoves.fractional(of.product());
+    var counted = within("counted", () -> StockRules.total(input.counted(), fractional));
+    return moveLot(
+        caller,
+        of,
+        StockMoves.Key.of(input.idempotencyKey(), StockRules.Reason.COUNT, input.note()),
+        m -> m.lotAfter().compareTo(counted) == 0,
+        onHand -> {
+          if (onHand.compareTo(input.expectedOnHand()) != 0)
+            throw Refusal.conflict(
+                "This lot now holds " + Quantity.wire(onHand).toPlainString());
+          return counted.subtract(onHand);
+        });
+  }
+
+  /** A lot of the business by its id, not loaded, with its variant and the product, held. */
+  private record OfLot(long lotId, long variantId, Product product) {}
+
+  private static OfLot of(Caller caller, long lotId) {
     long variantId =
         StockLots.variantOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
-    var product = StockMoves.productOf(caller.tenantId(), variantId);
-    boolean fractional = StockMoves.fractional(product);
-    var counted = within("counted", () -> StockRules.total(input.counted(), fractional));
-    var key =
-        StockMoves.Key.of(input.idempotencyKey(), StockRules.Reason.COUNT, input.note());
+    return new OfLot(lotId, variantId, StockMoves.productOf(caller.tenantId(), variantId));
+  }
+
+  /** Moves one lot, loaded once its level is held, by what the rule makes of what is in it. */
+  private Outcome moveLot(
+      Caller caller,
+      OfLot of,
+      StockMoves.Key key,
+      Predicate<StockMovement> sameQuantity,
+      UnaryOperator<BigDecimal> by) {
     return outcome(
         moves.move(
-            product,
-            variantId,
+            of.product(),
+            of.variantId(),
             key,
-            m -> Objects.equals(m.lotId, lotId) && m.lotAfter().compareTo(counted) == 0,
+            m -> Objects.equals(m.lotId, of.lotId()) && sameQuantity.test(m),
             (level, at) -> {
-              checkLotsTracked(product);
-              StockLot lot = StockLot.findById(lotId);
-              if (lot.onHand.compareTo(input.expectedOnHand()) != 0)
-                throw Refusal.conflict(
-                    "This lot now holds " + Quantity.wire(lot.onHand).toPlainString());
-              return levels.moveLot(
-                  level, lot, key.change(counted.subtract(lot.onHand)), caller, at);
+              checkLotsTracked(of.product());
+              StockLot lot = StockLot.findById(of.lotId());
+              return levels.moveLot(level, lot, key.change(by.apply(lot.onHand)), caller, at);
             }));
   }
 
@@ -131,6 +150,8 @@ public class Lots {
     return new Outcome(
         moved.replay(),
         new Results.LotChange(
-            left.level(), LotLists.row(lot, movement.variantId, Quotes.today(moved.at())), left.movement()));
+            left.level(),
+            LotLists.row(lot, movement.variantId, Quotes.today(moved.at())),
+            left.movement()));
   }
 }

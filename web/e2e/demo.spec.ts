@@ -4992,3 +4992,22 @@ test("phone: a name, a label and a unit with no space do not widen a dashboard p
     await expectFits(page, path);
   }
 });
+
+/** The width of A4 inside its margins of 15 mm, which the printout has. */
+const PAPER = 680;
+
+test("the printout of the production run fits the paper with a name, a label and a unit that have no space", async ({ browser, baseURL, request }) => {
+  const link = await wideBusiness(request);
+  await confirmOrder(request, await placeOrder(request, link, [[WIDE_NAME, 9999]]));
+  const page = await signedIn(browser, baseURL!, PAPER);
+  await page.goto("/production-run");
+  await expect(page.getByRole("cell", { name: WIDE_NAME })).toBeVisible();
+
+  await page.emulateMedia({ media: "print" });
+  await shot(page, "wide-printout");
+  await expectFits(page, "the printout");
+  const table = page.getByRole("table");
+  const paper = (await table.locator("xpath=..").boundingBox())!.width;
+  const width = (await table.boundingBox())!.width;
+  expect(width, `the table is ${width} px wide in ${paper} px of paper`).toBeLessThanOrEqual(paper);
+});

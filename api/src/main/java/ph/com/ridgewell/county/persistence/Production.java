@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.stream.Stream;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.RecipeRules;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -35,6 +34,7 @@ public class Production {
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject ProductionLists lists;
+  @Inject ProductionReplays replays;
   @Inject Recipes recipes;
   @Inject Tenants tenants;
 
@@ -67,14 +67,8 @@ public class Production {
     long tenant = caller.tenantId();
     var goods = held(tenant, variants(input));
     var tracked = tracked(levels.held(tenant, goods.keySet()), goods);
-    var spent =
-        ProductionRun.<ProductionRun>find(
-                "tenantId = ?1 and idempotencyKey = ?2", tenant, input.idempotencyKey())
-            .firstResult();
-    if (spent != null) {
-      if (!made(spent, input)) throw Refusal.conflict("Idempotency key already used");
-      return new Outcome(true, lists.of(spent));
-    }
+    var spent = replays.of(tenant, input);
+    if (spent.isPresent()) return new Outcome(true, lists.of(spent.get()));
     Instant at = Times.now(clock);
     var batch = recipes.batches(tenant, List.of(input.variantId())).get(input.variantId());
     var made = goods.get(input.variantId());
@@ -87,30 +81,6 @@ public class Production {
     lines.forEach(line -> line.persist());
     move(run, tracked, lines, caller, at);
     return new Outcome(false, lists.of(run));
-  }
-
-  /**
-   * Whether this request made the run: the same of the same, whatever was at 0, which the run also
-   * has for an ingredient that was not sent.
-   */
-  private static boolean made(ProductionRun run, Requests.ProductionRecord input) {
-    var stored =
-        ProductionRunLine.<ProductionRunLine>list(
-                "tenantId = ?1 and runId = ?2", run.tenantId, run.id)
-            .stream()
-            .map(line -> new Requests.UsedIngredient(line.ingredientVariantId, line.used));
-    return run.variantId == input.variantId()
-        && run.produced.compareTo(input.produced()) == 0
-        && used(stored).equals(used(input.lines().stream()));
-  }
-
-  /** What went in, each as {@code variant quantity}, however the quantity was written. */
-  private static List<String> used(Stream<Requests.UsedIngredient> lines) {
-    return lines
-        .filter(line -> line.used().signum() != 0)
-        .map(line -> line.ingredientVariantId() + " " + line.used().stripTrailingZeros())
-        .sorted()
-        .toList();
   }
 
   /** How much of each ingredient went in, by variant: each once, and never what was made. */

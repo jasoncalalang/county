@@ -230,6 +230,16 @@ describe("the ingredients of a day", () => {
     expect(ingredientsOfDay(day({ ingredients: [porkNeeded] }))).toEqual({ needs: [porkNeeded], without: ["Longganisa"] });
   });
 
+  // Finding 3 of the review of PR B: they are for what is left to make.
+  it("leave out no row that is made, and still one whose rest is not known", () => {
+    const withoutOf = (left?: number | null) => {
+      const { lines } = day({});
+      return ingredientsOfDay(day({ ingredients: [porkNeeded], lines: [lines[0], { ...lines[1], left }] }))?.without;
+    };
+    expect(withoutOf(0)).toEqual([]);
+    for (const left of [2, null, undefined]) expect(withoutOf(left)).toEqual(["Longganisa"]);
+  });
+
   it("are not shown for an API release before recipes, nor for a day whose rows have none", () => {
     expect(ingredientsOfDay(day({}))).toBeNull();
     expect(ingredientsOfDay(day({ ingredients: [] }))).toBeNull();

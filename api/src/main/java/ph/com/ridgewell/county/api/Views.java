@@ -87,7 +87,9 @@ public final class Views {
       boolean fractional,
       @Schema(
               nullable = true,
-              description = "The price of its base unit; null when it comes in several variants")
+              description =
+                  "The price of its base unit, 0 while that never had one; null when it comes in"
+                      + " several variants")
           BigDecimal price,
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
@@ -293,7 +295,8 @@ public final class Views {
       boolean fractional,
       @Schema(description = "How many of the product's base unit it holds; 1 for the base unit")
           int contains,
-      BigDecimal price,
+      @Schema(description = "0 while it has never had a price; such a unit is not active")
+          BigDecimal price,
       @Schema(description = "A retired one cannot be ordered") boolean active) {}
 
   @Schema(name = "CatalogSellingUnitView")

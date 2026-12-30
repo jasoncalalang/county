@@ -63,6 +63,23 @@ public class OwnerCatalogResource {
   }
 
   @Requires(Access.OWNER)
+  @POST
+  @Path("products/not-for-sale")
+  @Operation(
+      description =
+          "Creates a product no reseller sees, such as an ingredient: its base unit has no price"
+              + " and is retired until it is given one")
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.Product.class)))
+  public Response notForSale(
+      @jakarta.validation.constraints.NotNull @Valid Inputs.NotForSale input) {
+    return Response.status(201)
+        .entity(CatalogViews.product(catalog.createNotForSale(subject(), input.toRequest())))
+        .build();
+  }
+
+  @Requires(Access.OWNER)
   @PUT
   @Path("products/{id}")
   @Operation(

@@ -99,6 +99,15 @@ public class Variants {
     return view(variant);
   }
 
+  /** Gives a product that is not for sale its first variant, with a base selling unit to match. */
+  void addNotForSale(Product product) {
+    var variant = new ProductVariant();
+    variant.tenantId = product.tenantId;
+    variant.productId = product.id;
+    variant.persist();
+    sellingUnits.addUnpricedBase(product, variant);
+  }
+
   /** Refuses an empty label where a product has this many variants, unless that is one. */
   private static void checkSeen(String label, int variants) {
     if (!VariantRules.allows(label, variants))

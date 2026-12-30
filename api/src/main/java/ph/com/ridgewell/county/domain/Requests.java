@@ -47,6 +47,9 @@ public final class Requests {
       Boolean active,
       BigDecimal minOrderQuantity) {}
 
+  /** A product that is not for sale: its name and unit, and nothing a reseller would see. */
+  public record NotForSale(String name, long unitId) {}
+
   /** A product's new name, unit, minimum and whether it is in use; its prices are its selling units'. */
   public record ProductEdit(
       String name, long unitId, Boolean active, BigDecimal minOrderQuantity) {}

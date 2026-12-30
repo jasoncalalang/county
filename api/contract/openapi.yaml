@@ -802,6 +802,20 @@ components:
           type: number
           exclusiveMinimum: 0
           multipleOf: 0.01
+    NotForSale:
+      type: object
+      required:
+      - name
+      - unitId
+      properties:
+        name:
+          type: string
+          pattern: \S
+          maxLength: 80
+        unitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
     OpenInvitationView:
       type: object
       properties:
@@ -1361,7 +1375,8 @@ components:
           type:
           - number
           - "null"
-          description: The price of its base unit; null when it comes in several variants
+          description: "The price of its base unit, 0 while that never had one; null\
+            \ when it comes in several variants"
         active:
           type: boolean
         minOrderQuantity:
@@ -1784,6 +1799,7 @@ components:
             unit
         price:
           type: number
+          description: 0 while it has never had a price; such a unit is not active
         active:
           type: boolean
           description: A retired one cannot be ordered
@@ -3672,6 +3688,33 @@ paths:
         "400":
           description: Bad Request
       summary: Product
+      security:
+      - SecurityScheme: []
+  /api/products/not-for-sale:
+    post:
+      description: "Creates a product no reseller sees, such as an ingredient: its\
+        \ base unit has no price and is retired until it is given one"
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotForSale"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Not For Sale
       security:
       - SecurityScheme: []
   /api/products/{id}:

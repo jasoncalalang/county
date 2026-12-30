@@ -67,6 +67,19 @@ public class SellingUnits {
     SellingUnit.flush();
   }
 
+  /** The same with no price, so not on sale. */
+  void addUnpricedBase(Product product, ProductVariant variant) {
+    var base = new SellingUnit();
+    base.tenantId = product.tenantId;
+    base.variantId = variant.id;
+    base.unitId = product.unitId;
+    base.contains = 1;
+    base.price = BigDecimal.ZERO;
+    base.active = false;
+    base.persist();
+    SellingUnit.flush();
+  }
+
   /**
    * Adds a bigger unit to a variant of a product, under the product's write lock: of two at once
    * the second sees what the first one added.

@@ -94,6 +94,24 @@ public class Catalog {
     return saved;
   }
 
+  /** Creates a product that is not for sale, in use: its variant has no price until it is sold. */
+  @Transactional
+  public Results.Product createNotForSale(String subject, Requests.NotForSale input) {
+    var caller = tenants.caller(subject);
+    var product = new Product();
+    product.tenantId = caller.tenantId();
+    write(product, unit(product, input.unitId()), input.name(), null);
+    variants.addNotForSale(product);
+    var saved = view(product);
+    auditLog.record(
+        caller,
+        Times.now(clock),
+        Audit.Action.PRODUCT_CREATED,
+        Audit.Target.product(saved.id()),
+        AuditChanges.created(saved));
+    return saved;
+  }
+
   @Transactional
   public Results.Product updateProduct(String subject, long id, Requests.ProductEdit input) {
     var caller = tenants.caller(subject);

@@ -154,7 +154,8 @@ public final class AuditChanges {
     var values = nothing();
     values.put(Audit.Field.NAME, p.name());
     values.put(Audit.Field.UNIT, p.unit());
-    values.put(Audit.Field.PRICE, money(p.price()));
+    if (p.price() != null && !SellingUnitRules.unpriced(p.price()))
+      values.put(Audit.Field.PRICE, money(p.price()));
     values.put(Audit.Field.ACTIVE, flag(p.active()));
     values.put(Audit.Field.MIN_ORDER_QUANTITY, quantity(p.minOrderQuantity()));
     return values;

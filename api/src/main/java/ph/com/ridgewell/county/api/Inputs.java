@@ -104,6 +104,22 @@ public final class Inputs {
   }
 
   /**
+   * A product that is not for sale, such as what goes into a recipe. A price or a minimum is
+   * refused rather than ignored: whoever sends one means a product to sell.
+   */
+  public record NotForSale(
+      @NotBlank @Size(max = 80) @Storable String name,
+      @NotNull(message = "Choose a unit") @Positive Long unitId,
+      @Null(message = "A product that is not for sale has no price") @Schema(hidden = true)
+          BigDecimal price,
+      @Null(message = "A product that is not for sale has no minimum order") @Schema(hidden = true)
+          BigDecimal minOrderQuantity) {
+    Requests.NotForSale toRequest() {
+      return new Requests.NotForSale(name, unitId);
+    }
+  }
+
+  /**
    * A saved product. It has no price: a product is priced on its selling units, and a price sent
    * here is refused rather than ignored.
    */

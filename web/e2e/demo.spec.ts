@@ -5228,7 +5228,7 @@ for (const width of [1280, PHONE]) {
     await expect(page.getByText("1 without a lot")).toBeVisible();
     await expect(page.getByText("4 on hand, 0 promised, 4 available").first()).toBeVisible();
     await expect(movedLine(page, /Sorted into a lot.*\+3/)).toContainText("A1, expires 20 Feb 2027");
-    await expect(movedLine(page, /Sorted into a lot.*-3/)).toHaveCount(1);
+    await expect(movedLine(page, /Moved between lots and no lot.*-3/)).toHaveCount(1);
     await expectFits(page, "a variant with goods sorted");
 
     // The last of them goes into another lot, found expired, and there is nothing left to sort.
@@ -5264,8 +5264,9 @@ for (const width of [1280, PHONE]) {
     await page.goto(`/stock/${variantId}?product=${productId}`);
     await expect(page.getByText("11 on hand, 0 promised, 11 available").first()).toBeVisible();
     await expect(page.getByRole("region", { name: "Lots" })).toHaveCount(0);
-    await expect(movedLine(page, /Sorted into a lot.*-5/)).toContainText("A1, expires 20 Feb 2027");
-    await expect(movedLine(page, /Sorted into a lot.*-2/)).toContainText("OLD, expires 13 Feb 2027");
+    await expect(movedLine(page, /Taken out of the lot.*-5/)).toContainText("A1, expires 20 Feb 2027");
+    await expect(movedLine(page, /Taken out of the lot.*-2/)).toContainText("OLD, expires 13 Feb 2027");
+    await expect(movedLine(page, /Moved between lots and no lot/)).toHaveCount(2);
   });
 }
 

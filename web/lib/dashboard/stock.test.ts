@@ -135,8 +135,15 @@ describe("a line of a lot", () => {
     expect(historyLine({ ...delivered, reason: "received", resellerName: null }).to).toBeNull();
   });
 
-  it("says that goods were sorted", () => {
-    expect(historyLine({ reason: "lotted", change: 3, actorName: "Jason", actorRole: "owner" }).what).toBe("Sorted into a lot");
+  it("says whether goods went into the lot or out of it, and neither of the goods in none", () => {
+    const said = (change: number, lotId: number | null) => {
+      const moved = { reason: "lotted", change, lotId, actorName: "Jason", actorRole: "owner" as const };
+      return historyLine(moved).what;
+    };
+    expect(said(3, 21)).toBe("Sorted into a lot");
+    expect(said(-3, null)).toBe("Moved between lots and no lot");
+    expect(said(-5, 21)).toBe("Taken out of the lot");
+    expect(said(5, null)).toBe("Moved between lots and no lot");
   });
 });
 

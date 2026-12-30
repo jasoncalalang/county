@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.agroal.api.AgroalDataSource;
@@ -290,5 +291,47 @@ class SalesExportApiTest {
             "\"Hamonado\",\"pack\",3,660.00,\"'=1+1\"",
             "\"Rice\",\"kg\",1.5,149.99,\"\""),
         file("sales-by-product"));
+  }
+
+  // Plan PI13, A14
+  @Test
+  @TestSecurity(
+      user = "sales-not-for-sale",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-not-for-sale")})
+  void aProductThatIsNotForSaleIsInNoFileAndOnNoStatement() throws SQLException {
+    world("sales-not-for-sale");
+    long ana;
+    try (Connection c = source.getConnection()) {
+      long tenant =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "SELECT b.id FROM business b JOIN external_identity e ON e.user_id ="
+                      + " b.owner_user_id WHERE e.subject = 'sales-not-for-sale'"));
+      RecipeShop.notForSale(c, tenant, "Flour", "kg");
+      ana =
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "SELECT min(id) AS id FROM reseller WHERE tenant_id = ? AND name = 'Ana'",
+                  tenant));
+    }
+    assertEquals(3, file("sales-by-product").size());
+    for (String name :
+        List.of("orders", "sales-by-reseller", "sales-by-product", "sales-by-date")) {
+      String text = String.join("\n", file(name));
+      assertFalse(text.contains("Flour"), text);
+    }
+    String statement =
+        given()
+            .basePath("")
+            .get("/api/resellers/" + ana + "/statement?from=2026-12-01&to=2026-12-31")
+            .then()
+            .statusCode(200)
+            .body("orders.size()", is(2))
+            .extract()
+            .asString();
+    assertFalse(statement.contains("Flour"), statement);
   }
 }

@@ -588,4 +588,26 @@ class ProductImportApiTest {
         .body("lines.variantLabel", contains(""))
         .body("total", is(240.0f));
   }
+
+  // Plan PI13, A14
+  @Test
+  @TestSecurity(
+      user = "import-products-not-for-sale",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "import-products-not-for-sale")})
+  void aRowHasAPriceAndTheNameOfAProductThatIsNotForSaleIsTaken() throws SQLException {
+    long tenant = business("import-products-not-for-sale");
+    try (Connection c = source.getConnection()) {
+      RecipeShop.notForSale(c, tenant, "Flour", "kg");
+    }
+    var before = stored(tenant);
+    var unpriced =
+        postProducts(
+            body(UUID.randomUUID(), "{\"name\":\"Pork\"," + inUnit("kg") + ",\"active\":false}"));
+    unpriced.then().statusCode(422).body("errors.keySet()", contains("rows[0].price"));
+    var taken = postProducts(body(UUID.randomUUID(), product("flour", "kg", "50")));
+    taken.then().statusCode(422);
+    assertEquals(Map.of("rows[0].name", TAKEN), taken.jsonPath().getMap("errors"));
+    assertEquals(before, stored(tenant));
+  }
 }

@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.RecipeApi.createNotForSale;
@@ -14,6 +15,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -189,5 +191,93 @@ class NotForSaleApiTest {
     edit(pork.product(), pork.unit(), priced("50", false)).then().statusCode(200);
     edit(pork.product(), pork.unit(), "{\"price\":55}").then().statusCode(200);
     assertEquals(List.of("Kilo 1 55.00 false"), sold(pork.product()));
+  }
+
+  private static ValidatableResponse priceList(String token) {
+    return given().basePath("").get("/api/order/" + token).then().statusCode(200);
+  }
+
+  // A10
+  @Test
+  @TestSecurity(
+      user = "not-for-sale-sold",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "not-for-sale-sold")})
+  void aPriceWithActivePutsTheUnitOnEveryResellersListAndRecordsBoth() throws SQLException {
+    var s = recipeShop("not-for-sale-sold");
+    var pork = s.pork();
+    for (String price : List.of("0", "0.00", "-1"))
+      edit(pork.product(), pork.unit(), priced(price, true))
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains("price"));
+    edit(pork.product(), pork.unit(), "{\"active\":true}")
+        .then()
+        .statusCode(422)
+        .body("errors.keySet()", contains("price"));
+    assertEquals(List.of("Kilo 1 0.00 false"), sold(pork.product()));
+
+    edit(pork.product(), pork.unit(), priced("50", true))
+        .then()
+        .statusCode(200)
+        .body("price", is(50.0f))
+        .body("active", is(true));
+    priceList(s.shop().benToken())
+        .body(
+            "products.find { it.name == 'Pork' }.sellingUnits.id",
+            contains(Math.toIntExact(pork.unit())))
+        .body("products.find { it.name == 'Pork' }.sellingUnits.price", contains(50.0f));
+    try (Connection c = source.getConnection()) {
+      var entry = AuditRows.only(c, s.tenant());
+      assertEquals("selling_unit_updated", entry.get("action"));
+      assertEquals(
+          List.of("price 0.00 -> 50.00", "active false -> true"),
+          AuditRows.changes(c, TestSql.id(entry)));
+    }
+  }
+
+  // A11
+  @Test
+  void aResellersPriceListHasNoProductThatIsNotForSaleAndNoFieldOfOne() throws SQLException {
+    var s = recipeShop("not-for-sale-list-" + UUID.randomUUID());
+    try (Connection c = source.getConnection()) {
+      CaseShop.putOnTier(
+          c, s.shop().rosa(), SellingUnitFixtures.tier(c, s.tenant(), "Gold"));
+    }
+    for (String token : List.of(s.shop().rosaToken(), s.shop().benToken()))
+      priceList(token)
+          .body("products.name", contains("Tocino", "Longganisa", "Puto"))
+          .body(
+              "keySet()",
+              containsInAnyOrder(
+                  "businessName",
+                  "resellerName",
+                  "deliveryDate",
+                  "cutoff",
+                  "orderingOpen",
+                  "opensAt",
+                  "closesAt",
+                  "products",
+                  "recentOrders"))
+          .body(
+              "products[0].keySet()",
+              containsInAnyOrder(
+                  "id",
+                  "name",
+                  "unit",
+                  "fractional",
+                  "minOrderQuantity",
+                  "orderedQuantity",
+                  "sellingUnits"))
+          .body(
+              "products[0].sellingUnits[0].keySet()",
+              containsInAnyOrder(
+                  "id",
+                  "variantId",
+                  "variantLabel",
+                  "unit",
+                  "fractional",
+                  "contains",
+                  "price"));
   }
 }

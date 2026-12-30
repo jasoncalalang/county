@@ -92,6 +92,14 @@ public class ReceivingLists {
         .toList();
   }
 
+  /** Whether nothing more is to come of a purchase order, with what this transaction received. */
+  static boolean complete(PurchaseOrder order) {
+    List<PurchaseOrderLine> lines =
+        PurchaseOrderLine.list("tenantId = ?1 and poId = ?2", order.tenantId, order.id);
+    return progress(lines, received(order.tenantId, List.of(order.id)))
+        == PurchaseRules.Progress.FULLY;
+  }
+
   private static PurchaseRules.Progress progress(
       List<PurchaseOrderLine> lines, Map<Long, BigDecimal> received) {
     return PurchaseRules.progress(

@@ -167,10 +167,15 @@ public class PurchaseOrders {
   private Purchases.Order ended(
       Caller caller, PurchaseRules.Status status, Audit.Action action, PurchaseOrder order) {
     Instant now = Times.now(clock);
+    end(order, status, caller, now);
+    return recorded(caller, now, action, order);
+  }
+
+  /** Writes to a held purchase order that this caller is done with it, whatever it was done by. */
+  static void end(PurchaseOrder order, PurchaseRules.Status status, Caller caller, Instant now) {
     order.status = status.wire();
     order.closedByUserId = caller.userId();
     order.closedAt = now;
-    return recorded(caller, now, action, order);
   }
 
   /** Writes what was done to a purchase order, records it, and answers what is stored. */

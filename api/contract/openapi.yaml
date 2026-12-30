@@ -1968,6 +1968,18 @@ components:
           anyOf:
           - $ref: "#/components/schemas/Instant"
           - type: "null"
+        closedByName:
+          type:
+          - string
+          - "null"
+          description: "Who closed or cancelled it, or received the last of it"
+        closedByRole:
+          type:
+          - string
+          - "null"
+          enum:
+          - owner
+          - staff
         lines:
           type: array
           items:

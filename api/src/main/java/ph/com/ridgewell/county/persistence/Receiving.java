@@ -39,7 +39,7 @@ public class Receiving {
 
   /**
    * Writes down what came for an ordered purchase order, and adds what is tracked of it to what is
-   * on hand. The key is read under the purchase order's lock and before every refusal but the
+   * on hand; the last of it closes the purchase order. The key is read under the purchase order's lock and before every refusal but the
    * 404 of a purchase order that is not there, so a replay is answered whatever became of it since.
    */
   @Transactional
@@ -63,6 +63,10 @@ public class Receiving {
       var level = held.get(each.goods().line().variantId);
       if (level != null) move(level, each, receipt, caller);
     }
+    var status =
+        PurchaseOrders.moved(
+            order, now -> PurchaseRules.received(now, ReceivingLists.complete(order)));
+    if (status == PurchaseRules.Status.CLOSED) PurchaseOrders.end(order, status, caller, at);
     PurchaseReceipt.flush();
     return new Outcome(false, ReceivingLists.shown(order));
   }

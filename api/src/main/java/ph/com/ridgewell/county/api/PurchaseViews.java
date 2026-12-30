@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.Purchases;
 
@@ -49,6 +50,9 @@ public final class PurchaseViews {
       Instant createdAt,
       @Schema(nullable = true) Instant orderedAt,
       @Schema(nullable = true, description = "When it was closed or cancelled") Instant closedAt,
+      @Schema(nullable = true, description = "Who closed or cancelled it, or received the last of it")
+          String closedByName,
+      @Schema(nullable = true, enumeration = {"owner", "staff"}) String closedByRole,
       List<PurchaseOrderLine> lines) {}
 
   @Schema(
@@ -70,6 +74,7 @@ public final class PurchaseViews {
       @Schema(description = "The quantity in the product's own unit") BigDecimal baseQuantity) {}
 
   static PurchaseOrder order(Purchases.Order o) {
+    var closed = Optional.ofNullable(o.closed());
     return new PurchaseOrder(
         o.id(),
         o.number(),
@@ -82,7 +87,9 @@ public final class PurchaseViews {
         o.total(),
         o.createdAt(),
         o.orderedAt(),
-        o.closedAt(),
+        closed.map(Purchases.Closed::at).orElse(null),
+        closed.map(Purchases.Closed::byName).orElse(null),
+        closed.map(by -> by.byRole().wire()).orElse(null),
         o.lines().stream().map(PurchaseViews::line).toList());
   }
 

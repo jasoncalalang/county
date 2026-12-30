@@ -11,6 +11,7 @@ import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Role;
 import ph.com.ridgewell.county.domain.Wire;
 
 /** What is read of the suppliers and of what is ordered of them (plan PI14). It locks nothing. */
@@ -154,8 +155,17 @@ public class PurchaseLists {
         o.total,
         o.createdAt,
         o.orderedAt,
-        o.closedAt,
+        closed(o),
         lines.stream().map(PurchaseLists::line).toList());
+  }
+
+  private static Purchases.Closed closed(PurchaseOrder order) {
+    if (order.closedByUserId == null) return null;
+    long owner = Business.<Business>findById(order.tenantId).ownerUserId;
+    return new Purchases.Closed(
+        order.closedAt,
+        AppUser.<AppUser>findById(order.closedByUserId).displayName,
+        order.closedByUserId == owner ? Role.OWNER : Role.STAFF);
   }
 
   private static Purchases.OrderLine line(PurchaseOrderLine l) {

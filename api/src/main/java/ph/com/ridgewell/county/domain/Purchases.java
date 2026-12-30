@@ -41,7 +41,10 @@ public final class Purchases {
   /** What a draft says; the date is null for none, and the note for what was left out. */
   public record Draft(long supplierId, LocalDate expectedOn, String note, List<Line> lines) {}
 
-  /** A purchase order as it is stored; the supplier's name is the captured one once ordered. */
+  /**
+   * A purchase order as it is stored; the supplier's name is the captured one once ordered, and
+   * {@code closed} is null while it is a draft or ordered.
+   */
   public record Order(
       long id,
       long number,
@@ -54,8 +57,11 @@ public final class Purchases {
       BigDecimal total,
       Instant createdAt,
       Instant orderedAt,
-      Instant closedAt,
+      Closed closed,
       List<OrderLine> lines) {}
+
+  /** When a purchase order was closed or cancelled, and by whom. */
+  public record Closed(Instant at, String byName, Role byRole) {}
 
   /** A line of a purchase order, as the catalog called it when the draft was last saved. */
   public record OrderLine(

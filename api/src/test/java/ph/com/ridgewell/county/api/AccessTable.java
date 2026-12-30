@@ -44,6 +44,7 @@ final class AccessTable {
           "GET production-run",
           "GET products",
           "GET products/{id}/stock",
+          "GET products/{id}/variants/{variantId}/recipe",
           "GET stock",
           "GET stock/{variantId}/open-orders",
           "GET stock/{variantId}/movements",
@@ -67,6 +68,9 @@ final class AccessTable {
     for (String operation :
         new String[] {
           "POST products",
+          "POST products/not-for-sale",
+          "PUT products/{id}/variants/{variantId}/recipe",
+          "DELETE products/{id}/variants/{variantId}/recipe",
           "PUT products/{id}",
           "POST price-tiers",
           "PUT price-tiers/{id}",
@@ -146,6 +150,7 @@ final class AccessTable {
       case "PUT settings/delivery-calendar/cutoffs" -> "{\"cutoffs\":[]}";
       case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[]}";
       case "POST products" -> product;
+      case "POST products/not-for-sale" -> "{\"unitId\":1,\"name\":\"Walk ingredient\"}";
       case "PUT products/{id}" -> "{\"name\":\"Walk product\",\"unitId\":1}";
       case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
       case "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->
@@ -165,6 +170,8 @@ final class AccessTable {
       case "POST units" -> "{\"name\":\"Walk unit\",\"fractional\":false}";
       case "PUT units/{id}" -> "{\"name\":\"Walked unit\",\"active\":true}";
       case "POST products/{id}/variants" -> "{\"label\":\"Walk 500 g\",\"price\":220}";
+      case "PUT products/{id}/variants/{variantId}/recipe" ->
+          "{\"yield\":48,\"lines\":[{\"ingredientVariantId\":1,\"quantity\":10}]}";
       case "PUT products/{id}/variants/{variantId}" -> "{\"label\":\"Walk 1 kg\",\"active\":true}";
       case "POST products/{id}/stock-tracking/start" ->
           "{\"counts\":[{\"variantId\":1,\"counted\":5,\"expectedCommitted\":0}]}";

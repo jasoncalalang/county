@@ -27,9 +27,9 @@ class AuditTest {
       assertNotNull(action.kind(), action.name());
       perArea.merge(action.area(), 1, Integer::sum);
     }
-    assertEquals(37, Action.values().length);
+    assertEquals(39, Action.values().length);
     assertEquals(
-        Map.of(Area.CATALOG, 18, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
+        Map.of(Area.CATALOG, 20, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
         perArea);
   }
 
@@ -62,6 +62,10 @@ class AuditTest {
     assertEquals(Kind.VARIANT, Action.LOT_CORRECTED.kind());
     assertEquals(Area.CATALOG, Action.REORDER_POINT_CHANGED.area());
     assertEquals(Kind.VARIANT, Action.REORDER_POINT_CHANGED.kind());
+    assertEquals(Area.CATALOG, Action.RECIPE_SAVED.area());
+    assertEquals(Kind.VARIANT, Action.RECIPE_SAVED.kind());
+    assertEquals(Area.CATALOG, Action.RECIPE_REMOVED.area());
+    assertEquals(Kind.VARIANT, Action.RECIPE_REMOVED.kind());
     assertEquals(Area.RESELLERS, Action.RESELLER_TIER_CHANGED.area());
     assertEquals(Kind.RESELLER, Action.RESELLER_TIER_CHANGED.kind());
     assertEquals(Kind.RESELLER, Action.RESELLER_LINK_REISSUED.kind());
@@ -171,6 +175,17 @@ class AuditTest {
     assertThrows(IllegalArgumentException.class, () -> new Change(Field.RESELLER_NAME, null, "Rosa"));
     assertThrows(
         IllegalArgumentException.class, () -> new Change(Field.RESELLER_MOBILE, "+639171234567", null));
+  }
+
+  // Plan PI13, A21
+  @Test
+  void whatGoesIntoARecipeIsRecordedAsChangedWithNoValueAndItsYieldWithOne() {
+    assertEquals(
+        new Change(Field.RECIPE_INGREDIENTS, null, null), Change.changed(Field.RECIPE_INGREDIENTS));
+    assertThrows(
+        IllegalArgumentException.class, () -> new Change(Field.RECIPE_INGREDIENTS, null, "Pork"));
+    assertEquals("48", new Change(Field.RECIPE_YIELD, null, "48").to());
+    assertThrows(IllegalArgumentException.class, () -> Change.changed(Field.RECIPE_YIELD));
   }
 
   @Test

@@ -5,6 +5,8 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.edit;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.priced;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -208,5 +210,80 @@ class SellingUnitTierPriceApiTest {
       unknown.then().statusCode(404).body("detail", is("Not found"));
     assertEquals(List.of(), stored(s.ham(), s.tier()));
     set(s.ham(), s.crate(), s.tier(), "2200").then().statusCode(200);
+  }
+
+  // Plan PI13, A13
+  @Test
+  @TestSecurity(
+      user = "selling-tier-unpriced",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-unpriced")})
+  void aUnitThatNeverHadAPriceIsOnNoTierAndTakesNoTierPrice() throws SQLException {
+    RecipeShop s;
+    long gold;
+    try (Connection c = source.getConnection()) {
+      s = RecipeShop.make(c, "selling-tier-unpriced");
+      gold = SellingUnitFixtures.tier(c, s.tenant(), "Gold");
+    }
+    var pork = s.pork();
+    prices(gold)
+        .then()
+        .statusCode(200)
+        .body("products.productName", contains("Tocino", "Tocino", "Longganisa", "Puto"));
+    set(pork.product(), pork.unit(), gold, "45")
+        .then()
+        .statusCode(409)
+        .body("detail", is("Give this unit a price first"));
+    assertEquals(List.of(), stored(pork.product(), gold));
+    clear(pork.product(), pork.unit(), gold).then().statusCode(204);
+
+    edit(pork.product(), pork.unit(), priced("50", true)).then().statusCode(200);
+    set(pork.product(), pork.unit(), gold, "45")
+        .then()
+        .statusCode(200)
+        .body("products.productName[-1]", is("Pork"))
+        .body("products[-1].basePrice", is(50.0f))
+        .body("products[-1].tierPrice", is(45.0f));
+  }
+
+  // Plan PI13, A41
+  @Test
+  @TestSecurity(
+      user = "selling-tier-sack",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "selling-tier-sack")})
+  void aBiggerUnitForSaleHasATierPriceUnderABaseThatNeverHadOne() throws SQLException {
+    RecipeShop s;
+    long gold;
+    long sack;
+    try (Connection c = source.getConnection()) {
+      s = RecipeShop.make(c, "selling-tier-sack");
+      gold = SellingUnitFixtures.tier(c, s.tenant(), "Gold");
+      long unit = UnitFixtures.unit(c, s.tenant(), "Sack of 25", false);
+      sack = SellingUnitFixtures.bigger(c, s.pork().product(), unit, 25, "1200");
+    }
+    var pork = s.pork();
+    prices(gold)
+        .then()
+        .statusCode(200)
+        .body("products.productName[-1]", is("Pork"))
+        .body("products[-1].sellingUnitId", is(i(pork.unit())))
+        .body("products[-1].basePrice", is(0.0f))
+        .body("products[-1].tierPrice", nullValue())
+        .body("products[-1].sellingUnits.sellingUnitId", contains(i(sack)))
+        .body("products[-1].sellingUnits.basePrice", contains(1200.0f))
+        .body("products[-1].sellingUnits.tierPrice", contains(nullValue()));
+    set(pork.product(), sack, gold, "1100")
+        .then()
+        .statusCode(200)
+        .body("products[-1].tierPrice", nullValue())
+        .body("products[-1].sellingUnits.tierPrice", contains(1100.0f));
+    set(pork.product(), pork.unit(), gold, "45").then().statusCode(409);
+    assertEquals(List.of(sack + " 1100.00"), stored(pork.product(), gold));
+    clear(pork.product(), sack, gold).then().statusCode(204);
+    prices(gold)
+        .then()
+        .statusCode(200)
+        .body("products[-1].sellingUnits.tierPrice", contains(nullValue()));
   }
 }

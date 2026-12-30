@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
 /** What a bigger unit of a variant may contain, and which units may be one (plan PI9, D2). */
@@ -31,5 +32,13 @@ class SellingUnitRulesTest {
     assertTrue(SellingUnitRules.fractionsFit(false, false), "a case of packs");
     assertTrue(SellingUnitRules.fractionsFit(true, false), "a sack of kilos");
     assertTrue(SellingUnitRules.fractionsFit(true, true), "a fractional unit of kilos");
+  }
+
+  // PI13, A3
+  @Test
+  void aPriceOfNothingIsNoPrice() {
+    assertTrue(SellingUnitRules.unpriced(BigDecimal.ZERO), "0");
+    assertTrue(SellingUnitRules.unpriced(new BigDecimal("0.00")), "0.00, as it is stored");
+    assertFalse(SellingUnitRules.unpriced(new BigDecimal("0.01")), "0.01");
   }
 }

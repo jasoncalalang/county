@@ -16,9 +16,8 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.Catalog;
-import ph.com.ridgewell.county.persistence.ProductionRuns;
 
-/** The owner's products and the production run. Tenant comes from the verified subject. */
+/** The owner's products. Tenant comes from the verified subject. */
 @Path("/")
 @Authenticated
 @Produces("application/json")
@@ -27,7 +26,6 @@ public class OwnerCatalogResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
   @Context UriInfo uri;
   @Inject Catalog catalog;
-  @Inject ProductionRuns productionRuns;
 
   private String subject() {
     return Subjects.of(identity);
@@ -63,22 +61,33 @@ public class OwnerCatalogResource {
   }
 
   @Requires(Access.OWNER)
+  @POST
+  @Path("products/not-for-sale")
+  @Operation(
+      description =
+          "Creates a product no reseller sees, such as an ingredient: its base unit has no price"
+              + " and is retired until it is given one")
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.Product.class)))
+  public Response notForSale(
+      @jakarta.validation.constraints.NotNull @Valid Inputs.NotForSale input) {
+    return Response.status(201)
+        .entity(CatalogViews.product(catalog.createNotForSale(subject(), input.toRequest())))
+        .build();
+  }
+
+  @Requires(Access.OWNER)
   @PUT
   @Path("products/{id}")
   @Operation(
       description =
           "409 for another unit once an order or a quote has a line of the product, one of its"
-              + " variants is sold by a bigger unit, or its stock has been counted")
+              + " variants is sold by a bigger unit, its stock has been counted, or a recipe makes or"
+              + " uses it")
   public Views.Product product(
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.ProductEdit input) {
     return CatalogViews.product(catalog.updateProduct(subject(), id, input.toRequest()));
-  }
-
-  @Requires(Access.MEMBER)
-  @GET
-  @Path("production-run")
-  public Views.ProductionRun production(@QueryParam("date") String date) {
-    return CatalogViews.productionRun(productionRuns.of(subject(), date));
   }
 }

@@ -33,6 +33,7 @@ final class AuditTable {
   private static Map<String, List<Action>> recorded() {
     Map<String, List<Action>> rows = new LinkedHashMap<>();
     rows.put("POST products", List.of(Action.PRODUCT_CREATED));
+    rows.put("POST products/not-for-sale", List.of(Action.PRODUCT_CREATED));
     rows.put("PUT products/{id}", List.of(Action.PRODUCT_UPDATED));
     rows.put("POST price-tiers", List.of(Action.PRICE_TIER_CREATED));
     rows.put("PUT price-tiers/{id}", List.of(Action.PRICE_TIER_UPDATED));
@@ -41,6 +42,8 @@ final class AuditTable {
     rows.put("PUT units/{id}", List.of(Action.UNIT_UPDATED));
     rows.put("POST products/{id}/variants", List.of(Action.VARIANT_CREATED));
     rows.put("PUT products/{id}/variants/{variantId}", List.of(Action.VARIANT_UPDATED));
+    rows.put("PUT products/{id}/variants/{variantId}/recipe", List.of(Action.RECIPE_SAVED));
+    rows.put("DELETE products/{id}/variants/{variantId}/recipe", List.of(Action.RECIPE_REMOVED));
     rows.put("POST products/{id}/stock-tracking/start", List.of(Action.STOCK_TRACKING_STARTED));
     rows.put("POST products/{id}/stock-tracking/stop", List.of(Action.STOCK_TRACKING_STOPPED));
     rows.put("POST products/{id}/lot-tracking/start", List.of(Action.LOT_TRACKING_STARTED));

@@ -12,6 +12,7 @@ import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.LotRules;
+import ph.com.ridgewell.county.domain.RecipeRules;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
 import ph.com.ridgewell.county.domain.StockRules;
@@ -100,6 +101,22 @@ public final class Inputs {
           BigDecimal minOrderQuantity) {
     Requests.Product toRequest() {
       return new Requests.Product(name, unitId, price, active, minOrderQuantity);
+    }
+  }
+
+  /**
+   * A product that is not for sale, such as what goes into a recipe. A price or a minimum is
+   * refused rather than ignored: whoever sends one means a product to sell.
+   */
+  public record NotForSale(
+      @NotBlank @Size(max = 80) @Storable String name,
+      @NotNull(message = "Choose a unit") @Positive Long unitId,
+      @Null(message = "A product that is not for sale has no price") @Schema(hidden = true)
+          BigDecimal price,
+      @Null(message = "A product that is not for sale has no minimum order") @Schema(hidden = true)
+          BigDecimal minOrderQuantity) {
+    Requests.NotForSale toRequest() {
+      return new Requests.NotForSale(name, unitId);
     }
   }
 
@@ -354,6 +371,29 @@ public final class Inputs {
       return rows.stream().map(Reseller::toRequest).toList();
     }
   }
+
+  /** A whole recipe, replacing the one before. {@code StockRules} has the bounds of what it takes. */
+  public record Recipe(
+      @NotNull BigDecimal yield,
+      @NotNull
+          @Size(
+              min = 1,
+              max = RecipeRules.MAX_LINES,
+              message = "Use 1 to " + RecipeRules.MAX_LINES + " ingredients")
+          List<@NotNull @Valid RecipeLine> lines) {
+    Requests.Recipe toRequest() {
+      return new Requests.Recipe(
+          yield,
+          lines.stream()
+              .map(l -> new Requests.RecipeLine(l.ingredientVariantId(), l.quantity()))
+              .toList());
+    }
+  }
+
+  /** An ingredient, by its variant, and how much of it a batch takes. */
+  public record RecipeLine(
+      @NotNull(message = "Choose an ingredient") @Positive Long ingredientVariantId,
+      @NotNull BigDecimal quantity) {}
 
   /** A line of an order or a quote: a selling unit, and how many of it. */
   public record Line(

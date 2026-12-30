@@ -25,6 +25,7 @@ import ph.com.ridgewell.county.domain.UnitRules;
 public class Catalog {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject Recipes recipes;
   @Inject SellingUnits sellingUnits;
   @Inject Tenants tenants;
   @Inject Units units;
@@ -84,6 +85,11 @@ public class Catalog {
     var unit = unit(product, input.unitId());
     write(product, unit, input.name(), input.minOrderQuantity());
     variants.add(product, "", Money.price(input.price()));
+    return created(caller, at, product);
+  }
+
+  /** Records a product just created, and answers it. */
+  private Results.Product created(Caller caller, Instant at, Product product) {
     var saved = view(product);
     auditLog.record(
         caller,
@@ -92,6 +98,17 @@ public class Catalog {
         Audit.Target.product(saved.id()),
         AuditChanges.created(saved));
     return saved;
+  }
+
+  /** Creates a product that is not for sale, in use: its variant has no price until it is sold. */
+  @Transactional
+  public Results.Product createNotForSale(String subject, Requests.NotForSale input) {
+    var caller = tenants.caller(subject);
+    var product = new Product();
+    product.tenantId = caller.tenantId();
+    write(product, unit(product, input.unitId()), input.name(), null);
+    variants.addNotForSale(product);
+    return created(caller, Times.now(clock), product);
   }
 
   @Transactional
@@ -120,16 +137,18 @@ public class Catalog {
   }
 
   /**
-   * Refuses another unit once a line, a bigger selling unit, in use or not, or a stock movement
-   * counts in this one. The product is held for writing: a movement that could still come needs
-   * it, or is of a delivery, whose order has a line.
+   * Refuses another unit once a line, a bigger selling unit, in use or not, a stock movement or a
+   * recipe counts in this one. The product is held for writing: a movement that could still come
+   * needs it, or is of a delivery, whose order has a line.
    */
-  private static void checkUnitChange(Product product, Results.Product before) {
+  private void checkUnitChange(Product product, Results.Product before) {
     if (onALine(product)) throw Refusal.conflict("Unit cannot change after ordering");
     if (before.sellingUnits().stream().anyMatch(s -> s.contains() > 1))
       throw Refusal.conflict("Base unit cannot change while the product has bigger selling units");
     if (StockMovement.ofProduct(product.tenantId, product.id))
       throw Refusal.conflict("Unit cannot change once stock has been counted");
+    if (recipes.use(product))
+      throw Refusal.conflict("Unit cannot change while a recipe makes or uses this product");
   }
 
   /** Whether an order or a quote has a line of the product, whose quantity its unit gave meaning. */

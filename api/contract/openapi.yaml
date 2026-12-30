@@ -11,7 +11,8 @@ components:
           $ref: "#/components/schemas/UUID"
     AuditChangeView:
       description: "A field the change set: what it was and what it became, null for\
-        \ nothing; a reseller's name and mobile number never carry a value"
+        \ nothing; a reseller's name and mobile number, and what goes into a recipe,\
+        \ never carry a value"
       type: object
       properties:
         field:
@@ -36,6 +37,8 @@ components:
           - reorder_point
           - lot_code
           - lot_expiry
+          - recipe_yield
+          - recipe_ingredients
           - reseller_name
           - reseller_mobile
         from:
@@ -78,6 +81,8 @@ components:
           - lot_tracking_stopped
           - lot_corrected
           - reorder_point_changed
+          - recipe_saved
+          - recipe_removed
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -802,6 +807,20 @@ components:
           type: number
           exclusiveMinimum: 0
           multipleOf: 0.01
+    NotForSale:
+      type: object
+      required:
+      - name
+      - unitId
+      properties:
+        name:
+          type: string
+          pattern: \S
+          maxLength: 80
+        unitId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
     OpenInvitationView:
       type: object
       properties:
@@ -1361,7 +1380,8 @@ components:
           type:
           - number
           - "null"
-          description: The price of its base unit; null when it comes in several variants
+          description: "The price of its base unit, 0 while that never had one; null\
+            \ when it comes in several variants"
         active:
           type: boolean
         minOrderQuantity:
@@ -1384,6 +1404,44 @@ components:
             $ref: "#/components/schemas/SellingUnitView"
           description: "The units its variants are sold by: of each its base unit,\
             \ then the bigger ones in the order they were added"
+    ProductionIngredientView:
+      description: "What everything to make takes of an ingredient, by the recipes\
+        \ of today"
+      type: object
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unit:
+          type: string
+        needed:
+          type: number
+          description: "Up to three decimals, or up to the next whole number for a\
+            \ whole unit"
+        onHand:
+          type:
+          - number
+          - "null"
+          description: Null when its stock is not tracked
+        expired:
+          type:
+          - number
+          - "null"
+          description: How much of what is on hand is expired; null with it
+        shortBy:
+          type:
+          - number
+          - "null"
+          description: "Needed less what is on hand and not expired, never below 0;\
+            \ null with it"
     ProductionLineView:
       type: object
       properties:
@@ -1406,6 +1464,20 @@ components:
         orderCount:
           type: integer
           format: int64
+        recipe:
+          type: boolean
+          description: Whether a recipe of this variant says what goes in
+        onHand:
+          type:
+          - number
+          - "null"
+          description: "Null when its stock is not tracked, or for lines in a unit\
+            \ the product no longer has"
+        expired:
+          type:
+          - number
+          - "null"
+          description: How much of what is on hand is expired; null with it
     ProductionRunView:
       type: object
       properties:
@@ -1416,6 +1488,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProductionLineView"
+        ingredients:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductionIngredientView"
+          description: "By product, then by variant; an ingredient that is itself\
+            \ made is one"
         unconfirmedCount:
           type: integer
           format: int64
@@ -1619,6 +1697,88 @@ components:
         placedAt:
           type: string
           format: date-time
+    Recipe:
+      type: object
+      required:
+      - yield
+      - lines
+      properties:
+        yield:
+          type: number
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeLine"
+          minItems: 1
+          maxItems: 30
+    RecipeLine:
+      type: object
+      required:
+      - ingredientVariantId
+      - quantity
+      properties:
+        ingredientVariantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        quantity:
+          type: number
+    RecipeLineView:
+      type: object
+      description: An ingredient and how much of it a batch takes
+      properties:
+        ingredientVariantId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        fractional:
+          type: boolean
+          description: Whether the quantity may have decimals
+        quantity:
+          type: number
+          description: In unitName
+        active:
+          type: boolean
+          description: Whether the variant and its product are both in use
+    RecipeView:
+      description: What a variant is made of
+      type: object
+      properties:
+        productId:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        fractional:
+          type: boolean
+          description: Whether the yield may have decimals
+        yield:
+          type:
+          - number
+          - "null"
+          description: "What a batch makes, in unitName; null for no recipe"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeLineView"
+          description: "By product, then by variant"
     ReorderPoint:
       type: object
       properties:
@@ -1784,6 +1944,7 @@ components:
             unit
         price:
           type: number
+          description: 0 while it has never had a price; such a unit is not active
         active:
           type: boolean
           description: A retired one cannot be ordered
@@ -2137,6 +2298,7 @@ components:
           type: string
         basePrice:
           type: number
+          description: 0 while it has never had a price; its tier price is then null
         tierPrice:
           type:
           - number
@@ -3674,11 +3836,38 @@ paths:
       summary: Product
       security:
       - SecurityScheme: []
+  /api/products/not-for-sale:
+    post:
+      description: "Creates a product no reseller sees, such as an ingredient: its\
+        \ base unit has no price and is retired until it is given one"
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotForSale"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Not For Sale
+      security:
+      - SecurityScheme: []
   /api/products/{id}:
     put:
       description: "409 for another unit once an order or a quote has a line of the\
-        \ product, one of its variants is sold by a bigger unit, or its stock has\
-        \ been counted"
+        \ product, one of its variants is sold by a bigger unit, its stock has been\
+        \ counted, or a recipe makes or uses it"
       tags:
       - Owner Resource
       parameters:
@@ -3798,6 +3987,8 @@ paths:
       - SecurityScheme: []
   /api/products/{id}/selling-units/{sellingUnitId}:
     put:
+      description: "422 on active for a unit that has never had a price, unless active\
+        \ is true: it is priced by putting it on sale"
       tags:
       - Owner Resource
       parameters:
@@ -3837,6 +4028,7 @@ paths:
       - SecurityScheme: []
   /api/products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}:
     put:
+      description: "A unit that has never had a price takes none on a tier: 409"
       tags:
       - Owner Resource
       parameters:
@@ -4066,6 +4258,102 @@ paths:
         "400":
           description: Bad Request
       summary: Variant
+      security:
+      - SecurityScheme: []
+  /api/products/{id}/variants/{variantId}/recipe:
+    put:
+      description: "The whole recipe: it replaces the yield and every line"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Recipe"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Save
+      security:
+      - SecurityScheme: []
+    delete:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: "No Content, also when there was none"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Remove
+      security:
+      - SecurityScheme: []
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Recipe
       security:
       - SecurityScheme: []
   /api/quotes:

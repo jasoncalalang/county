@@ -161,7 +161,7 @@ class ResourceStructureTest {
   /**
    * The table without the staff and invitation operations that PI5 added to the 41 before it, and
    * without the audit log, the delivery calendar, the reports, the imports, the units, the
-   * variants and the stock that came after.
+   * variants, the stock and the recipes that came after.
    */
   private static Map<String, Access> beforePi5() {
     Map<String, Access> before = new TreeMap<>(AccessTable.LEVELS);
@@ -204,6 +204,8 @@ class ResourceStructureTest {
             operation ->
                 operation.matches(
                     "[A-Z]+ (lots(/.*)?|products/\\{id}/lot-tracking(/.*)?|orders/\\{id}/lots)"));
+    // And the products not for sale and the recipes, which PI13 added after that.
+    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ products/not-for-sale"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -231,6 +233,7 @@ class ResourceStructureTest {
     areas.put(
         "products/{id}/selling-units/{sellingUnitId}/tier-prices", "OwnerPriceTierResource");
     areas.put("products/{id}/selling-units", "OwnerSellingUnitResource");
+    areas.put("products/{id}/variants/{variantId}/recipe", "OwnerRecipeResource");
     areas.put("products/{id}/variants", "OwnerVariantResource");
     areas.put("products/{id}/stock-tracking", "OwnerStockResource");
     areas.put("products/{id}/stock", "OwnerStockResource");
@@ -246,8 +249,9 @@ class ResourceStructureTest {
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
     areas.put("resellers/{id}/statement", "OwnerReportResource");
     areas.put("price-tiers", "OwnerPriceTierResource");
+    areas.put("products/not-for-sale", "OwnerCatalogResource");
     areas.put("products", "OwnerCatalogResource");
-    areas.put("production-run", "OwnerCatalogResource");
+    areas.put("production-run", "OwnerProductionResource");
     areas.put("quotes", "OwnerQuoteResource");
     areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings/delivery-calendar", "OwnerDeliveryCalendarResource");
@@ -440,6 +444,19 @@ class ResourceStructureTest {
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
+  /** Plan PI13, A7. */
+  @Test
+  void recipesAreOnlyInTheRecipeResource() {
+    assertEquals(
+        Set.of(
+            "GET products/{id}/variants/{variantId}/recipe",
+            "PUT products/{id}/variants/{variantId}/recipe",
+            "DELETE products/{id}/variants/{variantId}/recipe"),
+        operations("OwnerRecipeResource"));
+    Class<?> resource = load(API + "OwnerRecipeResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
   @Test
   void theInvitedPersonsInvitationsAreOnlyInTheInvitationResource() {
     assertEquals(
@@ -465,10 +482,22 @@ class ResourceStructureTest {
   }
 
   @Test
-  void productsAndTheProductionRunAreOnlyInTheCatalogResource() {
+  void productsAreOnlyInTheCatalogResource() {
     assertEquals(
-        Set.of("GET products", "POST products", "PUT products/{id}", "GET production-run"),
+        Set.of(
+            "GET products",
+            "POST products",
+            "POST products/not-for-sale",
+            "PUT products/{id}"),
         operations("OwnerCatalogResource"));
+  }
+
+  /** Plan PI13, A7. */
+  @Test
+  void theDaysProductionRunIsOnlyInTheProductionResource() {
+    assertEquals(Set.of("GET production-run"), operations("OwnerProductionResource"));
+    Class<?> resource = load(API + "OwnerProductionResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
   @Test

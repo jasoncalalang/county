@@ -56,6 +56,8 @@ public final class Audit {
     LOT_TRACKING_STOPPED(Area.CATALOG, Kind.PRODUCT),
     LOT_CORRECTED(Area.CATALOG, Kind.VARIANT),
     REORDER_POINT_CHANGED(Area.CATALOG, Kind.VARIANT),
+    RECIPE_SAVED(Area.CATALOG, Kind.VARIANT),
+    RECIPE_REMOVED(Area.CATALOG, Kind.VARIANT),
     RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_UPDATED(Area.RESELLERS, Kind.RESELLER),
@@ -127,6 +129,10 @@ public final class Audit {
     LOT_CODE,
     /** A lot's last day, as {@code 2027-02-14}: in every correction, empty for none. */
     LOT_EXPIRY,
+    /** What a batch of a recipe makes. */
+    RECIPE_YIELD,
+    /** What goes into a recipe: recorded as changed, since 30 lines are no value to read. */
+    RECIPE_INGREDIENTS,
     /** A reseller's name: personal data, recorded as changed with no value. */
     RESELLER_NAME,
     /** A reseller's mobile number: personal data, recorded as changed with no value. */
@@ -134,7 +140,7 @@ public final class Audit {
 
     /** Whether the change of this field is recorded with its values. */
     public boolean carriesValue() {
-      return this != RESELLER_NAME && this != RESELLER_MOBILE;
+      return this != RESELLER_NAME && this != RESELLER_MOBILE && this != RECIPE_INGREDIENTS;
     }
   }
 

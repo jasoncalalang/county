@@ -1,18 +1,21 @@
 "use client";
 // One product of the Products page, as a table row and as a card on a phone. Both hold the same
 // cells, which edit in place for the owner and are plain text for staff.
+import Link from "next/link";
 import type { ProductEditInput, ProductView, UnitView } from "@/lib/api-types";
 import { lotControl } from "@/lib/dashboard/lots";
 import {
   basePrice,
   minimumInitial,
   minimumLabel,
+  notForSale,
   priceCell,
   productChange,
   validateProductMinimum,
   validateProductName,
   validateProductPrice,
 } from "@/lib/dashboard/product-form";
+import { priceInitial } from "@/lib/dashboard/price";
 import { trackingControl } from "@/lib/dashboard/stock";
 import { unitChoices } from "@/lib/dashboard/units";
 import { variantsControl } from "@/lib/dashboard/variant-form";
@@ -172,9 +175,14 @@ function RowActions(props: Props) {
       {single && <VariantsButton {...props} />}
       <TrackingButton {...props} />
       <LotsButton {...props} />
+      <Link href={`/products/${product.id}/recipe`} className={ui.textButton} aria-label={`Recipe of ${product.name}`}>
+        Recipe
+      </Link>
     </span>
   );
 }
+
+const SaleMark = ({ product }: Pick<Props, "product">) => notForSale(product) && <span className={`${ui.badge} ${ui.draft}`}>Not for sale</span>;
 
 function NameCell(props: Props) {
   const { product, onSave } = props;
@@ -202,7 +210,7 @@ function PriceCell(props: Props) {
       {...props}
       field="price"
       label="Price"
-      initial={base.price.toFixed(2)}
+      initial={priceInitial(base)}
       decimal
       validate={validateProductPrice}
       save={(value) => onPrice(product, value)}
@@ -235,7 +243,10 @@ export function ProductRow(props: Props) {
     <tr className={props.product.active ? undefined : ui.inactiveRow}>
       <td>
         <div className={ui.cardLine}>
-          <NameCell {...props} />
+          <span className={ui.badges}>
+            <NameCell {...props} />
+            <SaleMark {...props} />
+          </span>
           <RowActions {...props} />
         </div>
       </td>
@@ -267,7 +278,7 @@ export function ProductCard(props: Props) {
         </strong>
       </div>
       <div className={ui.small}>
-        per <UnitCell {...props} />
+        per <UnitCell {...props} /> <SaleMark {...props} />
       </div>
       <div className={ui.small}>
         Minimum per delivery date: <MinimumCell {...props} />

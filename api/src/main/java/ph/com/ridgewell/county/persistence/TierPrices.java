@@ -21,6 +21,7 @@ import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.Money;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.SellingUnitRules;
 
 /**
  * What each selling unit of a product costs on a price tier. A price is guarded by its product's
@@ -52,7 +53,11 @@ public class TierPrices {
         tier.name,
         tier.active,
         products.stream()
-            .flatMap(p -> byVariant(sold.get(p.id)).map(units -> prices(p, units, prices)))
+            .flatMap(
+                p ->
+                    byVariant(sold.get(p.id))
+                        .filter(TierPrices::priced)
+                        .map(units -> prices(p, units, prices)))
             .toList());
   }
 
@@ -62,6 +67,11 @@ public class TierPrices {
         .collect(groupingBy(Results.SellingUnit::variantId, LinkedHashMap::new, toList()))
         .values()
         .stream();
+  }
+
+  /** Whether a variant has a unit with a price: one with none was never for sale. */
+  private static boolean priced(List<Results.SellingUnit> sold) {
+    return sold.stream().anyMatch(s -> !SellingUnitRules.unpriced(s.price()));
   }
 
   /** One variant's row: its base unit's prices, with those of its bigger units inside. */
@@ -104,6 +114,8 @@ public class TierPrices {
     long tenant = caller.tenantId();
     var sellingUnit = sellingUnits.of(locked(caller, productId), sellingUnitId);
     var tier = tier(tenant, tierId);
+    if (SellingUnitRules.unpriced(sellingUnit.price()))
+      throw Refusal.conflict("Give this unit a price first");
     BigDecimal price = Money.price(submitted);
     var existing = SellingUnitTierPrice.of(tenant, sellingUnit.id(), tierId);
     BigDecimal before = existing.map(p -> p.price).orElse(null);

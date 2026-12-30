@@ -97,6 +97,25 @@ public final class AuditChanges {
         values(before), values(after), EnumSet.of(Audit.Field.LOT_CODE, Audit.Field.LOT_EXPIRY));
   }
 
+  /** A recipe before and after, one of them of nothing for none: what goes in is not recorded. */
+  public static List<Audit.Change> recipe(Results.Recipe before, Results.Recipe after) {
+    var changes =
+        new ArrayList<>(
+            diff(
+                one(Audit.Field.RECIPE_YIELD, quantity(before.yield())),
+                one(Audit.Field.RECIPE_YIELD, quantity(after.yield()))));
+    if (!ingredients(before).equals(ingredients(after)))
+      changes.add(Audit.Change.changed(Audit.Field.RECIPE_INGREDIENTS));
+    return changes;
+  }
+
+  private static Map<Long, String> ingredients(Results.Recipe recipe) {
+    return recipe.lines().stream()
+        .collect(
+            Collectors.toMap(
+                Results.RecipeLine::ingredientVariantId, line -> quantity(line.quantity())));
+  }
+
   /**
    * A reseller's tier before and after, by id and name; a null id and name is no tier, so base
    * prices. The ids decide whether it changed, since an inactive tier and an active one may share
@@ -154,7 +173,8 @@ public final class AuditChanges {
     var values = nothing();
     values.put(Audit.Field.NAME, p.name());
     values.put(Audit.Field.UNIT, p.unit());
-    values.put(Audit.Field.PRICE, money(p.price()));
+    if (p.price() != null && !SellingUnitRules.unpriced(p.price()))
+      values.put(Audit.Field.PRICE, money(p.price()));
     values.put(Audit.Field.ACTIVE, flag(p.active()));
     values.put(Audit.Field.MIN_ORDER_QUANTITY, quantity(p.minOrderQuantity()));
     return values;

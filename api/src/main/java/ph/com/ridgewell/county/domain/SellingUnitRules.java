@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.domain;
 
+import java.math.BigDecimal;
+
 /** The rules of the units one variant is sold by: how much a bigger unit contains, and how many. */
 public final class SellingUnitRules {
   private SellingUnitRules() {}
@@ -18,5 +20,10 @@ public final class SellingUnitRules {
    */
   public static boolean fractionsFit(boolean baseFractional, boolean unitFractional) {
     return baseFractional || !unitFractional;
+  }
+
+  /** Whether a selling unit's stored price is none: it was never on sale. */
+  public static boolean unpriced(BigDecimal price) {
+    return price.signum() == 0;
   }
 }

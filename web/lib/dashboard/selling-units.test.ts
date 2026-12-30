@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { ProductView, SellingUnitView, UnitView } from "../api-types";
+import type { ProductView, SellingUnitView, UnitView, VariantView } from "../api-types";
 import { ApiError } from "./api";
-import { containsText, sellingUnitEdit, sellingUnitFailure, sellingUnitInput, unitsFor, validateContains, withSellingUnit } from "./selling-units";
+import {
+  containsText,
+  putOnSale,
+  putOnSaleQuestion,
+  saleSwitch,
+  sellingUnitEdit,
+  sellingUnitFailure,
+  sellingUnitInput,
+  unitsFor,
+  validateContains,
+  withSellingUnit,
+} from "./selling-units";
 
 // Plan PI9, W9: the units a product is sold by. What one may contain, the requests that add and
 // change one, the units a product can still be sold by, and what a refusal says.
@@ -154,5 +165,58 @@ describe("sellingUnitFailure", () => {
     expect(sellingUnitFailure(refused(409, { detail: "Something else" }))).toEqual({ form: "Could not save, try again" });
     expect(sellingUnitFailure(refused(500))).toEqual({ form: "Could not save, try again" });
     expect(sellingUnitFailure(new TypeError("Failed to fetch"))).toEqual({ form: "Could not save, try again" });
+  });
+});
+
+// Plan PI13, A43: a unit that never had a price is on sale from the moment it gets one.
+describe("a selling unit that never had a price", () => {
+  const refused = (errors: Record<string, string>) => new ApiError({ status: 422, errors });
+
+  it("takes one together with going on sale, as no new price of another unit does", () => {
+    expect(putOnSale(50)).toEqual({ price: 50, active: true });
+    expect(sellingUnitEdit({ price: 45 }, { price: 50 })).toEqual({ price: 50 });
+  });
+
+  it("has no switch: there is no price to restore it at", () => {
+    expect(saleSwitch({ price: 0, active: false })).toBeNull();
+    expect(saleSwitch({ price: 50, active: false })).toBe("Retired");
+    expect(saleSwitch({ price: 50, active: true })).toBe("Active");
+  });
+
+  const variant = (active: boolean, label = "Brown") => ({ id: 8, productId: 1, label, active });
+  const flour = (active: boolean, ...variants: VariantView[]) => ({ name: "Flour", active, variants });
+  const kilo = (variantLabel = "Brown") => ({ variantId: 8, variantLabel, unit: "kg" });
+
+  it("asks before every reseller sees it", () => {
+    expect(putOnSaleQuestion(flour(true, variant(true, "")), kilo(""), 50)).toBe(
+      "Sell Flour at ₱50.00 per kg? It will be on every reseller's price list.",
+    );
+    expect(putOnSaleQuestion(flour(true, variant(true)), { ...kilo(), unit: "Sack" }, 1200)).toBe(
+      "Sell Flour · Brown at ₱1,200.00 per Sack? It will be on every reseller's price list.",
+    );
+    const another = { id: 9, productId: 1, label: "White", active: false };
+    expect(putOnSaleQuestion(flour(true, another, variant(true)), kilo(), 50)).toContain("It will be on every reseller's price list.");
+    const older = { name: "Flour", active: true };
+    expect(putOnSaleQuestion(older, { unit: "kg" }, 50)).toBe("Sell Flour at ₱50.00 per kg? It will be on every reseller's price list.");
+  });
+
+  it("asks what has to be active first, when no reseller sees it until then", () => {
+    expect(putOnSaleQuestion(flour(false, variant(true)), kilo(), 50)).toBe(
+      "Sell Flour · Brown at ₱50.00 per kg? It goes on every reseller's price list when you make Flour active.",
+    );
+    expect(putOnSaleQuestion(flour(true, variant(false)), kilo(), 50)).toBe(
+      "Sell Flour · Brown at ₱50.00 per kg? It goes on every reseller's price list when you make Flour · Brown active.",
+    );
+    expect(putOnSaleQuestion(flour(false, variant(false)), kilo(), 50)).toBe(
+      "Sell Flour · Brown at ₱50.00 per kg? It goes on every reseller's price list when you make Flour and Flour · Brown active.",
+    );
+    expect(putOnSaleQuestion(flour(false, variant(false, "")), kilo(""), 50)).toBe(
+      "Sell Flour at ₱50.00 per kg? It goes on every reseller's price list when you make Flour active.",
+    );
+  });
+
+  it("says what a refusal is about: on the price, or for the form", () => {
+    expect(sellingUnitFailure(refused({ active: "Put it on sale to give it a price" }))).toEqual({ form: "Put it on sale to give it a price" });
+    expect(sellingUnitFailure(refused({ price: "Use a price above 0" }))).toEqual({ price: "Use a price above 0" });
   });
 });

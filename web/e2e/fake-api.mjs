@@ -3,6 +3,7 @@
 // Owner calls need any bearer token: the dashboard's Google sign-in cannot run in a test.
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
+import { fakeRecipes } from "./fake-recipes.mjs";
 import { fakeStock, noStock } from "./fake-stock.mjs";
 
 const port = Number(process.env.FAKE_API_PORT ?? 3199);
@@ -15,7 +16,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock() };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map() };
 }
 reset();
 
@@ -77,10 +78,13 @@ const OWNER_ONLY = [
   ["POST", /^\/units$/],
   ["PUT", /^\/units\/\d+$/],
   ["POST", /^\/products$/],
+  ["POST", /^\/products\/not-for-sale$/],
   ["POST", /^\/imports\/(products|resellers)$/],
   ["PUT", /^\/products\/\d+$/],
   ["POST", /^\/products\/\d+\/variants$/],
   ["PUT", /^\/products\/\d+\/variants\/\d+$/],
+  ["PUT", /^\/products\/\d+\/variants\/\d+\/recipe$/],
+  ["DELETE", /^\/products\/\d+\/variants\/\d+\/recipe$/],
   ["POST", /^\/products\/\d+\/(stock|lot)-tracking\/(start|stop)$/],
   ["PUT", /^\/stock\/\d+\/reorder-point$/],
   ["PUT", /^\/lots\/\d+$/],
@@ -143,6 +147,8 @@ function sellBy(product, sold) {
   product.sellingUnits.sort((a, b) => a.variantId - b.variantId || Number(b.contains === 1) - Number(a.contains === 1) || a.id - b.id);
 }
 const newSellingUnit = (variantId, unitId, contains, price) => ({ id: db.nextSellingUnit++, variantId, unitId, contains, price, active: true });
+/** Whether a unit never had a price: it is kept at 0 and off sale until it gets one. */
+const unpriced = (sold) => sold.price === 0;
 const sellingUnitAt = (productId, id) => db.products.find((p) => p.id === Number(productId))?.sellingUnits.find((s) => s.id === Number(id));
 
 /** The product and the selling unit a line names, or null once its refusal is sent: each item once. */
@@ -152,6 +158,8 @@ function itemOf(res, line, i, before) {
   const product = db.products.find((p) => p.sellingUnits.some((s) => s.id === line.sellingUnitId));
   if (!product) return problem(res, 404, "Not found"), null;
   const sold = product.sellingUnits.find((s) => s.id === line.sellingUnitId);
+  // A unit that never had a price is as unknown as one that is not there (plan PI13).
+  if (unpriced(sold)) return problem(res, 404, "Not found"), null;
   if (before.some((l) => l.sellingUnitId === sold.id)) return field(res, at, "This item is already on another line"), null;
   if (!product.active || !orderable(sold)) {
     const what = !product.active ? product.name : variantOf(sold).active ? `${named(product, sold)} by the ${unitOf(sold).name}` : named(product, sold);
@@ -441,6 +449,7 @@ async function putTierPrice(req, res, sold, tier) {
   const { price } = (await body(req)) ?? {};
   const bad = priceProblem(price);
   if (bad) return field(res, "price", bad);
+  if (unpriced(sold)) return problem(res, 409, "Give this unit a price first");
   db.tierPrices.set(key, price);
   return send(res, 200, tierPricesView(tier));
 }
@@ -571,6 +580,7 @@ const stock = fakeStock(() => db, {
   resellerName,
   baseQuantity,
 });
+const recipes = fakeRecipes(() => db, { send, problem, field, there: stock.there });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
@@ -817,6 +827,7 @@ function saveVariant(res, product, variant, input) {
 function saveSellingUnit(res, product, sold, { price, active = sold.active }) {
   const badPrice = priceProblem(price);
   if (badPrice) return field(res, "price", badPrice);
+  if (unpriced(sold) && !active) return field(res, "active", "Put it on sale to give it a price");
   if (active && !sold.active && product.sellingUnits.some((s) => s.active && s.variantId === sold.variantId && s.unitId === sold.unitId)) {
     return field(res, "active", "This variant is already sold by this unit");
   }
@@ -836,6 +847,18 @@ function addProduct(input, unit) {
   const p = { id: db.nextId++, name: input.name, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, stockTracked: false, lotsTracked: false, variants: [variant], sellingUnits: [newSellingUnit(variant.id, unit.id, 1, input.price)] };
   db.products.push(sell(p, unit));
   return p;
+}
+/** A product the business uses and does not sell: its unit is kept without a price, off sale. */
+function addNotForSale(res, input) {
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name) return field(res, "name", "must not be blank");
+  if (input.price !== undefined) return field(res, "price", "A product that is not for sale has no price");
+  const unit = checkedProductUnit(res, input);
+  if (!unit) return;
+  if (db.products.some((p) => p.active && p.name.toLowerCase() === name.toLowerCase())) return problem(res, 409, "A record with those details already exists");
+  const product = addProduct({ name, price: 0 }, unit);
+  product.sellingUnits[0].active = false;
+  return send(res, 201, productView(product));
 }
 function addReseller(name, mobile) {
   const t = token();
@@ -1273,6 +1296,7 @@ createServer(async (req, res) => {
       return send(res, 201, unitViews().find((u) => u.id === unit.id));
     }
     if (stock.owns(path)) return stock.answer(req, res, url, path, await body(req));
+    if (recipes.owns(path)) return recipes.answer(req.method, res, path, await body(req));
     if (path === "/products") {
       if (req.method === "POST") {
         const input = await body(req);
@@ -1280,6 +1304,11 @@ createServer(async (req, res) => {
         return unit && send(res, 201, productView(addProduct(input, unit)));
       }
       return pageOf(res, url, db.products, PRODUCT_LIST);
+    }
+    if (path === "/products/not-for-sale" && req.method === "POST") {
+      // An API from before recipes reads this as a product's own path, which takes no POST.
+      if (db.legacy) return problem(res, 405, "Method Not Allowed");
+      return addNotForSale(res, (await body(req)) ?? {});
     }
     if ((x = m(/^\/products\/(\d+)$/)) && req.method === "PUT") {
       const p = db.products.find((q) => q.id === Number(x[1]));
@@ -1291,6 +1320,7 @@ createServer(async (req, res) => {
       if (!unit) return;
       if (unit.id !== p.unitId && p.sellingUnits.some((s) => s.contains > 1)) return problem(res, 409, "Base unit cannot change while the product has bigger selling units");
       if (unit.id !== p.unitId && stock.counted(p)) return problem(res, 409, "Unit cannot change once stock has been counted");
+      if (unit.id !== p.unitId && recipes.use(p)) return problem(res, 409, "Unit cannot change while a recipe makes or uses this product");
       const { name, active = p.active, minOrderQuantity = p.minOrderQuantity } = input;
       return send(res, 200, productView(sell(Object.assign(p, { name, active, minOrderQuantity }), unit)));
     }
@@ -1484,7 +1514,7 @@ createServer(async (req, res) => {
         }
       return send(res, 200, {
         date,
-        lines: [...lines.values()].sort((a, b) => a.productId - b.productId || a.variantId - b.variantId),
+        ...recipes.ofDay([...lines.values()].sort((a, b) => a.productId - b.productId || a.variantId - b.variantId)),
         unconfirmedCount: db.orders.filter((o) => o.deliveryDate === date && o.status === "placed").length,
       });
     }

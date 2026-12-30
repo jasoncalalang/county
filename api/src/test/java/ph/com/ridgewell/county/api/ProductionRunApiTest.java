@@ -2,7 +2,10 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
+import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.DiscrepancyFixtures.ham;
+import static ph.com.ridgewell.county.api.RecipeShop.part;
+import static ph.com.ridgewell.county.api.StockShop.line;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -12,7 +15,10 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /**
  * The production run counts confirmed orders and reports placed ones as still unconfirmed;
@@ -20,7 +26,16 @@ import org.junit.jupiter.api.Test;
  */
 @QuarkusTest
 class ProductionRunApiTest {
+  /** The Manila date of the pinned clock, at an hour when it is still the day before in UTC. */
+  private static final LocalDate DAY = LocalDate.of(2027, 2, 14);
+
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   private void order(Connection c, DiscrepancyFixtures.Shop s, String status, String quantity)
       throws SQLException {
@@ -285,5 +300,190 @@ class ProductionRunApiTest {
           .body("lines.variantLabel", contains("250 g", "250 g"))
           .body("lines.quantity", contains(2, 5));
     }
+  }
+
+  /** An order of Rosa's for the pinned day. */
+  private static void due(Connection c, RecipeShop r, String status, StockShop.Line... lines)
+      throws SQLException {
+    TestSql.execute(
+        c,
+        "UPDATE sales_order SET delivery_date = ?::date WHERE id = ?",
+        DAY.toString(),
+        r.shop().order(c, status, lines));
+  }
+
+  private io.restassured.response.ValidatableResponse day() {
+    clock.pin(manila(DAY + "T07:00:00"));
+    return given()
+        .basePath("")
+        .get("/api/production-run?date=" + DAY)
+        .then()
+        .statusCode(200)
+        .body("date", is(DAY.toString()));
+  }
+
+  private static int i(long id) {
+    return Math.toIntExact(id);
+  }
+
+  // Plan PI13, A25
+  @Test
+  @TestSecurity(
+      user = "run-ingredients",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-ingredients")})
+  void theDayListsWhatItsRecipesTakeAndWhatThereIsOfIt() throws SQLException {
+    RecipeShop r;
+    try (Connection c = source.getConnection()) {
+      r = RecipeShop.make(c, "run-ingredients");
+      var s = r.shop();
+      r.tocino(c);
+      RecipeShop.recipe(
+          c,
+          s.large(),
+          "3",
+          part(r.pork().variant(), "1"),
+          part(r.casing().variant(), "2"),
+          part(r.vinegar().variant(), "0.1"));
+      StockShop.track(c, s.small(), "8");
+      StockShop.track(c, s.large(), "5");
+      StockShop.lots(c, s.tocino());
+      StockShop.lot(c, s.small(), "B7", DAY.minusDays(1).toString(), "4");
+      StockShop.track(c, r.pork().variant(), "25");
+      StockShop.track(c, r.sugar().variant(), "2");
+      StockShop.track(c, r.casing().variant(), "-3");
+      due(c, r, "confirmed", line(s.smallCase(), "4"), line(s.largePack(), "1"));
+      due(c, r, "confirmed", line(s.smallPack(), "1"), line(s.putoPack(), "7"));
+      due(c, r, "placed", line(s.smallPack(), "480"));
+      due(c, r, "cancelled", line(s.smallPack(), "480"));
+    }
+    var s = r.shop();
+    day()
+        .body("lines.variantId", contains(i(s.small()), i(s.large()), i(s.plain())))
+        .body("lines.quantity", contains(97, 1, 7))
+        .body("lines.recipe", contains(true, true, false))
+        .body("lines.onHand", contains(12, 5, null))
+        .body("lines.expired", contains(4, 0, null))
+        .body("unconfirmedCount", is(1))
+        .body(
+            "ingredients[0].keySet()",
+            containsInAnyOrder(
+                "variantId",
+                "productId",
+                "productName",
+                "variantLabel",
+                "unit",
+                "needed",
+                "onHand",
+                "expired",
+                "shortBy"))
+        .body(
+            "ingredients.variantId",
+            contains(
+                i(r.pork().variant()),
+                i(r.sugar().variant()),
+                i(r.casing().variant()),
+                i(r.vinegar().variant())))
+        .body("ingredients[0].productId", is(i(r.pork().product())))
+        .body("ingredients.productName", contains("Pork", "Sugar", "Casing", "Vinegar"))
+        .body("ingredients.variantLabel", contains("", "", "", ""))
+        .body("ingredients.unit", contains("Kilo", "Kilo", "pc", "Kilo"))
+        // 97 x 10 / 48 and 1 / 3 are 20.2083 and 0.3333: rounded apart they would be 20.541.
+        .body("ingredients.needed", contains(20.542f, 3.031f, 102, 0.033f))
+        .body("ingredients.onHand", contains(25, 2, -3, null))
+        .body("ingredients.expired", contains(0, 0, 0, null))
+        .body("ingredients.shortBy", contains(0, 1.031f, 105, null));
+  }
+
+  // Plan PI13, A25
+  @Test
+  @TestSecurity(
+      user = "run-no-ingredient",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-no-ingredient")})
+  void aDayWithNothingToMakeByARecipeNeedsNothing() throws SQLException {
+    RecipeShop r;
+    try (Connection c = source.getConnection()) {
+      r = RecipeShop.make(c, "run-no-ingredient");
+      r.tocino(c);
+    }
+    day().body("lines", empty()).body("ingredients", empty());
+    try (Connection c = source.getConnection()) {
+      due(c, r, "confirmed", line(r.shop().putoPack(), "7"));
+    }
+    day().body("lines.recipe", contains(false)).body("ingredients", empty());
+  }
+
+  // Plan PI13, A25, on PI9's decision 22: a row in a unit the product no longer has.
+  @Test
+  @TestSecurity(
+      user = "run-parted-recipe",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-parted-recipe")})
+  void whatWasOrderedInKgIsNotMadeByTheRecipeOfThePacks() throws SQLException {
+    RecipeShop r;
+    try (Connection c = source.getConnection()) {
+      r = RecipeShop.make(c, "run-parted-recipe");
+      r.tocino(c);
+      StockShop.track(c, r.shop().small(), "12");
+      due(c, r, "confirmed", line(r.shop().smallPack(), "2"));
+      TestSql.execute(
+          c,
+          "UPDATE order_line SET fractional = true, base_unit_name = 'kg' WHERE tenant_id = ?",
+          r.tenant());
+      due(c, r, "confirmed", line(r.shop().smallPack(), "48"));
+    }
+    day()
+        .body("lines.unit", contains("Pack", "kg"))
+        .body("lines.quantity", contains(48, 2))
+        .body("lines.recipe", contains(true, false))
+        .body("lines.onHand", contains(12, null))
+        .body("lines.expired", contains(0, null))
+        .body("ingredients.needed", contains(10, 1.5f, 50));
+  }
+
+  // Plan PI13, A26
+  @Test
+  @TestSecurity(
+      user = "run-loop",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-loop")})
+  void twoRecipesOfEachOtherAreOneLevelDeep() throws SQLException {
+    RecipeShop r;
+    try (Connection c = source.getConnection()) {
+      r = RecipeShop.make(c, "run-loop");
+      var s = r.shop();
+      RecipeShop.recipe(c, s.small(), "48", part(r.pork().variant(), "10"), part(s.plain(), "2"));
+      RecipeShop.recipe(c, s.plain(), "2", part(r.pork().variant(), "10"), part(s.small(), "1"));
+      due(c, r, "confirmed", line(s.smallPack(), "48"));
+    }
+    day()
+        .body("ingredients.productName", contains("Puto", "Pork"))
+        .body("ingredients.needed", contains(2, 10));
+  }
+
+  // Plan PI13, A27
+  @Test
+  @TestSecurity(
+      user = "run-expired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-expired")})
+  void whatIsExpiredOnTheDayOfTheClockCoversNothing() throws SQLException {
+    RecipeShop r;
+    try (Connection c = source.getConnection()) {
+      r = RecipeShop.make(c, "run-expired");
+      long pork = r.pork().variant();
+      RecipeShop.recipe(c, r.shop().small(), "48", part(pork, "10"));
+      StockShop.track(c, pork, "10");
+      StockShop.lots(c, r.pork().product());
+      StockShop.lot(c, pork, "B7", DAY.minusDays(1).toString(), "4");
+      StockShop.lot(c, pork, "A1", DAY.toString(), "5");
+      due(c, r, "confirmed", line(r.shop().smallCase(), "4"));
+    }
+    day()
+        .body("ingredients.needed", contains(20))
+        .body("ingredients.onHand", contains(19))
+        .body("ingredients.expired", contains(4))
+        .body("ingredients.shortBy", contains(5));
   }
 }

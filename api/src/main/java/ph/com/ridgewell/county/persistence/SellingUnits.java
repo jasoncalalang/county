@@ -53,17 +53,32 @@ public class SellingUnits {
   private static final String PRODUCT_OF =
       "select v.productId from ProductVariant v"
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
-          + " where v.tenantId = :tenant and s.id = :id";
+          + " where v.tenantId = :tenant and s.id = :id and s.price > 0";
 
   /** Gives a new variant its base selling unit, on its product's unit. */
   void addBase(Product product, ProductVariant variant, BigDecimal price) {
+    save(base(product, variant, price));
+  }
+
+  /** The same with no price, so not on sale. */
+  void addUnpricedBase(Product product, ProductVariant variant) {
+    var base = base(product, variant, BigDecimal.ZERO);
+    base.active = false;
+    save(base);
+  }
+
+  private static SellingUnit base(Product product, ProductVariant variant, BigDecimal price) {
     var base = new SellingUnit();
     base.tenantId = product.tenantId;
     base.variantId = variant.id;
     base.unitId = product.unitId;
     base.contains = 1;
     base.price = price;
-    base.persist();
+    return base;
+  }
+
+  private static void save(SellingUnit sellingUnit) {
+    sellingUnit.persist();
     SellingUnit.flush();
   }
 
@@ -87,8 +102,7 @@ public class SellingUnits {
     bigger.unitId = unit.id;
     bigger.contains = input.contains();
     bigger.price = Money.price(input.price());
-    bigger.persist();
-    SellingUnit.flush();
+    save(bigger);
     var added = view(bigger, variant, unit);
     auditLog.record(
         caller,
@@ -102,6 +116,8 @@ public class SellingUnits {
   /**
    * Reprices, retires or restores a selling unit, the base unit too, whose price is its variant's.
    * What a selling unit contains and its unit never change; another size is another selling unit.
+   * One that never had a price is priced only by putting it on sale, so a retired one with a price
+   * was sold once.
    */
   @Transactional
   public Results.SellingUnit update(
@@ -112,6 +128,8 @@ public class SellingUnits {
         Product.inTenant(tenant, productId, PESSIMISTIC_WRITE).orElseThrow(Refusal::notFound);
     var before = of(product, id);
     boolean active = input.active() == null ? before.active() : input.active();
+    if (!active && SellingUnitRules.unpriced(before.price()))
+      throw Refusal.field("active", "Put it on sale to give it a price");
     if (active && !before.active() && soldBesides(tenant, before))
       throw Refusal.field("active", ALREADY_SOLD);
     BigDecimal price = Money.price(input.price());
@@ -127,7 +145,10 @@ public class SellingUnits {
     return saved;
   }
 
-  /** The product a selling unit of the business is of, which never changes, so no lock is needed; or 404. */
+  /**
+   * The product a selling unit of the business is of, which never changes, so no lock is needed; or
+   * 404, also for a unit that never had a price: whoever holds a link learns nothing of it.
+   */
   long productOf(long tenantId, long id) {
     return SellingUnit.getEntityManager()
         .createQuery(PRODUCT_OF, Long.class)

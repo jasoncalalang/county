@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
+import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -73,6 +74,7 @@ public class OwnerPriceTierResource {
   @Requires(Access.OWNER)
   @PUT
   @Path("products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}")
+  @Operation(description = "A unit that has never had a price takes none on a tier: 409")
   public Views.TierPrices setSellingUnitTierPrice(
       @PathParam("id") long id,
       @PathParam("sellingUnitId") long sellingUnitId,

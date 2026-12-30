@@ -54,6 +54,9 @@ Each file is a story on its own owner, so tenants never share data.
   the screens, the reseller sees and is charged the tier price, and a later price change does not touch the placed order;
   after Retire the reseller keeps its price and nobody new can be given the tier; a second owner gets "Price tier not
   found" and 404 from the API for every operation; and the API's own 422 for a bad price or name.
+- `recipes.spec.ts`: products that are not for sale, and recipes. The owner adds Pork and Flour without a price and writes what 48 pack of
+  Tocino take; a reseller's page has no ingredient on it, and an order of 96 pack makes the production run say what the kitchen needs and what is
+  short; Flour gets its first price after a confirm and only then is on the page; and another business gets a 404 for the recipe.
 - `minimum-order.spec.ts`: the minimum order per product. The owner sets minimums from the Add product dialog and from a row
   on Products, the reseller's price list (JavaScript off) shows them, an order under one is refused with the reasons and makes
   no order, an order at it is placed, and a small top-up for the same delivery date is placed too. It places orders in real

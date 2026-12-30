@@ -6131,3 +6131,490 @@ test("phone: the delivery banner says the cut-off and today's closing time on tw
   await expectFits(page, "the price list with the time ordering closes");
   await page.context().close();
 });
+
+// Not for sale (plan PI13 A, A39): what the business uses and does not sell, on the screens that price
+// a unit, and what it takes to make a product.
+const PANTRY_SEED: Seed = { products: [["Tocino", "pack", 110]], resellers: [["Aling Rosa", "0917 123 4567"]] };
+
+async function addNotForSale(request: APIRequestContext, name: string, unit: "kg" | "pack" | "pc"): Promise<{ productId: number; variantId: number }> {
+  const added = await request.post(`${API}/products/not-for-sale`, { headers: OWNER, data: { name, unitId: (await unitIds(request))[unit] } });
+  expect(added.status()).toBe(201);
+  const { id, variants } = await added.json();
+  return { productId: id, variantId: variants[0].id };
+}
+
+const productRow = (page: Page, name: string) => page.getByRole("table").getByRole("row").filter({ hasText: name });
+const onSale = (page: Page) => page.getByRole("dialog", { name: /^Put .* on sale\?$/ });
+
+test("not for sale: the owner adds flour without a price, sells it by the Sack, then puts its kg on sale too", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, PANTRY_SEED);
+  await addUnits(request, "Sack");
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/products");
+  await page.getByRole("button", { name: "Add product" }).click();
+  const add = page.getByRole("dialog", { name: "Add product" });
+  await add.getByLabel("Name").fill("Flour");
+  await add.getByLabel("Unit").selectOption({ label: "kg" });
+  await expect(add.getByRole("switch", { name: "Not for sale" })).toBeVisible();
+  await add.getByRole("switch", { name: "Not for sale" }).check();
+  await expect(add.getByLabel("Price")).toHaveCount(0);
+  await expect(add.getByLabel("Minimum per delivery date")).toHaveCount(0);
+  await shot(page, "not-for-sale-add");
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Flour added")).toBeVisible();
+
+  const flour = productRow(page, "Flour");
+  await expect(flour.getByText("Not for sale")).toBeVisible();
+  await expect(flour.getByRole("button", { name: "No price" })).toBeVisible();
+  await expect(productRow(page, "Tocino").getByText("Not for sale")).toHaveCount(0);
+  await shot(page, "not-for-sale");
+  const phone = await browser.newPage();
+  await phone.goto(link);
+  await expect(phone.getByText("Tocino").first()).toBeVisible();
+  await expect(phone.getByText("Flour")).toHaveCount(0);
+
+  // By the Sack it is for sale, while its kg still is not.
+  await flour.getByRole("button", { name: "Selling units of Flour" }).click();
+  const units = page.getByRole("dialog", { name: "Selling units of Flour" });
+  const kilo = units.getByRole("listitem").filter({ hasText: "Base unit" });
+  await expect(kilo.getByRole("button", { name: "No price" })).toBeVisible();
+  await expect(kilo.getByRole("switch")).toHaveCount(0);
+  await units.getByLabel("Unit", { exact: true }).selectOption("Sack");
+  await units.getByLabel("How many kg it contains").fill("25");
+  await units.getByLabel("Price", { exact: true }).fill("1200");
+  await units.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(units.getByRole("switch", { name: "Sell by the Sack" })).toBeChecked();
+  await units.getByRole("button", { name: "Done" }).click();
+  await expect(flour.getByText("Not for sale")).toHaveCount(0);
+  await expect(flour.getByRole("button", { name: "No price" })).toBeVisible();
+
+  const { id: tierId } = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json();
+  await page.goto(`/price-tiers/${tierId}`);
+  await expect(page.getByText("Sack of 25 kg").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Flour, kg/ })).toHaveCount(0);
+
+  // Its first price is asked about, since every reseller sees it from then on.
+  await page.goto("/products");
+  const saves: unknown[] = [];
+  page.on("request", (sent) => {
+    if (sent.method() === "PUT") saves.push(sent.postDataJSON());
+  });
+  const typePrice = async () => {
+    await flour.getByRole("button", { name: "No price" }).click();
+    await expect(flour.getByLabel("Price of Flour")).toHaveValue("");
+    await flour.getByLabel("Price of Flour").fill("50");
+    await flour.getByRole("button", { name: "Save" }).click();
+    await expect(onSale(page).getByText("Sell Flour at ₱50.00 per kg? It will be on every reseller's price list.")).toBeVisible();
+  };
+  await typePrice();
+  await shot(page, "put-on-sale");
+  await onSale(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(onSale(page)).toHaveCount(0);
+  await expect(flour.getByRole("button", { name: "No price" })).toBeVisible();
+  expect(saves).toEqual([]);
+  await typePrice();
+  await onSale(page).getByRole("button", { name: "Put on sale" }).click();
+  await expect(flour.getByRole("button", { name: "₱50.00" })).toBeVisible();
+  expect(saves).toEqual([{ price: 50, active: true }]);
+  await phone.reload();
+  await expect(phone.getByText("Flour").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("not for sale: one size of two gets its first price in the selling units dialog, and a refusal is said", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  const { productId } = await addNotForSale(request, "Flour", "kg");
+  await labelFirst(request, productId, "White");
+  expect((await request.post(`${API}/products/${productId}/variants`, { headers: OWNER, data: { label: "Brown", price: 60 } })).status()).toBe(201);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const flour = productRow(page, "Flour");
+  await expect(flour.getByText("Not for sale")).toHaveCount(0);
+  await flour.getByRole("button", { name: "2 variants of Flour" }).first().click();
+  await page.getByRole("dialog", { name: "Variants of Flour" }).getByRole("button", { name: "Selling units of Flour · White" }).click();
+  const units = page.getByRole("dialog", { name: "Selling units of Flour · White" });
+  const kilo = units.getByRole("listitem");
+  await expect(kilo).toContainText("Base unit");
+  await expect(kilo.getByRole("switch")).toHaveCount(0);
+
+  await kilo.getByRole("button", { name: "No price" }).click();
+  await kilo.getByLabel("Price by the kg").fill("55");
+  await kilo.getByRole("button", { name: "Save" }).click();
+  await expect(onSale(page).getByText("Sell Flour · White at ₱55.00 per kg? It will be on every reseller's price list.")).toBeVisible();
+  const saves = /\/selling-units\/\d+$/;
+  const refusal = { type: "about:blank", status: 422, detail: "Check the submitted fields", errors: { active: "This variant is already sold by this unit" } };
+  await page.route(saves, (route) => route.fulfill({ status: 422, contentType: "application/problem+json", json: refusal }));
+  await onSale(page).getByRole("button", { name: "Put on sale" }).click();
+  await expect(onSale(page).getByRole("alert")).toHaveText("This variant is already sold by this unit");
+  await page.unroute(saves);
+  await onSale(page).getByRole("button", { name: "Put on sale" }).click();
+  await expect(onSale(page)).toHaveCount(0);
+  await expect(kilo.getByRole("button", { name: "₱55.00" })).toBeVisible();
+  await expect(kilo.getByRole("switch", { name: "Sell by the kg" })).toBeChecked();
+});
+
+test("not for sale: an API from before it says so, and staff see the mark and no control", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  await addNotForSale(request, "Flour", "kg");
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await page.getByRole("button", { name: "Add product" }).click();
+  const add = page.getByRole("dialog", { name: "Add product" });
+  await add.getByLabel("Name").fill("Sugar");
+  await add.getByLabel("Unit").selectOption({ label: "kg" });
+  await expect(add.getByRole("switch", { name: "Not for sale" })).toBeVisible();
+  await add.getByRole("switch", { name: "Not for sale" }).check();
+  await request.post(`${API}/__legacy`);
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(add.getByText("Products that are not for sale are not available yet.")).toBeVisible();
+  await request.post(`${API}/__paged`);
+
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.goto("/products");
+  const flour = productRow(page, "Flour");
+  await expect(flour.getByText("Not for sale")).toBeVisible();
+  await expect(flour.getByText("No price")).toBeVisible();
+  await expect(flour.getByRole("button")).toHaveCount(0);
+});
+
+test("phone: a product that is not for sale and what puts it on sale fit 390 px", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  const name = unbroken("W", 80);
+  await addNotForSale(request, name, "kg");
+  await addNotForSale(request, "Flour", "kg");
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  const card = page.getByRole("listitem").filter({ hasText: "Flour" });
+  await expect(card.getByText("Not for sale")).toBeVisible();
+  await expectInView(card.getByText("Not for sale"), "the mark");
+  await expectFits(page, "Products");
+  await shot(page, "not-for-sale-phone");
+  const wide = page.getByRole("listitem").filter({ hasText: name });
+  await wide.getByRole("button", { name: "No price" }).click();
+  await wide.getByLabel(`Price of ${name}`).fill("9999999999.99");
+  await wide.getByRole("button", { name: "Save" }).click();
+  await expectInView(onSale(page).getByRole("button", { name: "Put on sale" }), "Put on sale");
+  const { scrollWidth, clientWidth } = await onSale(page).evaluate((d) => ({ scrollWidth: d.scrollWidth, clientWidth: d.clientWidth }));
+  expect(scrollWidth, `the dialog's content is ${scrollWidth} px wide in ${clientWidth} px`).toBeLessThanOrEqual(clientWidth);
+});
+
+const recipeHeading = (page: Page, name: string) => page.getByRole("heading", { name: `Recipe of ${name}`, level: 1 });
+const ingredientRow = (page: Page, position: number) => page.getByRole("list", { name: "Ingredients" }).getByRole("listitem").nth(position - 1);
+
+/** Opens a product's recipe from its row, or from its card on a phone. */
+async function openRecipe(page: Page, name: string) {
+  const link = page.getByRole("link", { name: `Recipe of ${name}` }).filter({ visible: true });
+  await expect(link).toBeVisible();
+  await link.click();
+}
+
+async function saveRecipe(request: APIRequestContext, productId: number, variantId: number, makes: number, lines: [variantId: number, quantity: number][]) {
+  const data = { yield: makes, lines: lines.map(([ingredientVariantId, quantity]) => ({ ingredientVariantId, quantity })) };
+  expect((await request.put(`${API}/products/${productId}/variants/${variantId}/recipe`, { headers: OWNER, data })).status()).toBe(200);
+}
+
+test("recipes: the owner writes what a product is made of, from products beyond the first page too, and removes it", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { products: [["Tocino", "pack", 110], ...ITEMS] });
+  await addNotForSale(request, "Pork", "kg");
+  const casing = await addNotForSale(request, "Casing", "pc");
+  await addNotForSale(request, MARKUP, "kg");
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/products");
+  await expect(productRow(page, "Tocino")).toBeVisible();
+  await expect(productRow(page, "Pork")).toHaveCount(0);
+  await openRecipe(page, "Tocino");
+  await expect(recipeHeading(page, "Tocino")).toBeVisible();
+  await expect(page.getByText("Enter what you use, trimmings included.")).toBeVisible();
+
+  await page.getByLabel("A batch makes").fill("48");
+  const first = ingredientRow(page, 1);
+  await first.getByLabel("Ingredient").selectOption("Pork");
+  await first.getByLabel("Quantity in kg").fill("10.5");
+  await page.getByRole("button", { name: "Add ingredient" }).click();
+  const second = ingredientRow(page, 2);
+  const offered = await optionsOf(second.getByLabel("Ingredient"));
+  expect(offered).toContain("Casing");
+  expect(offered).toContain(MARKUP);
+  expect(offered).not.toContain("Pork");
+  expect(offered).not.toContain("Tocino");
+  await second.getByLabel("Ingredient").selectOption("Casing");
+  await second.getByLabel("Quantity in pc").fill("1.5");
+  await page.getByRole("button", { name: "Add ingredient" }).click();
+  await ingredientRow(page, 3).getByLabel("Ingredient").selectOption(MARKUP);
+  await ingredientRow(page, 3).getByLabel("Quantity in kg").fill("1");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(second.getByText("Enter a whole number from 1 to 9999999.")).toBeVisible();
+  await second.getByLabel("Quantity in pc").fill("50");
+  await shot(page, "recipe");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(page.getByText("Recipe saved")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel("A batch makes")).toHaveValue("48");
+  await expect(first.getByLabel("Quantity in kg")).toHaveValue("10.5");
+  await expect(second.getByLabel("Ingredient").locator("option:checked")).toHaveText("Casing");
+  await expect(ingredientRow(page, 3).getByLabel("Ingredient").locator("option:checked")).toHaveText(MARKUP);
+  await expect(page.locator('img[src="x"]')).toHaveCount(0);
+
+  // What the API refuses of a line is said on that line.
+  const retired = { headers: OWNER, data: { name: "Casing", unitId: (await unitIds(request)).pc, active: false } };
+  expect((await request.put(`${API}/products/${casing.productId}`, retired)).status()).toBe(200);
+  await first.getByRole("button", { name: "Remove Pork" }).click();
+  await page.getByRole("button", { name: "Save recipe" }).click();
+  await expect(first.getByText("This ingredient is no longer in use")).toBeVisible();
+  await expect(second.getByText("This ingredient is no longer in use")).toHaveCount(0);
+  await page.reload();
+  await expect(second.getByLabel("Ingredient").locator("option:checked")).toHaveText("Casing (no longer in use)");
+  await expect(first.getByLabel("Ingredient").locator("option:checked")).toHaveText("Pork");
+
+  await page.getByRole("button", { name: "Remove recipe" }).click();
+  const remove = page.getByRole("dialog", { name: "Remove the recipe of Tocino?" });
+  await remove.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByText("Recipe removed")).toBeVisible();
+  await expect(page.getByLabel("A batch makes")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Remove recipe" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel("A batch makes")).toHaveValue("");
+  expect(errors.filter((error) => !error.includes("422"))).toEqual([]);
+});
+
+/** Tocino in two sizes, of which the first is made of pork and casing. */
+async function recipeBusiness(request: APIRequestContext): Promise<{ link: string; tocino: number; small: number; pork: number; casing: number }> {
+  const [link] = await freshBusiness(request, PANTRY_SEED);
+  const pork = await addNotForSale(request, "Pork", "kg");
+  const casing = await addNotForSale(request, "Casing", "pc");
+  const tocino = await productIdOf(request, "Tocino");
+  await labelFirst(request, tocino, "250 g");
+  expect((await request.post(`${API}/products/${tocino}/variants`, { headers: OWNER, data: { label: "500 g", price: 210 } })).status()).toBe(201);
+  const small = await variantOf(request, tocino);
+  await saveRecipe(request, tocino, small, 48, [[pork.variantId, 10], [casing.variantId, 50]]);
+  return { link, tocino, small, pork: pork.variantId, casing: casing.variantId };
+}
+
+test("recipes: each size has its own", async ({ browser, baseURL, request }) => {
+  const { tocino } = await recipeBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/products/${tocino}/recipe`);
+  const size = page.getByLabel("Variant", { exact: true });
+  await expect(size.locator("option:checked")).toHaveText("250 g");
+  await expect(page.getByLabel("A batch makes")).toHaveValue("48");
+  await size.selectOption("500 g");
+  await expect(page.getByLabel("A batch makes")).toHaveValue("");
+  // One size can go into another, never into itself.
+  const offered = await optionsOf(ingredientRow(page, 1).getByLabel("Ingredient"));
+  expect(offered).toContain("Tocino · 250 g");
+  expect(offered).not.toContain("Tocino · 500 g");
+  await size.selectOption("250 g");
+  await expect(page.getByLabel("A batch makes")).toHaveValue("48");
+});
+
+test("recipes: staff read them and have no control", async ({ browser, baseURL, request }) => {
+  const { tocino } = await recipeBusiness(request);
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await openRecipe(page, "Tocino");
+  await expect(recipeHeading(page, "Tocino")).toBeVisible();
+  await expect(page.getByText("A batch makes 48 pack")).toBeVisible();
+  await expect(ingredientRow(page, 1)).toHaveText("Pork10 kg");
+  await expect(ingredientRow(page, 2)).toHaveText("Casing50 pc");
+  await shot(page, "recipe-staff");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  await page.getByLabel("Variant", { exact: true }).selectOption("500 g");
+  await expect(page.getByText("No recipe yet. The owner writes it.")).toBeVisible();
+  expect((await request.delete(`${API}/products/${tocino}/variants/1/recipe`, { headers: OWNER })).status()).toBe(403);
+});
+
+test("recipes: a product that is not there says so, as does an API from before recipes, and signed out you sign in", async ({ browser, baseURL, request, page: visitor }) => {
+  const { tocino } = await recipeBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  for (const id of ["999999", "abc"]) {
+    await page.goto(`/products/${id}/recipe`);
+    await expect(page.getByRole("heading", { name: "This product no longer exists" })).toBeVisible();
+  }
+  await request.post(`${API}/__legacy`);
+  await page.goto(`/products/${tocino}/recipe`);
+  await expect(page.getByRole("heading", { name: "Recipes are not available yet" })).toBeVisible();
+  await visitor.goto(`/products/${tocino}/recipe`);
+  await expect(visitor.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("phone: a recipe fits 390 px with a name, a label and a unit that have no space", async ({ browser, baseURL, request }) => {
+  await wideBusiness(request);
+  const productId = await productIdOf(request, WIDE_NAME);
+  const madeId = await variantOf(request, productId);
+  const flour = await addNotForSale(request, unbroken("M", 80), "kg");
+  await saveRecipe(request, productId, madeId, 9999999, [[flour.variantId, 9999999.999]]);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  await openRecipe(page, WIDE_NAME);
+  await expect(ingredientRow(page, 1).getByLabel("Quantity in kg")).toHaveValue("9999999.999");
+  await expectFits(page, "the recipe of the owner");
+  await expectInView(ingredientRow(page, 1).getByRole("button", { name: /^Remove/ }), "Remove");
+  await expectInView(ingredientRow(page, 1).getByLabel("Quantity in kg"), "the quantity");
+  await shot(page, "recipe-phone");
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.reload();
+  await expect(ingredientRow(page, 1)).toContainText("9999999.999 kg");
+  await expectFits(page, "the recipe of staff");
+});
+
+const ingredientsNeeded = (page: Page) => page.getByRole("region", { name: "Ingredients for everything above" });
+const neededRow = (page: Page, name: string) => ingredientsNeeded(page).getByRole("listitem").filter({ hasText: name });
+
+/** The day before the one the tests of lots read as today, in Manila. */
+const dayBeforeLots = () => new Date(Date.parse(LOTS_DAY) + 8 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
+
+/** 96 packs of the size with a recipe and 4 of the one without, confirmed: Pork is counted by lot, 15 kg good and 4 kg expired; Casing is not tracked. */
+async function dayToMake(request: APIRequestContext, page?: Page) {
+  const made = await recipeBusiness(request);
+  await pinDay(request, LOTS_DAY, page);
+  const tocino = await trackStock(request, "Tocino", (index) => [12, 0][index]);
+  const { productId, variantIds } = await trackStock(request, "Pork", () => 15);
+  await switchLots(request, productId, "start");
+  await receiveLot(request, variantIds[0], "OLD", dayBeforeLots(), 4);
+  const [small, big] = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items.find((p: { id: number }) => p.id === tocino.productId).sellingUnits;
+  const lines = [{ sellingUnitId: small.id, quantity: 96 }, { sellingUnitId: big.id, quantity: 4 }];
+  const order = await request.post(`${resellerApi(made.link)}/orders`, { data: { lines, note: "", idempotencyKey: randomUUID() } });
+  expect(order.status()).toBe(201);
+  await confirmOrder(request, (await order.json()).id);
+  return made;
+}
+
+test("recipes: the production run says what everything takes, what there is of it and what is short, also on paper", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  await dayToMake(request, page);
+  // The kitchen reads it too.
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.goto("/production-run");
+  await expect(page.getByRole("row", { name: "Tocino · 250 g pack 96 12 on hand 1" })).toBeVisible();
+  await expect(neededRow(page, "Pork")).toContainText("needs 20 kg, 19 on hand, 4 expired, short by 5");
+  await expect(neededRow(page, "Casing")).toContainText("needs 100 pc, not tracked");
+  await expect(ingredientsNeeded(page).getByText("Not counted, for want of a recipe: Tocino · 500 g")).toBeVisible();
+  await shot(page, "ingredients-needed");
+
+  await page.setViewportSize({ width: PAPER, height: 900 });
+  await page.emulateMedia({ media: "print" });
+  await expect(neededRow(page, "Pork")).toBeVisible();
+  await shot(page, "ingredients-printout");
+  await expectFits(page, "the printout");
+});
+
+test("recipes: a day whose products have none says nothing of ingredients, nor does an API from before them", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { tocino, small } = await dayToMake(request, page);
+  await page.goto("/production-run");
+  await expect(ingredientsNeeded(page)).toBeVisible();
+  await request.post(`${API}/__legacy`);
+  await page.reload();
+  await expect(page.getByRole("row", { name: "Tocino · 250 g pack 96 1", exact: true })).toBeVisible();
+  await expect(ingredientsNeeded(page)).toHaveCount(0);
+  await request.post(`${API}/__paged`);
+  expect((await request.delete(`${API}/products/${tocino}/variants/${small}/recipe`, { headers: OWNER })).status()).toBe(204);
+  await page.reload();
+  await expect(page.getByRole("row", { name: "Tocino · 250 g pack 96 12 on hand 1" })).toBeVisible();
+  await expect(ingredientsNeeded(page)).toHaveCount(0);
+});
+
+test("phone: what the production run needs fits 390 px and the paper, with names, a label and a unit that have no space", async ({ browser, baseURL, request }) => {
+  const link = await wideBusiness(request);
+  const productId = await productIdOf(request, WIDE_NAME);
+  const flour = await addNotForSale(request, unbroken("M", 80), "kg");
+  await saveRecipe(request, productId, await variantOf(request, productId), 1, [[flour.variantId, 9999999.999]]);
+  await trackStock(request, unbroken("M", 80), () => 9999999.999);
+  await trackStock(request, WIDE_NAME, () => 9999999);
+  await confirmOrder(request, await placeOrder(request, link, [[WIDE_NAME, 9999]]));
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/production-run");
+  const row = ingredientsNeeded(page).getByRole("listitem");
+  await expect(row).toContainText("on hand, short by");
+  await expectInView(row.getByText(/^needs/), "what is needed");
+  await expectFits(page, "the production run");
+  await shot(page, "ingredients-phone");
+  await page.setViewportSize({ width: PAPER, height: 900 });
+  await page.emulateMedia({ media: "print" });
+  await expectFits(page, "the printout");
+});
+
+// Threat T19 of plan PI13: a name or a label like markup is text on every screen of what is not for
+// sale and of recipes, and on the paper.
+const MARKUP_LABEL = "<b>Bread</b> flour";
+const MARKUP_ITEM = `${MARKUP} · ${MARKUP_LABEL}`;
+const MARKUP_MADE = `Tocino ${MARKUP}`;
+const MARKUP_WITHOUT = "<b>Longganisa</b>";
+
+/** What is made and what goes into it, each named like markup. The first comes in two sizes, and the one labelled like markup takes 10 kg of the second for 48; one more product has no recipe. */
+async function markupBusiness(request: APIRequestContext): Promise<{ link: string; made: number }> {
+  const [link] = await freshBusiness(request, { products: [[MARKUP_MADE, "pack", 110], [MARKUP_WITHOUT, "pack", 120]], resellers: PANTRY_SEED.resellers });
+  const flour = await addNotForSale(request, MARKUP, "kg");
+  await labelFirst(request, flour.productId, MARKUP_LABEL);
+  const made = await productIdOf(request, MARKUP_MADE);
+  await labelFirst(request, made, MARKUP_LABEL);
+  expect((await request.post(`${API}/products/${made}/variants`, { headers: OWNER, data: { label: "500 g", price: 210 } })).status()).toBe(201);
+  await saveRecipe(request, made, await variantOf(request, made), 48, [[flour.variantId, 10]]);
+  return { link, made };
+}
+
+/** Fails when a name or a label became an element of the page, or ran. */
+function markupCheck(page: Page) {
+  const alerts: string[] = [];
+  page.on("dialog", (dialog) => {
+    alerts.push(dialog.message());
+    void dialog.dismiss();
+  });
+  return async () => {
+    await expect(page.locator("img[src='x'], b")).toHaveCount(0);
+    expect(alerts).toEqual([]);
+  };
+}
+
+test("not for sale: a name and a label like markup are text on the row and in what is asked before a first price", async ({ browser, baseURL, request }) => {
+  await markupBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  await page.goto("/products");
+  const flour = page.getByRole("table").getByRole("row").filter({ has: page.getByRole("button", { name: MARKUP, exact: true }) });
+  await expect(flour.getByText(MARKUP, { exact: true })).toBeVisible();
+  await expect(flour.getByText("Not for sale")).toBeVisible();
+  await expectText();
+
+  await flour.getByRole("button", { name: "No price" }).click();
+  await flour.getByLabel(`Price of ${MARKUP}`).fill("50");
+  await flour.getByRole("button", { name: "Save" }).click();
+  await expect(onSale(page).getByRole("heading")).toHaveText(`Put ${MARKUP} on sale?`);
+  await expect(onSale(page).getByText(`Sell ${MARKUP_ITEM} at ₱50.00 per kg? It will be on every reseller's price list.`, { exact: true })).toBeVisible();
+  await expectText();
+});
+
+test("recipes: names and labels like markup are text to the owner, to staff and on the production run, also on paper", async ({ browser, baseURL, request }) => {
+  const { link, made } = await markupBusiness(request);
+  await confirmOrder(request, await placeOrder(request, link, [[MARKUP_MADE, 96], [MARKUP_WITHOUT, 1]]));
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  await page.goto(`/products/${made}/recipe`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Recipe of ${MARKUP_MADE}`);
+  await expect(page.getByLabel("Variant", { exact: true }).getByRole("option")).toHaveText([MARKUP_LABEL, "500 g"]);
+  await expect(ingredientRow(page, 1).getByLabel("Ingredient").locator("option:checked")).toHaveText(MARKUP_ITEM);
+  await expectText();
+  await page.getByRole("button", { name: "Remove recipe" }).click();
+  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText(`Remove the recipe of ${MARKUP_MADE} · ${MARKUP_LABEL}?`);
+  await expectText();
+
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.reload();
+  await expect(page.getByText("A batch makes 48 pack")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Recipe of ${MARKUP_MADE}`);
+  await expect(ingredientRow(page, 1).getByText(MARKUP_ITEM, { exact: true })).toBeVisible();
+  await expectText();
+
+  await page.goto("/production-run");
+  for (const media of ["screen", "print"] as const) {
+    await page.emulateMedia({ media });
+    await expect(ingredientsNeeded(page).getByText(MARKUP_ITEM, { exact: true })).toBeVisible();
+    await expect(ingredientsNeeded(page).getByText(`Not counted, for want of a recipe: ${MARKUP_WITHOUT}`, { exact: true })).toBeVisible();
+    await expectText();
+  }
+});

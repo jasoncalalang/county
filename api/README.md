@@ -80,7 +80,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 40 operations are `MEMBER` (the owner or a staff member of the business); 43 are `OWNER` only (the 11 before staff,
+verified token; 41 operations are `MEMBER` (the owner or a staff member of the business); 46 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -89,8 +89,9 @@ the four staff operations below, `GET /audit-log`, the five of the delivery cale
 `PUT /units/{id}`, the four of selling units: `POST /products/{id}/selling-units`,
 `PUT /products/{id}/selling-units/{sellingUnitId}`, and `PUT` and `DELETE` on that path's `/tier-prices/{tierId}`, the two of
 variants: `POST /products/{id}/variants` and `PUT /products/{id}/variants/{variantId}`, three of stock:
-`POST /products/{id}/stock-tracking/start` and `/stop` and `PUT /stock/{variantId}/reorder-point`, and three of lots:
-`POST /products/{id}/lot-tracking/start` and `/stop` and `PUT /lots/{lotId}`). A caller
+`POST /products/{id}/stock-tracking/start` and `/stop` and `PUT /stock/{variantId}/reorder-point`, three of lots:
+`POST /products/{id}/lot-tracking/start` and `/stop` and `PUT /lots/{lotId}`, and three of recipes: `POST /products/not-for-sale`, and `PUT` and
+`DELETE /products/{id}/variants/{variantId}/recipe`). A caller
 with no business is `404` on a `MEMBER` or `OWNER` operation, a staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -118,12 +119,12 @@ it, or delete the `staff_member` rows first. Neither rollback starts, and H3 doe
 were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
 have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
 
-Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 37 kinds of change
+Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 39 kinds of change
 are recorded (`Audit.Action`: a product's or a price tier's creation and edit, a tier price set or cleared, a reseller's tier,
 creation, edit, block, unblock, link reissue and delivery days, the settings and the ordering hours, the cut-off by day, a day
 without delivery added or removed, a staff invitation, its cancellation, a join and a removal, a quote's creation, send and
 cancel, the creation and edit of a unit, a selling unit and a variant, the start and the stop of a product's stock tracking and of its lot
-tracking, a variant's reorder point, and the correction of a lot, whose entry always has the lot's code and date before and after, equal or not, since it
+tracking, a variant's reorder point, the saving and the removal of a recipe, and the correction of a lot, whose entry always has the lot's code and date before and after, equal or not, since it
 names only the variant), each with the actor's user id, the time and, where values changed,
 one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
@@ -288,7 +289,8 @@ A product has one base unit, the one it is counted in. `POST`/`PUT /products` an
 row without one is a 422 on `unitId` ("Choose a unit"), and a `unit` with one of the codes PI9 still took (`pack`, `kg`, `pc`) is not
 read. An unknown id is 404, a retired unit 422 on `unitId` ("This unit is retired") unless
 the product is on it already, and a change of unit is 409 ("Unit cannot change after ordering") once an order or a quote has a line of
-the product, or ("Unit cannot change once stock has been counted") once any variant's stock was (Stock, below). `ProductView` has `unit` (the name now), `unitId` and `fractional`.
+the product, or ("Unit cannot change once stock has been counted") once any variant's stock was (Stock, below), or ("Unit cannot change while a recipe makes or uses this
+product") while one does (Recipes, below). `ProductView` has `unit` (the name now), `unitId` and `fractional`.
 A line of an order, a quote or a delivery report captures the unit's name and `fractional` when it is written (ADR 0012), and
 the views, the received-quantity rule and the orders file read the line, so a rename changes no document and a quote accepted
 later is judged as it was made. The production run has one row for each variant, under its product's base unit's name now; lines that took
@@ -321,7 +323,8 @@ beside an active one of the same unit is a 422 on `active`. A variant has at mos
 base first. Its `price` is the base's of a product with one variant, and null for a product with several. A price is changed on its
 selling unit only: `PUT /products/{id}` with a `price` is a 422 on `price`. Once any variant has a bigger unit, a retired one included, the product's base unit is 409 to change ("Base
 unit cannot change while the product has bigger selling units"). The base can be retired too: the product is then sold by its bigger units
-only, and with none active it is off the price list.
+only, and with none active it is off the price list. The base of a product made without a price (Products that are not for sale, below) takes its first
+price only together with `active: true`.
 A line of an order, a quote or a report names `sellingUnitId`; a line without one, a `productId` or not, is a 422 on
 `lines[i].sellingUnitId`, and so is one selling unit on two lines. An order
 may hold one product by several units, a line each. The price list and the line views carry `sellingUnitId`; an order's and a quote's lines
@@ -458,6 +461,31 @@ every sum stays true; it also lets stock tracking stop while lots are on. After 
 lot moves the lot and the level by as much, so it never changes what is in no lot, and only a count of the variant clears a shortage there. See
 `deploy/README.md`, "Rolling back from the lots release". That release leaves out of a history any movement whose reason it does not know, which
 the one after it, the first to write `lotted`, relies on: rolled back to, it hides those lines, offers what is expired and keeps every sum. See "Rolling back from the expiry release" there. Keep `V22__lots_and_expiry.sql` unchanged on `main`.
+
+Products that are not for sale, and recipes (PI13; V23 `selling_unit_price_check`, `recipe`, `recipe_line`): what the business makes, what goes into it,
+and what a day of orders takes. Nothing here moves stock.
+`POST /products/not-for-sale` takes `{name, unitId}`, is `OWNER` only and answers 201 with the product: an ingredient, such as pork bought by the kilo. Its one variant
+has a base selling unit that never had a price, stored and answered as `price` 0 with `active` false; a check in the database keeps the two together. A `price` or a
+`minOrderQuantity` is a 422 on that field. Not for sale is a product with no active selling unit on an active variant; no column says so, and it
+is not read from a price: a product whose base has none but whose Sack is sold is for sale. Such a product is tracked, counted and kept in lots
+as any other.
+A unit that never had a price takes one only when it is put on sale: `PUT /products/{id}/selling-units/{sellingUnitId}` with a price and no `active: true` is a 422 on
+`active` ("Put it on sale to give it a price"), so an older dashboard's save of a price publishes nothing. From then on it is a unit like any other. A
+tier has no price for it (409, "Give this unit a price first"). An order or a quote line that names it is 404, as an id that does not exist, and before the check that a unit is on one line only, so
+an order link learns neither its name nor that it is there. A unit that was sold and is retired is still a 422 with its name.
+A recipe is of one variant, one each: what a batch makes (`yield`) in its product's base unit, and 1 to 30 lines, each an ingredient and how much of it a batch takes in
+that ingredient's base unit. An ingredient is any other variant of the business in use, tracked or not, sold or not, and may have a recipe of its
+own, which nothing expands. The three operations are in `OwnerRecipeResource`, on `/products/{id}/variants/{variantId}/recipe`: `GET` for every member, with `yield` null and no line
+when there is none; `PUT` `{yield, lines: [{ingredientVariantId, quantity}]}` for the owner, which replaces the whole recipe; and `DELETE` for the owner, 204 also when
+there was none. A quantity is above 0, at most 9,999,999.999 with up to three decimals, and whole unless the unit takes fractions. An ingredient named twice is a 422 on `lines`, the made variant itself or
+one no longer in use a 422 on `lines[i].ingredientVariantId`, and another business's 404. An ingredient retired later stays in the recipe, with `active`
+false. While a recipe makes or uses any variant of a product, its base unit is 409 to change.
+`GET /production-run` says for each row whether its variant has a `recipe`, and `onHand` and `expired` when its stock is tracked, null when not. `ingredients` has what all rows with a
+recipe take together, one for each ingredient: `needed`, `onHand`, `expired` and `shortBy`, which is `needed` less what is on hand and not expired, never below 0. What several rows take is
+added as exact fractions and rounded once (`RecipeRules`): half up to three decimals, or up to the next whole number where the unit is whole. Only confirmed orders count, and finished goods on hand
+are not taken off. A row whose lines took fractions where the unit now does not, or the other way round, counts for no recipe and shows no stock.
+Deploy note: V23 is expand-only. The release before it starts on this schema, ignores recipes and shows a unit without a price as ₱0.00 and retired. What it can still do to one, and what to clear before
+rolling forward, is in `deploy/README.md`, "Rolling back from the recipes release". Keep `V23__recipes.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
 means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on
@@ -687,7 +715,10 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      the lock of its level and never changed. Nor is `stock_lot` (PI12, ADR 0025): a lot is read and written only under the lock of its level, and an
      operation on a lot by its id reads only ids before that lock and loads the lot after it. Turning lots on or off takes the product for
      writing and then the levels of its variants, and turning them off empties the lots under those locks. A correction takes the level of its lot, so that it and
-     a receipt into the same code and date run one after the other.
+     a receipt into the same code and date run one after the other. Nor are `recipe` and `recipe_line` (PI13): they are guarded by the lock of the made variant's
+     product, as its selling units are. A save holds that product for writing and the products of its ingredients for sharing, all by ascending id, so
+     neither changes its unit while a quantity in that unit is written; a unit change holds its product for writing and then looks for a recipe.
+     Reading a recipe or a production day locks nothing.
 
   `discrepancy_report` and its lines are not a lock target: filing and resolving lock the order for
   writing (the reseller first, on a reseller's request) and nothing locks a report on its own; the

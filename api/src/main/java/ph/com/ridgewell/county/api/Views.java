@@ -87,7 +87,9 @@ public final class Views {
       boolean fractional,
       @Schema(
               nullable = true,
-              description = "The price of its base unit; null when it comes in several variants")
+              description =
+                  "The price of its base unit, 0 while that never had one; null when it comes in"
+                      + " several variants")
           BigDecimal price,
       boolean active,
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
@@ -120,6 +122,30 @@ public final class Views {
       String unitName,
       @Schema(description = "Whether a quantity may have decimals") boolean fractional,
       @Schema(description = "Retired ones too, by id") List<StockRow> variants) {}
+
+  @Schema(name = "RecipeView", description = "What a variant is made of")
+  public record Recipe(
+      long productId,
+      long variantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "Whether the yield may have decimals") boolean fractional,
+      @Schema(nullable = true, description = "What a batch makes, in unitName; null for no recipe")
+          BigDecimal yield,
+      @Schema(description = "By product, then by variant") List<RecipeLine> lines) {}
+
+  @Schema(name = "RecipeLineView", description = "An ingredient and how much of it a batch takes")
+  public record RecipeLine(
+      long ingredientVariantId,
+      long productId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "Whether the quantity may have decimals") boolean fractional,
+      @Schema(description = "In unitName") BigDecimal quantity,
+      @Schema(description = "Whether the variant and its product are both in use")
+          boolean active) {}
 
   @Schema(name = "StockRowView", description = "The stock of one variant, in its product's base unit")
   public record StockRow(
@@ -293,7 +319,8 @@ public final class Views {
       boolean fractional,
       @Schema(description = "How many of the product's base unit it holds; 1 for the base unit")
           int contains,
-      BigDecimal price,
+      @Schema(description = "0 while it has never had a price; such a unit is not active")
+          BigDecimal price,
       @Schema(description = "A retired one cannot be ordered") boolean active) {}
 
   @Schema(name = "CatalogSellingUnitView")
@@ -350,7 +377,8 @@ public final class Views {
       @Schema(description = "That variant's label, empty for none") String variantLabel,
       @Schema(description = "The variant's base unit") long sellingUnitId,
       String unit,
-      BigDecimal basePrice,
+      @Schema(description = "0 while it has never had a price; its tier price is then null")
+          BigDecimal basePrice,
       @Schema(nullable = true) BigDecimal tierPrice,
       @Schema(description = "The bigger units it is sold by, in the order they were added")
           List<TierSellingUnitPrice> sellingUnits) {}
@@ -517,11 +545,43 @@ public final class Views {
       @Schema(description = "That variant's label, empty for none") String variantLabel,
       String unit,
       @Schema(description = "Sum of the confirmed lines, up to three decimals") BigDecimal quantity,
-      long orderCount) {}
+      long orderCount,
+      @Schema(description = "Whether a recipe of this variant says what goes in") boolean recipe,
+      @Schema(
+              nullable = true,
+              description =
+                  "Null when its stock is not tracked, or for lines in a unit the product no longer"
+                      + " has")
+          BigDecimal onHand,
+      @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
+          BigDecimal expired) {}
+
+  @Schema(
+      name = "ProductionIngredientView",
+      description = "What everything to make takes of an ingredient, by the recipes of today")
+  public record ProductionIngredient(
+      long variantId,
+      long productId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unit,
+      @Schema(description = "Up to three decimals, or up to the next whole number for a whole unit")
+          BigDecimal needed,
+      @Schema(nullable = true, description = "Null when its stock is not tracked") BigDecimal onHand,
+      @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
+          BigDecimal expired,
+      @Schema(
+              nullable = true,
+              description = "Needed less what is on hand and not expired, never below 0; null with it")
+          BigDecimal shortBy) {}
 
   @Schema(name = "ProductionRunView")
   public record ProductionRun(
-      @Schema(format = "date") String date, List<ProductionLine> lines, long unconfirmedCount) {}
+      @Schema(format = "date") String date,
+      List<ProductionLine> lines,
+      @Schema(description = "By product, then by variant; an ingredient that is itself made is one")
+          List<ProductionIngredient> ingredients,
+      long unconfirmedCount) {}
 
   @Schema(name = "StatementOrderView", description = "A delivered order on a statement")
   public record StatementOrder(
@@ -674,6 +734,8 @@ public final class Views {
                 "lot_tracking_stopped",
                 "lot_corrected",
                 "reorder_point_changed",
+                "recipe_saved",
+                "recipe_removed",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",
@@ -714,7 +776,7 @@ public final class Views {
       name = "AuditChangeView",
       description =
           "A field the change set: what it was and what it became, null for nothing; a reseller's"
-              + " name and mobile number never carry a value")
+              + " name and mobile number, and what goes into a recipe, never carry a value")
   public record AuditChange(
       @Schema(
               enumeration = {
@@ -737,6 +799,8 @@ public final class Views {
                 "reorder_point",
                 "lot_code",
                 "lot_expiry",
+                "recipe_yield",
+                "recipe_ingredients",
                 "reseller_name",
                 "reseller_mobile"
               })

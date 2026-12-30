@@ -1,6 +1,8 @@
 import type { ProductView, SellingUnitEditInput, SellingUnitInput, SellingUnitView, UnitView } from "../api-types";
+import { formatMoney } from "../format";
+import { lineName } from "../items";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
-import { readPrice } from "./price";
+import { readPrice, unpriced } from "./price";
 import { validateProductPrice } from "./product-form";
 
 export type SellingUnitErrors = { unitId?: string; contains?: string; price?: string; form?: string };
@@ -41,6 +43,32 @@ export function sellingUnitInput(
 /** The body of a new price, a retire or a restore; a new price leaves `active` to what is stored. */
 export function sellingUnitEdit(sellingUnit: Pick<SellingUnitView, "price">, change: Partial<SellingUnitEditInput>): SellingUnitEditInput {
   return { price: sellingUnit.price, ...change };
+}
+
+/** The body that gives a selling unit its first price, which puts it on sale. */
+export function putOnSale(price: number): SellingUnitEditInput {
+  return { price, active: true };
+}
+
+/** What the owner is asked before that. No reseller sees an inactive product or a retired variant. */
+export function putOnSaleQuestion(
+  product: Pick<ProductView, "name" | "active" | "variants">,
+  sellingUnit: Pick<SellingUnitView, "variantId" | "variantLabel" | "unit">,
+  price: number,
+): string {
+  const { variantId, variantLabel, unit } = sellingUnit;
+  const name = lineName(product.name, variantLabel);
+  const retired = product.variants?.some(({ id, active }) => id === variantId && !active);
+  // A set: a variant without a label is called what its product is.
+  const inactive = [...new Set([...(product.active ? [] : [product.name]), ...(retired ? [name] : [])])];
+  const listed = inactive.length > 0 ? `It goes on every reseller's price list when you make ${inactive.join(" and ")} active.` : "It will be on every reseller's price list.";
+  return `Sell ${name} at ${formatMoney(price)} per ${unit}? ${listed}`;
+}
+
+/** What the switch of a selling unit says; null for one that has none. */
+export function saleSwitch(sellingUnit: Pick<SellingUnitView, "price" | "active">): "Active" | "Retired" | null {
+  if (unpriced(sellingUnit)) return null;
+  return sellingUnit.active ? "Active" : "Retired";
 }
 
 /** "1 Case = 24 Pack", or that it is the unit the others are counted in. */

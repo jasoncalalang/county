@@ -1,0 +1,30 @@
+"use client";
+// What the day's production run takes of each ingredient (plan PI13), printed with it. Not there for a
+// day whose products have no recipe, nor where the API is of a release before recipes.
+import { useId } from "react";
+import type { ProductionRunView } from "@/lib/api-types";
+import { ingredientsOfDay, ingredientText } from "@/lib/dashboard/recipes";
+import { lineName } from "@/lib/items";
+import ui from "../../ui.module.css";
+
+export function IngredientsNeeded({ run }: { run: ProductionRunView }) {
+  const heading = useId();
+  const day = ingredientsOfDay(run);
+  if (!day) return null;
+  return (
+    <section className={ui.report} aria-labelledby={heading}>
+      <h2 id={heading} className={ui.heading}>
+        Ingredients for everything above
+      </h2>
+      <ul className={ui.sellingUnits}>
+        {day.needs.map((needed) => (
+          <li key={needed.variantId}>
+            <strong>{lineName(needed.productName, needed.variantLabel)}</strong>
+            <span className={needed.shortBy ? ui.warnText : undefined}>{ingredientText(needed)}</span>
+          </li>
+        ))}
+      </ul>
+      {day.without.length > 0 && <p className={ui.small}>Not counted, for want of a recipe: {day.without.join(", ")}</p>}
+    </section>
+  );
+}

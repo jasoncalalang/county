@@ -115,6 +115,39 @@ class AuditCatalogApiTest {
         changes(entry));
   }
 
+  // Plan PI13, A8
+  @Test
+  @TestSecurity(
+      user = "audit-not-for-sale",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-not-for-sale")})
+  void creatingAProductNotForSaleIsRecordedAsEveryProductAndWithNoPrice() throws SQLException {
+    var shop = shop("audit-not-for-sale");
+    clock.pin(AT);
+    long id =
+        api()
+            .body("{\"name\":\"Flour\"," + inUnit("kg") + "}")
+            .post("/api/products/not-for-sale")
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    var entry = entries(shop.tenant()).getFirst();
+    assertEquals(1, entries(shop.tenant()).size());
+    assertEquals("product_created", entry.get("action"));
+    assertEquals(owner(shop.tenant()), AuditRows.id(entry, "actor_user_id"));
+    assertEquals(AT, at(entry));
+    assertEquals(id, AuditRows.id(entry, "product_id"));
+    assertEquals(
+        List.of(
+            "name null -> Flour",
+            "unit null -> kg",
+            "active null -> true",
+            "min_order_quantity null -> 0"),
+        changes(entry));
+  }
+
   @Test
   @TestSecurity(
       user = "audit-product-updated",

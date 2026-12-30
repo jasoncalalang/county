@@ -119,7 +119,8 @@ final class AccessTable {
           "GET suppliers",
           "POST suppliers",
           "PUT suppliers/{id}",
-          "POST purchase-orders"
+          "POST purchase-orders",
+          "GET purchase-orders/{id}"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }

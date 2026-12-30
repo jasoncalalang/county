@@ -295,4 +295,21 @@ class SupplierApiTest {
           .header("Cache-Control", is("no-store"))
           .header("Referrer-Policy", is("no-referrer"));
   }
+
+  // S9
+  @Test
+  @TestSecurity(
+      user = "supplier-kept",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "supplier-kept")})
+  void aRetiredSupplierKeepsItsPurchaseOrders() throws SQLException {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "supplier-kept");
+    }
+    long order = PurchaseApi.orderId(PurchaseApi.order(s.supplier(), s.tenSacks()));
+    var before = PurchaseApi.readOrder(order).then().statusCode(200).extract().asString();
+    saveSupplier(s.supplier(), with(supplier("Acme"), "active", false)).then().statusCode(200);
+    assertEquals(before, PurchaseApi.readOrder(order).then().statusCode(200).extract().asString());
+  }
 }

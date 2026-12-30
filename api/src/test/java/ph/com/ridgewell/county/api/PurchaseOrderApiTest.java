@@ -9,6 +9,7 @@ import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.PurchaseApi.createOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.line;
 import static ph.com.ridgewell.county.api.PurchaseApi.order;
+import static ph.com.ridgewell.county.api.PurchaseApi.readOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.with;
 import static ph.com.ridgewell.county.api.PurchaseApi.without;
 
@@ -338,5 +339,41 @@ class PurchaseOrderApiTest {
           .statusCode(201)
           .body("number", is(number));
     }
+  }
+
+  // G1
+  @Test
+  @TestSecurity(
+      user = "po-read",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-read")})
+  void aDraftIsReadWholeWithTheSuppliersNameOfNow() throws SQLException {
+    var s = shop("po-read");
+    var body =
+        with(
+            with(
+                order(
+                    s.supplier(), s.tenSacks(), line(s.shop().small(), s.crate(), 24, "3", "2000")),
+                "expectedOn",
+                "2027-01-12"),
+            "note",
+            "Before noon");
+    var made = createOrder(body).then().statusCode(201).extract().jsonPath();
+    long id = made.getLong("id");
+    var read = readOrder(id).then().statusCode(200).body("lines.size()", is(2)).extract().jsonPath();
+    assertEquals(made.getMap("$").keySet(), read.getMap("$").keySet());
+    for (String field :
+        List.of("id", "number", "status", "revision", "supplierName", "expectedOn", "note", "createdAt"))
+      assertEquals(made.<Object>get(field), read.get(field), field);
+    for (String field : List.of("id", "variantId", "productName", "variantLabel", "unitName"))
+      assertEquals(made.getList("lines." + field), read.getList("lines." + field), field);
+    amounts("10 3", read.getList("lines.quantity", BigDecimal.class));
+    amounts("250 72", read.getList("lines.baseQuantity", BigDecimal.class));
+    amounts("18505", List.of(read.getObject("total", BigDecimal.class)));
+    PurchaseApi.saveSupplier(s.supplier(), PurchaseApi.supplier("Acme Mills"))
+        .then()
+        .statusCode(200);
+    readOrder(id).then().statusCode(200).body("supplierName", is("Acme Mills"));
+    readOrder(Long.MAX_VALUE).then().statusCode(404).body("detail", is("Not found"));
   }
 }

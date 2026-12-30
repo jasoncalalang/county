@@ -93,4 +93,13 @@ final class PurchaseApi {
   static Response createOrder(Map<String, Object> body) {
     return send("POST", "purchase-orders", body);
   }
+
+  static Response readOrder(long id) {
+    return given().basePath("").get("/api/purchase-orders/" + id);
+  }
+
+  /** The id of a purchase order that was made as it was sent. */
+  static long orderId(Map<String, Object> body) {
+    return createOrder(body).then().statusCode(201).extract().jsonPath().getLong("id");
+  }
 }

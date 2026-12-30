@@ -121,4 +121,15 @@ class PurchaseIsolationTest {
     }
     PurchaseApi.createOrder(good).then().statusCode(201);
   }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-read",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-read")})
+  void aPurchaseOrderOfAnotherBusinessIsNotRead() throws SQLException {
+    var b = buyer("purchase-iso-read", "Acme");
+    notFound(PurchaseApi.readOrder(another().draft()));
+    PurchaseApi.readOrder(b.draft()).then().statusCode(200).body("supplierName", is("Acme"));
+  }
 }

@@ -212,6 +212,39 @@ class ProductionConcurrencyTest {
     TestSql.one(c, "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE", product);
   }
 
+  /** Whoever waits for a product of a lower id must not have this one yet, not even for reading. */
+  private static void freeProduct(Connection holder, long product) throws SQLException {
+    assertEquals(
+        1,
+        TestSql.rows(
+                holder, "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE SKIP LOCKED", product)
+            .size(),
+        "waits with a product of a higher id");
+  }
+
+  /** The order of ADR 0013, and threat T15: a save of a recipe locks the same products so. */
+  @Test
+  @TestSecurity(
+      user = "production-lock-order",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-lock-order")})
+  void aRunLocksProductsByAscendingIdWhetherWhatItMakesComesFirstOrLast() throws Exception {
+    var r = shop("production-lock-order");
+    long small = r.shop().small();
+    long pork = r.pork().variant();
+    for (String run :
+        List.of(made(small, "48", part(pork, "10")), made(pork, "5", part(small, "2"))))
+      BlockedRequest.whileHeldByAll(
+              source,
+              c -> holdProduct(c, r.shop().tocino()),
+              holder -> freeProduct(holder, r.pork().product()),
+              true,
+              List.of(() -> ProductionApi.record(run)))
+          .getFirst()
+          .then()
+          .statusCode(201);
+  }
+
   // B22
   @Test
   @TestSecurity(

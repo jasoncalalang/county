@@ -6,6 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -44,22 +45,17 @@ public class Lots {
     boolean fractional = moves.fractional(product);
     var quantity =
         within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
-    var typed = LotRules.Identity.typed(input.code(), input.expiresOn());
     var key = StockMoves.Key.of(input.idempotencyKey(), reason, input.note());
-    return outcome(
-        moves.move(
-            product,
-            variantId,
-            key,
-            m -> lots.names(typed, m) && m.change.compareTo(quantity) == 0,
-            (level, at) -> {
-              checkLotsTracked(product);
-              var identity =
-                  LotRules.identity(input.code(), input.expiresOn(), Quotes.today(at));
-              within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
-              return levels.moveLot(
-                  level, lots.named(level, identity, at), key.change(quantity), caller, at);
-            }));
+    return into(
+        product,
+        variantId,
+        LotRules.Identity.typed(input.code(), input.expiresOn()),
+        key,
+        quantity,
+        (level, lot, at) -> {
+          within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
+          return levels.moveLot(level, lot, key.change(quantity), caller, at);
+        });
   }
 
   /** Puts goods on hand that are in no lot into the lot of a code and a date: nothing comes in. */
@@ -70,9 +66,33 @@ public class Lots {
     boolean fractional = moves.fractional(product);
     var quantity =
         within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
-    var typed = LotRules.Identity.typed(input.code(), input.expiresOn());
     var key =
         StockMoves.Key.of(input.idempotencyKey(), StockRules.Reason.LOTTED, input.note());
+    return into(
+        product,
+        variantId,
+        LotRules.Identity.typed(input.code(), input.expiresOn()),
+        key,
+        quantity,
+        (level, lot, at) -> {
+          LotRules.checkToSort(levels.withoutLot(level), quantity);
+          return levels.sort(level, lot, key.change(quantity), caller, at);
+        });
+  }
+
+  /** What puts goods into a lot of a held level, once its own rule lets them. */
+  private interface Filling {
+    StockMovement of(StockLevel level, StockLot lot, Instant at);
+  }
+
+  /** Fills the lot of a variant that this names, which is made when it is new. */
+  private Outcome into(
+      Product product,
+      long variantId,
+      LotRules.Identity typed,
+      StockMoves.Key key,
+      BigDecimal quantity,
+      Filling filling) {
     return outcome(
         moves.move(
             product,
@@ -82,10 +102,8 @@ public class Lots {
             (level, at) -> {
               checkLotsTracked(product);
               var identity =
-                  LotRules.identity(input.code(), input.expiresOn(), Quotes.today(at));
-              LotRules.checkToSort(levels.withoutLot(level), quantity);
-              return levels.sort(
-                  level, lots.named(level, identity, at), key.change(quantity), caller, at);
+                  LotRules.identity(typed.code(), typed.expiresOn(), Quotes.today(at));
+              return filling.of(level, lots.named(level, identity, at), at);
             }));
   }
 

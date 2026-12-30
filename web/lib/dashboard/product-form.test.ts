@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ProductView, SellingUnitView, UnitView } from "../api-types";
 import { ApiError } from "./api";
+import { priceInitial } from "./price";
 import {
   addNotForSaleFailure,
   addProductFailure,
   basePrice,
   basePriceEdit,
+  firstPrice,
   minimumInitial,
   minimumLabel,
   notForSale,
@@ -402,6 +404,18 @@ describe("a product that is not for sale", () => {
   it("has no price to show until it gets one", () => {
     expect(priceCell(flour([sold(11), sack]))).toBe("No price");
     expect(priceCell(flour([sold(11, { price: 50 })]))).toBe("₱50.00");
+  });
+
+  it("starts an edit of that from nothing, and of a price from the price", () => {
+    expect(priceInitial(sold(11))).toBe("");
+    expect(priceInitial(sold(11, { price: 50 }))).toBe("50.00");
+  });
+
+  it("gets its first price on its base unit, which a later one does not ask about", () => {
+    expect(firstPrice(flour([sold(11), sack]), " ₱50 ")).toEqual({ sold: sold(11), price: 50 });
+    expect(firstPrice(flour([sold(11), sack]), "abc")).toBeNull();
+    expect(firstPrice(flour([sold(11, { price: 50 })]), "60")).toBeNull();
+    expect(firstPrice(flour([sold(11), sold(13, { variantId: 9 })]), "50")).toBeNull();
   });
 
   it("is added by its name and unit alone, whatever the hidden fields hold", () => {

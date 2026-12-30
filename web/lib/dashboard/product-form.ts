@@ -109,6 +109,12 @@ export function basePriceEdit(product: Pick<ProductView, "id" | "sellingUnits">,
   return base && price !== null ? { path: `/products/${product.id}/selling-units/${base.id}`, body: { price } } : null;
 }
 
+/** The first price of a product's base unit, typed on its row: it is asked about before it is saved. Null when that unit has one, or for text that does not read. */
+export function firstPrice(product: Pick<ProductView, "sellingUnits">, text: string): { sold: SellingUnitView; price: number } | null {
+  void [product, text];
+  return null;
+}
+
 /** What a product's row shows as its price: that of its one variant, or how many variants have their own. */
 export function priceCell(product: Pick<ProductView, "sellingUnits">): string {
   const base = basePrice(product);

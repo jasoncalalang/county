@@ -77,6 +77,7 @@ const OWNER_ONLY = [
   ["POST", /^\/units$/],
   ["PUT", /^\/units\/\d+$/],
   ["POST", /^\/products$/],
+  ["POST", /^\/products\/not-for-sale$/],
   ["POST", /^\/imports\/(products|resellers)$/],
   ["PUT", /^\/products\/\d+$/],
   ["POST", /^\/products\/\d+\/variants$/],
@@ -143,6 +144,8 @@ function sellBy(product, sold) {
   product.sellingUnits.sort((a, b) => a.variantId - b.variantId || Number(b.contains === 1) - Number(a.contains === 1) || a.id - b.id);
 }
 const newSellingUnit = (variantId, unitId, contains, price) => ({ id: db.nextSellingUnit++, variantId, unitId, contains, price, active: true });
+/** Whether a unit never had a price: it is kept at 0 and off sale until it gets one. */
+const unpriced = (sold) => sold.price === 0;
 const sellingUnitAt = (productId, id) => db.products.find((p) => p.id === Number(productId))?.sellingUnits.find((s) => s.id === Number(id));
 
 /** The product and the selling unit a line names, or null once its refusal is sent: each item once. */
@@ -152,6 +155,8 @@ function itemOf(res, line, i, before) {
   const product = db.products.find((p) => p.sellingUnits.some((s) => s.id === line.sellingUnitId));
   if (!product) return problem(res, 404, "Not found"), null;
   const sold = product.sellingUnits.find((s) => s.id === line.sellingUnitId);
+  // A unit that never had a price is as unknown as one that is not there (plan PI13).
+  if (unpriced(sold)) return problem(res, 404, "Not found"), null;
   if (before.some((l) => l.sellingUnitId === sold.id)) return field(res, at, "This item is already on another line"), null;
   if (!product.active || !orderable(sold)) {
     const what = !product.active ? product.name : variantOf(sold).active ? `${named(product, sold)} by the ${unitOf(sold).name}` : named(product, sold);
@@ -441,6 +446,7 @@ async function putTierPrice(req, res, sold, tier) {
   const { price } = (await body(req)) ?? {};
   const bad = priceProblem(price);
   if (bad) return field(res, "price", bad);
+  if (unpriced(sold)) return problem(res, 409, "Give this unit a price first");
   db.tierPrices.set(key, price);
   return send(res, 200, tierPricesView(tier));
 }
@@ -817,6 +823,7 @@ function saveVariant(res, product, variant, input) {
 function saveSellingUnit(res, product, sold, { price, active = sold.active }) {
   const badPrice = priceProblem(price);
   if (badPrice) return field(res, "price", badPrice);
+  if (unpriced(sold) && !active) return field(res, "active", "Put it on sale to give it a price");
   if (active && !sold.active && product.sellingUnits.some((s) => s.active && s.variantId === sold.variantId && s.unitId === sold.unitId)) {
     return field(res, "active", "This variant is already sold by this unit");
   }
@@ -836,6 +843,18 @@ function addProduct(input, unit) {
   const p = { id: db.nextId++, name: input.name, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, stockTracked: false, lotsTracked: false, variants: [variant], sellingUnits: [newSellingUnit(variant.id, unit.id, 1, input.price)] };
   db.products.push(sell(p, unit));
   return p;
+}
+/** A product the business uses and does not sell: its unit is kept without a price, off sale. */
+function addNotForSale(res, input) {
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name) return field(res, "name", "must not be blank");
+  if (input.price !== undefined) return field(res, "price", "A product that is not for sale has no price");
+  const unit = checkedProductUnit(res, input);
+  if (!unit) return;
+  if (db.products.some((p) => p.active && p.name.toLowerCase() === name.toLowerCase())) return problem(res, 409, "A record with those details already exists");
+  const product = addProduct({ name, price: 0 }, unit);
+  product.sellingUnits[0].active = false;
+  return send(res, 201, productView(product));
 }
 function addReseller(name, mobile) {
   const t = token();
@@ -1280,6 +1299,11 @@ createServer(async (req, res) => {
         return unit && send(res, 201, productView(addProduct(input, unit)));
       }
       return pageOf(res, url, db.products, PRODUCT_LIST);
+    }
+    if (path === "/products/not-for-sale" && req.method === "POST") {
+      // An API from before recipes reads this as a product's own path, which takes no POST.
+      if (db.legacy) return problem(res, 405, "Method Not Allowed");
+      return addNotForSale(res, (await body(req)) ?? {});
     }
     if ((x = m(/^\/products\/(\d+)$/)) && req.method === "PUT") {
       const p = db.products.find((q) => q.id === Number(x[1]));

@@ -22,3 +22,8 @@ export const unpriced = ({ price }: Pick<SellingUnitView, "price">): boolean => 
 export function priceText(sellingUnit: Pick<SellingUnitView, "price">): string {
   return unpriced(sellingUnit) ? "No price" : formatMoney(sellingUnit.price);
 }
+
+/** Where an edit of a selling unit's price starts. */
+export function priceInitial(sellingUnit: Pick<SellingUnitView, "price">): string {
+  return sellingUnit.price.toFixed(2);
+}

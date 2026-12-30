@@ -6131,3 +6131,170 @@ test("phone: the delivery banner says the cut-off and today's closing time on tw
   await expectFits(page, "the price list with the time ordering closes");
   await page.context().close();
 });
+
+// Not for sale (plan PI13 A, A39): what the business uses and does not sell, on the screens that price
+// a unit, and what it takes to make a product.
+const PANTRY_SEED: Seed = { products: [["Tocino", "pack", 110]], resellers: [["Aling Rosa", "0917 123 4567"]] };
+
+async function addNotForSale(request: APIRequestContext, name: string, unit: "kg" | "pack" | "pc"): Promise<{ productId: number; variantId: number }> {
+  const added = await request.post(`${API}/products/not-for-sale`, { headers: OWNER, data: { name, unitId: (await unitIds(request))[unit] } });
+  expect(added.status()).toBe(201);
+  const { id, variants } = await added.json();
+  return { productId: id, variantId: variants[0].id };
+}
+
+const productRow = (page: Page, name: string) => page.getByRole("table").getByRole("row").filter({ hasText: name });
+const onSale = (page: Page) => page.getByRole("dialog", { name: /^Put .* on sale\?$/ });
+
+test("not for sale: the owner adds flour without a price, sells it by the Sack, then puts its kg on sale too", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, PANTRY_SEED);
+  await addUnits(request, "Sack");
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/products");
+  await page.getByRole("button", { name: "Add product" }).click();
+  const add = page.getByRole("dialog", { name: "Add product" });
+  await add.getByLabel("Name").fill("Flour");
+  await add.getByLabel("Unit").selectOption({ label: "kg" });
+  await expect(add.getByRole("switch", { name: "Not for sale" })).toBeVisible();
+  await add.getByRole("switch", { name: "Not for sale" }).check();
+  await expect(add.getByLabel("Price")).toHaveCount(0);
+  await expect(add.getByLabel("Minimum per delivery date")).toHaveCount(0);
+  await shot(page, "not-for-sale-add");
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Flour added")).toBeVisible();
+
+  const flour = productRow(page, "Flour");
+  await expect(flour.getByText("Not for sale")).toBeVisible();
+  await expect(flour.getByRole("button", { name: "No price" })).toBeVisible();
+  await expect(productRow(page, "Tocino").getByText("Not for sale")).toHaveCount(0);
+  await shot(page, "not-for-sale");
+  const phone = await browser.newPage();
+  await phone.goto(link);
+  await expect(phone.getByText("Tocino").first()).toBeVisible();
+  await expect(phone.getByText("Flour")).toHaveCount(0);
+
+  // By the Sack it is for sale, while its kg still is not.
+  await flour.getByRole("button", { name: "Selling units of Flour" }).click();
+  const units = page.getByRole("dialog", { name: "Selling units of Flour" });
+  const kilo = units.getByRole("listitem").filter({ hasText: "Base unit" });
+  await expect(kilo.getByRole("button", { name: "No price" })).toBeVisible();
+  await expect(kilo.getByRole("switch")).toHaveCount(0);
+  await units.getByLabel("Unit", { exact: true }).selectOption("Sack");
+  await units.getByLabel("How many kg it contains").fill("25");
+  await units.getByLabel("Price", { exact: true }).fill("1200");
+  await units.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(units.getByRole("switch", { name: "Sell by the Sack" })).toBeChecked();
+  await units.getByRole("button", { name: "Done" }).click();
+  await expect(flour.getByText("Not for sale")).toHaveCount(0);
+  await expect(flour.getByRole("button", { name: "No price" })).toBeVisible();
+
+  const { id: tierId } = await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json();
+  await page.goto(`/price-tiers/${tierId}`);
+  await expect(page.getByText("Sack of 25 kg").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Flour, kg/ })).toHaveCount(0);
+
+  // Its first price is asked about, since every reseller sees it from then on.
+  await page.goto("/products");
+  const saves: unknown[] = [];
+  page.on("request", (sent) => {
+    if (sent.method() === "PUT") saves.push(sent.postDataJSON());
+  });
+  const typePrice = async () => {
+    await flour.getByRole("button", { name: "No price" }).click();
+    await expect(flour.getByLabel("Price of Flour")).toHaveValue("");
+    await flour.getByLabel("Price of Flour").fill("50");
+    await flour.getByRole("button", { name: "Save" }).click();
+    await expect(onSale(page).getByText("Sell Flour at ₱50.00 per kg? It will be on every reseller's price list.")).toBeVisible();
+  };
+  await typePrice();
+  await shot(page, "put-on-sale");
+  await onSale(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(onSale(page)).toHaveCount(0);
+  await expect(flour.getByRole("button", { name: "No price" })).toBeVisible();
+  expect(saves).toEqual([]);
+  await typePrice();
+  await onSale(page).getByRole("button", { name: "Put on sale" }).click();
+  await expect(flour.getByRole("button", { name: "₱50.00" })).toBeVisible();
+  expect(saves).toEqual([{ price: 50, active: true }]);
+  await phone.reload();
+  await expect(phone.getByText("Flour").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("not for sale: one size of two gets its first price in the selling units dialog, and a refusal is said", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  const { productId } = await addNotForSale(request, "Flour", "kg");
+  await labelFirst(request, productId, "White");
+  expect((await request.post(`${API}/products/${productId}/variants`, { headers: OWNER, data: { label: "Brown", price: 60 } })).status()).toBe(201);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  const flour = productRow(page, "Flour");
+  await expect(flour.getByText("Not for sale")).toHaveCount(0);
+  await flour.getByRole("button", { name: "2 variants of Flour" }).first().click();
+  await page.getByRole("dialog", { name: "Variants of Flour" }).getByRole("button", { name: "Selling units of Flour · White" }).click();
+  const units = page.getByRole("dialog", { name: "Selling units of Flour · White" });
+  const kilo = units.getByRole("listitem");
+  await expect(kilo).toContainText("Base unit");
+  await expect(kilo.getByRole("switch")).toHaveCount(0);
+
+  await kilo.getByRole("button", { name: "No price" }).click();
+  await kilo.getByLabel("Price by the kg").fill("55");
+  await kilo.getByRole("button", { name: "Save" }).click();
+  await expect(onSale(page).getByText("Sell Flour · White at ₱55.00 per kg? It will be on every reseller's price list.")).toBeVisible();
+  const saves = /\/selling-units\/\d+$/;
+  const refusal = { type: "about:blank", status: 422, detail: "Check the submitted fields", errors: { active: "This variant is already sold by this unit" } };
+  await page.route(saves, (route) => route.fulfill({ status: 422, contentType: "application/problem+json", json: refusal }));
+  await onSale(page).getByRole("button", { name: "Put on sale" }).click();
+  await expect(onSale(page).getByRole("alert")).toHaveText("This variant is already sold by this unit");
+  await page.unroute(saves);
+  await onSale(page).getByRole("button", { name: "Put on sale" }).click();
+  await expect(onSale(page)).toHaveCount(0);
+  await expect(kilo.getByRole("button", { name: "₱55.00" })).toBeVisible();
+  await expect(kilo.getByRole("switch", { name: "Sell by the kg" })).toBeChecked();
+});
+
+test("not for sale: an API from before it says so, and staff see the mark and no control", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  await addNotForSale(request, "Flour", "kg");
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/products");
+  await page.getByRole("button", { name: "Add product" }).click();
+  const add = page.getByRole("dialog", { name: "Add product" });
+  await add.getByLabel("Name").fill("Sugar");
+  await add.getByLabel("Unit").selectOption({ label: "kg" });
+  await expect(add.getByRole("switch", { name: "Not for sale" })).toBeVisible();
+  await add.getByRole("switch", { name: "Not for sale" }).check();
+  await request.post(`${API}/__legacy`);
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(add.getByText("Products that are not for sale are not available yet.")).toBeVisible();
+  await request.post(`${API}/__paged`);
+
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.goto("/products");
+  const flour = productRow(page, "Flour");
+  await expect(flour.getByText("Not for sale")).toBeVisible();
+  await expect(flour.getByText("No price")).toBeVisible();
+  await expect(flour.getByRole("button")).toHaveCount(0);
+});
+
+test("phone: a product that is not for sale and what puts it on sale fit 390 px", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  const name = unbroken("W", 80);
+  await addNotForSale(request, name, "kg");
+  await addNotForSale(request, "Flour", "kg");
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/products");
+  const card = page.getByRole("listitem").filter({ hasText: "Flour" });
+  await expect(card.getByText("Not for sale")).toBeVisible();
+  await expectInView(card.getByText("Not for sale"), "the mark");
+  await expectFits(page, "Products");
+  await shot(page, "not-for-sale-phone");
+  const wide = page.getByRole("listitem").filter({ hasText: name });
+  await wide.getByRole("button", { name: "No price" }).click();
+  await wide.getByLabel(`Price of ${name}`).fill("9999999999.99");
+  await wide.getByRole("button", { name: "Save" }).click();
+  await expectInView(onSale(page).getByRole("button", { name: "Put on sale" }), "Put on sale");
+  const { scrollWidth, clientWidth } = await onSale(page).evaluate((d) => ({ scrollWidth: d.scrollWidth, clientWidth: d.clientWidth }));
+  expect(scrollWidth, `the dialog's content is ${scrollWidth} px wide in ${clientWidth} px`).toBeLessThanOrEqual(clientWidth);
+});

@@ -27,7 +27,7 @@ class AuditTest {
       assertNotNull(action.kind(), action.name());
       perArea.merge(action.area(), 1, Integer::sum);
     }
-    assertEquals(40, Action.values().length);
+    assertEquals(41, Action.values().length);
     assertEquals(
         Map.of(
             Area.CATALOG, 20,
@@ -35,7 +35,7 @@ class AuditTest {
             Area.SETTINGS, 5,
             Area.STAFF, 4,
             Area.QUOTES, 3,
-            Area.PURCHASING, 1),
+            Area.PURCHASING, 2),
         perArea);
   }
 
@@ -92,6 +92,8 @@ class AuditTest {
     assertEquals(Kind.QUOTE, Action.QUOTE_SENT.kind());
     assertEquals(Area.PURCHASING, Action.SUPPLIER_CREATED.area());
     assertEquals(Kind.SUPPLIER, Action.SUPPLIER_CREATED.kind());
+    assertEquals(Area.PURCHASING, Action.SUPPLIER_UPDATED.area());
+    assertEquals(Kind.SUPPLIER, Action.SUPPLIER_UPDATED.kind());
   }
 
   @Test

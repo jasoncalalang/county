@@ -294,4 +294,31 @@ class NulCharacterApiTest {
                 ProductionApi.made(variant, "5"), "lotCode", "\"x" + NUL + "y\"")),
         "lotCode");
   }
+
+  // Plan PI14, S3
+  @Test
+  @TestSecurity(
+      user = "nul-supplier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-supplier")})
+  void aSupplierWithANulCharacterIsRefusedOnThatField() throws SQLException {
+    business();
+    long id = PurchaseApi.supplierId("Acme");
+    for (String field : new String[] {"name", "contactName", "address", "note"}) {
+      String body =
+          field.equals("name")
+              ? "{\"name\":\"" + BAD + "\"}"
+              : "{\"name\":\"Bayan\",\"" + field + "\":\"" + BAD + "\"}";
+      refused(json("POST", "/api/suppliers", body), field);
+      refused(json("PUT", "/api/suppliers/" + id, body), field);
+    }
+    for (String field : new String[] {"mobile", "email"}) {
+      String body = "{\"name\":\"Bayan\",\"" + field + "\":\"" + BAD + "\"}";
+      json("POST", "/api/suppliers", body)
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains(field));
+    }
+    PurchaseApi.suppliers().then().body("name", contains("Acme"));
+  }
 }

@@ -470,7 +470,9 @@ class ResourceStructureTest {
   /** Plan PI14, X1. */
   @Test
   void theSuppliersAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
-    assertEquals(Set.of("GET suppliers", "POST suppliers"), operations("OwnerSupplierResource"));
+    assertEquals(
+        Set.of("GET suppliers", "POST suppliers", "PUT suppliers/{id}"),
+        operations("OwnerSupplierResource"));
     Class<?> resource = load(API + "OwnerSupplierResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
     for (Method m : resource.getDeclaredMethods())

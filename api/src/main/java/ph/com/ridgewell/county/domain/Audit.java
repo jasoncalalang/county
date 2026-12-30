@@ -80,7 +80,8 @@ public final class Audit {
     QUOTE_CREATED(Area.QUOTES, Kind.QUOTE),
     QUOTE_SENT(Area.QUOTES, Kind.QUOTE),
     QUOTE_CANCELLED(Area.QUOTES, Kind.QUOTE),
-    SUPPLIER_CREATED(Area.PURCHASING, Kind.SUPPLIER);
+    SUPPLIER_CREATED(Area.PURCHASING, Kind.SUPPLIER),
+    SUPPLIER_UPDATED(Area.PURCHASING, Kind.SUPPLIER);
 
     private final Area area;
     private final Kind kind;

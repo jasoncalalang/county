@@ -52,6 +52,10 @@ final class PurchaseApi {
     return send("POST", "suppliers", body);
   }
 
+  static Response saveSupplier(long id, Map<String, Object> body) {
+    return send("PUT", "suppliers/" + id, body);
+  }
+
   static Response suppliers() {
     return given().basePath("").get("/api/suppliers");
   }

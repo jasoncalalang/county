@@ -1,15 +1,20 @@
 package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -43,5 +48,40 @@ class PurchaseIsolationTest {
     buyer("purchase-iso-suppliers", "Acme");
     another();
     PurchaseApi.suppliers().then().statusCode(200).body("name", contains("Acme"));
+  }
+
+  private static void notFound(Response response) {
+    response.then().statusCode(404).body("detail", is("Not found"));
+  }
+
+  /** What a business keeps of its purchasing, as stored. */
+  private List<Object> stored(Buyer b) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      List<Object> stored = new ArrayList<>();
+      for (String table :
+          List.of("supplier", "purchase_order", "purchase_order_line", "audit_entry"))
+        stored.addAll(
+            TestSql.rows(
+                c,
+                "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id",
+                b.shop().tenant()));
+      return stored;
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-saved")})
+  void aSupplierOfAnotherBusinessIsNotSaved() throws SQLException {
+    var b = buyer("purchase-iso-saved", "Acme");
+    var a = another();
+    var ofA = stored(a);
+    var ofB = stored(b);
+    notFound(PurchaseApi.saveSupplier(a.supplier(), PurchaseApi.acme()));
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    PurchaseApi.saveSupplier(b.supplier(), PurchaseApi.acme()).then().statusCode(200);
   }
 }

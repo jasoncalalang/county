@@ -225,7 +225,9 @@ class StaffAccessApiTest {
               "stock_lot",
               "stock_movement",
               "recipe",
-              "recipe_line"))
+              "recipe_line",
+              "production_run",
+              "production_run_line"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -1006,9 +1008,12 @@ class StaffAccessApiTest {
       stockWalk(w, operation).then().statusCode(is(oneOf(200, 201, 204)));
   }
 
-  /** Plan PI13, A28: what every member reads of recipes. */
+  /** Plan PI13, A28 and B25: what every member reads of recipes and does with them. */
   private static final List<String> RECIPES =
-      List.of("GET products/{id}/variants/{variantId}/recipe", "GET production-run");
+      List.of(
+          "GET products/{id}/variants/{variantId}/recipe",
+          "GET production-run",
+          "POST production-runs");
 
   // Plan PI13, A28 and A29: StaffRemovalApiTest leaves the recipes to the walks here.
   @Test
@@ -1029,9 +1034,10 @@ class StaffAccessApiTest {
       user = "access-member-recipes",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-recipes")})
-  void aStaffMemberReadsTheRecipes() throws SQLException {
+  void aStaffMemberReadsTheRecipesAndSaysWhatWasMade() throws SQLException {
     World w = world("access-member-recipes-owner", "access-member-recipes");
-    for (String operation : RECIPES) stockWalk(w, operation).then().statusCode(200);
+    for (String operation : RECIPES)
+      stockWalk(w, operation).then().statusCode(operation.startsWith("POST") ? 201 : 200);
   }
 
   // Plan PI13, A29

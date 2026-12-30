@@ -42,6 +42,7 @@ final class AccessTable {
           "POST quotes/{id}/send",
           "POST quotes/{id}/cancel",
           "GET production-run",
+          "POST production-runs",
           "GET products",
           "GET products/{id}/stock",
           "GET products/{id}/variants/{variantId}/recipe",
@@ -175,6 +176,8 @@ final class AccessTable {
       case "PUT products/{id}/variants/{variantId}" -> "{\"label\":\"Walk 1 kg\",\"active\":true}";
       case "POST products/{id}/stock-tracking/start" ->
           "{\"counts\":[{\"variantId\":1,\"counted\":5,\"expectedCommitted\":0}]}";
+      case "POST production-runs" ->
+          ProductionApi.made(1, "48", UUID.randomUUID(), RecipeShop.part(1, "10"));
       case "POST stock/{variantId}/adjustments" ->
           StockApi.adjustment("received", "5", "Walk", UUID.randomUUID());
       case "POST stock/{variantId}/lots" ->

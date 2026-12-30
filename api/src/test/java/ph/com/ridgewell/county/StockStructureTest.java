@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
  * X2 (plan PI11, T10): stock has one writer, so no level changes without the movement that says
  * who and why, and nothing in the production sources changes or removes a movement. The database
  * refuses the second too; this keeps the code from trying. A lot is under its level, so the same
- * holds for what a lot has and for which lot a movement names (plan PI12, X2).
+ * holds for what a lot has and for which lot a movement names (plan PI12, X2), and for the
+ * production run it names, which nothing changes either (plan PI13, B5).
  */
 class StockStructureTest {
   private static final Path MAIN = Path.of("src/main/java");
@@ -31,10 +32,14 @@ class StockStructureTest {
 
   private static final Pattern NAMES_A_LOT = Pattern.compile("\\.\\s*lotId\\s*=(?!=)");
 
+  private static final Pattern NAMES_A_RUN =
+      Pattern.compile("\\.\\s*productionRunId\\s*=(?!=)");
+
   private static final Pattern REWRITES =
       Pattern.compile(
-          "(?i)\\b(update|delete\\s+from|truncate(\\s+table)?)\\s+stock_?movement\\b"
-              + "|\\bStockMovement\\s*\\.\\s*(delete\\w*|update)\\s*\\(");
+          "(?i)\\b(update|delete\\s+from|truncate(\\s+table)?)\\s+"
+              + "(stock_?movement|production_?run(_?line)?)\\b"
+              + "|\\b(StockMovement|ProductionRun(Line)?)\\s*\\.\\s*(delete\\w*|update)\\s*\\(");
 
   /** The lines the pattern is on, as {@code "File.java: line"}. */
   private static List<String> hits(Pattern pattern) throws IOException {
@@ -71,7 +76,12 @@ class StockStructureTest {
   }
 
   @Test
-  void nothingUpdatesOrDeletesAMovement() throws IOException {
+  void onlyTheWriterSaysWhichRunAMovementIsOf() throws IOException {
+    onlyTheWriter(NAMES_A_RUN, 1);
+  }
+
+  @Test
+  void nothingUpdatesOrDeletesAMovementOrARun() throws IOException {
     assertEquals(List.of(), hits(REWRITES));
   }
 
@@ -90,15 +100,25 @@ class StockStructureTest {
       assertFalse(SETS.matcher(line).find(), line);
     assertTrue(NAMES_A_LOT.matcher("movement.lotId = lot.id;").find());
     assertFalse(NAMES_A_LOT.matcher("if (movement.lotId == lot.id)").find());
+    assertTrue(NAMES_A_RUN.matcher("movement.productionRunId = run.id;").find());
+    assertFalse(NAMES_A_RUN.matcher("public Long productionRunId;").find());
     for (String line :
         List.of(
             "\"UPDATE stock_movement SET note = ''\"",
             "\"delete from StockMovement m\"",
             "\"TRUNCATE TABLE stock_movement\"",
             "StockMovement.deleteAll();",
+            "\"UPDATE production_run SET produced = 0\"",
+            "\"delete from ProductionRunLine l\"",
+            "ProductionRun.deleteById(run.id);",
+            "ProductionRunLine.update(\"used = 0\");",
             "StockMovement.update(\"note = ''\");"))
       assertTrue(REWRITES.matcher(line).find(), line);
-    for (String line : List.of("movement.persist();", "\"select m from StockMovement m\""))
+    for (String line :
+        List.of(
+            "movement.persist();",
+            "\"select m from StockMovement m\"",
+            "ProductionRunLine.list(\"runId = ?1\", run.id)"))
       assertFalse(REWRITES.matcher(line).find(), line);
   }
 }

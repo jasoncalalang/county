@@ -1,0 +1,85 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+
+import io.restassured.response.Response;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import ph.com.ridgewell.county.api.RecipeShop.Part;
+
+/** The requests of the production run tests, as the signed-in caller, and what they left. */
+final class ProductionApi {
+  private ProductionApi() {}
+
+  /** So much of a variant was made under a key, and so much of each of these went in. */
+  static String made(long variant, String produced, UUID key, Part... used) {
+    return "{\"variantId\":"
+        + variant
+        + ",\"produced\":"
+        + produced
+        + ",\"lines\":"
+        + Arrays.stream(used)
+            .map(
+                part ->
+                    "{\"ingredientVariantId\":"
+                        + part.ingredient()
+                        + ",\"used\":"
+                        + part.quantity()
+                        + "}")
+            .collect(Collectors.joining(",", "[", "]"))
+        + ",\"idempotencyKey\":\""
+        + key
+        + "\"}";
+  }
+
+  /** The same with a key of its own. */
+  static String made(long variant, String produced, Part... used) {
+    return made(variant, produced, UUID.randomUUID(), used);
+  }
+
+  static Response record(String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .post("/api/production-runs");
+  }
+
+  /** What a run moved, in that order, as {@code "reason product lot change"}. */
+  static List<String> moved(Connection c, long run) throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT m.reason || ' ' || p.name || ' ' || coalesce(t.code, 'none') || ' ' ||"
+                + " trim_scale(m.change) AS m FROM stock_movement m JOIN product_variant v ON v.id"
+                + " = m.variant_id JOIN product p ON p.id = v.product_id LEFT JOIN stock_lot t ON"
+                + " t.id = m.lot_id WHERE m.production_run_id = ? ORDER BY m.id",
+            run)
+        .stream()
+        .map(row -> (String) row.get("m"))
+        .toList();
+  }
+
+  /** The lines a run has, by ingredient, as {@code "product planned used"}. */
+  static List<String> lines(Connection c, long run) throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT product_name || ' ' || trim_scale(planned) || ' ' || trim_scale(used) AS l FROM"
+                + " production_run_line WHERE run_id = ? ORDER BY ingredient_variant_id",
+            run)
+        .stream()
+        .map(row -> (String) row.get("l"))
+        .toList();
+  }
+
+  /** How many runs the business has. */
+  static long runs(Connection c, long tenant) throws SQLException {
+    return ((Number)
+            TestSql.one(c, "SELECT count(*) AS n FROM production_run WHERE tenant_id = ?", tenant)
+                .get("n"))
+        .longValue();
+  }
+}

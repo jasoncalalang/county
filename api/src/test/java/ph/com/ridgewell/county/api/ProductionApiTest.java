@@ -1,0 +1,237 @@
+package ph.com.ridgewell.county.api;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.ProductionApi.lines;
+import static ph.com.ridgewell.county.api.ProductionApi.made;
+import static ph.com.ridgewell.county.api.ProductionApi.moved;
+import static ph.com.ridgewell.county.api.RecipeShop.part;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
+
+/** What was made and what went into it (plan PI13, B6 to B14). */
+@QuarkusTest
+class ProductionApiTest {
+  @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
+
+  /** The shop with its Tocino recipe, 8 Pack of it, and of what goes in more than 96 take. */
+  private static RecipeShop stocked(Connection c, String subject) throws SQLException {
+    var r = RecipeShop.make(c, subject);
+    r.tocino(c);
+    StockShop.track(c, r.shop().small(), "8");
+    StockShop.track(c, r.pork().variant(), "25");
+    StockShop.track(c, r.sugar().variant(), "4.5");
+    StockShop.track(c, r.casing().variant(), "120");
+    return r;
+  }
+
+  private RecipeShop shop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return stocked(c, subject);
+    }
+  }
+
+  private static int i(long id) {
+    return Math.toIntExact(id);
+  }
+
+  /** The id of a run made now. */
+  private static long recorded(Response response) {
+    return response.then().statusCode(201).extract().jsonPath().getLong("id");
+  }
+
+  /** Who made a movement, by the run it names. */
+  private static List<Object> whoMoved(Connection c, long run) throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT DISTINCT actor_user_id AS u FROM stock_movement WHERE production_run_id = ?",
+            run)
+        .stream()
+        .map(row -> row.get("u"))
+        .toList();
+  }
+
+  // B6
+  @Test
+  @TestSecurity(
+      user = "production-run",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-run")})
+  void aRunAddsWhatWasMadeAndTakesWhatWentIn() throws SQLException {
+    var r = shop("production-run");
+    var s = r.shop();
+    clock.pin(manila("2027-02-14T07:00:00"));
+    var answer =
+        ProductionApi.record(
+            made(
+                s.small(),
+                "96",
+                part(r.casing().variant(), "100"),
+                part(r.pork().variant(), "20"),
+                part(r.sugar().variant(), "3")));
+    answer
+        .then()
+        .statusCode(201)
+        .body("at", is("2027-02-13T23:00:00Z"))
+        .body("variantId", is(i(s.small())))
+        .body("productName", is("Tocino"))
+        .body("variantLabel", is("250 g"))
+        .body("unitName", is("Pack"))
+        .body("produced", is(96))
+        .body("yield", is(48))
+        .body("actorRole", is("owner"))
+        .body(
+            "lines[0].keySet()",
+            containsInAnyOrder(
+                "ingredientVariantId",
+                "productName",
+                "variantLabel",
+                "unitName",
+                "planned",
+                "used"))
+        .body(
+            "lines.ingredientVariantId",
+            contains(i(r.pork().variant()), i(r.sugar().variant()), i(r.casing().variant())))
+        .body("lines.productName", contains("Pork", "Sugar", "Casing"))
+        .body("lines.variantLabel", contains("", "", ""))
+        .body("lines.unitName", contains("Kilo", "Kilo", "pc"))
+        .body("lines.planned", contains(20, 3, 100))
+        .body("lines.used", contains(20, 3, 100));
+    long run = recorded(answer);
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of(
+              "produced Tocino none 96",
+              "used Pork none -20",
+              "used Sugar none -3",
+              "used Casing none -100"),
+          moved(c, run));
+      assertEquals(List.of(AuditRows.owner(c, r.tenant())), whoMoved(c, run));
+      assertEquals(List.of("produced 96 104"), StockShop.movements(c, s.small()));
+      assertEquals(List.of("used -20 5"), StockShop.movements(c, r.pork().variant()));
+      assertEquals(List.of("used -3 1.5"), StockShop.movements(c, r.sugar().variant()));
+      assertEquals(List.of("used -100 20"), StockShop.movements(c, r.casing().variant()));
+    }
+  }
+
+  // B6
+  @Test
+  @TestSecurity(
+      user = "production-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-staff")})
+  void whoOfTheStaffMadeItIsOnTheRunAndOnWhatItMoved() throws SQLException {
+    RecipeShop r;
+    long staff;
+    try (Connection c = source.getConnection()) {
+      r = stocked(c, "production-staff-owner");
+      staff = TestOwners.addStaff(c, r.tenant(), "production-staff");
+      TestSql.execute(c, "UPDATE app_user SET display_name = 'Ana' WHERE id = ?", staff);
+    }
+    var answer =
+        ProductionApi.record(made(r.shop().small(), "48", part(r.pork().variant(), "10")));
+    answer.then().statusCode(201).body("actorName", is("Ana")).body("actorRole", is("staff"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(staff), whoMoved(c, recorded(answer)));
+    }
+  }
+
+  // B7
+  @Test
+  @TestSecurity(
+      user = "production-actual",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-actual")})
+  void whatWasUsedIsKeptBesideWhatWasPlannedAndASubstituteWasPlannedAtNothing()
+      throws SQLException {
+    var r = shop("production-actual");
+    long run =
+        recorded(
+            ProductionApi.record(
+                made(
+                    r.shop().small(),
+                    "96",
+                    part(r.pork().variant(), "22"),
+                    part(r.sugar().variant(), "0"),
+                    part(r.casing().variant(), "100"),
+                    part(r.vinegar().variant(), "0.25"))));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("Pork 20 22", "Sugar 3 0", "Casing 100 100", "Vinegar 0 0.25"), lines(c, run));
+      assertEquals(
+          List.of("produced Tocino none 96", "used Pork none -22", "used Casing none -100"),
+          moved(c, run));
+    }
+  }
+
+  // B7
+  @Test
+  @TestSecurity(
+      user = "production-no-recipe",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-no-recipe")})
+  void aVariantWithNoRecipeAndNothingSentOnlyAdds() throws SQLException {
+    var r = shop("production-no-recipe");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, r.shop().large(), "1");
+    }
+    var answer = ProductionApi.record(made(r.shop().large(), "12"));
+    answer.then().statusCode(201).body("yield", nullValue()).body("lines", empty());
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("produced Tocino none 12"), moved(c, recorded(answer)));
+      assertEquals(List.of("produced 12 13"), StockShop.movements(c, r.shop().large()));
+    }
+  }
+
+  // B8
+  @Test
+  @TestSecurity(
+      user = "production-untracked",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-untracked")})
+  void whatIsNotTrackedIsOnTheRunAndDoesNotMove() throws SQLException {
+    var r = shop("production-untracked");
+    long puto = r.shop().plain();
+    try (Connection c = source.getConnection()) {
+      RecipeShop.recipe(
+          c, puto, "10", part(r.vinegar().variant(), "0.5"), part(r.sugar().variant(), "1"));
+    }
+    var answer =
+        ProductionApi.record(
+            made(puto, "20", part(r.vinegar().variant(), "1"), part(r.sugar().variant(), "2")));
+    answer
+        .then()
+        .statusCode(201)
+        .body("productName", is("Puto"))
+        .body("produced", is(20))
+        .body("lines.productName", contains("Sugar", "Vinegar"))
+        .body("lines.planned", contains(2, 1))
+        .body("lines.used", contains(2, 1));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("used Sugar none -2"), moved(c, recorded(answer)));
+    }
+  }
+}

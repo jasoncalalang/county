@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Lots of a variant (ADR 0025): what names one, when it is expired and which of them a delivery
@@ -26,6 +27,13 @@ public final class LotRules {
   /** The message of a reason that does not write goods off. */
   public static final String WRITTEN_OFF = "Use damaged, spoiled, lost or own_use";
 
+  /**
+   * Spaces of every kind, controls and format characters before a code or after it. {@code strip()}
+   * leaves the no-break and the zero-width ones, which would name a second lot (T15).
+   */
+  private static final Pattern UNSEEN_AROUND =
+      Pattern.compile("^[\\p{Z}\\p{Cc}\\p{Cf}]+|[\\p{Z}\\p{Cc}\\p{Cf}]+$");
+
   private static final LocalDate EARLIEST = LocalDate.of(2000, 1, 1);
   private static final int YEARS_AHEAD = 10;
 
@@ -38,7 +46,8 @@ public final class LotRules {
   public record Identity(String code, LocalDate expiresOn) {
     /** As it was typed, null for no code; what it may be is for {@link #identity}. */
     public static Identity typed(String code, LocalDate expiresOn) {
-      return new Identity(code == null ? "" : code.trim(), expiresOn);
+      return new Identity(
+          code == null ? "" : UNSEEN_AROUND.matcher(code).replaceAll(""), expiresOn);
     }
   }
 

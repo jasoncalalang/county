@@ -3,8 +3,10 @@ package ph.com.ridgewell.county.domain;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -125,6 +127,16 @@ class PurchaseRulesTest {
     refused("Use up to 2 decimal places", () -> PurchaseRules.cost(d("0.001")));
     for (String over : new String[] {"10000000000", "1e400"})
       refused("Use at most 9999999999.99", () -> PurchaseRules.cost(d(over)));
+  }
+
+  // R2: written out, this cost has 50,000,000 decimals, which takes half a minute to work out
+  @Test
+  void aCostOfFarTooManyDecimalsIsRefusedWithoutWritingThemOut() {
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(5),
+        () ->
+            refused(
+                "Use up to 2 decimal places", () -> PurchaseRules.cost(d("1e-50000000"))));
   }
 
   // R2

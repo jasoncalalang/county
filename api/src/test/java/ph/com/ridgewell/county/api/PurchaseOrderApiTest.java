@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.PurchaseApi.createOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.line;
@@ -20,15 +21,18 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -206,6 +210,27 @@ class PurchaseOrderApiTest {
         .then()
         .statusCode(201)
         .body("number", is(1));
+  }
+
+  // P2: the locks are held while the lines are checked, so what is sent must not take long to read
+  @Test
+  @TestSecurity(
+      user = "po-tiny-cost",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-tiny-cost")})
+  void aCostOfFarTooManyDecimalsIsRefusedAtOnce() throws SQLException {
+    var s = shop("po-tiny-cost");
+    long id = orderId(order(s.supplier(), s.tenSacks()));
+    var before = stored(s);
+    var tiny =
+        order(s.supplier(), with(s.tenSacks(), "cost", new BigDecimal("1e-50000000")));
+    for (Supplier<Response> sent :
+        List.<Supplier<Response>>of(() -> createOrder(tiny), () -> saveOrder(id, tiny)))
+      assertTimeoutPreemptively(Duration.ofSeconds(5), sent::get)
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains("lines[0].cost"));
+    assertEquals(before, stored(s));
   }
 
   // P2

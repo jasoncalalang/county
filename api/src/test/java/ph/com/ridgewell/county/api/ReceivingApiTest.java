@@ -785,4 +785,25 @@ class ReceivingApiTest {
       assertEquals(List.of(), AuditRows.entries(c, s.tenant()));
     }
   }
+
+  // C3
+  @Test
+  @TestSecurity(
+      user = "receive-more",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-more")})
+  void moreThanWasOrderedIsReceivedAsItCame() throws SQLException {
+    var s = shop("receive-more");
+    long line = flourToCome(s, "0");
+    long order = orderOf(line);
+    receive(order, receipt(came(line, "262.5", "0")))
+        .then()
+        .statusCode(201)
+        .body("status", is("closed"))
+        .body("progress", is("fully"))
+        .body("lines.received", contains(262.5f))
+        .body("lines.outstanding", contains(0))
+        .body("receipts[0].lines.baseQuantity", contains(262.5f));
+    onHand(s.flour().variant(), "262.5");
+  }
 }

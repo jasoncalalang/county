@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
 
@@ -155,7 +156,10 @@ public final class PurchaseInputs {
     }
   }
 
-  /** What came of one line, in the product's own unit, whose bounds {@code StockRules} has. */
+  /**
+   * What came of one line into one lot, in the product's own unit, whose bounds {@code StockRules}
+   * has; {@code LotRules} says what names a lot.
+   */
   public record PurchaseReceiptLine(
       @NotNull @Positive Long lineId,
       @NotNull @Digits(integer = 7, fraction = 3, message = RECEIVED) BigDecimal baseQuantity,
@@ -163,9 +167,21 @@ public final class PurchaseInputs {
           @NotNull
           @DecimalMin("0")
           @Digits(integer = 7, fraction = 3)
-          BigDecimal expectedReceived) {
+          BigDecimal expectedReceived,
+      @Schema(nullable = true, description = "With lots, this or the date; without, neither")
+          @Size(max = LotRules.MAX_CODE)
+          @Storable
+          String lotCode,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The last day it is good, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate expiresOn) {
     Purchases.ArrivedLine toRequest() {
-      return new Purchases.ArrivedLine(lineId, baseQuantity, expectedReceived);
+      return new Purchases.ArrivedLine(
+          lineId, baseQuantity, expectedReceived, LotRules.Identity.typed(lotCode, expiresOn));
     }
   }
 }

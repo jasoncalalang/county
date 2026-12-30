@@ -1,8 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
-import java.math.BigDecimal;
 import java.util.List;
-import java.util.stream.Stream;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
 
@@ -25,25 +24,23 @@ final class ReceivingReplays {
     return spent.isPresent();
   }
 
+  /** Whether this is what the receipt is of, whatever the order of its lines. */
   private static boolean same(
       PurchaseReceipt receipt, PurchaseOrder order, Purchases.Arrival input) {
-    var stored =
-        PurchaseReceiptLine.<PurchaseReceiptLine>list(
-                "tenantId = ?1 and receiptId = ?2", receipt.tenantId, receipt.id)
-            .stream()
-            .map(line -> came(line.poLineId, line.baseQuantity));
-    var sent = input.lines().stream().map(line -> came(line.lineId(), line.baseQuantity()));
+    List<PurchaseReceiptLine> stored =
+        PurchaseReceiptLine.list(
+            "tenantId = ?1 and receiptId = ?2", receipt.tenantId, receipt.id);
+    var sent = input.lines();
     return receipt.poId == order.id
         && receipt.reference.equals(input.reference())
-        && sorted(stored).equals(sorted(sent));
+        && stored.size() == sent.size()
+        && stored.stream().allMatch(line -> sent.stream().anyMatch(each -> same(line, each)));
   }
 
-  /** What came of a line, however the quantity was written. */
-  private static String came(long line, BigDecimal quantity) {
-    return line + " " + quantity.stripTrailingZeros();
-  }
-
-  private static List<String> sorted(Stream<String> lines) {
-    return lines.sorted().toList();
+  /** The same of the same into the same lot, however the quantity was written. */
+  private static boolean same(PurchaseReceiptLine line, Purchases.ArrivedLine sent) {
+    return line.poLineId == sent.lineId()
+        && line.baseQuantity.compareTo(sent.baseQuantity()) == 0
+        && new LotRules.Identity(line.lotCode, line.expiresOn).sameAs(sent.lot());
   }
 }

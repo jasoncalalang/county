@@ -142,8 +142,12 @@ public final class Purchases {
   public record ReceiptLine(
       long lineId, BigDecimal baseQuantity, String lotCode, LocalDate expiresOn) {}
 
-  /** What came of a line and what the screen showed as received of it, as it was typed. */
-  public record ArrivedLine(long lineId, BigDecimal baseQuantity, BigDecimal expectedReceived) {}
+  /**
+   * What came of a line, what the screen showed as received of it, and what names the lot it is in:
+   * no code and no date for none.
+   */
+  public record ArrivedLine(
+      long lineId, BigDecimal baseQuantity, BigDecimal expectedReceived, LotRules.Identity lot) {}
 
   /** Goods that came at once; the reference without the space around it, empty for none. */
   public record Arrival(String reference, List<ArrivedLine> lines, UUID idempotencyKey) {

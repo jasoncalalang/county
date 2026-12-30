@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -55,6 +56,16 @@ public final class LotRules {
       return new Identity(
           code == null ? "" : UNSEEN_AROUND.matcher(code).replaceAll(""), expiresOn);
     }
+
+    /** Whether both name one lot: the case of a code names no other. */
+    public boolean sameAs(Identity other) {
+      return code.equalsIgnoreCase(other.code) && Objects.equals(expiresOn, other.expiresOn);
+    }
+
+    /** Whether this names no lot at all. */
+    public boolean isNone() {
+      return code.isEmpty() && expiresOn == null;
+    }
   }
 
   /** What there is of a lot; its date is null for none. */
@@ -82,7 +93,7 @@ public final class LotRules {
    */
   public static Identity identity(String code, LocalDate expiresOn, LocalDate today) {
     var typed = Identity.typed(code, expiresOn);
-    if (typed.code().isEmpty() && expiresOn == null)
+    if (typed.isNone())
       throw Refusal.field("code", "Give a lot code or an expiry date");
     if (typed.code().length() > MAX_CODE)
       throw Refusal.field("code", "Use at most " + MAX_CODE + " characters");

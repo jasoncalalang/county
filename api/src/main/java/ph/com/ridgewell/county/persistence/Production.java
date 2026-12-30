@@ -39,7 +39,7 @@ public class Production {
   @Inject Recipes recipes;
   @Inject Tenants tenants;
 
-  private static final String NO_LOTS = "Lots are not tracked for this product";
+  static final String NO_LOTS = "Lots are not tracked for this product";
 
   /**
    * Adds what was made to the stock of its variant and takes what went in from that of each

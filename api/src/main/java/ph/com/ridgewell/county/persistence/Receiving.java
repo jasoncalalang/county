@@ -8,14 +8,16 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -32,15 +34,18 @@ public class Receiving {
 
   @Inject Clock clock;
   @Inject StockLevels levels;
+  @Inject StockLots lots;
   @Inject Tenants tenants;
 
-  /** What came of a line, checked; {@code at} is where the request says so. */
-  private record Came(String at, OrderedGoods goods, BigDecimal quantity) {}
+  /** What came of a line, checked but for its lot; {@code at} is where the request says so. */
+  private record Came(
+      String at, OrderedGoods goods, BigDecimal quantity, LotRules.Identity typed) {}
 
   /**
    * Writes down what came for an ordered purchase order, and adds what is tracked of it to what is
-   * on hand; the last of it closes the purchase order. The key is read under the purchase order's lock and before every refusal but the
-   * 404 of a purchase order that is not there, so a replay is answered whatever became of it since.
+   * on hand; the last of it closes the purchase order. The key is read under the purchase order's
+   * lock and before every refusal but the 404 of one that is not there, so a replay is answered
+   * whatever became of it since.
    */
   @Transactional
   public Outcome receive(String subject, long id, Purchases.Arrival input) {
@@ -59,9 +64,10 @@ public class Receiving {
     Instant at = Times.now(clock);
     var receipt = receipt(caller, order, input, at);
     for (var each : came) {
+      var lot = lot(each, Quotes.today(at));
       line(receipt, each).persist();
       var level = held.get(each.goods().line().variantId);
-      if (level != null) move(level, each, receipt, caller);
+      if (level != null) move(level, each, lot, receipt, caller);
     }
     var status =
         PurchaseOrders.moved(
@@ -98,23 +104,51 @@ public class Receiving {
   /** What came, in the order sent. */
   private static List<Came> came(
       Map<Long, OrderedGoods> ordered, List<Purchases.ArrivedLine> lines) {
-    Set<Long> seen = new HashSet<>();
     List<Came> came = new ArrayList<>();
     for (int i = 0; i < lines.size(); i++) {
       var line = lines.get(i);
       String at = "lines[" + i + "].";
       var goods = ordered.get(line.lineId());
-      if (!seen.add(line.lineId()))
-        throw Refusal.field(at + "lineId", "This item is already on another line");
+      if (lines.subList(0, i).stream()
+          .anyMatch(
+              other -> other.lineId() == line.lineId() && other.lot().sameAs(line.lot())))
+        throw Refusal.field(at + "lineId", "This item and lot are already on another line");
       came.add(
           new Came(
               at,
               goods,
               within(
                   at + "baseQuantity",
-                  () -> StockRules.quantity(line.baseQuantity(), goods.fractional()))));
+                  () -> StockRules.quantity(line.baseQuantity(), goods.fractional())),
+              line.lot()));
     }
     return came;
+  }
+
+  /**
+   * The lot what came is in, for a product with lots; one without may be told of none. {@code
+   * LotRules} calls the code of a lot {@code code}: a line calls it {@code lotCode}.
+   */
+  private static Optional<LotRules.Identity> lot(Came came, LocalDate today) {
+    var product = came.goods().product();
+    var typed = came.typed();
+    if (product.stockTracked && product.lotsTracked)
+      try {
+        return Optional.of(LotRules.identity(typed.code(), typed.expiresOn(), today));
+      } catch (Refusal refused) {
+        Map<String, String> errors = new HashMap<>();
+        refused
+            .errors()
+            .forEach(
+                (field, message) ->
+                    errors.put(came.at() + (field.equals("code") ? "lotCode" : field), message));
+        throw Refusal.fields(errors);
+      }
+    if (typed.isNone()) return Optional.empty();
+    Map<String, String> errors = new HashMap<>();
+    if (!typed.code().isEmpty()) errors.put(came.at() + "lotCode", Production.NO_LOTS);
+    if (typed.expiresOn() != null) errors.put(came.at() + "expiresOn", Production.NO_LOTS);
+    throw Refusal.fields(errors);
   }
 
   /**
@@ -152,15 +186,26 @@ public class Receiving {
     line.receiptId = receipt.id;
     line.poLineId = came.goods().line().id;
     line.baseQuantity = came.quantity();
+    line.lotCode = came.typed().code();
+    line.expiresOn = came.typed().expiresOn();
     return line;
   }
 
-  /** Adds what came to a held level, unless there would be more than may be on hand. */
-  private void move(StockLevel level, Came came, PurchaseReceipt receipt, Caller caller) {
+  /**
+   * Adds what came to a held level and to its lot, unless there would be more than may be on hand.
+   */
+  private void move(
+      StockLevel level,
+      Came came,
+      Optional<LotRules.Identity> lot,
+      PurchaseReceipt receipt,
+      Caller caller) {
     within(
         came.at() + "baseQuantity",
         () -> StockRules.adjusted(level.onHand, StockRules.Reason.RECEIVED, came.quantity()));
-    levels.move(
-        level, StockLevels.Change.received(came.quantity(), receipt.id), caller, receipt.at);
+    var change = StockLevels.Change.received(came.quantity(), receipt.id);
+    if (lot.isPresent())
+      levels.moveLot(level, lots.named(level, lot.get(), receipt.at), change, caller, receipt.at);
+    else levels.move(level, change, caller, receipt.at);
   }
 }

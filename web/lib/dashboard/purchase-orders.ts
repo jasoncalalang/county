@@ -1,4 +1,5 @@
-import type { PurchaseOrderLineView, PurchaseOrderStatus } from "../api-types";
+import type { PurchaseOrderLineView, PurchaseOrderStatus, PurchaseOrderView } from "../api-types";
+import { manilaDate } from "../format";
 import { hasStatus } from "./errors";
 
 // What the Purchase orders screens say of one (plan PI14): its figures, its status and what the
@@ -39,6 +40,9 @@ export function purchaseFilter(wanted: string | null): PurchaseOrderStatus | "al
 
 /** "Purchase order 12", as it is titled, printed and toasted. */
 export const purchaseTitle = (number: number): string => `Purchase order ${number}`;
+
+/** The day a purchase order is dated: when it was ordered, or a draft was written, in Manila. */
+export const purchaseDay = ({ orderedAt, createdAt }: Pick<PurchaseOrderView, "orderedAt" | "createdAt">): string => manilaDate(new Date(orderedAt ?? createdAt));
 
 export type PurchaseAction = "save" | "order" | "close" | "cancel" | "print" | "copy";
 

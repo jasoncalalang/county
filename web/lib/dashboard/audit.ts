@@ -158,7 +158,7 @@ export function auditChangeLines(entry: Pick<AuditEntryView, "changes">): string
 }
 
 /** The characters that change the direction of the text after them (Unicode bidi controls). */
-const DIRECTION_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+export const DIRECTION_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 /**
  * Who made the change: their name beside what they are in the business, else what they are. The

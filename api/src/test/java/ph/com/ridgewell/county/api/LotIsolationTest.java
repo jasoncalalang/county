@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -9,14 +10,16 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
-/** The lots of one business and the owner and the staff of another (plan PI12, I1). */
+/** The lots of one business, the owner and the staff of another, and a reseller (plan PI12, I1, Z2). */
 @QuarkusTest
 class LotIsolationTest {
   @Inject AgroalDataSource source;
@@ -115,6 +118,38 @@ class LotIsolationTest {
         .then()
         .statusCode(201)
         .body("level.id", is((int) b.shop().small()));
+    assertEquals(ofA, stored(a));
+  }
+
+  /** The six operations of lots, each with a body it would take from a member. */
+  private static List<Response> calls(Lots of, String bearer) {
+    Supplier<RequestSpecification> as =
+        () ->
+            given()
+                .basePath("")
+                .contentType("application/json")
+                .header("Authorization", "Bearer " + bearer);
+    String product = "/api/products/" + of.shop().tocino() + "/lot-tracking/";
+    String variant = "/api/stock/" + of.shop().small() + "/lots";
+    String lot = "/api/lots/" + of.lot();
+    var key = UUID.randomUUID();
+    return List.of(
+        as.get().post(product + "start"),
+        as.get().post(product + "stop"),
+        as.get().get(variant),
+        as.get()
+            .body(LotApi.receipt("received", "5", "A1", "2027-02-20", null, key))
+            .post(variant),
+        as.get().body(StockApi.adjustment("lost", "1", null, key)).post(lot + "/removals"),
+        as.get().body(StockApi.counted("9", "10", null, key)).post(lot + "/counts"));
+  }
+
+  // Z2
+  @Test
+  void aResellersLinkTokenAsTheBearerIsUnauthorizedForTheLotsOfItsOwnShop() throws SQLException {
+    var a = another();
+    var ofA = stored(a);
+    for (var response : calls(a, a.shop().rosaToken())) response.then().statusCode(401);
     assertEquals(ofA, stored(a));
   }
 }

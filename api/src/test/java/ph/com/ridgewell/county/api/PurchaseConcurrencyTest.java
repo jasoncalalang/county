@@ -154,4 +154,70 @@ class PurchaseConcurrencyTest {
         .statusCode(409)
         .body("detail", is("This purchase order is now ordered"));
   }
+
+  // K4e
+  @Test
+  @TestSecurity(
+      user = "purchase-lock-save",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-lock-save")})
+  void aSaveOfADraftWaitsForItsOrderAndIsRefused() throws Exception {
+    PurchaseShop s;
+    long draft;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "purchase-lock-save");
+      draft =
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), "draft");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            holder -> ordered(holder, draft),
+            true,
+            () -> PurchaseApi.saveOrder(draft, PurchaseApi.order(s.supplier(), s.tenSacks())))
+        .then()
+        .statusCode(409)
+        .body("detail", is("This purchase order is now ordered"));
+    PurchaseApi.readOrder(draft).then().body("revision", is(1));
+  }
+
+  /** What saving a product on another unit does, while the transaction stays open. */
+  private static void onUnit(Connection holder, long product, long unit) throws SQLException {
+    TestSql.rows(holder, "SELECT id FROM product WHERE id = ? FOR NO KEY UPDATE", product);
+    TestSql.execute(holder, "UPDATE product SET unit_id = ? WHERE id = ?", unit, product);
+    TestSql.execute(
+        holder,
+        "UPDATE selling_unit SET unit_id = ? WHERE contains = 1 AND variant_id IN (SELECT id FROM"
+            + " product_variant WHERE product_id = ?)",
+        unit,
+        product);
+  }
+
+  // K3e
+  @Test
+  @TestSecurity(
+      user = "purchase-lock-unit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-lock-unit")})
+  void aSaveWaitsForTheUnitOfAProductItAddsAndCapturesTheNewOne() throws Exception {
+    PurchaseShop s;
+    long draft;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "purchase-lock-unit");
+      draft =
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), "draft");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            holder -> onUnit(holder, s.shop().puto(), s.sack()),
+            true,
+            () ->
+                PurchaseApi.saveOrder(
+                    draft,
+                    PurchaseApi.order(
+                        s.supplier(),
+                        PurchaseApi.line(s.shop().plain(), s.crate(), 2, "10", "5"))))
+        .then()
+        .statusCode(200)
+        .body("lines.baseUnitName", contains("Sack"));
+  }
 }

@@ -30,6 +30,10 @@ public final class PurchaseRules {
     CANCELLED
   }
 
+  public static Status edited(Status current) {
+    throw new UnsupportedOperationException();
+  }
+
   /** A draft is ordered. */
   public static Status ordered(Status current) {
     return moved(current, Set.of(Status.DRAFT), Status.ORDERED);

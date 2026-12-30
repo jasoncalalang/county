@@ -129,4 +129,8 @@ final class PurchaseApi {
   static Response orders(String query) {
     return given().basePath("").get("/api/purchase-orders" + (query.isEmpty() ? "" : "?" + query));
   }
+
+  static Response saveOrder(long id, Map<String, Object> body) {
+    return send("PUT", "purchase-orders/" + id, body);
+  }
 }

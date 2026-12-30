@@ -200,4 +200,34 @@ class PurchaseIsolationTest {
         .body("items.supplierName", contains("Acme"))
         .body("items.id", contains((int) b.draft()));
   }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-edited",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-edited")})
+  void aPurchaseOrderOfAnotherBusinessIsNotSavedNorOneOfItsRecordsNamed() throws SQLException {
+    var b = buyer("purchase-iso-edited", "Acme");
+    var a = another();
+    long packOfA;
+    long packOfB;
+    try (Connection c = source.getConnection()) {
+      packOfA = UnitFixtures.seeded(c, a.shop().tenant(), "pack");
+      packOfB = UnitFixtures.seeded(c, b.shop().tenant(), "pack");
+    }
+    var line = PurchaseApi.line(b.shop().small(), packOfB, 1, "2", "5");
+    var good = PurchaseApi.order(b.supplier(), line);
+    var ofA = stored(a);
+    var ofB = stored(b);
+    notFound(PurchaseApi.saveOrder(a.draft(), good));
+    notFound(PurchaseApi.saveOrder(b.draft(), PurchaseApi.with(good, "supplierId", a.supplier())));
+    for (var foreign :
+        List.of(
+            PurchaseApi.with(line, "variantId", a.shop().small()),
+            PurchaseApi.with(line, "unitId", packOfA)))
+      notFound(PurchaseApi.saveOrder(b.draft(), PurchaseApi.with(good, "lines", List.of(foreign))));
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    PurchaseApi.saveOrder(b.draft(), good).then().statusCode(200);
+  }
 }

@@ -483,6 +483,7 @@ class ResourceStructureTest {
         "GET purchase-orders",
         "POST purchase-orders",
         "GET purchase-orders/{id}",
+        "PUT purchase-orders/{id}",
         "POST purchase-orders/{id}/order",
         "POST purchase-orders/{id}/close",
         "POST purchase-orders/{id}/cancel");

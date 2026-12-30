@@ -9,7 +9,9 @@ import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.PurchaseApi.createOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.line;
 import static ph.com.ridgewell.county.api.PurchaseApi.order;
+import static ph.com.ridgewell.county.api.PurchaseApi.orderId;
 import static ph.com.ridgewell.county.api.PurchaseApi.readOrder;
+import static ph.com.ridgewell.county.api.PurchaseApi.saveOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.with;
 import static ph.com.ridgewell.county.api.PurchaseApi.without;
 
@@ -375,5 +377,122 @@ class PurchaseOrderApiTest {
         .statusCode(200);
     readOrder(id).then().statusCode(200).body("supplierName", is("Acme Mills"));
     readOrder(Long.MAX_VALUE).then().statusCode(404).body("detail", is("Not found"));
+  }
+
+  // P6
+  @Test
+  @TestSecurity(
+      user = "po-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-saved")})
+  void aDraftIsReplacedWholeAndCapturedAgain() throws SQLException {
+    var s = shop("po-saved");
+    var body =
+        with(
+            with(order(s.supplier(), s.tenSacks()), "expectedOn", "2027-01-12"), "note", "First");
+    long id = orderId(body);
+    long bayan;
+    try (Connection c = source.getConnection()) {
+      bayan = PurchaseFixtures.supplier(c, s.tenant(), "Bayan");
+    }
+    sql("UPDATE product SET name = 'Harina' WHERE id = ?", s.flour().product());
+    clock.pin(AT.plusSeconds(3600));
+    Map<String, Object> second =
+        new java.util.LinkedHashMap<>(
+            order(
+                bayan,
+                line(s.shop().small(), s.crate(), 24, "3", "2000"),
+                line(s.flour().variant(), s.sack(), 25, "12", "1000")));
+    second.remove("idempotencyKey");
+    var saved =
+        saveOrder(id, second)
+            .then()
+            .statusCode(200)
+            .body("number", is(1))
+            .body("status", is("draft"))
+            .body("revision", is(2))
+            .body("supplierId", is((int) bayan))
+            .body("supplierName", is("Bayan"))
+            .body("expectedOn", nullValue())
+            .body("note", is(""))
+            .body("createdAt", is("2027-01-05T02:00:00Z"))
+            .body("lines.productName", contains("Tocino", "Harina"))
+            .body("lines.variantLabel", contains("250 g", ""))
+            .body("lines.unitName", contains("Case", "Sack"))
+            .extract()
+            .jsonPath();
+    amounts("18000", List.of(saved.getObject("total", BigDecimal.class)));
+    amounts("72 300", saved.getList("lines.baseQuantity", BigDecimal.class));
+    readOrder(id).then().body("revision", is(2)).body("lines.size()", is(2));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("purchase_order_created", "purchase_order_updated"),
+          AuditRows.actions(c, s.tenant()));
+    }
+    PurchaseApi.placeOrder(id, 1)
+        .then()
+        .statusCode(409)
+        .body("detail", is("This draft was changed: check it before ordering"));
+    PurchaseApi.placeOrder(id, 2).then().statusCode(200).body("supplierName", is("Bayan"));
+  }
+
+  // P6
+  @Test
+  @TestSecurity(
+      user = "po-save-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-save-refused")})
+  void aDraftKeepsWhatItHadWhenASaveOfItIsRefused() throws SQLException {
+    var s = shop("po-save-refused");
+    var body = order(s.supplier(), s.tenSacks());
+    long id = orderId(body);
+    var before = stored(s);
+    var refusals =
+        Map.of(
+            "supplierId", without(body, "supplierId"),
+            "expectedOn", with(body, "expectedOn", "2029-01-06"),
+            "note", with(body, "note", "x".repeat(201)),
+            "lines", with(body, "lines", List.of()),
+            "lines[0].quantity",
+                with(body, "lines", List.of(with(s.tenSacks(), "quantity", 0))),
+            "lines[1].variantId", with(body, "lines", List.of(s.tenSacks(), s.tenSacks())));
+    for (var each : refusals.entrySet())
+      saveOrder(id, each.getValue())
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains(each.getKey()));
+    saveOrder(id, with(body, "supplierId", Long.MAX_VALUE)).then().statusCode(404);
+    saveOrder(Long.MAX_VALUE, body).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, stored(s));
+    // Sent twice it stores the same draft.
+    for (int revision : new int[] {2, 3})
+      saveOrder(id, body)
+          .then()
+          .statusCode(200)
+          .body("revision", is(revision))
+          .body("lines.size()", is(1));
+  }
+
+  // P6
+  @Test
+  @TestSecurity(
+      user = "po-save-late",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-save-late")})
+  void onlyADraftIsSaved() throws SQLException {
+    var s = shop("po-save-late");
+    long ordered = PurchaseApi.orderedId(order(s.supplier(), s.tenSacks()));
+    long closed = PurchaseApi.orderedId(order(s.supplier(), s.tenSacks()));
+    PurchaseApi.closeOrder(closed).then().statusCode(200);
+    long cancelled = orderId(order(s.supplier(), s.tenSacks()));
+    PurchaseApi.cancelOrder(cancelled).then().statusCode(200);
+    var before = stored(s);
+    var late = Map.of(ordered, "ordered", closed, "closed", cancelled, "cancelled");
+    for (var each : late.entrySet())
+      saveOrder(each.getKey(), order(s.supplier(), s.tenSacks()))
+          .then()
+          .statusCode(409)
+          .body("detail", is("This purchase order is now " + each.getValue()));
+    assertEquals(before, stored(s));
   }
 }

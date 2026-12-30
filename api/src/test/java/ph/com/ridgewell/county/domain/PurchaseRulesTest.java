@@ -162,4 +162,15 @@ class PurchaseRulesTest {
             LocalDate.MAX))
       refused("Check the year", () -> PurchaseRules.expected(outside, TODAY));
   }
+
+  // Plan PI14, P6
+  @Test
+  void onlyADraftIsEditedAndItStaysOne() {
+    assertEquals(Status.DRAFT, PurchaseRules.edited(Status.DRAFT));
+    for (Status late : new Status[] {Status.ORDERED, Status.CLOSED, Status.CANCELLED})
+      assertEquals(
+          "This purchase order is now " + late.wire(),
+          assertThrows(IllegalArgumentException.class, () -> PurchaseRules.edited(late))
+              .getMessage());
+  }
 }

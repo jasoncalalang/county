@@ -134,4 +134,25 @@ class AuditPurchaseApiTest {
       assertEquals(AuditRows.owner(c, s.tenant()), AuditRows.id(entry, "actor_user_id"));
     }
   }
+
+  // P6
+  @Test
+  @TestSecurity(
+      user = "audit-po-saved",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-po-saved")})
+  void aSavedDraftIsRecordedByItsNumber() throws SQLException {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "audit-po-saved");
+    }
+    long id = PurchaseApi.orderId(PurchaseApi.order(s.supplier(), s.tenSacks()));
+    PurchaseApi.saveOrder(id, PurchaseApi.order(s.supplier(), s.tenSacks()))
+        .then()
+        .statusCode(200);
+    log()
+        .body("items.action", contains("purchase_order_updated", "purchase_order_created"))
+        .body("items.purchaseOrderNumber", contains(1, 1))
+        .body("items[0].changes", hasSize(0));
+  }
 }

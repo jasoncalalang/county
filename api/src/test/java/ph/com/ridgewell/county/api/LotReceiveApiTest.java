@@ -396,6 +396,49 @@ class LotReceiveApiTest {
     assertEquals(before, stored(s));
   }
 
+  // G3, G4: the shape of a date is asked before its key is, as every field's is.
+  @Test
+  @TestSecurity(
+      user = "lot-receive-year",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-year")})
+  void aYearOfMoreThanFourDigitsOrBelowZeroIsRefusedUnderASpentKeyToo() throws SQLException {
+    var s = shop("lot-receive-year");
+    var key = UUID.randomUUID();
+    receive(s.small(), receipt("received", "10", "A1", "2027-02-20", null, key))
+        .then()
+        .statusCode(201);
+    var before = stored(s);
+    for (UUID each : List.of(key, UUID.randomUUID()))
+      for (String date :
+          List.of("+999999999-12-31", "-999999999-01-01", "-4800-01-01", "+10000-01-01"))
+        refused(
+            receive(s.small(), receipt("received", "10", "A1", date, null, each)),
+            "expiresOn",
+            null);
+    assertEquals(before, stored(s));
+  }
+
+  // G3
+  @Test
+  @TestSecurity(
+      user = "lot-receive-text",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-text")})
+  void aDateThatIsNotTextIsRefused() throws SQLException {
+    var s = shop("lot-receive-text");
+    var before = stored(s);
+    for (String date : List.of("[2027,2,20]", "[\"2027-02-20\"]", "[]", "{}", "true"))
+      refused(
+          receive(
+              s.small(),
+              receipt("received", "5", "A1", null, null, UUID.randomUUID())
+                  .replaceFirst("}$", ",\"expiresOn\":" + date + "}")),
+          "expiresOn",
+          "Invalid value");
+    assertEquals(before, stored(s));
+  }
+
   // G5
   @Test
   @TestSecurity(

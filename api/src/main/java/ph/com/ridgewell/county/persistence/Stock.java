@@ -63,7 +63,11 @@ public class Stock {
     Instant at = Times.now(clock);
     product.stockTracked = true;
     for (var level : held)
-      levels.move(level, StockLevels.Change.opening(counted.get(level.variantId)), caller, at);
+      levels.move(
+          level,
+          StockLevels.Change.opening(counted.get(level.variantId).subtract(level.onHand)),
+          caller,
+          at);
     auditLog.record(
         caller,
         at,
@@ -193,7 +197,10 @@ public class Stock {
     checkTracked(product);
     var change =
         StockLevels.Change.byHand(
-            key.reason(), after.apply(level.onHand), key.note(), key.id());
+            key.reason(),
+            after.apply(level.onHand).subtract(level.onHand),
+            key.note(),
+            key.id());
     return new Outcome(false, movements.change(levels.move(level, change, caller, Times.now(clock))));
   }
 

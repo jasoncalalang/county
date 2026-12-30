@@ -42,12 +42,11 @@ public class Lots {
     Instant at = Times.now(clock);
     var today = Quotes.today(at);
     var identity = LotRules.identity(input.code(), input.expiresOn(), today);
-    var after =
-        Stock.within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
+    Stock.within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
     var lot = lots.named(level, identity, at);
     var change =
         StockLevels.Change.byHand(
-            reason, after, Stock.note(input.note()), input.idempotencyKey());
+            reason, reason.change(quantity), Stock.note(input.note()), input.idempotencyKey());
     var movement = levels.intoLot(level, lot, change, caller, at);
     var left = movements.change(movement);
     return new Results.LotChange(

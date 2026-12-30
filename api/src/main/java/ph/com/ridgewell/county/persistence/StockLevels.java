@@ -56,22 +56,22 @@ public class StockLevels {
   }
 
   /**
-   * Why a level becomes this much: with the note and the key of a request by hand, or the order a
-   * delivery is of.
+   * How much more there is, below 0 for less, and why: with the note and the key of a request by
+   * hand, or the order a delivery is of.
    */
   record Change(
-      StockRules.Reason reason, BigDecimal onHand, String note, UUID idempotencyKey, Long orderId) {
-    static Change opening(BigDecimal counted) {
-      return new Change(StockRules.Reason.OPENING, counted, "", null, null);
+      StockRules.Reason reason, BigDecimal by, String note, UUID idempotencyKey, Long orderId) {
+    static Change opening(BigDecimal by) {
+      return new Change(StockRules.Reason.OPENING, by, "", null, null);
     }
 
     static Change byHand(
-        StockRules.Reason reason, BigDecimal onHand, String note, UUID idempotencyKey) {
-      return new Change(reason, onHand, note, idempotencyKey, null);
+        StockRules.Reason reason, BigDecimal by, String note, UUID idempotencyKey) {
+      return new Change(reason, by, note, idempotencyKey, null);
     }
 
-    static Change delivered(BigDecimal onHand, long orderId) {
-      return new Change(StockRules.Reason.DELIVERED, onHand, "", null, orderId);
+    static Change delivered(BigDecimal quantity, long orderId) {
+      return new Change(StockRules.Reason.DELIVERED, quantity.negate(), "", null, orderId);
     }
   }
 
@@ -83,17 +83,18 @@ public class StockLevels {
   /** Puts goods into a lot of a held level: the lot and the level gain the same. */
   StockMovement intoLot(
       StockLevel level, StockLot lot, Change change, Caller caller, Instant at) {
-    lot.onHand = lot.onHand.add(change.onHand().subtract(level.onHand));
+    lot.onHand = lot.onHand.add(change.by());
     return write(level, lot.id, change, caller, at);
   }
 
   private static StockMovement write(
       StockLevel level, Long lot, Change change, Caller caller, Instant at) {
+    level.onHand = level.onHand.add(change.by());
     var movement = new StockMovement();
     movement.tenantId = level.tenantId;
     movement.variantId = level.variantId;
-    movement.change = change.onHand().subtract(level.onHand);
-    movement.onHandAfter = change.onHand();
+    movement.change = change.by();
+    movement.onHandAfter = level.onHand;
     movement.reason = change.reason().wire();
     movement.note = change.note();
     movement.orderId = change.orderId();
@@ -102,7 +103,6 @@ public class StockLevels {
     movement.at = at;
     movement.idempotencyKey = change.idempotencyKey();
     movement.persist();
-    level.onHand = change.onHand();
     return movement;
   }
 
@@ -119,10 +119,8 @@ public class StockLevels {
     var quantities = quantities(order);
     var tracked = tracked(order.tenantId, quantities.keySet());
     for (var level : held)
-      if (tracked.contains(level.variantId)) {
-        var left = StockRules.delivered(level.onHand, quantities.get(level.variantId));
-        move(level, Change.delivered(left, order.id), caller, at);
-      }
+      if (tracked.contains(level.variantId))
+        move(level, Change.delivered(quantities.get(level.variantId), order.id), caller, at);
   }
 
   /**

@@ -6,11 +6,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.LocalDate;
-import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -24,10 +21,8 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class ProductionDay {
-  @Inject Clock clock;
-  @Inject StockLevels levels;
-  @Inject StockLots lots;
   @Inject Recipes recipes;
+  @Inject StockNow stock;
   @Inject Tenants tenants;
 
   /** Whether the base unit of an order line's product took fractions when it was ordered. */
@@ -68,9 +63,6 @@ public class ProductionDay {
       long orders,
       boolean inTodaysUnit) {}
 
-  /** What is on hand of a tracked variant, and what of that is expired. */
-  private record Stock(BigDecimal onHand, BigDecimal expired) {}
-
   /** What one variant to make takes of an ingredient. */
   private record Taken(Results.RecipeLine ingredient, RecipeRules.Share share) {}
 
@@ -90,8 +82,8 @@ public class ProductionDay {
             tenant,
             toMake.stream().filter(ToMake::inTodaysUnit).map(ToMake::variantId).toList());
     var taken = taken(toMake, batches);
-    var stock =
-        stock(
+    var onHand =
+        stock.of(
             tenant,
             Stream.concat(toMake.stream().map(ToMake::variantId), taken.keySet().stream())
                 .toList());
@@ -104,10 +96,10 @@ public class ProductionDay {
     return new Results.ProductionRun(
         delivery,
         toMake.stream()
-            .map(row -> line(row, batches.containsKey(row.variantId()), stock.get(row.variantId())))
+            .map(row -> line(row, batches.containsKey(row.variantId()), onHand.get(row.variantId())))
             .toList(),
         taken.entrySet().stream()
-            .map(each -> ingredient(each.getValue(), stock.get(each.getKey())))
+            .map(each -> ingredient(each.getValue(), onHand.get(each.getKey())))
             .sorted(
                 Comparator.comparing(Results.ProductionIngredient::productId)
                     .thenComparing(Results.ProductionIngredient::variantId))
@@ -155,20 +147,7 @@ public class ProductionDay {
         .collect(groupingBy(taken -> taken.ingredient().ingredientVariantId()));
   }
 
-  /** The stock of those of these variants that are tracked, on the day it is in Manila. */
-  private Map<Long, Stock> stock(long tenant, Collection<Long> variants) {
-    var tracked = levels.tracked(tenant, variants);
-    var expired = lots.expired(tenant, tracked, Quotes.today(Times.now(clock)));
-    Map<Long, Stock> stock = new HashMap<>();
-    for (StockLevel level :
-        StockLevel.<StockLevel>list("tenantId = ?1 and variantId in ?2", tenant, tracked))
-      stock.put(
-          level.variantId,
-          new Stock(level.onHand, expired.getOrDefault(level.variantId, BigDecimal.ZERO)));
-    return stock;
-  }
-
-  private static Results.ProductionLine line(ToMake row, boolean recipe, Stock stock) {
+  private static Results.ProductionLine line(ToMake row, boolean recipe, StockNow.OnHand stock) {
     boolean counted = row.inTodaysUnit() && stock != null;
     return new Results.ProductionLine(
         row.productId(),
@@ -183,7 +162,7 @@ public class ProductionDay {
         counted ? stock.expired() : null);
   }
 
-  private static Results.ProductionIngredient ingredient(List<Taken> taken, Stock stock) {
+  private static Results.ProductionIngredient ingredient(List<Taken> taken, StockNow.OnHand stock) {
     var of = taken.getFirst().ingredient();
     BigDecimal needed =
         RecipeRules.needed(taken.stream().map(Taken::share).toList(), of.fractional());

@@ -6,7 +6,7 @@ import type { AuditArea, AuditEntryView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { AUDIT_AREAS, auditActor, auditArea, auditChangeLines, auditSentence } from "@/lib/dashboard/audit";
 import { useRows } from "@/lib/dashboard/use-rows";
-import { formatShortDate, manilaClock, manilaDate } from "@/lib/format";
+import { formatShortMoment } from "@/lib/format";
 import { LoadMore } from "../_components/load-more";
 import { OwnerOnly } from "../_components/owner-only";
 import { Placeholder, useShell } from "../_components/shell";
@@ -19,8 +19,6 @@ export default function AuditLogPage() {
     </OwnerOnly>
   );
 }
-
-const when = (iso: string) => `${formatShortDate(manilaDate(new Date(iso)))} ${manilaClock(iso)}`;
 
 function AuditLog() {
   const api = useApi();
@@ -76,7 +74,7 @@ function AuditLog() {
               <tbody>
                 {rows.map((entry) => (
                   <tr key={entry.id}>
-                    <td className={ui.small}>{when(entry.at)}</td>
+                    <td className={ui.small}>{formatShortMoment(entry.at)}</td>
                     <td>{auditActor(entry)}</td>
                     <td>
                       {auditSentence(entry)}

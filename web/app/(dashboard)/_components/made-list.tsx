@@ -3,11 +3,9 @@
 import type { ProductionRecordRowView } from "@/lib/api-types";
 import { madeLine } from "@/lib/dashboard/production";
 import type { useRows } from "@/lib/dashboard/use-rows";
-import { formatShortDate, manilaClock, manilaDate } from "@/lib/format";
+import { formatShortMoment } from "@/lib/format";
 import ui from "../../ui.module.css";
 import { LoadMore } from "./load-more";
-
-const when = (iso: string) => `${formatShortDate(manilaDate(new Date(iso)))} ${manilaClock(iso)}`;
 
 /** Nothing until the runs are read: an API release before them has no list, and takes none. */
 export function MadeList({ runs, onOther }: { runs: ReturnType<typeof useRows<ProductionRecordRowView>>; onOther: () => void }) {
@@ -29,7 +27,7 @@ export function MadeList({ runs, onOther }: { runs: ReturnType<typeof useRows<Pr
           return (
             <li key={run.id}>
               <strong>{what}</strong>
-              <span className={`${ui.small} ${ui.note}`}>{[forDay, who, when(run.at)].filter(Boolean).join(" · ")}</span>
+              <span className={`${ui.small} ${ui.note}`}>{[forDay, who, formatShortMoment(run.at)].filter(Boolean).join(" · ")}</span>
             </li>
           );
         })}

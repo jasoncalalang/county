@@ -7,8 +7,10 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.RecipeApi.createNotForSale;
 import static ph.com.ridgewell.county.api.RecipeApi.notForSale;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.added;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.edit;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.priced;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.sellingUnit;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 
@@ -323,5 +325,32 @@ class NotForSaleApiTest {
           .body(
               "errors",
               is(Map.of("lines[0].sellingUnitId", "Pork by the Kilo is no longer available")));
+  }
+
+  // A41
+  @Test
+  @TestSecurity(
+      user = "not-for-sale-sack",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "not-for-sale-sack")})
+  void aBiggerUnitIsForSaleWhileTheBaseOfItsVariantHasNoPrice() throws SQLException {
+    var s = recipeShop("not-for-sale-sack");
+    var pork = s.pork();
+    long unit;
+    try (Connection c = source.getConnection()) {
+      unit = UnitFixtures.unit(c, s.tenant(), "Sack of 25", false);
+    }
+    int sack = Math.toIntExact(added(pork.product(), sellingUnit(unit, "25", "1200")));
+    priceList(s.shop().benToken())
+        .body("products.find { it.name == 'Pork' }.sellingUnits.id", contains(sack))
+        .body("products.find { it.name == 'Pork' }.sellingUnits.price", contains(1200.0f));
+    given()
+        .basePath("")
+        .get("/api/products?q=pork")
+        .then()
+        .statusCode(200)
+        .body("items[0].price", is(0.0f))
+        .body("items[0].sellingUnits.price", contains(0.0f, 1200.0f))
+        .body("items[0].sellingUnits.active", contains(false, true));
   }
 }

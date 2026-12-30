@@ -31,6 +31,8 @@ public class LotLists {
           + " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
           + " where t.tenantId = :tenant";
 
+  private static final String LOTS = "select t, v, p, u.name" + OF_LOTS;
+
   private static final String EXPIRING = " and t.onHand > 0 and t.expiresOn <= :until";
 
   private static final String WITHOUT_LOT =
@@ -71,8 +73,7 @@ public class LotLists {
     var today = Quotes.today(Times.now(clock));
     var until = today.plusDays(days);
     var lots =
-        read("select t, v, p, u.name" + OF_LOTS + EXPIRING + " order by t.expiresOn, t.id",
-                Object[].class, tenant)
+        read(LOTS + EXPIRING + " order by t.expiresOn, t.id", Object[].class, tenant)
             .setParameter("until", until)
             .setMaxResults(MAX_EXPIRING)
             .getResultList();
@@ -112,6 +113,19 @@ public class LotLists {
         variant.label,
         (String) row[3],
         stored.createdAt);
+  }
+
+  /** A lot of the business, one with nothing left too. */
+  @Transactional
+  public Results.LotDetail lot(String subject, long lotId) {
+    long tenant = tenants.caller(subject).tenantId();
+    var today = Quotes.today(Times.now(clock));
+    return read(LOTS + " and t.id = :lot", Object[].class, tenant)
+        .setParameter("lot", lotId)
+        .getResultStream()
+        .findFirst()
+        .map(row -> detail(row, today))
+        .orElseThrow(Refusal::notFound);
   }
 
   /** What a lot of a variant says on this day. */

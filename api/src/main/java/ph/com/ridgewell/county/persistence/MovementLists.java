@@ -16,14 +16,16 @@ import ph.com.ridgewell.county.domain.Wire;
 @ApplicationScoped
 public class MovementLists {
   @Inject StockLists levels;
+  @Inject StockLots lots;
   @Inject Tenants tenants;
 
-  // The order, the people and the lot are joined for what they are called now.
+  // The order, its reseller, the people and the lot are joined for what they are called now.
   private static final String MOVEMENTS =
-      "select m, o.number, u.displayName, b.ownerUserId, t from StockMovement m"
+      "select m, o.number, u.displayName, b.ownerUserId, t, r.name from StockMovement m"
           + " join Business b on b.id = m.tenantId"
           + " join AppUser u on u.id = m.actorUserId"
           + " left join SalesOrder o on o.tenantId = m.tenantId and o.id = m.orderId"
+          + " left join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
           + " left join StockLot t on t.tenantId = m.tenantId and t.id = m.lotId"
           + " where m.tenantId = :tenant";
 
@@ -37,17 +39,33 @@ public class MovementLists {
       String subject, long variantId, Paging.Request<Paging.MovementKey> request) {
     long tenant = tenants.caller(subject).tenantId();
     ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
+    return page(tenant, " and m.variantId = :of", variantId, request);
+  }
+
+  /** The same of one lot: how it came, and who received of it. A lot with nothing left too. */
+  @Transactional
+  public Results.Page<Results.StockMovement, Paging.MovementKey> pageOfLot(
+      String subject, long lotId, Paging.Request<Paging.MovementKey> request) {
+    long tenant = tenants.caller(subject).tenantId();
+    lots.variantOf(tenant, lotId).orElseThrow(Refusal::notFound);
+    return page(tenant, " and t.id = :of", lotId, request);
+  }
+
+  /** A page of the movements that meet a condition of the code's own on one id. */
+  private static Results.Page<Results.StockMovement, Paging.MovementKey> page(
+      long tenant, String condition, long of, Paging.Request<Paging.MovementKey> request) {
     var after = request.after();
     var query =
         StockMovement.getEntityManager()
             .createQuery(
                 MOVEMENTS
-                    + " and m.variantId = :variant and m.reason in :known"
+                    + condition
+                    + " and m.reason in :known"
                     + (after.isPresent() ? " and m.id < :keyId" : "")
                     + " order by m.id desc",
                 Object[].class)
             .setParameter("tenant", tenant)
-            .setParameter("variant", variantId)
+            .setParameter("of", of)
             .setParameter("known", KNOWN)
             .setMaxResults(request.limit() + 1);
     after.ifPresent(key -> query.setParameter("keyId", key.id()));
@@ -82,6 +100,7 @@ public class MovementLists {
         m.note,
         m.orderId,
         (Long) row[1],
+        (String) row[5],
         m.lotId,
         lot == null ? null : lot.code,
         lot == null ? null : lot.expiresOn,

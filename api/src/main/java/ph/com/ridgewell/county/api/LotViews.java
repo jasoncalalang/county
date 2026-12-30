@@ -22,7 +22,7 @@ final class LotViews {
         e.withoutLot().stream().map(StockViews::row).toList());
   }
 
-  private static Views.LotDetail detail(Results.LotDetail d) {
+  static Views.LotDetail detail(Results.LotDetail d) {
     return new Views.LotDetail(
         d.id(),
         d.variantId(),

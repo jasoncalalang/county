@@ -102,6 +102,13 @@ public class OwnerLotResource {
   }
 
   @Requires(Access.MEMBER)
+  @GET
+  @Path("lots/{lotId}")
+  public Views.LotDetail lot(@PathParam("lotId") long lotId) {
+    return LotViews.detail(lists.lot(subject(), lotId));
+  }
+
+  @Requires(Access.MEMBER)
   @POST
   @Path("lots/{lotId}/removals")
   @APIResponse(

@@ -1939,6 +1939,11 @@ components:
           - integer
           - "null"
           format: int64
+        resellerName:
+          type:
+          - string
+          - "null"
+          description: "Who that order was of, as they are called now"
         lotId:
           type:
           - integer
@@ -2534,6 +2539,31 @@ paths:
       summary: Expiring
       security:
       - SecurityScheme: []
+  /api/lots/{lotId}:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: lotId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotDetailView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Lot
+      security:
+      - SecurityScheme: []
   /api/lots/{lotId}/counts:
     post:
       tags:
@@ -2574,6 +2604,44 @@ paths:
         "400":
           description: Bad Request
       summary: Count
+      security:
+      - SecurityScheme: []
+  /api/lots/{lotId}/movements:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: lotId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageStockMovement"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Movements
       security:
       - SecurityScheme: []
   /api/lots/{lotId}/removals:

@@ -106,8 +106,8 @@ public final class Results {
 
   /**
    * One change of a variant's stock, with who made it: their name now, or null for none, and
-   * whether they are the owner. The order is of a delivery and of nothing else; the lot is null for
-   * goods in none.
+   * whether they are the owner. The order, and the reseller it is of, are of a delivery and of
+   * nothing else; the lot is null for goods in none.
    */
   public record StockMovement(
       long id,
@@ -118,6 +118,7 @@ public final class Results {
       String note,
       Long orderId,
       Long orderNumber,
+      String resellerName,
       Long lotId,
       String lotCode,
       LocalDate lotExpiresOn,

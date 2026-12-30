@@ -175,6 +175,8 @@ public final class Views {
       @Schema(nullable = true, description = "The order delivered; null for any other reason")
           Long orderId,
       @Schema(nullable = true) Long orderNumber,
+      @Schema(nullable = true, description = "Who that order was of, as they are called now")
+          String resellerName,
       @Schema(nullable = true, description = "The lot it was of; null for goods in no lot")
           Long lotId,
       @Schema(nullable = true, description = "That lot's code, empty for none") String lotCode,

@@ -50,6 +50,7 @@ final class StockViews {
         m.note(),
         m.orderId(),
         m.orderNumber(),
+        m.resellerName(),
         m.lotId(),
         m.lotCode(),
         m.lotExpiresOn() == null ? null : m.lotExpiresOn().toString(),

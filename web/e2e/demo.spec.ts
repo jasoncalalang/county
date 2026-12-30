@@ -5051,6 +5051,61 @@ test("phone: the reseller's lines tables keep ordinary words whole beside a larg
   await page.context().close();
 });
 
+/** The texts of the table's cells that end outside the visible part of their card, and by how much. */
+const cutOff = (table: Locator) =>
+  table.evaluate((el) => {
+    const card = el.closest(".card")!;
+    const edge = card.getBoundingClientRect().left + card.clientLeft + card.clientWidth;
+    return Array.from(el.querySelectorAll("th, td"), (cell) => {
+      const text = document.createRange();
+      text.selectNodeContents(cell);
+      return { text: cell.textContent, by: Math.ceil(text.getBoundingClientRect().right - edge) };
+    })
+      .filter(({ by }) => by > 0)
+      .map(({ text, by }) => `${text} by ${by} px`);
+  });
+
+test("phone: an ordinary order, quote and report show every amount whole inside the card, at 390 and at 360 px", async ({ browser, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const lines: Lines = [
+    ["Longganisa Hamonado", 50],
+    ["Tocino", 30],
+  ];
+  const orderId = await placeOrder(request, link, lines);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await fileReport(request, orderId, [["Longganisa Hamonado", 48], ["Tocino", 25]], "Some of it is missing", link);
+  const quoteId = await draftQuote(request, lines);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  const pages: [what: string, path: string, figure: string][] = [
+    ["the order", `orders/${orderId}`, "\u20b115,600.00"],
+    ["the quote", `quotes/${quoteId}`, "\u20b115,600.00"],
+    ["the report", `orders/${orderId}/discrepancy`, "\u20b1240.00 short"],
+  ];
+  const cut: string[] = [];
+  for (const width of [PHONE, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [what, path, figure] of pages) {
+      await page.goto(`${link}/${path}`);
+      const table = page.getByRole("table");
+      await expect(table.getByRole("cell", { name: figure, exact: true })).toBeVisible();
+      await shot(page, `amounts-${width}-${path.replaceAll("/", "-")}`);
+      await expectFits(page, `${what} at ${width} px`);
+      expect(await brokenWords(table), `${what} at ${width} px: broken words`).toEqual([]);
+      cut.push(...(await cutOff(table)).map((text) => `${what} at ${width} px: ${text}`));
+    }
+  }
+  expect(cut, "cut off at the card's edge").toEqual([]);
+  await page.context().close();
+});
+
 test("the printout of the production run keeps an ordinary unit whole beside a long name", async ({ browser, baseURL, request }) => {
   const name = "Longganisa Hamonado with extra garlic and brown sugar from Lucban, Quezon";
   const [link] = await freshBusiness(request, { products: [[name, "pack", 120]], resellers: [["Aling Rosa", "0917 123 4567"]] });

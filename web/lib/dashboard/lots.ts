@@ -21,7 +21,7 @@ export function lotMark({ expired, daysLeft }: Pick<LotView, "expired" | "daysLe
 /** What of a variant is in no lot, once its product's lots are on. */
 export function withoutLot({ lotsTracked, withoutLot: left }: Pick<StockRowView, "lotsTracked" | "withoutLot">): string | null {
   if (!lotsTracked || left === undefined) return null;
-  return left < 0 ? `${-left} short without a lot: count the lots` : `${left} without a lot`;
+  return left < 0 ? `${-left} short without a lot: count each lot, then all of it` : `${left} without a lot`;
 }
 
 /** The lot a movement was of, or null for the goods in none. */

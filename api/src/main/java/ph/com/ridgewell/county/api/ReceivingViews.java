@@ -63,7 +63,7 @@ public final class ReceivingViews {
   @Schema(name = "PurchaseReceiptView", description = "Goods that came for a purchase order")
   public record Receipt(
       long id,
-      String at,
+      @Schema(format = "date-time") String at,
       @Schema(description = "The supplier's delivery receipt, empty for none") String reference,
       @Schema(nullable = true) String actorName,
       @Schema(enumeration = {"owner", "staff"}) String actorRole,

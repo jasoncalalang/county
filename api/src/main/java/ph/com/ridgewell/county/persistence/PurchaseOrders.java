@@ -148,13 +148,13 @@ public class PurchaseOrders {
   }
 
   /** The purchase order, locked for writing: whatever is done to one waits for the last. */
-  private static PurchaseOrder held(Caller caller, long id) {
+  static PurchaseOrder held(Caller caller, long id) {
     return PurchaseOrder.inTenant(caller.tenantId(), id, LockModeType.PESSIMISTIC_WRITE)
         .orElseThrow(Refusal::notFound);
   }
 
   /** What an action makes of a purchase order, or its refusal. */
-  private static PurchaseRules.Status moved(
+  static PurchaseRules.Status moved(
       PurchaseOrder order, UnaryOperator<PurchaseRules.Status> action) {
     try {
       return action.apply(Wire.parse(PurchaseRules.Status.class, order.status));

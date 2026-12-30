@@ -63,7 +63,8 @@ public class StockLevels {
 
   /**
    * How much more there is, below 0 for less, and why: with the note and the key of a request by
-   * hand, or the order a delivery is of, or the run that made it or used it.
+   * hand, or the order a delivery is of, the run that made it or used it, or the receipt it came
+   * with.
    */
   record Change(
       StockRules.Reason reason,
@@ -71,22 +72,23 @@ public class StockLevels {
       String note,
       UUID idempotencyKey,
       Long orderId,
-      Long productionRunId) {
+      Long productionRunId,
+      Long purchaseReceiptId) {
     static Change opening(BigDecimal by) {
-      return new Change(StockRules.Reason.OPENING, by, "", null, null, null);
+      return new Change(StockRules.Reason.OPENING, by, "", null, null, null, null);
     }
 
     static Change byHand(
         StockRules.Reason reason, BigDecimal by, String note, UUID idempotencyKey) {
-      return new Change(reason, by, note, idempotencyKey, null, null);
+      return new Change(reason, by, note, idempotencyKey, null, null, null);
     }
 
     static Change delivered(BigDecimal quantity, long orderId) {
-      return new Change(StockRules.Reason.DELIVERED, quantity.negate(), "", null, orderId, null);
+      return new Change(StockRules.Reason.DELIVERED, quantity.negate(), "", null, orderId, null, null);
     }
 
     static Change lotted(BigDecimal by) {
-      return new Change(StockRules.Reason.LOTTED, by, "", null, null, null);
+      return new Change(StockRules.Reason.LOTTED, by, "", null, null, null, null);
     }
 
     /** What a run made; the key is the run's. */
@@ -100,13 +102,25 @@ public class StockLevels {
     }
 
     private static Change ofRun(StockRules.Reason reason, BigDecimal quantity, long runId) {
-      return new Change(reason, reason.change(quantity), "", null, null, runId);
+      return new Change(reason, reason.change(quantity), "", null, null, runId, null);
+    }
+
+    /** What came for a purchase order; the key is the receipt's. */
+    static Change received(BigDecimal quantity, long receiptId) {
+      return new Change(
+          StockRules.Reason.RECEIVED, quantity, "", null, null, null, receiptId);
     }
 
     /** Less of this much, for the same reason. */
     private Change part(BigDecimal quantity) {
       return new Change(
-          reason, quantity.negate(), note, idempotencyKey, orderId, productionRunId);
+          reason,
+          quantity.negate(),
+          note,
+          idempotencyKey,
+          orderId,
+          productionRunId,
+          purchaseReceiptId);
     }
   }
 
@@ -180,6 +194,7 @@ public class StockLevels {
     movement.orderId = change.orderId();
     movement.lotId = lot;
     movement.productionRunId = change.productionRunId();
+    movement.purchaseReceiptId = change.purchaseReceiptId();
     movement.actorUserId = caller.userId();
     movement.at = at;
     movement.idempotencyKey = change.idempotencyKey();

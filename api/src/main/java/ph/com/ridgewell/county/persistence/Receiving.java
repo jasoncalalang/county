@@ -1,0 +1,119 @@
+package ph.com.ridgewell.county.persistence;
+
+import static ph.com.ridgewell.county.domain.Refusal.within;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.PurchaseRules;
+import ph.com.ridgewell.county.domain.Purchases;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.StockRules;
+
+/**
+ * Receives what was ordered (plan PI14). Lock order: the purchase order, then the levels of what
+ * came, by ascending id.
+ */
+@ApplicationScoped
+public class Receiving {
+  @Inject Clock clock;
+  @Inject StockLevels levels;
+  @Inject Tenants tenants;
+
+  /** What came of a line, checked; {@code at} is where the request says so. */
+  private record Came(String at, OrderedGoods goods, BigDecimal quantity) {}
+
+  /** Writes down what came for an ordered purchase order, and adds it to what is on hand. */
+  @Transactional
+  public Purchases.Receiving receive(String subject, long id, Purchases.Arrival input) {
+    var caller = tenants.caller(subject);
+    var order = PurchaseOrders.held(caller, id);
+    PurchaseOrders.moved(order, status -> PurchaseRules.received(status, false));
+    var came = came(order, input.lines());
+    var held = held(order.tenantId, came);
+    // Read after the last lock: a request that waited acts when it got it.
+    Instant at = Times.now(clock);
+    var receipt = receipt(caller, order, input, at);
+    for (var each : came) {
+      line(receipt, each).persist();
+      move(held.get(each.goods().line().variantId), each, receipt, caller);
+    }
+    PurchaseReceipt.flush();
+    return ReceivingLists.shown(order);
+  }
+
+  /** What came, in the order sent; a line that is not of this purchase order is not found. */
+  private static List<Came> came(PurchaseOrder order, List<Purchases.ArrivedLine> lines) {
+    Map<Long, OrderedGoods> ordered =
+        OrderedGoods.of(order).stream()
+            .collect(Collectors.toMap(goods -> goods.line().id, Function.identity()));
+    Set<Long> seen = new HashSet<>();
+    List<Came> came = new ArrayList<>();
+    for (int i = 0; i < lines.size(); i++) {
+      var line = lines.get(i);
+      String at = "lines[" + i + "].";
+      var goods = Optional.ofNullable(ordered.get(line.lineId())).orElseThrow(Refusal::notFound);
+      if (!seen.add(line.lineId()))
+        throw Refusal.field(at + "lineId", "This item is already on another line");
+      came.add(
+          new Came(
+              at,
+              goods,
+              within(
+                  at + "baseQuantity",
+                  () -> StockRules.quantity(line.baseQuantity(), goods.fractional()))));
+    }
+    return came;
+  }
+
+  /** The levels of what came, by variant, held together: by ascending id, as a delivery does. */
+  private Map<Long, StockLevel> held(long tenant, List<Came> came) {
+    return levels
+        .held(tenant, came.stream().map(each -> each.goods().line().variantId).toList())
+        .stream()
+        .collect(Collectors.toMap(level -> level.variantId, Function.identity()));
+  }
+
+  private static PurchaseReceipt receipt(
+      Caller caller, PurchaseOrder order, Purchases.Arrival input, Instant at) {
+    var receipt = new PurchaseReceipt();
+    receipt.tenantId = order.tenantId;
+    receipt.poId = order.id;
+    receipt.reference = input.reference() == null ? "" : input.reference().trim();
+    receipt.actorUserId = caller.userId();
+    receipt.at = at;
+    receipt.idempotencyKey = input.idempotencyKey();
+    receipt.persist();
+    return receipt;
+  }
+
+  private static PurchaseReceiptLine line(PurchaseReceipt receipt, Came came) {
+    var line = new PurchaseReceiptLine();
+    line.tenantId = receipt.tenantId;
+    line.receiptId = receipt.id;
+    line.poLineId = came.goods().line().id;
+    line.baseQuantity = came.quantity();
+    return line;
+  }
+
+  /** Adds what came to a held level, unless there would be more than may be on hand. */
+  private void move(StockLevel level, Came came, PurchaseReceipt receipt, Caller caller) {
+    within(
+        came.at() + "baseQuantity",
+        () -> StockRules.adjusted(level.onHand, StockRules.Reason.RECEIVED, came.quantity()));
+    levels.move(
+        level, StockLevels.Change.received(came.quantity(), receipt.id), caller, receipt.at);
+  }
+}

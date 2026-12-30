@@ -35,14 +35,6 @@ public class ReceivingLists {
           + " join PurchaseOrderLine l on l.tenantId = r.tenantId and l.id = r.poLineId"
           + " where r.tenantId = :tenant and l.poId in :orders group by r.poLineId";
 
-  // The product is joined for what is tracked of it now; the line keeps what it was called.
-  private static final String LINES =
-      "select l, p, u.fractional from PurchaseOrderLine l"
-          + " join ProductVariant v on v.tenantId = l.tenantId and v.id = l.variantId"
-          + " join Product p on p.tenantId = v.tenantId and p.id = v.productId"
-          + " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
-          + " where l.tenantId = :tenant and l.poId = :order order by l.id";
-
   private static final String RECEIPTS =
       "select r, u.displayName, b.ownerUserId from PurchaseReceipt r"
           + " join Business b on b.id = r.tenantId"
@@ -136,28 +128,25 @@ public class ReceivingLists {
         .orElseThrow(Refusal::notFound);
   }
 
-  private static Purchases.Receiving shown(PurchaseOrder order) {
+  /** A purchase order with what came of it by now. */
+  static Purchases.Receiving shown(PurchaseOrder order) {
     var received = received(order.tenantId, List.of(order.id));
-    var lines =
-        PurchaseOrderLine.getEntityManager()
-            .createQuery(LINES, Object[].class)
-            .setParameter("tenant", order.tenantId)
-            .setParameter("order", order.id)
-            .getResultList();
+    var goods = OrderedGoods.of(order);
     return new Purchases.Receiving(
         order.id,
         order.number,
         Wire.parse(PurchaseRules.Status.class, order.status),
         order.supplierName,
         order.expectedOn,
-        progress(lines.stream().map(row -> (PurchaseOrderLine) row[0]).toList(), received),
-        lines.stream().map(row -> line(row, received)).toList(),
+        progress(goods.stream().map(OrderedGoods::line).toList(), received),
+        goods.stream().map(each -> line(each, received)).toList(),
         receipts(order));
   }
 
-  private static Purchases.ReceivingLine line(Object[] row, Map<Long, BigDecimal> received) {
-    var line = (PurchaseOrderLine) row[0];
-    var product = (Product) row[1];
+  private static Purchases.ReceivingLine line(
+      OrderedGoods goods, Map<Long, BigDecimal> received) {
+    var line = goods.line();
+    var product = goods.product();
     var came = of(line, received);
     return new Purchases.ReceivingLine(
         line.id,
@@ -168,7 +157,7 @@ public class ReceivingLists {
         line.unitName,
         line.contains,
         line.baseUnitName,
-        (Boolean) row[2],
+        goods.fractional(),
         line.baseQuantity,
         came,
         PurchaseRules.outstanding(line.baseQuantity, came),

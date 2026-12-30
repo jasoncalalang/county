@@ -740,7 +740,8 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      its lines for sharing, by ascending id, as creating a quote does; the purchase order it inserts is not a lock target. The products
      are held so that neither the unit nor the name of one changes until the line is stored. Ordering, closing and cancelling lock the
      purchase order alone; saving a draft holds the products of its new lines for sharing, by ascending id, and then the purchase order. Of
-     two at once the second reads what the first made of it and is refused. `purchase_order_line` is not a lock target:
+     two at once the second reads what the first made of it and is refused. Receiving takes the purchase order and then the levels of what
+     came, by ascending id; `purchase_receipt` and its lines are not a lock target: they are inserted under those locks and never changed. `purchase_order_line` is not a lock target:
      it is written under the lock of its purchase order. Nor is `supplier`: adding and saving one take the business for writing and
      nothing else, as its units do, so two at once cannot both take the last of the 200 places or one name twice. A supplier may be
      retired while a purchase order that names it is written: a retired supplier keeps its purchase orders.

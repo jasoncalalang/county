@@ -1972,6 +1972,43 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PurchaseOrderLineView"
+    PurchaseReceipt:
+      type: object
+      properties:
+        reference:
+          type: string
+          description: The number of the supplier's delivery receipt
+          maxLength: 40
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseReceiptLine"
+          maxItems: 100
+          minItems: 1
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+      required:
+      - lines
+      - idempotencyKey
+    PurchaseReceiptLine:
+      type: object
+      required:
+      - lineId
+      - baseQuantity
+      - expectedReceived
+      properties:
+        lineId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        baseQuantity:
+          type: number
+          multipleOf: 0.001
+        expectedReceived:
+          type: number
+          description: What was shown as received of this line before
+          minimum: 0
+          multipleOf: 0.001
     PurchaseReceiptLineView:
       type: object
       properties:
@@ -1999,6 +2036,7 @@ components:
           format: int64
         at:
           type: string
+          format: date-time
         reference:
           type: string
           description: "The supplier's delivery receipt, empty for none"
@@ -5631,6 +5669,41 @@ paths:
         "403":
           description: Not Allowed
       summary: One
+      security:
+      - SecurityScheme: []
+  /api/receiving/{purchaseOrderId}/receipts:
+    post:
+      description: "Goods that came, which are added to the stock of each product"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: purchaseOrderId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseReceipt"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivingView"
+        "409":
+          description: The purchase order is not ordered
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Receive
       security:
       - SecurityScheme: []
   /api/resellers:

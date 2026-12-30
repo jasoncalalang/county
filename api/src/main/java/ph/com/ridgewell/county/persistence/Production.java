@@ -38,14 +38,16 @@ public class Production {
   private record Named(String product, String label, String unit) {}
 
   /** A variant of a product this transaction holds. */
-  private record Goods(Product product, Named named) {
+  private record Goods(Product product, Named named, boolean fractional) {
     static Goods of(Product product, long variant) {
+      var unit = Unit.<Unit>findById(product.unitId);
       return new Goods(
           product,
           new Named(
               product.name,
               ProductVariant.of(product, variant).orElseThrow(Refusal::notFound).label,
-              Unit.<Unit>findById(product.unitId).name));
+              unit.name),
+          unit.fractional);
     }
   }
 
@@ -61,12 +63,35 @@ public class Production {
     var tracked = tracked(levels.held(tenant, goods.keySet()), goods);
     Instant at = Times.now(clock);
     var batch = recipes.batches(tenant, List.of(input.variantId())).get(input.variantId());
-    checkMost(tracked.get(input.variantId()), input.produced());
-    var run = run(caller, input, goods.get(input.variantId()), batch, at);
-    var lines = lines(run, input.lines(), goods, batch);
+    var made = goods.get(input.variantId());
+    var produced =
+        within("produced", () -> StockRules.quantity(input.produced(), made.fractional()));
+    var used = used(input, goods);
+    checkMost(tracked.get(input.variantId()), produced);
+    var run = run(caller, input, made, produced, batch, at);
+    var lines = lines(run, used, goods, batch);
     lines.forEach(line -> line.persist());
     move(run, tracked, lines, caller, at);
     return lists.of(run);
+  }
+
+  /** How much of each ingredient went in, by variant: each once, and never what was made. */
+  private static Map<Long, BigDecimal> used(
+      Requests.ProductionRecord input, Map<Long, Goods> goods) {
+    Map<Long, BigDecimal> used = new HashMap<>();
+    for (int i = 0; i < input.lines().size(); i++) {
+      var line = input.lines().get(i);
+      long id = line.ingredientVariantId();
+      if (id == input.variantId())
+        throw Refusal.field("lines[" + i + "].ingredientVariantId", "Nothing is made of itself");
+      if (used.containsKey(id)) throw Refusal.field("lines", "Name each ingredient once");
+      used.put(
+          id,
+          within(
+              "lines[" + i + "].used",
+              () -> StockRules.total(line.used(), goods.get(id).fractional())));
+    }
+    return used;
   }
 
   /** Refuses to pass the most there may be on hand, as an addition by hand is; null: not tracked. */
@@ -103,6 +128,7 @@ public class Production {
       Caller caller,
       Requests.ProductionRecord input,
       Goods goods,
+      BigDecimal produced,
       Recipes.Batch batch,
       Instant at) {
     var run = new ProductionRun();
@@ -111,7 +137,7 @@ public class Production {
     run.productName = goods.named().product();
     run.variantLabel = goods.named().label();
     run.unitName = goods.named().unit();
-    run.produced = input.produced();
+    run.produced = produced;
     run.yield = batch == null ? null : batch.yield();
     run.actorUserId = caller.userId();
     run.at = at;
@@ -126,7 +152,7 @@ public class Production {
    */
   private static List<ProductionRunLine> lines(
       ProductionRun run,
-      List<Requests.UsedIngredient> sent,
+      Map<Long, BigDecimal> used,
       Map<Long, Goods> goods,
       Recipes.Batch batch) {
     Map<Long, ProductionRunLine> lines = new TreeMap<>();
@@ -140,11 +166,10 @@ public class Production {
                 new Named(of.productName(), of.variantLabel(), of.unitName()),
                 RecipeRules.needed(
                     of.quantity(), run.produced, batch.yield(), of.fractional())));
-    for (var each : sent)
+    for (var each : used.entrySet())
       lines.computeIfAbsent(
-              each.ingredientVariantId(),
-              id -> line(run, id, goods.get(id).named(), BigDecimal.ZERO))
-          .used = each.used();
+              each.getKey(), id -> line(run, id, goods.get(id).named(), BigDecimal.ZERO))
+          .used = each.getValue();
     return List.copyOf(lines.values());
   }
 

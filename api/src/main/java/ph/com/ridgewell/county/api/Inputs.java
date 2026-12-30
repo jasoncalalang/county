@@ -397,12 +397,16 @@ public final class Inputs {
 
   /**
    * What was made of a variant and what went in. Who made it, when, and what the recipe asked for
-   * are the server's to say.
+   * are the server's to say. {@code StockRules} has the bounds of both amounts.
    */
   public record ProductionRecord(
       @NotNull @Positive Long variantId,
       @NotNull BigDecimal produced,
-      @NotNull List<@NotNull @Valid UsedIngredient> lines,
+      @NotNull
+          @Size(
+              max = RecipeRules.MAX_LINES,
+              message = "Use at most " + RecipeRules.MAX_LINES + " ingredients")
+          List<@NotNull @Valid UsedIngredient> lines,
       @NotNull UUID idempotencyKey) {
     Requests.ProductionRecord toRequest() {
       return new Requests.ProductionRecord(

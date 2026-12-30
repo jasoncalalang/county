@@ -1496,6 +1496,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/UsedIngredient"
+          maxItems: 30
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
     ProductionRecordLineView:

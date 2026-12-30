@@ -120,12 +120,19 @@ class LotTrackingApiTest {
       s.order(c, "placed", StockShop.line(s.smallPack(), "6"));
       StockShop.lot(c, s.small(), "Empty", null, "0");
     }
+    StockApi.ofProduct(s.tocino())
+        .then()
+        .body("variants.expired", contains(4, 0))
+        .body("variants.available", contains(10, 10));
 
+    // AV1, T20: what was expired is in no lot now, which never expires.
     LotApi.stop(s.tocino())
         .then()
         .statusCode(200)
         .body("tracked", is(true))
         .body("lotsTracked", is(false))
+        .body("variants.expired", contains(0, 0))
+        .body("variants.available", contains(14, 10))
         .body("variants.onHand", contains(20, 10))
         .body("variants.withoutLot", contains(20, 10))
         .body("variants.committed", contains(6, 0));

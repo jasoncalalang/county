@@ -125,6 +125,19 @@ record StockShop(
     return lot;
   }
 
+  /**
+   * Tracks tocino by lot with 20 of the 250 g on hand, 4 of them in a lot of 13 February 2027 and
+   * 5 in one of the 20th, and 6 of the 20 promised; the 500 g has 5, in no lot.
+   */
+  static void fourOfTwentyGoodToTheThirteenth(Connection c, StockShop s) throws SQLException {
+    track(c, s.small(), "11");
+    track(c, s.large(), "5");
+    lots(c, s.tocino());
+    lot(c, s.small(), "B7", "2027-02-13", "4");
+    lot(c, s.small(), "A1", "2027-02-20", "5");
+    s.order(c, "placed", line(s.smallPack(), "6"));
+  }
+
   /** Receives 50 lots of a variant with 1 in each, L1 to L50; the id of L1. */
   static long fiftyLots(Connection c, long variant) throws SQLException {
     long first = lot(c, variant, "L1", null, "1");

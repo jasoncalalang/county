@@ -74,13 +74,19 @@ class LotIsolationTest {
       user = "lot-iso-list",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-list")})
-  void theLotsOfAnotherBusinessesVariantAreNotRead() throws SQLException {
+  void theLotsOfAnotherBusinessesVariantAreNotReadOrAddedTo() throws SQLException {
     var b = shop("lot-iso-list");
     var a = another();
     var ofA = stored(a);
-    notFound(LotApi.list(a.shop().small()));
-    notFound(LotApi.list(Long.MAX_VALUE));
+    var ofB = stored(b);
+    for (long variant : new long[] {a.shop().small(), Long.MAX_VALUE}) {
+      notFound(LotApi.list(variant));
+      notFound(LotApi.receive(variant, "received", "5", "A1", "2027-02-20"));
+    }
     assertEquals(ofA, stored(a));
-    assertEquals(List.of("A1 2027-02-20 10"), LotApi.lots(b.shop().small()));
+    assertEquals(ofB, stored(b));
+    LotApi.receive(b.shop().small(), "received", "5", "A1", "2027-02-20").then().statusCode(201);
+    assertEquals(List.of("A1 2027-02-20 15"), LotApi.lots(b.shop().small()));
+    assertEquals(ofA, stored(a));
   }
 }

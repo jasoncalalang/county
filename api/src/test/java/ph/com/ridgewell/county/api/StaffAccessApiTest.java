@@ -878,7 +878,8 @@ class StaffAccessApiTest {
   }
 
   /** Plan PI12, Z2: what every member does with lots. */
-  private static final List<String> LOTS = List.of("GET stock/{variantId}/lots");
+  private static final List<String> LOTS = 
+      List.of("GET stock/{variantId}/lots", "POST stock/{variantId}/lots");
 
   /** Tracks the world's variant by lot, with 10 of it in its lot. */
   private void trackByLot(World w) throws SQLException {

@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 
 import io.restassured.response.Response;
 import java.util.List;
+import java.util.UUID;
 
 /** The requests of the lot tests, as the signed-in caller. */
 final class LotApi {
@@ -20,6 +21,34 @@ final class LotApi {
 
   static Response stop(long product) {
     return post("/api/products/" + product + "/lot-tracking/stop", "");
+  }
+
+  private static String text(String name, String value) {
+    return value == null ? "" : ",\"" + name + "\":\"" + value + "\"";
+  }
+
+  /** Goods in, under a key: the code, the date and the note are null for none. */
+  static String receipt(
+      String reason, String quantity, String code, String expiresOn, String note, UUID key) {
+    return "{\"reason\":\""
+        + reason
+        + "\",\"quantity\":"
+        + quantity
+        + text("code", code)
+        + text("expiresOn", expiresOn)
+        + text("note", note)
+        + text("idempotencyKey", key.toString())
+        + "}";
+  }
+
+  static Response receive(long variant, String body) {
+    return post("/api/stock/" + variant + "/lots", body);
+  }
+
+  /** The same with no note and a key of its own. */
+  static Response receive(
+      long variant, String reason, String quantity, String code, String expiresOn) {
+    return receive(variant, receipt(reason, quantity, code, expiresOn, null, UUID.randomUUID()));
   }
 
   static Response list(long variant) {

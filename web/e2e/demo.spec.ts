@@ -4846,3 +4846,434 @@ for (const [what, name, label, unit] of STOCK_NAMES) {
     await shot(page, `stock-history-phone-${name.length}`);
   });
 }
+
+// Long words (SF2). The widest text the API accepts, with no place to wrap: a name of 80, a label of 40 and a unit of 20.
+const WIDE_NAME = unbroken("W", 80);
+const WIDE_LABEL = unbroken("W", 40);
+const WIDE_UNIT = unbroken("W", 20);
+const WIDE_SEED: Seed = { products: [[WIDE_NAME, "pack", 210]], resellers: [["Aling Rosa", "0917 123 4567"]] };
+
+/** Gives the first variant of a product its label. */
+async function labelFirst(request: APIRequestContext, productId: number, label: string) {
+  const variantId = await variantOf(request, productId);
+  expect((await request.put(`${API}/products/${productId}/variants/${variantId}`, { headers: OWNER, data: { label, active: true } })).status()).toBe(200);
+}
+
+/** The wide product, sold by the wide unit in the wide label, and Aling Rosa's link. */
+async function wideBusiness(request: APIRequestContext, { minOrderQuantity = 0, seed = WIDE_SEED } = {}): Promise<string> {
+  const [link] = await freshBusiness(request, seed);
+  const productId = await productIdOf(request, WIDE_NAME);
+  const [unitId] = await addUnits(request, WIDE_UNIT);
+  expect((await request.put(`${API}/products/${productId}`, { headers: OWNER, data: { name: WIDE_NAME, unitId, minOrderQuantity } })).status()).toBe(200);
+  await labelFirst(request, productId, WIDE_LABEL);
+  return link;
+}
+
+/** A reseller's phone with JavaScript off. */
+async function resellerPhone(browser: Browser): Promise<Page> {
+  const phone = await browser.newContext({ javaScriptEnabled: false, viewport: { width: PHONE, height: 844 } });
+  return phone.newPage();
+}
+
+test("phone: the reseller's price list, a refused order and a placed one fit 390 px with words that have no space", async ({ browser, request }) => {
+  const other = unbroken("M", 80);
+  const link = await wideBusiness(request, { minOrderQuantity: 5, seed: { ...WIDE_SEED, products: [...WIDE_SEED.products!, [other, "pack", 110]] } });
+  const otherId = await productIdOf(request, other);
+  await labelFirst(request, otherId, WIDE_LABEL);
+  expect((await request.post(`${API}/products/${otherId}/variants`, { headers: OWNER, data: { label: unbroken("M", 40), price: 210 } })).status()).toBe(201);
+
+  const page = await resellerPhone(browser);
+  await page.goto(link);
+  await expect(page.getByRole("spinbutton")).toHaveCount(3);
+  await shot(page, "wide-price-list");
+  await expectFits(page, "the price list");
+  await expectInView(page.getByRole("button", { name: "Place order" }), "Place order");
+
+  const wide = page.getByLabel(`Quantity of ${WIDE_NAME}`);
+  await wide.fill("2");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("alert")).toContainText(`${WIDE_NAME} has a minimum of 5 ${WIDE_UNIT}`);
+  await shot(page, "wide-price-list-refused");
+  await expectFits(page, "a refused order");
+  await expectInView(page.getByRole("button", { name: "Place order" }), "Place order after a refusal");
+
+  await wide.fill("5");
+  await page.getByLabel(`Quantity of ${other} · ${WIDE_LABEL}`).fill("3");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
+  await shot(page, "wide-confirmation");
+  await expectFits(page, "the confirmation");
+  await expectInView(page.getByRole("link", { name: "Back to price list" }), "Back to price list");
+  const lines = await page.getByRole("columnheader", { name: "Product" }).evaluate((header) => {
+    const text = document.createRange();
+    text.selectNodeContents(header);
+    return text.getClientRects().length;
+  });
+  expect(lines, "the lines the header Product is broken over").toBe(1);
+  await page.context().close();
+});
+
+test("phone: a quote, its refusal, a report's form, its refusal and the report fit 390 px with words that have no space", async ({ browser, request }) => {
+  const link = await wideBusiness(request);
+  const orderId = await placeOrder(request, link, [[WIDE_NAME, 9]]);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await trackStock(request, WIDE_NAME, () => 2);
+  const quoteId = await draftQuote(request, [[WIDE_NAME, 3]]);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+
+  const page = await resellerPhone(browser);
+  await page.goto(`${link}/quotes/${quoteId}`);
+  const accept = page.getByRole("button", { name: "Accept and place order" });
+  await expect(accept).toBeVisible();
+  await shot(page, "wide-quote");
+  await expectFits(page, "a sent quote");
+  await expectInView(accept, "Accept and place order");
+  await accept.click();
+  await expect(page.getByRole("alert")).toContainText(`Only 2 ${WIDE_UNIT} of ${WIDE_NAME} ${WIDE_LABEL} left`);
+  await shot(page, "wide-quote-refused");
+  await expectFits(page, "a refused acceptance");
+  await expectInView(accept, "Accept and place order after a refusal");
+
+  await page.goto(`${link}/orders/${orderId}/discrepancy`);
+  const send = page.getByRole("button", { name: "Send report" });
+  const received = page.getByRole("spinbutton");
+  await expect(received).toHaveValue("9");
+  await shot(page, "wide-report-form");
+  await expectFits(page, "the report's form");
+  await expectInView(send, "Send report");
+  await received.fill("");
+  await send.click();
+  await expect(page.getByRole("alert")).toContainText(`${WIDE_NAME} · ${WIDE_LABEL}, ${WIDE_UNIT}: `);
+  await shot(page, "wide-report-refused");
+  await expectFits(page, "a refused report");
+  await expectInView(send, "Send report after a refusal");
+  await received.fill("7");
+  await send.click();
+  await expect(page.getByRole("heading", { name: "Delivery report for order #1" })).toBeVisible();
+  await shot(page, "wide-report");
+  await expectFits(page, "the filed report");
+  await page.context().close();
+});
+
+test("phone: a name, a label and a unit with no space do not widen a dashboard page", async ({ browser, baseURL, request }) => {
+  const link = await wideBusiness(request);
+  const tier = (await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json()) as { id: number };
+  const confirmed = await placeOrder(request, link, [[WIDE_NAME, 9999]]);
+  const reported = await placeOrder(request, link, [[WIDE_NAME, 9999]]);
+  await confirmOrder(request, confirmed);
+  await confirmOrder(request, reported);
+  await deliverOrder(request, reported);
+  await fileReport(request, reported, [[WIDE_NAME, 1]], "Most of it is missing");
+  const quoteId = await draftQuote(request, [[WIDE_NAME, 9999]]);
+  const entry = { action: "selling_unit_created", productName: WIDE_NAME, variantLabel: WIDE_LABEL, sellingUnitUnit: WIDE_UNIT };
+  expect((await request.post(`${API}/__audit`, { data: { entries: [entry] } })).status()).toBe(204);
+
+  const page = await signedIn(browser, baseURL!, PHONE);
+  const seen = (text: string) => visibleText(page, text);
+  const pages: [path: string, ready: Locator][] = [
+    ["/orders", seen(WIDE_NAME)],
+    [`/orders/${confirmed}`, seen(WIDE_NAME)],
+    [`/orders/${reported}`, page.getByRole("region", { name: "Delivery report" }).getByText(WIDE_NAME)],
+    ["/production-run", seen(WIDE_NAME)],
+    ["/quotes", seen("Aling Rosa")],
+    ["/quotes/new", seen(WIDE_NAME)],
+    [`/quotes/${quoteId}`, seen(WIDE_NAME)],
+    ["/discrepancies", seen("Aling Rosa")],
+    ["/products", seen(WIDE_NAME)],
+    [`/price-tiers/${tier.id}`, seen(WIDE_NAME)],
+    ["/reports", page.getByRole("heading", { name: "Reports", level: 1 })],
+    ["/audit-log", seen(WIDE_NAME)],
+  ];
+  for (const [path, ready] of pages) {
+    await page.goto(path);
+    await expect(ready, `${path} did not show`).toBeVisible();
+    await shot(page, `wide${path.replace(/\W+/g, "-")}`);
+    await expectFits(page, path);
+  }
+});
+
+/** The width of A4 inside its margins of 15 mm, which the printout has. */
+const PAPER = 680;
+
+test("the printout of the production run fits the paper with a name, a label and a unit that have no space", async ({ browser, baseURL, request }) => {
+  const link = await wideBusiness(request);
+  await confirmOrder(request, await placeOrder(request, link, [[WIDE_NAME, 9999]]));
+  const page = await signedIn(browser, baseURL!, PAPER);
+  await page.goto("/production-run");
+  await expect(page.getByRole("cell", { name: WIDE_NAME })).toBeVisible();
+
+  await page.emulateMedia({ media: "print" });
+  await shot(page, "wide-printout");
+  await expectFits(page, "the printout");
+  const table = page.getByRole("table");
+  const paper = (await table.locator("xpath=..").boundingBox())!.width;
+  const width = (await table.boundingBox())!.width;
+  expect(width, `the table is ${width} px wide in ${paper} px of paper`).toBeLessThanOrEqual(paper);
+});
+
+/** The words of an element's text that are broken over more than one line. */
+const brokenWords = (text: Locator) =>
+  text.evaluate((el) => {
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const broken: string[] = [];
+    while (texts.nextNode()) {
+      const node = texts.currentNode as Text;
+      for (const word of node.data.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        if (range.getClientRects().length > 1) broken.push(word[0]);
+      }
+    }
+    return broken;
+  });
+
+test("phone: the reseller's lines tables keep ordinary words whole beside a large amount", async ({ browser, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 1320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const orderId = await placeOrder(request, link, ORDINARY_LINES);
+  const quoteId = await draftQuote(request);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  for (const path of [`orders/${orderId}`, `quotes/${quoteId}`]) {
+    await page.goto(`${link}/${path}`);
+    await expect(page.getByRole("cell", { name: "Longganisa Hamonado" })).toBeVisible();
+    await shot(page, `ordinary-${path.replace("/", "-")}`);
+    await expectFits(page, path);
+    expect(await brokenWords(page.getByRole("table")), `${path}: broken words`).toEqual([]);
+  }
+  await page.context().close();
+});
+
+/** The texts of the table's cells that end outside the visible part of their card, and by how much. */
+const cutOff = (table: Locator) =>
+  table.evaluate((el) => {
+    const card = el.closest(".card")!;
+    const edge = card.getBoundingClientRect().left + card.clientLeft + card.clientWidth;
+    return Array.from(el.querySelectorAll("th, td"), (cell) => {
+      const text = document.createRange();
+      text.selectNodeContents(cell);
+      return { text: cell.textContent, by: Math.ceil(text.getBoundingClientRect().right - edge) };
+    })
+      .filter(({ by }) => by > 0)
+      .map(({ text, by }) => `${text} by ${by} px`);
+  });
+
+test("phone: an ordinary order, quote and report show every amount whole inside the card, at 390 and at 360 px", async ({ browser, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [
+      ["Longganisa Hamonado", "pack", 120],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const lines: Lines = [
+    ["Longganisa Hamonado", 50],
+    ["Tocino", 30],
+  ];
+  const orderId = await placeOrder(request, link, lines);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await fileReport(request, orderId, [["Longganisa Hamonado", 48], ["Tocino", 25]], "Some of it is missing", link);
+  const quoteId = await draftQuote(request, lines);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  const pages: [what: string, path: string, figure: string][] = [
+    ["the order", `orders/${orderId}`, "\u20b115,600.00"],
+    ["the quote", `quotes/${quoteId}`, "\u20b115,600.00"],
+    ["the report", `orders/${orderId}/discrepancy`, "\u20b1240.00 short"],
+  ];
+  const cut: string[] = [];
+  for (const width of [PHONE, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [what, path, figure] of pages) {
+      await page.goto(`${link}/${path}`);
+      const table = page.getByRole("table");
+      await expect(table.getByRole("cell", { name: figure, exact: true })).toBeVisible();
+      await shot(page, `amounts-${width}-${path.replaceAll("/", "-")}`);
+      await expectFits(page, `${what} at ${width} px`);
+      expect(await brokenWords(table), `${what} at ${width} px: broken words`).toEqual([]);
+      cut.push(...(await cutOff(table)).map((text) => `${what} at ${width} px: ${text}`));
+    }
+  }
+  expect(cut, "cut off at the card's edge").toEqual([]);
+  await page.context().close();
+});
+
+/** The texts of the table's cells that run out of their own cell into the next column, and by how much. */
+const outOfCell = (table: Locator) =>
+  table.evaluate((el) =>
+    Array.from(el.querySelectorAll("th, td"), (cell) => {
+      const text = document.createRange();
+      text.selectNodeContents(cell);
+      return { text: cell.textContent, by: Math.ceil(text.getBoundingClientRect().right - cell.getBoundingClientRect().right) };
+    })
+      .filter(({ by }) => by > 0)
+      .map(({ text, by }) => `${text} by ${by} px`),
+  );
+
+test("phone: an order and a quote with unit prices of ₱12,500.00 and ₱125,000.00 show every figure whole, at 390 and at 360 px", async ({ browser, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [
+      ["Whole Lechon", "pc", 125000],
+      ["Lechon Belly", "pc", 12500],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const lines: Lines = [
+    ["Whole Lechon", 3],
+    ["Lechon Belly", 2],
+    ["Tocino", 30],
+  ];
+  const orderId = await placeOrder(request, link, lines);
+  const quoteId = await draftQuote(request, lines);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  const broken: string[] = [];
+  const cut: string[] = [];
+  const overprinted: string[] = [];
+  for (const width of [PHONE, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of [`orders/${orderId}`, `quotes/${quoteId}`]) {
+      await page.goto(`${link}/${path}`);
+      const table = page.getByRole("table");
+      await expect(table.getByRole("cell", { name: "3 pc \u00d7 \u20b1125,000.00", exact: true })).toBeVisible();
+      await shot(page, `prices-${width}-${path.replace("/", "-")}`);
+      await expectFits(page, `${path} at ${width} px`);
+      const at = (text: string) => `${path} at ${width} px: ${text}`;
+      broken.push(...(await brokenWords(table)).map(at));
+      cut.push(...(await cutOff(table)).map(at));
+      overprinted.push(...(await outOfCell(table)).map(at));
+    }
+  }
+  expect(broken, "broken words and figures").toEqual([]);
+  expect(cut, "cut off at the card's edge").toEqual([]);
+  expect(overprinted, "printed over the next column").toEqual([]);
+  await page.context().close();
+});
+
+/** The quantities of the lines, the first word of a row's second cell, that are drawn below another line of their cell. */
+const belowFirstLine = (table: Locator) =>
+  table.evaluate((el) =>
+    Array.from(el.querySelectorAll("tbody td:nth-child(2)"), (cell) => {
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const drawn: DOMRect[] = [];
+      while (texts.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        drawn.push(...range.getClientRects());
+      }
+      return { text: cell.textContent, below: drawn.some((line) => line.bottom <= drawn[0].top) };
+    })
+      .filter(({ below }) => below)
+      .map(({ text }) => text),
+  );
+
+test("a quantity is on the first line of its cell beside a unit with a space, on an order, a quote and a report at 390, 360 and 1280 px", async ({ browser, request }) => {
+  const [link] = await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const sold = [
+    ["Ube Jam", "tray of 30 pcs"],
+    ["Leche Flan", "box of 12 bottles"],
+    ["Tocino", "Malaking garapon"],
+  ];
+  const added = await addUnits(request, ...sold.map(([, unit]) => unit));
+  for (const [i, [name]] of sold.entries()) {
+    expect((await request.post(`${API}/products`, { headers: OWNER, data: { name, unitId: added[i], price: 980, active: true } })).status()).toBe(201);
+  }
+  const lines: Lines = [
+    ["Ube Jam", 9],
+    ["Leche Flan", 10],
+    ["Tocino", 4],
+  ];
+  const orderId = await placeOrder(request, link, lines);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await fileReport(request, orderId, [["Ube Jam", 8], ["Leche Flan", 7], ["Tocino", 3]], "Some of it is missing", link);
+  const quoteId = await draftQuote(request, lines);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  const pages: [path: string, cell: string][] = [
+    [`orders/${orderId}`, "9 tray of 30 pcs \u00d7 \u20b1980.00"],
+    [`quotes/${quoteId}`, "9 tray of 30 pcs \u00d7 \u20b1980.00"],
+    [`orders/${orderId}/discrepancy`, "8 of 9 tray of 30 pcs"],
+  ];
+  const below: string[] = [];
+  const broken: string[] = [];
+  const cut: string[] = [];
+  const overprinted: string[] = [];
+  for (const width of [PHONE, 360, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [path, cell] of pages) {
+      await page.goto(`${link}/${path}`);
+      const table = page.getByRole("table");
+      await expect(table.getByRole("cell", { name: cell, exact: true })).toBeVisible();
+      await shot(page, `spaced-units-${width}-${path.replaceAll("/", "-")}`);
+      await expectFits(page, `${path} at ${width} px`);
+      const at = (text: string | null) => `${path} at ${width} px: ${text}`;
+      below.push(...(await belowFirstLine(table)).map(at));
+      broken.push(...(await brokenWords(table)).map(at));
+      cut.push(...(await cutOff(table)).map(at));
+      overprinted.push(...(await outOfCell(table)).map(at));
+    }
+  }
+  expect(below, "quantities below the first line of their cell").toEqual([]);
+  expect(broken, "broken words and figures").toEqual([]);
+  expect(cut, "cut off at the card's edge").toEqual([]);
+  expect(overprinted, "printed over the next column").toEqual([]);
+  await page.context().close();
+});
+
+test("phone: an order, a quote and a report show every amount inside the card beside words that have no space, at 390 and at 360 px", async ({ browser, request }) => {
+  const ordinary = "Strawberry Marshmallow";
+  const link = await wideBusiness(request, { seed: { ...WIDE_SEED, products: [...WIDE_SEED.products!, [ordinary, "pack", 120]] } });
+  const lines: Lines = [
+    [WIDE_NAME, 5],
+    [ordinary, 50],
+  ];
+  const orderId = await placeOrder(request, link, lines);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await fileReport(request, orderId, [[WIDE_NAME, 3], [ordinary, 48]], "Some of it is missing", link);
+  const quoteId = await draftQuote(request, lines);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  const cut: string[] = [];
+  for (const width of [PHONE, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of [`orders/${orderId}`, `quotes/${quoteId}`, `orders/${orderId}/discrepancy`]) {
+      await page.goto(`${link}/${path}`);
+      const table = page.getByRole("table");
+      await expect(table.getByRole("cell", { name: ordinary })).toBeVisible();
+      await shot(page, `wide-amounts-${width}-${path.replaceAll("/", "-")}`);
+      await expectFits(page, `${path} at ${width} px`);
+      const ordinaryWords = (await brokenWords(table)).filter((word) => !/^W+$/.test(word));
+      expect(ordinaryWords, `${path} at ${width} px: broken words`).toEqual([]);
+      cut.push(...(await cutOff(table)).map((text) => `${path} at ${width} px: ${text}`));
+    }
+  }
+  expect(cut, "cut off at the card's edge").toEqual([]);
+  await page.context().close();
+});
+
+test("the printout of the production run keeps an ordinary unit whole beside a long name", async ({ browser, baseURL, request }) => {
+  const name = "Longganisa Hamonado with extra garlic and brown sugar from Lucban, Quezon";
+  const [link] = await freshBusiness(request, { products: [[name, "pack", 120]], resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const productId = await productIdOf(request, name);
+  const [unitId] = await addUnits(request, "Garapon");
+  expect((await request.put(`${API}/products/${productId}`, { headers: OWNER, data: { name: name, unitId } })).status()).toBe(200);
+  await confirmOrder(request, await placeOrder(request, link, [[name, 9999]]));
+  const page = await signedIn(browser, baseURL!, PAPER);
+  await page.goto("/production-run");
+  await expect(page.getByRole("cell", { name: "Garapon" })).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await shot(page, "ordinary-printout");
+  await expectFits(page, "the printout");
+  expect(await brokenWords(page.getByRole("table")), "broken words").toEqual([]);
+});

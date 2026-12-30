@@ -69,6 +69,9 @@ function form(fields: Record<string, string>): FormData {
   return data;
 }
 
+/** What a page says, without its tags. */
+const textOf = (page: string) => page.replace(/<[^>]*>/g, "");
+
 const Q = `/order/${TOKEN}/quotes/12`;
 
 beforeEach(() => {
@@ -110,7 +113,7 @@ describe("quote page", () => {
     expect(page).toContain("Nena&#39;s Longganisa");
     expect(page).toContain("Quote #Q3");
     expect(page).toContain("Accept by Fri, 4 Dec");
-    expect(page).toContain("10 pack × ₱100.00");
+    expect(textOf(page)).toContain("10 pack × ₱100.00");
     expect(page).toContain("Holiday price");
     // The catalog's date is what an order placed now gets; the quote's own date is stale.
     expect(page).toContain("for delivery on Tue, 1 Dec");
@@ -127,6 +130,15 @@ describe("quote page", () => {
 
     expect(page).toContain("<td>Longganisa Hamonado · 500 g</td>");
     expect(page).toContain("<td>Longganisa Hamonado · &lt;img src=x&gt;</td>");
+    expect(page).not.toContain("<img");
+  });
+
+  test("a unit with markup on a quote is shown as text", async () => {
+    const lines = [{ ...quote.lines[0], unit: "</span><img src=x>" }];
+    routes[`GET ${Q}`] = () => ({ status: 200, body: { ...quote, lines } });
+    const page = await (await showQuote(TOKEN, "12", fakeFetch)).text();
+
+    expect(page).toContain('10 <span class="unit">&lt;/span&gt;&lt;img src=x&gt;</span> × ₱100.00');
     expect(page).not.toContain("<img");
   });
 
@@ -205,7 +217,7 @@ describe("accepting", () => {
     expect(response.status).toBe(422);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(page).toContain('role="alert"><p>Your order was not placed.</p><p>Only 5 pack of Tocino 250 g left.</p><p>Puto is out of stock.</p></div>');
-    expect(page).toContain("10 pack × ₱100.00");
+    expect(textOf(page)).toContain("10 pack × ₱100.00");
     expect(page).toContain("Accept and place order");
     expect(page).not.toContain("can no longer be accepted");
   });

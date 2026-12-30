@@ -148,7 +148,7 @@ export function confirmationPage(token: string, order: OrderView, notice?: strin
 <table><thead><tr><th scope="col">Product</th><th scope="col" class="r">Qty × price</th><th scope="col" class="r">Total</th></tr></thead>
 <tbody>${order.lines.map(
       (l) =>
-        html`<tr><td>${lineName(l.productName, l.variantLabel)}</td><td class="r">${l.quantity} ${l.unit} × ${formatMoney(l.price)}</td><td class="r">${formatMoney(l.total)}</td></tr>`,
+        html`<tr><td>${lineName(l.productName, l.variantLabel)}</td><td class="r">${l.quantity} <span class="unit">${l.unit}</span> × ${formatMoney(l.price)}</td><td class="r">${formatMoney(l.total)}</td></tr>`,
     )}</tbody>
 <tfoot><tr><td colspan="2">Total</td><td class="r">${formatMoney(order.total)}</td></tr></tfoot></table>
 ${order.note ? html`<p class="small">Your note</p><blockquote>${order.note}</blockquote>` : ""}
@@ -221,7 +221,7 @@ ${notices.length ? html`<div class="errors" role="alert">${notices.map((notice) 
 <table><thead><tr><th scope="col">Product</th><th scope="col" class="r">Qty × price</th><th scope="col" class="r">Total</th></tr></thead>
 <tbody>${quote.lines.map(
       (l) =>
-        html`<tr><td>${lineName(l.productName, l.variantLabel)}</td><td class="r">${l.quantity} ${l.unit} × ${formatMoney(l.price)}</td><td class="r">${formatMoney(l.total)}</td></tr>`,
+        html`<tr><td>${lineName(l.productName, l.variantLabel)}</td><td class="r">${l.quantity} <span class="unit">${l.unit}</span> × ${formatMoney(l.price)}</td><td class="r">${formatMoney(l.total)}</td></tr>`,
     )}</tbody>
 <tfoot><tr><td colspan="2">Total</td><td class="r">${formatMoney(quote.total)}</td></tr></tfoot></table>
 ${quote.note ? html`<p class="small">Note from your supplier</p><blockquote>${quote.note}</blockquote>` : ""}

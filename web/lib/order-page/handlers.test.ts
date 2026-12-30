@@ -785,6 +785,15 @@ describe("confirmation and cancel", () => {
     expect(page).not.toContain("<img");
   });
 
+  test("a unit with markup on a confirmation is shown as text", async () => {
+    const [ham] = order.lines;
+    routes[`GET /order/${TOKEN}/orders/41`] = () => ({ status: 200, body: { ...order, lines: [{ ...ham, unit: "</span><img src=x>" }] } });
+    const page = await (await showOrder(TOKEN, "41", fakeFetch)).text();
+
+    expect(page).toContain('10 <span class="unit">&lt;/span&gt;&lt;img src=x&gt;</span> × ₱120.00');
+    expect(page).not.toContain("<img");
+  });
+
   test("a confirmed order has no cancel", async () => {
     routes[`GET /order/${TOKEN}/orders/41`] = () => ({ status: 200, body: { ...order, status: "confirmed" } });
     const page = await (await showOrder(TOKEN, "41", fakeFetch)).text();

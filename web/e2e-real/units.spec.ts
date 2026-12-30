@@ -24,7 +24,7 @@ test("the owner adds Tray and g on the Units screen and puts a product on each",
     await dialog.getByLabel("Name").fill(name);
     if (fractional) await dialog.getByLabel(/^Takes fractions/).check();
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.getByRole("row", { name: `${name} ${fractional ? "Takes fractions" : "Whole numbers only"} Active Retire` })).toBeVisible();
+    await expect(page.getByRole("row", { name: `${name} ${fractional ? "Takes fractions" : "Whole numbers only"} Active Retire`, exact: true })).toBeVisible();
   }
   await page.getByRole("link", { name: "\u2190 Products" }).click();
   await addProduct(page, "Itlog na Maalat", "Tray", "210");

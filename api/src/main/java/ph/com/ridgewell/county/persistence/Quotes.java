@@ -34,8 +34,10 @@ import ph.com.ridgewell.county.domain.Wire;
  * only ({@link Tenants#caller}), so the business is first read under its lock and the quote number
  * and the counters written back are the committed ones. Accept: reseller, business, then the
  * quote, then the stock levels of its variants (ADR 0023); the order it inserts is not a lock
- * target, and it locks no product, because the quote's captured prices are the order's prices.
- * Send, cancel and decline lock only the quote.
+ * target. It takes no lock on a product itself, because the quote's captured prices are the order's
+ * prices; the order lines it inserts take a key-share lock on their products through the foreign
+ * key while it holds the levels, which {@code FOR NO KEY UPDATE} does not conflict with ({@code
+ * api/README.md}, lock target 4). Send, cancel and decline lock only the quote.
  */
 @ApplicationScoped
 public class Quotes {

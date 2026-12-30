@@ -177,6 +177,18 @@ export function fakeStock(db, { send, problem, field, pageOf, now, actor, resell
       for (const variantId of new Set(order.lines.map((l) => l.variantId)))
         if (productOf(variantId).stockTracked) move(variantId, { reason: "delivered", after: three(levelOf(variantId).onHand - holds(order, variantId)), order });
     },
+    /** The lines that want more of a tracked variant than is available, as the API names them; null when none does. */
+    short(lines) {
+      const errors = {};
+      for (const [i, { variantId }] of lines.entries()) {
+        const p = productOf(variantId);
+        const { variantLabel, available } = rowOf(p, p.variants.find((v) => v.id === variantId));
+        if (!p.stockTracked || holds({ lines }, variantId) <= available) continue;
+        const what = [p.name, variantLabel].filter(Boolean).join(" ");
+        errors[`lines[${i}].quantity`] = available > 0 ? `Only ${available} ${p.unit} of ${what} left` : `${what} is out of stock`;
+      }
+      return Object.keys(errors).length ? errors : null;
+    },
     /** Whether a variant of the product was ever counted: its unit stays then. */
     counted: (product) => db().stock.movements.some((m) => product.variants.some((v) => v.id === m.variantId)),
   };

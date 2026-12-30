@@ -1,10 +1,13 @@
 // The order page's own stylesheet, inlined into every response (interface design, section 5).
 // It repeats the token values of app/tokens.css and must stay under 8 KB.
+// In a lines table a word of a name wider than its cell's max-width breaks, and so does a word of a unit wider than
+// its column, so the amounts stay in the card. An amount never breaks. The min-width of the unit's column is the room
+// that keeps an ordinary unit whole. A browser that ignores the max-width of a table cell scrolls the card.
 export const ORDER_PAGE_CSS = `
 :root{--ink:#1c1917;--ink-muted:#57534e;--surface:#ffffff;--surface-page:#f5f2ee;--border:#d6d0c8;--accent:#176b3a;--accent-strong:#125530;--danger:#b42318;--placed-ink:#7c4a03;--placed-ground:#fef3c7;--confirmed-ink:#1e3a8a;--confirmed-ground:#dbeafe;--delivered-ink:#14532d;--delivered-ground:#dcfce7;--cancelled-ink:#57534e;--cancelled-ground:#e7e5e4}
 *{box-sizing:border-box}
 html{font:16px/24px system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;color:var(--ink);background:var(--surface-page)}
-body{margin:0 auto;max-width:480px;padding:16px}
+body{margin:0 auto;max-width:480px;padding:16px;overflow-wrap:anywhere}
 h1{font-size:20px;line-height:28px;font-weight:600;margin:0}
 h2{font-size:16px;line-height:24px;font-weight:600;margin:24px 0 8px}
 .title{font-size:24px;line-height:32px}
@@ -13,7 +16,7 @@ p{margin:0}
 .num{font-variant-numeric:tabular-nums}
 a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.banner,.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin:16px 0}
+.banner,.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin:16px 0;overflow-x:auto}
 .banner strong{display:block}
 .banner.closed{border-color:var(--danger);color:var(--danger)}
 .errors{color:var(--danger);margin:16px 0}
@@ -52,10 +55,13 @@ ul.recent form{margin-left:auto}
 .sent,.open{color:var(--confirmed-ink);background:var(--confirmed-ground)}
 .accepted,.approved{color:var(--delivered-ink);background:var(--delivered-ground)}
 .actions{display:flex;flex-direction:column;gap:8px;margin:16px 0}
-table{width:100%;border-collapse:collapse;margin:12px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;overflow-wrap:normal}
 th{font-size:13px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:8px 4px;border-bottom:1px solid var(--border)}
 td{padding:8px 4px;border-bottom:1px solid var(--border);vertical-align:top}
-.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody td:first-child{overflow-wrap:break-word;max-width:min(32vw,9em)}
+tbody td:nth-child(2){min-width:min(24vw,7em)}
+.unit{overflow-wrap:anywhere}
+.r{text-align:right;font-variant-numeric:tabular-nums}
 tfoot td{font-weight:600;border-bottom:0}
 blockquote{margin:8px 0;padding:8px 12px;border-left:3px solid var(--border)}
 .center{text-align:center;margin-top:96px}

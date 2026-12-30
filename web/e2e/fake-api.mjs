@@ -971,6 +971,8 @@ createServer(async (req, res) => {
       const input = await body(req);
       if (q.acceptedOrderId) return send(res, 200, orderView(db.orders.find((o) => o.id === q.acceptedOrderId), "reseller"));
       if (quoteStatus(q) !== "sent") return problem(res, 409, `Quote is now ${quoteStatus(q)}`);
+      const short = stock.short(q.lines);
+      if (short) return problem(res, 422, "Check the submitted fields", short);
       const order = {
         id: db.nextId++,
         number: db.nextNumber++,

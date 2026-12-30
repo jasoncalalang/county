@@ -48,8 +48,14 @@ export function shortfallText(total: number): string {
   return `${formatMoney(Math.abs(total))} ${total > 0 ? "short" : "over"}`;
 }
 
-export function receivedText(line: { orderedQuantity: number; receivedQuantity: number; unit: string }): string {
-  return `${line.receivedQuantity} of ${line.orderedQuantity} ${line.unit}`;
+type Received = { orderedQuantity: number; receivedQuantity: number };
+
+export function receivedCount(line: Received): string {
+  return `${line.receivedQuantity} of ${line.orderedQuantity}`;
+}
+
+export function receivedText(line: Received & { unit: string }): string {
+  return `${receivedCount(line)} ${line.unit}`;
 }
 
 /** "The reseller reported this Fri 11:00 AM", then how it was answered, from the viewer's side. */

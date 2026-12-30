@@ -6943,6 +6943,32 @@ test("made: something else whose answer was lost is in the list once its dialog 
   }
 });
 
+test("made: a save answered after its dialog was closed leaves something else that is being typed", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/production-run");
+  const answer = await holdAnswer(page, "POST", /\/production-runs$/, { times: 1 });
+  const dialog = otherDialog(page);
+  const type = async (produced: string) => {
+    await otherButton(page).click();
+    await dialog.getByLabel("What was made").selectOption("Tocino");
+    await dialog.getByLabel("Made in pack").fill(produced);
+  };
+  await type("5");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => runsKept(request)).toHaveLength(1);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+
+  await type("7");
+  answer();
+  await expect(page.getByText("Recorded 5 pack Tocino")).toBeVisible();
+  await expect(dialog.getByLabel("Made in pack")).toHaveValue("7");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(madeList(page).getByRole("listitem")).toContainText(["7 pack Tocino", "5 pack Tocino"]);
+});
+
 test("made: the list is there under what the day makes, 50 at a time, and follows what a row records", async ({ browser, baseURL, request }) => {
   const page = await signedIn(browser, baseURL!);
   const { small } = await dayToMake(request, page);

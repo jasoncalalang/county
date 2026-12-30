@@ -6,6 +6,7 @@ import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.OrderRules;
@@ -35,6 +36,10 @@ public class StockLists {
           + " join AppUser u on u.id = m.actorUserId"
           + " left join SalesOrder o on o.tenantId = m.tenantId and o.id = m.orderId"
           + " where m.tenantId = :tenant";
+
+  /** Left out otherwise: a reason of a later release, which this one may be rolled back from. */
+  private static final List<String> KNOWN =
+      Arrays.stream(StockRules.Reason.values()).map(StockRules.Reason::wire).toList();
 
   private static final int MAX_OPEN = 50;
   private static final String OPEN_ORDERS =
@@ -128,12 +133,13 @@ public class StockLists {
         StockMovement.getEntityManager()
             .createQuery(
                 MOVEMENTS
-                    + " and m.variantId = :variant"
+                    + " and m.variantId = :variant and m.reason in :known"
                     + (after.isPresent() ? " and m.id < :keyId" : "")
                     + " order by m.id desc",
                 Object[].class)
             .setParameter("tenant", tenant)
             .setParameter("variant", variantId)
+            .setParameter("known", KNOWN)
             .setMaxResults(request.limit() + 1);
     after.ifPresent(key -> query.setParameter("keyId", key.id()));
     return Paging.page(

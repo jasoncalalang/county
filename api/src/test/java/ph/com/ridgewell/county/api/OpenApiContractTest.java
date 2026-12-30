@@ -183,8 +183,8 @@ class OpenApiContractTest {
   }
 
   @Test
-  void theDateOfAReceiptIntoALotIsADayOrNull() {
-    Map<String, Object> schema =
+  void theDateOfALotIsADayOrNullWhereverItIsSent() {
+    var contract =
         given()
             .basePath("")
             .accept("application/json")
@@ -192,12 +192,17 @@ class OpenApiContractTest {
             .then()
             .statusCode(200)
             .extract()
-            .jsonPath()
-            .getMap("components.schemas.LotReceipt.properties.expiresOn");
-    assertAll(
-        () -> assertTrue(allowsNull(schema), "null is no date: " + schema),
-        () -> assertEquals("date", schema.get("format"), "a day: " + schema),
-        () -> assertFalse(schema.containsKey("$ref"), "a type that takes no null: " + schema));
+            .jsonPath();
+    for (String body : java.util.List.of("LotReceipt", "LotSort", "LotCorrection")) {
+      Map<String, Object> schema =
+          contract.getMap("components.schemas." + body + ".properties.expiresOn");
+      assertNotNull(schema, body + " has no date");
+      assertAll(
+          body,
+          () -> assertTrue(allowsNull(schema), "null is no date: " + schema),
+          () -> assertEquals("date", schema.get("format"), "a day: " + schema),
+          () -> assertFalse(schema.containsKey("$ref"), "a type that takes no null: " + schema));
+    }
   }
 
   @Test

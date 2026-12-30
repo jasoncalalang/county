@@ -103,6 +103,7 @@ final class AccessTable {
           "POST products/{id}/stock-tracking/stop",
           "POST products/{id}/lot-tracking/start",
           "POST products/{id}/lot-tracking/stop",
+          "PUT lots/{lotId}",
           "PUT stock/{variantId}/reorder-point",
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
@@ -177,6 +178,7 @@ final class AccessTable {
           StockApi.adjustment("damaged", "5", "Walk", UUID.randomUUID());
       // What the walk's lot holds once 5 were removed from its 10.
       case "POST lots/{lotId}/counts" -> StockApi.counted("5", "5", "Walk", UUID.randomUUID());
+      case "PUT lots/{lotId}" -> LotApi.identity("Walk 2", "2027-02-20");
       case "PUT stock/{variantId}/reorder-point" -> "{\"reorderPoint\":10}";
       case "POST stock/{variantId}/counts" -> StockApi.counted("5", "0", "Walk", UUID.randomUUID());
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";

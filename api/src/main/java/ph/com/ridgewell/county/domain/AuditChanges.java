@@ -86,6 +86,11 @@ public final class AuditChanges {
         one(Audit.Field.REORDER_POINT, quantity(after)));
   }
 
+  /** What names a lot before and after: both or neither, so the entry says which lot it was. */
+  public static List<Audit.Change> lot(LotRules.Identity before, LotRules.Identity after) {
+    throw new UnsupportedOperationException();
+  }
+
   /**
    * A reseller's tier before and after, by id and name; a null id and name is no tier, so base
    * prices. The ids decide whether it changed, since an inactive tier and an active one may share

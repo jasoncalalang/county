@@ -422,6 +422,7 @@ class ResourceStructureTest {
             "POST stock/{variantId}/lots",
             "POST stock/{variantId}/sorts",
             "GET lots/{lotId}",
+            "PUT lots/{lotId}",
             "POST lots/{lotId}/removals",
             "POST lots/{lotId}/counts"),
         operations("OwnerLotResource"));

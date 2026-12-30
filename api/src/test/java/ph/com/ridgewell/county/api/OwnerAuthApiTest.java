@@ -38,6 +38,7 @@ class OwnerAuthApiTest {
           "get /api/orders/{id}/lots",
           "get /api/lots/expiring",
           "get /api/lots/{lotId}",
+          "put /api/lots/{lotId}",
           "get /api/lots/{lotId}/movements",
           "post /api/lots/{lotId}/removals",
           "post /api/lots/{lotId}/counts",

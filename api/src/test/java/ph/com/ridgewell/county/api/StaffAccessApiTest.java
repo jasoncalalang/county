@@ -857,7 +857,10 @@ class StaffAccessApiTest {
 
   /** Plan PI12, Z1: what only the owner does with lots. */
   private static final List<String> LOT_SWITCHES =
-      List.of("POST products/{id}/lot-tracking/start", "POST products/{id}/lot-tracking/stop");
+      List.of(
+          "POST products/{id}/lot-tracking/start",
+          "POST products/{id}/lot-tracking/stop",
+          "PUT lots/{lotId}");
 
   @Test
   @TestSecurity(

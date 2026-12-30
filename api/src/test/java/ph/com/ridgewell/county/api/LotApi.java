@@ -99,6 +99,23 @@ final class LotApi {
         .get("/api/lots/expiring" + (days.isEmpty() ? "" : "?days=" + days));
   }
 
+  /** What names a lot, the code and the date null for none. */
+  static String identity(String code, String expiresOn) {
+    return ("{" + text("code", code) + text("expiresOn", expiresOn) + "}").replace("{,", "{");
+  }
+
+  static Response correct(long lot, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .put("/api/lots/" + lot);
+  }
+
+  static Response correct(long lot, String code, String expiresOn) {
+    return correct(lot, identity(code, expiresOn));
+  }
+
   static Response lot(long lot) {
     return given().basePath("").get("/api/lots/" + lot);
   }

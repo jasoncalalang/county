@@ -54,6 +54,7 @@ public final class Audit {
     STOCK_TRACKING_STOPPED(Area.CATALOG, Kind.PRODUCT),
     LOT_TRACKING_STARTED(Area.CATALOG, Kind.PRODUCT),
     LOT_TRACKING_STOPPED(Area.CATALOG, Kind.PRODUCT),
+    LOT_CORRECTED(Area.CATALOG, Kind.VARIANT),
     REORDER_POINT_CHANGED(Area.CATALOG, Kind.VARIANT),
     RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
@@ -122,6 +123,10 @@ public final class Audit {
     /** A day without delivery, as {@code 2026-11-17}; its note is never recorded. */
     BLACKOUT_DATE,
     REORDER_POINT,
+    /** What a lot is called off the pack: in every correction, empty for none. */
+    LOT_CODE,
+    /** A lot's last day, as {@code 2027-02-14}: in every correction, empty for none. */
+    LOT_EXPIRY,
     /** A reseller's name: personal data, recorded as changed with no value. */
     RESELLER_NAME,
     /** A reseller's mobile number: personal data, recorded as changed with no value. */

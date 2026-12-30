@@ -287,6 +287,121 @@ class LotConcurrencyTest {
     }
   }
 
+  // K7
+  @Test
+  @TestSecurity(
+      user = "lot-correct-first",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-correct-first")})
+  void aReceiptThatWaitedForACorrectionAddsToTheLotItNowNames() throws Exception {
+    var s = shop("lot-correct-first");
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "X", null, "3");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.small());
+              TestSql.execute(
+                  c,
+                  "UPDATE stock_lot SET code = 'A1', expires_on = '2027-02-20' WHERE id = ?",
+                  lot);
+            },
+            true,
+            () -> LotApi.receive(s.small(), "received", "5", "A1", "2027-02-20"))
+        .then()
+        .statusCode(201)
+        .body("lot.id", is((int) lot))
+        .body("lot.onHand", is(8));
+    assertEquals(List.of("A1 2027-02-20 8"), LotApi.lots(s.small()));
+  }
+
+  // K7
+  @Test
+  @TestSecurity(
+      user = "lot-correct-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-correct-waits")})
+  void aCorrectionThatWaitedForAReceiptOfThatCodeAndDateIsRefused() throws Exception {
+    var s = shop("lot-correct-waits");
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "X", null, "3");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.small());
+              StockShop.lot(c, s.small(), "A1", "2027-02-20", "5");
+            },
+            true,
+            () -> LotApi.correct(lot, "a1", "2027-02-20"))
+        .then()
+        .statusCode(409)
+        .body("detail", is("Another lot has this code and date"));
+    assertEquals(List.of("A1 2027-02-20 5", "X null 3"), LotApi.lots(s.small()));
+  }
+
+  // K7: whichever comes first, never two lots of one code and date.
+  @Test
+  @TestSecurity(
+      user = "lot-correct-both",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-correct-both")})
+  void aCorrectionAndAReceiptAtOnceLeaveOneLotOfACodeAndDate() throws Exception {
+    var s = shop("lot-correct-both");
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "X", null, "3");
+    }
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.small()),
+            true,
+            List.of(
+                () -> LotApi.correct(lot, "A1", "2027-02-20"),
+                () -> LotApi.receive(s.small(), "received", "5", "A1", "2027-02-20")));
+    answers.getLast().then().statusCode(201);
+    boolean corrected = answers.getFirst().statusCode() == 200;
+    if (!corrected) answers.getFirst().then().statusCode(409);
+    assertEquals(
+        corrected
+            ? List.of("A1 2027-02-20 8")
+            : List.of("A1 2027-02-20 5", "X null 3"),
+        LotApi.lots(s.small()));
+  }
+
+  // K7
+  @Test
+  @TestSecurity(
+      user = "lot-stop-accept",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-stop-accept")})
+  void turningLotsOffAndAcceptingAQuoteForTheVariantDoNotDeadlock() throws Exception {
+    var s = shop("lot-stop-accept");
+    try (Connection c = source.getConnection()) {
+      StockShop.lot(c, s.small(), "A1", "2027-02-20", "10");
+    }
+    long quote =
+        StockQuoteApiTest.sent(s, SellingUnitOrderingApiTest.by(s.smallPack(), "8"));
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.small()),
+            true,
+            List.of(
+                () -> LotApi.stop(s.tocino()),
+                () -> StockQuoteApiTest.accept(s.rosaToken(), quote)));
+    answers.getFirst().then().statusCode(200).body("lotsTracked", is(false));
+    answers.getLast().then().statusCode(201);
+    StockApi.ofProduct(s.tocino())
+        .then()
+        .body("variants.onHand", contains(10, 0))
+        .body("variants.committed", contains(8, 0));
+  }
+
   // K6
   @Test
   @TestSecurity(

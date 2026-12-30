@@ -219,6 +219,7 @@ class NulCharacterApiTest {
     try (var c = source.getConnection()) {
       lot = StockShop.lot(c, variant, "A1", null, "5");
     }
+    refused(LotApi.correct(lot, BAD, null), "code");
     refused(
         LotApi.remove(lot, StockApi.adjustment("lost", "1", BAD, UUID.randomUUID())), "note");
     refused(LotApi.count(lot, StockApi.counted("5", "5", BAD, UUID.randomUUID())), "note");

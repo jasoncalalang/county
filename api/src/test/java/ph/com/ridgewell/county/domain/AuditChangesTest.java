@@ -259,6 +259,25 @@ class AuditChangesTest {
     assertEquals(List.of(), AuditChanges.tierPrice(null, null));
   }
 
+  // Plan PI12, U1: the target is the variant, so the two values say which of its lots it was.
+  @Test
+  void aCorrectedLotRecordsItsCodeAndItsDateWhicheverOfThemChanged() {
+    var a1 = new LotRules.Identity("A1", LocalDate.of(2028, 2, 14));
+    assertEquals(
+        List.of(
+            new Change(Field.LOT_CODE, "A1", "A1"),
+            new Change(Field.LOT_EXPIRY, "2028-02-14", "2027-02-14")),
+        AuditChanges.lot(a1, new LotRules.Identity("A1", LocalDate.of(2027, 2, 14))));
+    assertEquals(
+        List.of(
+            new Change(Field.LOT_CODE, "", "a1"), new Change(Field.LOT_EXPIRY, "2028-02-14", "")),
+        AuditChanges.lot(
+            new LotRules.Identity("", LocalDate.of(2028, 2, 14)),
+            new LotRules.Identity("a1", null)));
+    assertEquals(
+        List.of(), AuditChanges.lot(a1, new LotRules.Identity("A1", LocalDate.of(2028, 2, 14))));
+  }
+
   @Test
   void aResellersTierRecordsTheTierNamesWithNothingForBasePrices() {
     assertEquals(

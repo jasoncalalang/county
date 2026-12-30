@@ -123,6 +123,7 @@ class LotIsolationTest {
     for (long lot : new long[] {a.lot(), Long.MAX_VALUE}) {
       notFound(LotApi.lot(lot));
       notFound(LotApi.movements(lot, ""));
+      notFound(LotApi.correct(lot, "A2", "2027-02-20"));
       notFound(LotApi.remove(lot, "lost", "1"));
       notFound(LotApi.count(lot, "9", "10"));
     }
@@ -130,6 +131,7 @@ class LotIsolationTest {
     assertEquals(ofB, stored(b));
     LotApi.lot(b.lot()).then().statusCode(200).body("id", is((int) b.lot()));
     LotApi.movements(b.lot(), "").then().statusCode(200).body("items.reason", contains("received"));
+    LotApi.correct(b.lot(), "A2", "2027-02-20").then().statusCode(200);
     LotApi.remove(b.lot(), "lost", "1")
         .then()
         .statusCode(201)
@@ -197,6 +199,7 @@ class LotIsolationTest {
         as.get().get("/api/orders/" + of.delivered() + "/lots"),
         as.get().get("/api/lots/expiring"),
         as.get().get(lot),
+        as.get().body(LotApi.identity("A2", null)).put(lot),
         as.get().get(lot + "/movements"),
         as.get().body(StockApi.adjustment("lost", "1", null, key)).post(lot + "/removals"),
         as.get().body(StockApi.counted("9", "10", null, key)).post(lot + "/counts"));

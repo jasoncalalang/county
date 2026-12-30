@@ -247,6 +247,7 @@ class ProductionLotApiTest {
     for (String other :
         List.of(
             inLot(made(s.small(), "96", key), "A7", LocalDate.of(2027, 2, 21)),
+            inLot(made(s.small(), "96", key), "a1", day),
             inLot(made(s.small(), "96", key), "A1", null),
             inLot(made(s.small(), "96", key), null, day),
             inLot(made(s.small(), "96", key), "A1", day.plusDays(1)),

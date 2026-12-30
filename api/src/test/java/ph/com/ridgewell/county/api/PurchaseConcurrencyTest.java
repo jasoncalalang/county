@@ -2,15 +2,18 @@ package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** Suppliers and purchase orders changed two at once (plan PI14, K1 to K4e), on real locks. */
@@ -48,5 +51,76 @@ class PurchaseConcurrencyTest {
         .statusCode(409)
         .body("detail", is("An active supplier already has this name"));
     PurchaseApi.suppliers().then().body("name", contains("ACME"));
+  }
+
+  // K2
+  @Test
+  @TestSecurity(
+      user = "purchase-lock-number",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-lock-number")})
+  void aPurchaseOrderWaitsForTheBusinessAndTakesTheNumberAfterTheOneItWaitedFor() throws Exception {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "purchase-lock-number");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            holder ->
+                PurchaseFixtures.order(
+                    holder, s.tenant(), s.supplier(), s.flour().variant(), "draft"),
+            true,
+            () -> PurchaseApi.createOrder(PurchaseApi.order(s.supplier(), s.tenSacks())))
+        .then()
+        .statusCode(201)
+        .body("number", is(2));
+  }
+
+  // K2 and P3
+  @Test
+  @TestSecurity(
+      user = "purchase-lock-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-lock-key")})
+  void aRetryThatOvertakesItsFirstPressAnswersWithWhatThatOneMade() throws Exception {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "purchase-lock-key");
+    }
+    var body = PurchaseApi.order(s.supplier(), s.tenSacks());
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            holder -> TestSql.rows(holder, HOLD_BUSINESS, s.tenant()),
+            true,
+            List.of(() -> PurchaseApi.createOrder(body), () -> PurchaseApi.createOrder(body)));
+    assertEquals(
+        List.of(200, 201), answers.stream().map(Response::statusCode).sorted().toList());
+    assertEquals(
+        answers.get(0).jsonPath().getLong("id"), answers.get(1).jsonPath().getLong("id"));
+  }
+
+  // K2
+  @Test
+  @TestSecurity(
+      user = "purchase-lock-two",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-lock-two")})
+  void twoPurchaseOrdersAtOnceGetTwoNumbers() throws Exception {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "purchase-lock-two");
+    }
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            holder -> TestSql.rows(holder, HOLD_BUSINESS, s.tenant()),
+            true,
+            List.of(
+                () -> PurchaseApi.createOrder(PurchaseApi.order(s.supplier(), s.tenSacks())),
+                () -> PurchaseApi.createOrder(PurchaseApi.order(s.supplier(), s.tenSacks()))));
+    assertEquals(List.of(201, 201), answers.stream().map(Response::statusCode).toList());
+    assertEquals(
+        List.of(1, 2), answers.stream().map(a -> a.jsonPath().getInt("number")).sorted().toList());
   }
 }

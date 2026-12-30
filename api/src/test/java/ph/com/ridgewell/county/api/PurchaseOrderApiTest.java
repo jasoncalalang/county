@@ -277,4 +277,66 @@ class PurchaseOrderApiTest {
         .body("lines.productName", contains("Flour"))
         .body("lines.unitName", contains("Kilo"));
   }
+
+  // P3: what is stored is answered, and the 200 says so
+  @Test
+  @TestSecurity(
+      user = "po-replay",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-replay")})
+  void theSameKeyAgainAnswersWithTheOnePurchaseOrderWhateverItThenSays() throws SQLException {
+    var s = shop("po-replay");
+    var body = order(s.supplier(), s.tenSacks());
+    var made = createOrder(body).then().statusCode(201).extract().jsonPath().getMap("$");
+    var before = stored(s);
+    clock.pin(AT.plusSeconds(60));
+    var hundred =
+        with(body, "lines", List.of(with(s.tenSacks(), "quantity", new BigDecimal("100"))));
+    for (var again : List.of(body, hundred, with(body, "supplierId", Long.MAX_VALUE))) {
+      var replayed = createOrder(again).then().statusCode(200).extract().jsonPath();
+      assertEquals(made.get("id"), replayed.get("id"));
+      amounts("10", replayed.getList("lines.quantity", BigDecimal.class));
+      amounts("12505", List.of(replayed.getObject("total", BigDecimal.class)));
+    }
+    assertEquals(before, stored(s));
+    createOrder(order(s.supplier(), s.tenSacks())).then().statusCode(201).body("number", is(2));
+  }
+
+  // P3
+  @Test
+  @TestSecurity(
+      user = "po-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-key")})
+  void aPurchaseOrderNeedsAKeyOfItsOwn() throws SQLException {
+    var s = shop("po-key");
+    var good = order(s.supplier(), s.tenSacks());
+    var before = stored(s);
+    refused(without(good, "idempotencyKey"), "idempotencyKey");
+    refused(with(good, "idempotencyKey", "not-a-key"), "idempotencyKey");
+    assertEquals(before, stored(s));
+  }
+
+  // P4
+  @Test
+  @TestSecurity(
+      user = "po-numbers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-numbers")})
+  void numbersRunFromOneInEachBusinessAndARefusedOneUsesNone() throws SQLException {
+    var s = shop("po-numbers");
+    try (Connection c = source.getConnection()) {
+      var other = StockShop.make(c, "po-numbers-other-" + java.util.UUID.randomUUID());
+      long supplier = PurchaseFixtures.supplier(c, other.tenant(), "Acme");
+      for (int i = 0; i < 3; i++)
+        PurchaseFixtures.order(c, other.tenant(), supplier, other.small(), "ordered");
+    }
+    for (int number : new int[] {1, 2, 3}) {
+      refused(order(s.supplier(), with(s.tenSacks(), "quantity", 0)), "lines[0].quantity");
+      createOrder(order(s.supplier(), s.tenSacks()))
+          .then()
+          .statusCode(201)
+          .body("number", is(number));
+    }
+  }
 }

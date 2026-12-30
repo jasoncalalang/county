@@ -32,13 +32,16 @@ public class OwnerPurchaseOrderResource {
   @POST
   @Path("purchase-orders")
   @APIResponse(
+      responseCode = "200",
+      description = "The key was used before: the purchase order it made, as it is now",
+      content = @Content(schema = @Schema(implementation = PurchaseViews.PurchaseOrder.class)))
+  @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = PurchaseViews.PurchaseOrder.class)))
   public Response create(@NotNull @Valid PurchaseInputs.PurchaseOrder input) {
-    return Response.status(201)
-        .entity(
-            PurchaseViews.order(
-                orders.create(subject(), input.toRequest(), input.idempotencyKey())))
+    var outcome = orders.create(subject(), input.toRequest(), input.idempotencyKey());
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(PurchaseViews.order(outcome.order()))
         .build();
   }
 }

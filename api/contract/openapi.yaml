@@ -4943,6 +4943,13 @@ paths:
               $ref: "#/components/schemas/PurchaseOrder"
         required: true
       responses:
+        "200":
+          description: "The key was used before: the purchase order it made, as it\
+            \ is now"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrderView"
         "201":
           content:
             application/json:

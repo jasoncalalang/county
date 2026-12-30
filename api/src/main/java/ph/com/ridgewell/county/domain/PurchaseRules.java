@@ -30,6 +30,16 @@ public final class PurchaseRules {
     CANCELLED
   }
 
+  /** How much of what was ordered came: worked out of the receipts, never stored. */
+  public enum Progress implements Wire {
+    NONE,
+    PARTLY,
+    FULLY
+  }
+
+  /** What was ordered of a line and what came of it, both in the product's base unit. */
+  public record Arrived(BigDecimal ordered, BigDecimal received) {}
+
   /** A draft is edited, and stays one: what was ordered is never changed. */
   public static Status edited(Status current) {
     return moved(current, Set.of(Status.DRAFT), Status.DRAFT);
@@ -48,6 +58,21 @@ public final class PurchaseRules {
   /** A draft or an ordered one is cancelled. */
   public static Status cancelled(Status current) {
     return moved(current, Set.of(Status.DRAFT, Status.ORDERED), Status.CANCELLED);
+  }
+
+  /** Goods came for an ordered one, which the last of them closes. */
+  public static Status received(Status current, boolean complete) {
+    throw new UnsupportedOperationException();
+  }
+
+  /** What is still to come of a line. */
+  public static BigDecimal outstanding(BigDecimal ordered, BigDecimal received) {
+    throw new UnsupportedOperationException();
+  }
+
+  /** How much of what these lines ordered came. */
+  public static Progress progress(List<Arrived> lines) {
+    throw new UnsupportedOperationException();
   }
 
   private static Status moved(Status current, Set<Status> from, Status to) {

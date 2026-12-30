@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
 import static jakarta.persistence.LockModeType.NONE;
+import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 import static ph.com.ridgewell.county.persistence.StockMoves.within;
 
@@ -127,7 +128,10 @@ public class Recipes {
     return ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
   }
 
-  /** The products of a recipe, by ascending id: the one it makes for writing. */
+  /**
+   * The products of a recipe, locked by ascending id: the one it makes for writing, and what goes in
+   * shared, so that none changes its unit under the save.
+   */
   private static Map<Long, Product> held(long tenant, long made, List<Long> used) {
     var ids = new TreeSet<>(used);
     ids.add(made);
@@ -135,7 +139,7 @@ public class Recipes {
     for (long id : ids)
       products.put(
           id,
-          Product.inTenant(tenant, id, id == made ? PESSIMISTIC_WRITE : NONE)
+          Product.inTenant(tenant, id, id == made ? PESSIMISTIC_WRITE : PESSIMISTIC_READ)
               .orElseThrow(Refusal::notFound));
     return products;
   }

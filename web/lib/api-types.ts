@@ -933,6 +933,24 @@ export interface PurchaseOrderView extends PurchaseOrderRowView {
   lines: PurchaseOrderLineView[];
 }
 
+/** How a variant was last bought of a supplier, on what was ordered or closed. */
+export interface PurchaseLastLineView {
+  variantId: number;
+  unitId: number;
+  unitName: string;
+  contains: number;
+  cost: number;
+}
+
+/** The whole of a draft: what is left out is none, and the lines are all of them. */
+export interface PurchaseOrderInput {
+  supplierId: number;
+  /** `yyyy-MM-dd`. */
+  expectedOn?: string;
+  note?: string;
+  lines: { variantId: number; unitId: number; contains: number; quantity: number; cost: number }[];
+}
+
 /** The areas of the audit log, as `GET /audit-log?area=` takes them. */
 export type AuditArea = "catalog" | "resellers" | "settings" | "staff" | "quotes";
 

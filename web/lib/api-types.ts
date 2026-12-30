@@ -397,6 +397,37 @@ export interface CatalogView {
   recentOrders: RecentOrderView[];
 }
 
+/** An ingredient of a recipe: a variant of any product, and how much of its unit a batch takes. */
+export interface RecipeLineView {
+  ingredientVariantId: number;
+  productId: number;
+  productName: string;
+  variantLabel: string;
+  unitName: string;
+  fractional: boolean;
+  quantity: number;
+  /** False once the product or the variant is no longer in use. */
+  active: boolean;
+}
+
+/** What one variant is made of (plan PI13). */
+export interface RecipeView {
+  productId: number;
+  variantId: number;
+  productName: string;
+  variantLabel: string;
+  unitName: string;
+  fractional: boolean;
+  /** How many of its unit a batch makes; null when it has no recipe, which has no lines either. */
+  yield: number | null;
+  lines: RecipeLineView[];
+}
+
+export interface RecipeInput {
+  yield: number;
+  lines: { ingredientVariantId: number; quantity: number }[];
+}
+
 export interface ProductionRunView {
   date: string;
   lines: {

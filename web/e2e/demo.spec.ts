@@ -6538,3 +6538,80 @@ test("phone: what the production run needs fits 390 px and the paper, with names
   await page.emulateMedia({ media: "print" });
   await expectFits(page, "the printout");
 });
+
+// Threat T19 of plan PI13: a name or a label like markup is text on every screen of what is not for
+// sale and of recipes, and on the paper.
+const MARKUP_LABEL = "<b>Bread</b> flour";
+const MARKUP_ITEM = `${MARKUP} · ${MARKUP_LABEL}`;
+const MARKUP_MADE = `Tocino ${MARKUP}`;
+const MARKUP_WITHOUT = "<b>Longganisa</b>";
+
+/** What is made and what goes into it, each named like markup. The first takes 10 kg of the second for 48; one more product has no recipe. */
+async function markupBusiness(request: APIRequestContext): Promise<{ link: string; made: number }> {
+  const [link] = await freshBusiness(request, { products: [[MARKUP_MADE, "pack", 110], [MARKUP_WITHOUT, "pack", 120]], resellers: PANTRY_SEED.resellers });
+  const flour = await addNotForSale(request, MARKUP, "kg");
+  await labelFirst(request, flour.productId, MARKUP_LABEL);
+  const made = await productIdOf(request, MARKUP_MADE);
+  await saveRecipe(request, made, await variantOf(request, made), 48, [[flour.variantId, 10]]);
+  return { link, made };
+}
+
+/** Fails when a name or a label became an element of the page, or ran. */
+function markupCheck(page: Page) {
+  const alerts: string[] = [];
+  page.on("dialog", (dialog) => {
+    alerts.push(dialog.message());
+    void dialog.dismiss();
+  });
+  return async () => {
+    await expect(page.locator("img[src='x'], b")).toHaveCount(0);
+    expect(alerts).toEqual([]);
+  };
+}
+
+test("not for sale: a name and a label like markup are text on the row and in what is asked before a first price", async ({ browser, baseURL, request }) => {
+  await markupBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  await page.goto("/products");
+  const flour = page.getByRole("table").getByRole("row").filter({ has: page.getByRole("button", { name: MARKUP, exact: true }) });
+  await expect(flour.getByText(MARKUP, { exact: true })).toBeVisible();
+  await expect(flour.getByText("Not for sale")).toBeVisible();
+  await expectText();
+
+  await flour.getByRole("button", { name: "No price" }).click();
+  await flour.getByLabel(`Price of ${MARKUP}`).fill("50");
+  await flour.getByRole("button", { name: "Save" }).click();
+  await expect(onSale(page).getByRole("heading")).toHaveText(`Put ${MARKUP} on sale?`);
+  await expect(onSale(page).getByText(`Sell ${MARKUP_ITEM} at ₱50.00 per kg? It will be on every reseller's price list.`, { exact: true })).toBeVisible();
+  await expectText();
+});
+
+test("recipes: names and a label like markup are text to the owner, to staff and on the production run, also on paper", async ({ browser, baseURL, request }) => {
+  const { link, made } = await markupBusiness(request);
+  await confirmOrder(request, await placeOrder(request, link, [[MARKUP_MADE, 96], [MARKUP_WITHOUT, 1]]));
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  await page.goto(`/products/${made}/recipe`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Recipe of ${MARKUP_MADE}`);
+  await expect(ingredientRow(page, 1).getByLabel("Ingredient").locator("option:checked")).toHaveText(MARKUP_ITEM);
+  await expectText();
+  await page.getByRole("button", { name: "Remove recipe" }).click();
+  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText(`Remove the recipe of ${MARKUP_MADE}?`);
+  await expectText();
+
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.reload();
+  await expect(page.getByText("A batch makes 48 pack")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Recipe of ${MARKUP_MADE}`);
+  await expect(ingredientRow(page, 1).getByText(MARKUP_ITEM, { exact: true })).toBeVisible();
+  await expectText();
+
+  await page.goto("/production-run");
+  for (const media of ["screen", "print"] as const) {
+    await page.emulateMedia({ media });
+    await expect(ingredientsNeeded(page).getByText(MARKUP_ITEM, { exact: true })).toBeVisible();
+    await expect(ingredientsNeeded(page).getByText(`Not counted, for want of a recipe: ${MARKUP_WITHOUT}`, { exact: true })).toBeVisible();
+    await expectText();
+  }
+});

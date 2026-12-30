@@ -5402,6 +5402,60 @@ for (const width of [1280, PHONE]) {
   });
 }
 
+for (const width of [1280, PHONE]) {
+  test(`lots delivered at ${width} px: an order says which lots it was delivered from, as soon as it is`, async ({ browser, baseURL, request }) => {
+    const { link, variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    const a1 = await receiveLot(request, variantId, "A1", "2027-02-20", 3);
+    const order = await placeOrder(request, link, [["Tocino", 5]]);
+    await confirmOrder(request, order);
+    const untracked = await placeOrder(request, link, [["Longganisa Hamonado", 5]]);
+    await confirmOrder(request, untracked);
+    await deliverOrder(request, untracked);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+    await page.goto(`/orders/${order}`);
+    const lots = page.getByRole("region", { name: "Lots delivered" });
+    await expect(page.getByRole("button", { name: "Deliver" })).toBeVisible();
+    await expect(lots).toHaveCount(0);
+    await page.getByRole("button", { name: "Deliver" }).click();
+    await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+    const ofA1 = lots.getByRole("row", { name: "Tocino A1, expires 20 Feb 2027 3 kg" });
+    await expect(ofA1.getByRole("link", { name: "A1, expires 20 Feb 2027" })).toHaveAttribute("href", `/stock/lots/${a1}`);
+    await expect(lots.getByRole("row", { name: "Tocino Without a lot 2 kg" })).toBeVisible();
+    await expectFits(page, "a delivered order with its lots");
+    await shot(page, `order-lots-${width}`);
+
+    // Nothing of a product that is not tracked was of a lot, and an older API cannot tell.
+    await page.goto(`/orders/${untracked}`);
+    await expect(page.getByRole("heading", { name: "Delivery report" })).toBeVisible();
+    await expect(lots).toHaveCount(0);
+    expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+    await page.goto(`/orders/${order}`);
+    await expect(page.getByRole("heading", { name: "Delivery report" })).toBeVisible();
+    await expect(lots).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("a delivered order whose lots cannot be read says so, and Try again reads them", async ({ browser, baseURL, request }) => {
+  const { link, variantId } = await lotBusiness(request);
+  await pinDay(request, LOTS_DAY);
+  await receiveLot(request, variantId, "A1", "2027-02-20", 5);
+  const order = await placeOrder(request, link, [["Tocino", 5]]);
+  await confirmOrder(request, order);
+  await deliverOrder(request, order);
+  const page = await signedIn(browser, baseURL!);
+  await page.route(/\/orders\/\d+\/lots$/, (route) => route.fulfill({ status: 503, json: {} }));
+  await page.goto(`/orders/${order}`);
+  const lots = page.getByRole("region", { name: "Lots delivered" });
+  await expect(lots.getByRole("alert")).toHaveText("The lots could not be loaded.");
+  await page.unroute(/\/orders\/\d+\/lots$/);
+  await lots.getByRole("button", { name: "Try again" }).click();
+  await expect(lots.getByRole("row", { name: "Tocino A1, expires 20 Feb 2027 5 kg" })).toBeVisible();
+});
+
 test("expiring: says when nothing expires, and when the API is of a release before the list", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, STAFF_SEED);
   const page = await signedIn(browser, baseURL!);

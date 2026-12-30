@@ -4,6 +4,7 @@
 import { fakeLots } from "./fake-lots.mjs";
 
 const MAX = 9_999_999.999;
+const ORDER_LOTS = /^\/orders\/(\d+)\/lots$/;
 const ADDS = ["received", "returned"];
 const REMOVES = ["damaged", "spoiled", "lost", "own_use"];
 const three = (n) => Math.round(n * 1000) / 1000;
@@ -158,6 +159,18 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     return send(res, 200, { count: orders.length, items });
   }
 
+  /** What an order was delivered from: each lot, and what was in none. */
+  function orderLots(res, order) {
+    if (!order) return problem(res, 404, "Not found");
+    const items = db()
+      .stock.movements.filter((m) => m.orderId === order.id)
+      .map(({ variantId, change, lotId, lotCode, lotExpiresOn }) => {
+        const { productName, variantLabel, unitName } = rowOf(productOf(variantId), productOf(variantId).variants.find((v) => v.id === variantId));
+        return { variantId, productName, variantLabel, unitName, lotId, code: lotCode, expiresOn: lotExpiresOn, quantity: -change };
+      });
+    return send(res, 200, { items });
+  }
+
   const lots = fakeLots(db, { send, problem, field, now, today, audit, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move, rowOf } });
   const OF_VARIANT = {
     ...lots.ofVariant,
@@ -181,13 +194,15 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
 
   return {
     /** Whether the path is one of stock's. */
-    owns: (path) => /^\/(stock|lots)(\/|$)/.test(path) || /^\/products\/\d+\/(stock(-tracking\/|$)|lot-tracking\/)/.test(path),
+    owns: (path) => /^\/(stock|lots)(\/|$)/.test(path) || ORDER_LOTS.test(path) || /^\/products\/\d+\/(stock(-tracking\/|$)|lot-tracking\/)/.test(path),
     /** Answers a request to one of them. */
     answer(req, res, url, path, input) {
       // An API from before stock on hand has none of these paths.
       if (db().legacy) return problem(res, 404, "Not found");
       if (req.method === "GET" && path === "/stock") return list(res, url);
       if (req.method === "GET" && path === "/lots/expiring") return lots.expiring(res, url);
+      const [, orderId] = ORDER_LOTS.exec(path) ?? [];
+      if (orderId) return orderLots(res, db().orders.find((o) => o.id === Number(orderId)));
       const [, area, id, rest = "lot"] = /^\/(stock|products|lots)\/(\d+)(?:\/(.+))?$/.exec(path) ?? [];
       if (area === "lots") {
         const lot = lots.lotBy(Number(id));

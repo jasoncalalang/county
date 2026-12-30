@@ -213,4 +213,9 @@ describe("the lots of an order", () => {
       { name: "Tocino", lot: "Without a lot", lotId: null, quantity: "1.25 Kilo" },
     ]);
   });
+
+  it("are none when nothing of it was of a lot: the goods of a product with lots off are not said to lack one", () => {
+    expect(orderLots([of({ lotId: null, code: null, expiresOn: null })])).toEqual([]);
+    expect(orderLots([])).toEqual([]);
+  });
 });

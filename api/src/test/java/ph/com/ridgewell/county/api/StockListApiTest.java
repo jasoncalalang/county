@@ -630,4 +630,45 @@ class StockListApiTest {
           .statusCode(422)
           .body("errors.keySet()", contains("after"));
   }
+
+  // Plan PI14, H1
+  @Test
+  @TestSecurity(
+      user = "stock-from-supplier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-from-supplier")})
+  void aMovementOfAReceiptSaysWhoseAndOfWhichPurchaseOrderAndAnyOtherSaysNone() throws SQLException {
+    PurchaseShop s;
+    long order;
+    long line;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "stock-from-supplier");
+      StockShop.track(c, s.flour().variant(), "0");
+      PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), "cancelled");
+      order =
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), "ordered");
+      line = PurchaseFixtures.lineOf(c, order);
+      // It is called what it was when it was ordered.
+      TestSql.execute(c, "UPDATE supplier SET name = 'Bayan' WHERE id = ?", s.supplier());
+    }
+    long flour = s.flour().variant();
+    StockApi.adjust(flour, "received", "2")
+        .then()
+        .statusCode(201)
+        .body("movement", hasEntry("purchaseOrderId", null))
+        .body("movement", hasEntry("purchaseOrderNumber", null))
+        .body("movement", hasEntry("supplierName", null));
+    PurchaseApi.receive(order, PurchaseApi.receipt(PurchaseApi.came(line, "4", "0")))
+        .then()
+        .statusCode(201);
+    StockApi.movements(flour, "")
+        .then()
+        .statusCode(200)
+        .body("items.reason", contains("received", "received"))
+        .body("items.purchaseOrderId", contains(is((int) order), nullValue()))
+        .body("items.purchaseOrderNumber", contains(is(2), nullValue()))
+        .body("items.supplierName", contains(is("Acme"), nullValue()))
+        .body("items.orderId", contains(nullValue(), nullValue()));
+    StockApi.movements(flour, "?limit=1").then().body("items.supplierName", contains("Acme"));
+  }
 }

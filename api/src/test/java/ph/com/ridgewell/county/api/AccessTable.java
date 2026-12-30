@@ -115,7 +115,9 @@ final class AccessTable {
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
           "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
-          "DELETE products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}"
+          "DELETE products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
+          "GET suppliers",
+          "POST suppliers"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -196,6 +198,7 @@ final class AccessTable {
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
       case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";
+      case "POST suppliers" -> "{\"name\":\"Walk supplier\"}";
       // One row whose name and number no other body here uses, and a key of its own.
       case "POST imports/products" ->
           ImportFixtures.body(

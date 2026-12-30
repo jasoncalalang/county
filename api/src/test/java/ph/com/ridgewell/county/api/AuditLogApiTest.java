@@ -455,10 +455,10 @@ class AuditLogApiTest {
       user = "audit-list-bad-area",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-list-bad-area")})
-  void anAreaThatIsNotOneOfTheFiveIsRefusedOnTheAreaFieldAndNotRepeated() throws SQLException {
+  void anAreaThatIsNotOneOfTheSixIsRefusedOnTheAreaFieldAndNotRepeated() throws SQLException {
     var shop = shop("audit-list-bad-area");
     entries(shop.tenant(), 1);
-    String message = "Use catalog, resellers, settings, staff or quotes";
+    String message = "Use catalog, resellers, settings, staff, quotes or purchasing";
     for (String area :
         List.of("", "Catalog", "CATALOG", " catalog", "prices", "\u0000", "catalog,staff", "x' or '1'='1")) {
       String body =

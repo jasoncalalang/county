@@ -18,7 +18,8 @@ public final class Audit {
     RESELLERS,
     SETTINGS,
     STAFF,
-    QUOTES
+    QUOTES,
+    PURCHASING
   }
 
   /** The kind of record an entry refers to. */
@@ -78,7 +79,8 @@ public final class Audit {
     STAFF_REMOVED(Area.STAFF, Kind.STAFF),
     QUOTE_CREATED(Area.QUOTES, Kind.QUOTE),
     QUOTE_SENT(Area.QUOTES, Kind.QUOTE),
-    QUOTE_CANCELLED(Area.QUOTES, Kind.QUOTE);
+    QUOTE_CANCELLED(Area.QUOTES, Kind.QUOTE),
+    SUPPLIER_CREATED(Area.PURCHASING, Kind.SUPPLIER);
 
     private final Area area;
     private final Kind kind;

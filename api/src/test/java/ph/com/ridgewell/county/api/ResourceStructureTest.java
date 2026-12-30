@@ -210,6 +210,10 @@ class ResourceStructureTest {
         .removeIf(
             operation ->
                 operation.matches("[A-Z]+ (products/not-for-sale|production-runs(/.*)?)"));
+    // And the suppliers and purchase orders, which PI14 added after that.
+    before
+        .keySet()
+        .removeIf(operation -> operation.matches("[A-Z]+ (suppliers|purchase-orders)(/.*)?"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -267,6 +271,7 @@ class ResourceStructureTest {
     areas.put("exports", "OwnerReportResource");
     areas.put("imports", "OwnerImportResource");
     areas.put("units", "OwnerUnitResource");
+    areas.put("suppliers", "OwnerSupplierResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;
@@ -460,6 +465,16 @@ class ResourceStructureTest {
         operations("OwnerRecipeResource"));
     Class<?> resource = load(API + "OwnerRecipeResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  /** Plan PI14, X1. */
+  @Test
+  void theSuppliersAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    assertEquals(Set.of("GET suppliers", "POST suppliers"), operations("OwnerSupplierResource"));
+    Class<?> resource = load(API + "OwnerSupplierResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+    for (Method m : resource.getDeclaredMethods())
+      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
   }
 
   @Test

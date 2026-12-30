@@ -86,6 +86,7 @@ final class AuditTable {
     // One entry for each row created, as a single create writes it (plan PI8).
     rows.put("POST imports/products", List.of(Action.PRODUCT_CREATED));
     rows.put("POST imports/resellers", List.of(Action.RESELLER_CREATED));
+    rows.put("POST suppliers", List.of(Action.SUPPLIER_CREATED));
     return Map.copyOf(rows);
   }
 

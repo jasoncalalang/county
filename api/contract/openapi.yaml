@@ -1224,6 +1224,18 @@ components:
           - string
           - "null"
           description: The after value that asks for the next page; null at the end
+    PagePurchaseOrderRow:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseOrderRowView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
     PageQuoteSummary:
       type: object
       properties:
@@ -1810,6 +1822,35 @@ components:
           type: integer
           format: int32
           exclusiveMinimum: 0
+    PurchaseOrderRowView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - draft
+          - ordered
+          - closed
+          - cancelled
+        supplierName:
+          type: string
+        expectedOn:
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/LocalDate"
+          - type: "null"
+        total:
+          type: number
+        createdAt:
+          $ref: "#/components/schemas/Instant"
     PurchaseOrderView:
       description: What is ordered of a supplier; only the owner sees it
       type: object
@@ -4945,6 +4986,43 @@ paths:
       security:
       - SecurityScheme: []
   /api/purchase-orders:
+    get:
+      description: "What was ordered of the suppliers, newest first"
+      tags:
+      - Owner Resource
+      parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      - description: "Only those that are draft, ordered, closed or cancelled"
+        name: status
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagePurchaseOrderRow"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Orders
+      security:
+      - SecurityScheme: []
     post:
       tags:
       - Owner Resource

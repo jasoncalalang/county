@@ -5,14 +5,22 @@ import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.util.List;
+import java.util.Optional;
+import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Wire;
 
 /** What is read of the suppliers and of what is ordered of them (plan PI14). It locks nothing. */
 @ApplicationScoped
 public class PurchaseLists {
+  private static final String ORDERS =
+      "select o, s.name from PurchaseOrder o"
+          + " join Supplier s on s.tenantId = o.tenantId and s.id = o.supplierId"
+          + " where o.tenantId = :tenant";
+
   @Inject Tenants tenants;
 
   /** Every supplier of the business, retired ones too, by name; there are few enough for one list. */
@@ -28,6 +36,55 @@ public class PurchaseLists {
   static Purchases.Supplier supplier(Supplier s) {
     return new Purchases.Supplier(
         s.id, s.name, s.contactName, s.mobile, s.email, s.address, s.note, s.active);
+  }
+
+  /** A page of the business's purchase orders, of one status or of all when it is null. */
+  @Transactional
+  public Results.Page<Purchases.OrderRow, Paging.PurchaseKey> page(
+      String subject, String status, Paging.Request<Paging.PurchaseKey> request) {
+    long tenant = tenants.caller(subject).tenantId();
+    var wanted = Optional.ofNullable(status).map(PurchaseLists::status);
+    var after = request.after();
+    var query =
+        PurchaseOrder.getEntityManager()
+            .createQuery(
+                ORDERS
+                    + (wanted.isPresent() ? " and o.status = :status" : "")
+                    + (after.isPresent() ? " and o.number < :number" : "")
+                    + " order by o.number desc",
+                Object[].class)
+            .setParameter("tenant", tenant)
+            .setMaxResults(request.limit() + 1);
+    wanted.ifPresent(only -> query.setParameter("status", only.wire()));
+    after.ifPresent(key -> query.setParameter("number", key.number()));
+    return Paging.page(
+        query.getResultList(),
+        request.limit(),
+        page -> page.stream().map(PurchaseLists::row).toList(),
+        last -> new Paging.PurchaseKey(((PurchaseOrder) last[0]).number));
+  }
+
+  private static PurchaseRules.Status status(String value) {
+    return Wire.exact(PurchaseRules.Status.class, value)
+        .orElseThrow(
+            () -> Refusal.field("status", "Use draft, ordered, closed or cancelled"));
+  }
+
+  private static Purchases.OrderRow row(Object[] row) {
+    var o = (PurchaseOrder) row[0];
+    return new Purchases.OrderRow(
+        o.id,
+        o.number,
+        Wire.parse(PurchaseRules.Status.class, o.status),
+        supplierName(o, (String) row[1]),
+        o.expectedOn,
+        o.total,
+        o.createdAt);
+  }
+
+  /** What a purchase order calls its supplier: as it was when it was ordered, until then as now. */
+  private static String supplierName(PurchaseOrder order, String now) {
+    return order.supplierName == null ? now : order.supplierName;
   }
 
   /** One purchase order of the business. */
@@ -55,7 +112,7 @@ public class PurchaseLists {
         Wire.parse(PurchaseRules.Status.class, o.status),
         o.revision,
         o.supplierId,
-        o.supplierName == null ? supplierName : o.supplierName,
+        supplierName(o, supplierName),
         o.expectedOn,
         o.note,
         o.total,

@@ -71,4 +71,14 @@ public final class Purchases {
       BigDecimal cost,
       BigDecimal total,
       BigDecimal baseQuantity) {}
+
+  /** A purchase order in the list of them. */
+  public record OrderRow(
+      long id,
+      long number,
+      PurchaseRules.Status status,
+      String supplierName,
+      LocalDate expectedOn,
+      BigDecimal total,
+      Instant createdAt) {}
 }

@@ -102,4 +102,25 @@ public final class PurchaseViews {
         l.total(),
         l.baseQuantity());
   }
+
+  @Schema(name = "PurchaseOrderRowView")
+  public record PurchaseOrderRow(
+      long id,
+      long number,
+      @Schema(enumeration = {"draft", "ordered", "closed", "cancelled"}) String status,
+      String supplierName,
+      @Schema(nullable = true) LocalDate expectedOn,
+      BigDecimal total,
+      Instant createdAt) {}
+
+  static PurchaseOrderRow row(Purchases.OrderRow o) {
+    return new PurchaseOrderRow(
+        o.id(),
+        o.number(),
+        o.status().wire(),
+        o.supplierName(),
+        o.expectedOn(),
+        o.total(),
+        o.createdAt());
+  }
 }

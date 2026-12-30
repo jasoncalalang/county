@@ -10,6 +10,10 @@ import { lotPage, orderLots } from "@/lib/dashboard/lots";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
 
+function Lot({ of: { lot, lotId } }: { of: ReturnType<typeof orderLots>[number] }) {
+  return lotId === null ? <span>{lot}</span> : <Link href={lotPage(lotId)}>{lot}</Link>;
+}
+
 export function LotsDelivered({ order: { id, status } }: { order: Pick<OrderView, "id" | "status"> }) {
   const api = useApi();
   const heading = useId();
@@ -34,28 +38,43 @@ export function LotsDelivered({ order: { id, status } }: { order: Pick<OrderView
           </button>
         </>
       ) : (
-        <div className={ui.tableScroll}>
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th scope="col">Product</th>
-                <th scope="col">Lot</th>
-                <th scope="col" className={ui.right}>
-                  Qty
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {lots.map(({ name, lot, lotId, quantity }, index) => (
-                <tr key={index}>
-                  <td>{name}</td>
-                  <td className={ui.note}>{lotId === null ? lot : <Link href={lotPage(lotId)}>{lot}</Link>}</td>
-                  <td className={ui.right}>{quantity}</td>
+        <>
+          <div className={ui.tableWrap}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Product</th>
+                  <th scope="col">Lot</th>
+                  <th scope="col" className={ui.right}>
+                    Qty
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {lots.map((of, index) => (
+                  <tr key={index}>
+                    <td className={ui.note}>{of.name}</td>
+                    <td className={ui.note}>
+                      <Lot of={of} />
+                    </td>
+                    <td className={ui.right}>{of.quantity}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className={ui.cards}>
+            {lots.map((of, index) => (
+              <li key={index}>
+                <div className={ui.cardLine}>
+                  <strong>{of.name}</strong>
+                  <span className={ui.num}>{of.quantity}</span>
+                </div>
+                <Lot of={of} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

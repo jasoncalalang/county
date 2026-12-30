@@ -83,7 +83,7 @@ public final class StockRules {
   /** The same with what of it is expired, which is on hand and not for sale. */
   public static BigDecimal available(
       BigDecimal onHand, BigDecimal expired, BigDecimal committed) {
-    throw new UnsupportedOperationException();
+    return onHand.subtract(expired).subtract(committed);
   }
 
   /** Whether to order again: at the reorder point or under it, for a tracked variant on sale. */

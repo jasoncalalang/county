@@ -22,10 +22,10 @@ public final class LotRules {
   public static final int MAX_WITH_STOCK = 50;
 
   /** How many days ahead the list of what expires soon may look. */
-  public static final List<Integer> DAYS = List.of();
+  public static final List<Integer> DAYS = List.of(7, 30, 60, 90);
 
   /** How far it looks when nothing is asked for. */
-  public static final int DEFAULT_DAYS = 0;
+  public static final int DEFAULT_DAYS = 30;
 
   /** The message of a reason that does not bring goods in. */
   public static final String GOODS_IN = "Use received or returned";

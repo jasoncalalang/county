@@ -952,7 +952,7 @@ export interface PurchaseOrderInput {
 }
 
 /** The areas of the audit log, as `GET /audit-log?area=` takes them. */
-export type AuditArea = "catalog" | "resellers" | "settings" | "staff" | "quotes";
+export type AuditArea = "catalog" | "resellers" | "settings" | "staff" | "quotes" | "purchasing";
 
 /**
  * A field an audit log entry changed: what it was and what it became, null for nothing. A field
@@ -983,6 +983,9 @@ export interface AuditEntryView {
   sellingUnitUnit?: string | null;
   /** The label of the variant it is about, empty for none; null for no variant. Absent from an API release before variants. */
   variantLabel?: string | null;
+  /** What it names of a purchase. Both absent from an API release before purchase orders. */
+  supplierName?: string | null;
+  purchaseOrderNumber?: number | null;
   invitationId: number | null;
   changes: AuditChangeView[];
 }

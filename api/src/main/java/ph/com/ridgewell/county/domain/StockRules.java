@@ -80,6 +80,12 @@ public final class StockRules {
     return onHand.subtract(committed);
   }
 
+  /** The same with what of it is expired, which is on hand and not for sale. */
+  public static BigDecimal available(
+      BigDecimal onHand, BigDecimal expired, BigDecimal committed) {
+    throw new UnsupportedOperationException();
+  }
+
   /** Whether to order again: at the reorder point or under it, for a tracked variant on sale. */
   public static boolean low(
       boolean tracked,

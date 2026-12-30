@@ -17,7 +17,7 @@ import ph.com.ridgewell.county.domain.LotRules.Lot;
 import ph.com.ridgewell.county.domain.LotRules.Picked;
 import ph.com.ridgewell.county.domain.LotRules.Taken;
 
-/** Lots and expiry (plan PI12, R1 to R3). */
+/** Lots and expiry (plan PI12, R1 to R4). */
 class LotRulesTest {
   private static final LocalDate TODAY = LocalDate.of(2027, 2, 14);
 
@@ -46,6 +46,13 @@ class LotRulesTest {
     assertEquals(-1, LotRules.daysLeft(feb(13), TODAY));
     assertEquals(365, LotRules.daysLeft(LocalDate.of(2028, 2, 14), TODAY));
     assertNull(LotRules.daysLeft(null, TODAY));
+  }
+
+  // R4
+  @Test
+  void theExpiringListLooksAWeekOrOneTwoOrThreeMonthsAheadAndAMonthFirst() {
+    assertEquals(List.of(7, 30, 60, 90), LotRules.DAYS);
+    assertEquals(30, LotRules.DEFAULT_DAYS);
   }
 
   private static Lot lot(long id, LocalDate expiresOn, String onHand) {

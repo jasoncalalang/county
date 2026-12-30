@@ -59,8 +59,19 @@ class StockRulesTest {
   // R2
   @Test
   void availableIsWhatIsOnHandLessWhatIsPromisedAndMayBeNegative() {
-    assertEquals(d("7"), StockRules.available(d("12"), d("5")));
-    assertEquals(d("-4.5"), StockRules.available(d("0.5"), d("5")));
+    assertEquals(d("7"), StockRules.available(d("12"), d("0"), d("5")));
+    assertEquals(d("-4.5"), StockRules.available(d("0.5"), d("0"), d("5")));
+  }
+
+  // Plan PI12, R4
+  @Test
+  void whatIsExpiredIsOnHandAndNotAvailable() {
+    assertEquals(d("10"), StockRules.available(d("20"), d("4"), d("6")));
+    assertEquals(d("-1.5"), StockRules.available(d("2.5"), d("2.5"), d("1.5")));
+    assertTrue(
+        StockRules.low(true, true, true, d("10"), StockRules.available(d("20"), d("4"), d("6"))));
+    assertFalse(
+        StockRules.low(true, true, true, d("10"), StockRules.available(d("20"), d("0"), d("6"))));
   }
 
   // R2

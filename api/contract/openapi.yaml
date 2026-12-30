@@ -1478,6 +1478,89 @@ components:
           - number
           - "null"
           description: How much of what is on hand is expired; null with it
+    ProductionRecord:
+      type: object
+      required:
+      - variantId
+      - produced
+      - lines
+      - idempotencyKey
+      properties:
+        variantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        produced:
+          type: number
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/UsedIngredient"
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+    ProductionRecordLineView:
+      type: object
+      description: "An ingredient of what was made, in its own base unit"
+      properties:
+        ingredientVariantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        planned:
+          type: number
+          description: What the recipe asked for; 0 for an ingredient it lacked
+        used:
+          type: number
+    ProductionRecordView:
+      description: "What was made of a variant and what went in, under the names of\
+        \ then"
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        variantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        produced:
+          type: number
+          description: In unitName
+        actorName:
+          type:
+          - string
+          - "null"
+          description: The name now of who made it
+        actorRole:
+          type: string
+          enum:
+          - owner
+          - staff
+        yield:
+          type:
+          - number
+          - "null"
+          description: What a batch of its recipe made then; null for none
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductionRecordLineView"
+          description: By variant
     ProductionRunView:
       type: object
       properties:
@@ -2139,6 +2222,8 @@ components:
           - own_use
           - delivered
           - lotted
+          - produced
+          - used
         change:
           type: number
           description: Below 0 for stock that left
@@ -2370,6 +2455,18 @@ components:
         active:
           type: boolean
           description: A retired unit cannot be picked for a product
+    UsedIngredient:
+      type: object
+      required:
+      - ingredientVariantId
+      - used
+      properties:
+        ingredientVariantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        used:
+          type: number
     UserView:
       type: object
       properties:
@@ -3772,6 +3869,31 @@ paths:
         "403":
           description: Not Allowed
       summary: Production
+      security:
+      - SecurityScheme: []
+  /api/production-runs:
+    post:
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductionRecord"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionRecordView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Record
       security:
       - SecurityScheme: []
   /api/products:

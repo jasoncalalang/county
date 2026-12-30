@@ -296,6 +296,32 @@ public final class Results {
       List<ProductionIngredient> ingredients,
       long unconfirmedCount) {}
 
+  /**
+   * What was made of a variant, by whom, and what went in, under the names of then. The yield is
+   * what a batch of its recipe made then, null for none.
+   */
+  public record ProductionRecord(
+      long id,
+      Instant at,
+      long variantId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      BigDecimal produced,
+      String actorName,
+      Role actorRole,
+      BigDecimal yield,
+      List<ProductionRecordLine> lines) {}
+
+  /** What the recipe asked for of an ingredient, and what was used of it. */
+  public record ProductionRecordLine(
+      long ingredientVariantId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      BigDecimal planned,
+      BigDecimal used) {}
+
   /** A delivered order as a statement of account lists it. */
   public record StatementOrder(
       long id, long number, LocalDate deliveryDate, BigDecimal total, boolean paid) {}

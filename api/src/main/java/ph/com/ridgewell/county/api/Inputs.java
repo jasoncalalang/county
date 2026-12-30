@@ -395,6 +395,31 @@ public final class Inputs {
       @NotNull(message = "Choose an ingredient") @Positive Long ingredientVariantId,
       @NotNull BigDecimal quantity) {}
 
+  /**
+   * What was made of a variant and what went in. Who made it, when, and what the recipe asked for
+   * are the server's to say.
+   */
+  public record ProductionRecord(
+      @NotNull @Positive Long variantId,
+      @NotNull BigDecimal produced,
+      @NotNull List<@NotNull @Valid UsedIngredient> lines,
+      @NotNull UUID idempotencyKey) {
+    Requests.ProductionRecord toRequest() {
+      return new Requests.ProductionRecord(
+          variantId,
+          produced,
+          lines.stream()
+              .map(l -> new Requests.UsedIngredient(l.ingredientVariantId(), l.used()))
+              .toList(),
+          idempotencyKey);
+    }
+  }
+
+  /** An ingredient, by its variant, and how much of it went in. */
+  public record UsedIngredient(
+      @NotNull(message = "Choose an ingredient") @Positive Long ingredientVariantId,
+      @NotNull BigDecimal used) {}
+
   /** A line of an order or a quote: a selling unit, and how many of it. */
   public record Line(
       @NotNull @Positive Long sellingUnitId,

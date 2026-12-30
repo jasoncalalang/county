@@ -192,7 +192,9 @@ public final class Views {
                 "lost",
                 "own_use",
                 "delivered",
-                "lotted"
+                "lotted",
+                "produced",
+                "used"
               })
           String reason,
       @Schema(description = "Below 0 for stock that left") BigDecimal change,
@@ -536,6 +538,35 @@ public final class Views {
   public record DeliveryCalendar(
       @Schema(description = "Weekdays with their own cut-off, by weekday") List<DayCutoff> cutoffs,
       @Schema(description = "Days without delivery from today on, by date") List<Blackout> blackouts) {}
+
+  @Schema(
+      name = "ProductionRecordView",
+      description = "What was made of a variant and what went in, under the names of then")
+  public record ProductionRecord(
+      long id,
+      @Schema(format = "date-time") String at,
+      long variantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "In unitName") BigDecimal produced,
+      @Schema(nullable = true, description = "The name now of who made it") String actorName,
+      @Schema(enumeration = {"owner", "staff"}) String actorRole,
+      @Schema(nullable = true, description = "What a batch of its recipe made then; null for none")
+          BigDecimal yield,
+      @Schema(description = "By variant") List<ProductionRecordLine> lines) {}
+
+  @Schema(
+      name = "ProductionRecordLineView",
+      description = "An ingredient of what was made, in its own base unit")
+  public record ProductionRecordLine(
+      long ingredientVariantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "What the recipe asked for; 0 for an ingredient it lacked")
+          BigDecimal planned,
+      BigDecimal used) {}
 
   @Schema(name = "ProductionLineView")
   public record ProductionLine(

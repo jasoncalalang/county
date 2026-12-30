@@ -63,30 +63,50 @@ public class StockLevels {
 
   /**
    * How much more there is, below 0 for less, and why: with the note and the key of a request by
-   * hand, or the order a delivery is of.
+   * hand, or the order a delivery is of, or the run that made it or used it.
    */
   record Change(
-      StockRules.Reason reason, BigDecimal by, String note, UUID idempotencyKey, Long orderId) {
+      StockRules.Reason reason,
+      BigDecimal by,
+      String note,
+      UUID idempotencyKey,
+      Long orderId,
+      Long productionRunId) {
     static Change opening(BigDecimal by) {
-      return new Change(StockRules.Reason.OPENING, by, "", null, null);
+      return new Change(StockRules.Reason.OPENING, by, "", null, null, null);
     }
 
     static Change byHand(
         StockRules.Reason reason, BigDecimal by, String note, UUID idempotencyKey) {
-      return new Change(reason, by, note, idempotencyKey, null);
+      return new Change(reason, by, note, idempotencyKey, null, null);
     }
 
     static Change delivered(BigDecimal quantity, long orderId) {
-      return new Change(StockRules.Reason.DELIVERED, quantity.negate(), "", null, orderId);
+      return new Change(StockRules.Reason.DELIVERED, quantity.negate(), "", null, orderId, null);
     }
 
     static Change lotted(BigDecimal by) {
-      return new Change(StockRules.Reason.LOTTED, by, "", null, null);
+      return new Change(StockRules.Reason.LOTTED, by, "", null, null, null);
+    }
+
+    /** What a run made; the key is the run's. */
+    static Change produced(BigDecimal quantity, long runId) {
+      return ofRun(StockRules.Reason.PRODUCED, quantity, runId);
+    }
+
+    /** What went into what a run made. */
+    static Change used(BigDecimal quantity, long runId) {
+      return ofRun(StockRules.Reason.USED, quantity, runId);
+    }
+
+    private static Change ofRun(StockRules.Reason reason, BigDecimal quantity, long runId) {
+      return new Change(reason, reason.change(quantity), "", null, null, runId);
     }
 
     /** Less of this much, for the same reason. */
     private Change part(BigDecimal quantity) {
-      return new Change(reason, quantity.negate(), note, idempotencyKey, orderId);
+      return new Change(
+          reason, quantity.negate(), note, idempotencyKey, orderId, productionRunId);
     }
   }
 
@@ -159,6 +179,7 @@ public class StockLevels {
     movement.note = change.note();
     movement.orderId = change.orderId();
     movement.lotId = lot;
+    movement.productionRunId = change.productionRunId();
     movement.actorUserId = caller.userId();
     movement.at = at;
     movement.idempotencyKey = change.idempotencyKey();

@@ -119,13 +119,17 @@ public class Stock {
             key,
             m -> m.lotId == null && m.change.compareTo(by) == 0,
             (level, at) -> {
-              if (product.lotsTracked && reason.adds())
-                throw Refusal.conflict("This product is tracked by lot: receive into a lot");
-              if (product.lotsTracked)
-                LotRules.checkWithoutLot(levels.withoutLot(level), quantity);
+              if (product.lotsTracked) checkByLot(level, reason, quantity);
               else within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
               return levels.move(level, key.change(by), caller, at);
             }));
+  }
+
+  /** Of a product tracked by lot, only goods in no lot are adjusted, and none are added to them. */
+  private void checkByLot(StockLevel level, StockRules.Reason reason, BigDecimal quantity) {
+    if (reason.adds())
+      throw Refusal.conflict("This product is tracked by lot: receive into a lot");
+    LotRules.checkWithoutLot(levels.withoutLot(level), quantity);
   }
 
   /**

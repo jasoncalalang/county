@@ -1924,13 +1924,16 @@ components:
           type: number
           description: On hand less what is in its lots; below 0 when more left than
             the lots held
+        expired:
+          type: number
+          description: "What is in lots whose last day was before today, in Manila"
         committed:
           type: number
           description: What placed and confirmed orders hold
         available:
           type: number
-          description: On hand less committed; below 0 when more is promised than
-            there is
+          description: On hand less expired and committed; below 0 when more is promised
+            than can be sold
         reorderPoint:
           type:
           - number

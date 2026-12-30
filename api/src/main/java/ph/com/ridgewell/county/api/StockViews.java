@@ -29,6 +29,7 @@ final class StockViews {
         r.lotsTracked(),
         Quantity.wire(r.onHand()),
         Quantity.wire(r.withoutLot()),
+        Quantity.wire(r.expired()),
         Quantity.wire(r.committed()),
         Quantity.wire(r.available()),
         r.reorderPoint() == null ? null : Quantity.wire(r.reorderPoint()),

@@ -84,9 +84,9 @@ public final class Results {
 
   /**
    * The stock of one variant, whose id it has, in its product's base unit: what is on hand, what
-   * open orders hold of it and what is left, and what of it is in no lot, which may be below 0. It
-   * is active when its product is in use too. The
-   * reorder point is null for none.
+   * of it is in no lot, which may be below 0, what of it is expired, what open orders hold of it
+   * and what is left to sell. It is active when its product is in use too. The reorder point is
+   * null for none.
    */
   public record StockRow(
       long id,
@@ -98,6 +98,7 @@ public final class Results {
       boolean lotsTracked,
       BigDecimal onHand,
       BigDecimal withoutLot,
+      BigDecimal expired,
       BigDecimal committed,
       BigDecimal available,
       BigDecimal reorderPoint,

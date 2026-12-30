@@ -135,8 +135,13 @@ public final class Views {
               description =
                   "On hand less what is in its lots; below 0 when more left than the lots held")
           BigDecimal withoutLot,
+      @Schema(description = "What is in lots whose last day was before today, in Manila")
+          BigDecimal expired,
       @Schema(description = "What placed and confirmed orders hold") BigDecimal committed,
-      @Schema(description = "On hand less committed; below 0 when more is promised than there is")
+      @Schema(
+              description =
+                  "On hand less expired and committed; below 0 when more is promised than can be"
+                      + " sold")
           BigDecimal available,
       @Schema(nullable = true, description = "Order again at this much available; null for none")
           BigDecimal reorderPoint,

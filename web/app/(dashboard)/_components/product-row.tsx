@@ -1,6 +1,7 @@
 "use client";
 // One product of the Products page, as a table row and as a card on a phone. Both hold the same
 // cells, which edit in place for the owner and are plain text for staff.
+import Link from "next/link";
 import type { ProductEditInput, ProductView, UnitView } from "@/lib/api-types";
 import { lotControl } from "@/lib/dashboard/lots";
 import {
@@ -174,6 +175,9 @@ function RowActions(props: Props) {
       {single && <VariantsButton {...props} />}
       <TrackingButton {...props} />
       <LotsButton {...props} />
+      <Link href={`/products/${product.id}/recipe`} className={ui.textButton} aria-label={`Recipe of ${product.name}`}>
+        Recipe
+      </Link>
     </span>
   );
 }

@@ -5,6 +5,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.RecipeShop.part;
 import static ph.com.ridgewell.county.api.StockShop.line;
 
 import io.agroal.api.AgroalDataSource;
@@ -542,6 +543,41 @@ class StockListApiTest {
         .body("items.lotId", contains(is((int) dated), is((int) both), nullValue()))
         .body("items.lotCode", contains(is(""), is("A1"), nullValue()))
         .body("items.lotExpiresOn", contains(is("2027-02-15"), is("2027-02-20"), nullValue()));
+  }
+
+  // Plan PI13, B16
+  @Test
+  @TestSecurity(
+      user = "stock-history-run",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history-run")})
+  void aMovementOfARunSaysWhichAndAnyOtherSaysNone() throws SQLException {
+    var s = shop("stock-history-run");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "0");
+      StockShop.track(c, s.loose(), "0");
+    }
+    StockApi.adjust(s.plain(), "received", "2")
+        .then()
+        .statusCode(201)
+        .body("movement", hasEntry("productionRunId", null));
+    int run =
+        ProductionApi.record(ProductionApi.made(s.plain(), "40", part(s.loose(), "2.5")))
+            .then()
+            .statusCode(201)
+            .extract()
+            .path("id");
+    StockApi.movements(s.plain(), "")
+        .then()
+        .statusCode(200)
+        .body("items.reason", contains("produced", "received"))
+        .body("items.change", contains(40, 2))
+        .body("items.productionRunId", contains(is(run), nullValue()));
+    StockApi.movements(s.loose(), "")
+        .then()
+        .body("items.reason", contains("used"))
+        .body("items.change", contains(-2.5f))
+        .body("items.productionRunId", contains(run));
   }
 
   // Plan PI12, F1: a release rolled back to reads what the one after it wrote (ADR 0009).

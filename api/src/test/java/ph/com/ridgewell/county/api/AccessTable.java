@@ -43,6 +43,8 @@ final class AccessTable {
           "POST quotes/{id}/cancel",
           "GET production-run",
           "POST production-runs",
+          "GET production-runs",
+          "GET production-runs/{id}",
           "GET products",
           "GET products/{id}/stock",
           "GET products/{id}/variants/{variantId}/recipe",

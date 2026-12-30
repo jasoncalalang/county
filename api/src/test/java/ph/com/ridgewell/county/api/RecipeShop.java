@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.UUID;
 
 /**
  * The shop of {@link StockShop} that makes its Tocino: Pork and Sugar by the Kilo, Casing by the pc
@@ -68,6 +69,22 @@ record RecipeShop(
           part.quantity(),
           recipe);
     return recipe;
+  }
+
+  /** What this person made of a variant, today and of nothing that went in; its id. */
+  static long run(Connection c, long made, long actor, String produced) throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "INSERT INTO production_run(tenant_id,variant_id,product_name,variant_label,unit_name,"
+                + "produced,actor_user_id,at,idempotency_key) SELECT v.tenant_id, v.id, p.name,"
+                + " v.label, u.name, ?::numeric, ?, now(), ? FROM product_variant v JOIN product p"
+                + " ON p.id = v.product_id JOIN unit u ON u.id = p.unit_id WHERE v.id = ?"
+                + " RETURNING id",
+            produced,
+            actor,
+            UUID.randomUUID(),
+            made));
   }
 
   /** Has 48 Pack of the 250 g made from 10 Kilo of Pork, 1.5 of Sugar and 50 pc of Casing. */

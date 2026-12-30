@@ -501,7 +501,11 @@ class ResourceStructureTest {
   @Test
   void whatThereIsToMakeAndWhatWasMadeAreOnlyInTheProductionResource() {
     assertEquals(
-        Set.of("GET production-run", "POST production-runs"),
+        Set.of(
+            "GET production-run",
+            "POST production-runs",
+            "GET production-runs",
+            "GET production-runs/{id}"),
         operations("OwnerProductionResource"));
     Class<?> resource = load(API + "OwnerProductionResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

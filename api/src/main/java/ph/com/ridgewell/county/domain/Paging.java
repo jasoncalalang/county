@@ -42,6 +42,9 @@ public final class Paging {
   /** The movements of a variant come by id, newest first. */
   public record MovementKey(long id) {}
 
+  /** What was made comes by id, newest first. */
+  public record RunKey(long id) {}
+
   /**
    * A page from the rows a query read with {@code limit + 1} as its limit. The extra row only says
    * that there is a next page: it is not returned, and the key of the last row returned is the

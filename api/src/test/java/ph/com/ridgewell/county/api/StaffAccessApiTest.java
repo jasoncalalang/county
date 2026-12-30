@@ -137,7 +137,8 @@ class StaffAccessApiTest {
       long sellingUnit,
       long lot,
       long order,
-      long ingredient) {}
+      long ingredient,
+      long run) {}
 
   private World world(String ownerSubject, String staffSubject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -172,7 +173,8 @@ class StaffAccessApiTest {
           SellingUnitFixtures.base(c, product),
           emptyLot(c, variant),
           deliveredOrder(c, tenant, reseller),
-          RecipeShop.notForSale(c, tenant, "Pork", "kg").variant());
+          RecipeShop.notForSale(c, tenant, "Pork", "kg").variant(),
+          RecipeShop.run(c, variant, AuditRows.owner(c, tenant), "5"));
     }
   }
 
@@ -802,6 +804,7 @@ class StaffAccessApiTest {
             "/api/"
                 + parts[1]
                     .replace("orders/{id}", "orders/" + w.order)
+                    .replace("production-runs/{id}", "production-runs/" + w.run)
                     .replace("{id}", String.valueOf(w.product))
                     .replace("{variantId}", String.valueOf(w.variant))
                     .replace("{lotId}", String.valueOf(w.lot))
@@ -817,7 +820,8 @@ class StaffAccessApiTest {
       throws SQLException {
     World w = world("access-staff-stock-owner", "access-staff-stock");
     World other = world("access-staff-stock-other", "access-staff-stock-other-staff");
-    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0);
+    World nowhere =
+        new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0, 0);
     String before = everythingOf(w);
     String ofOther = everythingOf(other);
     for (String operation : STOCK)
@@ -879,7 +883,8 @@ class StaffAccessApiTest {
       throws SQLException {
     World w = world("access-staff-lots-owner", "access-staff-lots");
     World other = world("access-staff-lots-other", "access-staff-lots-other-staff");
-    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0);
+    World nowhere =
+        new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0, 0);
     try (Connection c = source.getConnection()) {
       StockShop.track(c, w.variant, "0");
     }
@@ -985,7 +990,8 @@ class StaffAccessApiTest {
       throws SQLException {
     World w = world("access-staff-recipes-owner", "access-staff-recipes");
     World other = world("access-staff-recipes-other", "access-staff-recipes-other-staff");
-    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0);
+    World nowhere =
+        new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0, 0);
     String before = everythingOf(w);
     String ofOther = everythingOf(other);
     for (String operation : OWNERS_RECIPES)
@@ -1013,7 +1019,9 @@ class StaffAccessApiTest {
       List.of(
           "GET products/{id}/variants/{variantId}/recipe",
           "GET production-run",
-          "POST production-runs");
+          "POST production-runs",
+          "GET production-runs",
+          "GET production-runs/{id}");
 
   // Plan PI13, A28 and A29: StaffRemovalApiTest leaves the recipes to the walks here.
   @Test

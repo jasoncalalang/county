@@ -107,9 +107,22 @@ class PageParamsApiTest {
               b64("[\"s\",\"1\",2]"),
               b64("[\"s\",1,null]")));
 
+  /** Its cursor has the letter of the resellers' and one part less. */
+  private static final Listing RUNS =
+      new Listing(
+          "/api/production-runs",
+          b64("[\"r\",\"rosa\",1]"),
+          List.of(
+              b64("[\"r\",0]"),
+              b64("[\"r\",-1]"),
+              b64("[\"r\",\"1\"]"),
+              b64("[\"r\",1,2]"),
+              b64("[\"r\"]"),
+              b64("[\"r\",null]")));
+
   /** The lists that take a limit and a cursor. */
   private static final List<Listing> LISTS =
-      List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES, AUDIT, STOCK);
+      List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES, AUDIT, STOCK, RUNS);
 
   /** The lists that also take a search. */
   private static final List<Listing> SEARCHED = List.of(PRODUCTS, RESELLERS, ORDERS, QUOTES);

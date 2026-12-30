@@ -49,6 +49,15 @@ final class ProductionApi {
         .post("/api/production-runs");
   }
 
+  /** A page of what was made, with this query. */
+  static Response page(String query) {
+    return given().basePath("").get("/api/production-runs" + query);
+  }
+
+  static Response run(long id) {
+    return given().basePath("").get("/api/production-runs/" + id);
+  }
+
   /** What a run moved, in that order, as {@code "reason product lot change"}. */
   static List<String> moved(Connection c, long run) throws SQLException {
     return TestSql.rows(

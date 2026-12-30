@@ -176,4 +176,15 @@ final class Cursors {
           1,
           key -> List.of(key.id()),
           parts -> id(parts.get(0)).map(Paging.MovementKey::new));
+
+  static final Codec<Paging.RunKey> RUNS =
+      new Codec<>(
+          "r",
+          1,
+          key -> {
+            throw new UnsupportedOperationException();
+          },
+          parts -> {
+            throw new UnsupportedOperationException();
+          });
 }

@@ -22,6 +22,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
@@ -233,5 +234,89 @@ class ProductionApiTest {
     try (Connection c = source.getConnection()) {
       assertEquals(List.of("used Sugar none -2"), moved(c, recorded(answer)));
     }
+  }
+
+  // B35
+  @Test
+  @TestSecurity(
+      user = "production-every-ingredient",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-every-ingredient")})
+  void anIngredientOfTheRecipeThatWasNotSentIsOnTheRunAsNotUsed() throws SQLException {
+    var r = shop("production-every-ingredient");
+    var sent = new RecipeShop.Part[] {
+      part(r.sugar().variant(), "3"), part(r.casing().variant(), "100")
+    };
+    var answer = ProductionApi.record(made(r.shop().small(), "96", sent));
+    answer
+        .then()
+        .statusCode(201)
+        .body("lines.productName", contains("Pork", "Sugar", "Casing"))
+        .body("lines.unitName", contains("Kilo", "Kilo", "pc"))
+        .body("lines.planned", contains(20, 3, 100))
+        .body("lines.used", contains(0, 3, 100));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("produced Tocino none 96", "used Sugar none -3", "used Casing none -100"),
+          moved(c, recorded(answer)));
+      // Added by the owner after the dialog was opened.
+      TestSql.execute(
+          c,
+          "INSERT INTO recipe_line(tenant_id,recipe_id,made_variant_id,ingredient_variant_id,"
+              + "quantity) SELECT tenant_id, id, variant_id, ?, 2 FROM recipe WHERE variant_id = ?",
+          r.vinegar().variant(),
+          r.shop().small());
+    }
+    var later = ProductionApi.record(made(r.shop().small(), "96", sent));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("Pork 20 0", "Sugar 3 3", "Casing 100 100", "Vinegar 4 0"),
+          lines(c, recorded(later)));
+    }
+  }
+
+  // B9
+  @Test
+  @TestSecurity(
+      user = "production-short",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-short")})
+  void moreOfAnIngredientThanIsOnHandIsUsedAndLeavesLessThanNothing() throws SQLException {
+    var r = shop("production-short");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, r.pork().variant(), "3");
+    }
+    ProductionApi.record(made(r.shop().small(), "24", part(r.pork().variant(), "5")))
+        .then()
+        .statusCode(201);
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("used -5 -2"), StockShop.movements(c, r.pork().variant()));
+    }
+  }
+
+  // B11
+  @Test
+  @TestSecurity(
+      user = "production-most",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-most")})
+  void moreThanMayBeOnHandIsRefusedOnWhatWasMade() throws SQLException {
+    var r = shop("production-most");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, r.shop().small(), "9999990");
+    }
+    ProductionApi.record(made(r.shop().small(), "10", part(r.pork().variant(), "2")))
+        .then()
+        .statusCode(422)
+        .body("errors", is(Map.of("produced", "On hand would be above 9999999.999")));
+    try (Connection c = source.getConnection()) {
+      assertEquals(0, ProductionApi.runs(c, r.tenant()));
+      assertEquals(List.of(), StockShop.movements(c, r.pork().variant()));
+    }
+    ProductionApi.record(made(r.shop().small(), "9", part(r.pork().variant(), "2")))
+        .then()
+        .statusCode(201);
+    // Of what is not tracked nothing is on hand, so there is nothing to pass.
+    ProductionApi.record(made(r.shop().plain(), "9999999")).then().statusCode(201);
   }
 }

@@ -235,7 +235,8 @@ class OpenApiContractTest {
           "delete /api/staff/invitations/{id}",
           "delete /api/staff/{id}",
           "post /api/invitations/{id}/accept",
-          "delete /api/settings/delivery-calendar/blackouts/{date}");
+          "delete /api/settings/delivery-calendar/blackouts/{date}",
+          "delete /api/products/{id}/variants/{variantId}/recipe");
 
   @Test
   @SuppressWarnings("unchecked")

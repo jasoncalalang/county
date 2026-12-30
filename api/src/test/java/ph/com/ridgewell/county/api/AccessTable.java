@@ -70,6 +70,7 @@ final class AccessTable {
           "POST products",
           "POST products/not-for-sale",
           "PUT products/{id}/variants/{variantId}/recipe",
+          "DELETE products/{id}/variants/{variantId}/recipe",
           "PUT products/{id}",
           "POST price-tiers",
           "PUT price-tiers/{id}",

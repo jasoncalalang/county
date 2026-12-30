@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.RecipeApi.made;
+import static ph.com.ridgewell.county.api.RecipeApi.remove;
 import static ph.com.ridgewell.county.api.RecipeApi.save;
 import static ph.com.ridgewell.county.api.RecipeShop.part;
 
@@ -96,5 +97,34 @@ class AuditRecipeApiTest {
         .statusCode(200)
         .body("items.productName", contains("Tocino", "Tocino", "Tocino"))
         .body("items.variantLabel", contains("250 g", "250 g", "250 g"));
+  }
+
+  // A31
+  @Test
+  @TestSecurity(
+      user = "audit-recipe-removed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-recipe-removed")})
+  void aRemovalIsRecordedOnce() throws SQLException {
+    var r = shop("audit-recipe-removed");
+    var s = r.shop();
+    try (Connection c = source.getConnection()) {
+      r.tocino(c);
+    }
+    clock.pin(AT);
+    remove(s.tocino(), s.small()).then().statusCode(204);
+    remove(s.tocino(), s.small()).then().statusCode(204);
+    remove(s.tocino(), s.large()).then().statusCode(204);
+    try (Connection c = source.getConnection()) {
+      var entry = AuditRows.only(c, s.tenant());
+      assertEquals("recipe_removed", entry.get("action"));
+      assertEquals(s.tocino(), AuditRows.id(entry, "product_id"));
+      assertEquals(s.small(), AuditRows.id(entry, "variant_id"));
+      assertEquals(AuditRows.owner(c, s.tenant()), AuditRows.id(entry, "actor_user_id"));
+      assertEquals(AT, AuditRows.instant(entry.get("at")));
+    }
+    assertEquals(
+        List.of(List.of("recipe_yield 48 -> null", "recipe_ingredients null -> null")),
+        changes(r));
   }
 }

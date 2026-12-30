@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.RecipeApi.made;
 import static ph.com.ridgewell.county.api.RecipeApi.recipe;
+import static ph.com.ridgewell.county.api.RecipeApi.remove;
 import static ph.com.ridgewell.county.api.RecipeApi.save;
 import static ph.com.ridgewell.county.api.RecipeShop.part;
 
@@ -321,5 +322,41 @@ class RecipeApiTest {
     save(s.puto(), s.plain(), made("10", part(s.small(), "1"))).then().statusCode(200);
     // Nor is another variant of the same product itself.
     save(s.tocino(), s.large(), made("10", part(s.small(), "2"))).then().statusCode(200);
+  }
+
+  // A20
+  @Test
+  @TestSecurity(
+      user = "recipe-removed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-removed")})
+  void aRecipeIsRemovedWithItsLinesAndRemovingNoneIsTheSame() throws SQLException {
+    var r = shop("recipe-removed");
+    var s = r.shop();
+    try (Connection c = source.getConnection()) {
+      r.tocino(c);
+      RecipeShop.recipe(c, s.large(), "10", part(s.small(), "2"));
+    }
+    var before = stored(s.tenant());
+    for (var unknown :
+        List.of(
+            remove(Long.MAX_VALUE, s.small()),
+            remove(s.tocino(), Long.MAX_VALUE),
+            remove(s.puto(), s.small())))
+      unknown.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, stored(s.tenant()));
+    for (int time = 0; time < 2; time++) {
+      remove(s.tocino(), s.small()).then().statusCode(204);
+      recipe(s.tocino(), s.small())
+          .then()
+          .statusCode(200)
+          .body("yield", nullValue())
+          .body("lines.size()", is(0));
+    }
+    recipe(s.tocino(), s.large()).then().statusCode(200).body("yield", is(10));
+    save(s.tocino(), s.small(), made("48", part(r.pork().variant(), "10")))
+        .then()
+        .statusCode(200)
+        .body("lines.size()", is(1));
   }
 }

@@ -968,7 +968,10 @@ class StaffAccessApiTest {
 
   /** Plan PI13, A28: what only the owner does with recipes and what goes into them. */
   private static final List<String> OWNERS_RECIPES =
-      List.of("POST products/not-for-sale", "PUT products/{id}/variants/{variantId}/recipe");
+      List.of(
+          "POST products/not-for-sale",
+          "PUT products/{id}/variants/{variantId}/recipe",
+          "DELETE products/{id}/variants/{variantId}/recipe");
 
   @Test
   @TestSecurity(

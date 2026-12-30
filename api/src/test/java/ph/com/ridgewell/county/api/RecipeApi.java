@@ -56,4 +56,8 @@ final class RecipeApi {
         .body(body)
         .put(path(product, variant));
   }
+
+  static Response remove(long product, long variant) {
+    return given().basePath("").delete(path(product, variant));
+  }
 }

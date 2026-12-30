@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.RecipeApi.made;
 import static ph.com.ridgewell.county.api.RecipeApi.recipe;
+import static ph.com.ridgewell.county.api.RecipeApi.remove;
 import static ph.com.ridgewell.county.api.RecipeApi.save;
 import static ph.com.ridgewell.county.api.RecipeShop.part;
 
@@ -89,5 +90,24 @@ class RecipeIsolationTest {
     assertEquals(ofA, stored(a));
     assertEquals(ofB, stored(b));
     save(b.shop().tocino(), b.shop().small(), own).then().statusCode(200);
+  }
+
+  // A30
+  @Test
+  @TestSecurity(
+      user = "recipe-iso-removed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-iso-removed")})
+  void aRecipeOfAnotherBusinessIsNotRemoved() throws SQLException {
+    var b = shop("recipe-iso-removed");
+    var a = another();
+    var ofA = stored(a);
+    var ofB = stored(b);
+    notFound(remove(a.shop().tocino(), a.shop().small()));
+    notFound(remove(b.shop().tocino(), a.shop().small()));
+    notFound(remove(a.shop().tocino(), b.shop().small()));
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    remove(b.shop().tocino(), b.shop().small()).then().statusCode(204);
   }
 }

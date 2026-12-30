@@ -601,6 +601,8 @@ public final class Views {
                 "variant_updated",
                 "stock_tracking_started",
                 "stock_tracking_stopped",
+                "lot_tracking_started",
+                "lot_tracking_stopped",
                 "reorder_point_changed",
                 "reseller_tier_changed",
                 "reseller_created",

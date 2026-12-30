@@ -222,7 +222,7 @@ public class Stock {
   }
 
   /** The ids of a product's variants, retired ones too. */
-  private static Set<Long> variants(Product product) {
+  static Set<Long> variants(Product product) {
     return ProductVariant.<ProductVariant>list(
             "tenantId = ?1 and productId = ?2", product.tenantId, product.id)
         .stream()

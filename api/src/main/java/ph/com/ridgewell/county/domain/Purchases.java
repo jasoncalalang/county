@@ -139,6 +139,10 @@ public final class Purchases {
   /** What came of a line and what the screen showed as received of it, as it was typed. */
   public record ArrivedLine(long lineId, BigDecimal baseQuantity, BigDecimal expectedReceived) {}
 
-  /** Goods that came at once; the reference is null for what was left out. */
-  public record Arrival(String reference, List<ArrivedLine> lines, UUID idempotencyKey) {}
+  /** Goods that came at once; the reference without the space around it, empty for none. */
+  public record Arrival(String reference, List<ArrivedLine> lines, UUID idempotencyKey) {
+    public Arrival {
+      reference = reference == null ? "" : reference.trim();
+    }
+  }
 }

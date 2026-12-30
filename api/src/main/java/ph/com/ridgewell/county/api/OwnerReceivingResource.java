@@ -73,19 +73,23 @@ public class OwnerReceivingResource {
   @Path("receiving/{purchaseOrderId}/receipts")
   @Operation(description = "Goods that came, which are added to the stock of each product")
   @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = ReceivingViews.Receiving.class)))
+  @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = ReceivingViews.Receiving.class)))
   @APIResponse(
       responseCode = "409",
       description =
-          "The purchase order is not ordered, or goods were received of a line since it was shown")
+          "The purchase order is not ordered, goods were received of a line since it was shown, or"
+              + " the key was used for another receipt")
   public Response receive(
       @PathParam("purchaseOrderId") long purchaseOrderId,
       @NotNull @Valid PurchaseInputs.PurchaseReceipt input) {
-    return Response.status(201)
-        .entity(
-            ReceivingViews.receiving(
-                receiving.receive(subject(), purchaseOrderId, input.toRequest())))
+    var outcome = receiving.receive(subject(), purchaseOrderId, input.toRequest());
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(ReceivingViews.receiving(outcome.order()))
         .build();
   }
 }

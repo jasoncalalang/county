@@ -27,6 +27,9 @@ import ph.com.ridgewell.county.domain.StockRules;
  */
 @ApplicationScoped
 public class Receiving {
+  /** A purchase order and what came of it by now, for a replay with nothing received again. */
+  public record Outcome(boolean replay, Purchases.Receiving order) {}
+
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject Tenants tenants;
@@ -36,14 +39,17 @@ public class Receiving {
 
   /**
    * Writes down what came for an ordered purchase order, and adds what is tracked of it to what is
-   * on hand.
+   * on hand. The key is read under the purchase order's lock and before every refusal but the
+   * 404 of a purchase order that is not there, so a replay is answered whatever became of it since.
    */
   @Transactional
-  public Purchases.Receiving receive(String subject, long id, Purchases.Arrival input) {
+  public Outcome receive(String subject, long id, Purchases.Arrival input) {
     var caller = tenants.caller(subject);
     OrderedGoods.hold(
         caller.tenantId(), id, input.lines().stream().map(line -> line.lineId()).toList());
     var order = PurchaseOrders.held(caller, id);
+    if (ReceivingReplays.received(order, input))
+      return new Outcome(true, ReceivingLists.shown(order));
     PurchaseOrders.moved(order, status -> PurchaseRules.received(status, false));
     var ordered = ordered(order, input.lines());
     checkShown(order, input.lines());
@@ -58,7 +64,7 @@ public class Receiving {
       if (level != null) move(level, each, receipt, caller);
     }
     PurchaseReceipt.flush();
-    return ReceivingLists.shown(order);
+    return new Outcome(false, ReceivingLists.shown(order));
   }
 
   /** The lines of a purchase order by id; one of these that is not of it is not found. */
@@ -128,7 +134,7 @@ public class Receiving {
     var receipt = new PurchaseReceipt();
     receipt.tenantId = order.tenantId;
     receipt.poId = order.id;
-    receipt.reference = input.reference() == null ? "" : input.reference().trim();
+    receipt.reference = input.reference();
     receipt.actorUserId = caller.userId();
     receipt.at = at;
     receipt.idempotencyKey = input.idempotencyKey();

@@ -41,7 +41,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   function move(variantId, { reason, after, note = "", order = null, key = null, lot = null }) {
     const level = levelOf(variantId);
     const { movements } = db().stock;
-    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, ...actor(), lotId: lot?.id ?? null, lotCode: lot?.code ?? null, lotExpiresOn: lot?.expiresOn ?? null };
+    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null, lotCode: lot?.code ?? null, lotExpiresOn: lot?.expiresOn ?? null };
     level.onHand = after;
     if (lot) lot.onHand = movement.lotAfter = three(lot.onHand + movement.change);
     movements.push(movement);
@@ -174,6 +174,11 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     "POST stock-tracking/stop": stop,
   };
 
+  const OF_LOT = {
+    ...lots.ofLot,
+    "GET movements": (res, lot, input, url) => pageOf(res, url, db().stock.movements.filter((m) => m.lotId === lot.id), MOVEMENT_LIST),
+  };
+
   return {
     /** Whether the path is one of stock's. */
     owns: (path) => /^\/(stock|lots)(\/|$)/.test(path) || /^\/products\/\d+\/(stock(-tracking\/|$)|lot-tracking\/)/.test(path),
@@ -183,11 +188,11 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
       if (db().legacy) return problem(res, 404, "Not found");
       if (req.method === "GET" && path === "/stock") return list(res, url);
       if (req.method === "GET" && path === "/lots/expiring") return lots.expiring(res, url);
-      const [, area, id, rest] = /^\/(stock|products|lots)\/(\d+)\/(.+)$/.exec(path) ?? [];
+      const [, area, id, rest = "lot"] = /^\/(stock|products|lots)\/(\d+)(?:\/(.+))?$/.exec(path) ?? [];
       if (area === "lots") {
         const lot = lots.lotBy(Number(id));
-        const operation = lots.ofLot[`${req.method} ${rest}`];
-        return lot && operation ? operation(res, lot, input ?? {}) : problem(res, 404, "Not found");
+        const operation = OF_LOT[`${req.method} ${rest}`];
+        return lot && operation ? operation(res, lot, input ?? {}, url) : problem(res, 404, "Not found");
       }
       const variant = area === "stock";
       const known = variant ? productOf(Number(id)) : db().products.find((p) => p.id === Number(id));

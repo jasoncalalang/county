@@ -134,7 +134,7 @@ export function fakeLots(db, { send, problem, field, now, today, stock }) {
   return {
     ofVariant: { "GET lots": (res, id) => send(res, 200, { items: ofVariant(id).map(view) }), "POST lots": (res, id, url, input) => receive(res, id, input), "POST sorts": (res, id, url, input) => sort(res, id, input) },
     ofProduct: { "POST lot-tracking/start": start, "POST lot-tracking/stop": stop },
-    ofLot: { "POST removals": remove, "POST counts": count },
+    ofLot: { "GET lot": (res, lot) => send(res, 200, detail(lot)), "POST removals": remove, "POST counts": count },
     expiring,
     lotBy,
     view,

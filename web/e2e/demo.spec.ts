@@ -5315,6 +5315,50 @@ for (const width of [1280, PHONE]) {
   });
 }
 
+for (const width of [1280, PHONE]) {
+  test(`a lot at ${width} px: its page says what it holds, where it came from and which reseller received of it`, async ({ browser, baseURL, request }) => {
+    const { link, productId, variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    const a1 = await receiveLot(request, variantId, "A1", "2027-02-20", 5);
+    await receiveLot(request, variantId, "OLD", "2027-02-13", 2);
+    const order = await placeOrder(request, link, [["Tocino", 3]]);
+    await confirmOrder(request, order);
+    await deliverOrder(request, order);
+    expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+
+    await page.goto(`/stock/${variantId}?product=${productId}`);
+    const delivered = movedLine(page, /Delivered order #1 to Aling Rosa.*-3/);
+    await expect(delivered.getByRole("link", { name: "A1, expires 20 Feb 2027" })).toHaveAttribute("href", `/stock/lots/${a1}`);
+    await lotLine(page, "A1, expires 20 Feb 2027").getByRole("link", { name: "A1, expires 20 Feb 2027" }).click();
+    await expect(page).toHaveURL(new RegExp(`/stock/lots/${a1}$`));
+    await expect(page.getByRole("heading", { name: "A1, expires 20 Feb 2027", level: 1 })).toBeVisible();
+    await expect(page.getByText("2 kg in this lot")).toBeVisible();
+    await expect(page.getByText("Expires in 6 days")).toBeVisible();
+    await expect(movedLine(page, /Received.*\+5/)).toBeVisible();
+    await expect(movedLine(page, /First count/)).toHaveCount(0);
+    await expect(movedLine(page, /Delivered order #1 to Aling Rosa.*-3/).getByRole("link", { name: "order #1" })).toHaveAttribute("href", `/orders/${order}`);
+    await expect(page.getByRole("button", { name: "Correct" })).toHaveCount(0);
+    await expectFits(page, "a lot's page");
+    await shot(page, `lot-page-${width}`);
+    await page.getByRole("link", { name: "Tocino", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/stock/${variantId}\\?product=${productId}$`));
+
+    await page.goto("/stock/expiring");
+    await lineOf(page, "OLD, expires 13 Feb 2027").getByRole("link", { name: "OLD, expires 13 Feb 2027" }).click();
+    await expect(page.getByRole("heading", { name: "OLD, expires 13 Feb 2027", level: 1 })).toBeVisible();
+    await expect(page.getByText("Expired", { exact: true })).toBeVisible();
+
+    for (const nobodys of ["99999", "abc"]) {
+      await page.goto(`/stock/lots/${nobodys}`);
+      await expect(page.getByRole("heading", { name: "Lot not found" })).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
 test("expiring: says when nothing expires, and when the API is of a release before the list", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, STAFF_SEED);
   const page = await signedIn(browser, baseURL!);

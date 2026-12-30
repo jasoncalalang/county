@@ -86,7 +86,7 @@ function VariantStock({ variantId, productId }: { variantId: number; productId: 
             <h2 id="stock-lots" className={ui.heading}>
               Lots
             </h2>
-            {stock.tracked && ofLots.receive(row)}
+            {stock.tracked && ofLots.intoLot(row)}
           </div>
           {inNone && <p className={(row.withoutLot ?? 0) < 0 ? ui.warnText : ui.small}>{inNone}</p>}
           <LotsTable lots={lots.items} buttons={(lot) => stock.tracked && ofLots.buttons(row, lot)} />

@@ -1,5 +1,5 @@
 "use client";
-// Asks before a selling unit gets its first price (plan PI13): that puts it on sale to every reseller.
+// Asks before a selling unit gets its first price (plan PI13): that puts it on sale.
 import { useState } from "react";
 import type { ProductView, SellingUnitView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";

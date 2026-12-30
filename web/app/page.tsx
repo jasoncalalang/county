@@ -1,5 +1,7 @@
+import Image from "next/image";
 import { Suspense } from "react";
 import { signIn } from "@/auth";
+import logo from "./_brand/county-logo.svg";
 import ui from "./ui.module.css";
 import { SignInNotice } from "./sign-in-notice";
 
@@ -13,7 +15,9 @@ export default function SignIn() {
   return (
     <main className={ui.centered}>
       <form action={continueWithGoogle} className={`${ui.card} ${ui.signIn}`}>
-        <h1 className={ui.brand}>county</h1>
+        <h1 className={ui.brand}>
+          <Image src={logo} alt="county" loading="eager" />
+        </h1>
         <p>Sign in to your business</p>
         <Suspense>
           <SignInNotice />

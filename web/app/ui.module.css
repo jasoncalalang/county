@@ -265,6 +265,12 @@ button:disabled {
   font-weight: 600;
   margin: 0;
 }
+.brand img {
+  display: block;
+  width: auto;
+  height: 56px;
+  margin: 0 auto;
+}
 .dialog {
   width: min(400px, calc(100vw - 32px));
   border: 1px solid var(--border);

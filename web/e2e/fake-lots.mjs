@@ -12,12 +12,13 @@ const firstToExpire = (a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresO
 
 /** Lots over the fake's records; `today` answers the day in Manila, and `stock` is what fake-stock.mjs does with a level. */
 export function fakeLots(db, { send, problem, field, today, stock }) {
-  const { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView } = stock;
+  const { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move } = stock;
   const ofVariant = (variantId) => db().stock.lots.filter((lot) => lot.variantId === variantId && lot.onHand > 0).sort(firstToExpire);
   const lotBy = (id) => db().stock.lots.find((lot) => lot.id === id);
   const expired = ({ expiresOn }) => expiresOn !== null && expiresOn < today();
   const view = (lot) => ({ ...lot, expired: expired(lot), daysLeft: lot.expiresOn && (Date.parse(lot.expiresOn) - Date.parse(today())) / 86_400_000 });
-  const inLots = (variantId) => three(ofVariant(variantId).reduce((sum, lot) => sum + lot.onHand, 0));
+  const sum = (lots) => three(lots.reduce((all, lot) => all + lot.onHand, 0));
+  const inLots = (variantId) => sum(ofVariant(variantId));
 
   /** The API's word against the date off a pack, or null. */
   function dateProblem(expiresOn) {
@@ -83,7 +84,11 @@ export function fakeLots(db, { send, problem, field, today, stock }) {
   }
   function stop(res, product) {
     if (!product.lotsTracked) return problem(res, 409, "Lots are not tracked for this product");
-    if (product.variants.some(({ id }) => inLots(id) > 0)) return problem(res, 409, "Empty the lots first");
+    for (const lot of product.variants.flatMap(({ id }) => ofVariant(id))) {
+      const { onHand } = levelOf(lot.variantId);
+      move(lot.variantId, { reason: "lotted", after: three(onHand - lot.onHand), lot });
+      move(lot.variantId, { reason: "lotted", after: onHand });
+    }
     product.lotsTracked = false;
     return send(res, 200, productView(product));
   }
@@ -95,6 +100,7 @@ export function fakeLots(db, { send, problem, field, today, stock }) {
     lotBy,
     view,
     inLots,
+    expiredOf: (variantId) => sum(ofVariant(variantId).filter(expired)),
     /** Which lots a delivery takes and how much of each, and the rest, which no lot covers. */
     pick(variantId, quantity) {
       let withoutLot = quantity;

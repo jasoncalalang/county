@@ -5094,7 +5094,7 @@ for (const width of [1280, PHONE]) {
     await receiveLot(request, variantIds[0], "B2", null, 5);
     await page.getByRole("button", { name: "Count", exact: true }).click();
     const whole = page.getByRole("dialog", { name: "Count Tocino" });
-    await expect(whole.getByText("17.5 on hand, 0 promised, 17.5 available")).toBeVisible();
+    await expect(whole.getByText("17.5 on hand, 2 expired, 0 promised, 15.5 available")).toBeVisible();
     await whole.getByLabel("Counted in kg").fill("16.5");
     await whole.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("3 without a lot")).toBeVisible();
@@ -5181,7 +5181,7 @@ for (const width of [1280, PHONE]) {
     await expect(movedLine(page, /Delivered order #1.*-5/)).toContainText("A1, expires 20 Feb 2027");
   });
 
-  test(`lots at ${width} px: a 51st lot and stopping with stock in one are refused in the API's words`, async ({ browser, baseURL, request }) => {
+  test(`lots at ${width} px: a 51st lot is refused in the API's words`, async ({ browser, baseURL, request }) => {
     const { productId, variantId } = await lotBusiness(request);
     await pinDay(request, LOTS_DAY);
     for (let i = 1; i <= 50; i += 1) await receiveLot(request, variantId, `L${i}`, null, 1);
@@ -5197,13 +5197,31 @@ for (const width of [1280, PHONE]) {
     await receive.getByRole("button", { name: "Save" }).click();
     await expect(receive.getByRole("alert")).toHaveText("This variant already has 50 lots with stock");
     await expect(receive.getByLabel("Lot code")).toHaveValue("L51");
+    await expectFits(page, "the refusal");
+  });
 
+  test(`lots at ${width} px: turning lots off says how many expired goods become available, and empties the lots`, async ({ browser, baseURL, request }) => {
+    const { productId, variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    await receiveLot(request, variantId, "A1", "2027-02-20", 5);
+    await receiveLot(request, variantId, "OLD", "2027-02-13", 2);
+    const page = await signedIn(browser, baseURL!, width);
+    await pinDay(request, LOTS_DAY, page);
+    await page.goto("/stock");
+    await expect(lineOf(page, "Tocino")).toContainText("11 on hand, 2 expired, 0 promised, 9 available");
     await page.goto("/products");
     await page.getByRole("button", { name: "Stop lot tracking, Tocino" }).click();
     const off = page.getByRole("dialog", { name: "Stop tracking the lots of Tocino?" });
+    await expect(off.getByText("2 expired kg will count as available again. Write them off first if they must not be sold.")).toBeVisible();
+    await expectFits(page, "the dialog that turns lots off");
+    await shot(page, `lots-off-${width}`);
     await off.getByRole("button", { name: "Stop lot tracking" }).click();
-    await expect(off.getByRole("alert")).toHaveText("Empty the lots first");
-    await expectFits(page, "the refusal");
+    await expect(off).toBeHidden();
+    await page.goto(`/stock/${variantId}?product=${productId}`);
+    await expect(page.getByText("11 on hand, 0 promised, 11 available").first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Lots" })).toHaveCount(0);
+    await expect(movedLine(page, /Sorted into a lot.*-5/)).toContainText("A1, expires 20 Feb 2027");
+    await expect(movedLine(page, /Sorted into a lot.*-2/)).toContainText("OLD, expires 13 Feb 2027");
   });
 }
 

@@ -29,10 +29,11 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   function rowOf(product, variant) {
     const { onHand, reorderPoint } = levelOf(variant.id);
     const promised = committed(variant.id);
-    const available = three(onHand - promised);
+    const expired = lots.expiredOf(variant.id);
+    const available = three(onHand - expired - promised);
     const active = product.active && variant.active;
     const low = product.stockTracked && active && reorderPoint !== null && available <= reorderPoint;
-    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, committed: promised, available, reorderPoint, low, lotsTracked: product.lotsTracked, withoutLot: three(onHand - lots.inLots(variant.id)) };
+    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, expired, committed: promised, available, reorderPoint, low, lotsTracked: product.lotsTracked, withoutLot: three(onHand - lots.inLots(variant.id)) };
   }
   const productView = (p) => ({ productId: p.id, productName: p.name, tracked: p.stockTracked, lotsTracked: p.lotsTracked, unitName: p.unit, fractional: p.fractional, variants: p.variants.map((v) => rowOf(p, v)) });
 
@@ -157,7 +158,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     return send(res, 200, { count: orders.length, items });
   }
 
-  const lots = fakeLots(db, { send, problem, field, today, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView } });
+  const lots = fakeLots(db, { send, problem, field, today, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move } });
   const OF_VARIANT = {
     ...lots.ofVariant,
     "GET movements": (res, id, url) => pageOf(res, url, db().stock.movements.filter((m) => m.variantId === id), MOVEMENT_LIST),

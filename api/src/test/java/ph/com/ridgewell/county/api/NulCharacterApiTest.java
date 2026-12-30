@@ -153,6 +153,12 @@ class NulCharacterApiTest {
     business();
     String rest = "," + inUnit("pack") + ",\"price\":120}";
     refused(json("POST", "/api/products", "{\"name\":\"" + BAD + "\"" + rest), "name");
+    refused(
+        json(
+            "POST",
+            "/api/products/not-for-sale",
+            "{\"name\":\"" + BAD + "\"," + inUnit("kg") + "}"),
+        "name");
     long product =
         json("POST", "/api/products", "{\"name\":\"Ham\"" + rest)
             .then().statusCode(201).extract().jsonPath().getLong("id");

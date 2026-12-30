@@ -67,6 +67,7 @@ final class AccessTable {
     for (String operation :
         new String[] {
           "POST products",
+          "POST products/not-for-sale",
           "PUT products/{id}",
           "POST price-tiers",
           "PUT price-tiers/{id}",
@@ -146,6 +147,7 @@ final class AccessTable {
       case "PUT settings/delivery-calendar/cutoffs" -> "{\"cutoffs\":[]}";
       case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[]}";
       case "POST products" -> product;
+      case "POST products/not-for-sale" -> "{\"unitId\":1,\"name\":\"Walk ingredient\"}";
       case "PUT products/{id}" -> "{\"name\":\"Walk product\",\"unitId\":1}";
       case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
       case "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->

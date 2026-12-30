@@ -25,6 +25,7 @@ class OwnerAuthApiTest {
       Set.of(
           "get /api/products",
           "post /api/products",
+          "post /api/products/not-for-sale",
           "put /api/products/{id}",
           "get /api/stock",
           "get /api/stock/{variantId}/open-orders",

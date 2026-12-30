@@ -33,6 +33,7 @@ final class AuditTable {
   private static Map<String, List<Action>> recorded() {
     Map<String, List<Action>> rows = new LinkedHashMap<>();
     rows.put("POST products", List.of(Action.PRODUCT_CREATED));
+    rows.put("POST products/not-for-sale", List.of(Action.PRODUCT_CREATED));
     rows.put("PUT products/{id}", List.of(Action.PRODUCT_UPDATED));
     rows.put("POST price-tiers", List.of(Action.PRICE_TIER_CREATED));
     rows.put("PUT price-tiers/{id}", List.of(Action.PRICE_TIER_UPDATED));

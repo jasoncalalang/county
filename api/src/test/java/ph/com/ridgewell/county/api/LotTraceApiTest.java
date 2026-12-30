@@ -1,0 +1,143 @@
+package ph.com.ridgewell.county.api;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.StockApi.onOrder;
+import static ph.com.ridgewell.county.api.StockShop.line;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
+
+/** Where a lot came from and who received of it (plan PI12, T1). */
+@QuarkusTest
+class LotTraceApiTest {
+  @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @BeforeEach
+  void pinClock() {
+    clock.pin(manila("2027-02-14T10:00:00"));
+  }
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
+
+  // T1
+  @Test
+  @TestSecurity(
+      user = "lot-trace",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-trace")})
+  void aLotSaysWhatItIsOfAndEveryDeliveryOfItWhoReceivedIt() throws SQLException {
+    StockShop s;
+    long ofRosa;
+    long ofBen;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "lot-trace");
+      StockShop.track(c, s.small(), "0");
+      StockShop.lots(c, s.tocino());
+      ofRosa = s.order(c, "confirmed", line(s.smallPack(), "3"));
+      ofBen = s.order(c, s.ben(), 1, "confirmed", line(s.smallPack(), "2"));
+    }
+    long lot =
+        LotApi.receive(
+                s.small(),
+                LotApi.receipt(
+                    "received", "6", "A1", "2027-02-20", "From the plant", UUID.randomUUID()))
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("lot.id");
+    LotApi.receive(s.small(), "received", "9", "B7", "2027-03-20").then().statusCode(201);
+    onOrder(ofRosa, "deliver").then().statusCode(200);
+    LotApi.remove(lot, "damaged", "1").then().statusCode(201);
+    onOrder(ofBen, "deliver").then().statusCode(200);
+
+    // Nothing is left of it, and it is still what a complaint leads to.
+    LotApi.lot(lot)
+        .then()
+        .statusCode(200)
+        .body("id", is((int) lot))
+        .body("variantId", is((int) s.small()))
+        .body("code", is("A1"))
+        .body("expiresOn", is("2027-02-20"))
+        .body("onHand", is(0))
+        .body("expired", is(false))
+        .body("daysLeft", is(6))
+        .body("productId", is((int) s.tocino()))
+        .body("productName", is("Tocino"))
+        .body("variantLabel", is("250 g"))
+        .body("unitName", is("Pack"))
+        .body("createdAt", is("2027-02-14T02:00:00Z"))
+        .body("size()", is(12));
+    LotApi.movements(lot, "")
+        .then()
+        .statusCode(200)
+        .body("items.reason", contains("delivered", "damaged", "delivered", "received"))
+        .body("items.change", contains(-2, -1, -3, 6))
+        .body("items.lotId", contains((int) lot, (int) lot, (int) lot, (int) lot))
+        .body("items.orderId", contains(is((int) ofBen), nullValue(), is((int) ofRosa), nullValue()))
+        .body("items.orderNumber", contains(is(2), nullValue(), is(1), nullValue()))
+        .body("items.resellerName", contains(is("Ben"), nullValue(), is("Rosa"), nullValue()))
+        .body("items[3].note", is("From the plant"))
+        .body("items[3].actorRole", is("owner"))
+        .body("nextCursor", nullValue());
+    // The variant's history says it too, of the deliveries of every lot.
+    StockApi.movements(s.small(), "?limit=1").then().body("items.resellerName", contains("Ben"));
+  }
+
+  // T1
+  @Test
+  @TestSecurity(
+      user = "lot-trace-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-trace-pages")})
+  void theMovementsOfALotComeInPagesAndABadPageIsRefused() throws SQLException {
+    long lot;
+    try (Connection c = source.getConnection()) {
+      var s = StockShop.make(c, "lot-trace-pages");
+      StockShop.track(c, s.small(), "0");
+      StockShop.lots(c, s.tocino());
+      lot = StockShop.lot(c, s.small(), "A1", null, "10");
+    }
+    LotApi.remove(lot, "lost", "1").then().statusCode(201);
+    LotApi.remove(lot, "lost", "2").then().statusCode(201);
+    String next =
+        LotApi.movements(lot, "?limit=2")
+            .then()
+            .statusCode(200)
+            .body("items.change", contains(-2, -1))
+            .body("nextCursor", notNullValue())
+            .extract()
+            .path("nextCursor");
+    LotApi.movements(lot, "?limit=2&after=" + next)
+        .then()
+        .statusCode(200)
+        .body("items", hasSize(1))
+        .body("items.change", contains(10))
+        .body("nextCursor", nullValue());
+    for (String bad : new String[] {"limit=0", "limit=201", "limit=abc", "limit="})
+      LotApi.movements(lot, "?" + bad).then().statusCode(422).body("errors.keySet()", containsInAnyOrder("limit"));
+    for (String bad : new String[] {"after=", "after=x", "after=!!!"})
+      LotApi.movements(lot, "?" + bad).then().statusCode(422).body("errors.keySet()", containsInAnyOrder("after"));
+  }
+}

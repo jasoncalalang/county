@@ -111,17 +111,21 @@ class LotIsolationTest {
       user = "lot-iso-lot",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-lot")})
-  void aLotOfAnotherBusinessIsNotChanged() throws SQLException {
+  void aLotOfAnotherBusinessIsNotReadOrChanged() throws SQLException {
     var b = shop("lot-iso-lot");
     var a = another();
     var ofA = stored(a);
     var ofB = stored(b);
     for (long lot : new long[] {a.lot(), Long.MAX_VALUE}) {
+      notFound(LotApi.lot(lot));
+      notFound(LotApi.movements(lot, ""));
       notFound(LotApi.remove(lot, "lost", "1"));
       notFound(LotApi.count(lot, "9", "10"));
     }
     assertEquals(ofA, stored(a));
     assertEquals(ofB, stored(b));
+    LotApi.lot(b.lot()).then().statusCode(200).body("id", is((int) b.lot()));
+    LotApi.movements(b.lot(), "").then().statusCode(200).body("items.reason", contains("received"));
     LotApi.remove(b.lot(), "lost", "1")
         .then()
         .statusCode(201)
@@ -175,6 +179,8 @@ class LotIsolationTest {
             .body(LotApi.sorting("2", "A1", "2027-02-20", null, key))
             .post(stock + "/sorts"),
         as.get().get("/api/lots/expiring"),
+        as.get().get(lot),
+        as.get().get(lot + "/movements"),
         as.get().body(StockApi.adjustment("lost", "1", null, key)).post(lot + "/removals"),
         as.get().body(StockApi.counted("9", "10", null, key)).post(lot + "/counts"));
   }

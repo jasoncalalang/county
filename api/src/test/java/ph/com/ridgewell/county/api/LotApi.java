@@ -99,6 +99,14 @@ final class LotApi {
         .get("/api/lots/expiring" + (days.isEmpty() ? "" : "?days=" + days));
   }
 
+  static Response lot(long lot) {
+    return given().basePath("").get("/api/lots/" + lot);
+  }
+
+  static Response movements(long lot, String query) {
+    return given().basePath("").get("/api/lots/" + lot + "/movements" + query);
+  }
+
   static Response list(long variant) {
     return given().basePath("").get("/api/stock/" + variant + "/lots");
   }

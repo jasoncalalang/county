@@ -887,3 +887,23 @@ Decided by Claude under Jason's delegation of 2026-12-30, not by Jason; he can o
    three years, 50 variants took 7 ms instead of 17 on a scratch table. An index of the lots with
    stock alone would end that (under 1 ms) and can be added by any later migration, once a
    business's figures ask for it.
+
+## 10. Corrected after the review of PR B
+
+Decided by Claude under Jason's delegation of 2026-12-30, not by Jason; he can overrule each.
+
+1. **The history says which way goods moved between a lot and none.** WB1 fixed "Sorted into a lot"
+   for every `lotted` movement, which says the opposite of a lot that was emptied, on the page a
+   recall starts from. A movement that names a lot is "Sorted into a lot" or, below 0, "Taken out
+   of the lot"; the one of the goods in no lot is "Moved between lots and no lot", with its change
+   saying which way. Overrule by changing the wording in `web/lib/dashboard/stock.ts`; no rule
+   depends on it.
+2. **A receipt or a sort sent again after its lot was corrected is 409, not the 200 of T9.** The key
+   is compared with the code and date the lot has now, because no movement stores what was typed.
+   Nothing is written twice. A 200 needs those two on the movement, a migration, and B has none; it
+   can come with the next item that has one. `LotCorrectApiTest` holds the 409.
+3. **K8 is new in `LotConcurrencyTest`**: two sorts of 3 from 4 without a lot, both waiting for the
+   level, answer 201 and 422 "Only 1 without a lot". T11 and T12 name the case and K1 to K7 did not.
+4. **"Without a lot" is said of a product with no lots when something else on its order was of one.**
+   It is true of those goods, and the operation does not say which products have lots. Only an order
+   with nothing of a lot has no "Lots delivered". `lots.test.ts` holds both.

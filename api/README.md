@@ -441,6 +441,8 @@ counts from today. While lots are on:
   refusal says what is left without saying why. Nothing is written when a lot expires, and it stays on the books until a member writes it off;
 - a variant has at most 50 lots with stock, which bounds a delivery: filling a 51st is 409, by a receipt, a sort or a count.
 The five keyed answers and the key itself work as an adjustment's do; each holds the lot as it is now beside the level and the movement.
+A receipt or a sort sent again after its lot was corrected is a 409 ("Idempotency key already used") and not a replay, and nothing is written: its key is compared with
+the code and date the lot has now.
 `GET /stock/{variantId}/lots` has the lots with stock, soonest to expire first, and a movement of the history names its lot (`lotId`, `lotCode`,
 `lotExpiresOn`) and, of a delivery, the reseller (`resellerName`). Turning lots off empties each lot with stock into the goods in no lot, by two `lotted`
 movements, so what was expired is available again; the lots stay in the history. Stock tracking stops only once lots are off (409 "Stop lot tracking first").

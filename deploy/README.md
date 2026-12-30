@@ -194,7 +194,8 @@ Until you roll forward again:
 
 - **Expired goods count as available**, so an order can be taken that only they could fill. A delivery still never takes
   them. Write expired lots off before rolling back, or soon after.
-- The history leaves out the lines "Sorted into a lot".
+- The history leaves out the lines of goods sorted into a lot or taken out of one ("Sorted into a lot", "Taken out of the lot", "Moved
+  between lots and no lot").
 - Lots stop only once they are all empty.
 
 Nothing has to be counted or mended after rolling forward. **A dashboard opened on the expiry release needs a reload**: until then its

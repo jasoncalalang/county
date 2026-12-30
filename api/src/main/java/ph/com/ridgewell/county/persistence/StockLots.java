@@ -55,7 +55,10 @@ class StockLots {
         .findFirst();
   }
 
-  /** Whether this names a lot of a movement; it names none when the movement is of no lot. */
+  /**
+   * Whether this names a lot of a movement; it names none when the movement is of no lot. The lot
+   * is read as it is named now, so what named it before a correction no longer does.
+   */
   boolean names(LotRules.Identity identity, StockMovement movement) {
     return StockLot.count(
             "id = ?1 and " + SAME, movement.lotId, identity.code(), identity.expiresOn())

@@ -551,6 +551,24 @@ components:
           $ref: "#/components/schemas/LotView"
         movement:
           $ref: "#/components/schemas/StockMovementView"
+    LotCount:
+      type: object
+      required:
+      - counted
+      - expectedOnHand
+      - idempotencyKey
+      properties:
+        counted:
+          type: number
+        expectedOnHand:
+          type: number
+          minimum: 0
+          multipleOf: 0.001
+        note:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
     LotReceipt:
       type: object
       required:
@@ -2383,6 +2401,47 @@ paths:
         "403":
           description: Not Allowed
       summary: Accept
+      security:
+      - SecurityScheme: []
+  /api/lots/{lotId}/counts:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: lotId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LotCount"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
+        "409":
+          description: "The lot does not hold what was shown, its stock or its lots\
+            \ are not tracked, or the key was used for another request"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Count
       security:
       - SecurityScheme: []
   /api/lots/{lotId}/removals:

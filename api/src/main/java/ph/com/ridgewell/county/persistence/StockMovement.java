@@ -50,6 +50,19 @@ public class StockMovement extends PanacheEntityBase {
   @Column(name = "idempotency_key")
   public UUID idempotencyKey;
 
+  /** What this left in its lot; {@link #onHandAfter} is what it left of the variant. */
+  BigDecimal lotAfter() {
+    return getEntityManager()
+        .createQuery(
+            "select sum(m.change) from StockMovement m"
+                + " where m.tenantId = :tenant and :lot = m.lotId and m.id <= :movement",
+            BigDecimal.class)
+        .setParameter("tenant", tenantId)
+        .setParameter("lot", lotId)
+        .setParameter("movement", id)
+        .getSingleResult();
+  }
+
   /** Whether any variant of the product was ever moved, that is, whether it was ever tracked. */
   static boolean ofProduct(long tenantId, long productId) {
     return count(

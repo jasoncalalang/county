@@ -7,6 +7,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.util.Objects;
 import ph.com.ridgewell.county.domain.LotRules;
+import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -84,6 +85,37 @@ public class Lots {
               StockLot lot = StockLot.findById(lotId);
               LotRules.checkInLot(lot.onHand, quantity);
               return levels.moveLot(level, lot, key.change(by), caller, at);
+            }));
+  }
+
+  /**
+   * Makes one lot hold the counted total, unless it does not hold what was shown to whoever
+   * counted. A lot left alone is not counted: only this one changes.
+   */
+  @Transactional
+  public Outcome count(String subject, long lotId, Requests.StockCount input) {
+    var caller = tenants.caller(subject);
+    long variantId =
+        StockLots.variantOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
+    var product = StockMoves.productOf(caller.tenantId(), variantId);
+    boolean fractional = StockMoves.fractional(product);
+    var counted = within("counted", () -> StockRules.total(input.counted(), fractional));
+    var key =
+        StockMoves.Key.of(input.idempotencyKey(), StockRules.Reason.COUNT, input.note());
+    return outcome(
+        moves.move(
+            product,
+            variantId,
+            key,
+            m -> Objects.equals(m.lotId, lotId) && m.lotAfter().compareTo(counted) == 0,
+            (level, at) -> {
+              checkLotsTracked(product);
+              StockLot lot = StockLot.findById(lotId);
+              if (lot.onHand.compareTo(input.expectedOnHand()) != 0)
+                throw Refusal.conflict(
+                    "This lot now holds " + Quantity.wire(lot.onHand).toPlainString());
+              return levels.moveLot(
+                  level, lot, key.change(counted.subtract(lot.onHand)), caller, at);
             }));
   }
 

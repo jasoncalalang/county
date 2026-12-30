@@ -260,6 +260,17 @@ public final class Inputs {
     }
   }
 
+  /** One lot counted again, with what was shown as in it. */
+  public record LotCount(
+      @NotNull BigDecimal counted,
+      @NotNull @DecimalMin("0") @Digits(integer = 11, fraction = 3) BigDecimal expectedOnHand,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.StockCount toRequest() {
+      return new Requests.StockCount(counted, expectedOnHand, note, idempotencyKey);
+    }
+  }
+
   /** How little available is a reason to order again, or null for no reorder point. */
   public record ReorderPoint(@Schema(nullable = true) BigDecimal reorderPoint) {}
 

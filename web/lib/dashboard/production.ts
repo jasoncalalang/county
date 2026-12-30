@@ -4,6 +4,7 @@ import { lineName } from "../items";
 import { auditActor } from "./audit";
 import type { Verbs } from "./api";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { lotName } from "./lots";
 import { CHOOSE_INGREDIENT, GOODS_GONE, ingredientOf, needed, quantityMessage, readQuantity, recipePath, type RecipeRow } from "./recipes";
 import { amountMessage, overtaken, readAmount, type Read, type SaveKey } from "./stock-forms";
 
@@ -44,13 +45,14 @@ export function madeLine(run: ProductionRecordRowView): { what: string; forDay: 
 }
 
 /** What went in of an ingredient, beside what the recipe took for as much: "planned 20 kg, used 18 kg". */
-export function usedText(_line: ProductionRecordView["lines"][number], _run: Pick<ProductionRecordView, "yield">): string {
-  return "";
+export function usedText({ planned, used, unitName }: ProductionRecordView["lines"][number], run: Pick<ProductionRecordView, "yield">): string {
+  const went = `used ${used} ${unitName}`;
+  return run.yield === null ? went : `planned ${planned} ${unitName}, ${went}`;
 }
 
 /** The lot what was made entered, by its name then; null for goods without lots. */
-export function madeLot(_run: Pick<ProductionRecordView, "lotCode" | "expiresOn">): string | null {
-  return null;
+export function madeLot({ lotCode, expiresOn }: Pick<ProductionRecordView, "lotCode" | "expiresOn">): string | null {
+  return lotCode || expiresOn ? lotName({ code: lotCode, expiresOn }) : null;
 }
 
 /** Everything that can be made: each variant in use, with its product, which its recipe is read by. */

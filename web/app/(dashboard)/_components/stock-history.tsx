@@ -7,9 +7,16 @@ import { historyLine } from "@/lib/dashboard/stock";
 import { formatShortMoment } from "@/lib/format";
 import ui from "../../ui.module.css";
 
-/** What moved, with the order when it was a delivery. */
+/** What moved, with the order when it was a delivery and the run when it was made or used to make something. */
 function What({ movement }: { movement: StockMovementView }) {
-  const { what, to } = historyLine(movement);
+  const { what, to, run } = historyLine(movement);
+  if (run) {
+    return (
+      <>
+        {what} · <Link href={run}>the run</Link>
+      </>
+    );
+  }
   if (movement.orderId === null) return what;
   return (
     <>

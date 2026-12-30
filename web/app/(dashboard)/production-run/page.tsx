@@ -1,6 +1,7 @@
 "use client";
 // 6.5 Production run: what the kitchen makes for one delivery date, from confirmed orders.
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import type { OrderCountsView, ProductionRecordRowView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
@@ -16,6 +17,7 @@ import { DatePicker } from "../_components/date-picker";
 import { IngredientsNeeded } from "../_components/ingredients-needed";
 import { MadeDialog, MadeOtherDialog, type ToMake } from "../_components/made-dialog";
 import { MadeList } from "../_components/made-list";
+import { MadeRun } from "../_components/made-run";
 import { Placeholder, useShell } from "../_components/shell";
 import { useAsked } from "../_components/use-asked";
 import { useDeliveryDate } from "../_components/use-delivery-date";
@@ -49,7 +51,13 @@ function RecordMade({ line, date, onAsk }: { line: DayLine; date: string; onAsk:
   );
 }
 
+/** The day, or one run when the address names it. */
 export default function ProductionRunPage() {
+  const made = useSearchParams().get("made");
+  return made === null ? <Day /> : <MadeRun asked={made} />;
+}
+
+function Day() {
   const api = useApi();
   const { business, toast } = useShell();
   const [date, setDate] = useDeliveryDate();

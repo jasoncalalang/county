@@ -1,7 +1,9 @@
 "use client";
 // What was made, the newest first (plan PI13), and the way to record what the day does not list. Not on the paper.
+import Link from "next/link";
 import type { ProductionRecordRowView } from "@/lib/api-types";
 import { madeLine } from "@/lib/dashboard/production";
+import { runPath } from "@/lib/dashboard/stock";
 import type { useRows } from "@/lib/dashboard/use-rows";
 import { formatShortMoment } from "@/lib/format";
 import ui from "../../ui.module.css";
@@ -26,7 +28,7 @@ export function MadeList({ runs, onOther }: { runs: ReturnType<typeof useRows<Pr
           const { what, forDay, who } = madeLine(run);
           return (
             <li key={run.id}>
-              <strong>{what}</strong>
+              <Link href={runPath(run.id)}>{what}</Link>
               <span className={`${ui.small} ${ui.note}`}>{[forDay, who, formatShortMoment(run.at)].filter(Boolean).join(" · ")}</span>
             </li>
           );

@@ -171,8 +171,11 @@ The lots release only adds. The previous one, the stock release, starts on its s
 delivers, receives, removes or counts names no lot, so the lots stay as they were and the difference falls on what is
 "without a lot", which can go below 0. The totals stay right. After rolling forward again:
 
-- **Count each lot of every product that is tracked by lot**, on the page of each of its variants under Stock. A variant
-  that shows "short without a lot: count the lots" had goods leave that no lot was lowered for.
+- **Count each lot of every product that is tracked by lot, and then count the variant**, on the page of each of its
+  variants under Stock, in that order. The count of a lot changes the lot and the total alike, so it can leave a right
+  total wrong and what is "without a lot" as it was: only the count of the variant, "Count" at the top of the page, sets
+  the total and what is without a lot. A variant that shows "short without a lot: count each lot, then all of it" had
+  goods leave that no lot was lowered for; when it lists no lot with stock, only the count of the variant is left to do.
 - **Do not stop and start lot tracking to mend it.** Lots stop only once they are all empty.
 - The previous release lets an owner stop tracking the stock of a product whose lots are on. Turn its stock tracking on
   again on Products before counting its lots.

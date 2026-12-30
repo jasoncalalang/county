@@ -270,7 +270,7 @@ Inputs (every 422 is keyed; none repeats a value):
 | receive | `reason` | `received` or `returned` |
 | | `quantity` | `StockRules.quantity`; the level may not pass `StockRules.MAX` |
 | | `code` | optional, at most 40, `@Storable`, trimmed |
-| | `expiresOn` | optional, a real `yyyy-MM-dd`, within `LotRules.identity`'s bounds |
+| | `expiresOn` | optional, text, a real `yyyy-MM-dd` and nothing else (section 9, 2), within `LotRules.identity`'s bounds |
 | | `code` (both empty) | "Give a lot code or an expiry date" |
 | | `note`, `idempotencyKey` | as an adjustment's |
 | removal | `reason` | `damaged`, `spoiled`, `lost` or `own_use` |
@@ -302,7 +302,7 @@ falls below committed. The reseller's refusal is worded exactly as now.
 ### What people see
 
 - **Owner and staff:** on a variant's page a lots table (lot, expiry, on hand, "Expired" or
-  "expires in N days"), "N without a lot" or "N short without a lot: count the lots"; the lot in
+  "expires in N days"), "N without a lot" or "N short without a lot: count each lot, then all of it"; the lot in
   each history line. B: "20 on hand, 4 expired" on the stock list; the Expiring tab; a lot's page;
   "Lots delivered" on a delivered order.
 - **Nobody is told.** No notice, email or badge count: notices are increment 19. An expired lot
@@ -338,7 +338,7 @@ level, as today.
 
 | Running | On | What happens |
 |---|---|---|
-| The release before A (PI11 with SF2) | A's schema, after a rollback | Starts and works; ignores the column, the table and `lot_id`. It delivers, counts and receives with no lot, so "without a lot" absorbs it (negative after a delivery) and every sum stays true. It lets stock tracking stop while lots are on. **After rolling forward: count each lot of every lot-tracked product**, and stop and restart nothing. It never meets `lotted`, because A writes none |
+| The release before A (PI11 with SF2) | A's schema, after a rollback | Starts and works; ignores the column, the table and `lot_id`. It delivers, counts and receives with no lot, so "without a lot" absorbs it (negative after a delivery) and every sum stays true. It lets stock tracking stop while lots are on. **After rolling forward: count each lot of every lot-tracked product, then its variant** (section 9, 1), and stop and restart nothing. It never meets `lotted`, because A writes none |
 | A's release | B's data, after a rollback from B | Leaves `lotted` rows out of the history (F1's rule: it does not know the reason) and shows no sort or drain; on hand and the lots stay right. It still counts expired goods as available |
 | A and B in one deploy, then a rollback | — | **Not allowed** (`deploy/README.md`, as PI9 before PI10): the release it would roll back to fails a history page holding `lotted` |
 | New dashboard | the release before A | `GET /stock/{variantId}/lots` is 404: the lots table and the lot controls do not show (`lotsTracked` absent) |
@@ -610,7 +610,7 @@ today or tomorrow, so neither midnight nor the day of the run changes a result.
 | K3 | A lot count that waited for a delivery is 409 with what the lot holds now; after the delivery rolls back it is 201 | same | guard; mutation: the lot loaded before the level |
 | K5 | One receipt sent twice at once makes one movement and one lot, answered 201 and 200 | same | the second is refused by the unique index, as G4. After green it guards the lock; mutation: the key read before the level |
 | K6 | A lot-tracking stop that waited for a receipt is 409 "Empty the lots first" (B rewrites this half, with O1); a receipt that waited for a stop is 409 "Lots are not tracked" | same | guard; mutation: stop takes no level |
-| WA1 | `lots.ts`: a lot's name in its three forms, the date as "14 Feb 2027", the mark from `expired` and `daysLeft`, "3 without a lot" and "3 short without a lot: count the lots", the history line's lot, the control's label, a lot-tracked row's actions; a code with markup stays text | `web/lib/dashboard/lots.test.ts` (new) | module missing |
+| WA1 | `lots.ts`: a lot's name in its three forms, the date as "14 Feb 2027", the mark from `expired` and `daysLeft`, "3 without a lot" and "3 short without a lot: count each lot, then all of it", the history line's lot, the control's label, a lot-tracked row's actions; a code with markup stays text | `web/lib/dashboard/lots.test.ts` (new) | module missing |
 | WA2 | `lot-forms.ts`: each form refuses what the API refuses, on the same field; the bodies; the date hints with `now`; the key is kept until the save is settled and renewed after. After a 409: a lot count whose lot now holds 7, and one whose lot is gone from the list (0), are `changed` with that figure and the next body expects it; the cap's 409, "Lots are not tracked" with lots still on in the re-read, and a key conflict with no figure moved show the 409's own sentence; lots or stock no longer tracked is `over` | `web/lib/dashboard/lot-forms.test.ts` (new) | module missing |
 | WA3 | `stock.ts`: when `lotsTracked` is absent (an older API) no lot control shows; `trackingControl` is null while lots are on; the adjust dialog's reasons are the removing ones when lots are on; `newVariantNote` with lots on says to receive into a lot, and is unchanged with lots off | `web/lib/dashboard/stock.test.ts` | text missing |
 | WA4 | `stock-forms.ts`: a 409 on `received` whose re-read shows the same on hand shows "This product is tracked by lot: receive into a lot", not "On hand is now"; a 409 on stop whose re-read is still tracked shows "Stop lot tracking first"; a 409 with a moved on hand still shows the stale-figure sentence; every existing case of `stock-forms.test.ts` is unchanged | `web/lib/dashboard/stock-forms.test.ts` | "On hand is now 10..." and "Could not save, try again" |
@@ -728,7 +728,8 @@ PR B:
 5. **A lot is counted alone, with the figure the screen showed; the variant's count stays a count
    of the total.** A lot left alone is not counted, never zeroed (ERPNext's "all" does that).
 6. **A write-off names one bucket and cannot overdraw it.** A shortage then shows where it is,
-   and the answer is a count of that bucket.
+   and the answer is a count of that bucket. The goods without a lot have no count of their own:
+   theirs is the variant's, once each of its lots is right.
 7. **A return goes into the lot the person names**, by the same operation as a receipt. county
    cannot know which lot came back; the pack says.
 8. **The system picks, first-expiry-first-out; nobody picks at delivery.** ADR 0023 says "chosen
@@ -736,7 +737,7 @@ PR B:
    lots after dated, goods without a lot last: they have no date to rank by, and the screen
    presses to sort them.
 9. **Delivery is never refused, and what the lots do not cover falls on "without a lot"**, which
-   may go below 0: "5 short without a lot: count the lots". The goods have left (ADR 0023).
+   may go below 0: "5 short without a lot: count each lot, then all of it". The goods have left (ADR 0023).
 10. **Expired means before today in Manila; the day itself is good.** One function, tested the
     day before, the day and the day after; three ERPNext screens once disagreed on this.
 11. **An expired lot is never picked and is not available, so no order is taken that only it
@@ -856,3 +857,21 @@ Left for the builder's first cycle, each a check and none a decision: that `lots
 the Products header with the Price tiers button (E3); that dropping and re-adding the reason
 check inside F1 disturbs no other test of the run (it takes the table's exclusive lock for one
 short transaction); that the four tests which click "Stock" from Products pass through the bar.
+
+## 9. Corrected after the review of PR A
+
+Decided by Claude under Jason's delegation of 2026-12-30, not by Jason; he can overrule each.
+
+1. **A shortage without a lot is cleared by counting each lot and then the variant.** The plan
+   said "count the lots", which cannot clear one: a count of a lot moves the lot and the level by
+   as much, so what is without a lot stays, and after a rollback it makes a right total wrong (7 on
+   hand with 10 in a lot becomes 4 on hand with 7 in it). Only the variant's count (decision 5)
+   moves the goods without a lot. When a delivery emptied every lot there is none to count, and the
+   variant's count is all there is to do. The operations and what they move are as they were; the
+   sentence, `deploy/README.md`, `api/README.md` and V22's header now say this, and
+   `LotPreviousReleaseApiTest` holds it. A lot count that takes its difference out of the goods
+   without a lot was the alternative: it breaks "level and bucket always change by the same
+   amount", on which every sum rests. ADR 0025's Consequences need the same words before it merges.
+2. **A date is text of four, two and two digits, checked before the key.** It needs no clock, so
+   it belongs with the shape of the body (section 3, order of the checks), and a year PostgreSQL
+   has no date for never reaches it. Which years are taken stays a rule, after the key.

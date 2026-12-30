@@ -5,7 +5,7 @@
 -- it delivers, counts or receives of a product with lots names no lot, so its lots stay as they
 -- were and the rest takes the difference: every sum stays true. It also lets stock tracking stop
 -- while lots are on. After a rollback and a roll forward each lot of a product tracked by lot is
--- due a count (deploy/README.md).
+-- due a count, and then the variant, whose count alone moves what is in no lot (deploy/README.md).
 -- 'lotted' is not written by the release that brings this file, but by the one after it, because
 -- the previous release cannot read a history that holds it.
 ALTER TABLE product ADD COLUMN lots_tracked BOOLEAN NOT NULL DEFAULT FALSE;

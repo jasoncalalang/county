@@ -7,7 +7,7 @@ import { amountMessage, readAmount } from "./stock-forms";
 // What a variant is made of (plan PI13): the recipe form, what a refusal of it says, and what the
 // day takes of each ingredient.
 
-/** The most ingredients a recipe has. */
+/** The most ingredients a recipe has, and what was made is sent with. */
 const MAX_ROWS = 30;
 
 /** A variant that a recipe can take. */
@@ -30,6 +30,11 @@ export interface RecipeRow {
 
 export interface RecipeDraft {
   yield: string;
+  rows: RecipeRow[];
+}
+
+/** A form with lines of ingredients: a recipe, or what was made. */
+interface WithRows {
   rows: RecipeRow[];
 }
 
@@ -77,23 +82,23 @@ export function recipeDraft(recipe: RecipeView): RecipeDraft {
   return stored.rows.length ? stored : withRow(stored);
 }
 
-/** The form with one more line; the same when it has as many as a recipe may. */
-export function withRow(draft: RecipeDraft): RecipeDraft {
+/** The form with one more line; the same when it has as many as one may. */
+export function withRow<D extends WithRows>(draft: D): D {
   if (draft.rows.length >= MAX_ROWS) return draft;
   const key = Math.max(-1, ...draft.rows.map((row) => row.key)) + 1;
   return { ...draft, rows: [...draft.rows, { key, ingredient: null, quantity: "" }] };
 }
 
-export function withoutRow(draft: RecipeDraft, key: number): RecipeDraft {
+export function withoutRow<D extends WithRows>(draft: D, key: number): D {
   return { ...draft, rows: draft.rows.filter((row) => row.key !== key) };
 }
 
-export function withChange(draft: RecipeDraft, key: number, change: Partial<Omit<RecipeRow, "key">>): RecipeDraft {
+export function withChange<D extends WithRows>(draft: D, key: number, change: Partial<Omit<RecipeRow, "key">>): D {
   return { ...draft, rows: draft.rows.map((row) => (row.key === key ? { ...row, ...change } : row)) };
 }
 
 /** What a line offers: what no other line has taken, and its own although that is no longer in use. */
-export function choicesFor(draft: RecipeDraft, key: number, ingredients: Ingredient[]): Ingredient[] {
+export function choicesFor(draft: WithRows, key: number, ingredients: Ingredient[]): Ingredient[] {
   const taken = new Set(draft.rows.filter((row) => row.key !== key).map((row) => row.ingredient?.variantId));
   const own = draft.rows.find((row) => row.key === key)?.ingredient;
   const free = ingredients.filter(({ variantId }) => !taken.has(variantId));

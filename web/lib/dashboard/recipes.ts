@@ -144,31 +144,39 @@ export function recipeFailure(error: unknown, draft: RecipeDraft): RecipeErrors 
 }
 
 /** Why a recipe could not be read: an API release before recipes, which has no such path, or anything else. */
-export function recipeLoadFailure(error: unknown): "unavailable" | "retry" | null {
-  void error;
-  return null;
+export function recipeLoadFailure(error: unknown): "unavailable" | "retry" {
+  return hasStatus(error, 404) ? "unavailable" : "retry";
 }
 
-/** What making this much takes of an ingredient of which a batch of the yield takes so much, as the API works it out. */
+const thousandths = (quantity: number) => BigInt(Math.round(quantity * 1000));
+
+/**
+ * What making this much takes of an ingredient of which a batch of the yield takes so much, as the API
+ * works it out: once, half up to three decimals, or up to the next whole number for a unit that is whole.
+ */
 export function needed(quantity: number, made: number, makes: number, fractional: boolean): number {
-  void [quantity, made, makes, fractional];
-  return -1;
+  const taken = thousandths(quantity) * thousandths(made);
+  const batch = thousandths(makes);
+  const [two, thousand] = [BigInt(2), BigInt(1000)];
+  if (fractional) return Number((two * taken + batch) / (two * batch)) / 1000;
+  const unit = batch * thousand;
+  return Number((taken + unit - BigInt(1)) / unit);
 }
 
 /** "15 on hand, 4 expired", or null for what is not tracked. */
-export function stockText(stock: { onHand?: number | null; expired?: number | null }): string | null {
-  void stock;
-  return "";
+export function stockText({ onHand, expired }: { onHand?: number | null; expired?: number | null }): string | null {
+  if (onHand === null || onHand === undefined) return null;
+  return expired ? `${onHand} on hand, ${expired} expired` : `${onHand} on hand`;
 }
 
 /** "needs 20 kg, 15 on hand, short by 5" */
 export function ingredientText(ingredient: ProductionIngredientView): string {
-  void ingredient;
-  return "";
+  const { unit, needed, shortBy } = ingredient;
+  return [`needs ${needed} ${unit}`, stockText(ingredient) ?? "not tracked", ...(shortBy ? [`short by ${shortBy}`] : [])].join(", ");
 }
 
-/** What the day takes, or null when there is nothing to show. */
-export function ingredientsOfDay(run: ProductionRunView): { needs: ProductionIngredientView[]; without: string[] } | null {
-  void run;
-  return { needs: [], without: [] };
+/** What the day takes, with the rows it leaves out for want of a recipe; null when there is nothing to show. */
+export function ingredientsOfDay({ ingredients, lines }: ProductionRunView): { needs: ProductionIngredientView[]; without: string[] } | null {
+  if (!ingredients?.length) return null;
+  return { needs: ingredients, without: lines.filter(({ recipe }) => !recipe).map(({ productName, variantLabel }) => lineName(productName, variantLabel)) };
 }

@@ -632,4 +632,29 @@ class ReceivingApiTest {
     receive(order, receipt(came(line, "3", "5"))).then().statusCode(201);
     onHand(puto, "10");
   }
+
+  // C12
+  @Test
+  @TestSecurity(
+      user = "receive-meanwhile",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-meanwhile")})
+  void aReceiptOfWhatSomeoneReceivedMeanwhileIsRefused() throws SQLException {
+    var s = shop("receive-meanwhile");
+    long line = flourToCome(s, "0");
+    long order = orderOf(line);
+    receive(order, receipt(came(line, "100", "0"))).then().statusCode(201);
+    var before = stored(s);
+    for (String shown : List.of("0", "99.999", "250"))
+      receive(order, receipt(came(line, "250", shown)))
+          .then()
+          .statusCode(409)
+          .body("detail", is("Goods were received meanwhile"));
+    assertEquals(before, stored(s));
+    receive(order, receipt(came(line, "125", "100.000")))
+        .then()
+        .statusCode(201)
+        .body("lines.received", contains(225));
+    onHand(s.flour().variant(), "225");
+  }
 }

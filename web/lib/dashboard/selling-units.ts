@@ -1,6 +1,8 @@
 import type { ProductView, SellingUnitEditInput, SellingUnitInput, SellingUnitView, UnitView } from "../api-types";
+import { formatMoney } from "../format";
+import { lineName } from "../items";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
-import { readPrice } from "./price";
+import { readPrice, unpriced } from "./price";
 import { validateProductPrice } from "./product-form";
 
 export type SellingUnitErrors = { unitId?: string; contains?: string; price?: string; form?: string };
@@ -45,18 +47,19 @@ export function sellingUnitEdit(sellingUnit: Pick<SellingUnitView, "price">, cha
 
 /** The body that gives a selling unit its first price, which puts it on sale. */
 export function putOnSale(price: number): SellingUnitEditInput {
-  return { price };
+  return { price, active: true };
 }
 
 /** What the owner is asked before that. */
 export function putOnSaleQuestion(productName: string, sellingUnit: Pick<SellingUnitView, "variantLabel" | "unit">, price: number): string {
-  void [productName, sellingUnit, price];
-  return "";
+  const { variantLabel, unit } = sellingUnit;
+  return `Sell ${lineName(productName, variantLabel)} at ${formatMoney(price)} per ${unit}? It will be on every reseller's price list.`;
 }
 
 /** What the switch of a selling unit says; null for one that has none. */
-export function saleSwitch({ active }: Pick<SellingUnitView, "price" | "active">): "Active" | "Retired" | null {
-  return active ? "Active" : "Retired";
+export function saleSwitch(sellingUnit: Pick<SellingUnitView, "price" | "active">): "Active" | "Retired" | null {
+  if (unpriced(sellingUnit)) return null;
+  return sellingUnit.active ? "Active" : "Retired";
 }
 
 /** "1 Case = 24 Pack", or that it is the unit the others are counted in. */

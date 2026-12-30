@@ -1,4 +1,4 @@
-import type { ProductView, RecipeInput, RecipeView } from "../api-types";
+import type { ProductionIngredientView, ProductionRunView, ProductView, RecipeInput, RecipeView } from "../api-types";
 import { lineName } from "../items";
 import { takesFractions } from "../quantity";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
@@ -141,4 +141,34 @@ export function recipeFailure(error: unknown, draft: RecipeDraft): RecipeErrors 
     else errors.form ??= message;
   }
   return errors;
+}
+
+/** Why a recipe could not be read: an API release before recipes, which has no such path, or anything else. */
+export function recipeLoadFailure(error: unknown): "unavailable" | "retry" | null {
+  void error;
+  return null;
+}
+
+/** What making this much takes of an ingredient of which a batch of the yield takes so much, as the API works it out. */
+export function needed(quantity: number, made: number, makes: number, fractional: boolean): number {
+  void [quantity, made, makes, fractional];
+  return -1;
+}
+
+/** "15 on hand, 4 expired", or null for what is not tracked. */
+export function stockText(stock: { onHand?: number | null; expired?: number | null }): string | null {
+  void stock;
+  return "";
+}
+
+/** "needs 20 kg, 15 on hand, short by 5" */
+export function ingredientText(ingredient: ProductionIngredientView): string {
+  void ingredient;
+  return "";
+}
+
+/** What the day takes, or null when there is nothing to show. */
+export function ingredientsOfDay(run: ProductionRunView): { needs: ProductionIngredientView[]; without: string[] } | null {
+  void run;
+  return { needs: [], without: [] };
 }

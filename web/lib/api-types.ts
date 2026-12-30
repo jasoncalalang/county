@@ -428,6 +428,19 @@ export interface RecipeInput {
   lines: { ingredientVariantId: number; quantity: number }[];
 }
 
+export interface ProductionIngredientView {
+  variantId: number;
+  productId: number;
+  productName: string;
+  variantLabel: string;
+  unit: string;
+  needed: number;
+  /** On hand, how much of that is expired and what is missing: null when its stock is not tracked. */
+  onHand: number | null;
+  expired: number | null;
+  shortBy: number | null;
+}
+
 export interface ProductionRunView {
   date: string;
   lines: {
@@ -439,7 +452,13 @@ export interface ProductionRunView {
     unit: string;
     quantity: number;
     orderCount: number;
+    /** Whether its variant has a recipe, what is on hand of it and how much of that is expired; the last two null when its stock is not tracked. All absent from an API release before recipes. */
+    recipe?: boolean;
+    onHand?: number | null;
+    expired?: number | null;
   }[];
+  /** What the lines with a recipe take together. Absent from an API release before recipes. */
+  ingredients?: ProductionIngredientView[];
   unconfirmedCount: number;
 }
 

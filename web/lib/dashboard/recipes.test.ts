@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { ProductView, RecipeView } from "../api-types";
+import type { ProductionIngredientView, ProductionRunView, ProductView, RecipeView } from "../api-types";
 import { ApiError } from "./api";
 import {
   choicesFor,
   ingredientsFor,
+  ingredientsOfDay,
+  ingredientText,
+  needed,
   readRecipe,
   recipeDraft,
   recipeFailure,
+  recipeLoadFailure,
   recipePath,
+  stockText,
   withChange,
   withoutRow,
   withRow,
@@ -165,5 +170,80 @@ describe("the recipe form", () => {
     expect(recipeFailure(refused(403), form)).toEqual({ form: "Only the owner can do this" });
     expect(recipeFailure(refused(500), form)).toEqual({ form: "Could not save, try again" });
     expect(recipeFailure(refused(401), form)).toEqual({});
+  });
+});
+
+describe("what is needed", () => {
+  // A35, with the vectors of the API's RecipeRulesTest (A1).
+  it.each([
+    [10, 96, 48, true, 20],
+    [1.5, 96, 48, true, 3],
+    [50, 96, 48, false, 100],
+    [10, 50, 48, true, 10.417],
+    [50, 50, 48, false, 53],
+    [1, 1, 3, true, 0.333],
+    [1, 2, 3, true, 0.667],
+    [0.001, 1, 2, true, 0.001],
+    [1, 6, 3, false, 2],
+    [50, 48, 48, false, 50],
+    [1, 0, 1, false, 0],
+  ])("of %d a batch, for %d where a batch makes %d (decimals: %s) is %d", (quantity, made, makes, fractional, expected) => {
+    expect(needed(quantity, made, makes, fractional)).toBe(expected);
+  });
+
+  it("is exact beyond what a double multiplies", () => {
+    expect(needed(9999999.999, 9999999.999, 9999999.999, true)).toBe(9999999.999);
+    expect(needed(0.1, 3, 0.3, false)).toBe(1);
+  });
+});
+
+describe("the ingredients of a day", () => {
+  const porkNeeded: ProductionIngredientView = { variantId: 31, productId: 3, productName: "Pork", variantLabel: "", unit: "kg", needed: 20, onHand: 15, expired: 0, shortBy: 5 };
+
+  // A35
+  it("say what is needed, there and missing", () => {
+    expect(ingredientText(porkNeeded)).toBe("needs 20 kg, 15 on hand, short by 5");
+    expect(ingredientText({ ...porkNeeded, onHand: 19, expired: 4 })).toBe("needs 20 kg, 19 on hand, 4 expired, short by 5");
+    expect(ingredientText({ ...porkNeeded, onHand: 25, shortBy: 0 })).toBe("needs 20 kg, 25 on hand");
+    expect(ingredientText({ ...porkNeeded, needed: 0.5, onHand: null, expired: null, shortBy: null })).toBe("needs 0.5 kg, not tracked");
+  });
+
+  it("have the stock of what is made worded alike", () => {
+    expect(stockText({ onHand: 12, expired: 0 })).toBe("12 on hand");
+    expect(stockText({ onHand: -3, expired: 2 })).toBe("-3 on hand, 2 expired");
+    expect(stockText({ onHand: null, expired: null })).toBeNull();
+    expect(stockText({})).toBeNull();
+  });
+
+  // A36
+  const day = (over: Partial<ProductionRunView>): ProductionRunView => ({
+    date: "2026-12-30",
+    lines: [
+      { productId: 1, productName: "Tocino", variantId: 11, variantLabel: "250 g", unit: "Pack", quantity: 96, orderCount: 2, recipe: true, onHand: 0, expired: 0 },
+      { productId: 2, productName: "Longganisa", variantId: 21, variantLabel: "", unit: "Pack", quantity: 5, orderCount: 1, recipe: false, onHand: null, expired: null },
+    ],
+    unconfirmedCount: 0,
+    ...over,
+  });
+
+  it("come with the rows they leave out", () => {
+    expect(ingredientsOfDay(day({ ingredients: [porkNeeded] }))).toEqual({ needs: [porkNeeded], without: ["Longganisa"] });
+  });
+
+  it("are not shown for an API release before recipes, nor for a day whose rows have none", () => {
+    expect(ingredientsOfDay(day({}))).toBeNull();
+    expect(ingredientsOfDay(day({ ingredients: [] }))).toBeNull();
+  });
+});
+
+// A36
+describe("a recipe that cannot be read", () => {
+  it("is of an API release before recipes when there is no such path", () => {
+    expect(recipeLoadFailure(refused(404))).toBe("unavailable");
+  });
+
+  it("is to be tried again otherwise", () => {
+    expect(recipeLoadFailure(refused(500))).toBe("retry");
+    expect(recipeLoadFailure(new TypeError("fetch failed"))).toBe("retry");
   });
 });

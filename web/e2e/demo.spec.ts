@@ -7287,3 +7287,269 @@ test("phone: suppliers and their dialog fit 390 px with ordinary details and wit
   await shot(page, "suppliers-phone");
   await expectFits(page, "Suppliers");
 });
+
+/** Flour by the kg and casings by the piece, neither for sale, a Sack to buy by, and Acme to buy from. */
+async function buyingBusiness(request: APIRequestContext, seed: Seed = {}) {
+  await freshBusiness(request, seed);
+  const flour = await addNotForSale(request, "Flour", "kg");
+  const casing = await addNotForSale(request, "Casing", "pc");
+  const [sack] = await addUnits(request, "Sack");
+  const units = await unitIds(request);
+  const acme = await addSupplier(request, { name: "Acme", contactName: "Ms. Reyes", mobile: "09175550101", email: "orders@example.com" });
+  return { flour, casing, sack, acme, kg: units.kg, pc: units.pc };
+}
+
+interface PurchaseLineSeed {
+  variantId: number;
+  unitId: number;
+  contains: number;
+  quantity: number;
+  cost: number;
+}
+
+/** A purchase order of these lines, taken as far as `then` says. */
+async function buy(request: APIRequestContext, supplierId: number, lines: PurchaseLineSeed[], { then = [], ...more }: { note?: string; expectedOn?: string; then?: ("order" | "close" | "cancel")[] } = {}): Promise<number> {
+  const made = await request.post(`${API}/purchase-orders`, { headers: OWNER, data: { supplierId, lines, idempotencyKey: randomUUID(), ...more } });
+  expect(made.status()).toBe(201);
+  const { id, revision } = await made.json();
+  for (const action of then) {
+    expect((await request.post(`${API}/purchase-orders/${id}/${action}`, { headers: OWNER, data: action === "order" ? { revision } : undefined })).status()).toBe(200);
+  }
+  return id;
+}
+
+const stockTabs = (page: Page) => page.getByRole("navigation", { name: "Stock" });
+const purchaseHeading = (page: Page, number: number) => page.getByRole("heading", { name: `Purchase order ${number}`, level: 1 });
+const itemRow = (page: Page, position: number) => page.getByRole("list", { name: "Items" }).getByRole("listitem").nth(position - 1);
+const purchaseRow = (page: Page, number: number) =>
+  lineOf(page, new RegExp(`Purchase order ${number}(?!\\d)`)).filter({ visible: true });
+const storedPurchase = async (request: APIRequestContext, id: number) => (await request.get(`${API}/purchase-orders/${id}`, { headers: OWNER })).json();
+
+async function openNewPurchase(page: Page) {
+  await page.goto("/stock/purchase-orders/new");
+  await expect(page.getByRole("heading", { name: "New purchase order", level: 1 })).toBeVisible();
+}
+
+/** What the page sent to save a purchase order, oldest first. */
+function purchaseSaves(page: Page) {
+  const sent: { method: string; path: string; body: { idempotencyKey?: string; lines?: PurchaseLineSeed[] } }[] = [];
+  page.on("request", (r) => {
+    if (/\/api\/purchase-orders/.test(r.url()) && r.method() !== "GET") sent.push({ method: r.method(), path: new URL(r.url()).pathname, body: r.postDataJSON() });
+  });
+  return sent;
+}
+
+test("purchase orders: the owner writes a draft, finds it in the list and changes it", async ({ browser, baseURL, request }) => {
+  const { flour, casing, sack, acme, kg, pc } = await buyingBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  const sent = purchaseSaves(page);
+  await page.goto("/stock");
+  await expect(stockTabs(page).getByRole("link")).toHaveText(["On hand", "Expiring", "Purchase orders"]);
+  await stockTabs(page).getByRole("link", { name: "Purchase orders" }).click();
+  await expect(page).toHaveURL(/\/stock\/purchase-orders$/);
+  await expect(page.getByRole("heading", { name: "No purchase orders yet" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Suppliers", exact: true })).toHaveAttribute("href", "/stock/suppliers");
+
+  await page.getByRole("link", { name: "New purchase order" }).first().click();
+  await expect(page).toHaveURL(/\/stock\/purchase-orders\/new$/);
+  await expect(stockTabs(page).getByRole("link", { name: "Purchase orders" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Choose a supplier.")).toBeVisible();
+  await expect(page.getByText("Choose an item.")).toBeVisible();
+  expect(sent).toEqual([]);
+
+  await page.getByLabel("Supplier", { exact: true }).selectOption("Acme");
+  const first = itemRow(page, 1);
+  await first.getByLabel("Item").selectOption("Flour");
+  // It starts in the product's own unit, which contains one of itself.
+  await expect(first.getByLabel("Unit").locator("option:checked")).toHaveText("kg");
+  await expect(first.getByLabel(/^kg in one/)).toHaveCount(0);
+  await first.getByLabel("Unit").selectOption("Sack");
+  await first.getByLabel("kg in one Sack").fill("25");
+  await first.getByLabel("Quantity").fill("10");
+  await first.getByLabel("Cost of one Sack").fill("1,250");
+  await expect(first).toContainText("10 Sack of 25 kg = 250 kg: ₱12,500.00");
+  await page.getByRole("button", { name: "Add item" }).click();
+  const second = itemRow(page, 2);
+  // Nothing is on two lines.
+  await expect(second.getByLabel("Item").getByRole("option")).toHaveText(["Choose an item", "Casing"]);
+  await second.getByLabel("Item").selectOption("Casing");
+  await second.getByLabel("Quantity").fill("100");
+  await second.getByLabel("Cost of one pc").fill("2");
+  await expect(page.getByText("Total ₱12,700.00")).toBeVisible();
+  const expectedOn = new Date(Date.now() + 8 * 3600_000 + 7 * 86_400_000).toISOString().slice(0, 10);
+  await page.getByLabel("Expected (optional)").fill(expectedOn);
+  await page.getByLabel("Note for the supplier (optional)").fill("Deliver to the back gate");
+  await shot(page, "purchase-order-new");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/stock\/purchase-orders\/1$/);
+  await expect(purchaseHeading(page, 1)).toBeVisible();
+  await expect(page.getByText("Purchase order 1 saved as a draft")).toBeVisible();
+  const lines = [
+    { variantId: flour.variantId, unitId: sack, contains: 25, quantity: 10, cost: 1250 },
+    { variantId: casing.variantId, unitId: pc, contains: 1, quantity: 100, cost: 2 },
+  ];
+  expect(sent).toEqual([{ method: "POST", path: "/api/purchase-orders", body: { supplierId: acme, expectedOn, note: "Deliver to the back gate", lines, idempotencyKey: expect.any(String) } }]);
+
+  await page.reload();
+  await expect(itemRow(page, 1).getByLabel("Quantity")).toHaveValue("10");
+  await expect(itemRow(page, 1).getByLabel("Cost of one Sack")).toHaveValue("1250.00");
+  await itemRow(page, 2).getByRole("button", { name: "Remove Casing" }).click();
+  await itemRow(page, 1).getByLabel("Unit").selectOption("kg");
+  await itemRow(page, 1).getByLabel("Quantity").fill("12.5");
+  await itemRow(page, 1).getByLabel("Cost of one kg").fill("52");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Purchase order 1 saved", { exact: true })).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    method: "PUT",
+    path: "/api/purchase-orders/1",
+    body: { supplierId: acme, expectedOn, note: "Deliver to the back gate", lines: [{ variantId: flour.variantId, unitId: kg, contains: 1, quantity: 12.5, cost: 52 }] },
+  });
+
+  await page.getByRole("link", { name: "← Purchase orders" }).click();
+  const row = purchaseRow(page, 1);
+  await expect(row).toContainText("Acme");
+  await expect(row).toContainText("Draft");
+  await expect(row).toContainText("₱650.00");
+  await shot(page, "purchase-orders");
+  expect(errors).toEqual([]);
+});
+
+test("purchase orders: a line is filled in by how it was last bought of the supplier", async ({ browser, baseURL, request }) => {
+  const { flour, sack, acme } = await buyingBusiness(request);
+  await buy(request, acme, [{ variantId: flour.variantId, unitId: sack, contains: 25, quantity: 10, cost: 1250 }], { then: ["order"] });
+  const page = await signedIn(browser, baseURL!);
+  await openNewPurchase(page);
+  const last = page.waitForResponse(/\/last-lines$/);
+  await page.getByLabel("Supplier", { exact: true }).selectOption("Acme");
+  await onScreen(page, last);
+  const first = itemRow(page, 1);
+  await first.getByLabel("Item").selectOption("Flour");
+  await expect(first.getByLabel("Unit").locator("option:checked")).toHaveText("Sack");
+  await expect(first.getByLabel("kg in one Sack")).toHaveValue("25");
+  await expect(first.getByLabel("Cost of one Sack")).toHaveValue("1250.00");
+});
+
+test("purchase orders: a first press whose answer is lost is told apart from the figures typed after it", async ({ browser, baseURL, request }) => {
+  await buyingBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const sent = purchaseSaves(page);
+  let lost = false;
+  await page.route(/\/purchase-orders$/, async (route) => {
+    if (lost || route.request().method() !== "POST") return route.fallback();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  await openNewPurchase(page);
+  await page.getByLabel("Supplier", { exact: true }).selectOption("Acme");
+  const first = itemRow(page, 1);
+  await first.getByLabel("Item").selectOption("Flour");
+  await first.getByLabel("Quantity").fill("10");
+  await first.getByLabel("Cost of one kg").fill("50");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Could not save, try again");
+
+  await first.getByLabel("Quantity").fill("12");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("An earlier press was saved as PO 1. Your later changes are not in it: check them and press Save")).toBeVisible();
+  await expect(first.getByLabel("Quantity")).toHaveValue("12");
+  expect(new Set(sent.map(({ body }) => body.idempotencyKey)).size).toBe(1);
+  expect((await storedPurchase(request, 1)).lines[0].quantity).toBe(10);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/\/stock\/purchase-orders\/1$/);
+  await expect(itemRow(page, 1).getByLabel("Quantity")).toHaveValue("12");
+  expect(sent.map(({ method }) => method)).toEqual(["POST", "POST", "PUT"]);
+  const rows = await (await request.get(`${API}/purchase-orders`, { headers: OWNER })).json();
+  expect(rows.items).toHaveLength(1);
+  expect((await storedPurchase(request, 1)).lines[0].quantity).toBe(12);
+});
+
+test("purchase orders: the list is by status, which its address keeps, and has more than one page", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await buyingBusiness(request);
+  const line = { variantId: flour.variantId, unitId: kg, contains: 1, quantity: 1, cost: 50 };
+  await buy(request, acme, [line], { then: ["order"] });
+  await buy(request, acme, [line], { then: ["cancel"] });
+  for (let i = 0; i < 50; i += 1) await buy(request, acme, [line]);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/purchase-orders");
+  await expect(purchaseRow(page, 52)).toBeVisible();
+  await expect(purchaseRow(page, 1)).toHaveCount(0);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(purchaseRow(page, 1)).toContainText("Ordered");
+  await expect(purchaseRow(page, 2)).toContainText("Cancelled");
+
+  const statuses = page.getByRole("group", { name: "Filter by status" });
+  await expect(statuses.getByRole("button")).toHaveText(["All", "Draft", "Ordered", "Closed", "Cancelled"]);
+  await statuses.getByRole("button", { name: "Ordered" }).click();
+  await expect(page).toHaveURL(/\/stock\/purchase-orders\?status=ordered$/);
+  await expect(purchaseRow(page, 1)).toBeVisible();
+  await expect(purchaseRow(page, 52)).toHaveCount(0);
+  await page.reload();
+  await expect(statuses.getByRole("button", { name: "Ordered" })).toHaveAttribute("aria-pressed", "true");
+  await expect(purchaseRow(page, 1)).toBeVisible();
+  await statuses.getByRole("button", { name: "Closed" }).click();
+  await expect(page.getByText("No closed purchase orders.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No purchase orders yet" })).toHaveCount(0);
+});
+
+test("purchase orders: staff see no tab and why not at each address, and an older API says it has none", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await buyingBusiness(request);
+  await buy(request, acme, [{ variantId: flour.variantId, unitId: kg, contains: 1, quantity: 1, cost: 50 }]);
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  const page = await signedIn(browser, baseURL!);
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (/\/api\/(suppliers|purchase-orders)/.test(r.url())) asked.push(r.url());
+  });
+  for (const path of ["/stock", "/stock/expiring"]) {
+    await page.goto(path);
+    await expect(stockTabs(page).getByRole("link")).toHaveText(["On hand", "Expiring"]);
+  }
+  for (const path of ["", "/new", "/1"]) {
+    await page.goto(`/stock/purchase-orders${path}`);
+    await expect(page.getByRole("heading", { name: "Only the owner can open this page" })).toBeVisible();
+  }
+  expect(asked).toEqual([]);
+
+  await request.post(`${API}/__role`, { data: { role: "owner" } });
+  await page.goto("/stock/purchase-orders/99");
+  await expect(page.getByRole("heading", { name: "Purchase order not found" })).toBeVisible();
+  await request.post(`${API}/__legacy`);
+  await page.goto("/stock/purchase-orders");
+  await expect(page.getByText("Purchase orders are not available yet. Try again in a few minutes.")).toBeVisible();
+});
+
+for (const [what, wide] of [["ordinary names", false], ["names, a label and units without a space", true]] as const) {
+  test(`phone: a new purchase order, a draft and the list fit 390 px with ${what}`, async ({ browser, baseURL, request }) => {
+    if (wide) await wideBusiness(request);
+    else await freshBusiness(request, { products: [["Tocino", "pack", 210]] });
+    const [name, item, unit] = wide ? [WIDE_NAME, `${WIDE_NAME} · ${WIDE_LABEL}`, unbroken("M", 20)] : ["Acme Flour Mills", "Tocino", "Sack"];
+    await addSupplier(request, { name });
+    await addUnits(request, unit);
+    const page = await signedIn(browser, baseURL!, PHONE);
+    await openNewPurchase(page);
+    await page.getByLabel("Supplier", { exact: true }).selectOption(name);
+    const first = itemRow(page, 1);
+    await first.getByLabel("Item").selectOption(item);
+    await first.getByLabel("Unit").selectOption(unit);
+    await first.getByLabel(new RegExp(`in one ${unit}`)).fill("1000");
+    await first.getByLabel("Quantity").fill("9999");
+    await first.getByLabel(`Cost of one ${unit}`).fill("999999.99");
+    await expectFits(page, "a new purchase order");
+    await expectInView(first.getByText(/= 9999000 /), "what the line comes to");
+    for (const field of await first.getByRole("textbox").or(first.getByRole("combobox")).all()) await expectInView(field, "a field of the line");
+    await expectInView(page.getByText(/^Total ₱9,998,999,900\.01$/), "the total");
+    await shot(page, `purchase-order-new-phone-${wide}`);
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(purchaseHeading(page, 1)).toBeVisible();
+    await expect(page.getByText("Purchase order 1 saved as a draft")).toBeVisible();
+    await expectFits(page, "a draft");
+    await page.goto("/stock/purchase-orders");
+    await expectInView(purchaseRow(page, 1).getByText("₱9,998,999,900.01"), "a total of the list");
+    await expectFits(page, "the list");
+    await shot(page, `purchase-orders-phone-${wide}`);
+  });
+}

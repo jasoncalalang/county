@@ -36,6 +36,18 @@ export function fakeLots(db, { send, problem, field, today, stock }) {
   const notByLot = (res, variantId) => !productOf(variantId).lotsTracked && (problem(res, 409, "Lots are not tracked for this product"), true);
   const full = (res, variantId) => ofVariant(variantId).length >= MAX_WITH_STOCK && (problem(res, 409, `This variant already has ${MAX_WITH_STOCK} lots with stock`), true);
 
+  /** How to get the lot that goods go into, there already or new; null once it has refused. */
+  function lotFor(res, variantId, code, expiresOn) {
+    if (notByLot(res, variantId)) return null;
+    if (!code && expiresOn === null) return field(res, "code", "Give a lot code or an expiry date"), null;
+    if (code.length > MAX_CODE) return field(res, "code", `Use at most ${MAX_CODE} characters`), null;
+    const wrong = dateProblem(expiresOn);
+    if (wrong) return field(res, "expiresOn", wrong), null;
+    const there = named(variantId, code, expiresOn);
+    if (!there?.onHand && full(res, variantId)) return null;
+    return () => there ?? made(variantId, code, expiresOn);
+  }
+
   function receive(res, variantId, { reason, quantity, code: typed, expiresOn = null, note = "", idempotencyKey }) {
     if (!ADDS.includes(reason)) return field(res, "reason", "Use received or returned");
     const bad = amountProblem(quantity, productOf(variantId), 0.001);
@@ -43,14 +55,8 @@ export function fakeLots(db, { send, problem, field, today, stock }) {
     const code = (typed ?? "").trim();
     const same = (m) => m.lotId !== null && m.lotId === named(variantId, code, expiresOn)?.id && m.change === quantity;
     return moveByHand(res, variantId, { idempotencyKey, reason, note: note.trim() }, same, (onHand) => {
-      if (notByLot(res, variantId)) return null;
-      if (!code && expiresOn === null) return field(res, "code", "Give a lot code or an expiry date"), null;
-      if (code.length > MAX_CODE) return field(res, "code", `Use at most ${MAX_CODE} characters`), null;
-      const wrong = dateProblem(expiresOn);
-      if (wrong) return field(res, "expiresOn", wrong), null;
-      const there = named(variantId, code, expiresOn);
-      if (!there?.onHand && full(res, variantId)) return null;
-      return { after: three(onHand + quantity), lot: there ?? made(variantId, code, expiresOn) };
+      const lot = lotFor(res, variantId, code, expiresOn);
+      return lot && { after: three(onHand + quantity), lot: lot() };
     });
   }
   function remove(res, lot, { reason, quantity, note = "", idempotencyKey }) {
@@ -76,6 +82,22 @@ export function fakeLots(db, { send, problem, field, today, stock }) {
     });
   }
 
+  /** Goods in no lot go into one: what is on hand stays, and the two lines say from where to where. */
+  function sort(res, variantId, { quantity, code: typed, expiresOn = null, note = "", idempotencyKey }) {
+    const bad = amountProblem(quantity, productOf(variantId), 0.001);
+    if (bad) return field(res, "quantity", bad);
+    const code = (typed ?? "").trim();
+    const same = (m) => m.lotId !== null && m.lotId === named(variantId, code, expiresOn)?.id && m.change === quantity;
+    return moveByHand(res, variantId, { idempotencyKey, reason: "lotted", note: note.trim() }, same, (onHand) => {
+      const lot = lotFor(res, variantId, code, expiresOn);
+      if (!lot) return null;
+      const there = three(onHand - inLots(variantId));
+      if (quantity > there) return field(res, "quantity", `${there > 0 ? `Only ${there}` : "Nothing"} without a lot`), null;
+      move(variantId, { reason: "lotted", after: three(onHand - quantity) });
+      return { after: onHand, lot: lot() };
+    });
+  }
+
   function start(res, product) {
     if (!product.stockTracked) return problem(res, 409, "Track stock first");
     if (product.lotsTracked) return problem(res, 409, "Lots are already tracked");
@@ -94,7 +116,7 @@ export function fakeLots(db, { send, problem, field, today, stock }) {
   }
 
   return {
-    ofVariant: { "GET lots": (res, id) => send(res, 200, { items: ofVariant(id).map(view) }), "POST lots": (res, id, url, input) => receive(res, id, input) },
+    ofVariant: { "GET lots": (res, id) => send(res, 200, { items: ofVariant(id).map(view) }), "POST lots": (res, id, url, input) => receive(res, id, input), "POST sorts": (res, id, url, input) => sort(res, id, input) },
     ofProduct: { "POST lot-tracking/start": start, "POST lot-tracking/stop": stop },
     ofLot: { "POST removals": remove, "POST counts": count },
     lotBy,

@@ -5200,6 +5200,50 @@ for (const width of [1280, PHONE]) {
     await expectFits(page, "the refusal");
   });
 
+  test(`lots at ${width} px: goods on hand are sorted into a lot, and only while some are in none`, async ({ browser, baseURL, request }) => {
+    const { productId, variantId } = await lotBusiness(request);
+    expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+    await page.goto(`/stock/${variantId}?product=${productId}`);
+    await expect(page.getByText("4 without a lot")).toBeVisible();
+    const sort = page.getByRole("dialog", { name: "Sort into a lot: Tocino" });
+    const open = page.getByRole("button", { name: "Sort into a lot" });
+    await open.click();
+    await expect(sort.getByText("4 without a lot")).toBeVisible();
+    await sort.getByRole("button", { name: "Save" }).click();
+    await expect(sort.getByText("Give a lot code or an expiry date.")).toBeVisible();
+    await sort.getByLabel("Quantity in kg").fill("5");
+    await sort.getByLabel("Lot code").fill("A1");
+    await sort.getByLabel("Expiry date").fill("2027-02-20");
+    await sort.getByRole("button", { name: "Save" }).click();
+    await expect(sort.getByText("Only 4 without a lot")).toBeVisible();
+    await expectFits(page, "the dialog that sorts");
+    await shot(page, `lots-sort-${width}`);
+    await sort.getByLabel("Quantity in kg").fill("3");
+    await sort.getByRole("button", { name: "Save" }).click();
+    await expect(sort).toBeHidden();
+    await expect(lotLine(page, "A1, expires 20 Feb 2027")).toContainText("3");
+    await expect(page.getByText("1 without a lot")).toBeVisible();
+    await expect(page.getByText("4 on hand, 0 promised, 4 available").first()).toBeVisible();
+    await expect(movedLine(page, /Sorted into a lot.*\+3/)).toContainText("A1, expires 20 Feb 2027");
+    await expect(movedLine(page, /Sorted into a lot.*-3/)).toHaveCount(1);
+    await expectFits(page, "a variant with goods sorted");
+
+    // The last of them goes into another lot, found expired, and there is nothing left to sort.
+    await open.click();
+    await sort.getByLabel("Quantity in kg").fill("1");
+    await sort.getByLabel("Expiry date").fill("2027-02-13");
+    await expect(sort.getByText("This date has passed.")).toBeVisible();
+    await sort.getByRole("button", { name: "Save" }).click();
+    await expect(sort).toBeHidden();
+    await expect(page.getByText("0 without a lot")).toBeVisible();
+    await expect(page.getByText("4 on hand, 1 expired, 0 promised, 3 available").first()).toBeVisible();
+    await expect(open).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test(`lots at ${width} px: turning lots off says how many expired goods become available, and empties the lots`, async ({ browser, baseURL, request }) => {
     const { productId, variantId } = await lotBusiness(request);
     await pinDay(request, LOTS_DAY);

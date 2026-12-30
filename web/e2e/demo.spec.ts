@@ -5159,6 +5159,77 @@ test("phone: an order and a quote with unit prices of ₱12,500.00 and ₱125,00
   await page.context().close();
 });
 
+/** The quantities of the lines, the first word of a row's second cell, that are drawn below another line of their cell. */
+const belowFirstLine = (table: Locator) =>
+  table.evaluate((el) =>
+    Array.from(el.querySelectorAll("tbody td:nth-child(2)"), (cell) => {
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const drawn: DOMRect[] = [];
+      while (texts.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        drawn.push(...range.getClientRects());
+      }
+      return { text: cell.textContent, below: drawn.some((line) => line.bottom <= drawn[0].top) };
+    })
+      .filter(({ below }) => below)
+      .map(({ text }) => text),
+  );
+
+test("a quantity is on the first line of its cell beside a unit with a space, on an order, a quote and a report at 390, 360 and 1280 px", async ({ browser, request }) => {
+  const [link] = await freshBusiness(request, { resellers: [["Aling Rosa", "0917 123 4567"]] });
+  const sold = [
+    ["Ube Jam", "tray of 30 pcs"],
+    ["Leche Flan", "box of 12 bottles"],
+    ["Tocino", "Malaking garapon"],
+  ];
+  const added = await addUnits(request, ...sold.map(([, unit]) => unit));
+  for (const [i, [name]] of sold.entries()) {
+    expect((await request.post(`${API}/products`, { headers: OWNER, data: { name, unitId: added[i], price: 980, active: true } })).status()).toBe(201);
+  }
+  const lines: Lines = [
+    ["Ube Jam", 9],
+    ["Leche Flan", 10],
+    ["Tocino", 4],
+  ];
+  const orderId = await placeOrder(request, link, lines);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  await fileReport(request, orderId, [["Ube Jam", 8], ["Leche Flan", 7], ["Tocino", 3]], "Some of it is missing", link);
+  const quoteId = await draftQuote(request, lines);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  const pages: [path: string, cell: string][] = [
+    [`orders/${orderId}`, "9 tray of 30 pcs \u00d7 \u20b1980.00"],
+    [`quotes/${quoteId}`, "9 tray of 30 pcs \u00d7 \u20b1980.00"],
+    [`orders/${orderId}/discrepancy`, "8 of 9 tray of 30 pcs"],
+  ];
+  const below: string[] = [];
+  const broken: string[] = [];
+  const cut: string[] = [];
+  const overprinted: string[] = [];
+  for (const width of [PHONE, 360, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [path, cell] of pages) {
+      await page.goto(`${link}/${path}`);
+      const table = page.getByRole("table");
+      await expect(table.getByRole("cell", { name: cell, exact: true })).toBeVisible();
+      await shot(page, `spaced-units-${width}-${path.replaceAll("/", "-")}`);
+      await expectFits(page, `${path} at ${width} px`);
+      const at = (text: string | null) => `${path} at ${width} px: ${text}`;
+      below.push(...(await belowFirstLine(table)).map(at));
+      broken.push(...(await brokenWords(table)).map(at));
+      cut.push(...(await cutOff(table)).map(at));
+      overprinted.push(...(await outOfCell(table)).map(at));
+    }
+  }
+  expect(below, "quantities below the first line of their cell").toEqual([]);
+  expect(broken, "broken words and figures").toEqual([]);
+  expect(cut, "cut off at the card's edge").toEqual([]);
+  expect(overprinted, "printed over the next column").toEqual([]);
+  await page.context().close();
+});
+
 test("phone: an order, a quote and a report show every amount inside the card beside words that have no space, at 390 and at 360 px", async ({ browser, request }) => {
   const ordinary = "Strawberry Marshmallow";
   const link = await wideBusiness(request, { seed: { ...WIDE_SEED, products: [...WIDE_SEED.products!, [ordinary, "pack", 120]] } });

@@ -6707,6 +6707,8 @@ test("made: a run whose answer was lost is not offered again once its dialog was
   await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
+  await expect(dayRow(page, "Tocino · 250 g")).toContainText("made 96 of 96");
+  await expect(madeList(page).getByRole("listitem")).toContainText(["96 pack Tocino · 250 g"]);
 
   // The API kept it. The form starts from that and says so, and pressing Save by habit makes no second run.
   await madeButton(page, "Tocino · 250 g").click();
@@ -6914,6 +6916,31 @@ test("made: something else is made on a day with nothing to make, and the list s
   await page.emulateMedia({ media: "print" });
   await expect(otherButton(page)).toBeHidden();
   await expect(madeList(page)).toBeHidden();
+});
+
+test("made: something else whose answer was lost is in the list once its dialog was closed", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/production-run");
+  await expect(madeList(page).getByText("Nothing was recorded yet.")).toBeVisible();
+  // The form is for no day, so it cannot say what was made: the list does, however the dialog is closed.
+  for (const [kept, leave] of [
+    [1, (dialog: Locator) => dialog.getByRole("button", { name: "Cancel" }).click()],
+    [2, () => page.keyboard.press("Escape")],
+  ] as const) {
+    await loseRun(page);
+    await otherButton(page).click();
+    const dialog = otherDialog(page);
+    await dialog.getByLabel("What was made").selectOption("Tocino");
+    await dialog.getByLabel("Made in pack").fill("5");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+    await leave(dialog);
+    await expect(dialog).toBeHidden();
+    await expect(madeList(page).getByRole("listitem")).toHaveCount(kept);
+    await expect(madeList(page).getByRole("listitem").first()).toContainText("5 pack Tocino");
+    expect(await runsKept(request)).toHaveLength(kept);
+  }
 });
 
 test("made: the list is there under what the day makes, 50 at a time, and follows what a row records", async ({ browser, baseURL, request }) => {

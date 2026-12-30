@@ -251,7 +251,7 @@ class ResourceStructureTest {
     areas.put("price-tiers", "OwnerPriceTierResource");
     areas.put("products/not-for-sale", "OwnerCatalogResource");
     areas.put("products", "OwnerCatalogResource");
-    areas.put("production-run", "OwnerCatalogResource");
+    areas.put("production-run", "OwnerProductionResource");
     areas.put("quotes", "OwnerQuoteResource");
     areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings/delivery-calendar", "OwnerDeliveryCalendarResource");
@@ -482,15 +482,22 @@ class ResourceStructureTest {
   }
 
   @Test
-  void productsAndTheProductionRunAreOnlyInTheCatalogResource() {
+  void productsAreOnlyInTheCatalogResource() {
     assertEquals(
         Set.of(
             "GET products",
             "POST products",
             "POST products/not-for-sale",
-            "PUT products/{id}",
-            "GET production-run"),
+            "PUT products/{id}"),
         operations("OwnerCatalogResource"));
+  }
+
+  /** Plan PI13, A7. */
+  @Test
+  void theDaysProductionRunIsOnlyInTheProductionResource() {
+    assertEquals(Set.of("GET production-run"), operations("OwnerProductionResource"));
+    Class<?> resource = load(API + "OwnerProductionResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
   @Test

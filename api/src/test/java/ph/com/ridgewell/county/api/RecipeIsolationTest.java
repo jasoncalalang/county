@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.RecipeApi.made;
@@ -109,5 +111,40 @@ class RecipeIsolationTest {
     assertEquals(ofA, stored(a));
     assertEquals(ofB, stored(b));
     remove(b.shop().tocino(), b.shop().small()).then().statusCode(204);
+  }
+
+  // A30
+  @Test
+  @TestSecurity(
+      user = "recipe-iso-day",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-iso-day")})
+  void theDayHasNoRecipeOrderOrStockOfAnotherBusiness() throws SQLException {
+    var b = shop("recipe-iso-day");
+    var a = another();
+    String date;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, b.pork().variant(), "7");
+      StockShop.track(c, a.pork().variant(), "500");
+      for (var s : List.of(a, b))
+        s.shop().order(c, "confirmed", StockShop.line(s.shop().smallCase(), "2"));
+      date = TestSql.one(c, "SELECT (current_date + 1)::text AS d").get("d").toString();
+    }
+    given()
+        .basePath("")
+        .get("/api/production-run?date=" + date)
+        .then()
+        .statusCode(200)
+        .body("lines.variantId", contains(Math.toIntExact(b.shop().small())))
+        .body("lines.quantity", contains(48))
+        .body(
+            "ingredients.variantId",
+            contains(
+                Math.toIntExact(b.pork().variant()),
+                Math.toIntExact(b.sugar().variant()),
+                Math.toIntExact(b.casing().variant())))
+        .body("ingredients.needed", contains(10, 1.5f, 50))
+        .body("ingredients.onHand", contains(7, 0, 0))
+        .body("ingredients.shortBy", contains(3, 1.5f, 50));
   }
 }

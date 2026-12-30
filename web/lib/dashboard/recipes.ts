@@ -1,4 +1,8 @@
 import type { ProductView, RecipeInput, RecipeView } from "../api-types";
+import { lineName } from "../items";
+import { takesFractions } from "../quantity";
+import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { amountMessage, readAmount } from "./stock-forms";
 
 // What a variant is made of (plan PI13): the recipe form, what a refusal of it says, and what the
 // day takes of each ingredient.
@@ -39,51 +43,102 @@ export interface RecipeErrors {
 
 /** Where the recipe of a variant is read, saved and removed. */
 export function recipePath(productId: number, variantId: number): string {
-  void [productId, variantId];
-  return "";
+  if (![productId, variantId].every((id) => Number.isSafeInteger(id) && id > 0)) throw new RangeError("Expected positive whole numbers");
+  return `/products/${productId}/variants/${variantId}/recipe`;
 }
 
 /** What the variant can be made of: every variant in use but itself. */
 export function ingredientsFor(products: ProductView[], madeVariantId: number): Ingredient[] {
-  void [products, madeVariantId];
-  return [];
+  return products
+    .filter(({ active }) => active)
+    .flatMap((product) =>
+      (product.variants ?? [])
+        .filter(({ id, active }) => active && id !== madeVariantId)
+        .map(({ id, label, active }) => ({ variantId: id, name: lineName(product.name, label), unit: product.unit, fractional: takesFractions(product), active })),
+    );
 }
 
 /** The form of a recipe as it is stored, with a first line to fill in when there is none. */
 export function recipeDraft(recipe: RecipeView): RecipeDraft {
-  void recipe;
-  return { yield: "", rows: [] };
+  const stored = {
+    yield: recipe.yield === null ? "" : String(recipe.yield),
+    rows: recipe.lines.map((line, key) => ({
+      key,
+      ingredient: {
+        variantId: line.ingredientVariantId,
+        name: lineName(line.productName, line.variantLabel),
+        unit: line.unitName,
+        fractional: line.fractional,
+        active: line.active,
+      },
+      quantity: String(line.quantity),
+    })),
+  };
+  return stored.rows.length ? stored : withRow(stored);
 }
 
 /** The form with one more line; the same when it has as many as a recipe may. */
 export function withRow(draft: RecipeDraft): RecipeDraft {
-  return draft;
+  if (draft.rows.length >= MAX_ROWS) return draft;
+  const key = Math.max(-1, ...draft.rows.map((row) => row.key)) + 1;
+  return { ...draft, rows: [...draft.rows, { key, ingredient: null, quantity: "" }] };
 }
 
 export function withoutRow(draft: RecipeDraft, key: number): RecipeDraft {
-  void key;
-  return draft;
+  return { ...draft, rows: draft.rows.filter((row) => row.key !== key) };
 }
 
 export function withChange(draft: RecipeDraft, key: number, change: Partial<Omit<RecipeRow, "key">>): RecipeDraft {
-  void [key, change];
-  return draft;
+  return { ...draft, rows: draft.rows.map((row) => (row.key === key ? { ...row, ...change } : row)) };
 }
 
 /** What a line offers: what no other line has taken, and its own although that is no longer in use. */
 export function choicesFor(draft: RecipeDraft, key: number, ingredients: Ingredient[]): Ingredient[] {
-  void [draft, key];
-  return ingredients;
+  const taken = new Set(draft.rows.filter((row) => row.key !== key).map((row) => row.ingredient?.variantId));
+  const own = draft.rows.find((row) => row.key === key)?.ingredient;
+  const free = ingredients.filter(({ variantId }) => !taken.has(variantId));
+  return own && !free.some(({ variantId }) => variantId === own.variantId) ? [...free, own] : free;
 }
+
+/** Null for what does not read, and 0 is no quantity either. */
+const readQuantity = (text: string, fractional: boolean) => readAmount(text.trim(), fractional);
+const quantityMessage = (fractional: boolean) => amountMessage(fractional, fractional ? "0.001" : "1");
 
 /** Reads the form into a request, or the messages for the fields that do not check. */
 export function readRecipe(draft: RecipeDraft, made: Pick<RecipeView, "fractional">): { ok: true; input: RecipeInput } | { ok: false; errors: RecipeErrors } {
-  void [draft, made, MAX_ROWS];
-  return { ok: false, errors: {} };
+  const errors: RecipeErrors = {};
+  const makes = readQuantity(draft.yield, made.fractional);
+  if (!makes) errors.yield = quantityMessage(made.fractional);
+  if (draft.rows.length === 0) errors.lines = `Use 1 to ${MAX_ROWS} ingredients.`;
+  const lines = draft.rows.flatMap(({ key, ingredient, quantity }) => {
+    const taken = ingredient && readQuantity(quantity, ingredient.fractional);
+    if (ingredient && taken) return [{ ingredientVariantId: ingredient.variantId, quantity: taken }];
+    // Without its ingredient a quantity cannot be judged.
+    const error = ingredient ? { quantity: quantityMessage(ingredient.fractional) } : { ingredient: "Choose an ingredient." };
+    errors.rows = { ...errors.rows, [key]: error };
+    return [];
+  });
+  return makes && Object.keys(errors).length === 0 ? { ok: true, input: { yield: makes, lines } } : { ok: false, errors };
 }
+
+/** `lines[2].quantity`: the lines of the request are the rows of the form, in their order. */
+const LINE_FIELD = /^lines\[(\d+)\]\.(quantity|ingredientVariantId)$/;
 
 /** What a refused save or removal shows. */
 export function recipeFailure(error: unknown, draft: RecipeDraft): RecipeErrors {
-  void [error, draft];
-  return {};
+  if (hasStatus(error, 404)) return { form: "This product or an ingredient no longer exists." };
+  const fields = fieldErrors(error);
+  if (!fields) {
+    const form = unexpectedFailure(error);
+    return form ? { form } : {};
+  }
+  const errors: RecipeErrors = {};
+  for (const [field, message] of Object.entries(fields)) {
+    const [, index, of] = LINE_FIELD.exec(field) ?? [];
+    const row = draft.rows[Number(index)];
+    if (row) errors.rows = { ...errors.rows, [row.key]: { ...errors.rows?.[row.key], [of === "quantity" ? "quantity" : "ingredient"]: message } };
+    else if (field === "yield" || field === "lines") errors[field] = message;
+    else errors.form ??= message;
+  }
+  return errors;
 }

@@ -46,7 +46,7 @@ function Question({ product, sold, price, onClose, onSaved }: Props & FirstPrice
 
   return (
     <>
-      <p>{putOnSaleQuestion(product.name, sold, price)}</p>
+      <p>{putOnSaleQuestion(product, sold, price)}</p>
       {refused && (
         <p className={ui.fieldError} role="alert">
           {refused}

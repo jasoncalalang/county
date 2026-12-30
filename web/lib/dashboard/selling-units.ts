@@ -51,9 +51,13 @@ export function putOnSale(price: number): SellingUnitEditInput {
 }
 
 /** What the owner is asked before that. */
-export function putOnSaleQuestion(productName: string, sellingUnit: Pick<SellingUnitView, "variantLabel" | "unit">, price: number): string {
+export function putOnSaleQuestion(
+  product: Pick<ProductView, "name" | "active" | "variants">,
+  sellingUnit: Pick<SellingUnitView, "variantId" | "variantLabel" | "unit">,
+  price: number,
+): string {
   const { variantLabel, unit } = sellingUnit;
-  return `Sell ${lineName(productName, variantLabel)} at ${formatMoney(price)} per ${unit}? It will be on every reseller's price list.`;
+  return `Sell ${lineName(product.name, variantLabel)} at ${formatMoney(price)} per ${unit}? It will be on every reseller's price list.`;
 }
 
 /** What the switch of a selling unit says; null for one that has none. */

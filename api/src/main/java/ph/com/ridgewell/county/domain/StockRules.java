@@ -46,7 +46,9 @@ public final class StockRules {
     SPOILED(Direction.REMOVES),
     LOST(Direction.REMOVES),
     OWN_USE(Direction.REMOVES),
-    DELIVERED(Direction.SYSTEM);
+    DELIVERED(Direction.SYSTEM),
+    /** Put into a lot, or taken out of one: what is on hand stays. */
+    LOTTED(Direction.SYSTEM);
 
     private final Direction direction;
 
@@ -75,9 +77,13 @@ public final class StockRules {
     }
   }
 
-  /** Less than nothing when more is promised than there is. */
-  public static BigDecimal available(BigDecimal onHand, BigDecimal committed) {
-    return onHand.subtract(committed);
+  /**
+   * What is for sale: what is expired is on hand and is not. Less than nothing when more is promised
+   * than that.
+   */
+  public static BigDecimal available(
+      BigDecimal onHand, BigDecimal expired, BigDecimal committed) {
+    return onHand.subtract(expired).subtract(committed);
   }
 
   /** Whether to order again: at the reorder point or under it, for a tracked variant on sale. */

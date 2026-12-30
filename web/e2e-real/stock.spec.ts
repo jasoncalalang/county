@@ -67,7 +67,7 @@ test("the order is delivered, and on hand falls by its packs and its Case", asyn
   await page.goto("/stock");
   await expect(stockRow(page)).toContainText("10 on hand, 0 promised, 10 available");
   await stockRow(page).getByRole("link", { name: PRODUCT }).click();
-  await expect(movement(page, /^Delivered order #1 -30 10 .*E2E Owner \(owner\)/)).toBeVisible();
+  await expect(movement(page, /^Delivered order #1 to Aling Rosa -30 10 .*E2E Owner \(owner\)/)).toBeVisible();
   await expect(movement(page, /^First count \+40 40 /)).toBeVisible();
   await expect(page.getByText("No open order holds it.")).toBeVisible();
   await page.context().close();

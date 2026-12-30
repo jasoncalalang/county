@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import ph.com.ridgewell.county.domain.Paging;
@@ -17,6 +18,7 @@ import ph.com.ridgewell.county.domain.Wire;
 /** What the business reads of its stock (ADR 0023). The tenant comes from the verified subject. */
 @ApplicationScoped
 public class StockLists {
+  @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject StockLots lots;
   @Inject Tenants tenants;
@@ -40,7 +42,9 @@ public class StockLists {
   // StockRules.low of a tracked variant, said again for the database to page by.
   private static final String LOW =
       " and p.active = true and v.active = true and s.onHand - coalesce((select"
-          + " sum(line.baseQuantity) from OrderLine line join SalesOrder o on o.tenantId ="
+          + " sum(t.onHand) from StockLot t where t.tenantId = s.tenantId and t.levelId = s.id and "
+          + StockLots.EXPIRED
+          + "), 0) - coalesce((select sum(line.baseQuantity) from OrderLine line join SalesOrder o on o.tenantId ="
           + " line.tenantId and o.id = line.orderId join SellingUnit sold on sold.tenantId ="
           + " line.tenantId and sold.id = line.sellingUnitId where line.tenantId = v.tenantId and"
           + " sold.variantId = v.id and o.status in :holding), 0) <= s.reorderPoint";
@@ -56,6 +60,7 @@ public class StockLists {
   public Results.Page<Results.StockRow, Paging.StockKey> page(
       String subject, boolean onlyLow, Paging.Request<Paging.StockKey> request) {
     long tenant = tenants.caller(subject).tenantId();
+    var today = today();
     var after = request.after();
     var query =
         ProductVariant.getEntityManager()
@@ -68,7 +73,7 @@ public class StockLists {
                 Object[].class)
             .setParameter("tenant", tenant)
             .setMaxResults(request.limit() + 1);
-    if (onlyLow) query.setParameter("holding", SalesOrder.OPEN);
+    if (onlyLow) query.setParameter("holding", SalesOrder.OPEN).setParameter("today", today);
     after.ifPresent(
         key ->
             query
@@ -77,7 +82,7 @@ public class StockLists {
     return Paging.page(
         query.getResultList(),
         request.limit(),
-        page -> rows(tenant, page),
+        page -> rows(tenant, page, today),
         last -> new Paging.StockKey(((Product) last[1]).id, ((ProductVariant) last[0]).id));
   }
 
@@ -107,7 +112,8 @@ public class StockLists {
                 .createQuery(ROWS + " and p.id = :product" + ORDER, Object[].class)
                 .setParameter("tenant", product.tenantId)
                 .setParameter("product", product.id)
-                .getResultList()));
+                .getResultList(),
+            today()));
   }
 
   /** The placed and confirmed orders that hold a variant: how many, and the first to deliver. */
@@ -149,20 +155,30 @@ public class StockLists {
 
   /** The same by the ids of the business and the variant. */
   Results.StockRow variant(long tenant, long variantId) {
-    return rows(
-            tenant,
-            ProductVariant.getEntityManager()
-                .createQuery(ROWS + " and v.id = :variant", Object[].class)
-                .setParameter("tenant", tenant)
-                .setParameter("variant", variantId)
-                .getResultList())
-        .getFirst();
+    return variants(tenant, List.of(variantId)).getFirst();
   }
 
-  private List<Results.StockRow> rows(long tenant, List<Object[]> read) {
+  /** The rows of these variants, by product then variant. */
+  List<Results.StockRow> variants(long tenant, List<Long> variants) {
+    return rows(
+        tenant,
+        ProductVariant.getEntityManager()
+            .createQuery(ROWS + " and v.id in :variants" + ORDER, Object[].class)
+            .setParameter("tenant", tenant)
+            .setParameter("variants", variants)
+            .getResultList(),
+        today());
+  }
+
+  private LocalDate today() {
+    return Quotes.today(Times.now(clock));
+  }
+
+  private List<Results.StockRow> rows(long tenant, List<Object[]> read, LocalDate today) {
     var variants = read.stream().map(row -> ((ProductVariant) row[0]).id).toList();
     var committed = levels.committed(tenant, variants);
     var inLots = lots.inLots(tenant, variants);
+    var expired = lots.expired(tenant, variants, today);
     return read.stream()
         .map(
             row -> {
@@ -173,7 +189,8 @@ public class StockLists {
                   (String) row[2],
                   (StockLevel) row[3],
                   committed.getOrDefault(variant.id, BigDecimal.ZERO),
-                  inLots.getOrDefault(variant.id, BigDecimal.ZERO));
+                  inLots.getOrDefault(variant.id, BigDecimal.ZERO),
+                  expired.getOrDefault(variant.id, BigDecimal.ZERO));
             })
         .toList();
   }
@@ -184,8 +201,9 @@ public class StockLists {
       String unit,
       StockLevel level,
       BigDecimal committed,
-      BigDecimal inLots) {
-    var available = StockRules.available(level.onHand, committed);
+      BigDecimal inLots,
+      BigDecimal expired) {
+    var available = StockRules.available(level.onHand, expired, committed);
     return new Results.StockRow(
         variant.id,
         product.id,
@@ -196,6 +214,7 @@ public class StockLists {
         product.lotsTracked,
         level.onHand,
         level.onHand.subtract(inLots),
+        expired,
         committed,
         available,
         level.reorderPoint,

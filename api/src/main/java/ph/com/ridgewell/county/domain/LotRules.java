@@ -21,6 +21,12 @@ public final class LotRules {
   /** The most lots of a variant that hold stock at once: what a delivery picks from. */
   public static final int MAX_WITH_STOCK = 50;
 
+  /** How many days ahead the list of what expires soon may look. */
+  public static final List<Integer> DAYS = List.of(7, 30, 60, 90);
+
+  /** How far it looks when nothing is asked for. */
+  public static final int DEFAULT_DAYS = 30;
+
   /** The message of a reason that does not bring goods in. */
   public static final String GOODS_IN = "Use received or returned";
 
@@ -89,6 +95,11 @@ public final class LotRules {
   /** Refuses to remove more of the goods in no lot than there is: the rest is in a lot. */
   public static void checkWithoutLot(BigDecimal there, BigDecimal quantity) {
     checkLeft(there, quantity, " without a lot: write off from its lot, or count");
+  }
+
+  /** Refuses to put more of the goods in no lot into one than there is. */
+  public static void checkToSort(BigDecimal there, BigDecimal quantity) {
+    checkLeft(there, quantity, " without a lot");
   }
 
   /** Refuses to remove more of a lot than there is: what is there is then wrong. */

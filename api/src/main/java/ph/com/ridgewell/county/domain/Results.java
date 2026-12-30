@@ -84,9 +84,9 @@ public final class Results {
 
   /**
    * The stock of one variant, whose id it has, in its product's base unit: what is on hand, what
-   * open orders hold of it and what is left, and what of it is in no lot, which may be below 0. It
-   * is active when its product is in use too. The
-   * reorder point is null for none.
+   * of it is in no lot, which may be below 0, what of it is expired, what open orders hold of it
+   * and what is left to sell. It is active when its product is in use too. The reorder point is
+   * null for none.
    */
   public record StockRow(
       long id,
@@ -98,6 +98,7 @@ public final class Results {
       boolean lotsTracked,
       BigDecimal onHand,
       BigDecimal withoutLot,
+      BigDecimal expired,
       BigDecimal committed,
       BigDecimal available,
       BigDecimal reorderPoint,
@@ -105,8 +106,8 @@ public final class Results {
 
   /**
    * One change of a variant's stock, with who made it: their name now, or null for none, and
-   * whether they are the owner. The order is of a delivery and of nothing else; the lot is null for
-   * goods in none.
+   * whether they are the owner. The order, and the reseller it is of, are of a delivery and of
+   * nothing else; the lot is null for goods in none.
    */
   public record StockMovement(
       long id,
@@ -117,6 +118,7 @@ public final class Results {
       String note,
       Long orderId,
       Long orderNumber,
+      String resellerName,
       Long lotId,
       String lotCode,
       LocalDate lotExpiresOn,
@@ -152,6 +154,51 @@ public final class Results {
       Integer daysLeft) {}
 
   public record Lots(List<Lot> items) {}
+
+  /**
+   * A lot, as {@link Lot} has it, with what it is of, in whose base unit it is counted, and when it
+   * was first made.
+   */
+  public record LotDetail(
+      long id,
+      long variantId,
+      String code,
+      LocalDate expiresOn,
+      BigDecimal onHand,
+      boolean expired,
+      Integer daysLeft,
+      long productId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      Instant createdAt) {}
+
+  /**
+   * The lots that are expired or will be within so many days, and the variants of products tracked
+   * by lot with goods in no lot, whose date nobody knows: the first of each, and how many in all.
+   */
+  public record ExpiringLots(
+      int days,
+      long count,
+      List<LotDetail> items,
+      long withoutLotCount,
+      List<StockRow> withoutLot) {}
+
+  /**
+   * How much of a variant an order was delivered from one lot, in its product's base unit; the lot,
+   * its code and its date are null for what was in no lot.
+   */
+  public record OrderLot(
+      long variantId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      Long lotId,
+      String code,
+      LocalDate expiresOn,
+      BigDecimal quantity) {}
+
+  public record OrderLots(List<OrderLot> items) {}
 
   /** What a movement of a lot made by hand left of its variant and of the lot, and the movement. */
   public record LotChange(StockRow level, Lot lot, StockMovement movement) {}

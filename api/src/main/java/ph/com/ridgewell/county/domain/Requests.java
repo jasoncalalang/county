@@ -84,6 +84,16 @@ public final class Requests {
       String note,
       UUID idempotencyKey) {}
 
+  /**
+   * Goods on hand put into the lot of a code and a date, one of them null for none: a quantity
+   * above 0 and a note, null for none.
+   */
+  public record LotSort(
+      BigDecimal quantity, String code, LocalDate expiresOn, String note, UUID idempotencyKey) {}
+
+  /** The right code and the right date of a lot, one of them null for none. */
+  public record LotCorrection(String code, LocalDate expiresOn) {}
+
   /** A counted total, with what was shown as on hand, and a note, null for none. */
   public record StockCount(
       BigDecimal counted, BigDecimal expectedOnHand, String note, UUID idempotencyKey) {}

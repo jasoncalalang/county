@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
 import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 import static ph.com.ridgewell.county.api.StockPlacementApiTest.refused;
@@ -19,12 +20,20 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** Accepting a quote is a placement, and is held to what is available (plan PI11, Q1 to Q3). */
 @QuarkusTest
 class StockQuoteApiTest {
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   /** A shop with this much of the 250 g Tocino, tracked. */
   private StockShop shop(String subject, String onHand) throws SQLException {
@@ -114,6 +123,29 @@ class StockQuoteApiTest {
     refused(
         accept(s.rosaToken(), quote),
         Map.of("lines[0].quantity", message, "lines[1].quantity", message));
+  }
+
+  // Plan PI12, AV4
+  @Test
+  @TestSecurity(
+      user = "stock-quote-expired-goods",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-quote-expired-goods")})
+  void aQuoteThatOnlyExpiredGoodsCouldFillIsNotAccepted() throws SQLException {
+    StockShop s;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "stock-quote-expired-goods");
+      StockShop.fourOfTwentyGoodToTheThirteenth(c, s);
+      TestSql.execute(c, "UPDATE business SET next_order_number = 2 WHERE id = ?", s.tenant());
+    }
+    clock.pin(manila("2027-02-14T10:00:00"));
+    long quote = sent(s, by(s.smallPack(), "11"));
+    long enough = sent(s, by(s.smallPack(), "10"));
+    refused(
+        accept(s.rosaToken(), quote),
+        Map.of("lines[0].quantity", "Only 10 Pack of Tocino 250 g left"));
+    read(s, quote).then().statusCode(200).body("status", is("sent"));
+    accept(s.rosaToken(), enough).then().statusCode(201).body("number", is(2));
   }
 
   // Q2

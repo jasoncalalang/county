@@ -34,6 +34,8 @@ components:
           - day_cutoffs
           - blackout_date
           - reorder_point
+          - lot_code
+          - lot_expiry
           - reseller_name
           - reseller_mobile
         from:
@@ -74,6 +76,7 @@ components:
           - stock_tracking_stopped
           - lot_tracking_started
           - lot_tracking_stopped
+          - lot_corrected
           - reorder_point_changed
           - reseller_tier_changed
           - reseller_created
@@ -505,6 +508,34 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DiscrepancyLineView"
+    ExpiringLotsView:
+      type: object
+      properties:
+        days:
+          type: integer
+          format: int32
+          description: How many days ahead it looks
+        count:
+          type: integer
+          format: int64
+          description: "How many lots there are, shown here or not"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LotDetailView"
+          description: "The lots with stock that are expired or will be within the\
+            \ days, the first to expire first: at most 100"
+        withoutLotCount:
+          type: integer
+          format: int64
+          description: "How many variants there are with goods in no lot, shown here\
+            \ or not"
+        withoutLot:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockRowView"
+          description: "The variants of products tracked by lot whose goods in no\
+            \ lot are above or below 0: at most 50"
     ImportView:
       description: How many rows a file import created
       type: object
@@ -551,6 +582,18 @@ components:
           $ref: "#/components/schemas/LotView"
         movement:
           $ref: "#/components/schemas/StockMovementView"
+    LotCorrection:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 40
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "The last day it is good, null for none"
+          format: date
     LotCount:
       type: object
       required:
@@ -569,6 +612,51 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+    LotDetailView:
+      type: object
+      description: "A lot, with the variant it is of"
+      properties:
+        id:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        code:
+          type: string
+          description: "As typed off the pack, empty for none"
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: The last day it is good; null for none
+          format: date
+        onHand:
+          type: number
+          description: In the product's base unit
+        expired:
+          type: boolean
+          description: "Whether its last day was before today, in Manila"
+        daysLeft:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Days it is good after today; below 0 once expired, null for\
+            \ no date"
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
     LotReceipt:
       type: object
       required:
@@ -613,6 +701,28 @@ components:
           - own_use
         quantity:
           type: number
+        note:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+    LotSort:
+      type: object
+      required:
+      - quantity
+      - idempotencyKey
+      properties:
+        quantity:
+          type: number
+        code:
+          type: string
+          maxLength: 40
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "The last day it is good, null for none"
+          format: date
         note:
           type: string
           maxLength: 200
@@ -857,6 +967,49 @@ components:
           type: number
         total:
           type: number
+    OrderLotView:
+      description: What an order was delivered of a variant from one lot
+      type: object
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        lotId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Null for goods in no lot
+        code:
+          type:
+          - string
+          - "null"
+          description: "That lot's code, empty for none"
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "That lot's expiry date, if any"
+          format: date
+        quantity:
+          type: number
+          description: In the product's base unit
+    OrderLotsView:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLotView"
+          description: In the order they were taken; none for an order that is not
+            delivered or whose products were not tracked then
     OrderSummaryView:
       type: object
       properties:
@@ -1824,6 +1977,7 @@ components:
           - lost
           - own_use
           - delivered
+          - lotted
         change:
           type: number
           description: Below 0 for stock that left
@@ -1843,6 +1997,11 @@ components:
           - integer
           - "null"
           format: int64
+        resellerName:
+          type:
+          - string
+          - "null"
+          description: "Who that order was of, as they are called now"
         lotId:
           type:
           - integer
@@ -1901,13 +2060,16 @@ components:
           type: number
           description: On hand less what is in its lots; below 0 when more left than
             the lots held
+        expired:
+          type: number
+          description: "What is in lots whose last day was before today, in Manila"
         committed:
           type: number
           description: What placed and confirmed orders hold
         available:
           type: number
-          description: On hand less committed; below 0 when more is promised than
-            there is
+          description: On hand less expired and committed; below 0 when more is promised
+            than can be sold
         reorderPoint:
           type:
           - number
@@ -2405,6 +2567,95 @@ paths:
       summary: Accept
       security:
       - SecurityScheme: []
+  /api/lots/expiring:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - description: How many days ahead to look
+        schema:
+          type: integer
+          default: 30
+          enum:
+          - 7
+          - 30
+          - 60
+          - 90
+        name: days
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpiringLotsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Expiring
+      security:
+      - SecurityScheme: []
+  /api/lots/{lotId}:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: lotId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotDetailView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Lot
+      security:
+      - SecurityScheme: []
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: lotId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LotCorrection"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotView"
+        "409":
+          description: Another lot of the variant has this code and date
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Correct
+      security:
+      - SecurityScheme: []
   /api/lots/{lotId}/counts:
     post:
       tags:
@@ -2445,6 +2696,44 @@ paths:
         "400":
           description: Bad Request
       summary: Count
+      security:
+      - SecurityScheme: []
+  /api/lots/{lotId}/movements:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: lotId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageStockMovement"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Movements
       security:
       - SecurityScheme: []
   /api/lots/{lotId}/removals:
@@ -2528,8 +2817,8 @@ paths:
     post:
       description: "422 with an error on lines[i].quantity for each line of a product\
         \ under its minimum, or, once every other rule is met, of a product whose\
-        \ stock is tracked and of which less is available; the message says what is\
-        \ left"
+        \ stock is tracked and of which less is available, on hand and neither expired\
+        \ nor promised; the message says what is left"
       parameters:
       - name: token
         in: path
@@ -2780,8 +3069,8 @@ paths:
   /api/order/{token}/quotes/{id}/accept:
     post:
       description: "422 with an error on lines[i].quantity, by the lines of the quote,\
-        \ for each line of a product whose stock is tracked and of which less is available;\
-        \ the quote stays sent"
+        \ for each line of a product whose stock is tracked and of which less is available,\
+        \ on hand and neither expired nor promised; the quote stays sent"
       parameters:
       - name: id
         in: path
@@ -3148,6 +3437,31 @@ paths:
       summary: Decline
       security:
       - SecurityScheme: []
+  /api/orders/{id}/lots:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderLotsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Of Order
+      security:
+      - SecurityScheme: []
   /api/orders/{id}/mark-paid:
     post:
       tags:
@@ -3442,7 +3756,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProductStockView"
         "409":
-          description: "Its lots are not tracked, or one of them still holds stock"
+          description: Its lots are not tracked
         "401":
           description: Not Authorized
         "403":
@@ -4755,6 +5069,47 @@ paths:
         "400":
           description: Bad Request
       summary: Reorder Point
+      security:
+      - SecurityScheme: []
+  /api/stock/{variantId}/sorts:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LotSort"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
+        "409":
+          description: "Its stock or its lots are not tracked, 50 lots hold stock\
+            \ and this would fill another, or the key was used for another request"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Sort
       security:
       - SecurityScheme: []
   /api/tenants:

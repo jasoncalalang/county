@@ -202,7 +202,8 @@ class ResourceStructureTest {
         .keySet()
         .removeIf(
             operation ->
-                operation.matches("[A-Z]+ (lots(/.*)?|products/\\{id}/lot-tracking(/.*)?)"));
+                operation.matches(
+                    "[A-Z]+ (lots(/.*)?|products/\\{id}/lot-tracking(/.*)?|orders/\\{id}/lots)"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -235,7 +236,11 @@ class ResourceStructureTest {
     areas.put("products/{id}/stock", "OwnerStockResource");
     areas.put("products/{id}/lot-tracking", "OwnerLotResource");
     areas.put("stock/{variantId}/lots", "OwnerLotResource");
+    areas.put("stock/{variantId}/sorts", "OwnerLotResource");
     areas.put("stock", "OwnerStockResource");
+    areas.put("lots/expiring", "OwnerLotTraceResource");
+    areas.put("orders/{id}/lots", "OwnerLotTraceResource");
+    areas.put("lots/{lotId}/movements", "OwnerLotTraceResource");
     areas.put("lots", "OwnerLotResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
@@ -415,10 +420,23 @@ class ResourceStructureTest {
             "POST products/{id}/lot-tracking/stop",
             "GET stock/{variantId}/lots",
             "POST stock/{variantId}/lots",
+            "POST stock/{variantId}/sorts",
+            "GET lots/{lotId}",
+            "PUT lots/{lotId}",
             "POST lots/{lotId}/removals",
             "POST lots/{lotId}/counts"),
         operations("OwnerLotResource"));
     Class<?> resource = load(API + "OwnerLotResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  /** Plan PI12, X1: what is only read of the lots, across variants and orders. */
+  @Test
+  void whatIsReadAcrossTheLotsIsOnlyInTheirTraceResource() {
+    assertEquals(
+        Set.of("GET lots/expiring", "GET lots/{lotId}/movements", "GET orders/{id}/lots"),
+        operations("OwnerLotTraceResource"));
+    Class<?> resource = load(API + "OwnerLotTraceResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 

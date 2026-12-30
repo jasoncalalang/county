@@ -1,5 +1,5 @@
 import type { AuditArea, AuditEntryView } from "../api-types";
-import { formatClock, formatLongDate, formatMoney, quoteNumber } from "../format";
+import { formatClock, formatDate, formatLongDate, formatMoney, quoteNumber } from "../format";
 import { lineName } from "../items";
 import { WEEKDAYS } from "./business-form";
 
@@ -80,6 +80,7 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   stock_tracking_stopped: (e) => `Stopped tracking the stock of ${product(e)}`,
   lot_tracking_started: (e) => `Started tracking the lots of ${product(e)}`,
   lot_tracking_stopped: (e) => `Stopped tracking the lots of ${product(e)}`,
+  lot_corrected: (e) => `Corrected a lot of ${sized(e)}`,
   reorder_point_changed: (e) => `Changed the reorder point of ${sized(e)}`,
   selling_unit_created: (e) => `Added ${sellingUnit(e)} to ${sized(e)}`,
   selling_unit_updated: (e) => `Changed ${sellingUnit(e)} of ${sized(e)}`,
@@ -124,6 +125,8 @@ const FIELDS: Record<string, { label: string; value: (stored: string) => string 
   day_cutoffs: { label: "Cut-off by day", value: dayCutoffs },
   blackout_date: { label: "Day without delivery", value: formatLongDate },
   reorder_point: { label: "Reorder point", value: text },
+  lot_code: { label: "Lot code", value: (stored) => stored || "no code" },
+  lot_expiry: { label: "Expiry", value: (stored) => (stored ? formatDate(stored) : "no date") },
   reseller_name: { label: "Name", value: text },
   reseller_mobile: { label: "Mobile number", value: text },
 };

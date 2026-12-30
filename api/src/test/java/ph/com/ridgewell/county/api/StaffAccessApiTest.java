@@ -135,7 +135,8 @@ class StaffAccessApiTest {
       long unit,
       long variant,
       long sellingUnit,
-      long lot) {}
+      long lot,
+      long order) {}
 
   private World world(String ownerSubject, String staffSubject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -168,8 +169,22 @@ class StaffAccessApiTest {
           UnitFixtures.unit(c, tenant, "crate", false),
           variant,
           SellingUnitFixtures.base(c, product),
-          emptyLot(c, variant));
+          emptyLot(c, variant),
+          deliveredOrder(c, tenant, reseller));
     }
+  }
+
+  /** An order with nothing on it, so what was sold of the product stays nothing. */
+  private static long deliveredOrder(Connection c, long tenant, long reseller) throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,status,"
+                + "total,idempotency_key) VALUES (?,?,1,now(),current_date,'delivered',0,?)"
+                + " RETURNING id",
+            tenant,
+            reseller,
+            UUID.randomUUID()));
   }
 
   /** A lot nothing ever moved, so the product's unit may still change. */
@@ -779,6 +794,7 @@ class StaffAccessApiTest {
             parts[0],
             "/api/"
                 + parts[1]
+                    .replace("orders/{id}", "orders/" + w.order)
                     .replace("{id}", String.valueOf(w.product))
                     .replace("{variantId}", String.valueOf(w.variant))
                     .replace("{lotId}", String.valueOf(w.lot)));
@@ -793,7 +809,7 @@ class StaffAccessApiTest {
       throws SQLException {
     World w = world("access-staff-stock-owner", "access-staff-stock");
     World other = world("access-staff-stock-other", "access-staff-stock-other-staff");
-    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE);
+    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0);
     String before = everythingOf(w);
     String ofOther = everythingOf(other);
     for (String operation : STOCK)
@@ -841,7 +857,10 @@ class StaffAccessApiTest {
 
   /** Plan PI12, Z1: what only the owner does with lots. */
   private static final List<String> LOT_SWITCHES =
-      List.of("POST products/{id}/lot-tracking/start", "POST products/{id}/lot-tracking/stop");
+      List.of(
+          "POST products/{id}/lot-tracking/start",
+          "POST products/{id}/lot-tracking/stop",
+          "PUT lots/{lotId}");
 
   @Test
   @TestSecurity(
@@ -852,7 +871,7 @@ class StaffAccessApiTest {
       throws SQLException {
     World w = world("access-staff-lots-owner", "access-staff-lots");
     World other = world("access-staff-lots-other", "access-staff-lots-other-staff");
-    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE);
+    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0);
     try (Connection c = source.getConnection()) {
       StockShop.track(c, w.variant, "0");
     }
@@ -885,6 +904,11 @@ class StaffAccessApiTest {
       List.of(
           "GET stock/{variantId}/lots",
           "POST stock/{variantId}/lots",
+          "POST stock/{variantId}/sorts",
+          "GET orders/{id}/lots",
+          "GET lots/expiring",
+          "GET lots/{lotId}",
+          "GET lots/{lotId}/movements",
           "POST lots/{lotId}/removals",
           "POST lots/{lotId}/counts");
 
@@ -894,14 +918,14 @@ class StaffAccessApiTest {
     var walked = new TreeSet<>(LOTS);
     walked.addAll(LOT_SWITCHES);
     var ofLots = new TreeSet<>(AccessTable.LEVELS.keySet());
-    ofLots.removeIf(operation -> !operation.contains("lot"));
+    ofLots.removeIf(operation -> !operation.contains("lot") && !operation.contains("/sorts"));
     assertEquals(ofLots, walked);
   }
 
-  /** Tracks the world's variant by lot, with 10 of it in its lot. */
+  /** Tracks the world's variant by lot, with 10 of it in its lot and 5 in none. */
   private void trackByLot(World w) throws SQLException {
     try (Connection c = source.getConnection()) {
-      StockShop.track(c, w.variant, "10");
+      StockShop.track(c, w.variant, "15");
       StockShop.lots(c, w.product);
       TestSql.execute(c, "UPDATE stock_lot SET on_hand = 10 WHERE id = ?", w.lot);
     }

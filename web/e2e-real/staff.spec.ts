@@ -70,6 +70,10 @@ test("the verified person joins, confirms an order, and the owner sees their nam
   await member.getByRole("button", { name: "Join", exact: true }).click();
   await expect(member).toHaveURL(/\/orders/);
   for (const name of ["Price tiers", "Settings", "Staff"]) await expect(nav(member).getByRole("link", { name })).toHaveCount(0);
+  await nav(member).getByRole("link", { name: "Products", exact: true }).click();
+  await expect(member.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
+  await expect(member.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
+  await nav(member).getByRole("link", { name: "Orders" }).click();
   const row = member.getByRole("row", { name: /#1/ });
   await row.getByRole("button", { name: "Confirm" }).click();
   await expect(row.getByText("Confirmed")).toBeVisible();

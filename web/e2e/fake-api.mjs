@@ -83,6 +83,7 @@ const OWNER_ONLY = [
   ["PUT", /^\/products\/\d+\/variants\/\d+$/],
   ["POST", /^\/products\/\d+\/(stock|lot)-tracking\/(start|stop)$/],
   ["PUT", /^\/stock\/\d+\/reorder-point$/],
+  ["PUT", /^\/lots\/\d+$/],
   ["POST", /^\/products\/\d+\/selling-units$/],
   ["PUT", /^\/products\/\d+\/selling-units\/\d+$/],
   ["PUT", /^\/products\/\d+\/selling-units\/\d+\/tier-prices\/\d+$/],
@@ -566,6 +567,7 @@ const stock = fakeStock(() => db, {
   now,
   today: manilaToday,
   actor: () => (db.role === "staff" ? { actorName: STAFF_NAME, actorRole: "staff" } : { actorName: OWNER_NAME, actorRole: "owner" }),
+  audit: (entry) => recordAudit({ actorName: OWNER_NAME, ...entry }),
   resellerName,
   baseQuantity,
 });
@@ -573,13 +575,32 @@ const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
 const AUDIT_AREA = [
-  [/^(product|variant|price_tier|tier_price|unit|selling_unit|stock_tracking|lot_tracking|reorder_point)_/, "catalog"],
+  [/^(product|variant|price_tier|tier_price|unit|selling_unit|stock_tracking|lot|lot_tracking|reorder_point)_/, "catalog"],
   [/^reseller_/, "resellers"],
   [/^((settings|order_window|day_cutoffs)_changed|delivery_blackout_(set|removed))$/, "settings"],
   [/^staff_/, "staff"],
   [/^quote_/, "quotes"],
 ];
 const auditArea = (action) => AUDIT_AREA.find(([pattern]) => pattern.test(action))?.[1];
+/** One entry of the audit log. It names at least its action; who made it is the owner unless it says otherwise. */
+const recordAudit = (e) =>
+  db.audit.push({
+    id: db.nextId++,
+    at: e.at ?? now(),
+    action: e.action,
+    actorName: e.actorName ?? null,
+    actorRole: e.actorRole ?? "owner",
+    productName: e.productName ?? null,
+    tierName: e.tierName ?? null,
+    resellerName: e.resellerName ?? null,
+    quoteNumber: e.quoteNumber ?? null,
+    staffName: e.staffName ?? null,
+    unitName: e.unitName ?? null,
+    sellingUnitUnit: e.sellingUnitUnit ?? null,
+    variantLabel: e.variantLabel ?? null,
+    invitationId: e.invitationId ?? null,
+    changes: e.changes ?? [],
+  });
 /** The audit log: newest entry first. It has no search. */
 const AUDIT_LIST = {
   tag: "a",
@@ -911,28 +932,9 @@ createServer(async (req, res) => {
       for (const i of input?.invitations ?? []) db.invitations.push({ id: db.nextId++, email: i.email, invitedAt: now(), expiresAt: i.expiresAt ?? invitationExpiry() });
       return send(res, 204);
     }
-    // Test hook: entries of the audit log, oldest first, until the next reset. Each names at least its
-    // action; who made it is the owner unless it says otherwise.
+    // Test hook: entries of the audit log, oldest first, until the next reset.
     if (req.method === "POST" && path === "/__audit") {
-      for (const e of (await body(req))?.entries ?? []) {
-        db.audit.push({
-          id: db.nextId++,
-          at: e.at ?? now(),
-          action: e.action,
-          actorName: e.actorName ?? null,
-          actorRole: e.actorRole ?? "owner",
-          productName: e.productName ?? null,
-          tierName: e.tierName ?? null,
-          resellerName: e.resellerName ?? null,
-          quoteNumber: e.quoteNumber ?? null,
-          staffName: e.staffName ?? null,
-          unitName: e.unitName ?? null,
-          sellingUnitUnit: e.sellingUnitUnit ?? null,
-          variantLabel: e.variantLabel ?? null,
-          invitationId: e.invitationId ?? null,
-          changes: e.changes ?? [],
-        });
-      }
+      for (const e of (await body(req))?.entries ?? []) recordAudit(e);
       return send(res, 204);
     }
     // Test hook: this owner's API is a release with no audit log, until the next reset.

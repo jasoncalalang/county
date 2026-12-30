@@ -586,10 +586,13 @@ test("price tiers: signed out, both screens send you to sign in", async ({ page 
 test("price tiers: add, refuse a duplicate and a blank name, rename, and show markup as text", async ({ browser, baseURL, request }) => {
   await freshBusiness(request);
   const page = await signedIn(browser, baseURL!);
-  await page.goto("/orders");
-  await page.getByRole("link", { name: "Price tiers" }).click();
+  await page.goto("/products");
+  await page.getByRole("link", { name: "Price tiers", exact: true }).click();
   await expect(page).toHaveURL(/\/price-tiers$/);
   await expect(page.getByRole("heading", { name: "Price tiers", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "← Products", exact: true }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await page.getByRole("link", { name: "Price tiers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No price tiers yet" })).toBeVisible();
   await expect(page.getByText("Add a tier to give some resellers their own prices.")).toBeVisible();
 
@@ -2198,7 +2201,7 @@ test("staff: no Price tiers or Settings link, and Products and Resellers offer o
 
   await page.goto("/orders");
   const nav = page.getByRole("navigation", { name: "Dashboard" });
-  for (const name of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products"]) {
+  for (const name of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock"]) {
     await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
@@ -2211,6 +2214,7 @@ test("staff: no Price tiers or Settings link, and Products and Resellers offer o
   await expect(table.getByRole("cell", { name: "₱120.00" })).toBeVisible();
   await expect(table.getByRole("cell", { name: "₱320.00" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add product" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
   await expect(table.getByRole("button")).toHaveCount(0);
   await expect(table.getByRole("switch")).toHaveCount(0);
 
@@ -2273,10 +2277,11 @@ test("an API from before staff sends no role: every owner screen and control is 
 
   await page.goto("/orders");
   const nav = page.getByRole("navigation", { name: "Dashboard" });
-  await expect(nav.getByRole("link", { name: "Price tiers" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Stock", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
 
   await page.goto("/products");
+  await expect(page.getByRole("link", { name: "Price tiers", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add product" })).toBeVisible();
   await expect(page.getByRole("table").getByRole("switch").first()).toBeVisible();
   await page.goto("/resellers");
@@ -2407,6 +2412,9 @@ test("set-up: a signed-in user with no business and one invitation sees who is s
   await expect(nav.getByRole("link", { name: "Orders", exact: true })).toBeVisible();
   for (const name of ["Price tiers", "Settings", "Staff"]) await expect(nav.getByRole("link", { name })).toHaveCount(0);
   await expect(page.getByText(MARKUP, { exact: true })).toBeVisible();
+  await nav.getByRole("link", { name: "Products", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
   expect(alerts).toEqual([]);
 });
 
@@ -2605,6 +2613,8 @@ test("the app bar keeps the business name whole beside every owner link, from 90
     const nav = page.getByRole("navigation", { name: "Dashboard" });
     await expect(nav.getByRole("link", { name: "Audit log" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Reports", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Stock", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
     const name = page.getByRole("banner").getByText("Nena's Longganisa House");
     await expect(name).toBeVisible();
     const { scrollWidth, clientWidth } = await name.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
@@ -4665,7 +4675,7 @@ test("stock: a save on the history page brings its figures, its history and its 
 
   await expect(page.getByText("6 on hand, 2 promised, 4 available").first()).toBeVisible();
   await expect(historyRow(page, /^Spoiled -0\.5 6 /)).toBeVisible();
-  const delivery = historyRow(page, /^Delivered order #1 -1\.5 6\.5 /);
+  const delivery = historyRow(page, /^Delivered order #1 to Aling Rosa -1\.5 6\.5 /);
   await expect(delivery).toBeVisible();
   await expect(page.getByRole("region", { name: "Open orders" }).getByRole("listitem")).toContainText("#2 · Aling Rosa");
   await delivery.getByRole("link", { name: "order #1" }).click();
@@ -4877,15 +4887,15 @@ test("stock: a history that is not there says so, and an API from before stock h
   await expect(page.getByRole("button", { name: /track/i })).toHaveCount(0);
 });
 
-test("phone: the Products header fits 390 px with Stock, for the owner and for staff", async ({ browser, baseURL, request }) => {
+test("phone: the Products header fits 390 px with Price tiers for the owner and without it for staff, and Stock is in the bar", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, STAFF_SEED);
   const page = await signedIn(browser, baseURL!, PHONE);
   await page.goto("/products");
   await expect(page.getByRole("button", { name: "Track stock, Tocino" }).filter({ visible: true })).toBeVisible();
   await expectFits(page, "Products for the owner");
-  const link = page.getByRole("link", { name: "Stock", exact: true });
+  const tiers = page.getByRole("link", { name: "Price tiers", exact: true });
   for (const [control, what] of [
-    [link, "Stock"],
+    [tiers, "Price tiers"],
     [page.getByRole("link", { name: "Import", exact: true }), "Import"],
     [page.getByRole("link", { name: "Units", exact: true }), "Units"],
     [page.getByRole("button", { name: "Add product" }), "Add product"],
@@ -4895,10 +4905,14 @@ test("phone: the Products header fits 390 px with Stock, for the owner and for s
   await shot(page, "stock-products-phone");
   await request.post(`${API}/__role`, { data: { role: "staff" } });
   await page.reload();
-  await expect(link).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add product" })).toHaveCount(0);
+  await expect(tiers).toHaveCount(0);
   await expectFits(page, "Products for staff");
-  await expectInView(link, "Stock for staff");
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Stock", exact: true }).click();
+  await expect(page).toHaveURL(/\/stock$/);
+  await expect(page.getByRole("link", { name: "← Products" })).toHaveCount(0);
+  await expectFits(page, "Stock for staff");
 });
 
 const STOCK_NAMES: [what: string, name: string, label: string, unit: string][] = [
@@ -5080,7 +5094,7 @@ for (const width of [1280, PHONE]) {
     await receiveLot(request, variantIds[0], "B2", null, 5);
     await page.getByRole("button", { name: "Count", exact: true }).click();
     const whole = page.getByRole("dialog", { name: "Count Tocino" });
-    await expect(whole.getByText("17.5 on hand, 0 promised, 17.5 available")).toBeVisible();
+    await expect(whole.getByText("17.5 on hand, 2 expired, 0 promised, 15.5 available")).toBeVisible();
     await whole.getByLabel("Counted in kg").fill("16.5");
     await whole.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("3 without a lot")).toBeVisible();
@@ -5167,7 +5181,7 @@ for (const width of [1280, PHONE]) {
     await expect(movedLine(page, /Delivered order #1.*-5/)).toContainText("A1, expires 20 Feb 2027");
   });
 
-  test(`lots at ${width} px: a 51st lot and stopping with stock in one are refused in the API's words`, async ({ browser, baseURL, request }) => {
+  test(`lots at ${width} px: a 51st lot is refused in the API's words`, async ({ browser, baseURL, request }) => {
     const { productId, variantId } = await lotBusiness(request);
     await pinDay(request, LOTS_DAY);
     for (let i = 1; i <= 50; i += 1) await receiveLot(request, variantId, `L${i}`, null, 1);
@@ -5183,15 +5197,275 @@ for (const width of [1280, PHONE]) {
     await receive.getByRole("button", { name: "Save" }).click();
     await expect(receive.getByRole("alert")).toHaveText("This variant already has 50 lots with stock");
     await expect(receive.getByLabel("Lot code")).toHaveValue("L51");
+    await expectFits(page, "the refusal");
+  });
 
+  test(`lots at ${width} px: goods on hand are sorted into a lot, and only while some are in none`, async ({ browser, baseURL, request }) => {
+    const { productId, variantId } = await lotBusiness(request);
+    expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+    await page.goto(`/stock/${variantId}?product=${productId}`);
+    await expect(page.getByText("4 without a lot")).toBeVisible();
+    const sort = page.getByRole("dialog", { name: "Sort into a lot: Tocino" });
+    const open = page.getByRole("button", { name: "Sort into a lot" });
+    await open.click();
+    await expect(sort.getByText("4 without a lot")).toBeVisible();
+    await sort.getByRole("button", { name: "Save" }).click();
+    await expect(sort.getByText("Give a lot code or an expiry date.")).toBeVisible();
+    await sort.getByLabel("Quantity in kg").fill("5");
+    await sort.getByLabel("Lot code").fill("A1");
+    await sort.getByLabel("Expiry date").fill("2027-02-20");
+    await sort.getByRole("button", { name: "Save" }).click();
+    await expect(sort.getByText("Only 4 without a lot")).toBeVisible();
+    await expectFits(page, "the dialog that sorts");
+    await shot(page, `lots-sort-${width}`);
+    await sort.getByLabel("Quantity in kg").fill("3");
+    await sort.getByRole("button", { name: "Save" }).click();
+    await expect(sort).toBeHidden();
+    await expect(lotLine(page, "A1, expires 20 Feb 2027")).toContainText("3");
+    await expect(page.getByText("1 without a lot")).toBeVisible();
+    await expect(page.getByText("4 on hand, 0 promised, 4 available").first()).toBeVisible();
+    await expect(movedLine(page, /Sorted into a lot.*\+3/)).toContainText("A1, expires 20 Feb 2027");
+    await expect(movedLine(page, /Moved between lots and no lot.*-3/)).toHaveCount(1);
+    await expectFits(page, "a variant with goods sorted");
+
+    // The last of them goes into another lot, found expired, and there is nothing left to sort.
+    await open.click();
+    await sort.getByLabel("Quantity in kg").fill("1");
+    await sort.getByLabel("Expiry date").fill("2027-02-13");
+    await expect(sort.getByText("This date has passed.")).toBeVisible();
+    await sort.getByRole("button", { name: "Save" }).click();
+    await expect(sort).toBeHidden();
+    await expect(page.getByText("0 without a lot")).toBeVisible();
+    await expect(page.getByText("4 on hand, 1 expired, 0 promised, 3 available").first()).toBeVisible();
+    await expect(open).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test(`lots at ${width} px: turning lots off says how many expired goods become available, and empties the lots`, async ({ browser, baseURL, request }) => {
+    const { productId, variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    await receiveLot(request, variantId, "A1", "2027-02-20", 5);
+    await receiveLot(request, variantId, "OLD", "2027-02-13", 2);
+    const page = await signedIn(browser, baseURL!, width);
+    await pinDay(request, LOTS_DAY, page);
+    await page.goto("/stock");
+    await expect(lineOf(page, "Tocino")).toContainText("11 on hand, 2 expired, 0 promised, 9 available");
     await page.goto("/products");
     await page.getByRole("button", { name: "Stop lot tracking, Tocino" }).click();
     const off = page.getByRole("dialog", { name: "Stop tracking the lots of Tocino?" });
+    await expect(off.getByText("2 expired kg will count as available again. Write them off first if they must not be sold.")).toBeVisible();
+    await expectFits(page, "the dialog that turns lots off");
+    await shot(page, `lots-off-${width}`);
     await off.getByRole("button", { name: "Stop lot tracking" }).click();
-    await expect(off.getByRole("alert")).toHaveText("Empty the lots first");
-    await expectFits(page, "the refusal");
+    await expect(off).toBeHidden();
+    await page.goto(`/stock/${variantId}?product=${productId}`);
+    await expect(page.getByText("11 on hand, 0 promised, 11 available").first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Lots" })).toHaveCount(0);
+    await expect(movedLine(page, /Taken out of the lot.*-5/)).toContainText("A1, expires 20 Feb 2027");
+    await expect(movedLine(page, /Taken out of the lot.*-2/)).toContainText("OLD, expires 13 Feb 2027");
+    await expect(movedLine(page, /Moved between lots and no lot/)).toHaveCount(2);
   });
 }
+
+for (const width of [1280, PHONE]) {
+  test(`expiring at ${width} px: what is expired, what expires within the days in the address, and the goods in no lot`, async ({ browser, baseURL, request }) => {
+    const { productId, variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    await receiveLot(request, variantId, "A1", "2027-02-20", 5);
+    await receiveLot(request, variantId, "OLD", "2027-02-13", 2);
+    await receiveLot(request, variantId, "MAR", "2027-04-30", 7);
+    await receiveLot(request, variantId, "NONE", null, 1);
+    expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+
+    await page.goto("/stock");
+    const tabs = page.getByRole("navigation", { name: "Stock" });
+    await expect(tabs.getByRole("link", { name: "On hand" })).toHaveAttribute("aria-current", "page");
+    await tabs.getByRole("link", { name: "Expiring" }).click();
+    await expect(page).toHaveURL(/\/stock\/expiring$/);
+    await expect(tabs.getByRole("link", { name: "Expiring" })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "On hand" })).not.toHaveAttribute("aria-current", "page");
+
+    const part = (name: string) => page.getByRole("region", { name });
+    await expect(lineOf(part("Expired"), "OLD, expires 13 Feb 2027")).toContainText("2 kg");
+    await expect(lineOf(part("Expires soon"), "A1, expires 20 Feb 2027")).toContainText("Expires in 6 days");
+    await expect(lineOf(part("Expires soon"), "A1, expires 20 Feb 2027")).toContainText("Tocino");
+    await expect(page.getByText("MAR, expires 30 Apr 2027")).toHaveCount(0);
+    await expect(page.getByText("NONE")).toHaveCount(0);
+    const loose = lineOf(part("Without a lot"), "4 without a lot");
+    await expect(loose.getByRole("link", { name: "Tocino" })).toHaveAttribute("href", `/stock/${variantId}?product=${productId}`);
+    await expectFits(page, "Expiring");
+    await shot(page, `expiring-${width}`);
+
+    // The days are in the address, so a reload keeps them.
+    await page.getByRole("button", { name: "90 days" }).click();
+    await expect(page).toHaveURL(/\/stock\/expiring\?days=90$/);
+    await expect(lineOf(part("Expires soon"), "MAR, expires 30 Apr 2027")).toContainText("Expires in 75 days");
+    await page.reload();
+    await expect(page.getByRole("button", { name: "90 days" })).toHaveAttribute("aria-pressed", "true");
+    await expect(lineOf(part("Expires soon"), "MAR, expires 30 Apr 2027")).toBeVisible();
+    await page.getByRole("button", { name: "30 days" }).click();
+    await expect(page).toHaveURL(/\/stock\/expiring$/);
+    await expect(page.getByText("MAR, expires 30 Apr 2027")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const width of [1280, PHONE]) {
+  test(`a lot at ${width} px: its page says what it holds, where it came from and which reseller received of it`, async ({ browser, baseURL, request }) => {
+    const { link, productId, variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    const a1 = await receiveLot(request, variantId, "A1", "2027-02-20", 5);
+    await receiveLot(request, variantId, "OLD", "2027-02-13", 2);
+    const order = await placeOrder(request, link, [["Tocino", 3]]);
+    await confirmOrder(request, order);
+    await deliverOrder(request, order);
+    expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+
+    await page.goto(`/stock/${variantId}?product=${productId}`);
+    const delivered = movedLine(page, /Delivered order #1 to Aling Rosa.*-3/);
+    await expect(delivered.getByRole("link", { name: "A1, expires 20 Feb 2027" })).toHaveAttribute("href", `/stock/lots/${a1}`);
+    await lotLine(page, "A1, expires 20 Feb 2027").getByRole("link", { name: "A1, expires 20 Feb 2027" }).click();
+    await expect(page).toHaveURL(new RegExp(`/stock/lots/${a1}$`));
+    await expect(page.getByRole("heading", { name: "A1, expires 20 Feb 2027", level: 1 })).toBeVisible();
+    await expect(page.getByText("2 kg in this lot")).toBeVisible();
+    await expect(page.getByText("Expires in 6 days")).toBeVisible();
+    await expect(movedLine(page, /Received.*\+5/)).toBeVisible();
+    await expect(movedLine(page, /First count/)).toHaveCount(0);
+    await expect(movedLine(page, /Delivered order #1 to Aling Rosa.*-3/).getByRole("link", { name: "order #1" })).toHaveAttribute("href", `/orders/${order}`);
+    await expect(page.getByRole("button", { name: "Correct" })).toHaveCount(0);
+    await expectFits(page, "a lot's page");
+    await shot(page, `lot-page-${width}`);
+    await page.getByRole("link", { name: "Tocino", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/stock/${variantId}\\?product=${productId}$`));
+
+    await page.goto("/stock/expiring");
+    await lineOf(page, "OLD, expires 13 Feb 2027").getByRole("link", { name: "OLD, expires 13 Feb 2027" }).click();
+    await expect(page.getByRole("heading", { name: "OLD, expires 13 Feb 2027", level: 1 })).toBeVisible();
+    await expect(page.getByText("Expired", { exact: true }).filter({ visible: true })).toHaveCount(1);
+
+    for (const nobodys of ["99999", "abc"]) {
+      await page.goto(`/stock/lots/${nobodys}`);
+      await expect(page.getByRole("heading", { name: "Lot not found" })).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const width of [1280, PHONE]) {
+  test(`a lot at ${width} px: the owner corrects its date, and the audit log says which lot it was`, async ({ browser, baseURL, request }) => {
+    const { variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    const b7 = await receiveLot(request, variantId, "B7", "2028-02-14", 1);
+    const a1 = await receiveLot(request, variantId, "A1", "2028-02-14", 5);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+    await page.goto(`/stock/lots/${a1}`);
+    await page.getByRole("button", { name: "Correct" }).click();
+    const correct = page.getByRole("dialog", { name: "Correct A1, expires 14 Feb 2028" });
+    await expect(correct.getByLabel("Lot code")).toHaveValue("A1");
+    await expect(correct.getByLabel("Expiry date")).toHaveValue("2028-02-14");
+    await correct.getByLabel("Lot code").fill("B7");
+    await correct.getByRole("button", { name: "Save" }).click();
+    await expect(correct.getByRole("alert")).toHaveText("Another lot has this code and date");
+    await correct.getByLabel("Lot code").fill("");
+    await correct.getByLabel("Expiry date").fill("");
+    await correct.getByRole("button", { name: "Save" }).click();
+    await expect(correct.getByText("Give a lot code or an expiry date.")).toBeVisible();
+    await correct.getByLabel("Lot code").fill("A1");
+    await correct.getByLabel("Expiry date").fill("2027-02-13");
+    await expect(correct.getByText("This date has passed.")).toBeVisible();
+    await expectFits(page, "the dialog that corrects a lot");
+    await shot(page, `lot-correct-${width}`);
+    await correct.getByRole("button", { name: "Save" }).click();
+    await expect(correct).toBeHidden();
+    await expect(page.getByRole("heading", { name: "A1, expires 13 Feb 2027", level: 1 })).toBeVisible();
+    await expect(page.getByText("Expired", { exact: true })).toBeVisible();
+    await expect(page.getByText("5 kg in this lot")).toBeVisible();
+    await expect(movedLine(page, /Received.*\+5/)).toBeVisible();
+
+    await page.goto("/audit-log");
+    const entry = page.getByRole("row", { name: /Corrected a lot of product Tocino/ });
+    await expect(entry).toContainText("Lot code: A1 → A1");
+    await expect(entry).toContainText("Expiry: 14 Feb 2028 → 13 Feb 2027");
+    await page.goto(`/stock/lots/${b7}`);
+    await expect(page.getByRole("heading", { name: "B7, expires 14 Feb 2028", level: 1 })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const width of [1280, PHONE]) {
+  test(`lots delivered at ${width} px: an order says which lots it was delivered from, as soon as it is`, async ({ browser, baseURL, request }) => {
+    const { link, variantId } = await lotBusiness(request);
+    await pinDay(request, LOTS_DAY);
+    const a1 = await receiveLot(request, variantId, "A1", "2027-02-20", 3);
+    const order = await placeOrder(request, link, [["Tocino", 5]]);
+    await confirmOrder(request, order);
+    const untracked = await placeOrder(request, link, [["Longganisa Hamonado", 5]]);
+    await confirmOrder(request, untracked);
+    await deliverOrder(request, untracked);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    await pinDay(request, LOTS_DAY, page);
+    await page.goto(`/orders/${order}`);
+    const lots = page.getByRole("region", { name: "Lots delivered" });
+    await expect(page.getByRole("button", { name: "Deliver" })).toBeVisible();
+    await expect(lots).toHaveCount(0);
+    await page.getByRole("button", { name: "Deliver" }).click();
+    await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+    const ofA1 = lineOf(lots, /Tocino.*3 kg/);
+    await expect(ofA1.getByRole("link", { name: "A1, expires 20 Feb 2027" })).toHaveAttribute("href", `/stock/lots/${a1}`);
+    await expect(lineOf(lots, /Tocino.*2 kg/)).toContainText("Without a lot");
+    await expectFits(page, "a delivered order with its lots");
+    await shot(page, `order-lots-${width}`);
+
+    // Nothing of a product that is not tracked was of a lot, and an older API cannot tell.
+    await page.goto(`/orders/${untracked}`);
+    await expect(page.getByRole("heading", { name: "Delivery report" })).toBeVisible();
+    await expect(lots).toHaveCount(0);
+    expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+    await page.goto(`/orders/${order}`);
+    await expect(page.getByRole("heading", { name: "Delivery report" })).toBeVisible();
+    await expect(lots).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("a delivered order whose lots cannot be read says so, and Try again reads them", async ({ browser, baseURL, request }) => {
+  const { link, variantId } = await lotBusiness(request);
+  await pinDay(request, LOTS_DAY);
+  await receiveLot(request, variantId, "A1", "2027-02-20", 5);
+  const order = await placeOrder(request, link, [["Tocino", 5]]);
+  await confirmOrder(request, order);
+  await deliverOrder(request, order);
+  const page = await signedIn(browser, baseURL!);
+  await page.route(/\/orders\/\d+\/lots$/, (route) => route.fulfill({ status: 503, json: {} }));
+  await page.goto(`/orders/${order}`);
+  const lots = page.getByRole("region", { name: "Lots delivered" });
+  await expect(lots.getByRole("alert")).toHaveText("The lots could not be loaded.");
+  await page.unroute(/\/orders\/\d+\/lots$/);
+  await lots.getByRole("button", { name: "Try again" }).click();
+  await expect(lots.getByRole("row", { name: "Tocino A1, expires 20 Feb 2027 5 kg" })).toBeVisible();
+});
+
+test("expiring: says when nothing expires, and when the API is of a release before the list", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/expiring?days=7");
+  await expect(page.getByText("Nothing expires in the next 7 days.")).toBeVisible();
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  await page.goto("/stock/expiring");
+  await expect(page.getByText("The expiring list is not available yet. Try again in a few minutes.")).toBeVisible();
+});
 
 test("phone: a lot whose code is 40 wide letters with no space fits 390 px, with its dialogs and its history", async ({ browser, baseURL, request }) => {
   const { productId, variantId } = await lotBusiness(request);
@@ -5232,6 +5506,57 @@ test("phone: a lot whose code is 40 wide letters with no space fits 390 px, with
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Use 40 characters or fewer.")).toBeVisible();
   await dialogFits("Receive into a lot: Tocino");
+});
+
+test("phone: a lot whose code is 40 wide letters fits 390 px on the Expiring tab, on its page, on an order and in the audit log", async ({ browser, baseURL, request }) => {
+  const code = unbroken("W", 40);
+  const { link, variantId } = await lotBusiness(request);
+  await pinDay(request, LOTS_DAY);
+  const lotId = await receiveLot(request, variantId, code, "2027-02-20", 9999000.125);
+  const order = await placeOrder(request, link, [["Tocino", 1.125]]);
+  await confirmOrder(request, order);
+  await deliverOrder(request, order);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await pinDay(request, LOTS_DAY, page);
+  const name = `${code}, expires 20 Feb 2027`;
+
+  await page.goto("/stock/expiring");
+  const soon = lineOf(page.getByRole("region", { name: "Expires soon" }), name);
+  await expect(soon).toBeVisible();
+  await expectFits(page, "Expiring");
+  await expectInView(soon.getByRole("link", { name }), "the lot");
+  await expectInView(soon.getByText("9998999 kg"), "what it holds");
+  await shot(page, "expiring-long-code-phone");
+
+  await page.goto(`/stock/lots/${lotId}`);
+  await expect(movedLine(page, /Delivered order #1 to Aling Rosa.*-1\.125/)).toBeVisible();
+  await expectFits(page, "the lot's page");
+  await expectInView(page.getByRole("heading", { name, level: 1 }), "the lot's name");
+  const correct = page.getByRole("button", { name: "Correct" });
+  await expectInView(correct, "Correct");
+  await shot(page, "lot-page-long-code-phone");
+  await correct.click();
+  const dialog = page.getByRole("dialog", { name: `Correct ${name}` });
+  await expect(dialog.getByLabel("Lot code")).toHaveValue(code);
+  await expectFits(page, "the dialog that corrects it");
+  await dialog.getByLabel("Expiry date").fill("2027-02-21");
+  for (const button of await dialog.getByRole("button").all()) await expectInView(button, await button.innerText());
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto(`/orders/${order}`);
+  const lots = page.getByRole("region", { name: "Lots delivered" });
+  await expect(lineOf(lots, "Tocino").getByRole("link", { name: `${code}, expires 21 Feb 2027` })).toBeVisible();
+  await expectFits(page, "the order");
+  await expectInView(lineOf(lots, "Tocino").getByRole("link"), "the lot of the order");
+  await expectInView(lineOf(lots, "Tocino").getByText("1.125 kg"), "how much of it");
+  await shot(page, "order-long-code-phone");
+
+  await page.goto("/audit-log");
+  const line = page.getByText(`Lot code: ${code} → ${code}`);
+  await expect(line).toBeVisible();
+  await expectFits(page, "the audit log");
+  await shot(page, "audit-long-code-phone");
 });
 
 // Long words (SF2). The widest text the API accepts, with no place to wrap: a name of 80, a label of 40 and a unit of 20.
@@ -5376,6 +5701,34 @@ test("phone: a name, a label and a unit with no space do not widen a dashboard p
     await page.goto(path);
     await expect(ready, `${path} did not show`).toBeVisible();
     await shot(page, `wide${path.replace(/\W+/g, "-")}`);
+    await expectFits(page, path);
+  }
+});
+
+test("phone: a name, a label, a unit and a reseller with no space do not widen the screens of a lot", async ({ browser, baseURL, request }) => {
+  const link = await wideBusiness(request, { seed: { ...WIDE_SEED, resellers: [[unbroken("R", 80), "0917 123 4567"]] } });
+  const { productId, variantIds } = await trackStock(request, WIDE_NAME, () => 4);
+  await switchLots(request, productId, "start");
+  await pinDay(request, LOTS_DAY);
+  const lotId = await receiveLot(request, variantIds[0], WIDE_LABEL, "2027-02-20", 9999000);
+  const order = await placeOrder(request, link, [[WIDE_NAME, 9999]]);
+  await confirmOrder(request, order);
+  await deliverOrder(request, order);
+
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await pinDay(request, LOTS_DAY, page);
+  const pages: [path: string, ready: Locator][] = [
+    ["/stock/expiring", page.getByRole("region", { name: "Expires soon" }).getByRole("listitem")],
+    [`/stock/lots/${lotId}`, movedLine(page, /Delivered order #1 to R.*-9999/)],
+    [`/stock/${variantIds[0]}?product=${productId}`, movedLine(page, /Delivered order #1 to R.*-9999/)],
+    [`/orders/${order}`, lineOf(page.getByRole("region", { name: "Lots delivered" }), WIDE_NAME)],
+  ];
+  for (const [path, ready] of pages) {
+    await page.goto(path);
+    await expect(ready, `${path} did not show`).toBeVisible();
+    for (const link of await ready.getByRole("link").all()) await expectInView(link, `a link of ${path}`);
+    for (const amount of await ready.getByText("9999").all()) await expectInView(amount, `an amount of ${path}`);
+    await shot(page, `wide-lot${path.replace(/\W+/g, "-")}`);
     await expectFits(page, path);
   }
 });

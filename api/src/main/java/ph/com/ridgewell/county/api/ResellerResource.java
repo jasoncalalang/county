@@ -33,7 +33,8 @@ public class ResellerResource {
       description =
           "422 with an error on lines[i].quantity for each line of a product under its minimum, or,"
               + " once every other rule is met, of a product whose stock is tracked and of which"
-              + " less is available; the message says what is left")
+              + " less is available, on hand and neither expired nor promised; the message says what"
+              + " is left")
   @APIResponse(
       responseCode = "200",
       description = "Idempotent replay",
@@ -80,8 +81,8 @@ public class ResellerResource {
   @Operation(
       description =
           "422 with an error on lines[i].quantity, by the lines of the quote, for each line of a"
-              + " product whose stock is tracked and of which less is available; the quote stays"
-              + " sent")
+              + " product whose stock is tracked and of which less is available, on hand and neither"
+              + " expired nor promised; the quote stays sent")
   @APIResponse(
       responseCode = "200",
       description = "Already accepted: the order this quote placed",

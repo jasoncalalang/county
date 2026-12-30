@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -51,7 +52,7 @@ public class OwnerLotResource {
   @APIResponse(
       responseCode = "200",
       content = @Content(schema = @Schema(implementation = Views.ProductStock.class)))
-  @APIResponse(responseCode = "409", description = "Its lots are not tracked, or one of them still holds stock")
+  @APIResponse(responseCode = "409", description = "Its lots are not tracked")
   public Views.ProductStock stop(@PathParam("id") long id) {
     return StockViews.product(tracking.stop(subject(), id));
   }
@@ -79,6 +80,45 @@ public class OwnerLotResource {
   public Response receive(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotReceipt input) {
     return moved(lots.receive(subject(), variantId, input.toRequest()));
+  }
+
+  @Requires(Access.MEMBER)
+  @POST
+  @Path("stock/{variantId}/sorts")
+  @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
+  @APIResponse(
+      responseCode = "409",
+      description =
+          "Its stock or its lots are not tracked, 50 lots hold stock and this would fill another,"
+              + " or the key was used for another request")
+  public Response sort(
+      @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotSort input) {
+    return moved(lots.sort(subject(), variantId, input.toRequest()));
+  }
+
+  @Requires(Access.MEMBER)
+  @GET
+  @Path("lots/{lotId}")
+  public Views.LotDetail lot(@PathParam("lotId") long lotId) {
+    return LotViews.detail(lists.lot(subject(), lotId));
+  }
+
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("lots/{lotId}")
+  @APIResponse(
+      responseCode = "200",
+      content = @Content(schema = @Schema(implementation = Views.Lot.class)))
+  @APIResponse(responseCode = "409", description = "Another lot of the variant has this code and date")
+  public Views.Lot correct(
+      @PathParam("lotId") long lotId, @NotNull @Valid Inputs.LotCorrection input) {
+    return LotViews.lot(lots.correct(subject(), lotId, input.toRequest()));
   }
 
   @Requires(Access.MEMBER)

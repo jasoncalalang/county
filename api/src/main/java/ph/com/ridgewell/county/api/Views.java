@@ -135,8 +135,13 @@ public final class Views {
               description =
                   "On hand less what is in its lots; below 0 when more left than the lots held")
           BigDecimal withoutLot,
+      @Schema(description = "What is in lots whose last day was before today, in Manila")
+          BigDecimal expired,
       @Schema(description = "What placed and confirmed orders hold") BigDecimal committed,
-      @Schema(description = "On hand less committed; below 0 when more is promised than there is")
+      @Schema(
+              description =
+                  "On hand less expired and committed; below 0 when more is promised than can be"
+                      + " sold")
           BigDecimal available,
       @Schema(nullable = true, description = "Order again at this much available; null for none")
           BigDecimal reorderPoint,
@@ -160,7 +165,8 @@ public final class Views {
                 "spoiled",
                 "lost",
                 "own_use",
-                "delivered"
+                "delivered",
+                "lotted"
               })
           String reason,
       @Schema(description = "Below 0 for stock that left") BigDecimal change,
@@ -169,6 +175,8 @@ public final class Views {
       @Schema(nullable = true, description = "The order delivered; null for any other reason")
           Long orderId,
       @Schema(nullable = true) Long orderNumber,
+      @Schema(nullable = true, description = "Who that order was of, as they are called now")
+          String resellerName,
       @Schema(nullable = true, description = "The lot it was of; null for goods in no lot")
           Long lotId,
       @Schema(nullable = true, description = "That lot's code, empty for none") String lotCode,
@@ -213,6 +221,62 @@ public final class Views {
   public record Lots(
       @Schema(description = "Those with stock, the first to expire first and the undated last")
           List<Lot> items) {}
+
+  @Schema(name = "LotDetailView", description = "A lot, with the variant it is of")
+  public record LotDetail(
+      long id,
+      long variantId,
+      @Schema(description = "As typed off the pack, empty for none") String code,
+      @Schema(format = "date", nullable = true, description = "The last day it is good; null for none")
+          String expiresOn,
+      @Schema(description = "In the product's base unit") BigDecimal onHand,
+      @Schema(description = "Whether its last day was before today, in Manila") boolean expired,
+      @Schema(
+              nullable = true,
+              description = "Days it is good after today; below 0 once expired, null for no date")
+          Integer daysLeft,
+      long productId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(format = "date-time") String createdAt) {}
+
+  @Schema(name = "ExpiringLotsView")
+  public record ExpiringLots(
+      @Schema(description = "How many days ahead it looks") int days,
+      @Schema(description = "How many lots there are, shown here or not") long count,
+      @Schema(
+              description =
+                  "The lots with stock that are expired or will be within the days, the first to"
+                      + " expire first: at most 100")
+          List<LotDetail> items,
+      @Schema(description = "How many variants there are with goods in no lot, shown here or not")
+          long withoutLotCount,
+      @Schema(
+              description =
+                  "The variants of products tracked by lot whose goods in no lot are above or"
+                      + " below 0: at most 50")
+          List<StockRow> withoutLot) {}
+
+  @Schema(name = "OrderLotView", description = "What an order was delivered of a variant from one lot")
+  public record OrderLot(
+      long variantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(nullable = true, description = "Null for goods in no lot") Long lotId,
+      @Schema(nullable = true, description = "That lot's code, empty for none") String code,
+      @Schema(format = "date", nullable = true, description = "That lot's expiry date, if any")
+          String expiresOn,
+      @Schema(description = "In the product's base unit") BigDecimal quantity) {}
+
+  @Schema(name = "OrderLotsView")
+  public record OrderLots(
+      @Schema(
+              description =
+                  "In the order they were taken; none for an order that is not delivered or whose"
+                      + " products were not tracked then")
+          List<OrderLot> items) {}
 
   @Schema(
       name = "LotChangeView",
@@ -608,6 +672,7 @@ public final class Views {
                 "stock_tracking_stopped",
                 "lot_tracking_started",
                 "lot_tracking_stopped",
+                "lot_corrected",
                 "reorder_point_changed",
                 "reseller_tier_changed",
                 "reseller_created",
@@ -670,6 +735,8 @@ public final class Views {
                 "day_cutoffs",
                 "blackout_date",
                 "reorder_point",
+                "lot_code",
+                "lot_expiry",
                 "reseller_name",
                 "reseller_mobile"
               })

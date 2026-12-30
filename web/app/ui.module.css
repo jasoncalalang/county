@@ -394,6 +394,17 @@ button:disabled {
   background: var(--surface);
   color: var(--ink);
 }
+/* The pages of one section, under its title. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.section {
+  margin-bottom: 24px;
+}
 .chips {
   display: flex;
   gap: 8px;

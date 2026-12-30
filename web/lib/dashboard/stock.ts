@@ -8,9 +8,9 @@ import { hasStatus } from "./errors";
 
 export const stockName = ({ productName, variantLabel }: Pick<StockRowView, "productName" | "variantLabel">): string => lineName(productName, variantLabel);
 
-/** "12 on hand, 5 promised, 7 available", or how much short of what is promised. */
-export function stockFigures({ onHand, committed, available }: Pick<StockRowView, "onHand" | "committed" | "available">): string {
-  return `${onHand} on hand, ${committed} promised, ${available < 0 ? `short by ${-available}` : `${available} available`}`;
+/** "12 on hand, 5 promised, 7 available", or how much short of what is promised; with what is expired, if any is. */
+export function stockFigures({ onHand, expired, committed, available }: Pick<StockRowView, "onHand" | "expired" | "committed" | "available">): string {
+  return `${onHand} on hand, ${expired ? `${expired} expired, ` : ""}${committed} promised, ${available < 0 ? `short by ${-available}` : `${available} available`}`;
 }
 
 /** The mark of a variant to order again, or null. */
@@ -67,19 +67,34 @@ const MOVED: Record<string, string> = {
   delivered: "Delivered",
 };
 
+/**
+ * What moved the stock. Goods between a lot and none are two movements: the one that names the lot
+ * says which way they went, and the other is the same goods from the other side.
+ */
+function moved({ reason, change, lotId }: Pick<StockMovementView, "reason" | "change" | "lotId">): string {
+  if (reason === "lotted") {
+    if (!lotId) return "Moved between lots and no lot";
+    return change < 0 ? "Taken out of the lot" : "Sorted into a lot";
+  }
+  return Object.hasOwn(MOVED, reason) ? MOVED[reason] : "Changed";
+}
+
 /** One line of a variant's history. */
 export interface HistoryLine {
   what: string;
+  /** "to Rosa", of a delivery, or null. */
+  to: string | null;
   /** "+10", "-27" or "0". */
   change: string;
   who: string;
 }
 
 /** Who made it is the audit log's rule: the role always, and no name that can pass for the other. */
-export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "actorName" | "actorRole">): HistoryLine {
-  const { reason, change } = movement;
+export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "lotId" | "resellerName" | "actorName" | "actorRole">): HistoryLine {
+  const { change, resellerName } = movement;
   return {
-    what: Object.hasOwn(MOVED, reason) ? MOVED[reason] : "Changed",
+    what: moved(movement),
+    to: resellerName ? `to ${resellerName}` : null,
     change: change > 0 ? `+${change}` : String(change),
     who: auditActor(movement),
   };

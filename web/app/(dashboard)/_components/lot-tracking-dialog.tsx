@@ -1,21 +1,31 @@
 "use client";
 // The owner turns the lots of a product on, on top of its stock being tracked, or off.
-import type { ProductView } from "@/lib/api-types";
+import type { ProductStockView, ProductView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { startLots, stopLots } from "@/lib/dashboard/lot-forms";
+import { startLots, stopLots, stopLotsNotes } from "@/lib/dashboard/lot-forms";
 import { StockDialog, StockFormEnd, useStockForm, type StockFormProps } from "./stock-dialog";
 import { useAsked } from "./use-asked";
 
-const START = {
-  title: (name: string) => `Track the lots of ${name}`,
-  note: "From then on, goods come in into a lot: the code on the pack, its expiry date or both. A delivery takes the lots that expire first. What is on hand now stays without a lot.",
+interface Change {
+  title: (name: string) => string;
+  notes: (stock: ProductStockView) => string[];
+  action: string;
+  save: typeof startLots;
+  done: (name: string) => string;
+}
+
+const START: Change = {
+  title: (name) => `Track the lots of ${name}`,
+  notes: () => [
+    "From then on, goods come in into a lot: the code on the pack, its expiry date or both. A delivery takes the lots that expire first. What is on hand now stays without a lot.",
+  ],
   action: "Track lots",
   save: startLots,
-  done: (name: string) => `${name} is tracked by lot`,
+  done: (name) => `${name} is tracked by lot`,
 };
-const STOP: typeof START = {
+const STOP: Change = {
   title: (name) => `Stop tracking the lots of ${name}?`,
-  note: "Its lots have to be empty first. They stay in its history, and goods then come in without a lot.",
+  notes: stopLotsNotes,
   action: "Stop lot tracking",
   save: stopLots,
   done: (name) => `${name} is no longer tracked by lot`,
@@ -35,7 +45,7 @@ export function useLotTracking(onDone: () => void) {
   return { ask, dialog };
 }
 
-function SwitchForm({ change, loaded, onClose, onDone }: StockFormProps & { change: typeof START }) {
+function SwitchForm({ change, loaded, onClose, onDone }: StockFormProps & { change: Change }) {
   const api = useApi();
   const { stock, message, busy, submit } = useStockForm({ loaded, onDone });
 
@@ -46,7 +56,9 @@ function SwitchForm({ change, loaded, onClose, onDone }: StockFormProps & { chan
 
   return (
     <form onSubmit={onSubmit}>
-      <p>{change.note}</p>
+      {change.notes(stock).map((note) => (
+        <p key={note}>{note}</p>
+      ))}
       <StockFormEnd message={message} busy={busy} action={change.action} onClose={onClose} />
     </form>
   );

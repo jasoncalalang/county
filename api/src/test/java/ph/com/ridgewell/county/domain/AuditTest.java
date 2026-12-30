@@ -27,9 +27,9 @@ class AuditTest {
       assertNotNull(action.kind(), action.name());
       perArea.merge(action.area(), 1, Integer::sum);
     }
-    assertEquals(36, Action.values().length);
+    assertEquals(37, Action.values().length);
     assertEquals(
-        Map.of(Area.CATALOG, 17, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
+        Map.of(Area.CATALOG, 18, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
         perArea);
   }
 
@@ -58,6 +58,8 @@ class AuditTest {
     assertEquals(Kind.PRODUCT, Action.LOT_TRACKING_STARTED.kind());
     assertEquals(Area.CATALOG, Action.LOT_TRACKING_STOPPED.area());
     assertEquals(Kind.PRODUCT, Action.LOT_TRACKING_STOPPED.kind());
+    assertEquals(Area.CATALOG, Action.LOT_CORRECTED.area());
+    assertEquals(Kind.VARIANT, Action.LOT_CORRECTED.kind());
     assertEquals(Area.CATALOG, Action.REORDER_POINT_CHANGED.area());
     assertEquals(Kind.VARIANT, Action.REORDER_POINT_CHANGED.kind());
     assertEquals(Area.RESELLERS, Action.RESELLER_TIER_CHANGED.area());

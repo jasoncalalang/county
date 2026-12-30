@@ -176,7 +176,8 @@ delivers, receives, removes or counts names no lot, so the lots stay as they wer
   total wrong and what is "without a lot" as it was: only the count of the variant, "Count" at the top of the page, sets
   the total and what is without a lot. A variant that shows "short without a lot: count each lot, then all of it" had
   goods leave that no lot was lowered for; when it lists no lot with stock, only the count of the variant is left to do.
-- **Do not stop and start lot tracking to mend it.** Lots stop only once they are all empty.
+- **Do not stop and start lot tracking to mend it.** Lots stop only once they are all empty, and from the expiry release on
+  stopping puts the goods of every lot in none, so all of them would have to be sorted again.
 - The previous release lets an owner stop tracking the stock of a product whose lots are on. Turn its stock tracking on
   again on Products before counting its lots.
 
@@ -185,6 +186,24 @@ but it reads badly: it answers "Received" with "On hand is now N. It changed sin
 tracking" with "Could not save, try again".
 
 Keep `V22__lots_and_expiry.sql` unchanged on `main` after a rollback.
+
+### Rolling back from the expiry release
+
+The second release of lots has no migration. The lots release starts on its data and works, and every total stays right.
+Until you roll forward again:
+
+- **Expired goods count as available**, so an order can be taken that only they could fill. A delivery still never takes
+  them. Write expired lots off before rolling back, or soon after.
+- The history leaves out the lines of goods sorted into a lot or taken out of one ("Sorted into a lot", "Taken out of the lot", "Moved
+  between lots and no lot").
+- Lots stop only once they are all empty.
+
+Nothing has to be counted or mended after rolling forward. **A dashboard opened on the expiry release needs a reload**: until then its
+Expiring tab says that the list is not available yet, and a sort or a correction cannot be saved.
+
+**A dashboard opened on the lots release needs a reload once the expiry release is out**, before an owner turns lots off: until then
+"Stop lot tracking" still says "Its lots have to be empty first", but it now empties every lot, and does not say how many expired
+goods become available again.
 
 ### Backups and restore
 

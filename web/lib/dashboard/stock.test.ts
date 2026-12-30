@@ -12,6 +12,12 @@ describe("a variant's figures", () => {
     expect(stockFigures({ onHand: 2.5, committed: 0.125, available: 2.375 })).toBe("2.5 on hand, 0.125 promised, 2.375 available");
   });
 
+  // Plan PI12, WB1: an API release before the expiring list says nothing of what is expired.
+  it("say what of it is expired, and nothing of it when nothing is", () => {
+    expect(stockFigures({ onHand: 20, expired: 4, committed: 6, available: 10 })).toBe("20 on hand, 4 expired, 6 promised, 10 available");
+    expect(stockFigures({ onHand: 20, expired: 0, committed: 6, available: 14 })).toBe("20 on hand, 6 promised, 14 available");
+  });
+
   it("say how much is short when more is promised or gone than there was", () => {
     expect(stockFigures({ onHand: 3, committed: 7, available: -4 })).toBe("3 on hand, 7 promised, short by 4");
     expect(stockFigures({ onHand: -3, committed: 0, available: -3 })).toBe("-3 on hand, 0 promised, short by 3");
@@ -117,6 +123,27 @@ describe("a line of the history", () => {
     expect(movement({ actorName: "Jason (owner)\u202E", actorRole: "staff" }).who).toBe("Jason (owner) (staff)");
     expect(movement({ actorName: null }).who).toBe("Owner");
     expect(movement({ actorName: null, actorRole: "staff" }).who).toBe("Staff");
+  });
+});
+
+// Plan PI12, WB1
+describe("a line of a lot", () => {
+  it("says to whom a delivery went, and nothing of an API release that does not", () => {
+    const delivered = { reason: "delivered", change: -3, actorName: "Jason", actorRole: "owner" as const };
+    expect(historyLine({ ...delivered, resellerName: "Rosa" })).toEqual({ what: "Delivered", to: "to Rosa", change: "-3", who: "Jason (owner)" });
+    expect(historyLine(delivered).to).toBeNull();
+    expect(historyLine({ ...delivered, reason: "received", resellerName: null }).to).toBeNull();
+  });
+
+  it("says whether goods went into the lot or out of it, and neither of the goods in none", () => {
+    const said = (change: number, lotId: number | null) => {
+      const moved = { reason: "lotted", change, lotId, actorName: "Jason", actorRole: "owner" as const };
+      return historyLine(moved).what;
+    };
+    expect(said(3, 21)).toBe("Sorted into a lot");
+    expect(said(-3, null)).toBe("Moved between lots and no lot");
+    expect(said(-5, 21)).toBe("Taken out of the lot");
+    expect(said(5, null)).toBe("Moved between lots and no lot");
   });
 });
 

@@ -18,7 +18,7 @@ const NAV: NavItem[] = [
   { href: "/production-run", label: "Production run" },
   { href: "/resellers", label: "Resellers" },
   { href: "/products", label: "Products" },
-  { href: "/price-tiers", label: "Price tiers", ownerOnly: true },
+  { href: "/stock", label: "Stock" },
   { href: "/settings", label: "Settings", ownerOnly: true },
   { href: "/staff", label: "Staff", ownerOnly: true, roleNamed: true },
   { href: "/audit-log", label: "Audit log", ownerOnly: true, roleNamed: true },

@@ -80,6 +80,10 @@ public class StockLevels {
       return new Change(StockRules.Reason.DELIVERED, quantity.negate(), "", null, orderId);
     }
 
+    static Change lotted(BigDecimal by) {
+      return new Change(StockRules.Reason.LOTTED, by, "", null, null);
+    }
+
     /** Less of this much, for the same reason. */
     private Change part(BigDecimal quantity) {
       return new Change(reason, quantity.negate(), note, idempotencyKey, orderId);
@@ -103,6 +107,24 @@ public class StockLevels {
           "This variant already has " + LotRules.MAX_WITH_STOCK + " lots with stock");
     lot.onHand = lot.onHand.add(change.by());
     return write(level, lot.id, change, caller, at);
+  }
+
+  /**
+   * Puts goods of a held level that are in no lot into one, in two movements: what is on hand
+   * stays. The one that names the lot has the note and the key.
+   */
+  StockMovement sort(StockLevel level, StockLot lot, Change change, Caller caller, Instant at) {
+    move(level, Change.lotted(change.by().negate()), caller, at);
+    return moveLot(level, lot, change, caller, at);
+  }
+
+  /** Puts what every lot of a held level holds with the goods in no lot: what is on hand stays. */
+  void emptyLots(StockLevel level, Caller caller, Instant at) {
+    for (var lot : lots.open(level)) {
+      BigDecimal held = lot.onHand;
+      moveLot(level, lot, Change.lotted(held.negate()), caller, at);
+      move(level, Change.lotted(held), caller, at);
+    }
   }
 
   /**

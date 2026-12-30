@@ -1,7 +1,9 @@
 import type {
   LotChangeView,
+  LotCorrectionInput,
   LotCountInput,
   LotReceiptInput,
+  LotSortInput,
   LotsView,
   LotView,
   ProductStockView,
@@ -10,6 +12,7 @@ import type {
 import { manilaDate } from "../format";
 import type { Verbs } from "./api";
 import { calendarDay, yearsAfter } from "./dates";
+import { beforeExpiry } from "./lots";
 import {
   amountMessage,
   field,
@@ -54,24 +57,39 @@ function dateError(typed: string, unfinished: boolean, now: Date): string | null
   return typed < EARLIEST || typed > yearsAfter(manilaDate(now), YEARS_AHEAD) ? "Check the year." : null;
 }
 
-/** A browser reads a date typed in part as no date: `unfinishedDate` says that it is one. */
-export function readReceiveForm(data: FormData, { fractional }: ProductStockView, now: Date, unfinishedDate = false): Read<Unkeyed<LotReceiptInput>> {
-  const reason = RECEIVE_REASONS.find((each) => each.reason === field(data, "reason"))?.reason;
-  const quantity = readAmount(field(data, "quantity"), fractional);
+/** What names a lot: a code, a date or both. A browser reads a date typed in part as no date: `unfinishedDate` says that it is one. */
+export function readCorrectForm(data: FormData, now: Date, unfinishedDate = false): Read<LotCorrectionInput> {
   const code = field(data, "code");
   const expiresOn = field(data, "expiresOn");
-  const { note, error } = readNote(data);
   const errors: StockErrors = {};
-  if (!reason) errors.reason = "Choose a reason.";
-  if (!quantity) errors.quantity = amountMessage(fractional, fractional ? "0.001" : "1");
   if (code.length > MAX_CODE) errors.code = `Use ${MAX_CODE} characters or fewer.`;
   const wrong = dateError(expiresOn, unfinishedDate, now);
   if (wrong) errors.expiresOn = wrong;
   else if (!code && !expiresOn) errors.code = "Give a lot code or an expiry date.";
-  if (error) errors.note = error;
-  if (!reason || !quantity || Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, input: { reason, quantity, code: code || undefined, expiresOn: expiresOn || undefined, note } };
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, input: { code: code || undefined, expiresOn: expiresOn || undefined } };
 }
+
+/** How much goes into which lot. */
+function readIntoLot(data: FormData, fractional: boolean, now: Date, unfinishedDate: boolean): Read<Unkeyed<LotSortInput>> {
+  const quantity = readAmount(field(data, "quantity"), fractional);
+  const lot = readCorrectForm(data, now, unfinishedDate);
+  const { note, error } = readNote(data);
+  if (quantity && lot.ok && !error) return { ok: true, input: { quantity, ...lot.input, note } };
+  const errors: StockErrors = lot.ok ? {} : lot.errors;
+  if (!quantity) errors.quantity = amountMessage(fractional, fractional ? "0.001" : "1");
+  if (error) errors.note = error;
+  return { ok: false, errors };
+}
+
+export function readReceiveForm(data: FormData, { fractional }: ProductStockView, now: Date, unfinishedDate = false): Read<Unkeyed<LotReceiptInput>> {
+  const reason = RECEIVE_REASONS.find((each) => each.reason === field(data, "reason"))?.reason;
+  const goods = readIntoLot(data, fractional, now, unfinishedDate);
+  if (reason && goods.ok) return { ok: true, input: { reason, ...goods.input } };
+  return { ok: false, errors: { ...(!reason && { reason: "Choose a reason." }), ...(!goods.ok && goods.errors) } };
+}
+
+export const readSortForm = (data: FormData, { fractional }: ProductStockView, now: Date, unfinishedDate = false): Read<Unkeyed<LotSortInput>> =>
+  readIntoLot(data, fractional, now, unfinishedDate);
 
 /** What is said under a date as it is typed: goods found expired are recorded, and then written off. */
 export function expiryHint(typed: string, now: Date): string | null {
@@ -98,6 +116,35 @@ export function saveRemoval(api: StockApi, key: SaveKey, shown: LotStock, input:
 
 export function saveLotCount(api: StockApi, key: SaveKey, shown: LotStock, input: Unkeyed<LotCountInput>): Promise<StockSave<LotChangeView, LotStock>> {
   return saveMovement(api, key, shown, `/lots/${shown.lot.id}/counts`, input, ofLot(api, shown));
+}
+
+export function saveSort(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<LotSortInput>): Promise<StockSave<LotChangeView>> {
+  const left = ({ variants }: ProductStockView) => variants.find(({ id }) => id === variantId)?.withoutLot;
+  return saveMovement(api, key, stock, `/stock/${variantId}/sorts`, input, {
+    again: () => stockOf(api, stock.productId),
+    over: notByLot,
+    moved: (now) => (left(now) === left(stock) ? null : overtaken(`Without a lot is now ${left(now)}`)),
+  });
+}
+
+/** It may be done whatever is still tracked and moves nothing, so a conflict is always another lot in its way. */
+export function saveCorrection(api: StockApi, shown: LotStock, input: LotCorrectionInput): Promise<StockSave<LotView, LotStock>> {
+  return save(shown, () => api.put<LotView>(`/lots/${shown.lot.id}`, input), {
+    again: async () => shown,
+    over: () => null,
+    moved: () => null,
+  });
+}
+
+/** What the dialog that turns lots off says before it does. */
+export function stopLotsNotes({ variants, unitName }: ProductStockView): string[] {
+  if (variants.some(beforeExpiry)) return ["Its lots have to be empty first. They stay in its history, and goods then come in without a lot."];
+  // Three decimals: 0.1 and 0.2 are not 0.3 in binary.
+  const expired = Math.round(variants.reduce((sum, variant) => sum + (variant.expired ?? 0), 0) * 1000) / 1000;
+  return [
+    "What is in its lots is then without a lot, and goods come in without one. The lots stay in its history.",
+    ...(expired > 0 ? [`${expired} expired ${unitName} will count as available again. Write them off first if they must not be sold.`] : []),
+  ];
 }
 
 export function startLots(api: StockApi, stock: ProductStockView): Promise<StockSave<ProductStockView>> {

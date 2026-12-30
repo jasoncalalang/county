@@ -22,7 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 
-/** Two that move one variant's lots at once, on real locks (plan PI12, K1 to K6). */
+/** Two that move one variant's lots at once, on real locks (plan PI12, K1 to K8). */
 @QuarkusTest
 class LotConcurrencyTest {
   @Inject AgroalDataSource source;
@@ -80,6 +80,37 @@ class LotConcurrencyTest {
     assertEquals(List.of("A1 2027-02-20 5"), LotApi.lots(s.small()));
     try (Connection c = source.getConnection()) {
       assertEquals(List.of("received 5 5"), StockShop.movements(c, s.small()));
+    }
+  }
+
+  // K8
+  @Test
+  @TestSecurity(
+      user = "lot-sort-two",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-sort-two")})
+  void twoSortsAtOncePutNoMoreIntoALotThanIsInNone() throws Exception {
+    var s = shop("lot-sort-two");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.small(), "4");
+    }
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.small()),
+            true,
+            List.of(
+                () -> LotApi.sort(s.small(), "3", "A1", "2027-02-20"),
+                () -> LotApi.sort(s.small(), "3", "A1", "2027-02-20")));
+
+    assertEquals(
+        List.of(201, 422), answers.stream().map(Response::statusCode).sorted().toList());
+    for (Response answer : answers)
+      if (answer.statusCode() == 422)
+        answer.then().body("errors.quantity", is("Only 1 without a lot"));
+    assertEquals(List.of("A1 2027-02-20 3"), LotApi.lots(s.small()));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("lotted -3 1", "lotted 3 4"), StockShop.movements(c, s.small()));
     }
   }
 
@@ -195,13 +226,13 @@ class LotConcurrencyTest {
     assertEquals(List.of(), LotApi.lots(s.small()));
   }
 
-  // K6
+  // K6, and O1: lots with stock are no reason to refuse it any more.
   @Test
   @TestSecurity(
       user = "lot-stop-waits",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-stop-waits")})
-  void turningLotsOffWaitsForAReceiptAndIsThenRefused() throws Exception {
+  void turningLotsOffWaitsForAReceiptAndEmptiesTheLotItMade() throws Exception {
     var s = shop("lot-stop-waits");
     BlockedRequest.whileHeld(
             source,
@@ -212,9 +243,194 @@ class LotConcurrencyTest {
             true,
             () -> LotApi.stop(s.tocino()))
         .then()
+        .statusCode(200)
+        .body("lotsTracked", is(false))
+        .body("variants.onHand", contains(5, 0))
+        .body("variants.withoutLot", contains(5, 0));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("received 5 5", "lotted -5 0", "lotted 5 5"),
+          StockShop.movements(c, s.small()));
+    }
+  }
+
+  // K4
+  @Test
+  @TestSecurity(
+      user = "lot-stop-delivery",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-stop-delivery")})
+  void turningLotsOffThatWaitedForADeliveryEmptiesWhatItLeft() throws Exception {
+    var s = shop("lot-stop-delivery");
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "A1", "2027-02-20", "10");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.small());
+              TestSql.execute(
+                  c, "UPDATE stock_level SET on_hand = 2 WHERE variant_id = ?", s.small());
+              TestSql.execute(c, "UPDATE stock_lot SET on_hand = 2 WHERE id = ?", lot);
+            },
+            true,
+            () -> LotApi.stop(s.tocino()))
+        .then()
+        .statusCode(200)
+        .body("variants.onHand", contains(2, 0))
+        .body("variants.withoutLot", contains(2, 0));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("received 10 10", "lotted -2 0", "lotted 2 2"),
+          StockShop.movements(c, s.small()));
+    }
+  }
+
+  // K4
+  @Test
+  @TestSecurity(
+      user = "lot-deliver-stopped",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-deliver-stopped")})
+  void aDeliveryThatWaitedForLotsToBeTurnedOffTakesFromNoLot() throws Exception {
+    var s = shop("lot-deliver-stopped");
+    long order;
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "A1", "2027-02-20", "10");
+      order = s.order(c, "confirmed", StockShop.line(s.smallPack(), "8"));
+    }
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.small());
+              TestSql.execute(c, "UPDATE stock_lot SET on_hand = 0 WHERE id = ?", lot);
+              TestSql.execute(
+                  c, "UPDATE product SET lots_tracked = false WHERE id = ?", s.tocino());
+            },
+            true,
+            () -> StockApi.onOrder(order, "deliver"))
+        .then()
+        .statusCode(200);
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("none -8 2"), StockShop.deliveredOf(c, order));
+    }
+  }
+
+  // K7
+  @Test
+  @TestSecurity(
+      user = "lot-correct-first",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-correct-first")})
+  void aReceiptThatWaitedForACorrectionAddsToTheLotItNowNames() throws Exception {
+    var s = shop("lot-correct-first");
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "X", null, "3");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.small());
+              TestSql.execute(
+                  c,
+                  "UPDATE stock_lot SET code = 'A1', expires_on = '2027-02-20' WHERE id = ?",
+                  lot);
+            },
+            true,
+            () -> LotApi.receive(s.small(), "received", "5", "A1", "2027-02-20"))
+        .then()
+        .statusCode(201)
+        .body("lot.id", is((int) lot))
+        .body("lot.onHand", is(8));
+    assertEquals(List.of("A1 2027-02-20 8"), LotApi.lots(s.small()));
+  }
+
+  // K7
+  @Test
+  @TestSecurity(
+      user = "lot-correct-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-correct-waits")})
+  void aCorrectionThatWaitedForAReceiptOfThatCodeAndDateIsRefused() throws Exception {
+    var s = shop("lot-correct-waits");
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "X", null, "3");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.small());
+              StockShop.lot(c, s.small(), "A1", "2027-02-20", "5");
+            },
+            true,
+            () -> LotApi.correct(lot, "a1", "2027-02-20"))
+        .then()
         .statusCode(409)
-        .body("detail", is("Empty the lots first"));
-    StockApi.ofProduct(s.tocino()).then().body("lotsTracked", is(true));
+        .body("detail", is("Another lot has this code and date"));
+    assertEquals(List.of("A1 2027-02-20 5", "X null 3"), LotApi.lots(s.small()));
+  }
+
+  // K7: whichever comes first, never two lots of one code and date.
+  @Test
+  @TestSecurity(
+      user = "lot-correct-both",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-correct-both")})
+  void aCorrectionAndAReceiptAtOnceLeaveOneLotOfACodeAndDate() throws Exception {
+    var s = shop("lot-correct-both");
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "X", null, "3");
+    }
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.small()),
+            true,
+            List.of(
+                () -> LotApi.correct(lot, "A1", "2027-02-20"),
+                () -> LotApi.receive(s.small(), "received", "5", "A1", "2027-02-20")));
+    answers.getLast().then().statusCode(201);
+    boolean corrected = answers.getFirst().statusCode() == 200;
+    if (!corrected) answers.getFirst().then().statusCode(409);
+    assertEquals(
+        corrected
+            ? List.of("A1 2027-02-20 8")
+            : List.of("A1 2027-02-20 5", "X null 3"),
+        LotApi.lots(s.small()));
+  }
+
+  // K7
+  @Test
+  @TestSecurity(
+      user = "lot-stop-accept",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-stop-accept")})
+  void turningLotsOffAndAcceptingAQuoteForTheVariantDoNotDeadlock() throws Exception {
+    var s = shop("lot-stop-accept");
+    try (Connection c = source.getConnection()) {
+      StockShop.lot(c, s.small(), "A1", "2027-02-20", "10");
+    }
+    long quote =
+        StockQuoteApiTest.sent(s, SellingUnitOrderingApiTest.by(s.smallPack(), "8"));
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.small()),
+            true,
+            List.of(
+                () -> LotApi.stop(s.tocino()),
+                () -> StockQuoteApiTest.accept(s.rosaToken(), quote)));
+    answers.getFirst().then().statusCode(200).body("lotsTracked", is(false));
+    answers.getLast().then().statusCode(201);
+    StockApi.ofProduct(s.tocino())
+        .then()
+        .body("variants.onHand", contains(10, 0))
+        .body("variants.committed", contains(8, 0));
   }
 
   // K6

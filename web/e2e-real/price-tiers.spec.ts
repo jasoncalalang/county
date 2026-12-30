@@ -46,7 +46,8 @@ test("R1: the owner gives a reseller her own prices, and a later change does not
   await page.getByRole("link", { name: "Resellers" }).click();
   const link = await addReseller(page, "Aling Rosa", "0917 123 4567");
 
-  await page.getByRole("link", { name: "Price tiers" }).click();
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await page.getByRole("link", { name: "Price tiers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No price tiers yet" })).toBeVisible();
   await page.getByRole("button", { name: "Add price tier" }).first().click();
   const add = page.getByRole("dialog", { name: "Add price tier" });
@@ -80,7 +81,8 @@ test("R1: the owner gives a reseller her own prices, and a later change does not
   await reseller.context().close();
 
   // The owner changes the tier price; the placed order keeps what it was charged (ADR 0012).
-  await page.getByRole("link", { name: "Price tiers" }).click();
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await page.getByRole("link", { name: "Price tiers", exact: true }).click();
   await table.getByRole("row", { name: /Suki/ }).getByRole("link", { name: "Prices" }).click();
   await table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "₱300.00" }).click();
   await table.getByLabel("Tier price of Tocino").fill("310");
@@ -96,7 +98,8 @@ test("R1: the owner gives a reseller her own prices, and a later change does not
   await expect(page.getByText("₱620.00")).toHaveCount(0);
 
   // Clear sends the dashboard's DELETE; the real API answers 204 and the price goes back to base.
-  await page.getByRole("link", { name: "Price tiers" }).click();
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await page.getByRole("link", { name: "Price tiers", exact: true }).click();
   await table.getByRole("row", { name: /Suki/ }).getByRole("link", { name: "Prices" }).click();
   const cleared = page.waitForResponse((r) => r.request().method() === "DELETE" && /\/tier-prices\//.test(r.url()));
   await table.getByRole("row", { name: /Tocino/ }).getByRole("button", { name: "Clear" }).click();

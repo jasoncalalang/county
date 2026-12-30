@@ -93,6 +93,48 @@ class StockPlacementApiTest {
     assertEquals(List.of("1 placed", "next 2"), orderBook(s));
   }
 
+  /** A shop on 14 February 2027 with 20 of the 250 g, 4 of them expired and 6 promised. */
+  private StockShop withFourExpired(String subject) throws SQLException {
+    clock.pin(manila("2027-02-14T10:00:00"));
+    try (Connection c = source.getConnection()) {
+      var s = StockShop.make(c, subject);
+      StockShop.fourOfTwentyGoodToTheThirteenth(c, s);
+      TestSql.execute(c, "UPDATE business SET next_order_number = 2 WHERE id = ?", s.tenant());
+      return s;
+    }
+  }
+
+  // Plan PI12, AV3. The words are those of any shortage: nothing says what is expired.
+  @Test
+  void anOrderThatOnlyExpiredGoodsCouldFillIsRefusedInTheWordsOfAnyShortage()
+      throws SQLException {
+    var s = withFourExpired("stock-place-expired");
+    refused(
+        place(s.rosaToken(), by(s.smallPack(), "11")), "Only 10 Pack of Tocino 250 g left");
+    place(s.rosaToken(), by(s.smallPack(), "10")).then().statusCode(201).body("number", is(2));
+    refused(place(s.benToken(), by(s.smallPack(), "1")), "Tocino 250 g is out of stock");
+  }
+
+  // Plan PI12, AV3: a lot is good until midnight in Manila.
+  @Test
+  void theDayALotEndsItIsStillOrdered() throws SQLException {
+    var s = withFourExpired("stock-place-last-day");
+    clock.pin(manila("2027-02-13T23:59:00"));
+    place(s.rosaToken(), by(s.smallPack(), "14")).then().statusCode(201);
+  }
+
+  // Plan PI12, AV3
+  @Test
+  void aVariantWithNothingButExpiredGoodsIsOutOfStock() throws SQLException {
+    var s = shop("stock-place-all-expired", "0");
+    clock.pin(manila("2027-02-14T10:00:00"));
+    try (Connection c = source.getConnection()) {
+      StockShop.lots(c, s.tocino());
+      StockShop.lot(c, s.small(), "B7", "2027-02-13", "50");
+    }
+    refused(place(s.rosaToken(), by(s.smallPack(), "1")), "Tocino 250 g is out of stock");
+  }
+
   // G2
   @Test
   void theLinesOfAVariantAreCountedTogetherAndEachSaysWhatTheyNeed() throws SQLException {

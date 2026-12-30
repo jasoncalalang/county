@@ -212,10 +212,14 @@ class NulCharacterApiTest {
         LotApi.receive(
             variant, LotApi.receipt("received", "5", "A1", null, BAD, UUID.randomUUID())),
         "note");
+    refused(LotApi.sort(variant, "5", BAD, null), "code");
+    refused(
+        LotApi.sort(variant, LotApi.sorting("5", "A1", null, BAD, UUID.randomUUID())), "note");
     long lot;
     try (var c = source.getConnection()) {
       lot = StockShop.lot(c, variant, "A1", null, "5");
     }
+    refused(LotApi.correct(lot, BAD, null), "code");
     refused(
         LotApi.remove(lot, StockApi.adjustment("lost", "1", BAD, UUID.randomUUID())), "note");
     refused(LotApi.count(lot, StockApi.counted("5", "5", BAD, UUID.randomUUID())), "note");

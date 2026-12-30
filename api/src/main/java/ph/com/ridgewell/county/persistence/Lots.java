@@ -6,9 +6,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Quantity;
@@ -26,6 +31,8 @@ public class Lots {
   /** What a request to move a lot did, now or, for a replay, when its key was first used. */
   public record Outcome(boolean replay, Results.LotChange change) {}
 
+  @Inject AuditLog auditLog;
+  @Inject Clock clock;
   @Inject MovementLists movements;
   @Inject StockLevels levels;
   @Inject StockLots lots;
@@ -44,8 +51,54 @@ public class Lots {
     boolean fractional = moves.fractional(product);
     var quantity =
         within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
-    var typed = LotRules.Identity.typed(input.code(), input.expiresOn());
     var key = StockMoves.Key.of(input.idempotencyKey(), reason, input.note());
+    return into(
+        product,
+        variantId,
+        LotRules.Identity.typed(input.code(), input.expiresOn()),
+        key,
+        quantity,
+        (level, lot, at) -> {
+          within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
+          return levels.moveLot(level, lot, key.change(quantity), caller, at);
+        });
+  }
+
+  /** Puts goods on hand that are in no lot into the lot of a code and a date: nothing comes in. */
+  @Transactional
+  public Outcome sort(String subject, long variantId, Requests.LotSort input) {
+    var caller = tenants.caller(subject);
+    var product = moves.productOf(caller.tenantId(), variantId);
+    boolean fractional = moves.fractional(product);
+    var quantity =
+        within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
+    var key =
+        StockMoves.Key.of(input.idempotencyKey(), StockRules.Reason.LOTTED, input.note());
+    return into(
+        product,
+        variantId,
+        LotRules.Identity.typed(input.code(), input.expiresOn()),
+        key,
+        quantity,
+        (level, lot, at) -> {
+          LotRules.checkToSort(levels.withoutLot(level), quantity);
+          return levels.sort(level, lot, key.change(quantity), caller, at);
+        });
+  }
+
+  /** What puts goods into a lot of a held level, once its own rule lets them. */
+  private interface Filling {
+    StockMovement of(StockLevel level, StockLot lot, Instant at);
+  }
+
+  /** Fills the lot of a variant that this names, which is made when it is new. */
+  private Outcome into(
+      Product product,
+      long variantId,
+      LotRules.Identity typed,
+      StockMoves.Key key,
+      BigDecimal quantity,
+      Filling filling) {
     return outcome(
         moves.move(
             product,
@@ -55,10 +108,8 @@ public class Lots {
             (level, at) -> {
               checkLotsTracked(product);
               var identity =
-                  LotRules.identity(input.code(), input.expiresOn(), Quotes.today(at));
-              within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
-              return levels.moveLot(
-                  level, lots.named(level, identity, at), key.change(quantity), caller, at);
+                  LotRules.identity(typed.code(), typed.expiresOn(), Quotes.today(at));
+              return filling.of(level, lots.named(level, identity, at), at);
             }));
   }
 
@@ -107,6 +158,30 @@ public class Lots {
                 "This lot now holds " + Quantity.wire(onHand).toPlainString());
           return counted.subtract(onHand);
         });
+  }
+
+  /**
+   * Gives a lot the code and the date it should have had, whatever it holds and whatever is still
+   * tracked: the record is put right and nothing moves. Nothing merges with another lot.
+   */
+  @Transactional
+  public Results.Lot correct(String subject, long lotId, Requests.LotCorrection input) {
+    var caller = tenants.caller(subject);
+    var of = of(caller, lotId);
+    levels.held(caller.tenantId(), List.of(of.variantId()));
+    Instant at = Times.now(clock);
+    var today = Quotes.today(at);
+    var identity = LotRules.identity(input.code(), input.expiresOn(), today);
+    StockLot lot = StockLot.findById(lotId);
+    var before = new LotRules.Identity(lot.code, lot.expiresOn);
+    lots.rename(lot, identity);
+    auditLog.recordIfChanged(
+        caller,
+        at,
+        Audit.Action.LOT_CORRECTED,
+        Audit.Target.variant(of.product().id, of.variantId()),
+        AuditChanges.lot(before, identity));
+    return LotLists.row(lot, of.variantId(), today);
   }
 
   /** A lot of the business by its id, not loaded, with its variant and the product, held. */

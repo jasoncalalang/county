@@ -2,7 +2,9 @@
 // on and receives two, 60 and then 30 days ahead; an order takes the one that expires first until it is
 // empty and the rest out of the other. The dates are worked out from today in Manila, weeks clear of it,
 // since no clock is pinned here. The reseller's page says nothing of any of it, and another business
-// reaches none of it.
+// reaches none of it. Goods a week expired are not offered (PI12 B, E4): the reseller is refused them in
+// the words of any shortage, the owner writes them off and sorts the rest, and the lot's page then names
+// who received of it.
 import { expect, test, type Page } from "@playwright/test";
 import { formatDate, manilaDate } from "../lib/format";
 import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
@@ -87,8 +89,8 @@ test("a delivered order empties the lot that expires first and takes the rest ou
   await expect(lotRow(page, LATER_LOT)).toContainText("7");
   await expect(lotRow(page, EARLIER_LOT)).toHaveCount(0);
   await expect(page.getByText("7 on hand, 0 promised, 7 available")).toBeVisible();
-  await expect(movement(page, new RegExp(`^Delivered order #1 ${EARLIER_LOT} -5 10 `))).toBeVisible();
-  await expect(movement(page, new RegExp(`^Delivered order #1 ${LATER_LOT} -3 7 `))).toBeVisible();
+  await expect(movement(page, new RegExp(`^Delivered order #1 to Aling Rosa ${EARLIER_LOT} -5 10 `))).toBeVisible();
+  await expect(movement(page, new RegExp(`^Delivered order #1 to Aling Rosa ${LATER_LOT} -3 7 `))).toBeVisible();
   await page.context().close();
 });
 
@@ -96,6 +98,7 @@ test("another business is 404 to every operation on the lots, and nothing change
   await createBusinessApi(OTHER, "Other Shelf Foods");
   const before = (await ownerApi(OWNER, `/stock/${variantId}/lots`)).body;
   const lotId = before.items[0].id;
+  const orderId = (await ownerApi(OWNER, "/orders")).body.items[0].id;
   const idempotencyKey = crypto.randomUUID();
   const calls: [path: string, method: string, body?: unknown][] = [
     [`/stock/${variantId}/lots`, "GET"],
@@ -104,7 +107,109 @@ test("another business is 404 to every operation on the lots, and nothing change
     [`/lots/${lotId}/counts`, "POST", { counted: 0, expectedOnHand: 7, idempotencyKey }],
     [`/products/${productId}/lot-tracking/start`, "POST"],
     [`/products/${productId}/lot-tracking/stop`, "POST"],
+    [`/stock/${variantId}/sorts`, "POST", { quantity: 1, code: "C3", idempotencyKey }],
+    [`/lots/${lotId}`, "GET"],
+    [`/lots/${lotId}/movements`, "GET"],
+    [`/lots/${lotId}`, "PUT", { code: "C3" }],
+    [`/orders/${orderId}/lots`, "GET"],
   ];
   for (const [path, method, body] of calls) expect((await ownerApi(OTHER, path, { method, body })).status, `${method} ${path}`).toBe(404);
+  expect((await ownerApi(OTHER, "/lots/expiring?days=90")).body).toEqual({ days: 90, count: 0, items: [], withoutLotCount: 0, withoutLot: [] });
   expect((await ownerApi(OWNER, `/stock/${variantId}/lots`)).body).toEqual(before);
+});
+
+const KEEPER = "lots-expired-owner";
+const PAST = daysAhead(-7);
+const EXPIRED_LOT = `OLD, expires ${formatDate(PAST)}`;
+const SORTED_LOT = `C4, expires ${formatDate(LATER)}`;
+/** What a refusal never tells her: why the goods are not offered. */
+const OF_EXPIRY = new RegExp(`expired|\\blots?\\b|\\bOLD\\b|\\bC4\\b|${formatDate(PAST)}`, "i");
+let keptId = 0;
+let keptVariantId = 0;
+let keptLink = "";
+
+/** The reseller orders so many on her phone, with no JavaScript. */
+async function order(page: Page, quantity: string) {
+  await page.goto(keptLink);
+  await page.getByLabel(`Quantity of ${PRODUCT}`).fill(quantity);
+  await page.getByRole("button", { name: "Place order" }).click();
+}
+
+test("a reseller is refused what only expired goods could fill, in the words of any shortage", async ({ browser }) => {
+  await createBusinessApi(KEEPER, "Pantry Test Foods");
+  keptId = await addProductApi(KEEPER, PRODUCT, "pack", 110);
+  keptVariantId = (await ownerApi(KEEPER, "/products")).body.items[0].variants[0].id;
+  const counts = [{ variantId: keptVariantId, counted: 4, expectedCommitted: 0 }];
+  expect((await ownerApi(KEEPER, `/products/${keptId}/stock-tracking/start`, { method: "POST", body: { counts } })).status).toBe(200);
+  expect((await ownerApi(KEEPER, `/products/${keptId}/lot-tracking/start`, { method: "POST" })).status).toBe(200);
+  const old = { reason: "received", quantity: 6, code: "OLD", expiresOn: PAST, idempotencyKey: crypto.randomUUID() };
+  expect((await ownerApi(KEEPER, `/stock/${keptVariantId}/lots`, { method: "POST", body: old })).status).toBe(201);
+  ({ orderLink: keptLink } = await addResellerApi(KEEPER, "Aling Rosa", "0917 123 4567"));
+
+  const reseller = await resellerPage(browser);
+  await order(reseller, "5");
+  await expect(reseller.getByRole("alert")).toContainText(`Only 4 pack of ${PRODUCT} left.`);
+  await expect(reseller.locator("body")).not.toContainText(OF_EXPIRY);
+  expect(await reseller.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect((await ownerApi(KEEPER, "/orders")).body.items).toEqual([]);
+  await reseller.context().close();
+});
+
+test("the owner writes the expired goods off, sorts the rest, and finds who received of the lot", async ({ browser }) => {
+  const page = await signedIn(browser, KEEPER);
+  await page.goto("/stock");
+  await expect(page.getByRole("table").getByRole("row").filter({ hasText: PRODUCT })).toContainText("10 on hand, 6 expired, 0 promised, 4 available");
+  await page.getByRole("link", { name: "Expiring" }).click();
+  await expect(page.getByRole("table", { name: "Expired" }).getByRole("row").filter({ hasText: EXPIRED_LOT })).toContainText("6 pack");
+  await page.getByRole("region", { name: "Without a lot" }).getByRole("link", { name: PRODUCT }).click();
+
+  await lotRow(page, EXPIRED_LOT).getByRole("button", { name: "Remove" }).click();
+  const remove = page.getByRole("dialog", { name: `Remove from lot: ${EXPIRED_LOT}` });
+  await remove.getByLabel("Reason").selectOption("Spoiled");
+  await remove.getByLabel("Quantity in pack").fill("6");
+  await remove.getByRole("button", { name: "Save" }).click();
+  await expect(lotRow(page, EXPIRED_LOT)).toHaveCount(0);
+  await expect(page.getByText("4 on hand, 0 promised, 4 available")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sort into a lot" }).click();
+  const sort = page.getByRole("dialog", { name: `Sort into a lot: ${PRODUCT}` });
+  await sort.getByLabel("Quantity in pack").fill("4");
+  await sort.getByLabel("Lot code").fill("C4");
+  await sort.getByLabel("Expiry date").fill(LATER);
+  await sort.getByRole("button", { name: "Save" }).click();
+  await expect(lotRow(page, SORTED_LOT)).toContainText("4");
+  await expect(page.getByText("0 without a lot")).toBeVisible();
+
+  const reseller = await resellerPage(browser);
+  await order(reseller, "3");
+  await expect(reseller.getByRole("heading", { name: "Order #1 placed" })).toBeVisible();
+  await expect(reseller.locator("body")).not.toContainText(OF_EXPIRY);
+  await reseller.context().close();
+
+  const [placed] = (await ownerApi(KEEPER, "/orders")).body.items;
+  await page.goto(`/orders/${placed.id}`);
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await page.getByRole("button", { name: "Deliver" }).click();
+  await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+  await page.getByRole("region", { name: "Lots delivered" }).getByRole("link", { name: SORTED_LOT }).click();
+  await expect(page.getByRole("heading", { name: SORTED_LOT, level: 1 })).toBeVisible();
+  await expect(page.getByText("1 pack in this lot")).toBeVisible();
+  await expect(movement(page, /^Delivered order #1 to Aling Rosa -3 /)).toBeVisible();
+  await page.context().close();
+});
+
+test("the owner corrects the date of the lot, and the audit log has what it was and is", async ({ browser }) => {
+  const page = await signedIn(browser, KEEPER);
+  const [{ id }] = (await ownerApi(KEEPER, `/stock/${keptVariantId}/lots`)).body.items;
+  await page.goto(`/stock/lots/${id}`);
+  await page.getByRole("button", { name: "Correct" }).click();
+  const correct = page.getByRole("dialog", { name: `Correct ${SORTED_LOT}` });
+  await correct.getByLabel("Expiry date").fill(SOON);
+  await correct.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: `C4, expires ${formatDate(SOON)}`, level: 1 })).toBeVisible();
+  await page.goto("/audit-log");
+  const entry = page.getByRole("row", { name: new RegExp(`Corrected a lot of product ${PRODUCT}`) });
+  await expect(entry).toContainText("Lot code: C4 → C4");
+  await expect(entry).toContainText(`Expiry: ${formatDate(LATER)} → ${formatDate(SOON)}`);
+  await page.context().close();
 });

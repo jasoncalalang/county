@@ -4,6 +4,7 @@
 import { fakeLots } from "./fake-lots.mjs";
 
 const MAX = 9_999_999.999;
+const ORDER_LOTS = /^\/orders\/(\d+)\/lots$/;
 const ADDS = ["received", "returned"];
 const REMOVES = ["damaged", "spoiled", "lost", "own_use"];
 const three = (n) => Math.round(n * 1000) / 1000;
@@ -12,7 +13,7 @@ const three = (n) => Math.round(n * 1000) / 1000;
 export const noStock = () => ({ levels: new Map(), movements: [], lots: [] });
 
 /** Stock over the fake's records. `db` reads them now, `about` is what the rest of the fake knows. */
-export function fakeStock(db, { send, problem, field, pageOf, now, today, actor, resellerName, baseQuantity }) {
+export function fakeStock(db, { send, problem, field, pageOf, now, today, actor, audit, resellerName, baseQuantity }) {
   const levelOf = (variantId) => {
     const { levels } = db().stock;
     if (!levels.has(variantId)) levels.set(variantId, { onHand: 0, reorderPoint: null });
@@ -29,10 +30,11 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   function rowOf(product, variant) {
     const { onHand, reorderPoint } = levelOf(variant.id);
     const promised = committed(variant.id);
-    const available = three(onHand - promised);
+    const expired = lots.expiredOf(variant.id);
+    const available = three(onHand - expired - promised);
     const active = product.active && variant.active;
     const low = product.stockTracked && active && reorderPoint !== null && available <= reorderPoint;
-    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, committed: promised, available, reorderPoint, low, lotsTracked: product.lotsTracked, withoutLot: three(onHand - lots.inLots(variant.id)) };
+    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, expired, committed: promised, available, reorderPoint, low, lotsTracked: product.lotsTracked, withoutLot: three(onHand - lots.inLots(variant.id)) };
   }
   const productView = (p) => ({ productId: p.id, productName: p.name, tracked: p.stockTracked, lotsTracked: p.lotsTracked, unitName: p.unit, fractional: p.fractional, variants: p.variants.map((v) => rowOf(p, v)) });
 
@@ -40,13 +42,16 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   function move(variantId, { reason, after, note = "", order = null, key = null, lot = null }) {
     const level = levelOf(variantId);
     const { movements } = db().stock;
-    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, ...actor(), lotId: lot?.id ?? null, lotCode: lot?.code ?? null, lotExpiresOn: lot?.expiresOn ?? null };
+    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null };
     level.onHand = after;
     if (lot) lot.onHand = movement.lotAfter = three(lot.onHand + movement.change);
     movements.push(movement);
     return movement;
   }
-  const movementView = (movement) => Object.fromEntries(Object.entries(movement).filter(([name]) => !["variantId", "key", "lotAfter"].includes(name)));
+  /** The code and the date a movement's lot has by now: it may have been corrected since. */
+  const lotOf = ({ lotId }) => ({ code: null, expiresOn: null, ...lots.lotBy(lotId) });
+  const shown = (movement) => Object.fromEntries(Object.entries(movement).filter(([name]) => !["variantId", "key", "lotAfter"].includes(name)));
+  const movementView = (movement) => ({ ...shown(movement), lotCode: lotOf(movement).code, lotExpiresOn: lotOf(movement).expiresOn });
 
   /** What the API says of a number typed for a product, or null. */
   function amountProblem(value, { fractional }, least) {
@@ -157,7 +162,20 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     return send(res, 200, { count: orders.length, items });
   }
 
-  const lots = fakeLots(db, { send, problem, field, today, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView } });
+  /** What an order was delivered from: each lot, and what was in none. */
+  function orderLots(res, order) {
+    if (!order) return problem(res, 404, "Not found");
+    const items = db()
+      .stock.movements.filter((m) => m.orderId === order.id)
+      .map((movement) => {
+        const { variantId, change, lotId } = movement;
+        const { productName, variantLabel, unitName } = rowOf(productOf(variantId), productOf(variantId).variants.find((v) => v.id === variantId));
+        return { variantId, productName, variantLabel, unitName, lotId, code: lotOf(movement).code, expiresOn: lotOf(movement).expiresOn, quantity: -change };
+      });
+    return send(res, 200, { items });
+  }
+
+  const lots = fakeLots(db, { send, problem, field, now, today, audit, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move, rowOf } });
   const OF_VARIANT = {
     ...lots.ofVariant,
     "GET movements": (res, id, url) => pageOf(res, url, db().stock.movements.filter((m) => m.variantId === id), MOVEMENT_LIST),
@@ -173,19 +191,27 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     "POST stock-tracking/stop": stop,
   };
 
+  const OF_LOT = {
+    ...lots.ofLot,
+    "GET movements": (res, lot, input, url) => pageOf(res, url, db().stock.movements.filter((m) => m.lotId === lot.id), MOVEMENT_LIST),
+  };
+
   return {
     /** Whether the path is one of stock's. */
-    owns: (path) => /^\/(stock|lots)(\/|$)/.test(path) || /^\/products\/\d+\/(stock(-tracking\/|$)|lot-tracking\/)/.test(path),
+    owns: (path) => /^\/(stock|lots)(\/|$)/.test(path) || ORDER_LOTS.test(path) || /^\/products\/\d+\/(stock(-tracking\/|$)|lot-tracking\/)/.test(path),
     /** Answers a request to one of them. */
     answer(req, res, url, path, input) {
       // An API from before stock on hand has none of these paths.
       if (db().legacy) return problem(res, 404, "Not found");
       if (req.method === "GET" && path === "/stock") return list(res, url);
-      const [, area, id, rest] = /^\/(stock|products|lots)\/(\d+)\/(.+)$/.exec(path) ?? [];
+      if (req.method === "GET" && path === "/lots/expiring") return lots.expiring(res, url);
+      const [, orderId] = ORDER_LOTS.exec(path) ?? [];
+      if (orderId) return orderLots(res, db().orders.find((o) => o.id === Number(orderId)));
+      const [, area, id, rest = "lot"] = /^\/(stock|products|lots)\/(\d+)(?:\/(.+))?$/.exec(path) ?? [];
       if (area === "lots") {
         const lot = lots.lotBy(Number(id));
-        const operation = lots.ofLot[`${req.method} ${rest}`];
-        return lot && operation ? operation(res, lot, input ?? {}) : problem(res, 404, "Not found");
+        const operation = OF_LOT[`${req.method} ${rest}`];
+        return lot && operation ? operation(res, lot, input ?? {}, url) : problem(res, 404, "Not found");
       }
       const variant = area === "stock";
       const known = variant ? productOf(Number(id)) : db().products.find((p) => p.id === Number(id));

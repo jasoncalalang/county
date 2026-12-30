@@ -71,7 +71,7 @@ public class Orders {
     windows.check(business, now);
     LocalDate deliveryDate = schedule.of(business, reseller, now).dateFor(now, ZONE);
     minimums.check(reseller, deliveryDate, priced);
-    stock.check(held);
+    stock.check(held, Quotes.today(now));
     var lines =
         priced.lines().stream().map(p -> LineCapture.placed(reseller.tenantId, p)).toList();
     var order = new SalesOrder();

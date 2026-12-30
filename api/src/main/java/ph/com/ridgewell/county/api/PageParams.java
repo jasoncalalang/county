@@ -4,6 +4,7 @@ import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Paging;
 
 /**
@@ -17,6 +18,7 @@ final class PageParams {
   private static final String LIMIT = "Use a number from 1 to 200";
   private static final String AFTER = "Use the nextCursor of the previous page";
   private static final String LOW = "Use true, or leave it out";
+  private static final String DAYS = "Use 7, 30, 60 or 90";
   private static final String SEARCH = "Use 1 to 80 characters";
 
   /** Digits only and at most three of them, so nothing reaches parseInt that could overflow it. */
@@ -40,6 +42,16 @@ final class PageParams {
     String text = raw(uri.getQueryParameters(), "low");
     if (text != null && !text.equals("true")) throw Problem.field("low", LOW);
     return text != null;
+  }
+
+  /** How many days ahead to look for what expires: one of the choices, or the usual one. */
+  static int days(UriInfo uri) {
+    String text = raw(uri.getQueryParameters(), "days");
+    if (text == null) return LotRules.DEFAULT_DAYS;
+    return LotRules.DAYS.stream()
+        .filter(days -> String.valueOf(days).equals(text))
+        .findFirst()
+        .orElseThrow(() -> Problem.field("days", DAYS));
   }
 
   /** The first value of a parameter, empty text for `name=`, and null when it is absent. */

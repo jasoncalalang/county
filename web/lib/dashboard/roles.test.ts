@@ -51,7 +51,7 @@ describe("navFor", () => {
       "/production-run",
       "/resellers",
       "/products",
-      "/price-tiers",
+      "/stock",
       "/settings",
       "/staff",
       "/audit-log",
@@ -59,9 +59,9 @@ describe("navFor", () => {
     ]);
   });
 
-  it("gives staff every link but Price tiers and Settings", () => {
+  it("gives staff the daily links, Stock among them", () => {
     const staff = hrefs({ tenant, role: "staff" });
-    expect(staff).toEqual(["/orders", "/quotes", "/discrepancies", "/production-run", "/resellers", "/products"]);
+    expect(staff).toEqual(["/orders", "/quotes", "/discrepancies", "/production-run", "/resellers", "/products", "/stock"]);
     for (const href of OWNER_ONLY) expect(staff).not.toContain(href);
   });
 
@@ -99,9 +99,13 @@ describe("navFor", () => {
     for (const href of OWNER_ONLY) expect(hrefs({ tenant: null })).not.toContain(href);
   });
 
+  it("leaves Price tiers out of the bar: an owner opens it from Products", () => {
+    expect(hrefs({ tenant, role: "owner" })).not.toContain("/price-tiers");
+  });
+
   it("names each link", () => {
     const labels = Object.fromEntries(navFor({ tenant, role: "owner" }).map((item) => [item.href, item.label]));
-    expect(labels["/price-tiers"]).toBe("Price tiers");
+    expect(labels["/stock"]).toBe("Stock");
     expect(labels["/settings"]).toBe("Settings");
     expect(labels["/staff"]).toBe("Staff");
     expect(labels["/audit-log"]).toBe("Audit log");

@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.StockShop.line;
 
 import io.agroal.api.AgroalDataSource;
@@ -17,12 +18,20 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** What the business reads of its stock (plan PI11, S0 to S3 and C3). */
 @QuarkusTest
 class StockListApiTest {
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   private StockShop shop(String subject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -463,6 +472,47 @@ class StockListApiTest {
         .then()
         .statusCode(200)
         .body("items.lotsTracked", contains(true, false, false));
+  }
+
+  // Plan PI12, AV1
+  @Test
+  @TestSecurity(
+      user = "stock-expired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-expired")})
+  void whatIsExpiredIsNotAvailableFromTheDayAfterItsLastInManila() throws SQLException {
+    var s = shop("stock-expired");
+    try (Connection c = source.getConnection()) {
+      StockShop.fourOfTwentyGoodToTheThirteenth(c, s);
+      StockShop.track(c, s.plain(), "3");
+    }
+    clock.pin(manila("2027-02-13T23:59:00"));
+    StockApi.list("")
+        .then()
+        .statusCode(200)
+        .body("items.expired", contains(0, 0, 0))
+        .body("items.available", contains(14, 5, 3));
+
+    clock.pin(manila("2027-02-14T00:00:00"));
+    StockApi.list("")
+        .then()
+        .statusCode(200)
+        .body("items.onHand", contains(20, 5, 3))
+        .body("items.withoutLot", contains(11, 5, 3))
+        .body("items.expired", contains(4, 0, 0))
+        .body("items.committed", contains(6, 0, 0))
+        .body("items.available", contains(10, 5, 3));
+    StockApi.ofProduct(s.tocino())
+        .then()
+        .statusCode(200)
+        .body("variants.expired", contains(4, 0))
+        .body("variants.available", contains(10, 5));
+    LotApi.receive(s.small(), "received", "2", "B7", "2027-02-13")
+        .then()
+        .statusCode(201)
+        .body("level.onHand", is(22))
+        .body("level.expired", is(6))
+        .body("level.available", is(10));
   }
 
   // Plan PI12, H1

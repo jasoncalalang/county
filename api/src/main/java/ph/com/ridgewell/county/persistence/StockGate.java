@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import ph.com.ridgewell.county.domain.VariantRules;
 @ApplicationScoped
 class StockGate {
   @Inject StockLevels levels;
+  @Inject StockLots lots;
 
   /** What a line wants of a variant, by its place among those submitted or on the quote. */
   record Wanted(
@@ -113,18 +115,22 @@ class StockGate {
 
   /**
    * Refuses the order when it wants more of a variant than is available, naming every line of that
-   * variant. What open orders hold is read here, in a statement after the locks.
+   * variant. What open orders hold and what is expired on this day are read here, in statements
+   * after the locks.
    */
-  void check(Held held) {
+  void check(Held held, LocalDate today) {
     if (held.wanted().isEmpty()) return;
     var byVariant = held.wanted().stream().collect(Collectors.groupingBy(Wanted::variantId));
     var committed = levels.committed(held.tenantId(), byVariant.keySet());
+    var expired = lots.expired(held.tenantId(), byVariant.keySet(), today);
     Map<String, String> shortLines = new HashMap<>();
     byVariant.forEach(
         (variant, lines) -> {
           var available =
               StockRules.available(
-                  held.onHand().get(variant), committed.getOrDefault(variant, BigDecimal.ZERO));
+                  held.onHand().get(variant),
+                  expired.getOrDefault(variant, BigDecimal.ZERO),
+                  committed.getOrDefault(variant, BigDecimal.ZERO));
           var wanted = lines.stream().map(Wanted::ofVariant).toList();
           var one = lines.getFirst();
           var shortage = StockRules.shortage(available, wanted, one.baseUnitName());

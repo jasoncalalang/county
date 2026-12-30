@@ -94,6 +94,18 @@ describe("auditSentence", () => {
     expect(about("reorder_point_changed", "")).toBe("Changed the reorder point of product Tocino");
   });
 
+  // Plan PI12, WB2
+  it("says which variant a corrected lot is of, and which lot by its code and date before and after", () => {
+    const changes = (code: [string, string], expiry: [string, string]) => [
+      { field: "lot_code", from: code[0], to: code[1] },
+      { field: "lot_expiry", from: expiry[0], to: expiry[1] },
+    ];
+    const corrected = entry({ action: "lot_corrected", ...named, productName: "Tocino", variantLabel: "250 g", changes: changes(["A1", "A1"], ["2028-02-14", "2027-02-14"]) });
+    expect(auditSentence(corrected)).toBe("Corrected a lot of product Tocino · 250 g");
+    expect(auditChangeLines(corrected)).toEqual(["Lot code: A1 → A1", "Expiry: 14 Feb 2028 → 14 Feb 2027"]);
+    expect(auditChangeLines({ changes: changes(["", "A1"], ["2027-02-14", ""]) })).toEqual(["Lot code: no code → A1", "Expiry: 14 Feb 2027 → no date"]);
+  });
+
   it("names the variant whose unit or price a change is about, when it has a label", () => {
     const about = (action: string, variantLabel: string | null) => auditSentence(entry({ action, ...named, productName: "Longganisa", sellingUnitUnit: "Case", variantLabel }));
     expect(about("selling_unit_created", "500 g")).toBe("Added the unit Case to product Longganisa · 500 g");

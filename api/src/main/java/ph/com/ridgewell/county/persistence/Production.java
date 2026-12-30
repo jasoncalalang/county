@@ -9,11 +9,11 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.RecipeRules;
@@ -34,13 +34,18 @@ public class Production {
   @Inject Recipes recipes;
   @Inject Tenants tenants;
 
-  /** A variant of a product this transaction holds, with what a run keeps of what it is called. */
-  private record Goods(Product product, String label, String unit) {
+  /** What a run keeps of what a variant is called. */
+  private record Named(String product, String label, String unit) {}
+
+  /** A variant of a product this transaction holds. */
+  private record Goods(Product product, Named named) {
     static Goods of(Product product, long variant) {
       return new Goods(
           product,
-          ProductVariant.of(product, variant).orElseThrow(Refusal::notFound).label,
-          Unit.<Unit>findById(product.unitId).name);
+          new Named(
+              product.name,
+              ProductVariant.of(product, variant).orElseThrow(Refusal::notFound).label,
+              Unit.<Unit>findById(product.unitId).name));
     }
   }
 
@@ -56,22 +61,20 @@ public class Production {
     var tracked = tracked(levels.held(tenant, goods.keySet()), goods);
     Instant at = Times.now(clock);
     var batch = recipes.batches(tenant, List.of(input.variantId())).get(input.variantId());
-    if (tracked.containsKey(input.variantId()))
+    checkMost(tracked.get(input.variantId()), input.produced());
+    var run = run(caller, input, goods.get(input.variantId()), batch, at);
+    var lines = lines(run, input.lines(), goods, batch);
+    lines.forEach(line -> line.persist());
+    move(run, tracked, lines, caller, at);
+    return lists.of(run);
+  }
+
+  /** Refuses to pass the most there may be on hand, as an addition by hand is; null: not tracked. */
+  private static void checkMost(StockLevel level, BigDecimal produced) {
+    if (level != null)
       within(
           "produced",
-          () ->
-              StockRules.adjusted(
-                  tracked.get(input.variantId()).onHand,
-                  StockRules.Reason.PRODUCED,
-                  input.produced()));
-    var run = run(caller, input, goods.get(input.variantId()), batch, at);
-    for (var line : input.lines())
-      write(run, line, goods.get(line.ingredientVariantId()), planned(batch, line, run.produced));
-    if (batch != null)
-      for (var line : batch.lines())
-        if (!goods.containsKey(line.ingredientVariantId())) writeUnused(run, line, batch.yield());
-    move(run, tracked, input.lines(), caller, at);
-    return lists.of(run);
+          () -> StockRules.adjusted(level.onHand, StockRules.Reason.PRODUCED, produced));
   }
 
   /** What was made and what went in. */
@@ -96,29 +99,18 @@ public class Production {
     return goods;
   }
 
-  /** What the recipe asks for of an ingredient to make this much: nothing of one it lacks. */
-  private static BigDecimal planned(
-      Recipes.Batch batch, Requests.UsedIngredient line, BigDecimal produced) {
-    if (batch == null) return BigDecimal.ZERO;
-    return batch.lines().stream()
-        .filter(of -> of.ingredientVariantId() == line.ingredientVariantId())
-        .findFirst()
-        .map(of -> RecipeRules.needed(of.quantity(), produced, batch.yield(), of.fractional()))
-        .orElse(BigDecimal.ZERO);
-  }
-
   private static ProductionRun run(
       Caller caller,
       Requests.ProductionRecord input,
-      Goods made,
+      Goods goods,
       Recipes.Batch batch,
       Instant at) {
     var run = new ProductionRun();
     run.tenantId = caller.tenantId();
     run.variantId = input.variantId();
-    run.productName = made.product().name;
-    run.variantLabel = made.label();
-    run.unitName = made.unit();
+    run.productName = goods.named().product();
+    run.variantLabel = goods.named().label();
+    run.unitName = goods.named().unit();
     run.produced = input.produced();
     run.yield = batch == null ? null : batch.yield();
     run.actorUserId = caller.userId();
@@ -128,32 +120,47 @@ public class Production {
     return run;
   }
 
-  private static void write(
-      ProductionRun run, Requests.UsedIngredient used, Goods ingredient, BigDecimal planned) {
-    var line = new ProductionRunLine();
-    line.tenantId = run.tenantId;
-    line.runId = run.id;
-    line.ingredientVariantId = used.ingredientVariantId();
-    line.productName = ingredient.product().name;
-    line.variantLabel = ingredient.label();
-    line.unitName = ingredient.unit();
-    line.planned = planned;
-    line.used = used.used();
-    line.persist();
+  /**
+   * What went in, by variant: every ingredient of the recipe, at 0 when it was not sent, or the run
+   * would look complete; and what was sent that the recipe lacks, which nobody planned.
+   */
+  private static List<ProductionRunLine> lines(
+      ProductionRun run,
+      List<Requests.UsedIngredient> sent,
+      Map<Long, Goods> goods,
+      Recipes.Batch batch) {
+    Map<Long, ProductionRunLine> lines = new TreeMap<>();
+    if (batch != null)
+      for (var of : batch.lines())
+        lines.put(
+            of.ingredientVariantId(),
+            line(
+                run,
+                of.ingredientVariantId(),
+                new Named(of.productName(), of.variantLabel(), of.unitName()),
+                RecipeRules.needed(
+                    of.quantity(), run.produced, batch.yield(), of.fractional())));
+    for (var each : sent)
+      lines.computeIfAbsent(
+              each.ingredientVariantId(),
+              id -> line(run, id, goods.get(id).named(), BigDecimal.ZERO))
+          .used = each.used();
+    return List.copyOf(lines.values());
   }
 
-  /** An ingredient of the recipe that was not sent: the run has all of them, or it looks complete. */
-  private static void writeUnused(ProductionRun run, Results.RecipeLine of, BigDecimal yield) {
+  /** An ingredient of a run of which nothing was used. */
+  private static ProductionRunLine line(
+      ProductionRun run, long ingredient, Named named, BigDecimal planned) {
     var line = new ProductionRunLine();
     line.tenantId = run.tenantId;
     line.runId = run.id;
-    line.ingredientVariantId = of.ingredientVariantId();
-    line.productName = of.productName();
-    line.variantLabel = of.variantLabel();
-    line.unitName = of.unitName();
-    line.planned = RecipeRules.needed(of.quantity(), run.produced, yield, of.fractional());
+    line.ingredientVariantId = ingredient;
+    line.productName = named.product();
+    line.variantLabel = named.label();
+    line.unitName = named.unit();
+    line.planned = planned;
     line.used = BigDecimal.ZERO;
-    line.persist();
+    return line;
   }
 
   /** The held levels of what is tracked, by variant. */
@@ -168,7 +175,7 @@ public class Production {
   private void move(
       ProductionRun run,
       Map<Long, StockLevel> tracked,
-      List<Requests.UsedIngredient> lines,
+      List<ProductionRunLine> lines,
       Caller caller,
       Instant at) {
     if (tracked.containsKey(run.variantId))
@@ -177,14 +184,11 @@ public class Production {
           StockLevels.Change.produced(run.produced, run.id),
           caller,
           at);
-    for (var line :
-        lines.stream()
-            .sorted(Comparator.comparing(Requests.UsedIngredient::ingredientVariantId))
-            .toList())
-      if (line.used().signum() > 0 && tracked.containsKey(line.ingredientVariantId()))
+    for (var line : lines)
+      if (line.used.signum() > 0 && tracked.containsKey(line.ingredientVariantId))
         levels.takeFirstExpiring(
-            tracked.get(line.ingredientVariantId()),
-            StockLevels.Change.used(line.used(), run.id),
+            tracked.get(line.ingredientVariantId),
+            StockLevels.Change.used(line.used, run.id),
             Quotes.today(at),
             caller,
             at);

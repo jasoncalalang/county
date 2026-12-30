@@ -133,6 +133,15 @@ describe("quote page", () => {
     expect(page).not.toContain("<img");
   });
 
+  test("a unit with markup on a quote is shown as text", async () => {
+    const lines = [{ ...quote.lines[0], unit: "</span><img src=x>" }];
+    routes[`GET ${Q}`] = () => ({ status: 200, body: { ...quote, lines } });
+    const page = await (await showQuote(TOKEN, "12", fakeFetch)).text();
+
+    expect(page).toContain('10 <span class="unit">&lt;/span&gt;&lt;img src=x&gt;</span> × ₱100.00');
+    expect(page).not.toContain("<img");
+  });
+
   test("an accepted quote links to its order and offers no buttons", async () => {
     routes[`GET ${Q}`] = () => ({ status: 200, body: { ...quote, status: "accepted", acceptedOrderId: 41 } });
     const page = await (await showQuote(TOKEN, "12", fakeFetch)).text();

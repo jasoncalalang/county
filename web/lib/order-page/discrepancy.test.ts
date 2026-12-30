@@ -556,7 +556,7 @@ describe("approving and declining a report the supplier filed", () => {
   });
 });
 
-describe("markup in a note (threat C14)", () => {
+describe("markup in a note or a unit (threat C14)", () => {
   const script = "<script>alert(1)</script>";
 
   test("is escaped on the report page, in every field the other party wrote", async () => {
@@ -578,6 +578,14 @@ describe("markup in a note (threat C14)", () => {
     expect(page).not.toContain("<img");
     expect(page).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(page).toContain("&quot;&gt;&lt;img src=x onerror=alert(2)&gt;");
+  });
+
+  test("in a unit is escaped on the report page", async () => {
+    routes[`GET ${D}`] = () => ({ status: 200, body: { ...byOwner, lines: [{ ...report.lines[0], unit: "</span><img src=x>" }] } });
+    const page = await (await showDiscrepancy(TOKEN, "41", fakeFetch)).text();
+
+    expect(page).toContain('8 of 10 <span class="unit">&lt;/span&gt;&lt;img src=x&gt;</span>');
+    expect(page).not.toContain("<img");
   });
 
   test("is escaped when the form is shown again with what the reseller typed", async () => {

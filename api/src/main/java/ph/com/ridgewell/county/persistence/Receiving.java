@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -46,7 +45,9 @@ public class Receiving {
         caller.tenantId(), id, input.lines().stream().map(line -> line.lineId()).toList());
     var order = PurchaseOrders.held(caller, id);
     PurchaseOrders.moved(order, status -> PurchaseRules.received(status, false));
-    var came = came(order, input.lines());
+    var ordered = ordered(order, input.lines());
+    checkShown(order, input.lines());
+    var came = came(ordered, input.lines());
     var held = tracked(order.tenantId, came);
     // Read after the last lock: a request that waited acts when it got it.
     Instant at = Times.now(clock);
@@ -60,17 +61,39 @@ public class Receiving {
     return ReceivingLists.shown(order);
   }
 
-  /** What came, in the order sent; a line that is not of this purchase order is not found. */
-  private static List<Came> came(PurchaseOrder order, List<Purchases.ArrivedLine> lines) {
+  /** The lines of a purchase order by id; one of these that is not of it is not found. */
+  private static Map<Long, OrderedGoods> ordered(
+      PurchaseOrder order, List<Purchases.ArrivedLine> lines) {
     Map<Long, OrderedGoods> ordered =
         OrderedGoods.of(order).stream()
             .collect(Collectors.toMap(goods -> goods.line().id, Function.identity()));
+    if (!lines.stream().allMatch(line -> ordered.containsKey(line.lineId())))
+      throw Refusal.notFound();
+    return ordered;
+  }
+
+  /**
+   * Refuses a receipt made on figures that moved: goods that two people received at once would be
+   * counted twice.
+   */
+  private static void checkShown(PurchaseOrder order, List<Purchases.ArrivedLine> lines) {
+    var received = ReceivingLists.received(order.tenantId, List.of(order.id));
+    for (var line : lines)
+      if (received
+              .getOrDefault(line.lineId(), BigDecimal.ZERO)
+              .compareTo(line.expectedReceived())
+          != 0) throw Refusal.conflict("Goods were received meanwhile");
+  }
+
+  /** What came, in the order sent. */
+  private static List<Came> came(
+      Map<Long, OrderedGoods> ordered, List<Purchases.ArrivedLine> lines) {
     Set<Long> seen = new HashSet<>();
     List<Came> came = new ArrayList<>();
     for (int i = 0; i < lines.size(); i++) {
       var line = lines.get(i);
       String at = "lines[" + i + "].";
-      var goods = Optional.ofNullable(ordered.get(line.lineId())).orElseThrow(Refusal::notFound);
+      var goods = ordered.get(line.lineId());
       if (!seen.add(line.lineId()))
         throw Refusal.field(at + "lineId", "This item is already on another line");
       came.add(

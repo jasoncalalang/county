@@ -5696,7 +5696,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReceivingView"
         "409":
-          description: The purchase order is not ordered
+          description: "The purchase order is not ordered, or goods were received\
+            \ of a line since it was shown"
         "401":
           description: Not Authorized
         "403":

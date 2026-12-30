@@ -75,7 +75,10 @@ public class OwnerReceivingResource {
   @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = ReceivingViews.Receiving.class)))
-  @APIResponse(responseCode = "409", description = "The purchase order is not ordered")
+  @APIResponse(
+      responseCode = "409",
+      description =
+          "The purchase order is not ordered, or goods were received of a line since it was shown")
   public Response receive(
       @PathParam("purchaseOrderId") long purchaseOrderId,
       @NotNull @Valid PurchaseInputs.PurchaseReceipt input) {

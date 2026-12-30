@@ -71,6 +71,25 @@ public class OwnerLotResource {
     return moved(lots.receive(subject(), variantId, input.toRequest()));
   }
 
+  @Requires(Access.MEMBER)
+  @POST
+  @Path("lots/{lotId}/removals")
+  @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
+  @APIResponse(
+      responseCode = "409",
+      description =
+          "Its stock or its lots are not tracked, or the key was used for another request")
+  public Response remove(
+      @PathParam("lotId") long lotId, @NotNull @Valid Inputs.LotRemoval input) {
+    return moved(lots.remove(subject(), lotId, input.toRequest()));
+  }
+
   private static Response moved(Lots.Outcome outcome) {
     return Response.status(outcome.replay() ? 200 : 201)
         .entity(LotViews.change(outcome.change()))

@@ -5,6 +5,7 @@ import static ph.com.ridgewell.county.persistence.StockMoves.within;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.util.Objects;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -51,8 +52,38 @@ public class Lots {
               var identity =
                   LotRules.identity(input.code(), input.expiresOn(), Quotes.today(at));
               within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
-              return levels.intoLot(
+              return levels.moveLot(
                   level, lots.named(level, identity, at), key.change(quantity), caller, at);
+            }));
+  }
+
+  /** Writes goods off from one lot, an expired one too, and never more than it has. */
+  @Transactional
+  public Outcome remove(String subject, long lotId, Requests.Adjustment input) {
+    var caller = tenants.caller(subject);
+    long variantId =
+        StockLots.variantOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
+    var product = StockMoves.productOf(caller.tenantId(), variantId);
+    var reason =
+        StockRules.Reason.byHand(input.reason())
+            .filter(r -> !r.adds())
+            .orElseThrow(() -> Refusal.field("reason", LotRules.WRITTEN_OFF));
+    boolean fractional = StockMoves.fractional(product);
+    var quantity =
+        within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
+    var by = reason.change(quantity);
+    var key = StockMoves.Key.of(input.idempotencyKey(), reason, input.note());
+    return outcome(
+        moves.move(
+            product,
+            variantId,
+            key,
+            m -> Objects.equals(m.lotId, lotId) && m.change.compareTo(by) == 0,
+            (level, at) -> {
+              checkLotsTracked(product);
+              StockLot lot = StockLot.findById(lotId);
+              LotRules.checkInLot(lot.onHand, quantity);
+              return levels.moveLot(level, lot, key.change(by), caller, at);
             }));
   }
 

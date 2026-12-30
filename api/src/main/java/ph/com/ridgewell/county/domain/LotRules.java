@@ -20,6 +20,9 @@ public final class LotRules {
   /** The message of a reason that does not bring goods in. */
   public static final String GOODS_IN = "Use received or returned";
 
+  /** The message of a reason that does not write goods off. */
+  public static final String WRITTEN_OFF = "Use damaged, spoiled, lost or own_use";
+
   private static final LocalDate EARLIEST = LocalDate.of(2000, 1, 1);
   private static final int YEARS_AHEAD = 10;
 
@@ -77,6 +80,13 @@ public final class LotRules {
     String left = there.signum() > 0 ? "Only " + Quantity.wire(there).toPlainString() : "Nothing";
     throw Refusal.field(
         "quantity", left + " without a lot: write off from its lot, or count");
+  }
+
+  /** Refuses to remove more of a lot than there is: what is there is then wrong. */
+  public static void checkInLot(BigDecimal there, BigDecimal quantity) {
+    if (quantity.compareTo(there) <= 0) return;
+    String left = there.signum() > 0 ? "Only " + Quantity.wire(there).toPlainString() : "Nothing";
+    throw Refusal.field("quantity", left + " in this lot: count it instead");
   }
 
   /** Takes a quantity from the lots that expire first, passing over the expired ones. */

@@ -577,6 +577,27 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+    LotRemoval:
+      type: object
+      required:
+      - reason
+      - quantity
+      - idempotencyKey
+      properties:
+        reason:
+          type: string
+          enum:
+          - damaged
+          - spoiled
+          - lost
+          - own_use
+        quantity:
+          type: number
+        note:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
     LotView:
       description: Goods of a variant with one code and one expiry date
       type: object
@@ -2362,6 +2383,47 @@ paths:
         "403":
           description: Not Allowed
       summary: Accept
+      security:
+      - SecurityScheme: []
+  /api/lots/{lotId}/removals:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: lotId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LotRemoval"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
+        "409":
+          description: "Its stock or its lots are not tracked, or the key was used\
+            \ for another request"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Remove
       security:
       - SecurityScheme: []
   /api/me:

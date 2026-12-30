@@ -235,6 +235,17 @@ public final class Inputs {
     }
   }
 
+  /** Goods written off from one lot; {@code LotRules} refuses more than it has. */
+  public record LotRemoval(
+      @NotNull @Schema(enumeration = {"damaged", "spoiled", "lost", "own_use"}) String reason,
+      @NotNull BigDecimal quantity,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.Adjustment toRequest() {
+      return new Requests.Adjustment(reason, quantity, note, idempotencyKey);
+    }
+  }
+
   /**
    * Stock counted again, with what was shown as on hand, below 0 when more was delivered than was
    * counted. {@code StockRules} has the bounds of the count.

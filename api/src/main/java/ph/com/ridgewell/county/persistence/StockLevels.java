@@ -83,8 +83,8 @@ public class StockLevels {
     return write(level, null, change, caller, at);
   }
 
-  /** Puts goods into a lot of a held level: the lot and the level gain the same. */
-  StockMovement intoLot(
+  /** Changes the goods of a lot of a held level: the lot and the level change by the same. */
+  StockMovement moveLot(
       StockLevel level, StockLot lot, Change change, Caller caller, Instant at) {
     lot.onHand = lot.onHand.add(change.by());
     return write(level, lot.id, change, caller, at);

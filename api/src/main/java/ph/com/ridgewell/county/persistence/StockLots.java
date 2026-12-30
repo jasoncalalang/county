@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import ph.com.ridgewell.county.domain.LotRules;
 
 /**
@@ -18,6 +19,11 @@ class StockLots {
           + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
           + " where t.tenantId = :tenant and s.variantId in :variants group by s.variantId";
 
+  private static final String VARIANT =
+      "select s.variantId from StockLot t"
+          + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
+          + " where t.tenantId = :tenant and t.id = :lot";
+
   /** The database compares the code, as the unique index of a level's lots does. */
   private static final String SAME =
       "lower(code) = lower(?2) and expiresOn is not distinct from ?3";
@@ -28,6 +34,16 @@ class StockLots {
             "levelId = ?1 and " + SAME, level.id, identity.code(), identity.expiresOn())
         .firstResultOptional()
         .orElseGet(() -> made(level, identity, at));
+  }
+
+  /** The variant a lot of the business is of. Only ids are read: the lot is loaded once held. */
+  static Optional<Long> variantOf(long tenantId, long lotId) {
+    return StockLot.getEntityManager()
+        .createQuery(VARIANT, Long.class)
+        .setParameter("tenant", tenantId)
+        .setParameter("lot", lotId)
+        .getResultStream()
+        .findFirst();
   }
 
   /** Whether this names a lot of a movement; it names none when the movement is of no lot. */

@@ -395,4 +395,34 @@ class LotReceiveApiTest {
           .body(not(containsString("plant")));
     assertEquals(before, stored(s));
   }
+
+  // G5
+  @Test
+  @TestSecurity(
+      user = "lot-receive-fifty",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-fifty")})
+  void aFiftyFirstLotWithStockIsRefusedHoweverItIsFilled() throws SQLException {
+    var s = shop("lot-receive-fifty");
+    long first;
+    try (Connection c = source.getConnection()) {
+      StockShop.lot(c, s.small(), "Empty", null, "0");
+      first = StockShop.fiftyLots(c, s.small());
+    }
+    var before = stored(s);
+    for (String code : List.of("New", "Empty"))
+      receive(s.small(), "received", "1", code, null)
+          .then()
+          .statusCode(409)
+          .body("detail", is("This variant already has 50 lots with stock"));
+    assertEquals(before, stored(s));
+    receive(s.small(), "received", "1", "L50", null).then().statusCode(201);
+    receive(s.large(), "received", "1", "New", null).then().statusCode(201);
+
+    LotApi.count(first, "0", "1").then().statusCode(201);
+    receive(s.small(), "received", "1", "New", null).then().statusCode(201);
+    LotApi.remove(first, "lost", "1").then().statusCode(422);
+    receive(s.small(), "received", "1", "Empty", null).then().statusCode(409);
+    LotApi.list(s.small()).then().statusCode(200).body("items.size()", is(50));
+  }
 }

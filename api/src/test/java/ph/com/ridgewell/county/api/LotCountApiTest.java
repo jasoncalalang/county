@@ -213,4 +213,31 @@ class LotCountApiTest {
         .statusCode(409)
         .body("detail", is("Lots are not tracked for this product"));
   }
+
+  // G5
+  @Test
+  @TestSecurity(
+      user = "lot-count-fifty",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-count-fifty")})
+  void anEmptyLotIsCountedAboveNothingOnlyBelowFiftyWithStock() throws SQLException {
+    StockShop s;
+    long empty;
+    long first;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "lot-count-fifty");
+      StockShop.track(c, s.small(), "0");
+      StockShop.lots(c, s.tocino());
+      empty = StockShop.lot(c, s.small(), "Empty", null, "0");
+      first = StockShop.fiftyLots(c, s.small());
+    }
+    count(empty, "5", "0")
+        .then()
+        .statusCode(409)
+        .body("detail", is("This variant already has 50 lots with stock"));
+    count(empty, "0", "0").then().statusCode(201);
+    count(first, "2", "1").then().statusCode(201);
+    count(first, "0", "2").then().statusCode(201);
+    count(empty, "5", "0").then().statusCode(201).body("lot.onHand", is(5));
+  }
 }

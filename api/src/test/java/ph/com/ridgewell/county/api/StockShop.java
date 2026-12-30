@@ -125,6 +125,13 @@ record StockShop(
     return lot;
   }
 
+  /** Receives 50 lots of a variant with 1 in each, L1 to L50; the id of L1. */
+  static long fiftyLots(Connection c, long variant) throws SQLException {
+    long first = lot(c, variant, "L1", null, "1");
+    for (int i = 2; i <= 50; i++) lot(c, variant, "L" + i, null, "1");
+    return first;
+  }
+
   /** What moved a variant, oldest first, as {@code "reason change on-hand-after"}. */
   static List<String> movements(Connection c, long variant) throws SQLException {
     return TestSql.rows(

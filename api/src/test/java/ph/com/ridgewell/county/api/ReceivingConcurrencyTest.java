@@ -15,6 +15,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -168,5 +169,30 @@ class ReceivingConcurrencyTest {
         .body("detail", is("Goods were received meanwhile"));
     assertEquals(List.of(), movements(f.variant()));
     toReceive(f.order()).then().body("lines.received", contains(4)).body("receipts", hasSize(1));
+  }
+
+  // K6
+  @Test
+  @TestSecurity(
+      user = "receive-lock-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-lock-key")})
+  void oneReceiptSentTwiceAtOnceIsReceivedOnce() throws Exception {
+    var f = flour("receive-lock-key");
+    var body = receipt(came(f.line(), "4", "0"));
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            holder ->
+                TestSql.rows(
+                    holder,
+                    "SELECT id FROM purchase_order WHERE id = ? FOR NO KEY UPDATE",
+                    f.order()),
+            true,
+            List.of(() -> receive(f.order(), body), () -> receive(f.order(), body)));
+    assertEquals(
+        List.of(200, 201), answers.stream().map(Response::statusCode).sorted().toList());
+    assertEquals(answers.get(0).asString(), answers.get(1).asString());
+    assertEquals(List.of("received 4 4"), movements(f.variant()));
   }
 }

@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -656,5 +657,78 @@ class ReceivingApiTest {
         .statusCode(201)
         .body("lines.received", contains(225));
     onHand(s.flour().variant(), "225");
+  }
+
+  // C8
+  @Test
+  @TestSecurity(
+      user = "receive-replayed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-replayed")})
+  void aReceiptSentAgainIsReceivedOnce() throws SQLException {
+    var s = shop("receive-replayed");
+    long line = flourToCome(s, "0");
+    long order = orderOf(line);
+    long pieces;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.shop().small(), "0");
+      pieces = PurchaseFixtures.line(c, order, s.shop().small(), s.crate(), 24, "2");
+    }
+    var body = receipt(came(line, "100", "0"), came(pieces, "24", "0"));
+    var first = receive(order, body).then().statusCode(201).extract().asString();
+    var before = stored(s);
+    assertEquals(first, receive(order, body).then().statusCode(200).extract().asString());
+    var otherwise =
+        with(
+            with(body, "lines", List.of(came(pieces, "24.0", "0"), came(line, "100.000", "0"))),
+            "reference",
+            "  DR 1042 ");
+    assertEquals(first, receive(order, otherwise).then().statusCode(200).extract().asString());
+    assertEquals(before, stored(s));
+    PurchaseApi.closeOrder(order).then().statusCode(200);
+    receive(order, body)
+        .then()
+        .statusCode(200)
+        .body("status", is("closed"))
+        .body("receipts", hasSize(1));
+    onHand(s.flour().variant(), "100");
+  }
+
+  // C8
+  @Test
+  @TestSecurity(
+      user = "receive-key-used",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-key-used")})
+  void aKeyThatReceivedSomethingElseIsRefusedWithNothingSaidOfIt() throws SQLException {
+    var s = shop("receive-key-used");
+    long line = flourToCome(s, "0");
+    long order = orderOf(line);
+    long other = flourToCome(s, "0");
+    long pieces;
+    try (Connection c = source.getConnection()) {
+      pieces = PurchaseFixtures.line(c, order, s.shop().small(), s.crate(), 24, "2");
+    }
+    var body = receipt(came(line, "100", "0"));
+    receive(order, body).then().statusCode(201);
+    var before = stored(s);
+    for (var changed :
+        List.of(
+            with(body, "reference", "DR 1043"),
+            without(body, "reference"),
+            with(body, "lines", List.of(came(line, "99", "100"))),
+            with(body, "lines", List.of(came(pieces, "100", "0"))),
+            with(body, "lines", List.of(came(line, "100", "100"), came(pieces, "24", "0")))))
+      keyUsed(receive(order, changed));
+    keyUsed(receive(orderOf(other), with(body, "lines", List.of(came(other, "100", "0")))));
+    assertEquals(before, stored(s));
+  }
+
+  private static void keyUsed(Response answer) {
+    answer
+        .then()
+        .statusCode(409)
+        .body("detail", is("Idempotency key already used"))
+        .body("$", not(hasKey("receipts")));
   }
 }

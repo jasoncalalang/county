@@ -3,6 +3,9 @@ package ph.com.ridgewell.county.persistence;
 import static jakarta.persistence.LockModeType.NONE;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
+import static java.util.stream.Collectors.collectingAndThen;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.toList;
 import static ph.com.ridgewell.county.persistence.StockMoves.within;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -10,6 +13,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,12 +36,16 @@ public class Recipes {
   @Inject Clock clock;
   @Inject Tenants tenants;
 
+  /** What a batch makes, in the base unit of the made variant's product, and what goes in. */
+  record Batch(BigDecimal yield, List<Results.RecipeLine> lines) {}
+
   private static final String LINES =
-      "select l, v, p, u from RecipeLine l"
+      "select r, l, v, p, u from RecipeLine l"
+          + " join Recipe r on r.tenantId = l.tenantId and r.id = l.recipeId"
           + " join ProductVariant v on v.tenantId = l.tenantId and v.id = l.ingredientVariantId"
           + " join Product p on p.tenantId = v.tenantId and p.id = v.productId"
           + " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
-          + " where l.tenantId = :tenant and l.madeVariantId = :made"
+          + " where l.tenantId = :tenant and r.variantId in :made"
           + " order by p.id, v.id";
 
   private static final String IN_A_RECIPE =
@@ -187,8 +195,10 @@ public class Recipes {
         .firstResultOptional();
   }
 
-  private static Results.Recipe view(Product product, ProductVariant made) {
+  private Results.Recipe view(Product product, ProductVariant made) {
     var unit = Unit.<Unit>findById(product.unitId);
+    var batch =
+        batches(made.tenantId, List.of(made.id)).getOrDefault(made.id, new Batch(null, List.of()));
     return new Results.Recipe(
         product.id,
         made.id,
@@ -196,28 +206,35 @@ public class Recipes {
         made.label,
         unit.name,
         unit.fractional,
-        of(made).map(recipe -> recipe.yield).orElse(null),
-        lines(made));
+        batch.yield(),
+        batch.lines());
   }
 
-  private static List<Results.RecipeLine> lines(ProductVariant made) {
+  /**
+   * The recipes of those of these variants that have one, each with its lines in order. A recipe has
+   * a line at least, so one query reads both as they were at one moment.
+   */
+  Map<Long, Batch> batches(long tenant, Collection<Long> made) {
     return RecipeLine.getEntityManager()
         .createQuery(LINES, Object[].class)
-        .setParameter("tenant", made.tenantId)
-        .setParameter("made", made.id)
+        .setParameter("tenant", tenant)
+        .setParameter("made", made)
         .getResultStream()
-        .map(
-            row ->
-                line(
-                    (RecipeLine) row[0],
-                    (ProductVariant) row[1],
-                    (Product) row[2],
-                    (Unit) row[3]))
-        .toList();
+        .collect(
+            groupingBy(
+                row -> ((Recipe) row[0]).variantId, collectingAndThen(toList(), Recipes::batch)));
   }
 
-  private static Results.RecipeLine line(
-      RecipeLine line, ProductVariant variant, Product product, Unit unit) {
+  private static Batch batch(List<Object[]> rows) {
+    return new Batch(
+        ((Recipe) rows.getFirst()[0]).yield, rows.stream().map(Recipes::line).toList());
+  }
+
+  private static Results.RecipeLine line(Object[] row) {
+    var line = (RecipeLine) row[1];
+    var variant = (ProductVariant) row[2];
+    var product = (Product) row[3];
+    var unit = (Unit) row[4];
     return new Results.RecipeLine(
         variant.id,
         product.id,

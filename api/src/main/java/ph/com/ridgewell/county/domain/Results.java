@@ -259,6 +259,10 @@ public final class Results {
 
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 
+  /**
+   * A variant to make for a date, whether it is made by a recipe, and what is on hand of it: null
+   * when it is not tracked, or when its lines are in a unit its product no longer has.
+   */
   public record ProductionLine(
       long productId,
       String productName,
@@ -266,9 +270,31 @@ public final class Results {
       String variantLabel,
       String unit,
       BigDecimal quantity,
-      long orderCount) {}
+      long orderCount,
+      boolean recipe,
+      BigDecimal onHand,
+      BigDecimal expired) {}
 
-  public record ProductionRun(LocalDate date, List<ProductionLine> lines, long unconfirmedCount) {}
+  /**
+   * What everything to make takes of an ingredient, and how much of that is not there: on hand,
+   * expired and short are null when it is not tracked.
+   */
+  public record ProductionIngredient(
+      long variantId,
+      long productId,
+      String productName,
+      String variantLabel,
+      String unit,
+      BigDecimal needed,
+      BigDecimal onHand,
+      BigDecimal expired,
+      BigDecimal shortBy) {}
+
+  public record ProductionRun(
+      LocalDate date,
+      List<ProductionLine> lines,
+      List<ProductionIngredient> ingredients,
+      long unconfirmedCount) {}
 
   /** A delivered order as a statement of account lists it. */
   public record StatementOrder(

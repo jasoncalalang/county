@@ -4,7 +4,7 @@ import java.util.List;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Results;
 
-/** The wire form of products, price tiers, tier prices and the production run. */
+/** The wire form of products, price tiers and tier prices. */
 final class CatalogViews {
   private CatalogViews() {}
 
@@ -60,23 +60,5 @@ final class CatalogViews {
                     new Views.TierSellingUnitPrice(
                         s.sellingUnitId(), s.unit(), s.contains(), s.basePrice(), s.tierPrice()))
             .toList());
-  }
-
-  static Views.ProductionRun productionRun(Results.ProductionRun run) {
-    return new Views.ProductionRun(
-        run.date().toString(),
-        run.lines().stream()
-            .map(
-                l ->
-                    new Views.ProductionLine(
-                        l.productId(),
-                        l.productName(),
-                        l.variantId(),
-                        l.variantLabel(),
-                        l.unit(),
-                        Quantity.wire(l.quantity()),
-                        l.orderCount()))
-            .toList(),
-        run.unconfirmedCount());
   }
 }

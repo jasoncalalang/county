@@ -545,11 +545,43 @@ public final class Views {
       @Schema(description = "That variant's label, empty for none") String variantLabel,
       String unit,
       @Schema(description = "Sum of the confirmed lines, up to three decimals") BigDecimal quantity,
-      long orderCount) {}
+      long orderCount,
+      @Schema(description = "Whether a recipe of this variant says what goes in") boolean recipe,
+      @Schema(
+              nullable = true,
+              description =
+                  "Null when its stock is not tracked, or for lines in a unit the product no longer"
+                      + " has")
+          BigDecimal onHand,
+      @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
+          BigDecimal expired) {}
+
+  @Schema(
+      name = "ProductionIngredientView",
+      description = "What everything to make takes of an ingredient, by the recipes of today")
+  public record ProductionIngredient(
+      long variantId,
+      long productId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unit,
+      @Schema(description = "Up to three decimals, or up to the next whole number for a whole unit")
+          BigDecimal needed,
+      @Schema(nullable = true, description = "Null when its stock is not tracked") BigDecimal onHand,
+      @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
+          BigDecimal expired,
+      @Schema(
+              nullable = true,
+              description = "Needed less what is on hand and not expired, never below 0; null with it")
+          BigDecimal shortBy) {}
 
   @Schema(name = "ProductionRunView")
   public record ProductionRun(
-      @Schema(format = "date") String date, List<ProductionLine> lines, long unconfirmedCount) {}
+      @Schema(format = "date") String date,
+      List<ProductionLine> lines,
+      @Schema(description = "By product, then by variant; an ingredient that is itself made is one")
+          List<ProductionIngredient> ingredients,
+      long unconfirmedCount) {}
 
   @Schema(name = "StatementOrderView", description = "A delivered order on a statement")
   public record StatementOrder(

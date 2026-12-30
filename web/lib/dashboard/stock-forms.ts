@@ -142,6 +142,9 @@ export function readReorderForm(data: FormData, { fractional }: Pick<ProductStoc
 export interface SaveKey {
   current: () => string;
   settled: () => void;
+  /** A press under this key had no answer, so it may have been saved. */
+  unanswered: () => void;
+  mayBeSaved: () => boolean;
 }
 
 /**
@@ -152,11 +155,17 @@ export interface SaveKey {
  */
 export function saveKey(newKey: () => string): SaveKey {
   let key: string | null = null;
+  let maybe = false;
   return {
     current: () => (key ??= newKey()),
     settled: () => {
       key = null;
+      maybe = false;
     },
+    unanswered: () => {
+      maybe = true;
+    },
+    mayBeSaved: () => maybe,
   };
 }
 

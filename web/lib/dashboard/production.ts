@@ -3,7 +3,7 @@ import { formatShortDate } from "../format";
 import { lineName } from "../items";
 import { auditActor } from "./audit";
 import type { Verbs } from "./api";
-import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { fieldErrors, hasStatus, isUnanswered, TRY_AGAIN, unexpectedFailure } from "./errors";
 import { lotName } from "./lots";
 import type { Get } from "./paging";
 import { CHOOSE_INGREDIENT, GOODS_GONE, ingredientOf, needed, quantityMessage, readQuantity, recipePath, type RecipeRow } from "./recipes";
@@ -188,6 +188,8 @@ export function readMade(draft: MadeDraft, recipe: RecipeView, { forDate, lot }:
 /** What a press of Save came to: after a conflict the recipe as it is now, whose figures are then shown. */
 export type RunSave = { kind: "saved"; run: ProductionRecordView } | { kind: "changed"; recipe: RecipeView; message: string } | { kind: "refused"; errors: MadeErrors };
 
+const MAY_BE_KEPT = "An earlier save may have gone through: close this and see what was made before saving again.";
+
 /** Records what was made under the dialog's key, which ends once it is known what it saved. */
 export async function saveRun(api: Pick<Verbs, "get" | "post">, key: SaveKey, shown: RecipeView, draft: MadeDraft, input: Unkeyed<ProductionRecordInput>): Promise<RunSave> {
   let rule: string;
@@ -198,13 +200,15 @@ export async function saveRun(api: Pick<Verbs, "get" | "post">, key: SaveKey, sh
     key.settled();
     return { kind: "saved", run };
   } catch (error) {
+    if (isUnanswered(error)) key.unanswered();
     if (!hasStatus(error, 409)) return { kind: "refused", errors: runFailure(error, shown, draft) };
     rule = error.problem.detail ?? TRY_AGAIN;
   }
   try {
     const recipe = await api.get<RecipeView>(recipePath(shown.productId, shown.variantId));
+    const refusal = key.mayBeSaved() ? `${rule}. ${MAY_BE_KEPT}` : rule;
     key.settled();
-    return { kind: "changed", recipe, message: movedSince(shown, recipe) ?? rule };
+    return { kind: "changed", recipe, message: movedSince(shown, recipe) ?? refusal };
   } catch (error) {
     return { kind: "refused", errors: runFailure(error, shown, draft) };
   }

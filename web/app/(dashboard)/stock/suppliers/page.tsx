@@ -28,7 +28,7 @@ function Suppliers() {
   const [editing, setEditing] = useState<SupplierView | "new" | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const fetchSuppliers = useCallback(() => api.get<SupplierView[]>("/suppliers"), [api]);
+  const fetchSuppliers = useCallback(async () => sortSuppliers(await api.get<SupplierView[]>("/suppliers")), [api]);
   const { data: suppliers, error, edit } = useLoad(fetchSuppliers, {
     enabled: api.ready,
     onError: (failure) => {

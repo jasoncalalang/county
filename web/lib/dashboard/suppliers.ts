@@ -54,7 +54,7 @@ export function supplierEdit({ name, contactName, mobile, email, address, note }
   };
 }
 
-/** Those in use first, each group by name, as the API lists them. */
+/** Those in use first, each group by name. The API lists them by name alone. */
 export function sortSuppliers(suppliers: SupplierView[]): SupplierView[] {
   return [...suppliers].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.id - b.id);
 }

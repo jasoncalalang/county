@@ -43,6 +43,11 @@ export function madeLine(run: ProductionRecordRowView): { what: string; forDay: 
   };
 }
 
+/** Everything that can be made: each variant in use, with its product, which its recipe is read by. */
+export function madeChoices(_products: ProductView[]): { productId: number; variantId: number; name: string }[] {
+  return [];
+}
+
 /** A line of the form. While it follows, what was used is what the recipe takes for what was made. */
 export interface MadeRow extends RecipeRow {
   follows?: true;

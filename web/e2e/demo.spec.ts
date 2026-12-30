@@ -6796,3 +6796,84 @@ test("made: an API from before it has no control, and the day's ingredients are 
   await expect(page.getByRole("region", { name: "Ingredients for everything above" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Made/ })).toHaveCount(0);
 });
+
+const madeList = (page: Page) => page.getByRole("region", { name: "What was made" });
+const otherButton = (page: Page) => page.getByRole("button", { name: "Make something else" });
+const otherDialog = (page: Page) => page.getByRole("dialog", { name: "Make something else" });
+
+/** Records so much of a variant with nothing that went in. */
+async function recordRun(request: APIRequestContext, variantId: number, produced: number, more: object = {}): Promise<number> {
+  const made = await request.post(`${API}/production-runs`, { headers: OWNER, data: { variantId, produced, lines: [], idempotencyKey: randomUUID(), ...more } });
+  expect(made.status()).toBe(201);
+  return (await made.json()).id;
+}
+
+test("made: something else is made on a day with nothing to make, and the list says what, for when and by whom", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, LOTS_DAY, page);
+  const vinegar = await addNotForSale(request, "Vinegar", "kg");
+  const sauce = await addNotForSale(request, "Sauce", "kg");
+  await saveRecipe(request, sauce.productId, sauce.variantId, 10, [[vinegar.variantId, 4]]);
+  await trackStock(request, "Vinegar", () => 9);
+  await recordRun(request, await variantOf(request, await productIdOf(request, "Tocino")), 5, { forDate: "2027-02-15" });
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.goto("/production-run");
+  await expect(page.getByRole("heading", { name: /^Nothing to make for/ })).toBeVisible();
+  await expect(madeList(page).getByRole("listitem")).toHaveText([/^5 pack Tocinofor Mon, 15 Feb · E2E \(owner\) · \w{3}, \d{1,2} \w{3} \d{2}:\d{2}$/]);
+
+  await otherButton(page).click();
+  const dialog = otherDialog(page);
+  await expect(dialog.getByLabel("Made in")).toHaveCount(0);
+  const choice = dialog.getByLabel("What was made");
+  expect(await optionsOf(choice)).toEqual(["Choose a product", "Sauce", "Tocino", "Vinegar"]);
+  await choice.selectOption("Tocino");
+  await expect(dialog.getByLabel("Made in pack")).toHaveValue("");
+  await expect(dialog.getByRole("list", { name: "Ingredients" }).getByRole("listitem")).toHaveCount(0);
+  await choice.selectOption("Sauce");
+  await dialog.getByLabel("Made in kg").fill("25");
+  await expect(usedLine(dialog, "Vinegar").getByLabel("Vinegar used in kg")).toHaveValue("10");
+  await expect(dialog.getByText("Vinegar: 9 on hand, this takes 10: 1 short")).toBeVisible();
+  await expect(movesOf(dialog)).toHaveText(["-10 kg Vinegar"]);
+  await shot(page, "made-other");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  // The newest is the first, and it is for no day.
+  await expect(madeList(page).getByRole("listitem")).toHaveText([/^25 kg SauceRamon Cruz \(staff\) · \w{3}, /, /^5 pack Tocino/]);
+  expect(await runsKept(request)).toMatchObject([{ produced: 25, forDate: null }, { produced: 5 }]);
+  await shot(page, "made-list");
+  // Nobody presses anything on the paper.
+  await page.emulateMedia({ media: "print" });
+  await expect(otherButton(page)).toBeHidden();
+  await expect(madeList(page)).toBeHidden();
+});
+
+test("made: the list is there under what the day makes, 50 at a time, and follows what a row records", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { small } = await dayToMake(request, page);
+  for (let made = 1; made <= 51; made += 1) await recordRun(request, small, made);
+  await page.goto("/production-run");
+  const items = madeList(page).getByRole("listitem");
+  await expect(items).toHaveCount(50);
+  await expect(items.first()).toContainText("51 pack Tocino · 250 g");
+  await madeList(page).getByRole("button", { name: "Load more" }).click();
+  await expect(items).toHaveCount(51);
+  await madeButton(page, "Tocino · 250 g").click();
+  await madeDialog(page, "Tocino · 250 g").getByRole("button", { name: "Save" }).click();
+  await expect(items).toHaveCount(52);
+  await expect(items.first()).toContainText("96 pack Tocino · 250 g");
+  await expect(otherButton(page)).toBeVisible();
+});
+
+test("made: an API from before it has no list and nothing else to make, and says nothing of it", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, PANTRY_SEED);
+  await request.post(`${API}/__legacy`);
+  const page = await signedIn(browser, baseURL!);
+  const read = page.waitForResponse((answer) => answer.url().includes("/production-runs"));
+  await page.goto("/production-run");
+  expect((await read).status()).toBe(404);
+  await expect(page.getByRole("heading", { name: /^Nothing to make for/ })).toBeVisible();
+  await expect(otherButton(page)).toHaveCount(0);
+  await expect(madeList(page)).toHaveCount(0);
+  await expect(page.getByText("Could not load what was made, try again")).toHaveCount(0);
+});

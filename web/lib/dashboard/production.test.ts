@@ -6,6 +6,7 @@ import {
   canBeMade,
   leftToMake,
   LOT_HINT,
+  madeChoices,
   madeDraft,
   madeLine,
   madeText,
@@ -95,6 +96,23 @@ describe("a line of what was made", () => {
 
   it("lets no name turn the role around after it", () => {
     expect(madeLine({ ...run, actorName: "\u202eAna" }).who).toBe("Ana (staff)");
+  });
+});
+
+// B33: "Make something else" offers what is in use, with a recipe or without.
+describe("what can be made", () => {
+  it("is every variant in use of the products in use", () => {
+    const variant = (id: number, label: string, active = true) => ({ id, label, active });
+    const products = [
+      { id: 1, name: "Tocino", active: true, variants: [variant(11, "250 g"), variant(12, "500 g", false)] },
+      { id: 2, name: "Sauce", active: true, variants: [variant(21, "")] },
+      { id: 3, name: "Longganisa", active: false, variants: [variant(31, "")] },
+      { id: 4, name: "Of an API before variants", active: true },
+    ] as unknown as ProductView[];
+    expect(madeChoices(products)).toEqual([
+      { productId: 1, variantId: 11, name: "Tocino · 250 g" },
+      { productId: 2, variantId: 21, name: "Sauce" },
+    ]);
   });
 });
 

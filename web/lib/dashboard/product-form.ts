@@ -1,4 +1,4 @@
-import type { ProductEditInput, ProductInput, ProductView, SellingUnitEditInput, SellingUnitView, UnitView } from "../api-types";
+import type { ProductEditInput, NotForSaleInput, ProductInput, ProductView, SellingUnitEditInput, SellingUnitView, UnitView } from "../api-types";
 import { formatMoney } from "../format";
 import { parseQuantity, takesFractions } from "../quantity";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
@@ -49,6 +49,12 @@ export function readProductForm(data: FormData, units: UnitView[]): { ok: true; 
   if (unit && "error" in minimum) errors.minOrderQuantity = minimum.error;
   if (Object.keys(errors).length || !unit || price === null || "error" in minimum) return { ok: false, errors };
   return { ok: true, input: { name, unitId: unit.id, price, active: true, minOrderQuantity: minimum.quantity ?? 0 } };
+}
+
+/** Reads the add-product form of a product that is not for sale: its name and unit, or the messages for those. */
+export function readNotForSaleForm(data: FormData, units: UnitView[]): { ok: true; input: NotForSaleInput } | { ok: false; errors: ProductErrors } {
+  void [data, units];
+  return { ok: false, errors: {} };
 }
 
 type EditableField = "name" | "minimum";
@@ -104,12 +110,24 @@ export function priceCell(product: Pick<ProductView, "sellingUnits">): string {
   return base ? formatMoney(base.price) : `${basesOf(product).length} variants`;
 }
 
+/** Whether no active variant of the product is sold by any unit now. */
+export function notForSale(product: Pick<ProductView, "variants" | "sellingUnits">): boolean | null {
+  void product;
+  return null;
+}
+
 /** The messages for a refused add-product request. */
 export function addProductFailure(error: unknown): ProductErrors {
   if (hasStatus(error, 409)) return { name: "An active product already has this name." };
   const fields = fieldErrors(error);
   if (fields) return { name: fields.name, unit: fields.unitId ?? fields.unit, price: fields.price, minOrderQuantity: fields.minOrderQuantity, form: fields.body };
   return { form: TRY_AGAIN };
+}
+
+/** The messages for a refused add of a product that is not for sale. */
+export function addNotForSaleFailure(error: unknown): ProductErrors {
+  void error;
+  return {};
 }
 
 /** The toast for a refused save, or null when there is nothing to say (a 401 is already on its way to sign-in). */

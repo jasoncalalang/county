@@ -2,14 +2,17 @@ import { describe, expect, it } from "vitest";
 import type { ProductView, SellingUnitView, UnitView } from "../api-types";
 import { ApiError } from "./api";
 import {
+  addNotForSaleFailure,
   addProductFailure,
   basePrice,
   basePriceEdit,
   minimumInitial,
   minimumLabel,
+  notForSale,
   priceCell,
   productBody,
   productChange,
+  readNotForSaleForm,
   readProductForm,
   saveProductFailure,
   validateProductMinimum,
@@ -350,5 +353,72 @@ describe("saveProductFailure", () => {
     expect(saveProductFailure(new ApiError({ status: 500 }), { active: false })).toBe("Could not save, try again");
     expect(saveProductFailure(new ApiError({ status: 422 }), { active: false })).toBe("Could not save, try again");
     expect(saveProductFailure(new TypeError("fetch failed"), { active: false })).toBe("Could not save, try again");
+  });
+});
+
+// Plan PI13, A33: a product the business uses and does not sell, such as flour.
+describe("a product that is not for sale", () => {
+  const KILO = 3;
+  const kilo: UnitView = { id: KILO, name: "kg", fractional: true, active: true };
+  const sold = (id: number, over: Partial<SellingUnitView> = {}): SellingUnitView => ({
+    id,
+    variantId: 8,
+    variantLabel: "",
+    unitId: KILO,
+    unit: "kg",
+    fractional: true,
+    contains: 1,
+    price: 0,
+    active: false,
+    ...over,
+  });
+  const sack = sold(12, { unitId: 9, unit: "Sack", contains: 25, price: 1200, active: true });
+  const flour = (sellingUnits: SellingUnitView[], variants = [{ id: 8, productId: 1, label: "", active: true }]) =>
+    product({ name: "Flour", unit: "kg", unitId: KILO, price: 0, variants, sellingUnits });
+
+  it("is one that no active variant is sold by any unit of", () => {
+    expect(notForSale(flour([sold(11)]))).toBe(true);
+    expect(notForSale(flour([sold(11, { price: 50 })]))).toBe(true);
+    expect(notForSale(flour([sold(11, { price: 50, active: true })]))).toBe(false);
+  });
+
+  it("is not flour with its sack on sale, whose kg has no price", () => {
+    expect(notForSale(flour([sold(11), sack]))).toBe(false);
+  });
+
+  it("is one whose only active unit is of a retired variant", () => {
+    const variants = [
+      { id: 8, productId: 1, label: "White", active: true },
+      { id: 9, productId: 1, label: "Brown", active: false },
+    ];
+    expect(notForSale(flour([sold(11), sold(13, { variantId: 9, price: 60, active: true })], variants))).toBe(true);
+    expect(notForSale(flour([sold(11, { price: 50, active: true }), sold(13, { variantId: 9 })], variants))).toBe(false);
+  });
+
+  it("is not told of a product of an API release that names no units", () => {
+    expect(notForSale(product())).toBe(false);
+  });
+
+  it("has no price to show until it gets one", () => {
+    expect(priceCell(flour([sold(11), sack]))).toBe("No price");
+    expect(priceCell(flour([sold(11, { price: 50 })]))).toBe("₱50.00");
+  });
+
+  it("is added by its name and unit alone, whatever the hidden fields hold", () => {
+    const typed = form({ name: "  Flour ", unitId: String(KILO), price: "abc", minOrderQuantity: "-1" });
+    expect(readNotForSaleForm(typed, [...units, kilo])).toEqual({ ok: true, input: { name: "Flour", unitId: KILO } });
+  });
+
+  it("needs both", () => {
+    expect(readNotForSaleForm(form({}), units)).toEqual({ ok: false, errors: { name: NAME_MESSAGE, unit: "Choose a unit" } });
+    expect(readNotForSaleForm(form({ name: "Flour", unitId: "99" }), units)).toEqual({ ok: false, errors: { unit: "Choose a unit" } });
+  });
+
+  it("cannot be added to an API release before it, which knows no such path", () => {
+    const missing = { form: "Products that are not for sale are not available yet." };
+    expect(addNotForSaleFailure(new ApiError({ status: 404 }))).toEqual(missing);
+    expect(addNotForSaleFailure(new ApiError({ status: 405 }))).toEqual(missing);
+    expect(addNotForSaleFailure(new ApiError({ status: 409 }))).toEqual(addProductFailure(new ApiError({ status: 409 })));
+    expect(addNotForSaleFailure(new ApiError({ status: 500 }))).toEqual({ form: "Could not save, try again" });
   });
 });

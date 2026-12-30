@@ -180,6 +180,12 @@ export interface ProductInput {
   minOrderQuantity?: number;
 }
 
+/** A product the business uses and does not sell, such as an ingredient (plan PI13). */
+export interface NotForSaleInput {
+  name: string;
+  unitId: number;
+}
+
 /** A saved product: its prices are its selling units'. */
 export interface ProductEditInput {
   name: string;

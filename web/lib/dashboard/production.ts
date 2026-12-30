@@ -3,9 +3,9 @@ import { formatShortDate } from "../format";
 import { lineName } from "../items";
 import { auditActor } from "./audit";
 import type { Verbs } from "./api";
-import { hasStatus } from "./errors";
-import { CHOOSE_INGREDIENT, ingredientOf, needed, quantityMessage, readQuantity, type RecipeRow } from "./recipes";
-import { amountMessage, readAmount, type Read, type SaveKey } from "./stock-forms";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { CHOOSE_INGREDIENT, GOODS_GONE, ingredientOf, needed, quantityMessage, readQuantity, recipePath, type RecipeRow } from "./recipes";
+import { amountMessage, overtaken, readAmount, type Read, type SaveKey } from "./stock-forms";
 
 // What was made (plan PI13): what the day says of it, the form that records it and the list of it.
 
@@ -153,6 +153,57 @@ export function readMade(draft: MadeDraft, recipe: RecipeView, { forDate, lot }:
 export type RunSave = { kind: "saved"; run: ProductionRecordView } | { kind: "changed"; recipe: RecipeView; message: string } | { kind: "refused"; errors: MadeErrors };
 
 /** Records what was made under the dialog's key, which ends once it is known what it saved. */
-export async function saveRun(_api: Pick<Verbs, "get" | "post">, _key: SaveKey, _shown: RecipeView, _draft: MadeDraft, _input: Unkeyed<ProductionRecordInput>): Promise<RunSave> {
-  return { kind: "refused", errors: {} };
+export async function saveRun(api: Pick<Verbs, "get" | "post">, key: SaveKey, shown: RecipeView, draft: MadeDraft, input: Unkeyed<ProductionRecordInput>): Promise<RunSave> {
+  let rule: string;
+  try {
+    const run = await api.post<ProductionRecordView>("/production-runs", { ...input, idempotencyKey: key.current() });
+    // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
+    if (!run.id) throw new Error("The answer does not hold the run");
+    key.settled();
+    return { kind: "saved", run };
+  } catch (error) {
+    if (!hasStatus(error, 409)) return { kind: "refused", errors: runFailure(error, shown, draft) };
+    rule = error.problem.detail ?? TRY_AGAIN;
+  }
+  try {
+    const recipe = await api.get<RecipeView>(recipePath(shown.productId, shown.variantId));
+    key.settled();
+    return { kind: "changed", recipe, message: movedSince(shown, recipe) ?? rule };
+  } catch (error) {
+    return { kind: "refused", errors: runFailure(error, shown, draft) };
+  }
+}
+
+/** What there is now of the ingredients of which the form showed another figure. */
+function movedSince(shown: RecipeView, now: RecipeView): string | null {
+  const figures = now.lines.flatMap((line) => {
+    const before = shown.lines.find(({ ingredientVariantId }) => ingredientVariantId === line.ingredientVariantId);
+    if (!before || (before.onHand === line.onHand && before.expired === line.expired)) return [];
+    return [`${lineName(line.productName, line.variantLabel)} ${line.onHand ?? "not tracked"}${line.expired ? ` (${line.expired} expired)` : ""}`];
+  });
+  return figures.length ? overtaken(`On hand is now ${figures.join(", ")}`) : null;
+}
+
+/** `lines[2].used`: the lines of the request are the rows of the form, in their order. */
+const LINE_FIELD = /^lines\[(\d+)\]\.(used|ingredientVariantId)$/;
+
+/** What a refused save shows. */
+function runFailure(error: unknown, shown: RecipeView, { rows }: MadeDraft): MadeErrors {
+  if (hasStatus(error, 404)) return { form: GOODS_GONE };
+  const fields = fieldErrors(error);
+  if (!fields) {
+    const form = unexpectedFailure(error);
+    return form ? { form } : {};
+  }
+  const errors: MadeErrors = {};
+  for (const [name, message] of Object.entries(fields)) {
+    const [, index, of] = LINE_FIELD.exec(name) ?? [];
+    const row = rows[Number(index)];
+    if (row) errors.rows = { ...errors.rows, [row.key]: { ...errors.rows?.[row.key], [of === "used" ? "used" : "ingredient"]: message } };
+    else if (name === "produced") errors.produced = message;
+    else if (name === "lotCode" && namesALot(shown)) errors.code = message;
+    else if (name === "expiresOn" && namesALot(shown)) errors.expiresOn = message;
+    else errors.form ??= message;
+  }
+  return errors;
 }

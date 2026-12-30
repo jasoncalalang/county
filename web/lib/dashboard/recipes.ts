@@ -130,9 +130,11 @@ export function readRecipe(draft: RecipeDraft, made: Pick<RecipeView, "fractiona
 /** `lines[2].quantity`: the lines of the request are the rows of the form, in their order. */
 const LINE_FIELD = /^lines\[(\d+)\]\.(quantity|ingredientVariantId)$/;
 
+export const GOODS_GONE = "This product or an ingredient no longer exists.";
+
 /** What a refused save or removal shows. */
 export function recipeFailure(error: unknown, draft: RecipeDraft): RecipeErrors {
-  if (hasStatus(error, 404)) return { form: "This product or an ingredient no longer exists." };
+  if (hasStatus(error, 404)) return { form: GOODS_GONE };
   const fields = fieldErrors(error);
   if (!fields) {
     const form = unexpectedFailure(error);

@@ -495,7 +495,8 @@ and its movements name who recorded it.
 on hand may not pass 9,999,999.999 by it (422 on `produced`). `lines` has at most 30 ingredients, each once and never what is made, with `used` from 0 in the base unit of each; one the recipe
 lacks is taken too, and one of the recipe that is not sent is kept with `used` 0. A variant with no recipe can be made. It answers 201 with the run: the names, the unit and the `yield` of that day, who and when, and each
 ingredient with `planned`, what the recipe asked for, beside `used`. No later change of a product, a recipe or a lot changes it. The key sent again with the same run is 200 with it, whatever became of the stock; a line at 0
-and no line are the same; with anything else it is 409 ("Idempotency key already used"), and the key is read before every other refusal.
+and no line are the same; with anything else it is 409 ("Idempotency key already used"), and the key is read before every other refusal,
+once the body is valid by itself (422) and each variant it names is one of the business (404).
 Where its stock is tracked, what was made is added by a `produced` movement and what went in is taken by `used` ones, whose `productionRunId` leads to the run. Nothing else writes these two reasons: an adjustment
 cannot. Being short of an ingredient refuses nothing: on hand goes below 0, as at a delivery. With lots, what was made enters the lot of `lotCode` and `expiresOn`, one of which has to be given
 (422 on `lotCode`), under the rules and the cap of 50 lots of a receipt (409); a product without lots refuses either. What went in is taken from the lots that expire first and never from an expired one, the rest

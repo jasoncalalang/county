@@ -44,8 +44,8 @@ public class Production {
   /**
    * Adds what was made to the stock of its variant and takes what went in from that of each
    * ingredient, where they are tracked, and keeps the run beside what the recipe of now asked for.
-   * The key is read under the levels and before every other refusal, so a replay is answered with
-   * the run it made whatever became of the stock since.
+   * The key is read under the levels and before every refusal but the 404 of a variant that is not
+   * there, so a replay is answered with the run it made whatever became of the stock since.
    */
   @Transactional
   public Outcome record(String subject, Requests.ProductionRecord input) {

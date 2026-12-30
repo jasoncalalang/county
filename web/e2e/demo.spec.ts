@@ -7553,3 +7553,230 @@ for (const [what, wide] of [["ordinary names", false], ["names, a label and unit
     await shot(page, `purchase-orders-phone-${wide}`);
   });
 }
+
+const paperOf = (page: Page, number: number) => page.getByRole("region", { name: `Purchase order ${number}`, exact: true });
+
+/** Fails unless only the paper is printed: no tab, no way back, no button and no field. */
+async function expectOnlyPaper(page: Page) {
+  await expect(stockTabs(page)).toBeHidden();
+  await expect(page.getByRole("link", { name: "← Purchase orders" })).toBeHidden();
+  for (const control of ["button", "textbox", "combobox", "alert", "status"] as const) {
+    await expect(page.getByRole("main").getByRole(control)).toHaveCount(0);
+  }
+}
+
+test("purchase orders: only what is stored is ordered, then it is printed and copied as text", async ({ browser, baseURL, request }) => {
+  const { flour, casing, sack, acme, pc } = await buyingBusiness(request);
+  await buy(
+    request,
+    acme,
+    [
+      { variantId: flour.variantId, unitId: sack, contains: 25, quantity: 10, cost: 1250 },
+      { variantId: casing.variantId, unitId: pc, contains: 1, quantity: 100, cost: 2 },
+    ],
+    { note: "Deliver to the back gate" },
+  );
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  const sent = purchaseSaves(page);
+  await page.addInitScript(() => {
+    window.print = () => document.body.setAttribute("data-printed", "yes");
+  });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/stock/purchase-orders/1");
+  const order = page.getByRole("button", { name: "Order", exact: true });
+  await expect(order).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Print" })).toHaveCount(0);
+  await itemRow(page, 1).getByLabel("Quantity").fill("12");
+  await expect(order).toBeDisabled();
+  await expect(page.getByText("Save your changes first")).toBeVisible();
+  // The same figure typed another way is no change.
+  await itemRow(page, 1).getByLabel("Quantity").fill("10.0");
+  await expect(order).toBeEnabled();
+  await itemRow(page, 1).getByLabel("Quantity").fill("12");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(order).toBeEnabled();
+  await expect(page.getByText("Save your changes first")).toHaveCount(0);
+  await shot(page, "purchase-order-draft");
+  await order.click();
+  await expect(page.getByText("Purchase order 1 ordered")).toBeVisible();
+  expect(sent.at(-1)).toEqual({ method: "POST", path: "/api/purchase-orders/1/order", body: { revision: 2 } });
+  await expect(page.getByText("Ordered", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Quantity")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("button")).toHaveText(["Cancel purchase order", "Close", "Copy as text", "Print"]);
+  await shot(page, "purchase-order-ordered");
+
+  await page.getByRole("button", { name: "Print" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+  await page.getByRole("button", { name: "Copy as text" }).click();
+  await expect(page.getByText("Purchase order copied")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  for (const line of ["Purchase order 1", "From: Nena's Longganisa", "To: Acme", "1. Flour: 12 Sack of 25 kg = 300 kg, at ₱1,250.00: ₱15,000.00", "2. Casing: 100 pc, at ₱2.00: ₱200.00", "Total: ₱15,200.00", "Note: Deliver to the back gate"]) {
+    expect(copied.split(/\r?\n/)).toContain(line);
+  }
+
+  await page.emulateMedia({ media: "print" });
+  const paper = paperOf(page, 1);
+  for (const text of ["Nena's Longganisa", "Purchase order 1", "Acme", "Deliver to the back gate", "12 Sack of 25 kg = 300 kg", "100 pc", "₱1,250.00", "₱15,000.00", "₱15,200.00"]) {
+    await expect(paper.getByText(text, { exact: true }).filter({ visible: true })).toBeVisible();
+  }
+  for (const text of ["DRAFT, not ordered", "CANCELLED"]) await expect(page.getByText(text)).toHaveCount(0);
+  // How to reach the supplier is the business's own.
+  for (const text of ["Ms. Reyes", "0917", "orders@example.com"]) await expect(page.getByText(text)).toHaveCount(0);
+  await expectOnlyPaper(page);
+  await shot(page, "purchase-order-paper");
+  expect(errors).toEqual([]);
+});
+
+test("purchase orders: a draft that another window changed is shown as it is now, and is not ordered", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await buyingBusiness(request);
+  const line = { variantId: flour.variantId, unitId: kg, contains: 1, quantity: 10, cost: 50 };
+  await buy(request, acme, [line]);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/purchase-orders/1");
+  await expect(itemRow(page, 1).getByLabel("Quantity")).toHaveValue("10");
+  expect((await request.put(`${API}/purchase-orders/1`, { headers: OWNER, data: { supplierId: acme, lines: [{ ...line, quantity: 99 }] } })).status()).toBe(200);
+  await expect(page.getByRole("button", { name: "Order", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Order", exact: true }).click();
+  const notice = page.getByRole("main").getByRole("alert");
+  await expect(notice).toHaveText("This draft was changed in another window: check it before ordering");
+  await expect(itemRow(page, 1).getByLabel("Quantity")).toHaveValue("99");
+  expect((await storedPurchase(request, 1)).status).toBe("draft");
+  await page.getByRole("button", { name: "Order", exact: true }).click();
+  await expect(page.getByText("Purchase order 1 ordered")).toBeVisible();
+  await expect(notice).toHaveCount(0);
+
+  // The other window cancels it: a save says so, and what is left is the paper.
+  await buy(request, acme, [line]);
+  await page.goto("/stock/purchase-orders/2");
+  await itemRow(page, 1).getByLabel("Quantity").fill("11");
+  expect((await request.post(`${API}/purchase-orders/2/cancel`, { headers: OWNER })).status()).toBe(200);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(notice).toHaveText("This purchase order is now cancelled: your changes were not saved");
+  await expect(page.getByLabel("Quantity")).toHaveCount(0);
+  await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
+});
+
+test("purchase orders: a date begun and not finished is neither saved nor ordered around", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await buyingBusiness(request);
+  await buy(request, acme, [{ variantId: flour.variantId, unitId: kg, contains: 1, quantity: 10, cost: 50 }]);
+  const page = await signedIn(browser, baseURL!);
+  const sent = purchaseSaves(page);
+  await page.goto("/stock/purchase-orders/1");
+  await expect(page.getByRole("button", { name: "Order", exact: true })).toBeEnabled();
+  await page.getByLabel("Expected (optional)").focus();
+  await page.keyboard.type("02");
+  for (const name of ["Order", "Save"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByText("Enter the whole date, or clear it.")).toBeVisible();
+  }
+  expect(sent).toEqual([]);
+});
+
+test("purchase orders: a draft and a cancelled one say so on paper, and a closed one is as it was ordered", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await buyingBusiness(request);
+  const line = { variantId: flour.variantId, unitId: kg, contains: 1, quantity: 10, cost: 50 };
+  await buy(request, acme, [line]);
+  await buy(request, acme, [line], { then: ["order"] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/purchase-orders/1");
+  await expect(itemRow(page, 1).getByLabel("Quantity")).toHaveValue("10");
+  await expect(paperOf(page, 1)).toHaveCount(0);
+  await page.emulateMedia({ media: "print" });
+  await expect(paperOf(page, 1).getByText("DRAFT, not ordered", { exact: true })).toBeVisible();
+  await expect(paperOf(page, 1).getByText("10 kg", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expectOnlyPaper(page);
+  await page.emulateMedia({ media: "screen" });
+
+  const asked = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Cancel purchase order" }).click();
+  await expect(asked.getByRole("heading")).toHaveText("Cancel purchase order 1?");
+  await asked.getByRole("button", { name: "Keep it" }).click();
+  await expect(asked).toBeHidden();
+  await page.getByRole("button", { name: "Cancel purchase order" }).click();
+  await asked.getByRole("button", { name: "Cancel purchase order" }).click();
+  await expect(page.getByText("Purchase order 1 cancelled")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  await expect(paperOf(page, 1).getByText("CANCELLED", { exact: true })).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  await expect(paperOf(page, 1).getByText("CANCELLED", { exact: true })).toBeVisible();
+  await expectOnlyPaper(page);
+  await shot(page, "purchase-order-paper-cancelled");
+  await page.emulateMedia({ media: "screen" });
+
+  await page.goto("/stock/purchase-orders/2");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(asked.getByRole("heading")).toHaveText("Close purchase order 2?");
+  await asked.getByRole("button", { name: "Close purchase order" }).click();
+  await expect(page.getByText("Purchase order 2 closed")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button")).toHaveText(["Copy as text", "Print"]);
+  await page.emulateMedia({ media: "print" });
+  await expect(paperOf(page, 2).getByText("10 kg", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/closed/i).filter({ visible: true })).toHaveCount(0);
+  await expectOnlyPaper(page);
+});
+
+test("purchase orders: names, a label, a unit and a note like markup are text on every screen, on paper and as text", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const flour = await addNotForSale(request, MARKUP, "kg");
+  await labelFirst(request, flour.productId, MARKUP_LABEL);
+  const [unit] = await addUnits(request, "<b>Sack</b>");
+  const supplier = await addSupplier(request, { name: "<b>Acme</b>" });
+  await buy(request, supplier, [{ variantId: flour.variantId, unitId: unit, contains: 25, quantity: 10, cost: 1250 }], { note: MARKUP });
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/stock/purchase-orders");
+  await expect(purchaseRow(page, 1)).toContainText("<b>Acme</b>");
+  await expectText();
+  await page.goto("/stock/purchase-orders/1");
+  await expect(itemRow(page, 1).getByLabel("Item").locator("option:checked")).toHaveText(MARKUP_ITEM);
+  await expect(itemRow(page, 1)).toContainText("10 <b>Sack</b> of 25 kg = 250 kg");
+  await expectText();
+  await expect(page.getByRole("button", { name: "Order", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Order", exact: true }).click();
+  await expect(page.getByText("Purchase order 1 ordered")).toBeVisible();
+  await page.getByRole("button", { name: "Copy as text" }).click();
+  await expect(page.getByText("Purchase order copied")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`1. ${MARKUP_ITEM}: 10 <b>Sack</b> of 25 kg = 250 kg, at `);
+  for (const media of ["screen", "print"] as const) {
+    await page.emulateMedia({ media });
+    for (const text of ["<b>Acme</b>", MARKUP_ITEM, MARKUP, "10 <b>Sack</b> of 25 kg = 250 kg"]) await expect(paperOf(page, 1).getByText(text, { exact: true }).filter({ visible: true })).toBeVisible();
+    await expectText();
+  }
+});
+
+for (const [what, wide] of [["ordinary names", false], ["names, a label, units and a note without a space", true]] as const) {
+  test(`purchase orders: a draft and an ordered one fit 390 px, and the paper fits A4, with ${what}`, async ({ browser, baseURL, request }) => {
+    if (wide) await wideBusiness(request);
+    else await freshBusiness(request, { products: [["Tocino", "pack", 210]] });
+    const [name, product, unitName, note] = wide ? [unbroken("M", 80), WIDE_NAME, unbroken("M", 20), unbroken("W", 200)] : ["Acme Flour Mills", "Tocino", "Sack", "Deliver to the back gate"];
+    const supplier = await addSupplier(request, { name });
+    const [unitId] = await addUnits(request, unitName);
+    const variantId = await variantOf(request, await productIdOf(request, product));
+    await buy(request, supplier, [{ variantId, unitId, contains: 1000, quantity: 9999, cost: 999999.99 }], { note, expectedOn: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) });
+    const page = await signedIn(browser, baseURL!, PHONE);
+    await page.goto("/stock/purchase-orders/1");
+    await expect(page.getByRole("button", { name: "Order", exact: true })).toBeEnabled();
+    for (const button of ["Cancel purchase order", "Save", "Order"]) await expectInView(page.getByRole("button", { name: button, exact: true }), button);
+    await expectFits(page, "a draft");
+    await shot(page, `purchase-order-draft-phone-${wide}`);
+    await page.getByRole("button", { name: "Cancel purchase order" }).click();
+    await expectDialogFits(page, page.getByRole("dialog"), "the question");
+    await page.getByRole("dialog").getByRole("button", { name: "Keep it" }).click();
+    await page.getByRole("button", { name: "Order", exact: true }).click();
+    await expect(page.getByText("Purchase order 1 ordered")).toBeVisible();
+    for (const button of await page.getByRole("main").getByRole("button").all()) await expectInView(button, await button.innerText());
+    for (const amount of await paperOf(page, 1).getByText("₱9,998,999,900.01").filter({ visible: true }).all()) await expectInView(amount, "an amount");
+    await expectFits(page, "an ordered one");
+    await shot(page, `purchase-order-phone-${wide}`);
+
+    await page.setViewportSize({ width: PAPER, height: 900 });
+    await page.emulateMedia({ media: "print" });
+    await expect(paperOf(page, 1).getByRole("table")).toBeVisible();
+    await expectFits(page, "the paper");
+    expect(await outOfCell(paperOf(page, 1).getByRole("table")), "printed over the next column").toEqual([]);
+    if (!wide) expect(await brokenWords(paperOf(page, 1)), "broken words").toEqual([]);
+    await shot(page, `purchase-order-paper-${wide}`);
+  });
+}

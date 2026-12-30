@@ -6,13 +6,21 @@ import type { OrderCountsView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
 import { confirmedFooter, runRowKey } from "@/lib/dashboard/orders";
+import { stockText } from "@/lib/dashboard/recipes";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatLongDate, formatShortDate } from "@/lib/format";
 import { lineName } from "@/lib/items";
 import { DatePicker } from "../_components/date-picker";
+import { IngredientsNeeded } from "../_components/ingredients-needed";
 import { Placeholder, useShell } from "../_components/shell";
 import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
+
+/** What there is of it already, under what is to be made: it may be promised to another date, so it is not taken off. */
+function OnHand({ of }: { of: ProductionRunView["lines"][number] }) {
+  const text = stockText(of);
+  return text && <div className={ui.small}>{text}</div>;
+}
 
 export default function ProductionRunPage() {
   const api = useApi();
@@ -90,13 +98,16 @@ export default function ProductionRunPage() {
                       <tr key={runRowKey(line, position)}>
                         <td>{lineName(line.productName, line.variantLabel)}</td>
                         <td>{line.unit}</td>
-                        <td className={ui.right}>{line.quantity}</td>
+                        <td className={ui.right}>
+                          {line.quantity} <OnHand of={line} />
+                        </td>
                         <td className={ui.right}>{line.orderCount}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              <IngredientsNeeded run={run} />
               {footer && <p className={`${ui.small} ${ui.freshness}`}>{footer}</p>}
             </>
           )}

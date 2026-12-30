@@ -82,8 +82,9 @@ export const lotPage = (id: number): string => `/stock/lots/${id}`;
 /** The same from a variant's row, or null when the API has none. */
 export const lotPath = (row: Pick<StockRowView, "expired">, { id }: Pick<LotView, "id">): string | null => (beforeExpiry(row) ? null : lotPage(id));
 
-/** What an order was delivered from: "5 Pack" of a variant, from a lot or from the goods in none. */
+/** What an order was delivered from: "5 Pack" of a variant, from a lot or from the goods in none. Nothing when none of it was of a lot. */
 export function orderLots(lots: OrderLotView[]): { name: string; lot: string; lotId: number | null; quantity: string }[] {
+  if (lots.every(({ lotId }) => lotId === null)) return [];
   return lots.map((each) => ({
     name: stockName(each),
     lot: movedLot({ lotId: each.lotId, lotCode: each.code, lotExpiresOn: each.expiresOn }) ?? "Without a lot",

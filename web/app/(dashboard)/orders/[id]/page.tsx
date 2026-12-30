@@ -14,6 +14,7 @@ import { formatDayTime, formatLongDate, formatMobile, formatMoney } from "@/lib/
 import { lineName } from "@/lib/items";
 import { PaidBadge, StatusBadge } from "../../_components/badges";
 import { DiscrepancySection } from "../../_components/discrepancy-section";
+import { LotsDelivered } from "../../_components/lots-delivered";
 import { useOrderActions } from "../../_components/order-actions";
 import { Placeholder } from "../../_components/shell";
 import ui from "../../../ui.module.css";
@@ -105,6 +106,7 @@ export default function OrderDetailPage() {
             </table>
           </div>
           {order.note && <blockquote className={ui.quote}>{order.note}</blockquote>}
+          <LotsDelivered order={order} />
           <DiscrepancySection order={order} />
         </section>
 

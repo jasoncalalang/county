@@ -13,10 +13,15 @@ export interface StockTab {
   current: boolean;
 }
 
+const TABS: { href: string; label: string; ownerOnly?: boolean; under: RegExp }[] = [
+  { href: "/stock", label: "On hand", under: /^\/stock$/ },
+  { href: "/stock/expiring", label: "Expiring", under: /^\/stock\/expiring(\/|$)/ },
+  { href: "/stock/purchase-orders", label: "Purchase orders", ownerOnly: true, under: /^\/stock\/(purchase-orders|suppliers)(\/|$)/ },
+];
+
+/** The screens a member has, and which of them the page at this address is under. */
 export function stockTabs(owner: boolean, pathname: string): StockTab[] {
-  void owner;
-  void pathname;
-  return [];
+  return TABS.filter(({ ownerOnly }) => owner || !ownerOnly).map(({ href, label, under }) => ({ href, label, current: under.test(pathname) }));
 }
 
 export const stockName = ({ productName, variantLabel }: Pick<StockRowView, "productName" | "variantLabel">): string => lineName(productName, variantLabel);

@@ -21,6 +21,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -164,6 +165,43 @@ class LotCorrectApiTest {
     try (Connection c = source.getConnection()) {
       assertEquals(moved, StockShop.movements(c, s.small()));
     }
+  }
+
+  // A key is compared with the lot as it is named now: no movement stores what was typed.
+  @Test
+  @TestSecurity(
+      user = "lot-correct-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-correct-again")})
+  void aReceiptOrASortSentAgainAfterItsLotWasCorrectedIsRefusedAndNothingIsWritten()
+      throws SQLException {
+    var s = shop("lot-correct-again");
+    String receipt =
+        LotApi.receipt("received", "5", "A1", "2027-02-20", null, UUID.randomUUID());
+    long received =
+        LotApi.receive(s.small(), receipt)
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("lot.id");
+    correct(received, "A1", "2028-02-20").then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.small(), "8");
+    }
+    String sort = LotApi.sorting("3", "B7", "2027-02-20", null, UUID.randomUUID());
+    long sorted =
+        LotApi.sort(s.small(), sort)
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("lot.id");
+    correct(sorted, "B8", "2027-02-20").then().statusCode(200);
+    var before = stored(s);
+    for (Response again : List.of(LotApi.receive(s.small(), receipt), LotApi.sort(s.small(), sort)))
+      again.then().statusCode(409).body("detail", is("Idempotency key already used"));
+    assertEquals(before, stored(s));
   }
 
   private static void refused(Response response, String field, String message) {

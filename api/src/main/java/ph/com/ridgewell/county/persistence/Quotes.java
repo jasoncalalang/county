@@ -244,7 +244,7 @@ public class Quotes {
     Instant now = Times.now(clock);
     LocalDate today = today(now);
     move(q, Status.ACCEPTED, Actor.RESELLER, today);
-    stock.check(held);
+    stock.check(held, today);
     var order = new SalesOrder();
     order.tenantId = reseller.tenantId;
     order.resellerId = reseller.id;

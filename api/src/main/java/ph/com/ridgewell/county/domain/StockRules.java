@@ -77,12 +77,10 @@ public final class StockRules {
     }
   }
 
-  /** Less than nothing when more is promised than there is. */
-  public static BigDecimal available(BigDecimal onHand, BigDecimal committed) {
-    return onHand.subtract(committed);
-  }
-
-  /** The same with what of it is expired, which is on hand and not for sale. */
+  /**
+   * What is for sale: what is expired is on hand and is not. Less than nothing when more is promised
+   * than that.
+   */
   public static BigDecimal available(
       BigDecimal onHand, BigDecimal expired, BigDecimal committed) {
     return onHand.subtract(expired).subtract(committed);

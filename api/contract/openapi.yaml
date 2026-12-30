@@ -2554,8 +2554,8 @@ paths:
     post:
       description: "422 with an error on lines[i].quantity for each line of a product\
         \ under its minimum, or, once every other rule is met, of a product whose\
-        \ stock is tracked and of which less is available; the message says what is\
-        \ left"
+        \ stock is tracked and of which less is available, on hand and neither expired\
+        \ nor promised; the message says what is left"
       parameters:
       - name: token
         in: path
@@ -2806,8 +2806,8 @@ paths:
   /api/order/{token}/quotes/{id}/accept:
     post:
       description: "422 with an error on lines[i].quantity, by the lines of the quote,\
-        \ for each line of a product whose stock is tracked and of which less is available;\
-        \ the quote stays sent"
+        \ for each line of a product whose stock is tracked and of which less is available,\
+        \ on hand and neither expired nor promised; the quote stays sent"
       parameters:
       - name: id
         in: path

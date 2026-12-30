@@ -682,6 +682,20 @@ export interface StockCountInput {
   idempotencyKey: string;
 }
 
+/** Goods that come in into the lot of a code, a date or both. */
+export interface LotReceiptInput {
+  reason: AdjustmentReason;
+  quantity: number;
+  code?: string;
+  /** `yyyy-MM-dd`. */
+  expiresOn?: string;
+  note?: string;
+  idempotencyKey: string;
+}
+
+/** A lot counted, with what it was shown to hold: the API refuses the count when that moved. */
+export type LotCountInput = StockCountInput;
+
 /** The count a product's stock starts from: one for each of its variants, retired ones too. */
 export interface StockStartInput {
   counts: { variantId: number; counted: number; expectedCommitted: number }[];

@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Map;
 
 /**
  * What a service returns: one record for each view the API sends, with the same components in the
@@ -116,20 +115,38 @@ public final class Results {
       String variantLabel,
       String unitName,
       boolean fractional,
+      boolean tracked,
+      boolean lotsTracked,
       BigDecimal yield,
-      List<RecipeLine> lines) {}
+      List<RecipeLine> lines) {
+    /** The recipe alone, with nothing said of the stock of what it makes. */
+    public Recipe(
+        long productId,
+        long variantId,
+        String productName,
+        String variantLabel,
+        String unitName,
+        boolean fractional,
+        BigDecimal yield,
+        List<RecipeLine> lines) {
+      this(
+          productId,
+          variantId,
+          productName,
+          variantLabel,
+          unitName,
+          fractional,
+          false,
+          false,
+          yield,
+          lines);
+    }
+  }
 
   /**
-   * A recipe with whether what it makes is tracked, and by lot, and what there is of what goes in,
-   * by the variant of those that are tracked.
+   * How much of an ingredient a batch takes. It is active when its product is in use too. What is
+   * on hand and what of that is expired are null when it is not tracked.
    */
-  public record StockedRecipe(
-      Recipe recipe, boolean tracked, boolean lotsTracked, Map<Long, OnHand> stock) {}
-
-  /** What is on hand of a tracked variant, and how much of that is expired. */
-  public record OnHand(BigDecimal onHand, BigDecimal expired) {}
-
-  /** How much of an ingredient a batch takes. It is active when its product is in use too. */
   public record RecipeLine(
       long ingredientVariantId,
       long productId,
@@ -138,7 +155,34 @@ public final class Results {
       String unitName,
       boolean fractional,
       BigDecimal quantity,
-      boolean active) {}
+      boolean active,
+      boolean tracked,
+      BigDecimal onHand,
+      BigDecimal expired) {
+    /** The line alone, with nothing said of the ingredient's stock. */
+    public RecipeLine(
+        long ingredientVariantId,
+        long productId,
+        String productName,
+        String variantLabel,
+        String unitName,
+        boolean fractional,
+        BigDecimal quantity,
+        boolean active) {
+      this(
+          ingredientVariantId,
+          productId,
+          productName,
+          variantLabel,
+          unitName,
+          fractional,
+          quantity,
+          active,
+          false,
+          null,
+          null);
+    }
+  }
 
   /**
    * One change of a variant's stock, with who made it: their name now, or null for none, and
@@ -313,7 +357,17 @@ public final class Results {
    * what a batch of its recipe made then, null for none.
    */
   public record ProductionRecord(
-      ProductionRecordRow row, BigDecimal yield, List<ProductionRecordLine> lines) {}
+      long id,
+      Instant at,
+      long variantId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      BigDecimal produced,
+      String actorName,
+      Role actorRole,
+      BigDecimal yield,
+      List<ProductionRecordLine> lines) {}
 
   /** What a list says of a run: what was made and by whom, not what went in. */
   public record ProductionRecordRow(

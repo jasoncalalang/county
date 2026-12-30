@@ -57,7 +57,7 @@ public class Recipes {
 
   /** The recipe of a product's variant, retired or not: with no yield and no line for none. */
   @Transactional
-  public Results.StockedRecipe of(String subject, long productId, long variantId) {
+  public Results.Recipe of(String subject, long productId, long variantId) {
     long tenant = tenants.caller(subject).tenantId();
     var product = Product.inTenant(tenant, productId, NONE).orElseThrow(Refusal::notFound);
     var made = ProductVariant.of(product, variantId).orElseThrow(Refusal::notFound);
@@ -69,7 +69,7 @@ public class Recipes {
    * write lock: of two saves at once the second replaces the first.
    */
   @Transactional
-  public Results.StockedRecipe save(
+  public Results.Recipe save(
       String subject, long productId, long variantId, Requests.Recipe input) {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
@@ -213,14 +213,40 @@ public class Recipes {
   }
 
   /** The recipe of a product's variant with what there is of what goes in. */
-  private Results.StockedRecipe stocked(Product product, Results.Recipe recipe) {
-    return new Results.StockedRecipe(
-        recipe,
-        product.stockTracked,
-        product.lotsTracked,
+  private Results.Recipe stocked(Product product, Results.Recipe recipe) {
+    var stocked =
         stock.of(
             product.tenantId,
-            recipe.lines().stream().map(Results.RecipeLine::ingredientVariantId).toList()));
+            recipe.lines().stream().map(Results.RecipeLine::ingredientVariantId).toList());
+    return new Results.Recipe(
+        recipe.productId(),
+        recipe.variantId(),
+        recipe.productName(),
+        recipe.variantLabel(),
+        recipe.unitName(),
+        recipe.fractional(),
+        product.stockTracked,
+        product.lotsTracked,
+        recipe.yield(),
+        recipe.lines().stream()
+            .map(line -> stocked(line, stocked.get(line.ingredientVariantId())))
+            .toList());
+  }
+
+  /** The line with this stock of its ingredient, null for one that is not tracked. */
+  private static Results.RecipeLine stocked(Results.RecipeLine line, StockNow.OnHand stock) {
+    return new Results.RecipeLine(
+        line.ingredientVariantId(),
+        line.productId(),
+        line.productName(),
+        line.variantLabel(),
+        line.unitName(),
+        line.fractional(),
+        line.quantity(),
+        line.active(),
+        stock != null,
+        stock == null ? null : stock.onHand(),
+        stock == null ? null : stock.expired());
   }
 
   /**

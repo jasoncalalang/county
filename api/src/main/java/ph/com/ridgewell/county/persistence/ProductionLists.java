@@ -61,8 +61,17 @@ public class ProductionLists {
             .getResultStream()
             .findFirst()
             .orElseThrow(Refusal::notFound);
+    var run = row(row);
     return new Results.ProductionRecord(
-        row(row),
+        run.id(),
+        run.at(),
+        run.variantId(),
+        run.productName(),
+        run.variantLabel(),
+        run.unitName(),
+        run.produced(),
+        run.actorName(),
+        run.actorRole(),
         ((ProductionRun) row[0]).yield,
         ProductionRunLine.<ProductionRunLine>list(
                 "tenantId = ?1 and runId = ?2 order by ingredientVariantId", tenant, id)

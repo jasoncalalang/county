@@ -7,8 +7,7 @@ import ph.com.ridgewell.county.domain.Results;
 final class RecipeViews {
   private RecipeViews() {}
 
-  static Views.Recipe recipe(Results.StockedRecipe stocked) {
-    var r = stocked.recipe();
+  static Views.Recipe recipe(Results.Recipe r) {
     return new Views.Recipe(
         r.productId(),
         r.variantId(),
@@ -16,14 +15,13 @@ final class RecipeViews {
         r.variantLabel(),
         r.unitName(),
         r.fractional(),
-        stocked.tracked(),
-        stocked.lotsTracked(),
+        r.tracked(),
+        r.lotsTracked(),
         r.yield() == null ? null : Quantity.wire(r.yield()),
-        r.lines().stream().map(line -> line(line, stocked.stock().get(line.ingredientVariantId()))).toList());
+        r.lines().stream().map(RecipeViews::line).toList());
   }
 
-  /** An ingredient with its stock, null when that is not tracked. */
-  private static Views.RecipeLine line(Results.RecipeLine l, Results.OnHand stock) {
+  private static Views.RecipeLine line(Results.RecipeLine l) {
     return new Views.RecipeLine(
         l.ingredientVariantId(),
         l.productId(),
@@ -33,8 +31,8 @@ final class RecipeViews {
         l.fractional(),
         Quantity.wire(l.quantity()),
         l.active(),
-        stock != null,
-        stock == null ? null : Quantity.wire(stock.onHand()),
-        stock == null ? null : Quantity.wire(stock.expired()));
+        l.tracked(),
+        l.onHand() == null ? null : Quantity.wire(l.onHand()),
+        l.expired() == null ? null : Quantity.wire(l.expired()));
   }
 }

@@ -52,7 +52,8 @@ Non-goals:
   change, no new dependency, page, route, endpoint, setting or validation
   bound. Names stay 80, labels 40, unit names 20 characters.
 - No change to the reseller page's markup, script or `web/lib` logic: item 1
-  is CSS in `web/lib/order-page/styles.ts` only.
+  is CSS in `web/lib/order-page/styles.ts` only. Changed in section 8: the unit
+  has an element of its own in the three lines tables.
 - No truncation, ellipsis or hyphenation; a long word breaks, nothing is cut.
 - No dashboard CSS changes unless row D1 or P1 fails (section 4).
 - Amounts at the money ceiling on the reseller's page are not hunted (they
@@ -79,8 +80,8 @@ Non-goals:
 |---|---|---|---|
 | A1 | An owner or staff member types or imports a name, label or unit of one long word (by accident or to spoil the page); the reseller's page scrolls sideways and its buttons leave the screen | Text breaks inside the page (`overflow-wrap:anywhere`); a table too wide for its card scrolls inside the card, never the page | R1, R2 |
 | A2 | The same word widens a dashboard screen or is cut off on the kitchen's printout | The dashboard's existing phone rules; a print rule only if P1 fails | D1, P1 |
-| A3 | The fix makes ordinary words break, or the "Product" header break | `th` keeps `overflow-wrap:normal`; the quantity cell stays `nowrap`. Changed in section 8: `table` keeps `overflow-wrap:normal`, the quantity cell wraps between words, and in the name and quantity cells only a word wider than the column's share of the screen breaks | R1 (header on one line), "phone: the reseller's lines tables keep ordinary words whole beside a large amount" (section 8; X1 cannot see a broken word) |
-| A4 | Markup in a name runs on the reseller's page | Unchanged: every value goes through the escaping `html` template; no `raw` is added | X2 (existing) |
+| A3 | The fix makes ordinary words break, or the "Product" header break | `th` keeps `overflow-wrap:normal`; the quantity cell stays `nowrap`. Changed in section 8: `table` keeps `overflow-wrap:normal`, the quantity cell wraps between words, and only a name's word or a unit wider than its share of the screen breaks, never an amount | R1 (header on one line), "phone: the reseller's lines tables keep ordinary words whole beside a large amount" and "phone: an order and a quote with unit prices of ₱12,500.00 and ₱125,000.00 show every figure whole, at 390 and at 360 px" (section 8; X1 cannot see a broken word) |
+| A4 | Markup in a name runs on the reseller's page | Unchanged: every value goes through the escaping `html` template; no `raw` is added | X2 (existing), and three guards for a unit's own element (section 8) |
 | A5 | The stylesheet outgrows the page budget | Unchanged test: CSS under 8 KB, page under 50 KB | X3 (existing) |
 | A6 | A real-stack test passes on the wrong row ("kg" for "g") and hides a defect, or fails at random | The row is matched by its exact name | T1 |
 | A7 | A comment says an acceptance locks no product; a later change relies on it and adds a `FOR UPDATE` on a product, which deadlocks with the key-share lock of the inserted lines | The comments say what lock target 4 says | review against `api/README.md`; `StockPlacementConcurrencyTest` (existing) |
@@ -188,8 +189,8 @@ the last).
 `ResourceStructureTest`, the contract walk (`ContractOperations`) and
 `PAGE_LINE_LIMIT` (340) in `web/lib/dashboard/structure.test.ts` do not
 change: no operation, audited change or dashboard page is added. The fake-API browser
-count rises by four tests (R1, R2, D1, P1; changed in section 8: by eight); the unit and real-stack counts do
-not change.
+count rises by four tests (R1, R2, D1, P1; changed in section 8: by nine, and the unit count by three); the unit and
+real-stack counts do not change.
 
 **Hooks.** Earlier items: PI9 (units), PI10 (variants, `product-rows.ts`),
 PI11 (the stock refusal's words, lock target 4). Later items (PI12 to PI15):
@@ -347,22 +348,39 @@ Decided by Claude under Jason's delegation of 2026-12-30, not by Jason; he can o
   the test every total up to ₱984,000.00 is whole at 390 and 360 px in both fonts; one of ₱10,589,001.00 is cut
   at 360 px, and so is a table with a longer word than these in its name or unit, and scrolls inside its card.
   The next point changes that for a long word.
-- A name, label or unit with no space still left only the Product column in view (final review, pass 1). The name
-  cell now has `max-width: min(32vw, 9em)` and the quantity cell `min(25vw, 7em)`, both with `overflow-wrap:
-  break-word`: only a word wider than that can break. This overrules D2 for such a unit, because a unit over several
-  lines can be read and a total outside the card cannot. The two widths were measured on 1,260 tables of one
-  ordinary line (12 names, 7 units, 5 totals, 3 prices) in both fonts: at 390 px and wider no word breaks and
-  nothing is cut. What is left: at 360 px in the wider font a name's word of about 11 letters ("Unsweetened") and a unit
-  of about 9 ("Styrofoam") can break, which they did not before; and there, beside a long word and a long unit, a total of ₱15,600.00 is cut by 1 px and one of
-  ₱198,000.00 by 12 px (by none and 2 px in the local font). CSS does not oblige a browser to honour `max-width` on a table cell. Chromium does, no other
-  was tried, and one that does not scrolls the table inside its card, as before.
+- A name, label or unit with no space still left only the Product column in view (final review, pass 1). A word of a
+  name wider than `min(32vw, 9em)`, the name cell's `max-width`, now breaks, and so does a unit wider than
+  `min(23vw, 7em)`. This overrules D2 for such a unit, because a unit over several lines can be read and a total
+  outside the card cannot.
+- The unit's cap was on the whole quantity cell at first, so a unit price of about ₱10,000.00 or more broke in the
+  middle of the figure: "₱125,000." over "00" (final review, pass 2). No row had a price above ₱1,320.00. The unit is
+  now in a `<span class="unit">` that has the cap, in the tables of the order, the quote and the report, and a price
+  never breaks. This changes markup, which section 1 excludes: the stylesheet alone cannot tell a unit from the
+  price beside it. A price kept whole by `white-space: nowrap` in the capped cell was refused, because it ran up to 16 px
+  over the Total. The unit still goes through the escaping template; three unit tests guard that. The other
+  choice, no cap on the unit, was refused because one unit of 20 letters puts the amounts outside the card again.
+- What was measured, on 2,100 tables of one ordinary line (12 names, 7 units, 5 totals, 5 prices up to
+  ₱125,000.00) in both fonts, in Chromium. No figure breaks at any width. At 390 px no word breaks, and nothing is cut
+  except, in the wider font, a total of ₱198,000.00 or more beside a price of ₱125,000.00 and the name
+  "Unsweetened Chocolate", by 4 px. At 412 px nothing breaks and nothing is cut.
+- What is left at 360 px: in the wider font a name's word of about 11 letters ("Unsweetened") can break. A name with a
+  word of about 8 letters or more, beside a price of ₱12,500.00 or more, can have its total cut, by up to 20 px in the
+  local font and 32 px in the wider one; in the wider font so can one beside a lower price, by up to 13 px. The table
+  then scrolls in its card. Before the cap was moved the price was broken there instead: a figure in two pieces can be
+  read as another figure, a cut one shows that it is cut. Beside a long word and a long unit a total of ₱15,600.00 is
+  cut by 2 px and one of ₱198,000.00 by 13 px (by none and 3 px in the local font).
+- At 320 px, which the item does not name, "Marshmallow", "Unsweetened" and "Styrofoam" break, and totals are cut by up to
+  50 px in the local font and 59 px in the wider one, most beside a price of ₱12,500.00 or more. Accepted.
+- CSS does not oblige a browser to honour `max-width` on a table cell, which the name's still is; it does on the
+  unit's inline block. Chromium honours both, no other was tried, and one that does not scrolls the table inside its card.
 - `api/README.md`, lock target 2, said that accepting "locks no product", against target 4 and the two comments. It
   says now what they say. The item named the comments only; one sentence that contradicts them is the same defect.
 - In print, `.table td` broke a unit such as "Garapon" beside a long name. The rule is on `.table td:first-child`.
-- Four rows were added for these, so the fake-API browser count rises by eight, not four: "phone: the reseller's
+- Five rows were added for these, so the fake-API browser count rises by nine, not four: "phone: the reseller's
   lines tables keep ordinary words whole beside a large amount", "phone: an ordinary order, quote and report show
   every amount whole inside the card, at 390 and at 360 px", "phone: an order, a quote and a report show every
-  amount inside the card beside words that have no space, at 390 and at 360 px" and "the printout of the production run keeps an
+  amount inside the card beside words that have no space, at 390 and at 360 px", "phone: an order and a quote with unit
+  prices of ₱12,500.00 and ₱125,000.00 show every figure whole, at 390 and at 360 px" and "the printout of the production run keeps an
   ordinary unit whole beside a long name".
 - Item 4 left one line of the playbook behind: the decision register's note on PD6 said that ADR 0023 is not
   accepted yet. It says accepted now, as row PI11 does.

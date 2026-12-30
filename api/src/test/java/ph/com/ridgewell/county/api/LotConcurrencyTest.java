@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -192,5 +193,48 @@ class LotConcurrencyTest {
       assertEquals(Set.of("A1 -8 2", "A1 -2 0", "none -6 -6"), taken);
     }
     assertEquals(List.of(), LotApi.lots(s.small()));
+  }
+
+  // K6
+  @Test
+  @TestSecurity(
+      user = "lot-stop-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-stop-waits")})
+  void turningLotsOffWaitsForAReceiptAndIsThenRefused() throws Exception {
+    var s = shop("lot-stop-waits");
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.small());
+              StockShop.lot(c, s.small(), "A1", "2027-02-20", "5");
+            },
+            true,
+            () -> LotApi.stop(s.tocino()))
+        .then()
+        .statusCode(409)
+        .body("detail", is("Empty the lots first"));
+    StockApi.ofProduct(s.tocino()).then().body("lotsTracked", is(true));
+  }
+
+  // K6
+  @Test
+  @TestSecurity(
+      user = "lot-receive-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-waits")})
+  void aReceiptThatWaitedForLotsToBeTurnedOffIsRefused() throws Exception {
+    var s = shop("lot-receive-waits");
+    BlockedRequest.whileHeld(
+            source,
+            c ->
+                TestSql.execute(
+                    c, "UPDATE product SET lots_tracked = false WHERE id = ?", s.tocino()),
+            true,
+            () -> LotApi.receive(s.small(), "received", "5", "A1", null))
+        .then()
+        .statusCode(409)
+        .body("detail", is("Lots are not tracked for this product"));
+    StockApi.ofProduct(s.tocino()).then().body("variants.onHand", contains(0, 0));
   }
 }

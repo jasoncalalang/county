@@ -43,11 +43,20 @@ export function formatShortDate(iso: string): string {
   return `${get("weekday")}, ${get("day")} ${get("month")}`;
 }
 
+function longParts(iso: string): (type: string) => string {
+  const parts = long.formatToParts(calendarDate(iso));
+  return (type) => parts.find((p) => p.type === type)?.value ?? "";
+}
+
 /** `Wed, 5 Nov 2026` */
 export function formatLongDate(iso: string): string {
-  const parts = long.formatToParts(calendarDate(iso));
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${get("weekday")}, ${get("day")} ${get("month")} ${get("year")}`;
+  return `${longParts(iso)("weekday")}, ${formatDate(iso)}`;
+}
+
+/** `5 Nov 2026`, as on a label. */
+export function formatDate(iso: string): string {
+  const get = longParts(iso);
+  return `${get("day")} ${get("month")} ${get("year")}`;
 }
 
 /** `16:00:00` or `16:00` to `4:00 PM` */

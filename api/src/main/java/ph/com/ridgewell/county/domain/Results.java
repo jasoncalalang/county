@@ -65,6 +65,7 @@ public final class Results {
       boolean active,
       BigDecimal minOrderQuantity,
       boolean stockTracked,
+      boolean lotsTracked,
       List<Variant> variants,
       List<SellingUnit> sellingUnits) {}
 
@@ -76,13 +77,15 @@ public final class Results {
       long productId,
       String productName,
       boolean tracked,
+      boolean lotsTracked,
       String unitName,
       boolean fractional,
       List<StockRow> variants) {}
 
   /**
    * The stock of one variant, whose id it has, in its product's base unit: what is on hand, what
-   * open orders hold of it and what is left. It is active when its product is in use too. The
+   * open orders hold of it and what is left, and what of it is in no lot, which may be below 0. It
+   * is active when its product is in use too. The
    * reorder point is null for none.
    */
   public record StockRow(
@@ -92,7 +95,9 @@ public final class Results {
       String variantLabel,
       String unitName,
       boolean active,
+      boolean lotsTracked,
       BigDecimal onHand,
+      BigDecimal withoutLot,
       BigDecimal committed,
       BigDecimal available,
       BigDecimal reorderPoint,
@@ -100,7 +105,8 @@ public final class Results {
 
   /**
    * One change of a variant's stock, with who made it: their name now, or null for none, and
-   * whether they are the owner. The order is of a delivery and of nothing else.
+   * whether they are the owner. The order is of a delivery and of nothing else; the lot is null for
+   * goods in none.
    */
   public record StockMovement(
       long id,
@@ -111,6 +117,9 @@ public final class Results {
       String note,
       Long orderId,
       Long orderNumber,
+      Long lotId,
+      String lotCode,
+      LocalDate lotExpiresOn,
       String actorName,
       Role actorRole) {}
 
@@ -128,6 +137,24 @@ public final class Results {
 
   /** What a movement made by hand left of a variant, and the movement. */
   public record StockChange(StockRow level, StockMovement movement) {}
+
+  /**
+   * Goods of a variant with one code, empty for none, and one expiry date, null for none: how much
+   * of it there is, whether it is expired, and how many days it is good after today.
+   */
+  public record Lot(
+      long id,
+      long variantId,
+      String code,
+      LocalDate expiresOn,
+      BigDecimal onHand,
+      boolean expired,
+      Integer daysLeft) {}
+
+  public record Lots(List<Lot> items) {}
+
+  /** What a movement of a lot made by hand left of its variant and of the lot, and the movement. */
+  public record LotChange(StockRow level, Lot lot, StockMovement movement) {}
 
   /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
   public record SellingUnit(

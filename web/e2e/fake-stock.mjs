@@ -1,5 +1,7 @@
 // Stock on hand (plan PI11) of the in-memory API in fake-api.mjs: a level for each variant, the
 // movements that changed it, and what the API refuses. Everything is in the product's base unit.
+// The lots a level is made up of are in fake-lots.mjs.
+import { fakeLots } from "./fake-lots.mjs";
 
 const MAX = 9_999_999.999;
 const ADDS = ["received", "returned"];
@@ -7,10 +9,10 @@ const REMOVES = ["damaged", "spoiled", "lost", "own_use"];
 const three = (n) => Math.round(n * 1000) / 1000;
 
 /** What is kept of stock, empty: fake-api.mjs keeps it with the rest and drops it on a reset. */
-export const noStock = () => ({ levels: new Map(), movements: [] });
+export const noStock = () => ({ levels: new Map(), movements: [], lots: [] });
 
 /** Stock over the fake's records. `db` reads them now, `about` is what the rest of the fake knows. */
-export function fakeStock(db, { send, problem, field, pageOf, now, actor, resellerName, baseQuantity }) {
+export function fakeStock(db, { send, problem, field, pageOf, now, today, actor, resellerName, baseQuantity }) {
   const levelOf = (variantId) => {
     const { levels } = db().stock;
     if (!levels.has(variantId)) levels.set(variantId, { onHand: 0, reorderPoint: null });
@@ -30,19 +32,21 @@ export function fakeStock(db, { send, problem, field, pageOf, now, actor, resell
     const available = three(onHand - promised);
     const active = product.active && variant.active;
     const low = product.stockTracked && active && reorderPoint !== null && available <= reorderPoint;
-    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, committed: promised, available, reorderPoint, low };
+    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, committed: promised, available, reorderPoint, low, lotsTracked: product.lotsTracked, withoutLot: three(onHand - lots.inLots(variant.id)) };
   }
-  const productView = (p) => ({ productId: p.id, productName: p.name, tracked: p.stockTracked, unitName: p.unit, fractional: p.fractional, variants: p.variants.map((v) => rowOf(p, v)) });
+  const productView = (p) => ({ productId: p.id, productName: p.name, tracked: p.stockTracked, lotsTracked: p.lotsTracked, unitName: p.unit, fractional: p.fractional, variants: p.variants.map((v) => rowOf(p, v)) });
 
-  function move(variantId, { reason, after, note = "", order = null, key = null }) {
+  /** Makes a level hold `after`; a lot that the movement is of changes by the same. */
+  function move(variantId, { reason, after, note = "", order = null, key = null, lot = null }) {
     const level = levelOf(variantId);
     const { movements } = db().stock;
-    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, ...actor() };
+    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, ...actor(), lotId: lot?.id ?? null, lotCode: lot?.code ?? null, lotExpiresOn: lot?.expiresOn ?? null };
     level.onHand = after;
+    if (lot) lot.onHand = movement.lotAfter = three(lot.onHand + movement.change);
     movements.push(movement);
     return movement;
   }
-  const movementView = (movement) => Object.fromEntries(Object.entries(movement).filter(([name]) => name !== "variantId" && name !== "key"));
+  const movementView = (movement) => Object.fromEntries(Object.entries(movement).filter(([name]) => !["variantId", "key", "lotAfter"].includes(name)));
 
   /** What the API says of a number typed for a product, or null. */
   function amountProblem(value, { fractional }, least) {
@@ -53,19 +57,19 @@ export function fakeStock(db, { send, problem, field, pageOf, now, actor, resell
     return fractional || Number.isInteger(value) ? null : "Use a whole number";
   }
 
-  /** Makes a movement by hand once for each key; `after` answers what is on hand then, or null once it has refused. */
-  function moveByHand(res, variantId, { idempotencyKey, reason, note }, same, after) {
+  /** Makes a movement by hand once for each key; `make` answers what is on hand `after` and the `lot` it is of, if any, or null once it has refused. */
+  function moveByHand(res, variantId, { idempotencyKey, reason, note }, same, make) {
     const product = productOf(variantId);
     const variant = product.variants.find((v) => v.id === variantId);
-    const answer = (status, movement) => send(res, status, { level: rowOf(product, variant), movement: movementView(movement) });
+    const answer = (status, movement) => send(res, status, { level: rowOf(product, variant), movement: movementView(movement), ...(movement.lotId && { lot: lots.view(lots.lotBy(movement.lotId)) }) });
     const spent = db().stock.movements.find((m) => m.key === idempotencyKey);
     if (spent) {
       const itself = spent.variantId === variantId && spent.reason === reason && spent.note === note && same(spent);
       return itself ? answer(200, spent) : problem(res, 409, "Idempotency key already used");
     }
     if (!product.stockTracked) return problem(res, 409, "Stock is not tracked for this product");
-    const left = after(levelOf(variantId).onHand);
-    return left === null ? undefined : answer(201, move(variantId, { reason, after: left, note, key: idempotencyKey }));
+    const made = make(levelOf(variantId).onHand);
+    return made ? answer(201, move(variantId, { ...made, reason, note, key: idempotencyKey })) : undefined;
   }
 
   function adjust(res, variantId, { reason, quantity, note = "", idempotencyKey }) {
@@ -73,16 +77,24 @@ export function fakeStock(db, { send, problem, field, pageOf, now, actor, resell
     const bad = amountProblem(quantity, productOf(variantId), 0.001);
     if (bad) return field(res, "quantity", bad);
     const change = ADDS.includes(reason) ? quantity : -quantity;
-    return moveByHand(res, variantId, { idempotencyKey, reason, note: note.trim() }, (m) => m.change === change, (onHand) => {
+    return moveByHand(res, variantId, { idempotencyKey, reason, note: note.trim() }, (m) => m.lotId === null && m.change === change, (onHand) => {
+      if (productOf(variantId).lotsTracked) return adjustByLot(res, variantId, onHand, change);
       if (change < 0 && onHand + change < 0) return field(res, "quantity", `${onHand > 0 ? `Only ${onHand}` : "Nothing"} on hand: count the stock instead`), null;
-      return three(onHand + change);
+      return { after: three(onHand + change) };
     });
+  }
+  /** Of a product tracked by lot only goods in no lot are adjusted, and none are added to them. */
+  function adjustByLot(res, variantId, onHand, change) {
+    if (change > 0) return problem(res, 409, "This product is tracked by lot: receive into a lot"), null;
+    const there = three(onHand - lots.inLots(variantId));
+    if (-change > there) return field(res, "quantity", `${there > 0 ? `Only ${there}` : "Nothing"} without a lot: write off from its lot, or count`), null;
+    return { after: three(onHand + change) };
   }
   function count(res, variantId, { counted, expectedOnHand, note = "", idempotencyKey }) {
     const bad = amountProblem(counted, productOf(variantId), 0);
     if (bad) return field(res, "counted", bad);
-    return moveByHand(res, variantId, { idempotencyKey, reason: "count", note: note.trim() }, (m) => m.onHandAfter === counted, (onHand) =>
-      onHand === expectedOnHand ? counted : (problem(res, 409, `Stock on hand is now ${onHand}`), null),
+    return moveByHand(res, variantId, { idempotencyKey, reason: "count", note: note.trim() }, (m) => m.lotId === null && m.onHandAfter === counted, (onHand) =>
+      onHand === expectedOnHand ? { after: counted } : (problem(res, 409, `Stock on hand is now ${onHand}`), null),
     );
   }
   function setReorderPoint(res, variantId, { reorderPoint = null }) {
@@ -111,6 +123,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, actor, resell
   }
   function stop(res, product) {
     if (!product.stockTracked) return problem(res, 409, "Stock is not tracked for this product");
+    if (product.lotsTracked) return problem(res, 409, "Stop lot tracking first");
     product.stockTracked = false;
     return send(res, 200, productView(product));
   }
@@ -144,7 +157,9 @@ export function fakeStock(db, { send, problem, field, pageOf, now, actor, resell
     return send(res, 200, { count: orders.length, items });
   }
 
+  const lots = fakeLots(db, { send, problem, field, today, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView } });
   const OF_VARIANT = {
+    ...lots.ofVariant,
     "GET movements": (res, id, url) => pageOf(res, url, db().stock.movements.filter((m) => m.variantId === id), MOVEMENT_LIST),
     "GET open-orders": openOrdersOf,
     "POST adjustments": (res, id, url, input) => adjust(res, id, input),
@@ -152,6 +167,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, actor, resell
     "PUT reorder-point": (res, id, url, input) => setReorderPoint(res, id, input),
   };
   const OF_PRODUCT = {
+    ...lots.ofProduct,
     "GET stock": (res, product) => send(res, 200, productView(product)),
     "POST stock-tracking/start": start,
     "POST stock-tracking/stop": stop,
@@ -159,23 +175,33 @@ export function fakeStock(db, { send, problem, field, pageOf, now, actor, resell
 
   return {
     /** Whether the path is one of stock's. */
-    owns: (path) => /^\/stock(\/|$)/.test(path) || /^\/products\/\d+\/stock(-tracking\/|$)/.test(path),
+    owns: (path) => /^\/(stock|lots)(\/|$)/.test(path) || /^\/products\/\d+\/(stock(-tracking\/|$)|lot-tracking\/)/.test(path),
     /** Answers a request to one of them. */
     answer(req, res, url, path, input) {
       // An API from before stock on hand has none of these paths.
       if (db().legacy) return problem(res, 404, "Not found");
       if (req.method === "GET" && path === "/stock") return list(res, url);
-      const [, area, id, rest] = /^\/(stock|products)\/(\d+)\/(.+)$/.exec(path) ?? [];
+      const [, area, id, rest] = /^\/(stock|products|lots)\/(\d+)\/(.+)$/.exec(path) ?? [];
+      if (area === "lots") {
+        const lot = lots.lotBy(Number(id));
+        const operation = lots.ofLot[`${req.method} ${rest}`];
+        return lot && operation ? operation(res, lot, input ?? {}) : problem(res, 404, "Not found");
+      }
       const variant = area === "stock";
       const known = variant ? productOf(Number(id)) : db().products.find((p) => p.id === Number(id));
       const operation = (variant ? OF_VARIANT : OF_PRODUCT)[`${req.method} ${rest}`];
       if (!known || !operation) return problem(res, 404, "Not found");
       return variant ? operation(res, Number(id), url, input ?? {}) : operation(res, known, input ?? {});
     },
-    /** Takes what a delivered order held off what is on hand, which may go below 0. */
+    /** Takes what a delivered order held off what is on hand, which may go below 0: first out of the lots that expire first. */
     delivered(order) {
-      for (const variantId of new Set(order.lines.map((l) => l.variantId)))
-        if (productOf(variantId).stockTracked) move(variantId, { reason: "delivered", after: three(levelOf(variantId).onHand - holds(order, variantId)), order });
+      const take = (variantId, quantity, lot) => move(variantId, { reason: "delivered", after: three(levelOf(variantId).onHand - quantity), order, lot });
+      for (const variantId of new Set(order.lines.map((l) => l.variantId))) {
+        if (!productOf(variantId).stockTracked) continue;
+        const { taken, withoutLot } = lots.pick(variantId, holds(order, variantId));
+        for (const { lot, quantity } of taken) take(variantId, quantity, lot);
+        if (withoutLot > 0) take(variantId, withoutLot, null);
+      }
     },
     /** The lines that want more of a tracked variant than is available, as the API names them; null when none does. */
     short(lines) {

@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
@@ -70,6 +71,18 @@ public final class Requests {
 
   /** Stock moved by hand: the reason as it was sent, a quantity above 0 and a note, null for none. */
   public record Adjustment(String reason, BigDecimal quantity, String note, UUID idempotencyKey) {}
+
+  /**
+   * Goods in, into the lot of a code and a date, one of them null for none: the reason as it was
+   * sent, a quantity above 0 and a note, null for none.
+   */
+  public record LotReceipt(
+      String reason,
+      BigDecimal quantity,
+      String code,
+      LocalDate expiresOn,
+      String note,
+      UUID idempotencyKey) {}
 
   /** A counted total, with what was shown as on hand, and a note, null for none. */
   public record StockCount(

@@ -1,6 +1,7 @@
 import type { BlackoutView, BusinessView, DayCutoffsInput, DeliveryCalendarView, SettingsPreviewView } from "../api-types";
 import { manilaDate } from "../format";
 import { WEEKDAYS } from "./business-form";
+import { calendarDay, yearsAfter } from "./dates";
 import { hasStatus } from "./errors";
 import type { Get } from "./paging";
 
@@ -49,22 +50,6 @@ export function cutoffMessages(sent: DayCutoffsInput, errors: CutoffErrors): Par
   return messages;
 }
 
-/** The date as `YYYY-MM-DD` when it is a day of the calendar, else null. */
-function calendarDay(text: string): { year: number; month: number; day: number } | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-  if (!match) return null;
-  const [year, month, day] = match.slice(1).map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? { year, month, day } : null;
-}
-
-/** Two years after `today`, on the last day of the month when that day does not exist, as the API counts. */
-function twoYearsAfter(today: string): string {
-  const { year, month, day } = calendarDay(today)!;
-  const last = new Date(Date.UTC(year + 2, month, 0)).getUTCDate();
-  return `${year + 2}-${String(month).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
-}
-
 /** Reads the add-a-day form: a date from today in Manila to two years ahead, and a note of at most 80. */
 export function readBlackoutForm(data: FormData, now: Date): { date: string; input: { label: string }; errors: BlackoutErrors } {
   const date = String(data.get("date") ?? "");
@@ -73,7 +58,7 @@ export function readBlackoutForm(data: FormData, now: Date): { date: string; inp
   const errors: BlackoutErrors = {};
   if (!calendarDay(date)) errors.date = DATE_MESSAGE;
   else if (date < today) errors.date = PAST_MESSAGE;
-  else if (date > twoYearsAfter(today)) errors.date = TOO_FAR_MESSAGE;
+  else if (date > yearsAfter(today, 2)) errors.date = TOO_FAR_MESSAGE;
   if (label.length > 80) errors.label = LABEL_MESSAGE;
   return { date, input: { label }, errors };
 }

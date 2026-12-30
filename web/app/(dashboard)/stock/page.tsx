@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { receivePath } from "@/lib/dashboard/lots";
 import { beforeStock, lowMark, stockFigures, stockName, stockPath } from "@/lib/dashboard/stock";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { Freshness } from "../_components/freshness";
@@ -69,7 +70,7 @@ export default function StockPage() {
                     <td>
                       <Level row={row} />
                     </td>
-                    <td>{buttons(row)}</td>
+                    <td>{buttons(row, <Receive row={row} />)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -85,7 +86,7 @@ export default function StockPage() {
                   <Level row={row} />
                 </div>
                 <div className={ui.small}>in {row.unitName}</div>
-                {buttons(row)}
+                {buttons(row, <Receive row={row} />)}
               </li>
             ))}
           </ul>
@@ -105,6 +106,18 @@ export default function StockPage() {
       <Freshness updatedAt={loadedAt} failures={failures} />
       {dialog}
     </>
+  );
+}
+
+/** A variant tracked by lot receives on its own page, where its lots are. */
+function Receive({ row }: { row: StockRowView }) {
+  const path = receivePath(row);
+  return (
+    path && (
+      <Link href={path} className={ui.textButton}>
+        Receive into a lot
+      </Link>
+    )
   );
 }
 

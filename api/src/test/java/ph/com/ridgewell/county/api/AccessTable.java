@@ -49,6 +49,10 @@ final class AccessTable {
           "GET stock/{variantId}/movements",
           "POST stock/{variantId}/adjustments",
           "POST stock/{variantId}/counts",
+          "GET stock/{variantId}/lots",
+          "POST stock/{variantId}/lots",
+          "POST lots/{lotId}/removals",
+          "POST lots/{lotId}/counts",
           "GET price-tiers",
           "GET resellers",
           "POST resellers",
@@ -92,6 +96,8 @@ final class AccessTable {
           "PUT products/{id}/variants/{variantId}",
           "POST products/{id}/stock-tracking/start",
           "POST products/{id}/stock-tracking/stop",
+          "POST products/{id}/lot-tracking/start",
+          "POST products/{id}/lot-tracking/stop",
           "PUT stock/{variantId}/reorder-point",
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
@@ -158,6 +164,12 @@ final class AccessTable {
           "{\"counts\":[{\"variantId\":1,\"counted\":5,\"expectedCommitted\":0}]}";
       case "POST stock/{variantId}/adjustments" ->
           StockApi.adjustment("received", "5", "Walk", UUID.randomUUID());
+      case "POST stock/{variantId}/lots" ->
+          LotApi.receipt("received", "5", "Walk", null, "Walk", UUID.randomUUID());
+      case "POST lots/{lotId}/removals" ->
+          StockApi.adjustment("damaged", "5", "Walk", UUID.randomUUID());
+      // What the walk's lot holds once 5 were removed from its 10.
+      case "POST lots/{lotId}/counts" -> StockApi.counted("5", "5", "Walk", UUID.randomUUID());
       case "PUT stock/{variantId}/reorder-point" -> "{\"reorderPoint\":10}";
       case "POST stock/{variantId}/counts" -> StockApi.counted("5", "0", "Walk", UUID.randomUUID());
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";

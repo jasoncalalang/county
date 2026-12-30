@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.persistence;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * One of the sizes or kinds a product comes in, which its selling units hang on. Every product has
@@ -40,5 +42,14 @@ public class ProductVariant extends PanacheEntityBase {
   static Optional<ProductVariant> of(Product product, long id) {
     return find("tenantId = ?1 and productId = ?2 and id = ?3", product.tenantId, product.id, id)
         .firstResultOptional();
+  }
+
+  /** The ids of a product's variants, retired ones too. */
+  static Set<Long> idsOf(Product product) {
+    return ProductVariant.<ProductVariant>list(
+            "tenantId = ?1 and productId = ?2", product.tenantId, product.id)
+        .stream()
+        .map(v -> v.id)
+        .collect(Collectors.toSet());
   }
 }

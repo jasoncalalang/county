@@ -110,6 +110,8 @@ export interface ProductView {
   minOrderQuantity: number;
   /** Whether its stock is counted (plan PI11). Absent from an API release before stock on hand. */
   stockTracked?: boolean;
+  /** Whether goods in must name a lot (plan PI12). Absent from an API release before lots. */
+  lotsTracked?: boolean;
   /** The sizes or kinds it comes in, retired ones too; one without a label when it has none. Absent from an API release before variants. */
   variants?: VariantView[];
   /** What its variants are sold by, each one's base unit first, retired ones too. Absent from an API release before selling units. */
@@ -566,8 +568,12 @@ export interface StockRowView {
   unitName: string;
   /** Whether the variant and its product are both in use. */
   active: boolean;
+  /** Whether goods in must name a lot. Absent from an API release before lots, as withoutLot is. */
+  lotsTracked?: boolean;
   /** Below 0 after a delivery of more than was counted. */
   onHand: number;
+  /** On hand less what is in its lots; below 0 when more left than the lots held. */
+  withoutLot?: number;
   /** What placed and confirmed orders hold. */
   committed: number;
   /** On hand less committed. */
@@ -581,6 +587,8 @@ export interface ProductStockView {
   productId: number;
   productName: string;
   tracked: boolean;
+  /** Whether goods in must name a lot. Absent from an API release before lots. */
+  lotsTracked?: boolean;
   unitName: string;
   fractional: boolean;
   variants: StockRowView[];
@@ -602,8 +610,39 @@ export interface StockMovementView {
   /** The order a delivery was of; null for any other reason. */
   orderId: number | null;
   orderNumber: number | null;
+  /** The lot it was of, null for the goods in none. All three are absent from an API release before lots. */
+  lotId?: number | null;
+  lotCode?: string | null;
+  lotExpiresOn?: string | null;
   actorName: string | null;
   actorRole: "owner" | "staff";
+}
+
+/** Goods of a variant with one code and one expiry date (plan PI12). */
+export interface LotView {
+  id: number;
+  variantId: number;
+  /** As typed off the pack, empty for none. */
+  code: string;
+  /** The last day it is good, `yyyy-MM-dd`, or null for none. */
+  expiresOn: string | null;
+  onHand: number;
+  /** Whether that day is over, by the API's clock. */
+  expired: boolean;
+  /** Days it is good after today, below 0 once expired; null for no date. */
+  daysLeft: number | null;
+}
+
+/** The lots of a variant that hold stock, the first to expire first. */
+export interface LotsView {
+  items: LotView[];
+}
+
+/** What a movement of a lot made by hand left, and the movement. */
+export interface LotChangeView {
+  level: StockRowView;
+  lot: LotView;
+  movement: StockMovementView;
 }
 
 /** What a movement made by hand left, and the movement. */
@@ -642,6 +681,20 @@ export interface StockCountInput {
   note?: string;
   idempotencyKey: string;
 }
+
+/** Goods that come in into the lot of a code, a date or both. */
+export interface LotReceiptInput {
+  reason: AdjustmentReason;
+  quantity: number;
+  code?: string;
+  /** `yyyy-MM-dd`. */
+  expiresOn?: string;
+  note?: string;
+  idempotencyKey: string;
+}
+
+/** A lot counted, with what it was shown to hold: the API refuses the count when that moved. */
+export type LotCountInput = StockCountInput;
 
 /** The count a product's stock starts from: one for each of its variants, retired ones too. */
 export interface StockStartInput {

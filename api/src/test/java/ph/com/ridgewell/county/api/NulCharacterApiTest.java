@@ -199,6 +199,28 @@ class NulCharacterApiTest {
         StockApi.count(variant, StockApi.counted("5", "0", BAD, UUID.randomUUID())), "note");
   }
 
+  // Plan PI12, G3
+  @Test
+  @TestSecurity(
+      user = "nul-lot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-lot")})
+  void theCodeAndTheNoteOfALotWithANulCharacterAreRefused() throws SQLException {
+    long variant = CatalogFixtures.firstVariant(shop("nul-lot").ham());
+    refused(LotApi.receive(variant, "received", "5", BAD, null), "code");
+    refused(
+        LotApi.receive(
+            variant, LotApi.receipt("received", "5", "A1", null, BAD, UUID.randomUUID())),
+        "note");
+    long lot;
+    try (var c = source.getConnection()) {
+      lot = StockShop.lot(c, variant, "A1", null, "5");
+    }
+    refused(
+        LotApi.remove(lot, StockApi.adjustment("lost", "1", BAD, UUID.randomUUID())), "note");
+    refused(LotApi.count(lot, StockApi.counted("5", "5", BAD, UUID.randomUUID())), "note");
+  }
+
   @Test
   @TestSecurity(
       user = "nul-reseller",

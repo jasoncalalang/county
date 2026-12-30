@@ -43,6 +43,8 @@ final class AuditTable {
     rows.put("PUT products/{id}/variants/{variantId}", List.of(Action.VARIANT_UPDATED));
     rows.put("POST products/{id}/stock-tracking/start", List.of(Action.STOCK_TRACKING_STARTED));
     rows.put("POST products/{id}/stock-tracking/stop", List.of(Action.STOCK_TRACKING_STOPPED));
+    rows.put("POST products/{id}/lot-tracking/start", List.of(Action.LOT_TRACKING_STARTED));
+    rows.put("POST products/{id}/lot-tracking/stop", List.of(Action.LOT_TRACKING_STOPPED));
     rows.put("PUT stock/{variantId}/reorder-point", List.of(Action.REORDER_POINT_CHANGED));
     rows.put("POST products/{id}/selling-units", List.of(Action.SELLING_UNIT_CREATED));
     rows.put(
@@ -91,6 +93,9 @@ final class AuditTable {
     rows.put("POST orders/{id}/discrepancy/decline", DELIVERY_REPORT);
     rows.put("POST stock/{variantId}/adjustments", STOCK_MOVEMENT);
     rows.put("POST stock/{variantId}/counts", STOCK_MOVEMENT);
+    rows.put("POST stock/{variantId}/lots", STOCK_MOVEMENT);
+    rows.put("POST lots/{lotId}/removals", STOCK_MOVEMENT);
+    rows.put("POST lots/{lotId}/counts", STOCK_MOVEMENT);
     rows.put(
         "POST tenants",
         "creates the business: business.owner_user_id records who, and there is no log before it");

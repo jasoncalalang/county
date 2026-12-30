@@ -37,6 +37,10 @@ public class StockMovement extends PanacheEntityBase {
   @Column(name = "order_id")
   public Long orderId;
 
+  /** The lot it was of, and null for the goods in none. */
+  @Column(name = "lot_id")
+  public Long lotId;
+
   @Column(name = "actor_user_id")
   public long actorUserId;
 
@@ -45,6 +49,19 @@ public class StockMovement extends PanacheEntityBase {
   /** The key a person's request carried, or null for a movement the system made. */
   @Column(name = "idempotency_key")
   public UUID idempotencyKey;
+
+  /** What this left in its lot; {@link #onHandAfter} is what it left of the variant. */
+  BigDecimal lotAfter() {
+    return getEntityManager()
+        .createQuery(
+            "select sum(m.change) from StockMovement m"
+                + " where m.tenantId = :tenant and :lot = m.lotId and m.id <= :movement",
+            BigDecimal.class)
+        .setParameter("tenant", tenantId)
+        .setParameter("lot", lotId)
+        .setParameter("movement", id)
+        .getSingleResult();
+  }
 
   /** Whether any variant of the product was ever moved, that is, whether it was ever tracked. */
   static boolean ofProduct(long tenantId, long productId) {

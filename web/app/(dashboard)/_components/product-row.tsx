@@ -2,6 +2,7 @@
 // One product of the Products page, as a table row and as a card on a phone. Both hold the same
 // cells, which edit in place for the owner and are plain text for staff.
 import type { ProductEditInput, ProductView, UnitView } from "@/lib/api-types";
+import { lotControl } from "@/lib/dashboard/lots";
 import {
   basePrice,
   minimumInitial,
@@ -40,6 +41,8 @@ interface Props {
   onVariants: (product: ProductView) => void;
   /** Asks to start or stop tracking the product's stock. */
   onTracking: (product: ProductView) => void;
+  /** Asks to turn the product's lots on or off. */
+  onLots: (product: ProductView) => void;
 }
 
 interface TextCellProps extends Props {
@@ -139,6 +142,17 @@ function TrackingButton({ product, owner, onTracking }: Props) {
   );
 }
 
+function LotsButton({ product, owner, onLots }: Props) {
+  const text = lotControl(product, owner);
+  return (
+    text && (
+      <button type="button" className={ui.textButton} aria-label={`${text}, ${product.name}`} onClick={() => onLots(product)}>
+        {text}
+      </button>
+    )
+  );
+}
+
 /** What a product opens. One of several variants has them behind their number, and each has units of its own. */
 function RowActions(props: Props) {
   const { product, owner, onSellingUnits } = props;
@@ -157,6 +171,7 @@ function RowActions(props: Props) {
       )}
       {single && <VariantsButton {...props} />}
       <TrackingButton {...props} />
+      <LotsButton {...props} />
     </span>
   );
 }

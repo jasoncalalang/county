@@ -21,6 +21,7 @@ import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.MovementLists;
 import ph.com.ridgewell.county.persistence.Stock;
 import ph.com.ridgewell.county.persistence.StockLists;
 
@@ -34,6 +35,7 @@ public class OwnerStockResource {
   @Context UriInfo uri;
   @Inject Stock stock;
   @Inject StockLists lists;
+  @Inject MovementLists movements;
 
   private String subject() {
     return Subjects.of(identity);
@@ -91,7 +93,7 @@ public class OwnerStockResource {
           String after) {
     var position = PageParams.position(uri, Cursors.MOVEMENTS);
     return Cursors.MOVEMENTS.view(
-        lists.movements(subject(), variantId, position), StockViews::movement);
+        movements.page(subject(), variantId, position), StockViews::movement);
   }
 
   @Requires(Access.MEMBER)
@@ -112,6 +114,10 @@ public class OwnerStockResource {
   @Requires(Access.OWNER)
   @POST
   @Path("products/{id}/stock-tracking/stop")
+  @APIResponse(
+      responseCode = "200",
+      content = @Content(schema = @Schema(implementation = Views.ProductStock.class)))
+  @APIResponse(responseCode = "409", description = "Its stock is not tracked, or its lots still are")
   public Views.ProductStock stop(@PathParam("id") long id) {
     return StockViews.product(stock.stop(subject(), id));
   }
@@ -126,6 +132,11 @@ public class OwnerStockResource {
   @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.StockChange.class)))
+  @APIResponse(
+      responseCode = "409",
+      description =
+          "Its stock is not tracked, goods in must name a lot, or the key was used for another"
+              + " request")
   public Response adjust(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockAdjustment input) {
     return moved(stock.adjust(subject(), variantId, input.toRequest()));

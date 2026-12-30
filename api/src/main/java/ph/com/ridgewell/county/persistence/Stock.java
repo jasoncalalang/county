@@ -1,7 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
-import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
+import static ph.com.ridgewell.county.persistence.StockMoves.within;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -15,14 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -40,8 +36,10 @@ public class Stock {
 
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject MovementLists movements;
   @Inject StockLevels levels;
   @Inject StockLists lists;
+  @Inject StockMoves moves;
   @Inject Tenants tenants;
 
   /**
@@ -63,7 +61,11 @@ public class Stock {
     Instant at = Times.now(clock);
     product.stockTracked = true;
     for (var level : held)
-      levels.move(level, StockLevels.Change.opening(counted.get(level.variantId)), caller, at);
+      levels.move(
+          level,
+          StockLevels.Change.opening(counted.get(level.variantId).subtract(level.onHand)),
+          caller,
+          at);
     auditLog.record(
         caller,
         at,
@@ -84,8 +86,9 @@ public class Stock {
     var product =
         Product.inTenant(caller.tenantId(), productId, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
-    checkTracked(product);
-    levels.held(product.tenantId, variants(product));
+    StockMoves.checkTracked(product);
+    if (product.lotsTracked) throw Refusal.conflict("Stop lot tracking first");
+    levels.held(product.tenantId, ProductVariant.idsOf(product));
     product.stockTracked = false;
     auditLog.record(
         caller,
@@ -100,20 +103,33 @@ public class Stock {
   @Transactional
   public Outcome adjust(String subject, long variantId, Requests.Adjustment input) {
     var caller = tenants.caller(subject);
-    var product = productOf(caller.tenantId(), variantId);
+    var product = moves.productOf(caller.tenantId(), variantId);
     var reason =
         StockRules.Reason.byHand(input.reason())
             .orElseThrow(() -> Refusal.field("reason", StockRules.BY_HAND));
-    boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
-    var quantity = within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
-    var key = new Key(input.idempotencyKey(), reason, note(input.note()));
-    return move(
-        caller,
-        product,
-        variantId,
-        key,
-        m -> m.change.compareTo(reason.change(quantity)) == 0,
-        onHand -> within("quantity", () -> StockRules.adjusted(onHand, reason, quantity)));
+    boolean fractional = moves.fractional(product);
+    var quantity =
+        within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
+    var by = reason.change(quantity);
+    var key = StockMoves.Key.of(input.idempotencyKey(), reason, input.note());
+    return outcome(
+        moves.move(
+            product,
+            variantId,
+            key,
+            m -> m.lotId == null && m.change.compareTo(by) == 0,
+            (level, at) -> {
+              if (product.lotsTracked) checkByLot(level, reason, quantity);
+              else within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
+              return levels.move(level, key.change(by), caller, at);
+            }));
+  }
+
+  /** Of a product tracked by lot, only goods in no lot are adjusted, and none are added to them. */
+  private void checkByLot(StockLevel level, StockRules.Reason reason, BigDecimal quantity) {
+    if (reason.adds())
+      throw Refusal.conflict("This product is tracked by lot: receive into a lot");
+    LotRules.checkWithoutLot(levels.withoutLot(level), quantity);
   }
 
   /**
@@ -124,34 +140,39 @@ public class Stock {
   @Transactional
   public Outcome count(String subject, long variantId, Requests.StockCount input) {
     var caller = tenants.caller(subject);
-    var product = productOf(caller.tenantId(), variantId);
-    boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
+    var product = moves.productOf(caller.tenantId(), variantId);
+    boolean fractional = moves.fractional(product);
     var counted = within("counted", () -> StockRules.total(input.counted(), fractional));
-    var key = new Key(input.idempotencyKey(), StockRules.Reason.COUNT, note(input.note()));
-    return move(
-        caller,
-        product,
-        variantId,
-        key,
-        m -> m.onHandAfter.compareTo(counted) == 0,
-        onHand -> {
-          if (onHand.compareTo(input.expectedOnHand()) != 0)
-            throw Refusal.conflict(
-                "Stock on hand is now " + Quantity.wire(onHand).toPlainString());
-          return counted;
-        });
+    var key =
+        StockMoves.Key.of(input.idempotencyKey(), StockRules.Reason.COUNT, input.note());
+    return outcome(
+        moves.move(
+            product,
+            variantId,
+            key,
+            m -> m.lotId == null && m.onHandAfter.compareTo(counted) == 0,
+            (level, at) -> {
+              if (level.onHand.compareTo(input.expectedOnHand()) != 0)
+                throw Refusal.conflict(
+                    "Stock on hand is now " + Quantity.wire(level.onHand).toPlainString());
+              return levels.move(level, key.change(counted.subtract(level.onHand)), caller, at);
+            }));
+  }
+
+  private Outcome outcome(StockMoves.Moved moved) {
+    return new Outcome(moved.replay(), movements.change(moved.movement()));
   }
 
   /** Sets how little available is a reason to order a variant again, or clears it with null. */
   @Transactional
   public Results.StockRow reorderPoint(String subject, long variantId, BigDecimal point) {
     var caller = tenants.caller(subject);
-    var product = productOf(caller.tenantId(), variantId);
-    boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
+    var product = moves.productOf(caller.tenantId(), variantId);
+    boolean fractional = moves.fractional(product);
     var wanted =
         point == null ? null : within("reorderPoint", () -> StockRules.total(point, fractional));
     var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
-    checkTracked(product);
+    StockMoves.checkTracked(product);
     var changes = AuditChanges.reorderPoint(level.reorderPoint, wanted);
     level.reorderPoint = wanted;
     auditLog.recordIfChanged(
@@ -163,76 +184,10 @@ public class Stock {
     return lists.of(level);
   }
 
-  /** The key of a request that moves stock, with what the movement says of why. */
-  private record Key(UUID id, StockRules.Reason reason, String note) {
-    boolean wrote(StockMovement movement) {
-      return movement.reason.equals(reason.wire()) && movement.note.equals(note);
-    }
-  }
-
-  /**
-   * Moves a variant of a product held for sharing. The key is read under the level's lock and
-   * before every other refusal, so a replay is answered whatever became of the stock since: with
-   * the movement the key wrote, to the request that wrote it and to no other.
-   */
-  private Outcome move(
-      Caller caller,
-      Product product,
-      long variantId,
-      Key key,
-      Predicate<StockMovement> sameQuantity,
-      UnaryOperator<BigDecimal> after) {
-    var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
-    var spent = levels.spent(product.tenantId, key.id()).orElse(null);
-    if (spent != null) {
-      if (spent.variantId != variantId || !key.wrote(spent) || !sameQuantity.test(spent))
-        throw Refusal.conflict("Idempotency key already used");
-      return new Outcome(true, lists.change(spent));
-    }
-    checkTracked(product);
-    var change =
-        StockLevels.Change.byHand(
-            key.reason(), after.apply(level.onHand), key.note(), key.id());
-    return new Outcome(false, lists.change(levels.move(level, change, caller, Times.now(clock))));
-  }
-
-  /** The product of a variant of the business, held for sharing: its tracking cannot change now. */
-  private static Product productOf(long tenantId, long variantId) {
-    long productId =
-        ProductVariant.productOf(tenantId, variantId).orElseThrow(Refusal::notFound);
-    return Product.inTenant(tenantId, productId, PESSIMISTIC_READ).orElseThrow(Refusal::notFound);
-  }
-
-  private static void checkTracked(Product product) {
-    if (!product.stockTracked) throw Refusal.conflict("Stock is not tracked for this product");
-  }
-
-  /** What a rule answers, or its refusal beside the field. */
-  private static BigDecimal within(String field, Supplier<BigDecimal> rule) {
-    try {
-      return rule.get();
-    } catch (IllegalArgumentException e) {
-      throw Refusal.field(field, e.getMessage());
-    }
-  }
-
-  private static String note(String note) {
-    return note == null ? "" : note.trim();
-  }
-
-  /** The ids of a product's variants, retired ones too. */
-  private static Set<Long> variants(Product product) {
-    return ProductVariant.<ProductVariant>list(
-            "tenantId = ?1 and productId = ?2", product.tenantId, product.id)
-        .stream()
-        .map(v -> v.id)
-        .collect(Collectors.toSet());
-  }
-
   /** What was counted, by variant: each of the product's once, within the bounds of its unit. */
-  private static Map<Long, BigDecimal> counted(Product product, List<Requests.OpeningCount> counts) {
-    checkVariants(variants(product), counts);
-    boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
+  private Map<Long, BigDecimal> counted(Product product, List<Requests.OpeningCount> counts) {
+    checkVariants(ProductVariant.idsOf(product), counts);
+    boolean fractional = moves.fractional(product);
     Map<Long, BigDecimal> counted = new HashMap<>();
     Map<String, String> errors = new LinkedHashMap<>();
     for (int i = 0; i < counts.size(); i++)

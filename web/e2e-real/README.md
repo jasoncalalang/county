@@ -118,6 +118,9 @@ Each file is a story on its own owner, so tenants never share data.
   left, and the same form is placed once 3 more are received; a quote for more than is left stays open and is accepted after the next
   receipt; a product counted once keeps its unit after tracking stops; another business is 404 to eight
   of the operations, lists nothing and finds no history page.
+- `lots.spec.ts`: lots and expiry (PI12 A). The owner turns the lots of a tracked product on and receives two, B2 expiring 60 days from today
+  and then A1 in 30; the list has A1 first; an order for 8 is placed (JavaScript off, and the reseller's page says nothing of lots) and delivered:
+  A1 is empty and gone from the list, B2 holds 7, and the history has a line for each; another business is 404 to all six operations.
 - `link-expiry.spec.ts`: a new link expires in 90 days, an expired link reads as expired and answers 404 (to the
   page, to an order posted to it and to the API), and reissuing gives a fresh link.
 

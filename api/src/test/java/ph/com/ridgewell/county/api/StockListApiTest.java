@@ -387,6 +387,142 @@ class StockListApiTest {
         .body("nextCursor", nullValue());
   }
 
+  /**
+   * Writes a movement of 1 for a reason no release knows, as a later one would: the check on the
+   * reason is dropped for it and put back as it was, for every row from then on.
+   */
+  private static void movedForALaterReason(Connection c, StockShop s, long variant)
+      throws SQLException {
+    c.setAutoCommit(false);
+    String check =
+        (String)
+            TestSql.one(
+                    c,
+                    "SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname ="
+                        + " 'stock_movement_reason_check' AND conrelid = 'stock_movement'::regclass")
+                .get("d");
+    TestSql.execute(c, "ALTER TABLE stock_movement DROP CONSTRAINT stock_movement_reason_check");
+    TestSql.execute(
+        c,
+        "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,"
+            + "actor_user_id,at) SELECT id, ?, 1, 1, 'zz_later', owner_user_id, now() FROM business"
+            + " WHERE id = ?",
+        variant,
+        s.tenant());
+    TestSql.execute(
+        c,
+        "ALTER TABLE stock_movement ADD CONSTRAINT stock_movement_reason_check "
+            + check
+            + (check.endsWith("NOT VALID") ? "" : " NOT VALID"));
+    c.commit();
+    c.setAutoCommit(true);
+  }
+
+  // Plan PI12, S1
+  @Test
+  @TestSecurity(
+      user = "stock-list-lots",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-list-lots")})
+  void whatIsInNoLotIsOnHandLessTheLotsOfThatVariant() throws SQLException {
+    var s = shop("stock-list-lots");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.small(), "4");
+      StockShop.track(c, s.large(), "-3");
+    }
+    StockApi.list("")
+        .then()
+        .statusCode(200)
+        .body("items.lotsTracked", contains(false, false))
+        .body("items.onHand", contains(4, -3))
+        .body("items.withoutLot", contains(4, -3));
+    StockApi.ofProduct(s.tocino())
+        .then()
+        .statusCode(200)
+        .body("lotsTracked", is(false))
+        .body("variants.lotsTracked", contains(false, false))
+        .body("variants.withoutLot", contains(4, -3));
+
+    try (Connection c = source.getConnection()) {
+      StockShop.lots(c, s.tocino());
+      StockShop.lot(c, s.small(), "A1", "2027-02-20", "10");
+      StockShop.lot(c, s.small(), "", "2027-02-15", "5");
+      StockShop.lot(c, s.large(), "A1", null, "2");
+    }
+    StockApi.ofProduct(s.tocino())
+        .then()
+        .statusCode(200)
+        .body("lotsTracked", is(true))
+        .body("variants.lotsTracked", contains(true, true))
+        .body("variants.onHand", contains(19, -1))
+        .body("variants.withoutLot", contains(4, -3));
+    StockApi.list("").then().statusCode(200).body("items.withoutLot", contains(4, -3));
+    given()
+        .basePath("")
+        .get("/api/products")
+        .then()
+        .statusCode(200)
+        .body("items.lotsTracked", contains(true, false, false));
+  }
+
+  // Plan PI12, H1
+  @Test
+  @TestSecurity(
+      user = "stock-history-lot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history-lot")})
+  void aMovementOfALotSaysWhichAndAnyOtherSaysNone() throws SQLException {
+    var s = shop("stock-history-lot");
+    long both;
+    long dated;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "0");
+      StockApi.adjust(s.plain(), "received", "2")
+          .then()
+          .statusCode(201)
+          .body("movement", hasEntry("lotId", null));
+      both = StockShop.lot(c, s.plain(), "A1", "2027-02-20", "10");
+      dated = StockShop.lot(c, s.plain(), "", "2027-02-15", "5");
+    }
+    StockApi.movements(s.plain(), "")
+        .then()
+        .statusCode(200)
+        .body("items.change", contains(5, 10, 2))
+        .body("items.onHandAfter", contains(17, 12, 2))
+        .body("items.lotId", contains(is((int) dated), is((int) both), nullValue()))
+        .body("items.lotCode", contains(is(""), is("A1"), nullValue()))
+        .body("items.lotExpiresOn", contains(is("2027-02-15"), is("2027-02-20"), nullValue()));
+  }
+
+  // Plan PI12, F1: a release rolled back to reads what the one after it wrote (ADR 0009).
+  @Test
+  @TestSecurity(
+      user = "stock-history-later",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-history-later")})
+  void aMovementForAReasonThisReleaseDoesNotKnowIsLeftOut() throws SQLException {
+    var s = shop("stock-history-later");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "0");
+      StockApi.adjust(s.plain(), "received", "2").then().statusCode(201);
+      movedForALaterReason(c, s, s.plain());
+    }
+    StockApi.adjust(s.plain(), "received", "3").then().statusCode(201);
+
+    StockApi.movements(s.plain(), "")
+        .then()
+        .statusCode(200)
+        .body("items.change", contains(3, 2))
+        .body("nextCursor", nullValue());
+    var first = StockApi.movements(s.plain(), "?limit=1");
+    first.then().statusCode(200).body("items.change", contains(3));
+    StockApi.movements(s.plain(), "?limit=1&after=" + first.path("nextCursor"))
+        .then()
+        .statusCode(200)
+        .body("items.change", contains(2))
+        .body("nextCursor", nullValue());
+  }
+
   // S3
   @Test
   @TestSecurity(

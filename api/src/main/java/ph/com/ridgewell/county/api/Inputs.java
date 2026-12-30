@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
@@ -10,6 +11,7 @@ import java.util.UUID;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.InvitationRules;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
 import ph.com.ridgewell.county.domain.StockRules;
@@ -215,12 +217,56 @@ public final class Inputs {
   }
 
   /**
+   * Goods that come in into a lot: the code, the date or both are off the pack. {@code LotRules}
+   * says that one of them is there and which dates are taken.
+   */
+  public record LotReceipt(
+      @NotNull @Schema(enumeration = {"received", "returned"}) String reason,
+      @NotNull BigDecimal quantity,
+      @Size(max = LotRules.MAX_CODE) @Storable String code,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The last day it is good, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate expiresOn,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.LotReceipt toRequest() {
+      return new Requests.LotReceipt(reason, quantity, code, expiresOn, note, idempotencyKey);
+    }
+  }
+
+  /** Goods written off from one lot; {@code LotRules} refuses more than it has. */
+  public record LotRemoval(
+      @NotNull @Schema(enumeration = {"damaged", "spoiled", "lost", "own_use"}) String reason,
+      @NotNull BigDecimal quantity,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.Adjustment toRequest() {
+      return new Requests.Adjustment(reason, quantity, note, idempotencyKey);
+    }
+  }
+
+  /**
    * Stock counted again, with what was shown as on hand, below 0 when more was delivered than was
    * counted. {@code StockRules} has the bounds of the count.
    */
   public record StockCount(
       @NotNull BigDecimal counted,
       @NotNull @Digits(integer = 11, fraction = 3) BigDecimal expectedOnHand,
+      @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull UUID idempotencyKey) {
+    Requests.StockCount toRequest() {
+      return new Requests.StockCount(counted, expectedOnHand, note, idempotencyKey);
+    }
+  }
+
+  /** One lot counted again, with what was shown as in it. */
+  public record LotCount(
+      @NotNull BigDecimal counted,
+      @NotNull @DecimalMin("0") @Digits(integer = 11, fraction = 3) BigDecimal expectedOnHand,
       @Size(max = StockRules.MAX_NOTE) @Storable String note,
       @NotNull UUID idempotencyKey) {
     Requests.StockCount toRequest() {

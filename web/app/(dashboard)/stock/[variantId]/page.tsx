@@ -1,11 +1,13 @@
 "use client";
-// The stock of one variant (plan PI11): its figures, what changed them, and the open orders that hold it.
+// The stock of one variant (plan PI11): its figures, its lots, what changed them, and the open orders that hold it.
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import type { OpenOrdersView, StockMovementView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
+import { lotsOf } from "@/lib/dashboard/lot-forms";
+import { movedLot, withoutLot } from "@/lib/dashboard/lots";
 import { historyLine, idIn, lowMark, stockFigures, stockName } from "@/lib/dashboard/stock";
 import { stockOf } from "@/lib/dashboard/stock-forms";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -13,6 +15,8 @@ import { useRows } from "@/lib/dashboard/use-rows";
 import { formatShortDate, manilaClock, manilaDate, STATUS_LABEL } from "@/lib/format";
 import { Freshness } from "../../_components/freshness";
 import { LoadMore } from "../../_components/load-more";
+import { useLotActions } from "../../_components/lot-actions";
+import { LotsTable } from "../../_components/lots-table";
 import { Placeholder } from "../../_components/shell";
 import { useStockActions } from "../../_components/stock-actions";
 import ui from "../../../ui.module.css";
@@ -44,16 +48,22 @@ function VariantStock({ variantId, productId }: { variantId: number; productId: 
   const history = useRows<StockMovementView>(api.get, `/stock/${variantId}/movements`, {}, options);
   const fetchOrders = useCallback(() => api.get<OpenOrdersView>(`/stock/${variantId}/open-orders`), [api, variantId]);
   const { data: orders, reload: reloadOrders } = useLoad(fetchOrders, options);
-  const { buttons, dialog } = useStockActions(() => {
+  const row = stock?.variants.find(({ id }) => id === variantId);
+  const fetchLots = useCallback(() => lotsOf(api, variantId), [api, variantId]);
+  const { data: lots, reload: reloadLots } = useLoad(fetchLots, { ...options, enabled: api.ready && Boolean(row?.lotsTracked) });
+  const reload = () => {
     reloadStock();
     history.reload();
     reloadOrders();
-  });
+    reloadLots();
+  };
+  const { buttons, dialog } = useStockActions(reload);
+  const ofLots = useLotActions(reload);
 
-  const row = stock?.variants.find(({ id }) => id === variantId);
   if (hasStatus(error, 404) || (stock && !row)) return <NotFound />;
   if (!stock || !row) return <Placeholder />;
   const low = lowMark(row);
+  const inNone = withoutLot(row);
 
   return (
     <>
@@ -70,6 +80,18 @@ function VariantStock({ variantId, productId }: { variantId: number; productId: 
       {low && <p className={ui.warnText}>{low}</p>}
       {!stock.tracked && <p className={ui.small}>This product is not tracked: a delivery does not lower what is on hand.</p>}
 
+      {row.lotsTracked && lots && (
+        <section aria-labelledby="stock-lots" style={{ marginBottom: 24 }}>
+          <div className={ui.pageHeader}>
+            <h2 id="stock-lots" className={ui.heading}>
+              Lots
+            </h2>
+            {stock.tracked && ofLots.receive(row)}
+          </div>
+          {inNone && <p className={(row.withoutLot ?? 0) < 0 ? ui.warnText : ui.small}>{inNone}</p>}
+          <LotsTable lots={lots.items} buttons={(lot) => stock.tracked && ofLots.buttons(row, lot)} />
+        </section>
+      )}
       <div className={ui.detail}>
         <section aria-labelledby="stock-history">
           <h2 id="stock-history" className={ui.heading}>
@@ -87,6 +109,7 @@ function VariantStock({ variantId, productId }: { variantId: number; productId: 
       </div>
       <Freshness updatedAt={loadedAt} failures={failures} />
       {dialog}
+      {ofLots.dialog}
     </>
   );
 }
@@ -102,6 +125,12 @@ function What({ movement }: { movement: StockMovementView }) {
       {what} <Link href={`/orders/${movement.orderId}`}>order #{movement.orderNumber}</Link>
     </>
   );
+}
+
+/** The lot a movement was of, under what moved. */
+function OfLot({ movement }: { movement: StockMovementView }) {
+  const lot = movedLot(movement);
+  return lot && <div className={`${ui.small} ${ui.note}`}>{lot}</div>;
 }
 
 function History({ movements }: { movements: StockMovementView[] }) {
@@ -130,6 +159,7 @@ function History({ movements }: { movements: StockMovementView[] }) {
                 <tr key={movement.id}>
                   <td>
                     <What movement={movement} />
+                    <OfLot movement={movement} />
                     {movement.note && <div className={`${ui.small} ${ui.note}`}>{movement.note}</div>}
                   </td>
                   <td className={ui.right}>{change}</td>
@@ -155,6 +185,7 @@ function History({ movements }: { movements: StockMovementView[] }) {
                   {change}, {movement.onHandAfter} on hand
                 </span>
               </div>
+              <OfLot movement={movement} />
               {movement.note && <div className={ui.small}>{movement.note}</div>}
               <div className={ui.small}>
                 {when(movement.at)} by {who}

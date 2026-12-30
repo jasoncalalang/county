@@ -261,6 +261,28 @@ class StockTrackingApiTest {
     }
   }
 
+  // Plan PI12, L4: with the stock not counted its lots would stay on, and count for nothing.
+  @Test
+  @TestSecurity(
+      user = "stock-stop-lots",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-stop-lots")})
+  void stockIsTrackedForAsLongAsItsLotsAre() throws SQLException {
+    var s = shop("stock-stop-lots");
+    StockApi.start(s.puto(), opening(s.plain(), "12", "0")).then().statusCode(200);
+    LotApi.start(s.puto()).then().statusCode(200);
+    var before = stored(s);
+    StockApi.stop(s.puto())
+        .then()
+        .statusCode(409)
+        .body("detail", is("Stop lot tracking first"));
+    assertEquals(before, stored(s));
+    StockApi.ofProduct(s.puto()).then().statusCode(200).body("tracked", is(true));
+
+    LotApi.stop(s.puto()).then().statusCode(200);
+    StockApi.stop(s.puto()).then().statusCode(200).body("tracked", is(false));
+  }
+
   private static final String CHANGED = "Orders changed while you were counting";
 
   private static Response order(long order, String action, String body) {

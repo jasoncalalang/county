@@ -15,6 +15,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.api.ContractOperations.Operation;
@@ -133,7 +134,8 @@ class StaffAccessApiTest {
       long reseller,
       long unit,
       long variant,
-      long sellingUnit) {}
+      long sellingUnit,
+      long lot) {}
 
   private World world(String ownerSubject, String staffSubject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -165,8 +167,19 @@ class StaffAccessApiTest {
           reseller,
           UnitFixtures.unit(c, tenant, "crate", false),
           variant,
-          SellingUnitFixtures.base(c, product));
+          SellingUnitFixtures.base(c, product),
+          emptyLot(c, variant));
     }
+  }
+
+  /** A lot nothing ever moved, so the product's unit may still change. */
+  private static long emptyLot(Connection c, long variant) throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "INSERT INTO stock_lot(tenant_id,level_id,code,created_at) SELECT tenant_id, id, 'A1',"
+                + " now() FROM stock_level WHERE variant_id = ? RETURNING id",
+            variant));
   }
 
   private static String sellingUnitPath(World w) {
@@ -192,6 +205,7 @@ class StaffAccessApiTest {
               "selling_unit",
               "selling_unit_tier_price",
               "stock_level",
+              "stock_lot",
               "stock_movement"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
@@ -636,6 +650,7 @@ class StaffAccessApiTest {
           .replace("{tierId}", String.valueOf(w.tier));
     if (path.startsWith("/api/stock/"))
       return path.replace("{variantId}", String.valueOf(w.variant));
+    if (path.startsWith("/api/lots/")) return path.replace("{lotId}", String.valueOf(w.lot));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
     if (path.startsWith("/api/units/")) return path.replace("{id}", String.valueOf(w.unit));
     if (path.startsWith("/api/resellers/")) return path.replace("{id}", String.valueOf(w.reseller));
@@ -765,7 +780,8 @@ class StaffAccessApiTest {
             "/api/"
                 + parts[1]
                     .replace("{id}", String.valueOf(w.product))
-                    .replace("{variantId}", String.valueOf(w.variant)));
+                    .replace("{variantId}", String.valueOf(w.variant))
+                    .replace("{lotId}", String.valueOf(w.lot)));
   }
 
   @Test
@@ -777,7 +793,7 @@ class StaffAccessApiTest {
       throws SQLException {
     World w = world("access-staff-stock-owner", "access-staff-stock");
     World other = world("access-staff-stock-other", "access-staff-stock-other-staff");
-    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0);
+    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE);
     String before = everythingOf(w);
     String ofOther = everythingOf(other);
     for (String operation : STOCK)
@@ -821,6 +837,104 @@ class StaffAccessApiTest {
     for (String operation :
         List.of("POST stock/{variantId}/counts", "POST stock/{variantId}/adjustments"))
       stockWalk(w, operation).then().statusCode(201);
+  }
+
+  /** Plan PI12, Z1: what only the owner does with lots. */
+  private static final List<String> LOT_SWITCHES =
+      List.of("POST products/{id}/lot-tracking/start", "POST products/{id}/lot-tracking/stop");
+
+  @Test
+  @TestSecurity(
+      user = "access-staff-lots",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-lots")})
+  void staffAreRefusedTheOwnersLotOperationsWhateverTheIdAndNothingIsWritten()
+      throws SQLException {
+    World w = world("access-staff-lots-owner", "access-staff-lots");
+    World other = world("access-staff-lots-other", "access-staff-lots-other-staff");
+    World nowhere = new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE);
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, w.variant, "0");
+    }
+    String before = everythingOf(w);
+    String ofOther = everythingOf(other);
+    for (String operation : LOT_SWITCHES)
+      for (World ids : List.of(w, other, nowhere)) refusedAsOwnerOnly(stockWalk(ids, operation));
+    assertEquals(before, everythingOf(w));
+    assertEquals(ofOther, everythingOf(other));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-lots",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-lots")})
+  void theOwnerMakesTheLotCallsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-lots", "access-owner-lots-staff");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, w.variant, "0");
+    }
+    for (String operation : LOT_SWITCHES) stockWalk(w, operation).then().statusCode(200);
+  }
+
+  /** Plan PI12, Z2: what every member does with lots. */
+  private static final List<String> LOTS =
+      List.of(
+          "GET stock/{variantId}/lots",
+          "POST stock/{variantId}/lots",
+          "POST lots/{lotId}/removals",
+          "POST lots/{lotId}/counts");
+
+  // Plan PI12, Z1 and Z2: StaffRemovalApiTest leaves the lots to the walks here.
+  @Test
+  void everyOperationOnLotsIsInOneOfTheirWalks() {
+    var walked = new TreeSet<>(LOTS);
+    walked.addAll(LOT_SWITCHES);
+    var ofLots = new TreeSet<>(AccessTable.LEVELS.keySet());
+    ofLots.removeIf(operation -> !operation.contains("lot"));
+    assertEquals(ofLots, walked);
+  }
+
+  /** Tracks the world's variant by lot, with 10 of it in its lot. */
+  private void trackByLot(World w) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, w.variant, "10");
+      StockShop.lots(c, w.product);
+      TestSql.execute(c, "UPDATE stock_lot SET on_hand = 10 WHERE id = ?", w.lot);
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-member-lots",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-lots")})
+  void aStaffMemberMakesEveryLotCallOfAMember() throws SQLException {
+    World w = world("access-member-lots-owner", "access-member-lots");
+    trackByLot(w);
+    for (String operation : LOTS)
+      stockWalk(w, operation).then().statusCode(operation.startsWith("GET") ? 200 : 201);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-lots",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-lots")})
+  void aRemovedStaffMemberIsNotFoundOnTheLots() throws SQLException {
+    World w = world("access-removed-lots-owner", "access-removed-lots");
+    trackByLot(w);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (List<String> operations : List.of(LOTS, LOT_SWITCHES))
+      for (String operation : operations)
+        stockWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
   }
 
   private static Response importWalk(World w, String operation) {

@@ -87,6 +87,51 @@ record StockShop(
         c, "UPDATE stock_level SET on_hand = ?::numeric WHERE variant_id = ?", onHand, variant);
   }
 
+  /** Turns lots on for a product, as the owner would. */
+  static void lots(Connection c, long product) throws SQLException {
+    TestSql.execute(c, "UPDATE product SET lots_tracked = true WHERE id = ?", product);
+  }
+
+  /**
+   * Receives a lot of a variant, for null no date: the lot, its movement by the owner, and as much
+   * more on hand. A lot of nothing was counted at 0. Its id.
+   */
+  static long lot(Connection c, long variant, String code, String expiresOn, String onHand)
+      throws SQLException {
+    TestSql.execute(
+        c,
+        "UPDATE stock_level SET on_hand = on_hand + ?::numeric WHERE variant_id = ?",
+        onHand,
+        variant);
+    long lot =
+        TestSql.id(
+            TestSql.one(
+                c,
+                "INSERT INTO stock_lot(tenant_id,level_id,code,expires_on,on_hand,created_at)"
+                    + " SELECT tenant_id, id, ?, ?::date, ?::numeric, now() FROM stock_level"
+                    + " WHERE variant_id = ? RETURNING id",
+                code,
+                expiresOn,
+                onHand,
+                variant));
+    TestSql.execute(
+        c,
+        "INSERT INTO stock_movement(tenant_id,variant_id,lot_id,change,on_hand_after,reason,"
+            + "actor_user_id,at) SELECT l.tenant_id, l.variant_id, t.id, t.on_hand, l.on_hand,"
+            + " CASE WHEN t.on_hand = 0 THEN 'count' ELSE 'received' END, b.owner_user_id, now()"
+            + " FROM stock_lot t JOIN stock_level l ON l.id = t.level_id JOIN business b ON b.id ="
+            + " t.tenant_id WHERE t.id = ?",
+        lot);
+    return lot;
+  }
+
+  /** Receives 50 lots of a variant with 1 in each, L1 to L50; the id of L1. */
+  static long fiftyLots(Connection c, long variant) throws SQLException {
+    long first = lot(c, variant, "L1", null, "1");
+    for (int i = 2; i <= 50; i++) lot(c, variant, "L" + i, null, "1");
+    return first;
+  }
+
   /** What moved a variant, oldest first, as {@code "reason change on-hand-after"}. */
   static List<String> movements(Connection c, long variant) throws SQLException {
     return TestSql.rows(
@@ -99,10 +144,24 @@ record StockShop(
         .toList();
   }
 
+  /** What a delivery moved, in that order, as {@code "lot change on-hand-after"}. */
+  static List<String> deliveredOf(Connection c, long order) throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT coalesce(t.code, 'none') || ' ' || trim_scale(m.change) || ' ' ||"
+                + " trim_scale(m.on_hand_after) AS m FROM stock_movement m LEFT JOIN stock_lot t"
+                + " ON t.id = m.lot_id WHERE m.order_id = ? AND m.reason = 'delivered' ORDER BY"
+                + " m.id",
+            order)
+        .stream()
+        .map(row -> (String) row.get("m"))
+        .toList();
+  }
+
   /** Everything a stock operation could write in this business. */
   List<Object> stored(Connection c) throws SQLException {
     List<Object> stored = new ArrayList<>();
-    for (String table : List.of("product", "stock_level", "stock_movement", "audit_entry"))
+    for (String table : List.of("product", "stock_level", "stock_lot", "stock_movement", "audit_entry"))
       stored.addAll(
           TestSql.rows(c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", tenant));
     return stored;

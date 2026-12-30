@@ -130,17 +130,14 @@ public final class StockRules {
     BigDecimal after = onHand.add(reason.change(quantity));
     if (reason.adds() && after.compareTo(MAX) > 0)
       throw new IllegalArgumentException("On hand would be above " + MAX.toPlainString());
-    if (!reason.adds() && after.signum() < 0) {
-      String left =
-          onHand.signum() > 0 ? "Only " + Quantity.wire(onHand).toPlainString() : "Nothing";
-      throw new IllegalArgumentException(left + " on hand: count the stock instead");
-    }
+    if (!reason.adds() && after.signum() < 0)
+      throw new IllegalArgumentException(only(onHand) + " on hand: count the stock instead");
     return after;
   }
 
-  /** On hand after a delivery, which is never refused: the goods have left. */
-  public static BigDecimal delivered(BigDecimal onHand, BigDecimal baseQuantity) {
-    return onHand.subtract(baseQuantity);
+  /** How a refusal to remove more than there is begins: with how much there is. */
+  static String only(BigDecimal there) {
+    return there.signum() > 0 ? "Only " + Quantity.wire(there).toPlainString() : "Nothing";
   }
 
   /** What one line wants of a variant, by its own unit and in the base unit. */

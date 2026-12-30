@@ -20,12 +20,14 @@ import { useRows } from "@/lib/dashboard/use-rows";
 import { withVariant } from "@/lib/dashboard/variant-form";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { LoadMore } from "../_components/load-more";
+import { useLotTracking } from "../_components/lot-tracking-dialog";
 import { ProductCard, ProductRow, type Editing } from "../_components/product-row";
 import { VariantsDialog } from "../_components/product-variants";
 import { SellingUnitsDialog } from "../_components/selling-units-dialog";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
 import { StockTrackingDialog } from "../_components/stock-tracking-dialog";
+import { useAsked } from "../_components/use-asked";
 import ui from "../../ui.module.css";
 
 export default function ProductsPage() {
@@ -36,7 +38,6 @@ export default function ProductsPage() {
   const [adding, setAdding] = useState(false);
   const [selling, setSelling] = useState<{ productId: number; variantId?: number } | null>(null);
   const [variantsOf, setVariantsOf] = useState<number | null>(null);
-  const [tracking, setTracking] = useState<ProductView | null>(null);
 
   const {
     rows: products,
@@ -52,6 +53,8 @@ export default function ProductsPage() {
     enabled: api.ready,
     onError: () => toast("Could not load products, try again", "error"),
   });
+  const tracking = useAsked<ProductView>(reload);
+  const lots = useLotTracking(reload);
   // The API answers staff 403, and they change no unit.
   const fetchUnits = useCallback(() => api.get<UnitView[]>("/units"), [api]);
   const { data: units } = useLoad(fetchUnits, {
@@ -109,10 +112,9 @@ export default function ProductsPage() {
     onPrice: savePrice,
     onSellingUnits: openSellingUnits,
     onVariants: (p: ProductView) => setVariantsOf(p.id),
-    onTracking: setTracking,
+    onTracking: tracking.ask,
+    onLots: lots.ask,
   };
-  // A save may be answered after its dialog was closed and another opened: that one stays.
-  const closeTracking = () => setTracking((now) => (now === tracking ? null : now));
   const productBy = (id: number | undefined | null) => products?.find((p) => p.id === id) ?? null;
 
   return (
@@ -205,14 +207,8 @@ export default function ProductsPage() {
         onClose={() => setSelling(null)}
         onSaved={showSold}
       />
-      <StockTrackingDialog
-        product={tracking}
-        onClose={closeTracking}
-        onDone={() => {
-          closeTracking();
-          reload();
-        }}
-      />
+      <StockTrackingDialog product={tracking.asked} onClose={tracking.close} onDone={tracking.done} />
+      {lots.dialog}
       {owner && (
         <AddProduct
           open={adding}

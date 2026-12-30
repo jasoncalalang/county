@@ -225,8 +225,11 @@ class StaffRemovalApiTest {
           1, TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", shop.tenant()));
       before = shop.stored(c);
     }
+    // The lots have their own walk, in StaffAccessApiTest.
     var operations =
-        AccessTable.LEVELS.keySet().stream().filter(o -> o.contains("stock")).toList();
+        AccessTable.LEVELS.keySet().stream()
+            .filter(o -> o.contains("stock") && !o.contains("/lots"))
+            .toList();
     assertEquals(9, operations.size());
     for (String operation : operations) {
       String[] parts = operation.split(" ");

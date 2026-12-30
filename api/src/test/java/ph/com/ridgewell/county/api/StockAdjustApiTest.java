@@ -351,4 +351,76 @@ class StockAdjustApiTest {
               .get("note"));
     }
   }
+
+  /** A shop whose tocino is tracked by lot, with 8 of the 250 g in a lot and this many in none. */
+  private StockShop byLot(String ownerSubject, String withoutLot) throws SQLException {
+    var s = shop(ownerSubject);
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.small(), withoutLot);
+      StockShop.lots(c, s.tocino());
+      StockShop.lot(c, s.small(), "A1", "2027-02-20", "8");
+      return s;
+    }
+  }
+
+  // Plan PI12, V1
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-by-lot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-by-lot")})
+  void goodsOfAProductTrackedByLotComeInIntoALotOnly() throws SQLException {
+    var s = byLot("stock-adjust-by-lot", "2");
+    var before = stored(s);
+    for (String reason : List.of("received", "returned"))
+      adjust(s.small(), reason, "5")
+          .then()
+          .statusCode(409)
+          .body("detail", is("This product is tracked by lot: receive into a lot"));
+    assertEquals(before, stored(s));
+    for (String reason : List.of("received", "returned"))
+      adjust(s.loose(), reason, "5").then().statusCode(201);
+  }
+
+  // Plan PI12, V2
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-without-lot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-without-lot")})
+  void aRemovalOfAVariantTakesNothingThatIsInALot() throws SQLException {
+    var s = byLot("stock-adjust-without-lot", "2");
+    var before = stored(s);
+    refused(
+        adjust(s.small(), "damaged", "3"),
+        "quantity",
+        "Only 2 without a lot: write off from its lot, or count");
+    assertEquals(before, stored(s));
+
+    adjust(s.small(), "damaged", "2")
+        .then()
+        .statusCode(201)
+        .body("level.onHand", is(8))
+        .body("level.withoutLot", is(0))
+        .body("movement.lotId", nullValue());
+    refused(
+        adjust(s.small(), "damaged", "1"),
+        "quantity",
+        "Nothing without a lot: write off from its lot, or count");
+    assertEquals(List.of("A1 2027-02-20 8"), LotApi.lots(s.small()));
+  }
+
+  // Plan PI12, V2: more was delivered than the lots held.
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-lot-short",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-lot-short")})
+  void nothingIsRemovedWhileThereIsLessThanNothingWithoutALot() throws SQLException {
+    var s = byLot("stock-adjust-lot-short", "-3");
+    refused(
+        adjust(s.small(), "lost", "1"),
+        "quantity",
+        "Nothing without a lot: write off from its lot, or count");
+  }
 }

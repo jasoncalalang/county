@@ -19,21 +19,22 @@ import { stockName } from "./stock";
 export type StockErrors = Partial<Record<string, string>>;
 export type Read<T> = { ok: true; input: T } | { ok: false; errors: StockErrors };
 
-/** What a dialog does after a save. */
-export type StockSave<T> =
+/** What a dialog does after a save; `S` is what it shows, its product's stock at least. */
+export type StockSave<T, S = ProductStockView> =
   | { kind: "saved"; result: T }
   | { kind: "refused"; errors: StockErrors }
-  /** The figures it was opened with are not the ones now: it shows these, and the next save goes by them. */
-  | { kind: "changed"; stock: ProductStockView; message: string }
+  /** A conflict: it shows the figures now and why, a figure that moved or else a rule, and the next save goes by them. */
+  | { kind: "changed"; stock: S; message: string }
   /** Tracking was started or stopped meanwhile: there is nothing left to save. */
   | { kind: "over"; message: string };
 
 type Unkeyed<T> = Omit<T, "idempotencyKey">;
 type StockApi = Pick<Verbs, "get" | "post" | "put">;
 
-export const REASONS: { label: string; reasons: { reason: AdjustmentReason; label: string }[] }[] = [
+export const REASONS: { label: string; adds: boolean; reasons: { reason: AdjustmentReason; label: string }[] }[] = [
   {
     label: "Adds to stock",
+    adds: true,
     reasons: [
       { reason: "received", label: "Received" },
       { reason: "returned", label: "Returned by a reseller" },
@@ -41,6 +42,7 @@ export const REASONS: { label: string; reasons: { reason: AdjustmentReason; labe
   },
   {
     label: "Takes from stock",
+    adds: false,
     reasons: [
       { reason: "damaged", label: "Damaged" },
       { reason: "spoiled", label: "Spoiled" },
@@ -50,27 +52,33 @@ export const REASONS: { label: string; reasons: { reason: AdjustmentReason; labe
   },
 ];
 
+/** The reasons a variant's stock may be adjusted for: with lots on, goods in name a lot in a form of their own. */
+export function adjustReasons({ lotsTracked }: Pick<ProductStockView, "lotsTracked">): typeof REASONS {
+  return lotsTracked ? REASONS.filter(({ adds }) => !adds) : REASONS;
+}
+
 const MAX_NOTE = 200;
 const NOTE_MESSAGE = `Use ${MAX_NOTE} characters or fewer.`;
 
 /** A quantity in the base unit up to 9999999.999, else null. */
-function readAmount(text: string, fractional: boolean): number | null {
+export function readAmount(text: string, fractional: boolean): number | null {
   return (fractional ? /^\d{1,7}(\.\d{1,3})?$/ : /^\d{1,7}$/).test(text) ? Number(text) : null;
 }
 
-const amountMessage = (fractional: boolean, least: "0" | "1" | "0.001") =>
+export const amountMessage = (fractional: boolean, least: "0" | "1" | "0.001") =>
   fractional ? `Enter a number from ${least} to 9999999.999, with up to 3 decimals.` : `Enter a whole number from ${least} to 9999999.`;
 
-const field = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
+export const field = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
 
-function readNote(data: FormData): { note?: string; error?: string } {
+export function readNote(data: FormData): { note?: string; error?: string } {
   const note = field(data, "note");
   if (note.length > MAX_NOTE) return { error: NOTE_MESSAGE };
   return note ? { note } : {};
 }
 
-export function readAdjustForm(data: FormData, { fractional }: Pick<ProductStockView, "fractional">): Read<Unkeyed<StockAdjustmentInput>> {
-  const reason = REASONS.flatMap(({ reasons }) => reasons).find((each) => each.reason === field(data, "reason"))?.reason;
+export function readAdjustForm(data: FormData, stock: Pick<ProductStockView, "fractional" | "lotsTracked">): Read<Unkeyed<StockAdjustmentInput>> {
+  const { fractional } = stock;
+  const reason = adjustReasons(stock).flatMap(({ reasons }) => reasons).find((each) => each.reason === field(data, "reason"))?.reason;
   const quantity = readAmount(field(data, "quantity"), fractional);
   const { note, error } = readNote(data);
   if (reason && quantity && !error) return { ok: true, input: { reason, quantity, note } };
@@ -85,11 +93,16 @@ const variantIn = ({ variants }: ProductStockView, id: number) => variants.find(
 
 /** A count goes with the figure the dialog shows as on hand. */
 export function readCountForm(data: FormData, stock: ProductStockView, variantId: number): Read<Unkeyed<StockCountInput>> {
-  const counted = readAmount(field(data, "counted"), stock.fractional);
+  return readCounted(data, stock.fractional, variantIn(stock, variantId)?.onHand ?? 0);
+}
+
+/** A count with the figure that was shown for what is counted. */
+export function readCounted(data: FormData, fractional: boolean, expectedOnHand: number): Read<Unkeyed<StockCountInput>> {
+  const counted = readAmount(field(data, "counted"), fractional);
   const { note, error } = readNote(data);
-  if (counted !== null && !error) return { ok: true, input: { counted, expectedOnHand: variantIn(stock, variantId)?.onHand ?? 0, note } };
+  if (counted !== null && !error) return { ok: true, input: { counted, expectedOnHand, note } };
   const errors: StockErrors = {};
-  if (counted === null) errors.counted = amountMessage(stock.fractional, "0");
+  if (counted === null) errors.counted = amountMessage(fractional, "0");
   if (error) errors.note = error;
   return { ok: false, errors };
 }
@@ -150,73 +163,105 @@ export function saveKey(newKey: () => string): SaveKey {
 export const stockOf = (api: Pick<Verbs, "get">, productId: number): Promise<ProductStockView> => api.get<ProductStockView>(`/products/${productId}/stock`);
 
 export function saveAdjustment(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockAdjustmentInput>) {
-  return saveMovement(api, key, stock, variantId, "adjustments", input);
+  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/adjustments`, input, ofVariant(api, stock, variantId));
 }
 
 export function saveCount(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockCountInput>) {
-  return saveMovement(api, key, stock, variantId, "counts", input);
+  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/counts`, input, ofVariant(api, stock, variantId));
 }
 
-async function saveMovement(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, path: string, input: object) {
+/** Sends a movement under the dialog's key, which ends once it is known what it saved. */
+export async function saveMovement<T extends { level: StockRowView }, S extends ProductStockView>(
+  api: StockApi,
+  key: SaveKey,
+  shown: S,
+  path: string,
+  input: object,
+  conflict: Conflict<S>,
+): Promise<StockSave<T, S>> {
   const send = async () => {
-    const change = await api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
+    const change = await api.post<T>(path, { ...input, idempotencyKey: key.current() });
     // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
     if (!change.level) throw new Error("The answer does not hold the level");
     return change;
   };
-  const outcome = await save(api, stock, true, send, (now) => onHandNow(now, variantId));
+  const outcome = await save(shown, send, conflict);
   if (outcome.kind !== "refused") key.settled();
   return outcome;
 }
 
 export function saveReorderPoint(api: StockApi, stock: ProductStockView, variantId: number, input: ReorderPointInput): Promise<StockSave<StockRowView>> {
-  return save(api, stock, true, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, input), (now) => onHandNow(now, variantId));
+  return save(stock, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, input), ofVariant(api, stock, variantId));
 }
 
 export function startTracking(api: StockApi, stock: ProductStockView, input: StockStartInput): Promise<StockSave<ProductStockView>> {
   const promised = (now: ProductStockView) => now.variants.map((variant) => `${stockName(variant)} ${variant.committed}`).join(", ");
-  return save(
-    api,
-    stock,
-    false,
-    () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/start`, input),
-    (now) => `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`,
-  );
+  return save(stock, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/start`, input), {
+    again: () => stockOf(api, stock.productId),
+    over: (now) => (now.tracked ? `${now.productName} is already tracked.` : null),
+    moved: (now) => (promised(now) === promised(stock) ? null : `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`),
+  });
 }
 
 export function stopTracking(api: StockApi, stock: ProductStockView): Promise<StockSave<ProductStockView>> {
-  return save(api, stock, true, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/stop`), () => TRY_AGAIN);
+  return save(stock, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/stop`), {
+    again: () => stockOf(api, stock.productId),
+    over: notTracked,
+    moved: () => null,
+  });
 }
 
-const onHandNow = (stock: ProductStockView, variantId: number) =>
-  `On hand is now ${variantIn(stock, variantId)?.onHand}. It changed since you opened this, or an earlier save went through: check before saving again.`;
+/** What a conflict does to a dialog, by what it shows read again: never by the sentence of the refusal. */
+export interface Conflict<S> {
+  again: () => Promise<S>;
+  /** Why there is nothing left to save. */
+  over: (now: S) => string | null;
+  /** What moved of the figures the dialog showed. */
+  moved: (now: S) => string | null;
+}
+
+export const notTracked = ({ tracked, productName }: ProductStockView): string | null => (tracked ? null : `${productName} is no longer tracked.`);
+
+/** A dialog on one variant goes by what is on hand of it. */
+const ofVariant = (api: StockApi, shown: ProductStockView, variantId: number): Conflict<ProductStockView> => ({
+  again: () => stockOf(api, shown.productId),
+  over: notTracked,
+  moved: (now) => onHandNow(shown, now, variantId),
+});
+
+/** What a variant has on hand now, when that is not what the dialog showed. */
+export function onHandNow(shown: ProductStockView, now: ProductStockView, variantId: number): string | null {
+  const onHand = variantIn(now, variantId)?.onHand;
+  if (onHand === variantIn(shown, variantId)?.onHand) return null;
+  return overtaken(`On hand is now ${onHand}`);
+}
+
+/** A figure that moved, and why a save may have been overtaken by it. */
+export const overtaken = (figure: string): string => `${figure}. It changed since you opened this, or an earlier save went through: check before saving again.`;
 
 /**
- * Sends a save of a product that is to be tracked, or not yet. After a conflict the product's stock
- * is read again and that decides: the sentence of a refusal is never read for a figure.
+ * Sends a save. After a conflict what the dialog shows is read again and that decides: whether there
+ * is something left to save, then a figure that moved. When none did the refusal is a rule, and its
+ * own sentence is shown.
  */
-async function save<T>(
-  api: StockApi,
-  stock: ProductStockView,
-  tracked: boolean,
-  send: () => Promise<T>,
-  changed: (now: ProductStockView) => string,
-): Promise<StockSave<T>> {
+export async function save<T, S extends ProductStockView>(shown: S, send: () => Promise<T>, { again, over, moved }: Conflict<S>): Promise<StockSave<T, S>> {
+  let rule: string;
   try {
     return { kind: "saved", result: await send() };
   } catch (error) {
-    if (!hasStatus(error, 409)) return { kind: "refused", errors: refusal(error, stock) };
+    if (!hasStatus(error, 409)) return { kind: "refused", errors: refusal(error, shown) };
+    rule = error.problem.detail ?? TRY_AGAIN;
   }
   try {
-    const now = await stockOf(api, stock.productId);
-    if (now.tracked !== tracked) return { kind: "over", message: `${now.productName} is ${tracked ? "no longer" : "already"} tracked.` };
-    return { kind: "changed", stock: now, message: changed(now) };
+    const now = await again();
+    const ended = over(now);
+    return ended ? { kind: "over", message: ended } : { kind: "changed", stock: now, message: moved(now) ?? rule };
   } catch (error) {
-    return { kind: "refused", errors: refusal(error, stock) };
+    return { kind: "refused", errors: refusal(error, shown) };
   }
 }
 
-const UNDER_THEIR_FIELD = ["reason", "quantity", "counted", "note", "reorderPoint"];
+const UNDER_THEIR_FIELD = ["reason", "quantity", "counted", "code", "expiresOn", "note", "reorderPoint"];
 
 /** What a refusal shows: nothing for a 401, already on its way to sign-in. */
 function refusal(error: unknown, { variants }: ProductStockView): StockErrors {

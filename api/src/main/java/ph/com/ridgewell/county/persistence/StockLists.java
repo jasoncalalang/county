@@ -11,7 +11,6 @@ import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
-import ph.com.ridgewell.county.domain.Role;
 import ph.com.ridgewell.county.domain.StockRules;
 import ph.com.ridgewell.county.domain.Wire;
 
@@ -19,6 +18,7 @@ import ph.com.ridgewell.county.domain.Wire;
 @ApplicationScoped
 public class StockLists {
   @Inject StockLevels levels;
+  @Inject StockLots lots;
   @Inject Tenants tenants;
 
   private static final String ROWS =
@@ -27,14 +27,6 @@ public class StockLists {
           + " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
           + " join StockLevel s on s.tenantId = v.tenantId and s.variantId = v.id"
           + " where v.tenantId = :tenant";
-
-  // The order and the people are joined for what they are called now.
-  private static final String MOVEMENTS =
-      "select m, o.number, u.displayName, b.ownerUserId from StockMovement m"
-          + " join Business b on b.id = m.tenantId"
-          + " join AppUser u on u.id = m.actorUserId"
-          + " left join SalesOrder o on o.tenantId = m.tenantId and o.id = m.orderId"
-          + " where m.tenantId = :tenant";
 
   private static final int MAX_OPEN = 50;
   private static final String OPEN_ORDERS =
@@ -106,6 +98,7 @@ public class StockLists {
         product.id,
         product.name,
         product.stockTracked,
+        product.lotsTracked,
         unit.name,
         unit.fractional,
         rows(
@@ -115,32 +108,6 @@ public class StockLists {
                 .setParameter("tenant", product.tenantId)
                 .setParameter("product", product.id)
                 .getResultList()));
-  }
-
-  /** A page of what changed the stock of a variant, newest first, whether it is tracked now or not. */
-  @Transactional
-  public Results.Page<Results.StockMovement, Paging.MovementKey> movements(
-      String subject, long variantId, Paging.Request<Paging.MovementKey> request) {
-    long tenant = tenants.caller(subject).tenantId();
-    ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
-    var after = request.after();
-    var query =
-        StockMovement.getEntityManager()
-            .createQuery(
-                MOVEMENTS
-                    + " and m.variantId = :variant"
-                    + (after.isPresent() ? " and m.id < :keyId" : "")
-                    + " order by m.id desc",
-                Object[].class)
-            .setParameter("tenant", tenant)
-            .setParameter("variant", variantId)
-            .setMaxResults(request.limit() + 1);
-    after.ifPresent(key -> query.setParameter("keyId", key.id()));
-    return Paging.page(
-        query.getResultList(),
-        request.limit(),
-        page -> page.stream().map(StockLists::movement).toList(),
-        last -> new Paging.MovementKey(((StockMovement) last[0]).id));
   }
 
   /** The placed and confirmed orders that hold a variant: how many, and the first to deliver. */
@@ -180,19 +147,8 @@ public class StockLists {
     return variant(level.tenantId, level.variantId);
   }
 
-  /** What a movement of this transaction left of its variant, and the movement. */
-  Results.StockChange change(StockMovement movement) {
-    return new Results.StockChange(
-        variant(movement.tenantId, movement.variantId),
-        movement(
-            StockMovement.getEntityManager()
-                .createQuery(MOVEMENTS + " and m.id = :movement", Object[].class)
-                .setParameter("tenant", movement.tenantId)
-                .setParameter("movement", movement.id)
-                .getSingleResult()));
-  }
-
-  private Results.StockRow variant(long tenant, long variantId) {
+  /** The same by the ids of the business and the variant. */
+  Results.StockRow variant(long tenant, long variantId) {
     return rows(
             tenant,
             ProductVariant.getEntityManager()
@@ -203,24 +159,10 @@ public class StockLists {
         .getFirst();
   }
 
-  private static Results.StockMovement movement(Object[] row) {
-    var m = (StockMovement) row[0];
-    return new Results.StockMovement(
-        m.id,
-        m.at,
-        Wire.parse(StockRules.Reason.class, m.reason),
-        m.change,
-        m.onHandAfter,
-        m.note,
-        m.orderId,
-        (Long) row[1],
-        (String) row[2],
-        m.actorUserId == (Long) row[3] ? Role.OWNER : Role.STAFF);
-  }
-
   private List<Results.StockRow> rows(long tenant, List<Object[]> read) {
-    var committed =
-        levels.committed(tenant, read.stream().map(row -> ((ProductVariant) row[0]).id).toList());
+    var variants = read.stream().map(row -> ((ProductVariant) row[0]).id).toList();
+    var committed = levels.committed(tenant, variants);
+    var inLots = lots.inLots(tenant, variants);
     return read.stream()
         .map(
             row -> {
@@ -230,7 +172,8 @@ public class StockLists {
                   (Product) row[1],
                   (String) row[2],
                   (StockLevel) row[3],
-                  committed.getOrDefault(variant.id, BigDecimal.ZERO));
+                  committed.getOrDefault(variant.id, BigDecimal.ZERO),
+                  inLots.getOrDefault(variant.id, BigDecimal.ZERO));
             })
         .toList();
   }
@@ -240,7 +183,8 @@ public class StockLists {
       Product product,
       String unit,
       StockLevel level,
-      BigDecimal committed) {
+      BigDecimal committed,
+      BigDecimal inLots) {
     var available = StockRules.available(level.onHand, committed);
     return new Results.StockRow(
         variant.id,
@@ -249,7 +193,9 @@ public class StockLists {
         variant.label,
         unit,
         product.active && variant.active,
+        product.lotsTracked,
         level.onHand,
+        level.onHand.subtract(inLots),
         committed,
         available,
         level.reorderPoint,

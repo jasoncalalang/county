@@ -1,0 +1,155 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+
+/** The lots of one business, the owner and the staff of another, and a reseller (plan PI12, I1, Z2). */
+@QuarkusTest
+class LotIsolationTest {
+  @Inject AgroalDataSource source;
+
+  /** A shop whose tocino is tracked by lot, with 10 of its 250 g in a lot. */
+  private record Lots(StockShop shop, long lot) {}
+
+  private Lots shop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var shop = StockShop.make(c, subject);
+      StockShop.track(c, shop.small(), "4");
+      StockShop.lots(c, shop.tocino());
+      return new Lots(shop, StockShop.lot(c, shop.small(), "A1", "2027-02-20", "10"));
+    }
+  }
+
+  private Lots another() throws SQLException {
+    return shop("lot-iso-other-" + UUID.randomUUID());
+  }
+
+  private List<Object> stored(Lots of) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return of.shop().stored(c);
+    }
+  }
+
+  private static void notFound(Response response) {
+    response.then().statusCode(404).body("detail", is("Not found"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "lot-iso-switch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-switch")})
+  void theLotsOfAnotherBusinessesProductAreNotTurnedOnOrOff() throws SQLException {
+    var b = shop("lot-iso-switch").shop();
+    var a = another();
+    try (Connection c = source.getConnection()) {
+      for (StockShop each : List.of(a.shop(), b)) StockShop.track(c, each.plain(), "5");
+    }
+    var ofA = stored(a);
+    for (long product : new long[] {a.shop().puto(), Long.MAX_VALUE})
+      notFound(LotApi.start(product));
+    for (long product : new long[] {a.shop().tocino(), Long.MAX_VALUE})
+      notFound(LotApi.stop(product));
+    assertEquals(ofA, stored(a));
+    LotApi.start(b.puto()).then().statusCode(200);
+    LotApi.stop(b.puto()).then().statusCode(200);
+    assertEquals(ofA, stored(a));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "lot-iso-list",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-list")})
+  void theLotsOfAnotherBusinessesVariantAreNotReadOrAddedTo() throws SQLException {
+    var b = shop("lot-iso-list");
+    var a = another();
+    var ofA = stored(a);
+    var ofB = stored(b);
+    for (long variant : new long[] {a.shop().small(), Long.MAX_VALUE}) {
+      notFound(LotApi.list(variant));
+      notFound(LotApi.receive(variant, "received", "5", "A1", "2027-02-20"));
+    }
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    LotApi.receive(b.shop().small(), "received", "5", "A1", "2027-02-20").then().statusCode(201);
+    assertEquals(List.of("A1 2027-02-20 15"), LotApi.lots(b.shop().small()));
+    assertEquals(ofA, stored(a));
+  }
+
+  // A lot leads to its variant by itself: this tenant's to this tenant's level only.
+  @Test
+  @TestSecurity(
+      user = "lot-iso-lot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-lot")})
+  void aLotOfAnotherBusinessIsNotChanged() throws SQLException {
+    var b = shop("lot-iso-lot");
+    var a = another();
+    var ofA = stored(a);
+    var ofB = stored(b);
+    for (long lot : new long[] {a.lot(), Long.MAX_VALUE}) {
+      notFound(LotApi.remove(lot, "lost", "1"));
+      notFound(LotApi.count(lot, "9", "10"));
+    }
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    LotApi.remove(b.lot(), "lost", "1")
+        .then()
+        .statusCode(201)
+        .body("level.id", is((int) b.shop().small()));
+    LotApi.count(b.lot(), "8", "9")
+        .then()
+        .statusCode(201)
+        .body("level.id", is((int) b.shop().small()));
+    assertEquals(ofA, stored(a));
+  }
+
+  /** The six operations of lots, each with a body it would take from a member. */
+  private static List<Response> calls(Lots of, String bearer) {
+    Supplier<RequestSpecification> as =
+        () ->
+            given()
+                .basePath("")
+                .contentType("application/json")
+                .header("Authorization", "Bearer " + bearer);
+    String product = "/api/products/" + of.shop().tocino() + "/lot-tracking/";
+    String variant = "/api/stock/" + of.shop().small() + "/lots";
+    String lot = "/api/lots/" + of.lot();
+    var key = UUID.randomUUID();
+    return List.of(
+        as.get().post(product + "start"),
+        as.get().post(product + "stop"),
+        as.get().get(variant),
+        as.get()
+            .body(LotApi.receipt("received", "5", "A1", "2027-02-20", null, key))
+            .post(variant),
+        as.get().body(StockApi.adjustment("lost", "1", null, key)).post(lot + "/removals"),
+        as.get().body(StockApi.counted("9", "10", null, key)).post(lot + "/counts"));
+  }
+
+  // Z2
+  @Test
+  void aResellersLinkTokenAsTheBearerIsUnauthorizedForTheLotsOfItsOwnShop() throws SQLException {
+    var a = another();
+    var ofA = stored(a);
+    for (var response : calls(a, a.shop().rosaToken())) response.then().statusCode(401);
+    assertEquals(ofA, stored(a));
+  }
+}

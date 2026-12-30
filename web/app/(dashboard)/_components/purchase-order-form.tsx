@@ -1,11 +1,11 @@
 "use client";
 // The form of a purchase order (plan PI14): a new one, or one that is still a draft.
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ProductView, PurchaseLastLineView, PurchaseOrderView, SupplierView, UnitView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadRows } from "@/lib/dashboard/paging";
-import { draftTotal, goodsOf, purchaseDraft, readPurchase, supplierChoices, withLine, type Goods, type PurchaseErrors } from "@/lib/dashboard/purchase-form";
+import { draftTotal, goodsOf, purchaseDraft, readPurchase, supplierChoices, unchanged, withLine, type Goods, type PurchaseErrors } from "@/lib/dashboard/purchase-form";
 import { purchaseTitle } from "@/lib/dashboard/purchase-orders";
 import { createPurchase, editPurchase } from "@/lib/dashboard/purchase-saves";
 import { saveKey } from "@/lib/dashboard/stock-forms";
@@ -21,6 +21,15 @@ interface Props {
   order: PurchaseOrderView | null;
   /** What is stored by now, and what to say of it; `refused` when that is not what was typed. */
   onStored: (order: PurchaseOrderView, said: string, refused: boolean) => void;
+  /** What else is done with a draft that is stored. */
+  moves?: DraftMoves;
+}
+
+interface DraftMoves {
+  onOrder: () => void;
+  onCancel: () => void;
+  /** Whether one of them is on its way. */
+  busy: boolean;
 }
 
 /** What the form offers to choose from. */
@@ -63,7 +72,7 @@ function Missing({ what, href }: { what: string; href: string }) {
   );
 }
 
-function Form({ order, onStored, goods, suppliers, units }: Props & Choices) {
+function Form({ order, onStored, moves, goods, suppliers, units }: Props & Choices) {
   const api = useApi();
   const [draft, setDraft] = useState(() => purchaseDraft(order, goods));
   const [key] = useState(() => saveKey(() => crypto.randomUUID()));
@@ -73,14 +82,22 @@ function Form({ order, onStored, goods, suppliers, units }: Props & Choices) {
   const [busy, setBusy] = useState(false);
   const stored = order ?? earlier?.order ?? null;
   const last = useLastLines(draft.supplierId);
+  const same = stored !== null && unchanged(draft, stored);
   const total = draftTotal(draft, units);
   const longer = withLine(draft);
+  const form = useRef<HTMLFormElement>(null);
+
+  /** Reads the form, and shows what does not check. */
+  function checked() {
+    const day = form.current!.elements.namedItem("expectedOn") as HTMLInputElement;
+    const read = readPurchase(draft, units, new Date(), day.validity.badInput);
+    setErrors(read.ok ? {} : read.errors);
+    return read;
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const day = event.currentTarget.elements.namedItem("expectedOn") as HTMLInputElement;
-    const read = readPurchase(draft, units, new Date(), day.validity.badInput);
-    setErrors(read.ok ? {} : read.errors);
+    const read = checked();
     if (!read.ok) return;
     setBusy(true);
     const save = await (stored ? editPurchase(api, stored.id, draft, read.input) : createPurchase(api, key, draft, read.input));
@@ -99,7 +116,7 @@ function Form({ order, onStored, goods, suppliers, units }: Props & Choices) {
   }
 
   return (
-    <form onSubmit={submit} noValidate className={ui.purchaseForm}>
+    <form ref={form} onSubmit={submit} noValidate className={ui.purchaseForm}>
       <div className={ui.field}>
         <label htmlFor="purchase-supplier" className={ui.label}>
           Supplier
@@ -163,10 +180,22 @@ function Form({ order, onStored, goods, suppliers, units }: Props & Choices) {
         </p>
       )}
       <DialogActions>
-        <button type="submit" className={ui.primary} disabled={busy}>
+        {moves && (
+          <button type="button" className={ui.dangerButton} disabled={busy || moves.busy} onClick={moves.onCancel}>
+            Cancel purchase order
+          </button>
+        )}
+        <button type="submit" className={moves ? ui.secondary : ui.primary} disabled={busy || moves?.busy}>
           {stored ? "Save" : "Save draft"}
         </button>
+        {moves && (
+          // A date begun and not finished reads as none: the form then equals what is stored, and says otherwise.
+          <button type="button" className={ui.primary} disabled={busy || moves.busy || !same} onClick={() => checked().ok && moves.onOrder()}>
+            Order
+          </button>
+        )}
       </DialogActions>
+      {moves && <p className={`${ui.small} ${ui.right}`}>{same ? "Once it is ordered it can no longer be changed." : "Save your changes first"}</p>}
     </form>
   );
 }

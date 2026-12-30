@@ -753,10 +753,32 @@ button:disabled {
 }
 
 /* Print: the production run goes to the kitchen on A4 (UI design 6.5) */
-.printHeader {
+/* A purchase order, which goes to the supplier. What is typed in it breaks when it has no space. */
+.paper {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.paper .facts {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+/* Both columns that may break keep room for ordinary words beside the widest amounts. */
+.paper td:nth-child(-n + 2):not([colspan]) {
+  min-width: 144px;
+}
+.paperMark {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+}
+.printHeader,
+.printOnly {
   display: none;
 }
 @media print {
+  .printOnly {
+    display: block;
+  }
   .appBar,
   .noPrint,
   .toasts {

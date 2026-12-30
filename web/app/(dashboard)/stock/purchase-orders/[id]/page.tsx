@@ -1,19 +1,25 @@
 "use client";
-// One purchase order (plan PI14): the form while it is a draft.
+// One purchase order (plan PI14): its form while it is a draft, then the paper that was ordered.
+// The page printed is the paper, whatever it is that is on the screen.
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import type { PurchaseOrderView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { purchaseTitle } from "@/lib/dashboard/purchase-orders";
+import { cancelPurchase, closePurchase, orderPurchase, type PurchaseMove } from "@/lib/dashboard/purchase-saves";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { PurchaseBadge } from "../../../_components/badges";
 import { OwnerOnly } from "../../../_components/owner-only";
+import { PurchaseActions, PurchaseEndDialog, type PurchaseEnding } from "../../../_components/purchase-actions";
 import { PurchaseOrderForm } from "../../../_components/purchase-order-form";
+import { PurchasePaper } from "../../../_components/purchase-paper";
 import { StockTabs } from "../../../_components/section-tabs";
 import { Placeholder, useShell } from "../../../_components/shell";
 import ui from "../../../../ui.module.css";
+
+const ENDS = { close: closePurchase, cancel: cancelPurchase };
 
 export default function PurchaseOrderPage() {
   return (
@@ -26,7 +32,13 @@ export default function PurchaseOrderPage() {
 function PurchaseOrder() {
   const { id } = useParams<{ id: string }>();
   const api = useApi();
-  const { toast } = useShell();
+  const { business, toast } = useShell();
+  const [ending, setEnding] = useState<PurchaseEnding | null>(null);
+  const [busy, setBusy] = useState(false);
+  /** Why the last thing asked was not done. */
+  const [refusal, setRefusal] = useState<string | null>(null);
+  /** One more each time the order is read again: its form then starts from what was read. */
+  const [reading, setReading] = useState(0);
   const fetchOrder = useCallback(() => api.get<PurchaseOrderView>(`/purchase-orders/${encodeURIComponent(id)}`), [api, id]);
   const { data: order, error, replace: setOrder } = useLoad(fetchOrder, {
     enabled: api.ready,
@@ -35,28 +47,54 @@ function PurchaseOrder() {
     },
   });
 
+  /** Shows what is stored now, and why it is not what was asked for, or that it is. */
+  function show(now: PurchaseOrderView | null, said: string | null, refused: boolean) {
+    if (now) setOrder(now);
+    setRefusal(refused ? said : null);
+    if (said && !refused) toast(said);
+  }
+
+  async function move(asked: Promise<PurchaseMove>) {
+    setEnding(null);
+    setBusy(true);
+    const { order: now, message, refused } = await asked;
+    setBusy(false);
+    show(now, message, refused);
+    if (now) setReading((times) => times + 1);
+  }
+
   if (!order) return hasStatus(error, 404) ? <NotFound /> : <Placeholder />;
+  const draft = order.status === "draft";
   return (
     <>
-      <StockTabs owner />
-      <Link href="/stock/purchase-orders" className={ui.back}>
-        ← Purchase orders
-      </Link>
-      <div className={ui.pageHeader}>
-        <div className={ui.badges}>
-          <h1 className={ui.title}>{purchaseTitle(order.number)}</h1>
-          <PurchaseBadge status={order.status} />
+      <div className={ui.noPrint}>
+        <StockTabs owner />
+        <Link href="/stock/purchase-orders" className={ui.back}>
+          ← Purchase orders
+        </Link>
+        <div className={ui.pageHeader}>
+          <div className={ui.badges}>
+            <h1 className={ui.title}>{purchaseTitle(order.number)}</h1>
+            <PurchaseBadge status={order.status} />
+          </div>
+          {!draft && <PurchaseActions order={order} busy={busy} onAsk={setEnding} />}
         </div>
+        {refusal && (
+          <p className={ui.notice} role="alert">
+            {refusal}
+          </p>
+        )}
+        {draft && (
+          <PurchaseOrderForm
+            key={reading}
+            order={order}
+            onStored={show}
+            moves={{ busy, onOrder: () => move(orderPurchase(api, order)), onCancel: () => setEnding("cancel") }}
+          />
+        )}
+        <PurchaseEndDialog order={order} ending={ending} onClose={() => setEnding(null)} onEnd={(end) => move(ENDS[end](api, order))} />
       </div>
-      {order.status === "draft" && (
-        <PurchaseOrderForm
-          order={order}
-          onStored={(now, said, refused) => {
-            setOrder(now);
-            toast(said, refused ? "error" : undefined);
-          }}
-        />
-      )}
+      <PurchasePaper order={order} business={business.name} printed={draft} />
     </>
   );
 }

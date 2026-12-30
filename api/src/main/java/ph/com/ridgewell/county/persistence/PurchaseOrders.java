@@ -4,6 +4,7 @@ import static ph.com.ridgewell.county.domain.Refusal.within;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -11,10 +12,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Wire;
 
 /**
  * What the business orders of its suppliers (plan PI14), one method for each thing done to a
@@ -22,12 +26,15 @@ import ph.com.ridgewell.county.domain.Refusal;
  *
  * <p>Locks follow ADR 0013 and ADR 0015. Create: the business for writing, which has the key and the
  * number, then the products of the lines, shared, by ascending id; the purchase order it inserts is not a
- * lock target.
+ * lock target. Order: the purchase order alone.
  */
 @ApplicationScoped
 public class PurchaseOrders {
   /** The purchase order of a request, written now or, for a replay, when its key was first used. */
   public record Outcome(boolean replay, Purchases.Order order) {}
+
+  /** Why nothing is ordered of a supplier. */
+  private static final String RETIRED = "This supplier is retired";
 
   @Inject AuditLog auditLog;
   @Inject Clock clock;
@@ -77,6 +84,51 @@ public class PurchaseOrders {
     return new Outcome(false, PurchaseLists.order(order, supplier.name, lines));
   }
 
+  /**
+   * Orders the draft the owner's screen showed, which its revision names, and keeps what the
+   * supplier is called now. Its lines keep what the last save of the draft captured.
+   */
+  @Transactional
+  public Purchases.Order order(String subject, long id, int revision) {
+    var caller = tenants.caller(subject);
+    var order = held(caller, id);
+    var status = moved(order, PurchaseRules::ordered);
+    if (order.revision != revision)
+      throw Refusal.conflict("This draft was changed: check it before ordering");
+    Supplier supplier = Supplier.findById(order.supplierId);
+    if (!supplier.active) throw Refusal.conflict(RETIRED);
+    Instant now = Times.now(clock);
+    order.status = status.wire();
+    order.supplierName = supplier.name;
+    order.orderedByUserId = caller.userId();
+    order.orderedAt = now;
+    return recorded(caller, now, Audit.Action.PURCHASE_ORDER_ORDERED, order);
+  }
+
+  /** The purchase order, locked for writing: whatever is done to one waits for the last. */
+  private static PurchaseOrder held(Caller caller, long id) {
+    return PurchaseOrder.inTenant(caller.tenantId(), id, LockModeType.PESSIMISTIC_WRITE)
+        .orElseThrow(Refusal::notFound);
+  }
+
+  /** What an action makes of a purchase order, or its refusal. */
+  private static PurchaseRules.Status moved(
+      PurchaseOrder order, UnaryOperator<PurchaseRules.Status> action) {
+    try {
+      return action.apply(Wire.parse(PurchaseRules.Status.class, order.status));
+    } catch (IllegalArgumentException e) {
+      throw Refusal.conflict(e.getMessage());
+    }
+  }
+
+  /** Writes what was done to a purchase order, records it, and answers what is stored. */
+  private Purchases.Order recorded(
+      Caller caller, Instant at, Audit.Action action, PurchaseOrder order) {
+    PurchaseOrder.flush();
+    auditLog.record(caller, at, action, Audit.Target.purchaseOrder(order.id), List.of());
+    return PurchaseLists.stored(order);
+  }
+
   /** The purchase order a key was used for, read under the business that every new one holds. */
   private static Optional<PurchaseOrder> byKey(long tenant, UUID key) {
     return PurchaseOrder.find("tenantId = ?1 and idempotencyKey = ?2", tenant, key)
@@ -89,7 +141,7 @@ public class PurchaseOrders {
         Supplier.<Supplier>find("tenantId = ?1 and id = ?2", tenant, id)
             .firstResultOptional()
             .orElseThrow(Refusal::notFound);
-    if (!supplier.active) throw Refusal.field("supplierId", "This supplier is retired");
+    if (!supplier.active) throw Refusal.field("supplierId", RETIRED);
     return supplier;
   }
 

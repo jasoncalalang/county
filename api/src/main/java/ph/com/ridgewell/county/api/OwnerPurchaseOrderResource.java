@@ -10,6 +10,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -54,5 +55,14 @@ public class OwnerPurchaseOrderResource {
   @Path("purchase-orders/{id}")
   public PurchaseViews.PurchaseOrder one(@PathParam("id") long id) {
     return PurchaseViews.order(lists.one(subject(), id));
+  }
+
+  @Requires(Access.OWNER)
+  @POST
+  @Path("purchase-orders/{id}/order")
+  @Operation(description = "Orders the draft of this revision; another one is a 409")
+  public PurchaseViews.PurchaseOrder order(
+      @PathParam("id") long id, @NotNull @Valid PurchaseInputs.PurchaseOrderRevision input) {
+    return PurchaseViews.order(orders.order(subject(), id, input.revision()));
   }
 }

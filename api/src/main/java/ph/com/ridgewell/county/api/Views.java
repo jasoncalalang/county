@@ -826,7 +826,8 @@ public final class Views {
                 "quote_cancelled",
                 "supplier_created",
                 "supplier_updated",
-                "purchase_order_created"
+                "purchase_order_created",
+                "purchase_order_ordered"
               })
           String action,
       @Schema(nullable = true) String actorName,

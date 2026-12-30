@@ -107,6 +107,7 @@ components:
           - supplier_created
           - supplier_updated
           - purchase_order_created
+          - purchase_order_ordered
         actorName:
           type:
           - string
@@ -1798,6 +1799,15 @@ components:
         baseQuantity:
           type: number
           description: The quantity in the product's own unit
+    PurchaseOrderRevision:
+      type: object
+      required:
+      - revision
+      properties:
+        revision:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
     PurchaseOrderView:
       description: What is ordered of a supplier; only the owner sees it
       type: object
@@ -4987,6 +4997,40 @@ paths:
         "403":
           description: Not Allowed
       summary: One
+      security:
+      - SecurityScheme: []
+  /api/purchase-orders/{id}/order:
+    post:
+      description: Orders the draft of this revision; another one is a 409
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseOrderRevision"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrderView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Order
       security:
       - SecurityScheme: []
   /api/quotes:

@@ -98,4 +98,7 @@ public final class PurchaseInputs {
       return new Purchases.Line(variantId, unitId, contains.intValueExact(), quantity, cost);
     }
   }
+
+  /** The draft that is ordered, as the owner's screen showed it. */
+  public record PurchaseOrderRevision(@NotNull @Positive Integer revision) {}
 }

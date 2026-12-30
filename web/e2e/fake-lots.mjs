@@ -40,16 +40,16 @@ export function fakeLots(db, { send, problem, field, now, today, audit, stock })
   const full = (res, variantId) => ofVariant(variantId).length >= MAX_WITH_STOCK && (problem(res, 409, `This variant already has ${MAX_WITH_STOCK} lots with stock`), true);
 
   /** Whether a lot may have the code and the date; false once it has refused. */
-  function wellNamed(res, code, expiresOn) {
-    if (!code && expiresOn === null) return field(res, "code", "Give a lot code or an expiry date"), false;
-    if (code.length > MAX_CODE) return field(res, "code", `Use at most ${MAX_CODE} characters`), false;
+  function wellNamed(res, code, expiresOn, codeField = "code") {
+    if (!code && expiresOn === null) return field(res, codeField, "Give a lot code or an expiry date"), false;
+    if (code.length > MAX_CODE) return field(res, codeField, `Use at most ${MAX_CODE} characters`), false;
     const wrong = dateProblem(expiresOn);
     return wrong ? (field(res, "expiresOn", wrong), false) : true;
   }
 
   /** How to get the lot that goods go into, there already or new; null once it has refused. */
-  function lotFor(res, variantId, code, expiresOn) {
-    if (notByLot(res, variantId) || !wellNamed(res, code, expiresOn)) return null;
+  function lotFor(res, variantId, code, expiresOn, codeField) {
+    if (notByLot(res, variantId) || !wellNamed(res, code, expiresOn, codeField)) return null;
     const there = named(variantId, code, expiresOn);
     if (!there?.onHand && full(res, variantId)) return null;
     return () => there ?? made(variantId, code, expiresOn);
@@ -162,6 +162,7 @@ export function fakeLots(db, { send, problem, field, now, today, audit, stock })
     ofProduct: { "POST lot-tracking/start": start, "POST lot-tracking/stop": stop },
     ofLot: { "GET lot": (res, lot) => send(res, 200, detail(lot)), "PUT lot": correct, "POST removals": remove, "POST counts": count },
     expiring,
+    lotFor,
     lotBy,
     view,
     inLots,

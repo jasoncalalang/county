@@ -1,4 +1,4 @@
-// Recipes (plan PI13 A) of the in-memory API in fake-api.mjs: what a variant is made of, and what the
+// Recipes (plan PI13) of the in-memory API in fake-api.mjs: what a variant is made of, and what the
 // API refuses of one.
 import { amountProblem } from "./fake-stock.mjs";
 
@@ -13,12 +13,12 @@ export function fakeRecipes(db, { send, problem, field, there }) {
   function lineView({ ingredientVariantId, quantity }) {
     const product = productOf(ingredientVariantId);
     const { label, active } = variantIn(product, ingredientVariantId);
-    return { ingredientVariantId, productId: product.id, productName: product.name, variantLabel: label, unitName: product.unit, fractional: product.fractional, quantity, active: product.active && active };
+    return { ingredientVariantId, productId: product.id, productName: product.name, variantLabel: label, unitName: product.unit, fractional: product.fractional, quantity, active: product.active && active, tracked: product.stockTracked, ...there(ingredientVariantId) };
   }
   function view(product, variantId) {
     const recipe = db().recipes.get(variantId) ?? { yield: null, lines: [] };
     const { label } = variantIn(product, variantId);
-    return { productId: product.id, variantId, productName: product.name, variantLabel: label, unitName: product.unit, fractional: product.fractional, yield: recipe.yield, lines: recipe.lines.map(lineView) };
+    return { productId: product.id, variantId, productName: product.name, variantLabel: label, unitName: product.unit, fractional: product.fractional, yield: recipe.yield, tracked: product.stockTracked, lotsTracked: product.lotsTracked, lines: recipe.lines.map(lineView) };
   }
 
   /** What is wrong with a line, as the field and its message, or null. */
@@ -44,28 +44,46 @@ export function fakeRecipes(db, { send, problem, field, there }) {
     return send(res, 200, view(product, variantId));
   }
 
-  /** What the lines of a day take together: added up, then rounded once as the API rounds it. */
+  /** What is taken of an ingredient, rounded once as the API rounds it: a hair under, so that the binary 53.00000000000001 is not 54. */
+  const rounded = (exact, { fractional }) => (fractional ? Math.round(exact * 1000) / 1000 : Math.ceil(exact - 1e-9));
+
+  /** What is left to make takes of each ingredient: added up, then rounded once. */
   function ingredientsOf(lines) {
     const taken = new Map();
-    for (const { variantId, quantity } of lines) {
+    for (const { variantId, left } of lines) {
       const recipe = db().recipes.get(variantId);
-      for (const l of recipe?.lines ?? []) taken.set(l.ingredientVariantId, (taken.get(l.ingredientVariantId) ?? 0) + (l.quantity * quantity) / recipe.yield);
+      for (const l of recipe?.lines ?? []) taken.set(l.ingredientVariantId, (taken.get(l.ingredientVariantId) ?? 0) + (l.quantity * left) / recipe.yield);
     }
     return [...taken]
       .map(([variantId, exact]) => {
         const product = productOf(variantId);
-        // A hair under, so that the binary 53.00000000000001 is not 54.
-        const needed = product.fractional ? Math.round(exact * 1000) / 1000 : Math.ceil(exact - 1e-9);
+        const needed = rounded(exact, product);
         const { onHand, expired } = there(variantId);
         const shortBy = onHand === null ? null : Math.max(0, Math.round((needed - onHand + expired) * 1000) / 1000);
         return { variantId, productId: product.id, productName: product.name, variantLabel: variantIn(product, variantId).label, unit: product.unit, needed, onHand, expired, shortBy };
       })
+      .filter(({ needed }) => needed > 0)
       .sort((a, b) => a.productId - b.productId || a.variantId - b.variantId);
+  }
+
+  /** What was made of a row for its day, and what is left of it to make. */
+  function progress({ variantId, quantity }, date) {
+    const made = db().runs.filter((run) => run.forDate === date && run.variantId === variantId).reduce((sum, { produced }) => sum + produced, 0);
+    return { made: Math.round(made * 1000) / 1000, left: Math.max(0, Math.round((quantity - made) * 1000) / 1000) };
+  }
+  function ofDay(date, rows) {
+    const lines = rows.map((l) => ({ ...l, ...progress(l, date), recipe: db().recipes.has(l.variantId), ...there(l.variantId) }));
+    return { lines, ingredients: ingredientsOf(lines) };
   }
 
   return {
     /** What a day's production run says since recipes; an API from before them says none of it. */
-    ofDay: (lines) => (db().legacy ? { lines } : { lines: lines.map((l) => ({ ...l, recipe: db().recipes.has(l.variantId), ...there(l.variantId) })), ingredients: ingredientsOf(lines) }),
+    ofDay: (date, lines) => (db().legacy ? { lines } : ofDay(date, lines)),
+    /** The recipe of a variant as a run finds it, with what it takes for so much of it. */
+    of(variantId, produced) {
+      const { yield: makes, lines } = db().recipes.get(variantId) ?? { yield: null, lines: [] };
+      return { yield: makes, planned: new Map(lines.map((l) => [l.ingredientVariantId, rounded((l.quantity * produced) / makes, productOf(l.ingredientVariantId))])) };
+    },
     owns: (path) => RECIPE.test(path),
     /** Whether a recipe makes a variant of the product, or takes one: then its unit stays. */
     use: ({ variants }) =>

@@ -6462,8 +6462,11 @@ test("phone: a recipe fits 390 px with a name, a label and a unit that have no s
   await expectFits(page, "the recipe of staff");
 });
 
-const ingredientsNeeded = (page: Page) => page.getByRole("region", { name: "Ingredients for everything above" });
+const ingredientsNeeded = (page: Page) => page.getByRole("region", { name: "Ingredients for what is left to make" });
 const neededRow = (page: Page, name: string) => ingredientsNeeded(page).getByRole("listitem").filter({ hasText: name });
+
+/** A row of what the day makes. */
+const dayRow = (page: Page, name: string) => page.getByRole("table").first().getByRole("row").filter({ hasText: name });
 
 /** The day before the one the tests of lots read as today, in Manila. */
 const dayBeforeLots = () => new Date(Date.parse(LOTS_DAY) + 8 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
@@ -6490,7 +6493,7 @@ test("recipes: the production run says what everything takes, what there is of i
   // The kitchen reads it too.
   await request.post(`${API}/__role`, { data: { role: "staff" } });
   await page.goto("/production-run");
-  await expect(page.getByRole("row", { name: "Tocino · 250 g pack 96 12 on hand 1" })).toBeVisible();
+  await expect(dayRow(page, "Tocino · 250 g").getByRole("cell")).toHaveText(["Tocino · 250 gMade", "pack", "96 12 on hand", "1"]);
   await expect(neededRow(page, "Pork")).toContainText("needs 20 kg, 19 on hand, 4 expired, short by 5");
   await expect(neededRow(page, "Casing")).toContainText("needs 100 pc, not tracked");
   await expect(ingredientsNeeded(page).getByText("Not counted, for want of a recipe: Tocino · 500 g")).toBeVisible();
@@ -6515,7 +6518,7 @@ test("recipes: a day whose products have none says nothing of ingredients, nor d
   await request.post(`${API}/__paged`);
   expect((await request.delete(`${API}/products/${tocino}/variants/${small}/recipe`, { headers: OWNER })).status()).toBe(204);
   await page.reload();
-  await expect(page.getByRole("row", { name: "Tocino · 250 g pack 96 12 on hand 1" })).toBeVisible();
+  await expect(dayRow(page, "Tocino · 250 g").getByRole("cell")).toHaveText(["Tocino · 250 gMade", "pack", "96 12 on hand", "1"]);
   await expect(ingredientsNeeded(page)).toHaveCount(0);
 });
 
@@ -6617,4 +6620,179 @@ test("recipes: names and labels like markup are text to the owner, to staff and 
     await expect(ingredientsNeeded(page).getByText(`Not counted, for want of a recipe: ${MARKUP_WITHOUT}`, { exact: true })).toBeVisible();
     await expectText();
   }
+});
+
+// Plan PI13 B: what was made. The day, the fake's clock and the page's are those of dayToMake.
+const madeButton = (page: Page, name: string) => dayRow(page, name).getByRole("button", { name: `Made, ${name}` });
+const madeDialog = (page: Page, name: string) => page.getByRole("dialog", { name: `Made: ${name}` });
+const usedLine = (dialog: Locator, name: string) => dialog.getByRole("list", { name: "Ingredients" }).getByRole("listitem").filter({ hasText: name });
+const movesOf = (dialog: Locator) => dialog.getByRole("list", { name: "What this changes in the stock" }).getByRole("listitem");
+const runsKept = async (request: APIRequestContext) => (await (await request.get(`${API}/production-runs`, { headers: OWNER })).json()).items as { id: number; produced: number; forDate: string | null }[];
+
+/** Loses the answer to the next record of what was made: the API kept it, and the page does not know. */
+async function loseRun(page: Page) {
+  let lost = false;
+  await page.route(/\/production-runs$/, async (route) => {
+    if (lost || route.request().method() !== "POST") return route.fallback();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+}
+
+test("made: staff record what the day made, and the day, its ingredients and the stock follow", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  await dayToMake(request, page);
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.goto("/production-run");
+  const row = dayRow(page, "Tocino · 250 g");
+  await expect(row).not.toContainText("made");
+  await madeButton(page, "Tocino · 250 g").click();
+  const dialog = madeDialog(page, "Tocino · 250 g");
+  await expect(dialog.getByLabel("Made in pack")).toHaveValue("96");
+  const pork = usedLine(dialog, "Pork");
+  await expect(pork.getByLabel("Pork used in kg")).toHaveValue("20");
+  await expect(pork).toContainText("Pork: 15 on hand (4 more are expired and are not taken), this takes 20: 5 short");
+  await expect(usedLine(dialog, "Casing").getByLabel("Casing used in pc")).toHaveValue("100");
+  await expect(movesOf(dialog)).toHaveText(["+96 pack Tocino · 250 g", "-20 kg Pork"]);
+  await shot(page, "made-dialog");
+
+  await dialog.getByLabel("Made in pack").fill("48");
+  await expect(pork.getByLabel("Pork used in kg")).toHaveValue("10");
+  await expect(dialog.getByText("short")).toHaveCount(0);
+  await dialog.getByLabel("Made in pack").fill("0");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Enter a whole number from 1 to 9999999.")).toBeVisible();
+  await dialog.getByLabel("Made in pack").fill("96");
+  // Being short stops nobody. The answer is lost, and the second press makes no second run.
+  await loseRun(page);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Recorded 96 pack Tocino · 250 g")).toBeVisible();
+  expect(await runsKept(request)).toMatchObject([{ produced: 96, forDate: "2027-02-15" }]);
+
+  // The day was read again: what was made is made, and nothing is needed for it.
+  await expect(row).toContainText("made 96 of 96");
+  await expect(row).toContainText("108 on hand");
+  await expect(ingredientsNeeded(page)).toHaveCount(0);
+  await shot(page, "made-day");
+  await madeButton(page, "Tocino · 250 g").click();
+  await expect(dialog.getByLabel("Made in pack")).toHaveValue("");
+  await expect(pork.getByLabel("Pork used in kg")).toHaveValue("");
+  await expect(movesOf(dialog)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The kitchen reads what is made on the paper, and presses nothing there.
+  await page.emulateMedia({ media: "print" });
+  await expect(row.getByText("made 96 of 96")).toBeVisible();
+  await expect(madeButton(page, "Tocino · 250 g")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+
+  await page.goto("/stock");
+  await expect(stockRow(page, "Tocino · 250 g")).toContainText("108 on hand");
+  await expect(stockRow(page, "Pork")).toContainText("-1 on hand");
+});
+
+test("made: a part of the day leaves the rest to make, and what went in may be something else", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  await dayToMake(request, page);
+  await addNotForSale(request, "Vinegar", "kg");
+  await trackStock(request, "Vinegar", () => 3);
+  await page.goto("/production-run");
+  await madeButton(page, "Tocino · 250 g").click();
+  const dialog = madeDialog(page, "Tocino · 250 g");
+  await usedLine(dialog, "Pork").getByLabel("Pork used in kg").fill("12");
+  await dialog.getByLabel("Made in pack").fill("60");
+  await expect(usedLine(dialog, "Pork").getByLabel("Pork used in kg")).toHaveValue("12");
+  await dialog.getByRole("button", { name: "Remove Casing" }).click();
+  await dialog.getByRole("button", { name: "Add ingredient" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Choose an ingredient.")).toBeVisible();
+  const added = dialog.getByRole("combobox", { name: "Ingredient" });
+  // What is on the form already is not offered again, nor is what is made.
+  expect(await optionsOf(added)).toEqual(["Casing", "Choose an ingredient", "Tocino · 500 g", "Vinegar"]);
+  await added.selectOption("Vinegar");
+  await dialog.getByLabel("Vinegar used in kg").fill("0.5");
+  await expect(movesOf(dialog)).toHaveText(["+60 pack Tocino · 250 g", "-12 kg Pork", "-0.5 kg Vinegar"]);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(dayRow(page, "Tocino · 250 g")).toContainText("made 60 of 96");
+  await expect(neededRow(page, "Pork")).toContainText("needs 7.5 kg, 7 on hand, 4 expired, short by 4.5");
+  await madeButton(page, "Tocino · 250 g").click();
+  await expect(dialog.getByLabel("Made in pack")).toHaveValue("36");
+});
+
+test("made: a conflict says what moved, else the API's own words, and a spent key is no lot problem", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const made = await dayToMake(request, page);
+  await loseRun(page);
+  await page.goto("/production-run");
+  await madeButton(page, "Tocino · 250 g").click();
+  const dialog = madeDialog(page, "Tocino · 250 g");
+  await dialog.getByLabel("Made in pack").fill("60");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+  // It was kept. What is typed now is another run, and the stock is no longer as the form showed it.
+  await dialog.getByLabel("Made in pack").fill("61");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("On hand is now Pork 6.5 (4 expired). It changed since you opened this, or an earlier save went through: check before saving again.");
+  await expect(dialog.getByLabel("Made in pack")).toHaveValue("61");
+  await expect(usedLine(dialog, "Pork")).toContainText("Pork: 2.5 on hand");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(await runsKept(request)).toHaveLength(1);
+
+  // Of what is not tracked no figure moves: the refusal says it itself.
+  await saveRecipe(request, made.tocino, made.small, 48, [[made.casing, 50]]);
+  await page.unrouteAll();
+  await loseRun(page);
+  await page.reload();
+  await madeButton(page, "Tocino · 250 g").click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+  await dialog.getByLabel("Made in pack").fill("37");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Idempotency key already used");
+  await expect(dialog.getByText("lot")).toHaveCount(0);
+});
+
+test("made: goods tracked by lot enter one, named by the code and the date of the batch", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { tocino } = await dayToMake(request, page);
+  await switchLots(request, tocino, "start");
+  await page.goto("/production-run");
+  await madeButton(page, "Tocino · 250 g").click();
+  const dialog = madeDialog(page, "Tocino · 250 g");
+  await expect(dialog.getByText("A lot this product already has is found by its code and date.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Give a lot code or an expiry date.")).toBeVisible();
+  await dialog.getByLabel("Lot code").fill("<b>B7</b>");
+  await dialog.getByLabel("Expiry date").fill("2072-02-20");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Check the year.")).toBeVisible();
+  await dialog.getByLabel("Expiry date").fill("2027-03-20");
+  await shot(page, "made-lot");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/stock");
+  await stockRow(page, "Tocino · 250 g").getByRole("link", { name: "Tocino · 250 g" }).click();
+  await expect(lotLine(page, "<b>B7</b>, expires 20 Mar 2027")).toContainText("96");
+  await expect(page.locator("b", { hasText: "B7" })).toHaveCount(0);
+});
+
+test("made: an API from before it has no control, and the day's ingredients are for all of it", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  await dayToMake(request, page);
+  // The release with recipes and without what was made.
+  await page.route(/\/api\/production-run\?/, async (route) => {
+    const response = await route.fetch();
+    const day = await response.json();
+    for (const line of day.lines) for (const field of ["made", "left"]) delete line[field];
+    await route.fulfill({ response, json: day });
+  });
+  await page.goto("/production-run");
+  await expect(page.getByRole("region", { name: "Ingredients for everything above" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Made/ })).toHaveCount(0);
 });

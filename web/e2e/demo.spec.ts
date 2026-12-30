@@ -7815,6 +7815,29 @@ test("purchase orders: a draft that is come back to is as it is stored now", asy
   await expect(page.getByRole("button", { name: "Order", exact: true })).toBeEnabled();
 });
 
+test("purchase orders: a refusal is not shown again once its page was left", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await buyingBusiness(request);
+  await buy(request, acme, [{ variantId: flour.variantId, unitId: kg, contains: 1, quantity: 10, cost: 50 }]);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/purchase-orders/1");
+  await expect(page.getByRole("button", { name: "Order", exact: true })).toBeEnabled();
+  expect((await request.put(`${API}/suppliers/${acme}`, { headers: OWNER, data: { name: "Acme", active: false } })).status()).toBe(200);
+  await page.getByRole("button", { name: "Order", exact: true }).click();
+  const notice = page.getByRole("main").getByRole("alert");
+  await expect(notice).toHaveText("This supplier is retired");
+
+  await page.getByRole("link", { name: "← Purchase orders" }).click();
+  await page.getByRole("link", { name: "Suppliers" }).click();
+  await supplierRow(page, "Acme").getByRole("button", { name: "Restore" }).click();
+  await expect(supplierRow(page, "Acme")).toContainText("Active");
+  await page.getByRole("link", { name: "← Purchase orders" }).click();
+  await purchaseRow(page, 1).getByRole("link").click();
+  await expect(purchaseHeading(page, 1)).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await page.getByRole("button", { name: "Order", exact: true }).click();
+  await expect(page.getByText("Purchase order 1 ordered")).toBeVisible();
+});
+
 test("suppliers: those in use come first, from the first look at them", async ({ browser, baseURL, request }) => {
   await freshBusiness(request);
   const acme = await addSupplier(request, { name: "Acme" });

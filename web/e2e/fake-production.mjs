@@ -26,7 +26,7 @@ export function fakeProduction(db, { send, problem, field, pageOf, now, actor, r
 
   const taken = (lines) => JSON.stringify(lines.filter(({ used }) => used > 0).map((l) => [l.ingredientVariantId, l.used]).sort((a, b) => a[0] - b[0]));
   const same = (run, asked) =>
-    ["variantId", "produced", "forDate", "expiresOn"].every((name) => run[name] === asked[name]) && run.lotCode.toLowerCase() === asked.lotCode.toLowerCase() && taken(run.lines) === taken(asked.lines);
+    ["variantId", "produced", "forDate", "lotCode", "expiresOn"].every((name) => run[name] === asked[name]) && taken(run.lines) === taken(asked.lines);
 
   /** What is wrong with the figures, as the field and its message, or null. */
   function figureProblem({ variantId, produced, lines }) {

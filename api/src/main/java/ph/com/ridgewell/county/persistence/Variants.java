@@ -90,22 +90,23 @@ public class Variants {
 
   /** Gives a product one more variant, or its first, with its base selling unit at this price. */
   Results.Variant add(Product product, String label, BigDecimal price) {
-    var variant = new ProductVariant();
-    variant.tenantId = product.tenantId;
-    variant.productId = product.id;
-    variant.label = label;
-    variant.persist();
+    var variant = added(product, label);
     sellingUnits.addBase(product, variant, price);
     return view(variant);
   }
 
   /** Gives a product that is not for sale its first variant, with a base selling unit to match. */
   void addNotForSale(Product product) {
+    sellingUnits.addUnpricedBase(product, added(product, ""));
+  }
+
+  private static ProductVariant added(Product product, String label) {
     var variant = new ProductVariant();
     variant.tenantId = product.tenantId;
     variant.productId = product.id;
+    variant.label = label;
     variant.persist();
-    sellingUnits.addUnpricedBase(product, variant);
+    return variant;
   }
 
   /** Refuses an empty label where a product has this many variants, unless that is one. */

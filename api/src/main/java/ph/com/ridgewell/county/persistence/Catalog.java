@@ -84,6 +84,11 @@ public class Catalog {
     var unit = unit(product, input.unitId());
     write(product, unit, input.name(), input.minOrderQuantity());
     variants.add(product, "", Money.price(input.price()));
+    return created(caller, at, product);
+  }
+
+  /** Records a product just created, and answers it. */
+  private Results.Product created(Caller caller, Instant at, Product product) {
     var saved = view(product);
     auditLog.record(
         caller,
@@ -102,14 +107,7 @@ public class Catalog {
     product.tenantId = caller.tenantId();
     write(product, unit(product, input.unitId()), input.name(), null);
     variants.addNotForSale(product);
-    var saved = view(product);
-    auditLog.record(
-        caller,
-        Times.now(clock),
-        Audit.Action.PRODUCT_CREATED,
-        Audit.Target.product(saved.id()),
-        AuditChanges.created(saved));
-    return saved;
+    return created(caller, Times.now(clock), product);
   }
 
   @Transactional

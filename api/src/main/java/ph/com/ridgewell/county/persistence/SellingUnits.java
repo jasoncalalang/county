@@ -57,26 +57,28 @@ public class SellingUnits {
 
   /** Gives a new variant its base selling unit, on its product's unit. */
   void addBase(Product product, ProductVariant variant, BigDecimal price) {
+    save(base(product, variant, price));
+  }
+
+  /** The same with no price, so not on sale. */
+  void addUnpricedBase(Product product, ProductVariant variant) {
+    var base = base(product, variant, BigDecimal.ZERO);
+    base.active = false;
+    save(base);
+  }
+
+  private static SellingUnit base(Product product, ProductVariant variant, BigDecimal price) {
     var base = new SellingUnit();
     base.tenantId = product.tenantId;
     base.variantId = variant.id;
     base.unitId = product.unitId;
     base.contains = 1;
     base.price = price;
-    base.persist();
-    SellingUnit.flush();
+    return base;
   }
 
-  /** The same with no price, so not on sale. */
-  void addUnpricedBase(Product product, ProductVariant variant) {
-    var base = new SellingUnit();
-    base.tenantId = product.tenantId;
-    base.variantId = variant.id;
-    base.unitId = product.unitId;
-    base.contains = 1;
-    base.price = BigDecimal.ZERO;
-    base.active = false;
-    base.persist();
+  private static void save(SellingUnit sellingUnit) {
+    sellingUnit.persist();
     SellingUnit.flush();
   }
 
@@ -100,8 +102,7 @@ public class SellingUnits {
     bigger.unitId = unit.id;
     bigger.contains = input.contains();
     bigger.price = Money.price(input.price());
-    bigger.persist();
-    SellingUnit.flush();
+    save(bigger);
     var added = view(bigger, variant, unit);
     auditLog.record(
         caller,

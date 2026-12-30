@@ -51,6 +51,16 @@ final class LotApi {
     return receive(variant, receipt(reason, quantity, code, expiresOn, null, UUID.randomUUID()));
   }
 
+  /** Writes goods off from a lot: the body is an adjustment's. */
+  static Response remove(long lot, String body) {
+    return post("/api/lots/" + lot + "/removals", body);
+  }
+
+  /** The same with no note and a key of its own. */
+  static Response remove(long lot, String reason, String quantity) {
+    return remove(lot, StockApi.adjustment(reason, quantity, null, UUID.randomUUID()));
+  }
+
   static Response list(long variant) {
     return given().basePath("").get("/api/stock/" + variant + "/lots");
   }

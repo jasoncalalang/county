@@ -649,6 +649,7 @@ class StaffAccessApiTest {
           .replace("{tierId}", String.valueOf(w.tier));
     if (path.startsWith("/api/stock/"))
       return path.replace("{variantId}", String.valueOf(w.variant));
+    if (path.startsWith("/api/lots/")) return path.replace("{lotId}", String.valueOf(w.lot));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
     if (path.startsWith("/api/units/")) return path.replace("{id}", String.valueOf(w.unit));
     if (path.startsWith("/api/resellers/")) return path.replace("{id}", String.valueOf(w.reseller));
@@ -778,7 +779,8 @@ class StaffAccessApiTest {
             "/api/"
                 + parts[1]
                     .replace("{id}", String.valueOf(w.product))
-                    .replace("{variantId}", String.valueOf(w.variant)));
+                    .replace("{variantId}", String.valueOf(w.variant))
+                    .replace("{lotId}", String.valueOf(w.lot)));
   }
 
   @Test
@@ -878,8 +880,11 @@ class StaffAccessApiTest {
   }
 
   /** Plan PI12, Z2: what every member does with lots. */
-  private static final List<String> LOTS = 
-      List.of("GET stock/{variantId}/lots", "POST stock/{variantId}/lots");
+  private static final List<String> LOTS =
+      List.of(
+          "GET stock/{variantId}/lots",
+          "POST stock/{variantId}/lots",
+          "POST lots/{lotId}/removals");
 
   /** Tracks the world's variant by lot, with 10 of it in its lot. */
   private void trackByLot(World w) throws SQLException {

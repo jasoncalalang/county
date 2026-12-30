@@ -94,6 +94,7 @@ final class AuditTable {
     rows.put("POST stock/{variantId}/adjustments", STOCK_MOVEMENT);
     rows.put("POST stock/{variantId}/counts", STOCK_MOVEMENT);
     rows.put("POST stock/{variantId}/lots", STOCK_MOVEMENT);
+    rows.put("POST lots/{lotId}/removals", STOCK_MOVEMENT);
     rows.put(
         "POST tenants",
         "creates the business: business.owner_user_id records who, and there is no log before it");

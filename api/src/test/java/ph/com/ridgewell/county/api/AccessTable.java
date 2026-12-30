@@ -51,6 +51,7 @@ final class AccessTable {
           "POST stock/{variantId}/counts",
           "GET stock/{variantId}/lots",
           "POST stock/{variantId}/lots",
+          "POST lots/{lotId}/removals",
           "GET price-tiers",
           "GET resellers",
           "POST resellers",
@@ -164,6 +165,8 @@ final class AccessTable {
           StockApi.adjustment("received", "5", "Walk", UUID.randomUUID());
       case "POST stock/{variantId}/lots" ->
           LotApi.receipt("received", "5", "Walk", null, "Walk", UUID.randomUUID());
+      case "POST lots/{lotId}/removals" ->
+          StockApi.adjustment("damaged", "5", "Walk", UUID.randomUUID());
       case "PUT stock/{variantId}/reorder-point" -> "{\"reorderPoint\":10}";
       case "POST stock/{variantId}/counts" -> StockApi.counted("5", "0", "Walk", UUID.randomUUID());
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";

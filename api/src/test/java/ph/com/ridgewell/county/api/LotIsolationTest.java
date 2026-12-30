@@ -89,4 +89,25 @@ class LotIsolationTest {
     assertEquals(List.of("A1 2027-02-20 15"), LotApi.lots(b.shop().small()));
     assertEquals(ofA, stored(a));
   }
+
+  // A lot leads to its variant by itself: this tenant's to this tenant's level only.
+  @Test
+  @TestSecurity(
+      user = "lot-iso-lot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-lot")})
+  void aLotOfAnotherBusinessIsNotChanged() throws SQLException {
+    var b = shop("lot-iso-lot");
+    var a = another();
+    var ofA = stored(a);
+    var ofB = stored(b);
+    for (long lot : new long[] {a.lot(), Long.MAX_VALUE}) notFound(LotApi.remove(lot, "lost", "1"));
+    assertEquals(ofA, stored(a));
+    assertEquals(ofB, stored(b));
+    LotApi.remove(b.lot(), "lost", "1")
+        .then()
+        .statusCode(201)
+        .body("level.id", is((int) b.shop().small()));
+    assertEquals(ofA, stored(a));
+  }
 }

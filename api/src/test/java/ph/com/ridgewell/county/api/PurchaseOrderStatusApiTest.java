@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
@@ -265,5 +266,55 @@ class PurchaseOrderStatusApiTest {
         .then()
         .statusCode(201)
         .body("number", is(4));
+  }
+
+  // C2
+  @Test
+  @TestSecurity(
+      user = "po-closed-by",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-closed-by")})
+  void theOwnerSeesWhoClosedAPurchaseOrderAndWhen() throws SQLException {
+    var s = shop("po-closed-by");
+    long received = orderedId(order(s.supplier(), s.tenSacks()));
+    long closed = orderedId(order(s.supplier(), s.tenSacks()));
+    long cancelled = orderId(order(s.supplier(), s.tenSacks()));
+    long open = orderedId(order(s.supplier(), s.tenSacks()));
+    try (Connection c = source.getConnection()) {
+      long staff = TestOwners.addStaff(c, s.tenant(), "po-closed-by-staff");
+      TestSql.execute(c, "UPDATE app_user SET display_name = 'Ana' WHERE id = ?", staff);
+      TestSql.execute(
+          c, "UPDATE app_user SET display_name = 'Jo' WHERE id = ?", owner(s));
+      // As a receipt of the rest leaves it.
+      TestSql.execute(
+          c,
+          "UPDATE purchase_order SET status = 'closed', closed_by_user_id = ?, closed_at ="
+              + " '2027-01-05T06:00:00Z' WHERE id = ?",
+          staff,
+          received);
+    }
+    readOrder(received)
+        .then()
+        .statusCode(200)
+        .body("status", is("closed"))
+        .body("closedByName", is("Ana"))
+        .body("closedByRole", is("staff"))
+        .body("closedAt", is("2027-01-05T06:00:00Z"));
+    closeOrder(closed)
+        .then()
+        .statusCode(200)
+        .body("closedByName", is("Jo"))
+        .body("closedByRole", is("owner"));
+    cancelOrder(cancelled)
+        .then()
+        .statusCode(200)
+        .body("closedByName", is("Jo"))
+        .body("closedByRole", is("owner"));
+    readOrder(open)
+        .then()
+        .body("$", hasKey("closedByName"))
+        .body("closedByName", nullValue())
+        .body("$", hasKey("closedByRole"))
+        .body("closedByRole", nullValue());
   }
 }

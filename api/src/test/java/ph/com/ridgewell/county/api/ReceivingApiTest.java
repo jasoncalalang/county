@@ -731,4 +731,58 @@ class ReceivingApiTest {
         .body("detail", is("Idempotency key already used"))
         .body("$", not(hasKey("receipts")));
   }
+
+  // C2
+  @Test
+  @TestSecurity(
+      user = "receive-rest",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-rest")})
+  void whoeverReceivesTheRestClosesThePurchaseOrder() throws SQLException {
+    var s = shopOf("receive-rest");
+    long flour = flourToCome(s, "0");
+    long order = orderOf(flour);
+    long pieces;
+    try (Connection c = source.getConnection()) {
+      pieces = PurchaseFixtures.line(c, order, s.shop().small(), s.crate(), 24, "2");
+    }
+    receive(order, receipt(came(flour, "250", "0")))
+        .then()
+        .statusCode(201)
+        .body("status", is("ordered"))
+        .body("progress", is("partly"));
+    clock.pin(manila("2027-01-06T09:30:00"));
+    var last = receipt(came(pieces, "48", "0"));
+    var closed =
+        receive(order, last)
+            .then()
+            .statusCode(201)
+            .body("status", is("closed"))
+            .body("progress", is("fully"))
+            .body("lines.outstanding", contains(0, 0))
+            .body("receipts", hasSize(2))
+            .extract()
+            .asString();
+    receiving("").then().body("items", hasSize(0));
+    assertEquals(closed, toReceive(order).then().statusCode(200).extract().asString());
+    var before = stored(s);
+    assertEquals(closed, receive(order, last).then().statusCode(200).extract().asString());
+    receive(order, receipt(came(pieces, "1", "48")))
+        .then()
+        .statusCode(409)
+        .body("detail", is("This purchase order is now closed"));
+    assertEquals(before, stored(s));
+    try (Connection c = source.getConnection()) {
+      var row =
+          TestSql.one(
+              c,
+              "SELECT o.closed_at, e.subject FROM purchase_order o JOIN external_identity e ON"
+                  + " e.user_id = o.closed_by_user_id WHERE o.id = ?",
+              order);
+      assertEquals("receive-rest", row.get("subject"));
+      assertEquals(
+          manila("2027-01-06T09:30:00"), ((java.sql.Timestamp) row.get("closed_at")).toInstant());
+      assertEquals(List.of(), AuditRows.entries(c, s.tenant()));
+    }
+  }
 }

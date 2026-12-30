@@ -6,6 +6,8 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.RecipeApi.createNotForSale;
 import static ph.com.ridgewell.county.api.RecipeApi.notForSale;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.edit;
+import static ph.com.ridgewell.county.api.SellingUnitApiTest.priced;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -17,6 +19,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -140,5 +143,51 @@ class NotForSaleApiTest {
     assertEquals(before, stored(s));
     assertEquals(ofOther, stored(other));
     createNotForSale(notForSale("Flour", kilo)).then().statusCode(201);
+  }
+
+  private RecipeShop recipeShop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return RecipeShop.make(c, subject);
+    }
+  }
+
+  /** The units a product is stored with, as {@code "name contains price active"}. */
+  private List<String> sold(long product) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return SellingUnitFixtures.of(c, product);
+    }
+  }
+
+  // A42
+  @Test
+  @TestSecurity(
+      user = "not-for-sale-price-alone",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "not-for-sale-price-alone")})
+  void aPriceAloneIsRefusedWhileAUnitHasNeverHadOne() throws SQLException {
+    var pork = recipeShop("not-for-sale-price-alone").pork();
+    for (String body :
+        List.of(
+            "{\"price\":50}", "{\"price\":50,\"active\":null}", "{\"price\":50,\"active\":false}")) {
+      edit(pork.product(), pork.unit(), body)
+          .then()
+          .statusCode(422)
+          .body("errors", is(Map.of("active", "Put it on sale to give it a price")));
+      assertEquals(List.of("Kilo 1 0.00 false"), sold(pork.product()), body);
+    }
+  }
+
+  // A42
+  @Test
+  @TestSecurity(
+      user = "not-for-sale-retired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "not-for-sale-retired")})
+  void aRetiredUnitThatWasOnceSoldTakesAPriceAlone() throws SQLException {
+    var pork = recipeShop("not-for-sale-retired").pork();
+    edit(pork.product(), pork.unit(), priced("50", true)).then().statusCode(200);
+    edit(pork.product(), pork.unit(), priced("50", false)).then().statusCode(200);
+    edit(pork.product(), pork.unit(), "{\"price\":55}").then().statusCode(200);
+    assertEquals(List.of("Kilo 1 55.00 false"), sold(pork.product()));
   }
 }

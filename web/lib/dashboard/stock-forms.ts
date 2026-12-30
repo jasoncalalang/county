@@ -23,7 +23,7 @@ export type Read<T> = { ok: true; input: T } | { ok: false; errors: StockErrors 
 export type StockSave<T> =
   | { kind: "saved"; result: T }
   | { kind: "refused"; errors: StockErrors }
-  /** The figures it was opened with are not the ones now: it shows these, and the next save goes by them. */
+  /** A conflict: it shows the figures now and why, a figure that moved or else a rule, and the next save goes by them. */
   | { kind: "changed"; stock: ProductStockView; message: string }
   /** Tracking was started or stopped meanwhile: there is nothing left to save. */
   | { kind: "over"; message: string };
@@ -31,9 +31,10 @@ export type StockSave<T> =
 type Unkeyed<T> = Omit<T, "idempotencyKey">;
 type StockApi = Pick<Verbs, "get" | "post" | "put">;
 
-export const REASONS: { label: string; reasons: { reason: AdjustmentReason; label: string }[] }[] = [
+export const REASONS: { label: string; adds: boolean; reasons: { reason: AdjustmentReason; label: string }[] }[] = [
   {
     label: "Adds to stock",
+    adds: true,
     reasons: [
       { reason: "received", label: "Received" },
       { reason: "returned", label: "Returned by a reseller" },
@@ -41,6 +42,7 @@ export const REASONS: { label: string; reasons: { reason: AdjustmentReason; labe
   },
   {
     label: "Takes from stock",
+    adds: false,
     reasons: [
       { reason: "damaged", label: "Damaged" },
       { reason: "spoiled", label: "Spoiled" },
@@ -50,9 +52,9 @@ export const REASONS: { label: string; reasons: { reason: AdjustmentReason; labe
   },
 ];
 
-/** The reasons a variant's stock may be adjusted for. */
+/** The reasons a variant's stock may be adjusted for: with lots on, goods in name a lot in a form of their own. */
 export function adjustReasons({ lotsTracked }: Pick<ProductStockView, "lotsTracked">): typeof REASONS {
-  throw new Error(`Not written yet: ${lotsTracked}`);
+  return lotsTracked ? REASONS.filter(({ adds }) => !adds) : REASONS;
 }
 
 const MAX_NOTE = 200;
@@ -169,13 +171,13 @@ async function saveMovement(api: StockApi, key: SaveKey, stock: ProductStockView
     if (!change.level) throw new Error("The answer does not hold the level");
     return change;
   };
-  const outcome = await save(api, stock, true, send, (now) => onHandNow(now, variantId));
+  const outcome = await save(api, stock, true, send, (now) => onHandNow(stock, now, variantId));
   if (outcome.kind !== "refused") key.settled();
   return outcome;
 }
 
 export function saveReorderPoint(api: StockApi, stock: ProductStockView, variantId: number, input: ReorderPointInput): Promise<StockSave<StockRowView>> {
-  return save(api, stock, true, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, input), (now) => onHandNow(now, variantId));
+  return save(api, stock, true, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, input), (now) => onHandNow(stock, now, variantId));
 }
 
 export function startTracking(api: StockApi, stock: ProductStockView, input: StockStartInput): Promise<StockSave<ProductStockView>> {
@@ -185,37 +187,44 @@ export function startTracking(api: StockApi, stock: ProductStockView, input: Sto
     stock,
     false,
     () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/start`, input),
-    (now) => `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`,
+    (now) => (promised(now) === promised(stock) ? null : `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`),
   );
 }
 
 export function stopTracking(api: StockApi, stock: ProductStockView): Promise<StockSave<ProductStockView>> {
-  return save(api, stock, true, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/stop`), () => TRY_AGAIN);
+  return save(api, stock, true, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/stop`), () => null);
 }
 
-const onHandNow = (stock: ProductStockView, variantId: number) =>
-  `On hand is now ${variantIn(stock, variantId)?.onHand}. It changed since you opened this, or an earlier save went through: check before saving again.`;
+/** What a variant has on hand now, when that is not what the dialog showed. */
+function onHandNow(shown: ProductStockView, now: ProductStockView, variantId: number): string | null {
+  const onHand = variantIn(now, variantId)?.onHand;
+  if (onHand === variantIn(shown, variantId)?.onHand) return null;
+  return `On hand is now ${onHand}. It changed since you opened this, or an earlier save went through: check before saving again.`;
+}
 
 /**
  * Sends a save of a product that is to be tracked, or not yet. After a conflict the product's stock
- * is read again and that decides: the sentence of a refusal is never read for a figure.
+ * is read again and that decides: the sentence of a refusal is never read for a figure. It is shown
+ * when no figure the dialog showed has moved, for then the refusal is a rule.
  */
 async function save<T>(
   api: StockApi,
   stock: ProductStockView,
   tracked: boolean,
   send: () => Promise<T>,
-  changed: (now: ProductStockView) => string,
+  moved: (now: ProductStockView) => string | null,
 ): Promise<StockSave<T>> {
+  let rule: string;
   try {
     return { kind: "saved", result: await send() };
   } catch (error) {
     if (!hasStatus(error, 409)) return { kind: "refused", errors: refusal(error, stock) };
+    rule = error.problem.detail ?? TRY_AGAIN;
   }
   try {
     const now = await stockOf(api, stock.productId);
     if (now.tracked !== tracked) return { kind: "over", message: `${now.productName} is ${tracked ? "no longer" : "already"} tracked.` };
-    return { kind: "changed", stock: now, message: changed(now) };
+    return { kind: "changed", stock: now, message: moved(now) ?? rule };
   } catch (error) {
     return { kind: "refused", errors: refusal(error, stock) };
   }

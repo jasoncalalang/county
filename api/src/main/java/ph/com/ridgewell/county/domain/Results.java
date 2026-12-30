@@ -138,6 +138,21 @@ public final class Results {
   /** What a movement made by hand left of a variant, and the movement. */
   public record StockChange(StockRow level, StockMovement movement) {}
 
+  /**
+   * Goods of a variant with one code, empty for none, and one expiry date, null for none: how much
+   * of it there is, whether it is expired, and how many days it is good after today.
+   */
+  public record Lot(
+      long id,
+      long variantId,
+      String code,
+      LocalDate expiresOn,
+      BigDecimal onHand,
+      boolean expired,
+      Integer daysLeft) {}
+
+  public record Lots(List<Lot> items) {}
+
   /** A unit a product is sold by, with how many of its base unit it contains and its own price. */
   public record SellingUnit(
       long id,

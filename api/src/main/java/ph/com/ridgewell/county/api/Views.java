@@ -195,6 +195,25 @@ public final class Views {
   @Schema(name = "StockChangeView", description = "What a movement left, and the movement")
   public record StockChange(StockRow level, StockMovement movement) {}
 
+  @Schema(name = "LotView", description = "Goods of a variant with one code and one expiry date")
+  public record Lot(
+      long id,
+      long variantId,
+      @Schema(description = "As typed off the pack, empty for none") String code,
+      @Schema(format = "date", nullable = true, description = "The last day it is good; null for none")
+          String expiresOn,
+      @Schema(description = "In the product's base unit") BigDecimal onHand,
+      @Schema(description = "Whether its last day was before today, in Manila") boolean expired,
+      @Schema(
+              nullable = true,
+              description = "Days it is good after today; below 0 once expired, null for no date")
+          Integer daysLeft) {}
+
+  @Schema(name = "LotsView")
+  public record Lots(
+      @Schema(description = "Those with stock, the first to expire first and the undated last")
+          List<Lot> items) {}
+
   @Schema(name = "SellingUnitView", description = "A unit a product is sold by")
   public record SellingUnit(
       long id,

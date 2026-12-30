@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -43,7 +44,7 @@ public final class LotRules {
 
   /** How many days it is good after today, below 0 once expired; null for no date. */
   public static Integer daysLeft(LocalDate expiresOn, LocalDate today) {
-    throw new UnsupportedOperationException();
+    return expiresOn == null ? null : (int) ChronoUnit.DAYS.between(today, expiresOn);
   }
 
   /**

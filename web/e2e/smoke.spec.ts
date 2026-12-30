@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectCountyIcons } from "./icons";
 
 test("home page renders", async ({ page }) => {
   await page.goto("/");
@@ -23,6 +24,20 @@ for (const width of [390, 1280]) {
     await expect(page).toHaveTitle("county");
   });
 }
+
+test("signed out, the sign-in page has county's icons", async ({ page, request }) => {
+  await page.goto("/");
+
+  await expectCountyIcons(page, request);
+});
+
+// An SVG it answered would be a document of our origin: it stays closed to them (images.dangerouslyAllowSVG is not set).
+test("the image optimiser answers no SVG", async ({ request }) => {
+  const response = await request.get("/_next/image?url=%2Ficon.svg&w=32&q=75");
+
+  expect(response.status()).toBeGreaterThanOrEqual(400);
+  expect(response.headers()["content-type"] ?? "").not.toMatch(/^image\//);
+});
 
 test("healthz answers ok", async ({ request }) => {
   const response = await request.get("/healthz");

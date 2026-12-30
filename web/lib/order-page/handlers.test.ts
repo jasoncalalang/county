@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import type { CatalogView, OrderView } from "../api-types";
+import { ICON_PATH } from "../brand";
 import { cancelOrder, placeOrder, showOrder, showPriceList } from "./handlers";
 
 const TOKEN = "AbCdEfGhIjKlMnOpQrStUv";
@@ -209,6 +210,18 @@ describe("price list", () => {
     expect(response.status).toBe(404);
     expect(page).toContain("This link is no longer active.");
     expect(page).not.toContain("Nena");
+  });
+
+  test.each([["the price list", TOKEN], ["the page of an unknown link", "nope"]])("%s has county's tab icon, which cannot tell the order link", async (_, token) => {
+    const page = await (await showPriceList(token, fakeFetch)).text();
+
+    const links = [...page.matchAll(/<link\b[^>]*>/g)];
+    expect(links.map(([tag]) => tag)).toEqual([`<link rel="icon" href="${ICON_PATH}" type="image/svg+xml">`]);
+    // One path of our own origin: no scheme, no host, no token.
+    expect(ICON_PATH).toMatch(/^\/[a-z.]+$/);
+    const noReferrer = page.indexOf('<meta name="referrer" content="no-referrer">');
+    expect(noReferrer).toBeGreaterThan(-1);
+    expect(links[0].index).toBeGreaterThan(noReferrer);
   });
 
   test("an empty price list says to contact the supplier instead of the form", async () => {

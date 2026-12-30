@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Response } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { E2E_AUTH_SECRET } from "../playwright.config";
+import { expectCountyIcons } from "./icons";
 
 test.skip(Boolean(process.env.E2E_BASE_URL), "needs the fake API");
 test.describe.configure({ mode: "serial" });
@@ -2615,6 +2616,32 @@ test("the app bar keeps the business name whole beside every owner link, from 90
     }
     await expectFits(page, `Orders at ${width} px`);
     await page.context().close();
+  }
+});
+
+test("a dashboard page has county's icons", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
+
+  await expectCountyIcons(page, request);
+});
+
+test("the reseller's pages have county's tab icon, and keep their titles and their link to themselves", async ({ page, request }) => {
+  const [link] = await freshBusiness(request, STAFF_SEED);
+  for (const [address, title] of [
+    [link, "Nena's Longganisa"],
+    ["/order/no-such-link", "This link is no longer active"],
+  ]) {
+    const response = await page.goto(address);
+    await expect(page).toHaveTitle(title);
+    expect(response!.headers()["referrer-policy"]).toBe("no-referrer");
+
+    await expect(page.locator('link[rel="icon"]')).toHaveCount(1);
+    const icon = await request.get((await page.locator('link[rel="icon"]').getAttribute("href"))!, { maxRedirects: 0 });
+    expect(icon.status()).toBe(200);
+    expect(icon.headers()["content-type"]).toBe("image/svg+xml");
   }
 });
 

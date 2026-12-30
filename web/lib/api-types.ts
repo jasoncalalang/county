@@ -884,6 +884,55 @@ export interface SupplierEditInput extends SupplierInput {
   active?: boolean;
 }
 
+export type PurchaseOrderStatus = "draft" | "ordered" | "closed" | "cancelled";
+
+/** A purchase order as the list says it (plan PI14). */
+export interface PurchaseOrderRowView {
+  id: number;
+  /** Runs from 1 in each business. */
+  number: number;
+  status: PurchaseOrderStatus;
+  supplierName: string;
+  /** `yyyy-MM-dd`, or null for none. */
+  expectedOn: string | null;
+  total: number;
+  createdAt: string;
+}
+
+/** What is bought of a variant, as it was called when the draft was last saved. */
+export interface PurchaseOrderLineView {
+  id: number;
+  variantId: number;
+  productName: string;
+  /** Empty for a product with one variant. */
+  variantLabel: string;
+  /** The unit it is bought in, and whether that takes fractions. */
+  unitId: number;
+  unitName: string;
+  fractional: boolean;
+  /** How much of the product's own unit one of that unit contains. */
+  contains: number;
+  baseUnitName: string;
+  quantity: number;
+  /** Of one of the unit it is bought in. */
+  cost: number;
+  total: number;
+  /** The quantity in the product's own unit. */
+  baseQuantity: number;
+}
+
+/** What is ordered of a supplier. Only the owner reads one. */
+export interface PurchaseOrderView extends PurchaseOrderRowView {
+  /** One more at each save of the draft: ordering names the one that was read. */
+  revision: number;
+  supplierId: number;
+  note: string;
+  orderedAt: string | null;
+  /** When it was closed or cancelled. */
+  closedAt: string | null;
+  lines: PurchaseOrderLineView[];
+}
+
 /** The areas of the audit log, as `GET /audit-log?area=` takes them. */
 export type AuditArea = "catalog" | "resellers" | "settings" | "staff" | "quotes";
 

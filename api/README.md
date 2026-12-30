@@ -80,7 +80,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 44 operations are `MEMBER` (the owner or a staff member of the business); 46 are `OWNER` only (the 11 before staff,
+verified token; 44 operations are `MEMBER` (the owner or a staff member of the business); 57 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -90,8 +90,9 @@ the four staff operations below, `GET /audit-log`, the five of the delivery cale
 `PUT /products/{id}/selling-units/{sellingUnitId}`, and `PUT` and `DELETE` on that path's `/tier-prices/{tierId}`, the two of
 variants: `POST /products/{id}/variants` and `PUT /products/{id}/variants/{variantId}`, three of stock:
 `POST /products/{id}/stock-tracking/start` and `/stop` and `PUT /stock/{variantId}/reorder-point`, three of lots:
-`POST /products/{id}/lot-tracking/start` and `/stop` and `PUT /lots/{lotId}`, and three of recipes: `POST /products/not-for-sale`, and `PUT` and
-`DELETE /products/{id}/variants/{variantId}/recipe`). A caller
+`POST /products/{id}/lot-tracking/start` and `/stop` and `PUT /lots/{lotId}`, three of recipes: `POST /products/not-for-sale`, and `PUT` and
+`DELETE /products/{id}/variants/{variantId}/recipe`, and the eleven of purchasing: `GET` and `POST /suppliers`, `PUT /suppliers/{id}`,
+`GET /suppliers/{id}/last-lines`, `GET` and `POST /purchase-orders`, `GET` and `PUT /purchase-orders/{id}`, and `POST` on that path's `/order`, `/close` and `/cancel`). A caller
 with no business is `404` on a `MEMBER` or `OWNER` operation, a staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -119,12 +120,13 @@ it, or delete the `staff_member` rows first. Neither rollback starts, and H3 doe
 were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
 have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
 
-Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 39 kinds of change
+Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 46 kinds of change
 are recorded (`Audit.Action`: a product's or a price tier's creation and edit, a tier price set or cleared, a reseller's tier,
 creation, edit, block, unblock, link reissue and delivery days, the settings and the ordering hours, the cut-off by day, a day
 without delivery added or removed, a staff invitation, its cancellation, a join and a removal, a quote's creation, send and
 cancel, the creation and edit of a unit, a selling unit and a variant, the start and the stop of a product's stock tracking and of its lot
-tracking, a variant's reorder point, the saving and the removal of a recipe, and the correction of a lot, whose entry always has the lot's code and date before and after, equal or not, since it
+tracking, a variant's reorder point, the saving and the removal of a recipe, the creation and edit of a supplier, the creation, edit, ordering, closing and cancelling of a
+purchase order, and the correction of a lot, whose entry always has the lot's code and date before and after, equal or not, since it
 names only the variant), each with the actor's user id, the time and, where values changed,
 one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
@@ -134,20 +136,20 @@ Orders and delivery reports are not recorded here: `order_event` and the report'
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
 action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller, quote, unit, selling
-unit and variant an entry names, and a change's entry, are composite foreign keys inside the entry's business; the actor and a removed staff
+unit, variant, supplier and purchase order an entry names, and a change's entry, are composite foreign keys inside the entry's business; the actor and a removed staff
 member are plain foreign keys to `app_user`, and the invitation id has no key, since an invitation is deleted when it is
 cancelled or accepted. `GET /audit-log?limit=&after=&area=` is `OWNER` only: `{items, nextCursor}`, newest first by
 entry id, 50 by default and at most 200, `after` the previous page's `nextCursor`; `area` is exactly `catalog`, `resellers`,
-`settings`, `staff` or `quotes`, and anything else, empty included, is 422 on `area`; `q` is ignored. An entry
+`settings`, `staff`, `quotes` or `purchasing`, and anything else, empty included, is 422 on `area`; `q` is ignored. An entry
 (`AuditEntryView`) names the actor by display name and computed role (`owner` or `staff`; the screen shows both, since the
 name is the person's own and can change after the fact), and the product, tier, reseller, unit, quote
-number and removed member it refers to by their names now, with the label now of the variant it is about (`variantLabel`, also for a
+number, supplier (`supplierName`), purchase order (`purchaseOrderNumber`) and removed member it refers to by their names now, with the label now of the variant it is about (`variantLabel`, also for a
 price of one of its selling units); it lists only the actions and fields this release knows, so entries a
 later release wrote are left out. The rule for new work: every mutation of the contract has a row in `AuditTable` (the test
 fails the build without one), either the actions it records, with its `AuditLog` call in the service's transaction and its
 sentence in `web/lib/dashboard/audit.ts`, or a reason it records none.
 Personal data: the log is kept as long as the business, with no purge. It stores user ids, invitation ids and the business's own
-values only: a reseller's name and mobile number are recorded as changed with no value, and no token, link, email address or
+values only: a reseller's name and mobile number, and a supplier's name and how to reach it, are recorded as changed with no value, a purchase order's entry says no cost and no field, and no token, link, email address or
 display name is stored; names are joined when the log is read.
 Deploy note: changes made while a previous release runs (after a rollback, or on an old pod during a rollout) are not recorded,
 and the log does not show the gap; nothing before this release is recorded. The previous release, built from H3 on, starts on
@@ -290,7 +292,7 @@ row without one is a 422 on `unitId` ("Choose a unit"), and a `unit` with one of
 read. An unknown id is 404, a retired unit 422 on `unitId` ("This unit is retired") unless
 the product is on it already, and a change of unit is 409 ("Unit cannot change after ordering") once an order or a quote has a line of
 the product, or ("Unit cannot change once stock has been counted") once any variant's stock was (Stock, below), or ("Unit cannot change while a recipe makes or uses this
-product") while one does (Recipes, below). `ProductView` has `unit` (the name now), `unitId` and `fractional`.
+product") while one does (Recipes, below), or ("Unit cannot change once the product is on a purchase order") once a line of one, a draft's and a cancelled one's too, is of it (Purchasing, below). `ProductView` has `unit` (the name now), `unitId` and `fractional`.
 A line of an order, a quote or a delivery report captures the unit's name and `fractional` when it is written (ADR 0012), and
 the views, the received-quantity rule and the orders file read the line, so a rename changes no document and a quote accepted
 later is judged as it was made. The production run has one row for each variant, under its product's base unit's name now; lines that took
@@ -506,6 +508,20 @@ is not that of its lines. `ingredients` is what is left takes: an ingredient tha
 `GET /production-runs?limit=&after=` has the runs newest first, without their lines, and `GET /production-runs/{id}` one of them; another business's is 404. No run is changed or removed. A count mends the stock after a mistake, and nothing mends the day: a run typed as 96
 when 60 were made for a date leaves `made` 96 and `left` 0 there, whatever is counted. One typed too low is made good by a second run of the rest.
 Deploy note: V24 is expand-only, and the recipes release starts on it, see `deploy/README.md`, "Rolling back from the production runs release". Keep `V24__production_runs.sql` unchanged on `main`.
+
+Purchasing (PI14 PR A; V25 `supplier`, `purchase_order`, `purchase_order_line`, `business.next_purchase_number`): who the business buys from and what it orders of them. The eleven operations are
+`OWNER` only, in `OwnerSupplierResource` and `OwnerPurchaseOrderResource`; staff are 403. Nothing here moves stock, and county sends nothing to a supplier: the dashboard prints a purchase order or copies it as text.
+A supplier is `{name, contactName, mobile, email, address, note}`, of which only the name is needed: a name of at most 80 characters, which no other active supplier has in any case (409 "An active supplier already has this name"), a Philippine
+mobile number, a plain email address, and an address and a note of at most 200. What is left out or null is none; an empty `mobile` or `email` is a 422. A business has at most 200, retired ones counted (409). `GET /suppliers` answers all of them
+by name, retired ones too; `PUT /suppliers/{id}` takes the whole of one and `active`, which keeps the stored state when it is left out. A retired one takes no new purchase order and keeps those it has. No refusal repeats what was typed, and neither a mobile nor an email is logged.
+`POST /purchase-orders` takes `{supplierId, expectedOn, note, lines: [{variantId, unitId, contains, quantity, cost}], idempotencyKey}` and answers 201 with a draft, which has the business's next number from 1. `lines` has 1 to 50 items, each variant once, of a product
+for sale or not. A line is bought in an active unit of the business, or in the product's own even when that is retired, and says how much of the product's own unit one contains, 1 to 1000 and 1 for the own unit; a unit that takes fractions cannot contain a product
+counted whole. `quantity` is 0.001 to 9999, whole where the unit is, and `cost` is 0 or more, for one of that unit, with up to 2 decimals. A line's total is rounded half up and the order's is their sum, at most 9,999,999,999.99. `expectedOn` is none, or from a year back to two years ahead.
+The names, units and figures of the lines are kept as they were when the draft was last saved. The key sent again is **200, not 201**, with the purchase order as it is now, whatever the body says: the client compares them, since later figures under a used key are not saved.
+`PUT /purchase-orders/{id}` replaces the whole of a draft and raises its `revision`; the last save wins. `POST .../order` takes `{revision}`, the one the owner was shown, and is 409 when the draft was saved since or its supplier is retired. From then on nothing of it changes. `POST .../close` ends an
+ordered one, `POST .../cancel` a draft or an ordered one, and its number is not used again; every other move is 409 "This purchase order is now ..." and changes nothing.
+`GET /purchase-orders?limit=&after=&status=` has them newest first, without lines. `GET /suppliers/{id}/last-lines` has, for each variant, its unit, content and cost on the newest purchase order of that supplier that is ordered or closed, at most 200, to fill in the next one.
+Deploy note: V25 is expand-only, and the production runs release starts on it, see `deploy/README.md`, "Rolling back from the purchase orders release". Keep `V25__purchasing.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
 means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on
@@ -746,7 +762,7 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      writing and then the levels of its variants, and turning them off empties the lots under those locks. A correction takes the level of its lot, so that it and
      a receipt into the same code and date run one after the other. Nor are `recipe` and `recipe_line` (PI13): they are guarded by the lock of the made variant's
      product, as its selling units are. A save holds that product for writing and the products of its ingredients for sharing, all by ascending id, so
-     neither changes its unit while a quantity in that unit is written; a unit change holds its product for writing and then looks for a recipe.
+     neither changes its unit while a quantity in that unit is written; a unit change holds its product for writing and then looks for a recipe and for a line of a purchase order.
      Reading a recipe or a production day locks nothing.
      Recording what was made holds the products of what was made and of every ingredient sent for sharing, by ascending id, and then their levels, tracked or
      not: what is tracked, the recipe and the clock are read after them. `production_run` and its lines are not a lock target: they are inserted under

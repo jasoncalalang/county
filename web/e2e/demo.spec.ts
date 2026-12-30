@@ -5106,6 +5106,59 @@ test("phone: an ordinary order, quote and report show every amount whole inside 
   await page.context().close();
 });
 
+/** The texts of the table's cells that run out of their own cell into the next column, and by how much. */
+const outOfCell = (table: Locator) =>
+  table.evaluate((el) =>
+    Array.from(el.querySelectorAll("th, td"), (cell) => {
+      const text = document.createRange();
+      text.selectNodeContents(cell);
+      return { text: cell.textContent, by: Math.ceil(text.getBoundingClientRect().right - cell.getBoundingClientRect().right) };
+    })
+      .filter(({ by }) => by > 0)
+      .map(({ text, by }) => `${text} by ${by} px`),
+  );
+
+test("phone: an order and a quote with unit prices of ₱12,500.00 and ₱125,000.00 show every figure whole, at 390 and at 360 px", async ({ browser, request }) => {
+  const [link] = await freshBusiness(request, {
+    products: [
+      ["Whole Lechon", "pc", 125000],
+      ["Lechon Belly", "pc", 12500],
+      ["Tocino", "kg", 320],
+    ],
+    resellers: [["Aling Rosa", "0917 123 4567"]],
+  });
+  const lines: Lines = [
+    ["Whole Lechon", 3],
+    ["Lechon Belly", 2],
+    ["Tocino", 30],
+  ];
+  const orderId = await placeOrder(request, link, lines);
+  const quoteId = await draftQuote(request, lines);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const page = await resellerPhone(browser);
+  const broken: string[] = [];
+  const cut: string[] = [];
+  const overprinted: string[] = [];
+  for (const width of [PHONE, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of [`orders/${orderId}`, `quotes/${quoteId}`]) {
+      await page.goto(`${link}/${path}`);
+      const table = page.getByRole("table");
+      await expect(table.getByRole("cell", { name: "3 pc \u00d7 \u20b1125,000.00", exact: true })).toBeVisible();
+      await shot(page, `prices-${width}-${path.replace("/", "-")}`);
+      await expectFits(page, `${path} at ${width} px`);
+      const at = (text: string) => `${path} at ${width} px: ${text}`;
+      broken.push(...(await brokenWords(table)).map(at));
+      cut.push(...(await cutOff(table)).map(at));
+      overprinted.push(...(await outOfCell(table)).map(at));
+    }
+  }
+  expect(broken, "broken words and figures").toEqual([]);
+  expect(cut, "cut off at the card's edge").toEqual([]);
+  expect(overprinted, "printed over the next column").toEqual([]);
+  await page.context().close();
+});
+
 test("phone: an order, a quote and a report show every amount inside the card beside words that have no space, at 390 and at 360 px", async ({ browser, request }) => {
   const ordinary = "Strawberry Marshmallow";
   const link = await wideBusiness(request, { seed: { ...WIDE_SEED, products: [...WIDE_SEED.products!, [ordinary, "pack", 120]] } });

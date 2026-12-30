@@ -61,23 +61,24 @@ const MAX_NOTE = 200;
 const NOTE_MESSAGE = `Use ${MAX_NOTE} characters or fewer.`;
 
 /** A quantity in the base unit up to 9999999.999, else null. */
-function readAmount(text: string, fractional: boolean): number | null {
+export function readAmount(text: string, fractional: boolean): number | null {
   return (fractional ? /^\d{1,7}(\.\d{1,3})?$/ : /^\d{1,7}$/).test(text) ? Number(text) : null;
 }
 
-const amountMessage = (fractional: boolean, least: "0" | "1" | "0.001") =>
+export const amountMessage = (fractional: boolean, least: "0" | "1" | "0.001") =>
   fractional ? `Enter a number from ${least} to 9999999.999, with up to 3 decimals.` : `Enter a whole number from ${least} to 9999999.`;
 
-const field = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
+export const field = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
 
-function readNote(data: FormData): { note?: string; error?: string } {
+export function readNote(data: FormData): { note?: string; error?: string } {
   const note = field(data, "note");
   if (note.length > MAX_NOTE) return { error: NOTE_MESSAGE };
   return note ? { note } : {};
 }
 
-export function readAdjustForm(data: FormData, { fractional }: Pick<ProductStockView, "fractional">): Read<Unkeyed<StockAdjustmentInput>> {
-  const reason = REASONS.flatMap(({ reasons }) => reasons).find((each) => each.reason === field(data, "reason"))?.reason;
+export function readAdjustForm(data: FormData, stock: Pick<ProductStockView, "fractional" | "lotsTracked">): Read<Unkeyed<StockAdjustmentInput>> {
+  const { fractional } = stock;
+  const reason = adjustReasons(stock).flatMap(({ reasons }) => reasons).find((each) => each.reason === field(data, "reason"))?.reason;
   const quantity = readAmount(field(data, "quantity"), fractional);
   const { note, error } = readNote(data);
   if (reason && quantity && !error) return { ok: true, input: { reason, quantity, note } };
@@ -92,11 +93,16 @@ const variantIn = ({ variants }: ProductStockView, id: number) => variants.find(
 
 /** A count goes with the figure the dialog shows as on hand. */
 export function readCountForm(data: FormData, stock: ProductStockView, variantId: number): Read<Unkeyed<StockCountInput>> {
-  const counted = readAmount(field(data, "counted"), stock.fractional);
+  return readCounted(data, stock.fractional, variantIn(stock, variantId)?.onHand ?? 0);
+}
+
+/** A count with the figure that was shown for what is counted. */
+export function readCounted(data: FormData, fractional: boolean, expectedOnHand: number): Read<Unkeyed<StockCountInput>> {
+  const counted = readAmount(field(data, "counted"), fractional);
   const { note, error } = readNote(data);
-  if (counted !== null && !error) return { ok: true, input: { counted, expectedOnHand: variantIn(stock, variantId)?.onHand ?? 0, note } };
+  if (counted !== null && !error) return { ok: true, input: { counted, expectedOnHand, note } };
   const errors: StockErrors = {};
-  if (counted === null) errors.counted = amountMessage(stock.fractional, "0");
+  if (counted === null) errors.counted = amountMessage(fractional, "0");
   if (error) errors.note = error;
   return { ok: false, errors };
 }
@@ -227,8 +233,11 @@ const ofVariant = (api: StockApi, shown: ProductStockView, variantId: number): C
 export function onHandNow(shown: ProductStockView, now: ProductStockView, variantId: number): string | null {
   const onHand = variantIn(now, variantId)?.onHand;
   if (onHand === variantIn(shown, variantId)?.onHand) return null;
-  return `On hand is now ${onHand}. It changed since you opened this, or an earlier save went through: check before saving again.`;
+  return overtaken(`On hand is now ${onHand}`);
 }
+
+/** A figure that moved, and why a save may have been overtaken by it. */
+export const overtaken = (figure: string): string => `${figure}. It changed since you opened this, or an earlier save went through: check before saving again.`;
 
 /**
  * Sends a save. After a conflict what the dialog shows is read again and that decides: whether there
@@ -252,7 +261,7 @@ export async function save<T, S extends ProductStockView>(shown: S, send: () => 
   }
 }
 
-const UNDER_THEIR_FIELD = ["reason", "quantity", "counted", "note", "reorderPoint"];
+const UNDER_THEIR_FIELD = ["reason", "quantity", "counted", "code", "expiresOn", "note", "reorderPoint"];
 
 /** What a refusal shows: nothing for a 401, already on its way to sign-in. */
 function refusal(error: unknown, { variants }: ProductStockView): StockErrors {

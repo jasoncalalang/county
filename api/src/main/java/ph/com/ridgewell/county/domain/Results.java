@@ -65,6 +65,7 @@ public final class Results {
       boolean active,
       BigDecimal minOrderQuantity,
       boolean stockTracked,
+      boolean lotsTracked,
       List<Variant> variants,
       List<SellingUnit> sellingUnits) {}
 

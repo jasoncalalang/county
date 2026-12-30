@@ -70,8 +70,7 @@ public final class PurchaseInputs {
       @NotEmpty @Size(max = 50) List<@NotNull @Valid PurchaseLine> lines,
       @NotNull UUID idempotencyKey) {
     Purchases.Draft toRequest() {
-      return new Purchases.Draft(
-          supplierId, expectedOn, note, lines.stream().map(PurchaseLine::toRequest).toList());
+      return draft(supplierId, expectedOn, note, lines);
     }
   }
 
@@ -101,4 +100,27 @@ public final class PurchaseInputs {
 
   /** The draft that is ordered, as the owner's screen showed it. */
   public record PurchaseOrderRevision(@NotNull @Positive Integer revision) {}
+
+  /** The whole of a draft: a date or a note left out is none, and the lines are all of them. */
+  public record PurchaseOrderEdit(
+      @NotNull @Positive Long supplierId,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The day the goods are expected, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate expectedOn,
+      @Schema(description = "Shown to the supplier") @Size(max = 200) @Storable String note,
+      @NotEmpty @Size(max = 50) List<@NotNull @Valid PurchaseLine> lines) {
+    Purchases.Draft toRequest() {
+      return draft(supplierId, expectedOn, note, lines);
+    }
+  }
+
+  private static Purchases.Draft draft(
+      long supplierId, LocalDate expectedOn, String note, List<PurchaseLine> lines) {
+    return new Purchases.Draft(
+        supplierId, expectedOn, note, lines.stream().map(PurchaseLine::toRequest).toList());
+  }
 }

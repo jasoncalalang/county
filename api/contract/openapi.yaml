@@ -110,6 +110,7 @@ components:
           - purchase_order_ordered
           - purchase_order_closed
           - purchase_order_cancelled
+          - purchase_order_updated
         actorName:
           type:
           - string
@@ -1771,6 +1772,32 @@ components:
           minItems: 1
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+    PurchaseOrderEdit:
+      type: object
+      required:
+      - supplierId
+      - lines
+      properties:
+        supplierId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        expectedOn:
+          type:
+          - string
+          - "null"
+          description: "The day the goods are expected, null for none"
+          format: date
+        note:
+          type: string
+          description: Shown to the supplier
+          maxLength: 200
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseLine"
+          maxItems: 50
+          minItems: 1
     PurchaseOrderLineView:
       type: object
       description: "What is bought of a variant, as it was called when the draft was\
@@ -5077,6 +5104,39 @@ paths:
         "403":
           description: Not Allowed
       summary: One
+      security:
+      - SecurityScheme: []
+    put:
+      description: "The whole of a draft; what was ordered is never changed, a 409"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseOrderEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseOrderView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Edit
       security:
       - SecurityScheme: []
   /api/purchase-orders/{id}/cancel:

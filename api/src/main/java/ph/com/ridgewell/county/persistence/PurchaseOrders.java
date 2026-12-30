@@ -25,9 +25,9 @@ import ph.com.ridgewell.county.domain.Wire;
  * purchase order.
  *
  * <p>Locks follow ADR 0013 and ADR 0015. Create: the business for writing, which has the key and the
- * number, then the products of the lines, shared, by ascending id; the purchase order it inserts is not a
- * lock target. Order, close and cancel: the purchase order
- * alone.
+ * number, then the products of the lines, shared, by ascending id; the purchase order it inserts is
+ * not a lock target. Edit: the products of the new lines, shared, by ascending id, then the purchase
+ * order. Order, close and cancel: the purchase order alone.
  */
 @ApplicationScoped
 public class PurchaseOrders {
@@ -53,36 +53,59 @@ public class PurchaseOrders {
     var business = tenants.locked(caller);
     var spent = byKey(tenant, idempotencyKey);
     if (spent.isPresent()) return new Outcome(true, PurchaseLists.stored(spent.get()));
-    var supplier = supplier(tenant, draft.supplierId());
     var goods = PurchaseGoods.held(tenant, draft.lines());
     // Read after the locks: a request that waited acts when it got them.
     Instant now = Times.now(clock);
-    var lines = goods.captured();
     var order = new PurchaseOrder();
     order.tenantId = tenant;
-    order.supplierId = supplier.id;
-    order.expectedOn =
-        within(
-            "expectedOn", () -> PurchaseRules.expected(draft.expectedOn(), Quotes.today(now)));
-    order.note = draft.note() == null ? "" : draft.note().trim();
-    order.total = total(lines);
     order.createdByUserId = caller.userId();
     order.createdAt = now;
     order.idempotencyKey = idempotencyKey;
+    var lines = write(order, draft, goods, now);
     order.number = business.nextPurchaseNumber++;
     order.persist();
+    persist(order, lines);
+    return new Outcome(false, recorded(caller, now, Audit.Action.PURCHASE_ORDER_CREATED, order));
+  }
+
+  /**
+   * Replaces the whole of a draft, its lines captured as the catalog calls them now. The revision
+   * moves on, so that a screen that shows the draft from before cannot order this one.
+   */
+  @Transactional
+  public Purchases.Order edit(String subject, long id, Purchases.Draft draft) {
+    var caller = tenants.caller(subject);
+    // Before the purchase order, as a lock target of ADR 0015 comes after the canonical four.
+    var goods = PurchaseGoods.held(caller.tenantId(), draft.lines());
+    var order = held(caller, id);
+    moved(order, PurchaseRules::edited);
+    Instant now = Times.now(clock);
+    var lines = write(order, draft, goods, now);
+    order.revision++;
+    PurchaseOrderLine.delete("tenantId = ?1 and poId = ?2", order.tenantId, order.id);
+    persist(order, lines);
+    return recorded(caller, now, Audit.Action.PURCHASE_ORDER_UPDATED, order);
+  }
+
+  /** Writes what a draft says to a purchase order, and answers its lines as they are stored. */
+  private static List<PurchaseOrderLine> write(
+      PurchaseOrder order, Purchases.Draft draft, PurchaseGoods goods, Instant now) {
+    var supplier = supplier(order.tenantId, draft.supplierId());
+    var lines = goods.captured();
+    var expectedOn =
+        within("expectedOn", () -> PurchaseRules.expected(draft.expectedOn(), Quotes.today(now)));
+    order.total = total(lines);
+    order.supplierId = supplier.id;
+    order.expectedOn = expectedOn;
+    order.note = draft.note() == null ? "" : draft.note().trim();
+    return lines;
+  }
+
+  private static void persist(PurchaseOrder order, List<PurchaseOrderLine> lines) {
     for (var line : lines) {
       line.poId = order.id;
       line.persist();
     }
-    PurchaseOrder.flush();
-    auditLog.record(
-        caller,
-        now,
-        Audit.Action.PURCHASE_ORDER_CREATED,
-        Audit.Target.purchaseOrder(order.id),
-        List.of());
-    return new Outcome(false, PurchaseLists.order(order, supplier.name, lines));
   }
 
   /**

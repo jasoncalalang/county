@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -88,6 +89,15 @@ public class OwnerPurchaseOrderResource {
   @Path("purchase-orders/{id}")
   public PurchaseViews.PurchaseOrder one(@PathParam("id") long id) {
     return PurchaseViews.order(lists.one(subject(), id));
+  }
+
+  @Requires(Access.OWNER)
+  @PUT
+  @Path("purchase-orders/{id}")
+  @Operation(description = "The whole of a draft; what was ordered is never changed, a 409")
+  public PurchaseViews.PurchaseOrder edit(
+      @PathParam("id") long id, @NotNull @Valid PurchaseInputs.PurchaseOrderEdit input) {
+    return PurchaseViews.order(orders.edit(subject(), id, input.toRequest()));
   }
 
   @Requires(Access.OWNER)

@@ -30,8 +30,9 @@ public final class PurchaseRules {
     CANCELLED
   }
 
+  /** A draft is edited, and stays one: what was ordered is never changed. */
   public static Status edited(Status current) {
-    throw new UnsupportedOperationException();
+    return moved(current, Set.of(Status.DRAFT), Status.DRAFT);
   }
 
   /** A draft is ordered. */

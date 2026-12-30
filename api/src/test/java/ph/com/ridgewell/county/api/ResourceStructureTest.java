@@ -202,7 +202,8 @@ class ResourceStructureTest {
         .keySet()
         .removeIf(
             operation ->
-                operation.matches("[A-Z]+ (lots(/.*)?|products/\\{id}/lot-tracking(/.*)?)"));
+                operation.matches(
+                    "[A-Z]+ (lots(/.*)?|products/\\{id}/lot-tracking(/.*)?|orders/\\{id}/lots)"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -238,6 +239,7 @@ class ResourceStructureTest {
     areas.put("stock/{variantId}/sorts", "OwnerLotResource");
     areas.put("stock", "OwnerStockResource");
     areas.put("lots/expiring", "OwnerLotTraceResource");
+    areas.put("orders/{id}/lots", "OwnerLotTraceResource");
     areas.put("lots/{lotId}/movements", "OwnerLotTraceResource");
     areas.put("lots", "OwnerLotResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
@@ -431,7 +433,7 @@ class ResourceStructureTest {
   @Test
   void whatIsReadAcrossTheLotsIsOnlyInTheirTraceResource() {
     assertEquals(
-        Set.of("GET lots/expiring", "GET lots/{lotId}/movements"),
+        Set.of("GET lots/expiring", "GET lots/{lotId}/movements", "GET orders/{id}/lots"),
         operations("OwnerLotTraceResource"));
     Class<?> resource = load(API + "OwnerLotTraceResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

@@ -24,7 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 
-/** Where a lot came from and who received of it (plan PI12, T1). */
+/** Where a lot came from, who received of it, and what an order was of (plan PI12, T1 and Y1). */
 @QuarkusTest
 class LotTraceApiTest {
   @Inject AgroalDataSource source;
@@ -103,6 +103,60 @@ class LotTraceApiTest {
         .body("nextCursor", nullValue());
     // The variant's history says it too, of the deliveries of every lot.
     StockApi.movements(s.small(), "?limit=1").then().body("items.resellerName", contains("Ben"));
+  }
+
+  // Y1: the deliveries of D1 and D2.
+  @Test
+  @TestSecurity(
+      user = "lot-trace-order",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-trace-order")})
+  void anOrderSaysWhichLotsItWasDeliveredFrom() throws SQLException {
+    StockShop s;
+    long sooner;
+    long later;
+    long fromLots;
+    long fromNone;
+    long placed;
+    long untracked;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "lot-trace-order");
+      StockShop.track(c, s.small(), "4");
+      StockShop.track(c, s.loose(), "2");
+      StockShop.lots(c, s.tocino());
+      later = StockShop.lot(c, s.small(), "Later", "2027-02-20", "10");
+      sooner = StockShop.lot(c, s.small(), "Sooner", null, "5");
+      fromLots = s.order(c, "confirmed", line(s.smallPack(), "12"));
+      fromNone =
+          s.order(c, "confirmed", line(s.smallPack(), "20"), line(s.kilo(), "1.25"));
+      placed = s.order(c, "placed", line(s.smallPack(), "1"));
+      untracked = s.order(c, "confirmed", line(s.putoPack(), "3"));
+    }
+    LotApi.ofOrder(fromLots).then().statusCode(200).body("items", hasSize(0));
+    for (long order : new long[] {fromLots, fromNone, untracked})
+      onOrder(order, "deliver").then().statusCode(200);
+    LotApi.ofOrder(fromLots)
+        .then()
+        .statusCode(200)
+        .body("items.lotId", contains((int) later, (int) sooner))
+        .body("items.code", contains("Later", "Sooner"))
+        .body("items.expiresOn", contains(is("2027-02-20"), nullValue()))
+        .body("items.quantity", contains(10, 2))
+        .body("items.variantId", contains((int) s.small(), (int) s.small()))
+        .body("items.productName", contains("Tocino", "Tocino"))
+        .body("items.variantLabel", contains("250 g", "250 g"))
+        .body("items.unitName", contains("Pack", "Pack"))
+        .body("items[0].size()", is(8));
+    // Longganisa is tracked and has no lots, so all of it is of none.
+    LotApi.ofOrder(fromNone)
+        .then()
+        .statusCode(200)
+        .body("items.lotId", contains(is((int) sooner), nullValue(), nullValue()))
+        .body("items.code", contains(is("Sooner"), nullValue(), nullValue()))
+        .body("items.quantity", contains(is(3), is(17), is(1.25f)))
+        .body("items.productName", contains("Tocino", "Tocino", "Longganisa"));
+    for (long order : new long[] {placed, untracked})
+      LotApi.ofOrder(order).then().statusCode(200).body("items", hasSize(0));
   }
 
   // T1

@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.StockShop.line;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -34,15 +35,18 @@ class LotIsolationTest {
     clock.release();
   }
 
-  /** A shop whose tocino is tracked by lot, with 10 of its 250 g in a lot. */
-  private record Lots(StockShop shop, long lot) {}
+  /** A shop whose tocino is tracked by lot, with 10 of its 250 g in a lot, and an order of Rosa's. */
+  private record Lots(StockShop shop, long lot, long delivered) {}
 
   private Lots shop(String subject) throws SQLException {
     try (Connection c = source.getConnection()) {
       var shop = StockShop.make(c, subject);
       StockShop.track(c, shop.small(), "4");
       StockShop.lots(c, shop.tocino());
-      return new Lots(shop, StockShop.lot(c, shop.small(), "A1", "2027-02-20", "10"));
+      return new Lots(
+          shop,
+          StockShop.lot(c, shop.small(), "A1", "2027-02-20", "10"),
+          shop.order(c, "delivered", line(shop.smallPack(), "1")));
     }
   }
 
@@ -139,6 +143,18 @@ class LotIsolationTest {
 
   @Test
   @TestSecurity(
+      user = "lot-iso-order",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-order")})
+  void theLotsOfAnotherBusinessesOrderAreNotRead() throws SQLException {
+    var b = shop("lot-iso-order");
+    var a = another();
+    for (long order : new long[] {a.delivered(), Long.MAX_VALUE}) notFound(LotApi.ofOrder(order));
+    LotApi.ofOrder(b.delivered()).then().statusCode(200);
+  }
+
+  @Test
+  @TestSecurity(
       user = "lot-iso-expiring",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-expiring")})
@@ -178,6 +194,7 @@ class LotIsolationTest {
         as.get()
             .body(LotApi.sorting("2", "A1", "2027-02-20", null, key))
             .post(stock + "/sorts"),
+        as.get().get("/api/orders/" + of.delivered() + "/lots"),
         as.get().get("/api/lots/expiring"),
         as.get().get(lot),
         as.get().get(lot + "/movements"),

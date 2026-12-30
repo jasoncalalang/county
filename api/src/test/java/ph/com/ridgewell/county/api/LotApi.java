@@ -107,6 +107,10 @@ final class LotApi {
     return given().basePath("").get("/api/lots/" + lot + "/movements" + query);
   }
 
+  static Response ofOrder(long order) {
+    return given().basePath("").get("/api/orders/" + order + "/lots");
+  }
+
   static Response list(long variant) {
     return given().basePath("").get("/api/stock/" + variant + "/lots");
   }

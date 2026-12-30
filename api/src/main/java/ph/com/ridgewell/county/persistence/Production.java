@@ -8,6 +8,7 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,16 @@ public class Production {
   @Inject Recipes recipes;
   @Inject Tenants tenants;
 
+  /** A variant of a product this transaction holds, with what a run keeps of what it is called. */
+  private record Goods(Product product, String label, String unit) {
+    static Goods of(Product product, long variant) {
+      return new Goods(
+          product,
+          ProductVariant.of(product, variant).orElseThrow(Refusal::notFound).label,
+          Unit.<Unit>findById(product.unitId).name);
+    }
+  }
+
   /**
    * Adds what was made to the stock of its variant and takes what went in from that of each
    * ingredient, where they are tracked, and keeps the run beside what the recipe of now asked for.
@@ -39,14 +50,14 @@ public class Production {
   public Results.ProductionRecord record(String subject, Requests.ProductionRecord input) {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
-    var products = held(tenant, variants(input));
-    var held = levels.held(tenant, products.keySet());
+    var goods = held(tenant, variants(input));
+    var held = levels.held(tenant, goods.keySet());
     Instant at = Times.now(clock);
     var batch = recipes.batches(tenant, List.of(input.variantId())).get(input.variantId());
-    var run = run(caller, input, products.get(input.variantId()), batch, at);
+    var run = run(caller, input, goods.get(input.variantId()), batch, at);
     for (var line : input.lines())
-      write(run, line, products.get(line.ingredientVariantId()), planned(batch, line, run.produced));
-    move(run, held, products, input.lines(), caller, at);
+      write(run, line, goods.get(line.ingredientVariantId()), planned(batch, line, run.produced));
+    move(run, held, goods, input.lines(), caller, at);
     return lists.of(run);
   }
 
@@ -58,8 +69,8 @@ public class Production {
     return variants;
   }
 
-  /** The products of these variants of the business, by variant, locked by the products' ids. */
-  private static Map<Long, Product> held(long tenant, Set<Long> variants) {
+  /** These variants of the business, by id, their products locked by ascending id. */
+  private static Map<Long, Goods> held(long tenant, Set<Long> variants) {
     Map<Long, Long> ids = new HashMap<>();
     for (long variant : variants)
       ids.put(variant, ProductVariant.productOf(tenant, variant).orElseThrow(Refusal::notFound));
@@ -67,9 +78,9 @@ public class Production {
     for (long id : new TreeSet<>(ids.values()))
       products.put(
           id, Product.inTenant(tenant, id, PESSIMISTIC_READ).orElseThrow(Refusal::notFound));
-    Map<Long, Product> byVariant = new HashMap<>();
-    ids.forEach((variant, product) -> byVariant.put(variant, products.get(product)));
-    return byVariant;
+    Map<Long, Goods> goods = new HashMap<>();
+    ids.forEach((variant, product) -> goods.put(variant, Goods.of(products.get(product), variant)));
+    return goods;
   }
 
   /** What the recipe asks for of an ingredient to make this much: nothing of one it lacks. */
@@ -86,15 +97,15 @@ public class Production {
   private static ProductionRun run(
       Caller caller,
       Requests.ProductionRecord input,
-      Product product,
+      Goods made,
       Recipes.Batch batch,
       Instant at) {
     var run = new ProductionRun();
     run.tenantId = caller.tenantId();
     run.variantId = input.variantId();
-    run.productName = product.name;
-    run.variantLabel = label(product, input.variantId());
-    run.unitName = Unit.<Unit>findById(product.unitId).name;
+    run.productName = made.product().name;
+    run.variantLabel = made.label();
+    run.unitName = made.unit();
     run.produced = input.produced();
     run.yield = batch == null ? null : batch.yield();
     run.actorUserId = caller.userId();
@@ -105,34 +116,30 @@ public class Production {
   }
 
   private static void write(
-      ProductionRun run, Requests.UsedIngredient used, Product product, BigDecimal planned) {
+      ProductionRun run, Requests.UsedIngredient used, Goods ingredient, BigDecimal planned) {
     var line = new ProductionRunLine();
     line.tenantId = run.tenantId;
     line.runId = run.id;
     line.ingredientVariantId = used.ingredientVariantId();
-    line.productName = product.name;
-    line.variantLabel = label(product, used.ingredientVariantId());
-    line.unitName = Unit.<Unit>findById(product.unitId).name;
+    line.productName = ingredient.product().name;
+    line.variantLabel = ingredient.label();
+    line.unitName = ingredient.unit();
     line.planned = planned;
     line.used = used.used();
     line.persist();
-  }
-
-  private static String label(Product product, long variant) {
-    return ProductVariant.of(product, variant).orElseThrow(Refusal::notFound).label;
   }
 
   /** Moves what is tracked: what was made first, then each ingredient of which some went in. */
   private void move(
       ProductionRun run,
       List<StockLevel> held,
-      Map<Long, Product> products,
+      Map<Long, Goods> goods,
       List<Requests.UsedIngredient> lines,
       Caller caller,
       Instant at) {
     Map<Long, StockLevel> tracked = new HashMap<>();
     for (var level : held)
-      if (products.get(level.variantId).stockTracked) tracked.put(level.variantId, level);
+      if (goods.get(level.variantId).product().stockTracked) tracked.put(level.variantId, level);
     if (tracked.containsKey(run.variantId))
       levels.move(
           tracked.get(run.variantId),
@@ -141,7 +148,7 @@ public class Production {
           at);
     for (var line :
         lines.stream()
-            .sorted(java.util.Comparator.comparing(Requests.UsedIngredient::ingredientVariantId))
+            .sorted(Comparator.comparing(Requests.UsedIngredient::ingredientVariantId))
             .toList())
       if (line.used().signum() > 0 && tracked.containsKey(line.ingredientVariantId()))
         levels.takeFirstExpiring(

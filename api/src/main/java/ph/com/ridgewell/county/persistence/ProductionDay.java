@@ -21,6 +21,7 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class ProductionDay {
+  @Inject ProductionLists runs;
   @Inject Recipes recipes;
   @Inject StockNow stock;
   @Inject Tenants tenants;
@@ -50,8 +51,8 @@ public class ProductionDay {
           + IN_FRACTIONS;
 
   /**
-   * A variant to make. Only a quantity in its product's unit of today is one its recipe and its
-   * stock count in.
+   * A variant to make, and what was made of it for the date, null when its quantity is not in its
+   * product's unit of today: only in that do its recipe, its stock and what was made count.
    */
   private record ToMake(
       long productId,
@@ -61,7 +62,15 @@ public class ProductionDay {
       String unit,
       BigDecimal quantity,
       long orders,
-      boolean inTodaysUnit) {}
+      BigDecimal made) {
+    boolean inTodaysUnit() {
+      return made != null;
+    }
+
+    BigDecimal left() {
+      return inTodaysUnit() ? quantity.subtract(made).max(BigDecimal.ZERO) : null;
+    }
+  }
 
   /** What one variant to make takes of an ingredient. */
   private record Taken(Results.RecipeLine ingredient, RecipeRules.Share share) {}
@@ -70,7 +79,8 @@ public class ProductionDay {
    * What to make for a date: one row per variant, under its label of today and in its product's base
    * unit under that unit's name of today. Lines whose base unit took fractions where the product's
    * does not, or the other way round, are a row of their own under the name they kept, so kg is
-   * never added to packs. Below them, once each, what goes into everything that has a recipe.
+   * never added to packs. Below them, once each, what goes into everything that has a recipe and is
+   * not made yet.
    */
   @Transactional
   public Results.ProductionRun of(String subject, String date) {
@@ -100,6 +110,7 @@ public class ProductionDay {
             .toList(),
         taken.entrySet().stream()
             .map(each -> ingredient(each.getValue(), onHand.get(each.getKey())))
+            .filter(ingredient -> ingredient.needed().signum() > 0)
             .sorted(
                 Comparator.comparing(Results.ProductionIngredient::productId)
                     .thenComparing(Results.ProductionIngredient::variantId))
@@ -107,7 +118,8 @@ public class ProductionDay {
         unconfirmed);
   }
 
-  private static List<ToMake> toMake(long tenant, LocalDate delivery) {
+  private List<ToMake> toMake(long tenant, LocalDate delivery) {
+    var made = runs.madeFor(tenant, delivery);
     return OrderLine.getEntityManager()
         .createQuery(TO_MAKE, Object[].class)
         .setParameter(1, tenant)
@@ -124,7 +136,7 @@ public class ProductionDay {
                     (String) r[4],
                     (BigDecimal) r[5],
                     ((Number) r[6]).longValue(),
-                    (Boolean) r[7]))
+                    (Boolean) r[7] ? made.getOrDefault((Long) r[2], BigDecimal.ZERO) : null))
         .toList();
   }
 
@@ -142,7 +154,7 @@ public class ProductionDay {
                           new Taken(
                               line,
                               new RecipeRules.Share(
-                                  line.quantity(), row.quantity(), batch.yield())));
+                                  line.quantity(), row.left(), batch.yield())));
             })
         .collect(groupingBy(taken -> taken.ingredient().ingredientVariantId()));
   }
@@ -156,6 +168,8 @@ public class ProductionDay {
         row.variantLabel(),
         row.unit(),
         row.quantity(),
+        row.made(),
+        row.left(),
         row.orders(),
         row.inTodaysUnit() && recipe,
         counted ? stock.onHand() : null,

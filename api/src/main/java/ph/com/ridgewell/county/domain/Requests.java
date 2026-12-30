@@ -111,9 +111,13 @@ public final class Requests {
   /** How much of an ingredient a batch takes. */
   public record RecipeLine(long ingredientVariantId, BigDecimal quantity) {}
 
-  /** How much of a variant was made, and what went into it. */
+  /** How much of a variant was made, what went into it, and the day it was for, null for none. */
   public record ProductionRecord(
-      long variantId, BigDecimal produced, List<UsedIngredient> lines, UUID idempotencyKey) {}
+      long variantId,
+      BigDecimal produced,
+      LocalDate forDate,
+      List<UsedIngredient> lines,
+      UUID idempotencyKey) {}
 
   /** How much of an ingredient went in. */
   public record UsedIngredient(long ingredientVariantId, BigDecimal used) {}

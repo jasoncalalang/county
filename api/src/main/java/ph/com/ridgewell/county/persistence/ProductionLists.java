@@ -3,6 +3,9 @@ package ph.com.ridgewell.county.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Map;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
@@ -19,6 +22,10 @@ public class ProductionLists {
           + " join Business b on b.id = r.tenantId"
           + " join AppUser u on u.id = r.actorUserId"
           + " where r.tenantId = :tenant";
+
+  private static final String MADE_FOR =
+      "select r.variantId, sum(r.produced) from ProductionRun r"
+          + " where r.tenantId = :tenant and r.forDate = :date group by r.variantId";
 
   /** A page of what was made, newest first. */
   @Transactional
@@ -47,6 +54,15 @@ public class ProductionLists {
     return record(tenants.caller(subject).tenantId(), id);
   }
 
+  /** How much was made of each variant for a day; one nothing was made of is not in it. */
+  Map<Long, BigDecimal> madeFor(long tenant, LocalDate date) {
+    return StockLevels.sums(
+        ProductionRun.getEntityManager()
+            .createQuery(MADE_FOR, Object[].class)
+            .setParameter("tenant", tenant)
+            .setParameter("date", date));
+  }
+
   /** The same of a run this transaction made or found. */
   Results.ProductionRecord of(ProductionRun run) {
     return record(run.tenantId, run.id);
@@ -65,6 +81,7 @@ public class ProductionLists {
     return new Results.ProductionRecord(
         run.id(),
         run.at(),
+        run.forDate(),
         run.variantId(),
         run.productName(),
         run.variantLabel(),
@@ -85,6 +102,7 @@ public class ProductionLists {
     return new Results.ProductionRecordRow(
         run.id,
         run.at,
+        run.forDate,
         run.variantId,
         run.productName,
         run.variantLabel,

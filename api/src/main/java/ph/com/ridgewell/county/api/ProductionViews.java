@@ -24,6 +24,8 @@ final class ProductionViews {
         l.variantLabel(),
         l.unit(),
         Quantity.wire(l.quantity()),
+        known(l.made()),
+        known(l.left()),
         l.orderCount(),
         l.recipe(),
         known(l.onHand()),
@@ -47,6 +49,7 @@ final class ProductionViews {
     return new Views.ProductionRecordRow(
         r.id(),
         WireTimes.instant(r.at()),
+        r.forDate() == null ? null : r.forDate().toString(),
         r.variantId(),
         r.productName(),
         r.variantLabel(),
@@ -60,6 +63,7 @@ final class ProductionViews {
     return new Views.ProductionRecord(
         r.id(),
         WireTimes.instant(r.at()),
+        r.forDate() == null ? null : r.forDate().toString(),
         r.variantId(),
         r.productName(),
         r.variantLabel(),

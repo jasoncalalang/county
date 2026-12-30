@@ -402,6 +402,13 @@ public final class Inputs {
   public record ProductionRecord(
       @NotNull @Positive Long variantId,
       @NotNull BigDecimal produced,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The delivery date it was made for, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate forDate,
       @NotNull
           @Size(
               max = RecipeRules.MAX_LINES,
@@ -412,6 +419,7 @@ public final class Inputs {
       return new Requests.ProductionRecord(
           variantId,
           produced,
+          forDate,
           lines.stream()
               .map(l -> new Requests.UsedIngredient(l.ingredientVariantId(), l.used()))
               .toList(),

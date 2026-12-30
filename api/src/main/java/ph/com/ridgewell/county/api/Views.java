@@ -554,6 +554,8 @@ public final class Views {
   public record ProductionRecord(
       long id,
       @Schema(format = "date-time") String at,
+      @Schema(format = "date", nullable = true, description = "The day it was made for, if any")
+          String forDate,
       long variantId,
       String productName,
       @Schema(description = "Empty for none") String variantLabel,
@@ -571,6 +573,8 @@ public final class Views {
   public record ProductionRecordRow(
       long id,
       @Schema(format = "date-time") String at,
+      @Schema(format = "date", nullable = true, description = "The day it was made for, if any")
+          String forDate,
       long variantId,
       String productName,
       @Schema(description = "Empty for none") String variantLabel,
@@ -599,6 +603,14 @@ public final class Views {
       @Schema(description = "That variant's label, empty for none") String variantLabel,
       String unit,
       @Schema(description = "Sum of the confirmed lines, up to three decimals") BigDecimal quantity,
+      @Schema(
+              nullable = true,
+              description =
+                  "What was recorded as made for the date; null for lines in a unit the product no"
+                      + " longer has")
+          BigDecimal made,
+      @Schema(nullable = true, description = "The rest, never below 0; null with it")
+          BigDecimal left,
       long orderCount,
       @Schema(description = "Whether a recipe of this variant says what goes in") boolean recipe,
       @Schema(
@@ -612,7 +624,7 @@ public final class Views {
 
   @Schema(
       name = "ProductionIngredientView",
-      description = "What everything to make takes of an ingredient, by the recipes of today")
+      description = "What everything left to make takes of an ingredient, by the recipes of today")
   public record ProductionIngredient(
       long variantId,
       long productId,

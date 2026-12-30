@@ -149,6 +149,7 @@ public class Production {
     run.yield = batch == null ? null : batch.yield();
     run.actorUserId = caller.userId();
     run.at = at;
+    run.forDate = input.forDate();
     run.idempotencyKey = input.idempotencyKey();
     run.persist();
     return run;

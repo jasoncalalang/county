@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -39,6 +40,7 @@ class ProductionReplays {
             .stream()
             .map(line -> new Requests.UsedIngredient(line.ingredientVariantId, line.used));
     return run.variantId == input.variantId()
+        && Objects.equals(run.forDate, input.forDate())
         && run.produced.compareTo(input.produced()) == 0
         && used(stored).equals(used(input.lines().stream()));
   }

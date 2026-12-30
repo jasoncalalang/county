@@ -316,8 +316,9 @@ public final class Results {
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 
   /**
-   * A variant to make for a date, whether it is made by a recipe, and what is on hand of it: null
-   * when it is not tracked, or when its lines are in a unit its product no longer has.
+   * A variant to make for a date, what of that was made for it and what is left, whether it is made
+   * by a recipe, and what is on hand of it: null when it is not tracked. All but the quantity is
+   * null, and no recipe makes it, when its lines are in a unit its product no longer has.
    */
   public record ProductionLine(
       long productId,
@@ -326,6 +327,8 @@ public final class Results {
       String variantLabel,
       String unit,
       BigDecimal quantity,
+      BigDecimal made,
+      BigDecimal left,
       long orderCount,
       boolean recipe,
       BigDecimal onHand,
@@ -353,12 +356,13 @@ public final class Results {
       long unconfirmedCount) {}
 
   /**
-   * What was made of a variant, by whom, and what went in, under the names of then. The yield is
-   * what a batch of its recipe made then, null for none.
+   * What was made of a variant, by whom, for which day if any, and what went in, under the names of
+   * then. The yield is what a batch of its recipe made then, null for none.
    */
   public record ProductionRecord(
       long id,
       Instant at,
+      LocalDate forDate,
       long variantId,
       String productName,
       String variantLabel,
@@ -373,6 +377,7 @@ public final class Results {
   public record ProductionRecordRow(
       long id,
       Instant at,
+      LocalDate forDate,
       long variantId,
       String productName,
       String variantLabel,

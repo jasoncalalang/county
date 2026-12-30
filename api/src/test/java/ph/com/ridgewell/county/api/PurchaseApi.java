@@ -152,6 +152,12 @@ final class PurchaseApi {
     return came;
   }
 
+  /** The same into the lot this names; null for a field that is not sent. */
+  static Map<String, Object> inLot(Map<String, Object> came, String code, Object expiresOn) {
+    var coded = code == null ? came : with(came, "lotCode", code);
+    return expiresOn == null ? coded : with(coded, "expiresOn", expiresOn);
+  }
+
   /** A receipt of these lines, with a key of its own. */
   @SafeVarargs
   static Map<String, Object> receipt(Map<String, Object>... lines) {

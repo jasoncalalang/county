@@ -348,6 +348,34 @@ class NulCharacterApiTest {
     json("POST", "/api/purchase-orders", good + "x\"}").then().statusCode(201);
   }
 
+  // Plan PI14, C5
+  @Test
+  @TestSecurity(
+      user = "nul-receipt-lot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-receipt-lot")})
+  void theLotCodeOfAReceiptWithANulCharacterIsRefusedOnTheCodeOfItsLine() throws SQLException {
+    long order;
+    long line;
+    try (Connection c = source.getConnection()) {
+      var s = PurchaseShop.make(c, "nul-receipt-lot");
+      StockShop.track(c, s.flour().variant(), "0");
+      StockShop.lots(c, s.flour().product());
+      order =
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), "ordered");
+      line = PurchaseFixtures.lineOf(c, order);
+    }
+    String good =
+        "{\"idempotencyKey\":\""
+            + java.util.UUID.randomUUID()
+            + "\",\"lines\":[{\"lineId\":"
+            + line
+            + ",\"baseQuantity\":5,\"expectedReceived\":0,\"lotCode\":\"";
+    String path = "/api/receiving/" + order + "/receipts";
+    refused(json("POST", path, good + BAD + "\"}]}"), "lines[0].lotCode");
+    json("POST", path, good + "A1\"}]}").then().statusCode(201);
+  }
+
   // Plan PI14, C7
   @Test
   @TestSecurity(

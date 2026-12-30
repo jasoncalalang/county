@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.api;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.PurchaseApi.came;
+import static ph.com.ridgewell.county.api.PurchaseApi.receipt;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -59,7 +61,15 @@ class PurchaseIsolationTest {
     try (Connection c = source.getConnection()) {
       List<Object> stored = new ArrayList<>();
       for (String table :
-          List.of("supplier", "purchase_order", "purchase_order_line", "audit_entry"))
+          List.of(
+              "supplier",
+              "purchase_order",
+              "purchase_order_line",
+              "purchase_receipt",
+              "purchase_receipt_line",
+              "stock_level",
+              "stock_movement",
+              "audit_entry"))
         stored.addAll(
             TestSql.rows(
                 c,
@@ -298,5 +308,33 @@ class PurchaseIsolationTest {
         .statusCode(200)
         .body("items.id", contains((int) ofB))
         .body("items.supplierName", contains("Acme"));
+  }
+
+  // I2 and C11
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-receive",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-receive")})
+  void nothingIsReceivedForAnotherBusinessNorOfALineOfTheirs() throws SQLException {
+    var a = another();
+    var b = buyer("purchase-iso-receive", "Acme");
+    long ofA = ordered(a);
+    long ofB = ordered(b);
+    long lineOfA;
+    long lineOfB;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, a.shop().small(), "0");
+      StockShop.track(c, b.shop().small(), "0");
+      lineOfA = PurchaseFixtures.lineOf(c, ofA);
+      lineOfB = PurchaseFixtures.lineOf(c, ofB);
+    }
+    var before = List.of(stored(a), stored(b));
+    notFound(PurchaseApi.receive(ofA, receipt(came(lineOfA, "4", "0"))));
+    notFound(PurchaseApi.receive(ofA, receipt(came(lineOfB, "4", "0"))));
+    notFound(PurchaseApi.receive(ofB, receipt(came(lineOfA, "4", "0"))));
+    notFound(PurchaseApi.receive(ofB, receipt(came(lineOfB, "4", "0"), came(lineOfA, "4", "0"))));
+    assertEquals(before, List.of(stored(a), stored(b)));
+    PurchaseApi.receive(ofB, receipt(came(lineOfB, "4", "0"))).then().statusCode(201);
   }
 }

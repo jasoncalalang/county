@@ -1187,7 +1187,10 @@ class StaffAccessApiTest {
 
   /** Plan PI14, Z4: what every member does with what is ordered. */
   private static final List<String> RECEIVING =
-      List.of("GET receiving", "GET receiving/{purchaseOrderId}");
+      List.of(
+          "GET receiving",
+          "GET receiving/{purchaseOrderId}",
+          "POST receiving/{purchaseOrderId}/receipts");
 
   @Test
   void everyOperationOfReceivingIsInItsWalk() {
@@ -1197,12 +1200,16 @@ class StaffAccessApiTest {
   }
 
   /** The operation on a purchase order that is ordered, of the world's ingredient. */
-  private Response receivingWalk(World w, long ordered, String operation) {
+  private Response receivingWalk(World w, long ordered, String operation) throws SQLException {
     String[] parts = operation.split(" ");
+    long line;
+    try (Connection c = source.getConnection()) {
+      line = PurchaseFixtures.lineOf(c, ordered);
+    }
     return given()
         .basePath("")
         .contentType("application/json")
-        .body(ofTheWorld(w, operation))
+        .body(ofTheWorld(w, operation).replace("\"lineId\":1,", "\"lineId\":" + line + ","))
         .request(
             parts[0], "/api/" + parts[1].replace("{purchaseOrderId}", String.valueOf(ordered)));
   }

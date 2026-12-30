@@ -143,6 +143,29 @@ final class PurchaseApi {
     return given().basePath("").get("/api/receiving" + (query.isEmpty() ? "" : "?" + query));
   }
 
+  /** This much of a line came, in the base unit, where the screen showed that much came before. */
+  static Map<String, Object> came(long line, String baseQuantity, String expectedReceived) {
+    Map<String, Object> came = new LinkedHashMap<>();
+    came.put("lineId", line);
+    came.put("baseQuantity", new BigDecimal(baseQuantity));
+    came.put("expectedReceived", new BigDecimal(expectedReceived));
+    return came;
+  }
+
+  /** A receipt of these lines, with a key of its own. */
+  @SafeVarargs
+  static Map<String, Object> receipt(Map<String, Object>... lines) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("reference", "DR 1042");
+    body.put("lines", List.of(lines));
+    body.put("idempotencyKey", UUID.randomUUID());
+    return body;
+  }
+
+  static Response receive(long order, Map<String, Object> body) {
+    return send("POST", "receiving/" + order + "/receipts", body);
+  }
+
   /** What came and what is still to come of one purchase order. */
   static Response toReceive(long order) {
     return given().basePath("").get("/api/receiving/" + order);

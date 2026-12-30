@@ -502,7 +502,8 @@ class ResourceStructureTest {
         Access.MEMBER,
         "OwnerReceivingResource",
         "GET receiving",
-        "GET receiving/{purchaseOrderId}");
+        "GET receiving/{purchaseOrderId}",
+        "POST receiving/{purchaseOrderId}/receipts");
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

@@ -347,4 +347,30 @@ class NulCharacterApiTest {
     refused(json("POST", "/api/purchase-orders", good + BAD + "\"}"), "note");
     json("POST", "/api/purchase-orders", good + "x\"}").then().statusCode(201);
   }
+
+  // Plan PI14, C7
+  @Test
+  @TestSecurity(
+      user = "nul-receipt",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-receipt")})
+  void aReceiptWithANulCharacterInItsReferenceIsRefusedOnTheReference() throws SQLException {
+    long order;
+    long line;
+    try (Connection c = source.getConnection()) {
+      var s = PurchaseShop.make(c, "nul-receipt");
+      order =
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), "ordered");
+      line = PurchaseFixtures.lineOf(c, order);
+    }
+    String good =
+        "{\"idempotencyKey\":\""
+            + java.util.UUID.randomUUID()
+            + "\",\"lines\":[{\"lineId\":"
+            + line
+            + ",\"baseQuantity\":5,\"expectedReceived\":0}],\"reference\":\"";
+    String path = "/api/receiving/" + order + "/receipts";
+    refused(json("POST", path, good + BAD + "\"}"), "reference");
+    json("POST", path, good + "x\"}").then().statusCode(201);
+  }
 }

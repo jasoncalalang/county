@@ -1,0 +1,112 @@
+package ph.com.ridgewell.county.api;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.PurchaseApi.came;
+import static ph.com.ridgewell.county.api.PurchaseApi.closeOrder;
+import static ph.com.ridgewell.county.api.PurchaseApi.receipt;
+import static ph.com.ridgewell.county.api.PurchaseApi.receive;
+import static ph.com.ridgewell.county.api.PurchaseApi.toReceive;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Goods received beside whatever else is done to the same (plan PI14, K5 to K9), on real locks. */
+@QuarkusTest
+class ReceivingConcurrencyTest {
+  @Inject AgroalDataSource source;
+
+  /** 10 Kilo of tracked Flour, ordered of a shop. */
+  private record Flour(PurchaseShop s, long order, long line) {
+    long variant() {
+      return s.flour().variant();
+    }
+  }
+
+  private Flour flour(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = PurchaseShop.make(c, subject);
+      StockShop.track(c, s.flour().variant(), "0");
+      long order =
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), "ordered");
+      return new Flour(s, order, PurchaseFixtures.lineOf(c, order));
+    }
+  }
+
+  private List<String> movements(long variant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return StockShop.movements(c, variant);
+    }
+  }
+
+  /** The level of a variant, unless someone holds it. */
+  private static List<?> free(Connection holder, long variant) throws SQLException {
+    return TestSql.rows(
+        holder,
+        "SELECT id FROM stock_level WHERE variant_id = ? FOR NO KEY UPDATE SKIP LOCKED",
+        variant);
+  }
+
+  // K5
+  @Test
+  @TestSecurity(
+      user = "receive-lock-closed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-lock-closed")})
+  void aReceiptWaitsForACloseHoldingNoLevelAndIsThenRefused() throws Exception {
+    var f = flour("receive-lock-closed");
+    BlockedRequest.whileHeldByAll(
+            source,
+            holder ->
+                TestSql.execute(
+                    holder,
+                    "UPDATE purchase_order SET status = 'closed', closed_at = now(),"
+                        + " closed_by_user_id = created_by_user_id WHERE id = ?",
+                    f.order()),
+            holder ->
+                assertEquals(
+                    1, free(holder, f.variant()).size(), "the receipt waits holding a level"),
+            true,
+            List.of(() -> receive(f.order(), receipt(came(f.line(), "4", "0")))))
+        .getFirst()
+        .then()
+        .statusCode(409)
+        .body("detail", is("This purchase order is now closed"));
+    assertEquals(List.of(), movements(f.variant()));
+    toReceive(f.order()).then().body("receipts", hasSize(0));
+  }
+
+  // K5
+  @Test
+  @TestSecurity(
+      user = "receive-lock-close",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-lock-close")})
+  void aCloseWaitsForAReceiptAndKeepsIt() throws Exception {
+    var f = flour("receive-lock-close");
+    var answers =
+        BlockedRequest.whileChained(
+            source,
+            holder -> free(holder, f.variant()),
+            () -> receive(f.order(), receipt(came(f.line(), "4", "0"))),
+            () -> closeOrder(f.order()));
+    answers.get(0).then().statusCode(201);
+    answers.get(1).then().statusCode(200).body("status", is("closed"));
+    assertEquals(List.of("received 4 4"), movements(f.variant()));
+    toReceive(f.order())
+        .then()
+        .body("status", is("closed"))
+        .body("lines.received", contains(4))
+        .body("receipts", hasSize(1));
+  }
+}

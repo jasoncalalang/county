@@ -35,11 +35,14 @@ class StockStructureTest {
   private static final Pattern NAMES_A_RUN =
       Pattern.compile("\\.\\s*productionRunId\\s*=(?!=)");
 
+  private static final Pattern NAMES_A_RECEIPT =
+      Pattern.compile("\\.\\s*purchaseReceiptId\\s*=(?!=)");
+
   private static final Pattern REWRITES =
       Pattern.compile(
           "(?i)\\b(update|delete\\s+from|truncate(\\s+table)?)\\s+"
-              + "(stock_?movement|production_?run(_?line)?)\\b"
-              + "|\\b(StockMovement|ProductionRun(Line)?)\\s*\\.\\s*(delete\\w*|update)\\s*\\(");
+              + "(stock_?movement|production_?run(_?line)?|purchase_?receipt(_?line)?)\\b"
+              + "|\\b(StockMovement|ProductionRun(Line)?|PurchaseReceipt(Line)?)\\s*\\.\\s*(delete\\w*|update)\\s*\\(");
 
   /** The lines the pattern is on, as {@code "File.java: line"}. */
   private static List<String> hits(Pattern pattern) throws IOException {
@@ -81,7 +84,12 @@ class StockStructureTest {
   }
 
   @Test
-  void nothingUpdatesOrDeletesAMovementOrARun() throws IOException {
+  void onlyTheWriterSaysWhichReceiptAMovementIsOf() throws IOException {
+    onlyTheWriter(NAMES_A_RECEIPT, 1);
+  }
+
+  @Test
+  void nothingUpdatesOrDeletesAMovementARunOrAReceipt() throws IOException {
     assertEquals(List.of(), hits(REWRITES));
   }
 
@@ -102,6 +110,8 @@ class StockStructureTest {
     assertFalse(NAMES_A_LOT.matcher("if (movement.lotId == lot.id)").find());
     assertTrue(NAMES_A_RUN.matcher("movement.productionRunId = run.id;").find());
     assertFalse(NAMES_A_RUN.matcher("public Long productionRunId;").find());
+    assertTrue(NAMES_A_RECEIPT.matcher("movement.purchaseReceiptId = receipt.id;").find());
+    assertFalse(NAMES_A_RECEIPT.matcher("public Long purchaseReceiptId;").find());
     for (String line :
         List.of(
             "\"UPDATE stock_movement SET note = ''\"",
@@ -112,6 +122,10 @@ class StockStructureTest {
             "\"delete from ProductionRunLine l\"",
             "ProductionRun.deleteById(run.id);",
             "ProductionRunLine.update(\"used = 0\");",
+            "\"UPDATE purchase_receipt SET reference = ''\"",
+            "\"delete from PurchaseReceiptLine l\"",
+            "PurchaseReceipt.deleteById(receipt.id);",
+            "PurchaseReceiptLine.update(\"baseQuantity = 0\");",
             "StockMovement.update(\"note = ''\");"))
       assertTrue(REWRITES.matcher(line).find(), line);
     for (String line :

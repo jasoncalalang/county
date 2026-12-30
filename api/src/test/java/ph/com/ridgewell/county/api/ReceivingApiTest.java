@@ -8,10 +8,17 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.PurchaseApi.came;
 import static ph.com.ridgewell.county.api.PurchaseApi.order;
+import static ph.com.ridgewell.county.api.PurchaseApi.receipt;
+import static ph.com.ridgewell.county.api.PurchaseApi.receive;
 import static ph.com.ridgewell.county.api.PurchaseApi.receiving;
 import static ph.com.ridgewell.county.api.PurchaseApi.toReceive;
+import static ph.com.ridgewell.county.api.PurchaseApi.with;
+import static ph.com.ridgewell.county.api.PurchaseApi.without;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -20,9 +27,11 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -330,5 +339,264 @@ class ReceivingApiTest {
         .body("lines.outstanding", contains(250))
         .body("receipts", hasSize(0));
     receiving("").then().body("items", hasSize(0));
+  }
+
+  private List<Object> stored(PurchaseShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return s.stored(c);
+    }
+  }
+
+  /** An ordered purchase order of 10 Sack of 25 Kilo of Flour, which is tracked; the only line. */
+  private long flourToCome(PurchaseShop s, String onHand) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.flour().variant(), onHand);
+      long order = PurchaseFixtures.empty(c, s.tenant(), s.supplier(), "ordered");
+      return PurchaseFixtures.line(c, order, s.flour().variant(), s.sack(), 25, "10");
+    }
+  }
+
+  private long orderOf(long line) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestSql.id(
+          TestSql.one(c, "SELECT po_id AS id FROM purchase_order_line WHERE id = ?", line));
+    }
+  }
+
+  private void onHand(long variant, String expected) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          0,
+          new BigDecimal(expected)
+              .compareTo(
+                  (BigDecimal)
+                      TestSql.one(
+                              c, "SELECT on_hand FROM stock_level WHERE variant_id = ?", variant)
+                          .get("on_hand")));
+    }
+  }
+
+  // C1
+  @Test
+  @TestSecurity(
+      user = "receive-part",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-part")})
+  void staffReceivePartOfWhatWasOrderedIntoStock() throws SQLException {
+    var s = shopOf("receive-part");
+    long line = flourToCome(s, "12.5");
+    long order = orderOf(line);
+    var body = with(receipt(came(line, "100", "0")), "reference", "  DR 2001 ");
+    var after =
+        receive(order, body)
+            .then()
+            .statusCode(201)
+            .body("id", is((int) order))
+            .body("status", is("ordered"))
+            .body("progress", is("partly"))
+            .body("lines.ordered", contains(250))
+            .body("lines.received", contains(100))
+            .body("lines.outstanding", contains(150))
+            .body("receipts", hasSize(1))
+            .body("receipts[0].reference", is("DR 2001"))
+            .body("receipts[0].at", is("2027-01-05T02:00:00Z"))
+            .body("receipts[0].actorRole", is("staff"))
+            .body("receipts[0].lines.lineId", contains((int) line))
+            .body("receipts[0].lines.baseQuantity", contains(100))
+            .extract();
+    assertEquals(after.asString(), toReceive(order).asString());
+    onHand(s.flour().variant(), "112.5");
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("received 100 112.5"), StockShop.movements(c, s.flour().variant()));
+      var movement =
+          TestSql.one(
+              c,
+              "SELECT m.purchase_receipt_id, m.at, e.subject, m.note, m.lot_id, m.idempotency_key"
+                  + " FROM stock_movement m JOIN external_identity e ON e.user_id ="
+                  + " m.actor_user_id WHERE m.variant_id = ?",
+              s.flour().variant());
+      assertEquals(after.jsonPath().getLong("receipts[0].id"), movement.get("purchase_receipt_id"));
+      assertEquals("receive-part", movement.get("subject"));
+      assertEquals("", movement.get("note"));
+      assertNull(movement.get("lot_id"));
+      assertNull(movement.get("idempotency_key"));
+      assertEquals(List.of(), AuditRows.entries(c, s.tenant()));
+    }
+    receiving("").then().body("items.progress", contains("partly"));
+  }
+
+  // C1: a second delivery of the same purchase order, and no reference
+  @Test
+  @TestSecurity(
+      user = "receive-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-again")})
+  void whatComesLaterIsAnotherReceipt() throws SQLException {
+    var s = shop("receive-again");
+    long line = flourToCome(s, "0");
+    long order = orderOf(line);
+    receive(order, receipt(came(line, "100", "0"))).then().statusCode(201);
+    clock.pin(manila("2027-01-06T09:30:00"));
+    receive(order, without(receipt(came(line, "62.5", "100")), "reference"))
+        .then()
+        .statusCode(201)
+        .body("lines.received", contains(162.5f))
+        .body("lines.outstanding", contains(87.5f))
+        .body("receipts.reference", contains("DR 1042", ""))
+        .body("receipts.at", contains("2027-01-05T02:00:00Z", "2027-01-06T01:30:00Z"))
+        .body("receipts.actorRole", contains("owner", "owner"));
+    onHand(s.flour().variant(), "162.5");
+  }
+
+  /** Refused on this field alone, in words that do not repeat what was sent in it. */
+  private static void refused(long order, Map<String, Object> body, String field, Object sent) {
+    String answer =
+        receive(order, body)
+            .then()
+            .statusCode(422)
+            .body("errors.keySet()", contains(field))
+            .extract()
+            .asString();
+    // What is shorter may be in the words of any answer.
+    if (sent != null && sent.toString().length() > 3)
+      assertFalse(answer.contains(sent.toString()), "the answer repeats what was in " + field);
+  }
+
+  // C7
+  @Test
+  @TestSecurity(
+      user = "receive-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-refused")})
+  void whatAReceiptMayNotHoldIsRefusedOnItsFieldAndWritesNothing() throws SQLException {
+    var s = shop("receive-refused");
+    long line = flourToCome(s, "0");
+    long order = orderOf(line);
+    long pieces;
+    try (Connection c = source.getConnection()) {
+      pieces = PurchaseFixtures.line(c, order, s.shop().small(), s.crate(), 24, "2");
+    }
+    var good = receipt(came(line, "100", "0"));
+    var before = stored(s);
+    refused(order, without(good, "idempotencyKey"), "idempotencyKey", null);
+    refused(order, with(good, "reference", "7".repeat(41)), "reference", "7".repeat(41));
+    refused(order, without(good, "lines"), "lines", null);
+    refused(order, with(good, "lines", List.of()), "lines", null);
+    refused(
+        order,
+        with(good, "lines", java.util.Collections.nCopies(101, came(line, "1", "0"))),
+        "lines",
+        null);
+    for (Object id : new Object[] {null, 0, -7777})
+      refused(
+          order,
+          with(good, "lines", List.of(with(came(line, "1", "0"), "lineId", id))),
+          "lines[0].lineId",
+          id);
+    for (Object quantity :
+        new Object[] {
+          null, 0, -4321, new BigDecimal("0.0001"), new BigDecimal("1.2345"),
+          new BigDecimal("10000000"), new BigDecimal("1e400"), new BigDecimal("1e-50000")
+        })
+      refused(
+          order,
+          with(good, "lines", List.of(with(came(line, "1", "0"), "baseQuantity", quantity))),
+          "lines[0].baseQuantity",
+          quantity);
+    refused(
+        order, receipt(came(line, "1", "0"), came(pieces, "2.875", "0")),
+        "lines[1].baseQuantity", "2.875");
+    for (Object expected :
+        new Object[] {
+          null, -4321, new BigDecimal("1.2345"), new BigDecimal("10000000"),
+          new BigDecimal("1e400")
+        })
+      refused(
+          order,
+          with(good, "lines", List.of(with(came(line, "1", "0"), "expectedReceived", expected))),
+          "lines[0].expectedReceived",
+          expected);
+    refused(
+        order,
+        receipt(came(line, "1", "0"), came(pieces, "2", "0"), came(line, "3", "0")),
+        "lines[2].lineId",
+        null);
+    assertEquals(before, stored(s));
+    receive(order, with(good, "reference", "7".repeat(40))).then().statusCode(201);
+  }
+
+  // C7
+  @Test
+  @TestSecurity(
+      user = "receive-too-much",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-too-much")})
+  void noMoreIsReceivedThanMayBeOnHand() throws SQLException {
+    var s = shop("receive-too-much");
+    long flour = flourToCome(s, "9999900");
+    long order = orderOf(flour);
+    long pieces;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.shop().small(), "0");
+      pieces = PurchaseFixtures.line(c, order, s.shop().small(), s.crate(), 24, "2");
+    }
+    var before = stored(s);
+    refused(
+        order, receipt(came(pieces, "24", "0"), came(flour, "100", "0")),
+        "lines[1].baseQuantity", null);
+    assertEquals(before, stored(s));
+    receive(order, receipt(came(pieces, "24", "0"), came(flour, "99.999", "0")))
+        .then()
+        .statusCode(201);
+    onHand(s.flour().variant(), "9999999.999");
+  }
+
+  // C9
+  @Test
+  @TestSecurity(
+      user = "receive-not-ordered",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-not-ordered")})
+  void onlyWhatIsOrderedIsReceived() throws SQLException {
+    var s = shop("receive-not-ordered");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.flour().variant(), "0");
+    }
+    for (String status : List.of("draft", "closed", "cancelled")) {
+      long order;
+      long line;
+      try (Connection c = source.getConnection()) {
+        order =
+            PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.flour().variant(), status);
+        line = PurchaseFixtures.lineOf(c, order);
+      }
+      var before = stored(s);
+      receive(order, receipt(came(line, "4", "0")))
+          .then()
+          .statusCode(409)
+          .body("detail", is("This purchase order is now " + status));
+      assertEquals(before, stored(s));
+    }
+  }
+
+  // C11
+  @Test
+  @TestSecurity(
+      user = "receive-other-line",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-other-line")})
+  void aLineOfAnotherPurchaseOrderIsNotFound() throws SQLException {
+    var s = shop("receive-other-line");
+    long line = flourToCome(s, "0");
+    long other = flourToCome(s, "0");
+    var before = stored(s);
+    for (var body :
+        List.of(
+            receipt(came(other, "4", "0")),
+            receipt(came(line, "4", "0"), came(other, "4", "0")),
+            receipt(came(Long.MAX_VALUE, "4", "0"))))
+      receive(orderOf(line), body).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, stored(s));
   }
 }

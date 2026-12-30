@@ -88,6 +88,8 @@ describe("auditSentence", () => {
     const about = (action: string, variantLabel: string | null) => auditSentence(entry({ action, ...named, productName: "Tocino", variantLabel }));
     expect(about("stock_tracking_started", null)).toBe("Started tracking the stock of product Tocino");
     expect(about("stock_tracking_stopped", null)).toBe("Stopped tracking the stock of product Tocino");
+    expect(about("lot_tracking_started", null)).toBe("Started tracking the lots of product Tocino");
+    expect(about("lot_tracking_stopped", null)).toBe("Stopped tracking the lots of product Tocino");
     expect(about("reorder_point_changed", "250 g")).toBe("Changed the reorder point of product Tocino · 250 g");
     expect(about("reorder_point_changed", "")).toBe("Changed the reorder point of product Tocino");
   });

@@ -30,7 +30,7 @@ export function stockActions(owner: boolean): { action: StockAction; label: stri
 }
 
 /** What the owner does with a product's tracking; nothing for staff and for an API release before stock on hand. */
-export function trackingControl({ stockTracked }: Pick<ProductView, "stockTracked">, owner: boolean): string | null {
+export function trackingControl({ stockTracked }: Pick<ProductView, "stockTracked" | "lotsTracked">, owner: boolean): string | null {
   if (!owner || stockTracked === undefined) return null;
   return stockTracked ? "Stop tracking" : "Track stock";
 }
@@ -41,7 +41,7 @@ export function openingNote({ unitName }: Pick<ProductStockView, "unitName">): s
 }
 
 /** What adding a variant to a tracked product leaves to do. */
-export function newVariantNote({ stockTracked }: Pick<ProductView, "stockTracked">): string | null {
+export function newVariantNote({ stockTracked }: Pick<ProductView, "stockTracked" | "lotsTracked">): string | null {
   return stockTracked ? "This product is tracked: count the new variant on Stock before resellers can order it." : null;
 }
 

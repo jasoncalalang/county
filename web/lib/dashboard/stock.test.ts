@@ -46,6 +46,13 @@ describe("what a member may do", () => {
     expect(trackingControl({ stockTracked: false }, false)).toBeNull();
     expect(trackingControl({ stockTracked: true }, false)).toBeNull();
   });
+
+  // Plan PI12, WA3: the API refuses it until the lots are off, and their own control stands beside it.
+  it("is not to stop tracking while lots are on", () => {
+    expect(trackingControl({ stockTracked: true, lotsTracked: true }, true)).toBeNull();
+    expect(trackingControl({ stockTracked: true, lotsTracked: false }, true)).toBe("Stop tracking");
+    expect(trackingControl({ stockTracked: false, lotsTracked: true }, true)).toBe("Track stock");
+  });
 });
 
 describe("an older server", () => {
@@ -71,6 +78,15 @@ describe("adding a variant", () => {
     expect(newVariantNote({ stockTracked: true })).toBe("This product is tracked: count the new variant on Stock before resellers can order it.");
     expect(newVariantNote({ stockTracked: false })).toBeNull();
     expect(newVariantNote({})).toBeNull();
+  });
+
+  // Plan PI12, WA3.
+  it("asks to receive it into a lot when lots are on", () => {
+    expect(newVariantNote({ stockTracked: true, lotsTracked: true })).toBe(
+      "This product is tracked by lot: receive the new variant into a lot on Stock before resellers can order it.",
+    );
+    expect(newVariantNote({ stockTracked: true, lotsTracked: false })).toBe("This product is tracked: count the new variant on Stock before resellers can order it.");
+    expect(newVariantNote({ stockTracked: false, lotsTracked: true })).toBeNull();
   });
 });
 

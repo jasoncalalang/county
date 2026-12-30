@@ -62,17 +62,21 @@ public final class PurchaseRules {
 
   /** Goods came for an ordered one, which the last of them closes. */
   public static Status received(Status current, boolean complete) {
-    throw new UnsupportedOperationException();
+    return moved(current, Set.of(Status.ORDERED), complete ? Status.CLOSED : Status.ORDERED);
   }
 
   /** What is still to come of a line. */
   public static BigDecimal outstanding(BigDecimal ordered, BigDecimal received) {
-    throw new UnsupportedOperationException();
+    return ordered.subtract(received).max(BigDecimal.ZERO);
   }
 
   /** How much of what these lines ordered came. */
   public static Progress progress(List<Arrived> lines) {
-    throw new UnsupportedOperationException();
+    if (lines.stream().allMatch(line -> line.received().signum() == 0)) return Progress.NONE;
+    return lines.stream()
+            .allMatch(line -> outstanding(line.ordered(), line.received()).signum() == 0)
+        ? Progress.FULLY
+        : Progress.PARTLY;
   }
 
   private static Status moved(Status current, Set<Status> from, Status to) {

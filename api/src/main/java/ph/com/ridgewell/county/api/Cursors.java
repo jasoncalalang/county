@@ -177,14 +177,11 @@ final class Cursors {
           key -> List.of(key.id()),
           parts -> id(parts.get(0)).map(Paging.MovementKey::new));
 
+  /** The resellers have this letter too, with one part more: neither is read as the other. */
   static final Codec<Paging.RunKey> RUNS =
       new Codec<>(
           "r",
           1,
-          key -> {
-            throw new UnsupportedOperationException();
-          },
-          parts -> {
-            throw new UnsupportedOperationException();
-          });
+          key -> List.of(key.id()),
+          parts -> id(parts.get(0)).map(Paging.RunKey::new));
 }

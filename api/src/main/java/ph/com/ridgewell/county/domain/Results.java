@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What a service returns: one record for each view the API sends, with the same components in the
@@ -118,6 +119,16 @@ public final class Results {
       BigDecimal yield,
       List<RecipeLine> lines) {}
 
+  /**
+   * A recipe with whether what it makes is tracked, and by lot, and what there is of what goes in,
+   * by the variant of those that are tracked.
+   */
+  public record StockedRecipe(
+      Recipe recipe, boolean tracked, boolean lotsTracked, Map<Long, OnHand> stock) {}
+
+  /** What is on hand of a tracked variant, and how much of that is expired. */
+  public record OnHand(BigDecimal onHand, BigDecimal expired) {}
+
   /** How much of an ingredient a batch takes. It is active when its product is in use too. */
   public record RecipeLine(
       long ingredientVariantId,
@@ -132,7 +143,7 @@ public final class Results {
   /**
    * One change of a variant's stock, with who made it: their name now, or null for none, and
    * whether they are the owner. The order, and the reseller it is of, are of a delivery and of
-   * nothing else; the lot is null for goods in none.
+   * nothing else, and the run is of what was made and used; the lot is null for goods in none.
    */
   public record StockMovement(
       long id,
@@ -147,6 +158,7 @@ public final class Results {
       Long lotId,
       String lotCode,
       LocalDate lotExpiresOn,
+      Long productionRunId,
       String actorName,
       Role actorRole) {}
 
@@ -301,6 +313,10 @@ public final class Results {
    * what a batch of its recipe made then, null for none.
    */
   public record ProductionRecord(
+      ProductionRecordRow row, BigDecimal yield, List<ProductionRecordLine> lines) {}
+
+  /** What a list says of a run: what was made and by whom, not what went in. */
+  public record ProductionRecordRow(
       long id,
       Instant at,
       long variantId,
@@ -309,9 +325,7 @@ public final class Results {
       String unitName,
       BigDecimal produced,
       String actorName,
-      Role actorRole,
-      BigDecimal yield,
-      List<ProductionRecordLine> lines) {}
+      Role actorRole) {}
 
   /** What the recipe asked for of an ingredient, and what was used of it. */
   public record ProductionRecordLine(

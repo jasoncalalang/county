@@ -7,7 +7,8 @@ import ph.com.ridgewell.county.domain.Results;
 final class RecipeViews {
   private RecipeViews() {}
 
-  static Views.Recipe recipe(Results.Recipe r) {
+  static Views.Recipe recipe(Results.StockedRecipe stocked) {
+    var r = stocked.recipe();
     return new Views.Recipe(
         r.productId(),
         r.variantId(),
@@ -15,11 +16,14 @@ final class RecipeViews {
         r.variantLabel(),
         r.unitName(),
         r.fractional(),
+        stocked.tracked(),
+        stocked.lotsTracked(),
         r.yield() == null ? null : Quantity.wire(r.yield()),
-        r.lines().stream().map(RecipeViews::line).toList());
+        r.lines().stream().map(line -> line(line, stocked.stock().get(line.ingredientVariantId()))).toList());
   }
 
-  private static Views.RecipeLine line(Results.RecipeLine l) {
+  /** An ingredient with its stock, null when that is not tracked. */
+  private static Views.RecipeLine line(Results.RecipeLine l, Results.OnHand stock) {
     return new Views.RecipeLine(
         l.ingredientVariantId(),
         l.productId(),
@@ -28,6 +32,9 @@ final class RecipeViews {
         l.unitName(),
         l.fractional(),
         Quantity.wire(l.quantity()),
-        l.active());
+        l.active(),
+        stock != null,
+        stock == null ? null : Quantity.wire(stock.onHand()),
+        stock == null ? null : Quantity.wire(stock.expired()));
   }
 }

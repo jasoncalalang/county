@@ -1189,6 +1189,18 @@ components:
           - string
           - "null"
           description: The after value that asks for the next page; null at the end
+    PageProductionRecordRow:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductionRecordRowView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
     PageQuoteSummary:
       type: object
       properties:
@@ -1518,6 +1530,40 @@ components:
           description: What the recipe asked for; 0 for an ingredient it lacked
         used:
           type: number
+    ProductionRecordRowView:
+      description: "What was made of a variant, under the names of then, without what\
+        \ went in"
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        variantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        produced:
+          type: number
+          description: In unitName
+        actorName:
+          type:
+          - string
+          - "null"
+          description: The name now of who made it
+        actorRole:
+          type: string
+          enum:
+          - owner
+          - staff
     ProductionRecordView:
       description: "What was made of a variant and what went in, under the names of\
         \ then"
@@ -1833,6 +1879,19 @@ components:
         active:
           type: boolean
           description: Whether the variant and its product are both in use
+        tracked:
+          type: boolean
+          description: Whether its stock is tracked
+        onHand:
+          type:
+          - number
+          - "null"
+          description: Null when its stock is not tracked
+        expired:
+          type:
+          - number
+          - "null"
+          description: How much of what is on hand is expired; null with it
     RecipeView:
       description: What a variant is made of
       type: object
@@ -1853,6 +1912,12 @@ components:
         fractional:
           type: boolean
           description: Whether the yield may have decimals
+        tracked:
+          type: boolean
+          description: Whether its stock is tracked
+        lotsTracked:
+          type: boolean
+          description: Whether what is made of it must name a lot
         yield:
           type:
           - number
@@ -2266,6 +2331,13 @@ components:
           - "null"
           description: "That lot's expiry date, if any"
           format: date
+        productionRunId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: "What was made, or what it was used to make; null for any other\
+            \ reason"
         actorName:
           type:
           - string
@@ -3873,6 +3945,38 @@ paths:
       security:
       - SecurityScheme: []
   /api/production-runs:
+    get:
+      description: "What was made, newest first"
+      tags:
+      - Owner Resource
+      parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageProductionRecordRow"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Runs
+      security:
+      - SecurityScheme: []
     post:
       tags:
       - Owner Resource
@@ -3903,6 +4007,31 @@ paths:
         "400":
           description: Bad Request
       summary: Record
+      security:
+      - SecurityScheme: []
+  /api/production-runs/{id}:
+    get:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionRecordView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Run
       security:
       - SecurityScheme: []
   /api/products:

@@ -34,6 +34,7 @@ import ph.com.ridgewell.county.domain.StockRules;
 public class Recipes {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject StockNow stock;
   @Inject Tenants tenants;
 
   /** What a batch makes, in the base unit of the made variant's product, and what goes in. */
@@ -56,10 +57,11 @@ public class Recipes {
 
   /** The recipe of a product's variant, retired or not: with no yield and no line for none. */
   @Transactional
-  public Results.Recipe of(String subject, long productId, long variantId) {
+  public Results.StockedRecipe of(String subject, long productId, long variantId) {
     long tenant = tenants.caller(subject).tenantId();
     var product = Product.inTenant(tenant, productId, NONE).orElseThrow(Refusal::notFound);
-    return view(product, ProductVariant.of(product, variantId).orElseThrow(Refusal::notFound));
+    var made = ProductVariant.of(product, variantId).orElseThrow(Refusal::notFound);
+    return stocked(product, view(product, made));
   }
 
   /**
@@ -67,7 +69,7 @@ public class Recipes {
    * write lock: of two saves at once the second replaces the first.
    */
   @Transactional
-  public Results.Recipe save(
+  public Results.StockedRecipe save(
       String subject, long productId, long variantId, Requests.Recipe input) {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
@@ -91,7 +93,7 @@ public class Recipes {
         Audit.Action.RECIPE_SAVED,
         Audit.Target.variant(productId, variantId),
         AuditChanges.recipe(before, saved));
-    return saved;
+    return stocked(product, saved);
   }
 
   /** Removes the recipe of a product's variant with its lines: nothing is done for none. */
@@ -208,6 +210,17 @@ public class Recipes {
         unit.fractional,
         batch.yield(),
         batch.lines());
+  }
+
+  /** The recipe of a product's variant with what there is of what goes in. */
+  private Results.StockedRecipe stocked(Product product, Results.Recipe recipe) {
+    return new Results.StockedRecipe(
+        recipe,
+        product.stockTracked,
+        product.lotsTracked,
+        stock.of(
+            product.tenantId,
+            recipe.lines().stream().map(Results.RecipeLine::ingredientVariantId).toList()));
   }
 
   /**

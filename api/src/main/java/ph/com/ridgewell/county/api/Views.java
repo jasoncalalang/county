@@ -131,6 +131,8 @@ public final class Views {
       @Schema(description = "Empty for none") String variantLabel,
       String unitName,
       @Schema(description = "Whether the yield may have decimals") boolean fractional,
+      @Schema(description = "Whether its stock is tracked") boolean tracked,
+      @Schema(description = "Whether what is made of it must name a lot") boolean lotsTracked,
       @Schema(nullable = true, description = "What a batch makes, in unitName; null for no recipe")
           BigDecimal yield,
       @Schema(description = "By product, then by variant") List<RecipeLine> lines) {}
@@ -144,8 +146,11 @@ public final class Views {
       String unitName,
       @Schema(description = "Whether the quantity may have decimals") boolean fractional,
       @Schema(description = "In unitName") BigDecimal quantity,
-      @Schema(description = "Whether the variant and its product are both in use")
-          boolean active) {}
+      @Schema(description = "Whether the variant and its product are both in use") boolean active,
+      @Schema(description = "Whether its stock is tracked") boolean tracked,
+      @Schema(nullable = true, description = "Null when its stock is not tracked") BigDecimal onHand,
+      @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
+          BigDecimal expired) {}
 
   @Schema(name = "StockRowView", description = "The stock of one variant, in its product's base unit")
   public record StockRow(
@@ -210,6 +215,10 @@ public final class Views {
       @Schema(nullable = true, description = "That lot's code, empty for none") String lotCode,
       @Schema(format = "date", nullable = true, description = "That lot's expiry date, if any")
           String lotExpiresOn,
+      @Schema(
+              nullable = true,
+              description = "What was made, or what it was used to make; null for any other reason")
+          Long productionRunId,
       @Schema(nullable = true, description = "The name now of who made it") String actorName,
       @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
 
@@ -555,6 +564,20 @@ public final class Views {
       @Schema(nullable = true, description = "What a batch of its recipe made then; null for none")
           BigDecimal yield,
       @Schema(description = "By variant") List<ProductionRecordLine> lines) {}
+
+  @Schema(
+      name = "ProductionRecordRowView",
+      description = "What was made of a variant, under the names of then, without what went in")
+  public record ProductionRecordRow(
+      long id,
+      @Schema(format = "date-time") String at,
+      long variantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "In unitName") BigDecimal produced,
+      @Schema(nullable = true, description = "The name now of who made it") String actorName,
+      @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
 
   @Schema(
       name = "ProductionRecordLineView",

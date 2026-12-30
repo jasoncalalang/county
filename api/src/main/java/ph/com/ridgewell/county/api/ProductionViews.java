@@ -43,8 +43,8 @@ final class ProductionViews {
         known(i.shortBy()));
   }
 
-  static Views.ProductionRecord record(Results.ProductionRecord r) {
-    return new Views.ProductionRecord(
+  static Views.ProductionRecordRow row(Results.ProductionRecordRow r) {
+    return new Views.ProductionRecordRow(
         r.id(),
         WireTimes.instant(r.at()),
         r.variantId(),
@@ -53,9 +53,23 @@ final class ProductionViews {
         r.unitName(),
         Quantity.wire(r.produced()),
         r.actorName(),
-        r.actorRole().wire(),
-        known(r.yield()),
-        r.lines().stream().map(ProductionViews::line).toList());
+        r.actorRole().wire());
+  }
+
+  static Views.ProductionRecord record(Results.ProductionRecord run) {
+    var r = row(run.row());
+    return new Views.ProductionRecord(
+        r.id(),
+        r.at(),
+        r.variantId(),
+        r.productName(),
+        r.variantLabel(),
+        r.unitName(),
+        r.produced(),
+        r.actorName(),
+        r.actorRole(),
+        known(run.yield()),
+        run.lines().stream().map(ProductionViews::line).toList());
   }
 
   private static Views.ProductionRecordLine line(Results.ProductionRecordLine l) {

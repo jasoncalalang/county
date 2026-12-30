@@ -15,8 +15,6 @@ const FIELDS: Field[] = ["name", "contactName", "mobile", "email", "address", "n
 
 /** A Philippine mobile number, with or without its country code; the API stores one form of it. */
 const isMobile = (text: string): boolean => /^(0|\+?63)?9\d{9}$/.test(text.replace(/[ -]/g, ""));
-/** The API's refusal of one past the most a business has; its other conflict is the name. */
-const FULL = "A business has at most 200 suppliers";
 
 /** What is wrong with what was typed, or undefined. No message repeats it. */
 function wrong(name: Field, typed: string | undefined): string | undefined {
@@ -61,9 +59,8 @@ export function sortSuppliers(suppliers: SupplierView[]): SupplierView[] {
 
 /** What a refused save says, by its field; nothing for a 401, already on its way to sign-in. */
 export function supplierFailure(error: unknown): SupplierErrors {
-  if (hasStatus(error, 409)) {
-    return error.message === FULL ? { form: `${FULL}, retired ones included. Rename or restore one you have.` } : { name: error.message };
-  }
+  // The name is taken, or the business has the most it may: only the API's words say which.
+  if (hasStatus(error, 409)) return { form: error.message };
   if (hasStatus(error, 404)) return { form: "This supplier no longer exists." };
   const fields = fieldErrors(error);
   if (!fields) {

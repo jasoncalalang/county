@@ -109,4 +109,39 @@ class ReceivingConcurrencyTest {
         .body("lines.received", contains(4))
         .body("receipts", hasSize(1));
   }
+
+  // K8
+  @Test
+  @TestSecurity(
+      user = "receive-lock-stopped",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-lock-stopped")})
+  void aReceiptWaitsForAStopOfTrackingAndThenMovesNoStock() throws Exception {
+    var f = flour("receive-lock-stopped");
+    BlockedRequest.whileHeldByAll(
+            source,
+            holder ->
+                TestSql.execute(
+                    holder,
+                    "UPDATE product SET stock_tracked = false WHERE id = ?",
+                    f.s().flour().product()),
+            holder ->
+                assertEquals(
+                    1,
+                    TestSql.rows(
+                            holder,
+                            "SELECT id FROM purchase_order WHERE id = ? FOR NO KEY UPDATE SKIP"
+                                + " LOCKED",
+                            f.order())
+                        .size(),
+                    "the receipt waits for a product holding the purchase order"),
+            true,
+            List.of(() -> receive(f.order(), receipt(came(f.line(), "4", "0")))))
+        .getFirst()
+        .then()
+        .statusCode(201)
+        .body("lines.received", contains(4))
+        .body("lines.tracked", contains(false));
+    assertEquals(List.of(), movements(f.variant()));
+  }
 }

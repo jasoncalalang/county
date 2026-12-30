@@ -599,4 +599,37 @@ class ReceivingApiTest {
       receive(orderOf(line), body).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, stored(s));
   }
+
+  // C4
+  @Test
+  @TestSecurity(
+      user = "receive-untracked",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-untracked")})
+  void whatIsNotTrackedIsReceivedAndMovesNoStock() throws SQLException {
+    var s = shop("receive-untracked");
+    long flour = flourToCome(s, "0");
+    long order = orderOf(flour);
+    long puto = s.shop().plain();
+    long line;
+    try (Connection c = source.getConnection()) {
+      line = PurchaseFixtures.line(c, order, puto, s.pack(), 1, "8");
+    }
+    receive(order, receipt(came(line, "5", "0"), came(flour, "25", "0")))
+        .then()
+        .statusCode(201)
+        .body("lines.received", contains(25, 5))
+        .body("lines.outstanding", contains(225, 3))
+        .body("lines.tracked", contains(true, false))
+        .body("receipts[0].lines.lineId", contains((int) line, (int) flour));
+    onHand(puto, "0");
+    StockApi.start(s.shop().puto(), StockApi.opening(puto, "7", "0")).then().statusCode(200);
+    onHand(puto, "7");
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("opening 7 7"), StockShop.movements(c, puto));
+      assertEquals(List.of("received 25 25"), StockShop.movements(c, s.flour().variant()));
+    }
+    receive(order, receipt(came(line, "3", "5"))).then().statusCode(201);
+    onHand(puto, "10");
+  }
 }

@@ -4,6 +4,8 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.DiscrepancyFixtures.ham;
+import static ph.com.ridgewell.county.api.ProductionApi.made;
+import static ph.com.ridgewell.county.api.ProductionApi.madeFor;
 import static ph.com.ridgewell.county.api.RecipeShop.part;
 import static ph.com.ridgewell.county.api.StockShop.line;
 
@@ -485,5 +487,94 @@ class ProductionRunApiTest {
         .body("ingredients.onHand", contains(19))
         .body("ingredients.expired", contains(4))
         .body("ingredients.shortBy", contains(5));
+  }
+
+  private static void recorded(String body) {
+    ProductionApi.record(body).then().statusCode(201);
+  }
+
+  // Plan PI13, B36
+  @Test
+  @TestSecurity(
+      user = "run-made",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-made")})
+  void whatWasMadeForTheDayIsTakenOffWhatIsLeftToMakeAndOffWhatThatTakes() throws SQLException {
+    RecipeShop r;
+    try (Connection c = source.getConnection()) {
+      r = RecipeShop.make(c, "run-made");
+      r.tocino(c);
+      StockShop.track(c, r.pork().variant(), "7");
+      due(c, r, "confirmed", line(r.shop().smallCase(), "4"), line(r.shop().putoPack(), "7"));
+    }
+    var s = r.shop();
+    long small = s.small();
+    day()
+        .body(
+            "lines[0].keySet()",
+            containsInAnyOrder(
+                "productId",
+                "productName",
+                "variantId",
+                "variantLabel",
+                "unit",
+                "quantity",
+                "made",
+                "left",
+                "orderCount",
+                "recipe",
+                "onHand",
+                "expired"))
+        .body("lines.made", contains(0, 0))
+        .body("lines.left", contains(96, 7))
+        .body("ingredients.needed", contains(20, 3, 100));
+
+    recorded(madeFor(DAY, made(small, "60")));
+    day()
+        .body("lines.quantity", contains(96, 7))
+        .body("lines.made", contains(60, 0))
+        .body("lines.left", contains(36, 7))
+        .body("ingredients.productName", contains("Pork", "Sugar", "Casing"))
+        .body("ingredients.needed", contains(7.5f, 1.125f, 38))
+        .body("ingredients[0].shortBy", is(0.5f));
+
+    // None of these was made for the day of the 250 g.
+    recorded(made(small, "11"));
+    recorded(madeFor(DAY.plusDays(1), made(small, "11")));
+    recorded(madeFor(DAY.minusDays(1), made(small, "11")));
+    recorded(madeFor(DAY, made(s.large(), "11")));
+    day().body("lines.made", contains(60, 0)).body("lines.left", contains(36, 7));
+
+    // More than was asked for leaves nothing to make, not less than nothing.
+    recorded(madeFor(DAY, made(small, "40")));
+    day()
+        .body("lines.made", contains(100, 0))
+        .body("lines.left", contains(0, 7))
+        .body("lines.recipe", contains(true, false))
+        .body("ingredients", empty());
+  }
+
+  // Plan PI13, B36, on PI9's decision 22
+  @Test
+  @TestSecurity(
+      user = "run-made-parted",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-made-parted")})
+  void nothingIsSaidToBeMadeOfWhatWasOrderedInAUnitTheProductNoLongerHas() throws SQLException {
+    RecipeShop r;
+    try (Connection c = source.getConnection()) {
+      r = RecipeShop.make(c, "run-made-parted");
+      due(c, r, "confirmed", line(r.shop().smallPack(), "2"));
+      TestSql.execute(
+          c,
+          "UPDATE order_line SET fractional = true, base_unit_name = 'kg' WHERE tenant_id = ?",
+          r.tenant());
+      due(c, r, "confirmed", line(r.shop().smallPack(), "48"));
+    }
+    recorded(madeFor(DAY, made(r.shop().small(), "5")));
+    day()
+        .body("lines.unit", contains("Pack", "kg"))
+        .body("lines.made", contains(5, null))
+        .body("lines.left", contains(43, null));
   }
 }

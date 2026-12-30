@@ -8,8 +8,10 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.ProductionApi.and;
 import static ph.com.ridgewell.county.api.ProductionApi.lines;
 import static ph.com.ridgewell.county.api.ProductionApi.made;
+import static ph.com.ridgewell.county.api.ProductionApi.madeFor;
 import static ph.com.ridgewell.county.api.ProductionApi.moved;
 import static ph.com.ridgewell.county.api.RecipeShop.part;
 
@@ -22,6 +24,7 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -372,6 +375,9 @@ class ProductionApiTest {
     refused.put(made(s.small(), "48", good, part(casing, "12.75")), "lines[1].used");
     for (String key : new String[] {null, "null", "\"12.75\""})
       refused.put(with(rightful, "idempotencyKey", key), "idempotencyKey");
+    for (String day :
+        new String[] {"\"\"", "\"2027-02-30\"", "\"14/02/2027\"", "\"+12027-02-14\"", "20270214"})
+      refused.put(and(rightful, "forDate", day), "forDate");
     var before = stored(s);
     for (var each : refused.entrySet()) {
       String body =
@@ -381,7 +387,7 @@ class ProductionApiTest {
               .body("errors.keySet()", contains(each.getValue()))
               .extract()
               .asString();
-      for (String input : List.of("12.75", "3.25", "10000000", "1e400", "Pork", "Tocino"))
+      for (String input : List.of("12.75", "3.25", "10000000", "1e400", "2027", "Pork", "Tocino"))
         assertEquals(-1, body.indexOf(input), body);
     }
     assertEquals(before, stored(s));
@@ -531,6 +537,54 @@ class ProductionApiTest {
           .statusCode(200)
           .body("id", is(i(run)));
     ProductionApi.record(made(r.shop().small(), "96", key)).then().statusCode(409);
+  }
+
+  // B36
+  @Test
+  @TestSecurity(
+      user = "production-for-a-day",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-for-a-day")})
+  void aRunKeepsTheDayItWasForAndSentAgainForAnotherDayIsAnotherRun() throws SQLException {
+    var r = shop("production-for-a-day");
+    var s = r.shop();
+    var day = LocalDate.of(2027, 2, 14);
+    UUID key = UUID.randomUUID();
+    String rightful = made(s.small(), "96", key, part(r.pork().variant(), "20"));
+    String first =
+        ProductionApi.record(madeFor(day, rightful))
+            .then()
+            .statusCode(201)
+            .body("forDate", is("2027-02-14"))
+            .extract()
+            .asString();
+    var before = stored(s);
+    assertEquals(
+        first,
+        ProductionApi.record(madeFor(day, rightful)).then().statusCode(200).extract().asString());
+    for (String other :
+        List.of(madeFor(day.plusDays(1), rightful), and(rightful, "forDate", "null"), rightful))
+      ProductionApi.record(other)
+          .then()
+          .statusCode(409)
+          .body("detail", is("Idempotency key already used"));
+    assertEquals(before, stored(s));
+
+    // It moves no stock, so it has no range: the year is only compared with a day's.
+    for (String any : List.of("0000-01-01", "9999-12-31")) {
+      String run = and(made(s.small(), "1"), "forDate", "\"" + any + "\"");
+      ProductionApi.record(run).then().statusCode(201).body("forDate", is(any));
+      ProductionApi.record(run).then().statusCode(200).body("forDate", is(any));
+    }
+    UUID none = UUID.randomUUID();
+    ProductionApi.record(made(s.small(), "1", none))
+        .then()
+        .statusCode(201)
+        .body("forDate", nullValue());
+    ProductionApi.record(and(made(s.small(), "1", none), "forDate", "null"))
+        .then()
+        .statusCode(200);
+    ProductionApi.record(madeFor(day, made(s.small(), "1", none))).then().statusCode(409);
   }
 
   // B13

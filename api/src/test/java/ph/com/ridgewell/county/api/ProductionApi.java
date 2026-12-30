@@ -5,6 +5,7 @@ import static io.restassured.RestAssured.given;
 import io.restassured.response.Response;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +40,16 @@ final class ProductionApi {
   /** The same with a key of its own. */
   static String made(long variant, String produced, Part... used) {
     return made(variant, produced, UUID.randomUUID(), used);
+  }
+
+  /** The same run with this field said too, as JSON. */
+  static String and(String body, String field, String value) {
+    return "{\"" + field + "\":" + value + "," + body.substring(1);
+  }
+
+  /** The same run made for the orders of a day. */
+  static String madeFor(LocalDate day, String body) {
+    return and(body, "forDate", "\"" + day + "\"");
   }
 
   static Response record(String body) {

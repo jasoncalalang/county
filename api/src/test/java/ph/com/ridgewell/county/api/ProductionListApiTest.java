@@ -10,6 +10,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.ProductionApi.made;
+import static ph.com.ridgewell.county.api.ProductionApi.madeFor;
 import static ph.com.ridgewell.county.api.ProductionApi.page;
 import static ph.com.ridgewell.county.api.ProductionApi.run;
 import static ph.com.ridgewell.county.api.RecipeShop.part;
@@ -22,6 +23,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.Base64;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -72,7 +74,11 @@ class ProductionListApiTest {
     }
     clock.pin(manila("2027-02-14T07:00:00"));
     long second =
-        ProductionApi.record(made(s.loose(), "1.25")).then().statusCode(201).extract().jsonPath()
+        ProductionApi.record(madeFor(LocalDate.of(2027, 2, 16), made(s.loose(), "1.25")))
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
             .getLong("id");
     // The clock may go back; the order is the one they were written in.
     clock.pin(manila("2027-02-13T07:00:00"));
@@ -93,6 +99,7 @@ class ProductionListApiTest {
             containsInAnyOrder(
                 "id",
                 "at",
+                "forDate",
                 "variantId",
                 "productName",
                 "variantLabel",
@@ -101,6 +108,7 @@ class ProductionListApiTest {
                 "actorName",
                 "actorRole"))
         .body("items.at", contains("2027-02-12T23:00:00Z", "2027-02-13T23:00:00Z"))
+        .body("items.forDate", contains(nullValue(), is("2027-02-16")))
         .body("items.variantId", contains(i(s.small()), i(s.loose())))
         .body("items.productName", contains("Tocino", "Longganisa"))
         .body("items.variantLabel", contains("250 g", ""))

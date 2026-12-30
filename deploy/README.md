@@ -160,6 +160,29 @@ order or a quote for more than is available.
 
 Keep `V21__stock_on_hand.sql` unchanged on `main` after a rollback.
 
+### Rolling back from the lots release
+
+Lots and expiry (PI12) goes out in two releases. **The first (V22, lots on the shelf) must be the one running before the
+second rolls out, and the two never go out in one deploy.** The second writes a kind of stock movement that the release
+before the first cannot read: rolled back past both, that release fails every page of a history that holds one. The
+first leaves out what it does not know.
+
+The lots release only adds. The previous one, the stock release, starts on its schema and works: it ignores lots. What it
+delivers, receives, removes or counts names no lot, so the lots stay as they were and the difference falls on what is
+"without a lot", which can go below 0. The totals stay right. After rolling forward again:
+
+- **Count each lot of every product that is tracked by lot**, on the page of each of its variants under Stock. A variant
+  that shows "short without a lot: count the lots" had goods leave that no lot was lowered for.
+- **Do not stop and start lot tracking to mend it.** Lots stop only once they are all empty.
+- The previous release lets an owner stop tracking the stock of a product whose lots are on. Turn its stock tracking on
+  again on Products before counting its lots.
+
+**A dashboard opened before this release needs a reload** once lots are turned on for a product. It writes nothing wrong,
+but it reads badly: it answers "Received" with "On hand is now N. It changed since you opened this" each time, and "Stop
+tracking" with "Could not save, try again".
+
+Keep `V22__lots_and_expiry.sql` unchanged on `main` after a rollback.
+
 ### Backups and restore
 
 Backups are Longhorn recurring snapshots of the postgres volume, daily at 02:00 Asia/Manila, retain 7

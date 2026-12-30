@@ -315,3 +315,14 @@ word does not make the reseller's page scroll sideways, and small leftovers",
 priority "P2; priority proposed, not set by Jason", status "built on branch
 `sf2-long-words-on-phones` and under review, not merged", with this plan's
 path and the four parts in one line each. No dependency.
+
+## 8. As built
+
+Decided by Claude under Jason's delegation of 2026-12-30, not by Jason; he can overrule each.
+
+- R2, a refused acceptance: the fake API took any acceptance, so it had nothing to refuse with. It now
+  refuses one for more than is available, in the API's words for "some left" and "out of stock"
+  (`web/e2e/fake-stock.mjs`, `short`, in the test commit). It still takes any order, which no test needs refused.
+- R2, a refused report: a received quantity above the ordered one is not refused, it is filed as
+  over-delivery. The test empties the box instead: the refusal names the product, so it holds the long words.
+- D1 passed as written, so no screen of the dashboard changed. P1 failed as predicted and got its rule.

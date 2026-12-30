@@ -59,13 +59,21 @@ public class OwnerLotResource {
   @POST
   @Path("stock/{variantId}/lots")
   @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
+  @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
-  @APIResponse(responseCode = "409", description = "Its stock or its lots are not tracked")
+  @APIResponse(responseCode = "409", description = "Its stock or its lots are not tracked, or the key was used for another request")
   public Response receive(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotReceipt input) {
-    return Response.status(201)
-        .entity(LotViews.change(lots.receive(subject(), variantId, input.toRequest())))
+    return moved(lots.receive(subject(), variantId, input.toRequest()));
+  }
+
+  private static Response moved(Lots.Outcome outcome) {
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(LotViews.change(outcome.change()))
         .build();
   }
 }

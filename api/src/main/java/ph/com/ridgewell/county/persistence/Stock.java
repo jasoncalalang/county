@@ -168,10 +168,12 @@ public class Stock {
     return lists.of(level);
   }
 
-  /** The key of a request that moves stock, with what the movement says of why. */
+  /** The key of a request that moves goods of no lot, with what the movement says of why. */
   private record Key(UUID id, StockRules.Reason reason, String note) {
     boolean wrote(StockMovement movement) {
-      return movement.reason.equals(reason.wire()) && movement.note.equals(note);
+      return movement.lotId == null
+          && movement.reason.equals(reason.wire())
+          && movement.note.equals(note);
     }
   }
 

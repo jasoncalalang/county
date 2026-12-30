@@ -4483,13 +4483,20 @@ paths:
               $ref: "#/components/schemas/LotReceipt"
         required: true
       responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LotChangeView"
         "201":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/LotChangeView"
         "409":
-          description: Its stock or its lots are not tracked
+          description: "Its stock or its lots are not tracked, or the key was used\
+            \ for another request"
         "401":
           description: Not Authorized
         "403":

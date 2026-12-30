@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import ph.com.ridgewell.county.domain.LotRules;
 
 /**
@@ -26,9 +27,13 @@ class StockLots {
    * database compares the code, as its unique index does.
    */
   StockLot named(StockLevel level, LotRules.Identity identity, Instant at) {
-    return StockLot.<StockLot>find(NAMED, level.id, identity.code(), identity.expiresOn())
-        .firstResultOptional()
-        .orElseGet(() -> made(level, identity, at));
+    return found(level, identity).orElseGet(() -> made(level, identity, at));
+  }
+
+  /** The lot of a held level that this names, when there is one. */
+  Optional<StockLot> found(StockLevel level, LotRules.Identity identity) {
+    return StockLot.find(NAMED, level.id, identity.code(), identity.expiresOn())
+        .firstResultOptional();
   }
 
   private static StockLot made(StockLevel level, LotRules.Identity identity, Instant at) {

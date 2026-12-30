@@ -29,7 +29,12 @@ public final class LotRules {
           .thenComparing(Lot::id);
 
   /** What names a lot of a variant: a code off the pack, empty for none, and a date or null. */
-  public record Identity(String code, LocalDate expiresOn) {}
+  public record Identity(String code, LocalDate expiresOn) {
+    /** As it was typed, null for no code; what it may be is for {@link #identity}. */
+    public static Identity typed(String code, LocalDate expiresOn) {
+      return new Identity(code == null ? "" : code.trim(), expiresOn);
+    }
+  }
 
   /** What there is of a lot; its date is null for none. */
   public record Lot(long id, LocalDate expiresOn, BigDecimal onHand) {}
@@ -55,15 +60,15 @@ public final class LotRules {
    * expired are recorded and then written off.
    */
   public static Identity identity(String code, LocalDate expiresOn, LocalDate today) {
-    String trimmed = code == null ? "" : code.trim();
-    if (trimmed.isEmpty() && expiresOn == null)
+    var typed = Identity.typed(code, expiresOn);
+    if (typed.code().isEmpty() && expiresOn == null)
       throw Refusal.field("code", "Give a lot code or an expiry date");
-    if (trimmed.length() > MAX_CODE)
+    if (typed.code().length() > MAX_CODE)
       throw Refusal.field("code", "Use at most " + MAX_CODE + " characters");
     if (expiresOn != null
         && (expiresOn.isBefore(EARLIEST) || expiresOn.isAfter(today.plusYears(YEARS_AHEAD))))
       throw Refusal.field("expiresOn", "Check the year");
-    return new Identity(trimmed, expiresOn);
+    return typed;
   }
 
   /** Takes a quantity from the lots that expire first, passing over the expired ones. */

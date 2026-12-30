@@ -2,18 +2,20 @@
 // 6.5 Production run: what the kitchen makes for one delivery date, from confirmed orders.
 import Link from "next/link";
 import { useCallback } from "react";
-import type { OrderCountsView, ProductionRunView } from "@/lib/api-types";
+import type { OrderCountsView, ProductionRecordRowView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
 import { confirmedFooter, runRowKey } from "@/lib/dashboard/orders";
-import { canBeMade, leftToMake, madeText } from "@/lib/dashboard/production";
+import { beforeRuns, canBeMade, leftToMake, madeText } from "@/lib/dashboard/production";
 import { stockText } from "@/lib/dashboard/recipes";
 import { useLoad } from "@/lib/dashboard/use-load";
+import { useRows } from "@/lib/dashboard/use-rows";
 import { formatLongDate, formatShortDate } from "@/lib/format";
 import { lineName } from "@/lib/items";
 import { DatePicker } from "../_components/date-picker";
 import { IngredientsNeeded } from "../_components/ingredients-needed";
-import { MadeDialog, type ToMake } from "../_components/made-dialog";
+import { MadeDialog, MadeOtherDialog, type ToMake } from "../_components/made-dialog";
+import { MadeList } from "../_components/made-list";
 import { Placeholder, useShell } from "../_components/shell";
 import { useAsked } from "../_components/use-asked";
 import { useDeliveryDate } from "../_components/use-delivery-date";
@@ -63,7 +65,16 @@ export default function ProductionRunPage() {
     enabled: Boolean(date) && api.ready,
     onError: () => toast("Could not load the production run, try again", "error"),
   });
-  const { asked: toMake, ask, close, done } = useAsked<ToMake>(reload);
+  const runs = useRows<ProductionRecordRowView>(api.get, "/production-runs", {}, {
+    enabled: api.ready,
+    onError: (error) => !beforeRuns(error) && toast("Could not load what was made, try again", "error"),
+  });
+  const readAgain = () => {
+    reload();
+    runs.reload();
+  };
+  const { asked: toMake, ask, close, done } = useAsked<ToMake>(readAgain);
+  const other = useAsked<true>(readAgain);
   const run = loaded?.run ?? null;
   const footer = confirmedFooter(loaded?.counts ?? null);
   const unconfirmed = run?.unconfirmedCount ?? 0;
@@ -141,9 +152,11 @@ export default function ProductionRunPage() {
               {footer && <p className={`${ui.small} ${ui.freshness}`}>{footer}</p>}
             </>
           )}
+          <MadeList runs={runs} onOther={() => other.ask(true)} />
         </>
       )}
       <MadeDialog toMake={toMake} onClose={close} onDone={done} />
+      <MadeOtherDialog open={other.asked !== null} onClose={other.close} onDone={other.done} />
     </>
   );
 }

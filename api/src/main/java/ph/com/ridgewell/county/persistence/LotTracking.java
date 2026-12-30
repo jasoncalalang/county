@@ -42,7 +42,7 @@ public class LotTracking {
   public Results.ProductStock stop(String subject, long productId) {
     var caller = tenants.caller(subject);
     var product = held(caller, productId);
-    if (!product.lotsTracked) throw Refusal.conflict("Lots are not tracked for this product");
+    Lots.checkLotsTracked(product);
     var variants = ProductVariant.idsOf(product);
     levels.held(product.tenantId, variants);
     if (lots.inLots(product.tenantId, variants).values().stream().anyMatch(n -> n.signum() > 0))

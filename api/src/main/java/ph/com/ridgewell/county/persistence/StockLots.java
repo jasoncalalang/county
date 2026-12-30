@@ -5,7 +5,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
-import java.util.Optional;
 import ph.com.ridgewell.county.domain.LotRules;
 
 /**
@@ -19,21 +18,23 @@ class StockLots {
           + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
           + " where t.tenantId = :tenant and s.variantId in :variants group by s.variantId";
 
-  private static final String NAMED =
-      "levelId = ?1 and lower(code) = lower(?2) and expiresOn is not distinct from ?3";
+  /** The database compares the code, as the unique index of a level's lots does. */
+  private static final String SAME =
+      "lower(code) = lower(?2) and expiresOn is not distinct from ?3";
 
-  /**
-   * The lot of a held level that this names, made with nothing in it when there is none yet. The
-   * database compares the code, as its unique index does.
-   */
+  /** The lot of a held level that this names, made with nothing in it when there is none yet. */
   StockLot named(StockLevel level, LotRules.Identity identity, Instant at) {
-    return found(level, identity).orElseGet(() -> made(level, identity, at));
+    return StockLot.<StockLot>find(
+            "levelId = ?1 and " + SAME, level.id, identity.code(), identity.expiresOn())
+        .firstResultOptional()
+        .orElseGet(() -> made(level, identity, at));
   }
 
-  /** The lot of a held level that this names, when there is one. */
-  Optional<StockLot> found(StockLevel level, LotRules.Identity identity) {
-    return StockLot.find(NAMED, level.id, identity.code(), identity.expiresOn())
-        .firstResultOptional();
+  /** Whether this names a lot of a movement; it names none when the movement is of no lot. */
+  boolean names(LotRules.Identity identity, StockMovement movement) {
+    return StockLot.count(
+            "id = ?1 and " + SAME, movement.lotId, identity.code(), identity.expiresOn())
+        > 0;
   }
 
   private static StockLot made(StockLevel level, LotRules.Identity identity, Instant at) {

@@ -1,12 +1,10 @@
 package ph.com.ridgewell.county.persistence;
 
+import static ph.com.ridgewell.county.persistence.StockMoves.within;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.List;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -22,55 +20,54 @@ public class Lots {
   /** What a request to move a lot did, now or, for a replay, when its key was first used. */
   public record Outcome(boolean replay, Results.LotChange change) {}
 
-  @Inject Clock clock;
   @Inject MovementLists movements;
   @Inject StockLevels levels;
   @Inject StockLots lots;
+  @Inject StockMoves moves;
   @Inject Tenants tenants;
 
   /** Adds goods to the lot of a code and a date, which is made when it is new. */
   @Transactional
   public Outcome receive(String subject, long variantId, Requests.LotReceipt input) {
     var caller = tenants.caller(subject);
-    var product = Stock.productOf(caller.tenantId(), variantId);
+    var product = StockMoves.productOf(caller.tenantId(), variantId);
     var reason =
         StockRules.Reason.byHand(input.reason())
             .filter(StockRules.Reason::adds)
             .orElseThrow(() -> Refusal.field("reason", LotRules.GOODS_IN));
-    boolean fractional = Unit.<Unit>findById(product.unitId).fractional;
+    boolean fractional = StockMoves.fractional(product);
     var quantity =
-        Stock.within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
-    var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
-    String note = Stock.note(input.note());
-    var spent = levels.spent(product.tenantId, input.idempotencyKey()).orElse(null);
-    if (spent != null) {
-      var lot = lots.found(level, LotRules.Identity.typed(input.code(), input.expiresOn()));
-      if (lot.isEmpty()
-          || !lot.get().id.equals(spent.lotId)
-          || !spent.reason.equals(reason.wire())
-          || !spent.note.equals(note)
-          || spent.change.compareTo(quantity) != 0)
-        throw Refusal.conflict("Idempotency key already used");
-      return new Outcome(
-          true, change(lot.get(), spent, Quotes.today(Times.now(clock))));
-    }
-    Stock.checkTracked(product);
-    if (!product.lotsTracked) throw Refusal.conflict("Lots are not tracked for this product");
-    Instant at = Times.now(clock);
-    var today = Quotes.today(at);
-    var identity = LotRules.identity(input.code(), input.expiresOn(), today);
-    Stock.within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
-    var lot = lots.named(level, identity, at);
-    var change =
-        StockLevels.Change.byHand(
-            reason, reason.change(quantity), note, input.idempotencyKey());
-    var movement = levels.intoLot(level, lot, change, caller, at);
-    return new Outcome(false, change(lot, movement, today));
+        within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
+    var typed = LotRules.Identity.typed(input.code(), input.expiresOn());
+    var key = StockMoves.Key.of(input.idempotencyKey(), reason, input.note());
+    return outcome(
+        moves.move(
+            product,
+            variantId,
+            key,
+            m -> lots.names(typed, m) && m.change.compareTo(quantity) == 0,
+            (level, at) -> {
+              checkLotsTracked(product);
+              var identity =
+                  LotRules.identity(input.code(), input.expiresOn(), Quotes.today(at));
+              within("quantity", () -> StockRules.adjusted(level.onHand, reason, quantity));
+              return levels.intoLot(
+                  level, lots.named(level, identity, at), key.change(quantity), caller, at);
+            }));
   }
 
-  private Results.LotChange change(StockLot lot, StockMovement movement, LocalDate today) {
+  static void checkLotsTracked(Product product) {
+    if (!product.lotsTracked) throw Refusal.conflict("Lots are not tracked for this product");
+  }
+
+  /** With the lot as it is now, for a replay too. */
+  private Outcome outcome(StockMoves.Moved moved) {
+    var movement = moved.movement();
     var left = movements.change(movement);
-    return new Results.LotChange(
-        left.level(), LotLists.row(lot, movement.variantId, today), left.movement());
+    StockLot lot = StockLot.findById(movement.lotId);
+    return new Outcome(
+        moved.replay(),
+        new Results.LotChange(
+            left.level(), LotLists.row(lot, movement.variantId, Quotes.today(moved.at())), left.movement()));
   }
 }

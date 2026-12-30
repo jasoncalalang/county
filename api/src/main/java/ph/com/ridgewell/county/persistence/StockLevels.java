@@ -154,7 +154,7 @@ public class StockLevels {
   }
 
   /** The rows of a query for a variant's id and a sum, by that id. */
-  private static Map<Long, BigDecimal> sums(TypedQuery<Object[]> query) {
+  static Map<Long, BigDecimal> sums(TypedQuery<Object[]> query) {
     Map<Long, BigDecimal> sums = new HashMap<>();
     for (Object[] row : query.getResultList()) sums.put((Long) row[0], (BigDecimal) row[1]);
     return sums;

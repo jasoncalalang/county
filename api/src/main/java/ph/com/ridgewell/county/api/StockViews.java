@@ -12,6 +12,7 @@ final class StockViews {
         p.productId(),
         p.productName(),
         p.tracked(),
+        p.lotsTracked(),
         p.unitName(),
         p.fractional(),
         p.variants().stream().map(StockViews::row).toList());
@@ -25,7 +26,9 @@ final class StockViews {
         r.variantLabel(),
         r.unitName(),
         r.active(),
+        r.lotsTracked(),
         Quantity.wire(r.onHand()),
+        Quantity.wire(r.withoutLot()),
         Quantity.wire(r.committed()),
         Quantity.wire(r.available()),
         r.reorderPoint() == null ? null : Quantity.wire(r.reorderPoint()),
@@ -46,6 +49,9 @@ final class StockViews {
         m.note(),
         m.orderId(),
         m.orderNumber(),
+        m.lotId(),
+        m.lotCode(),
+        m.lotExpiresOn() == null ? null : m.lotExpiresOn().toString(),
         m.actorName(),
         m.actorRole().wire());
   }

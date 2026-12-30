@@ -93,6 +93,7 @@ public final class Views {
       @Schema(description = "Least a reseller must order per delivery date; 0 means none")
           BigDecimal minOrderQuantity,
       @Schema(description = "Whether its stock is counted") boolean stockTracked,
+      @Schema(description = "Whether goods in must name a lot") boolean lotsTracked,
       @Schema(description = "The sizes or kinds it comes in, retired ones too, by id")
           List<Variant> variants,
       @Schema(
@@ -115,6 +116,7 @@ public final class Views {
       long productId,
       String productName,
       boolean tracked,
+      @Schema(description = "Whether goods in must name a lot") boolean lotsTracked,
       String unitName,
       @Schema(description = "Whether a quantity may have decimals") boolean fractional,
       @Schema(description = "Retired ones too, by id") List<StockRow> variants) {}
@@ -127,7 +129,12 @@ public final class Views {
       @Schema(description = "Empty for none") String variantLabel,
       String unitName,
       @Schema(description = "Whether the variant and its product are both in use") boolean active,
+      @Schema(description = "Whether goods in must name a lot") boolean lotsTracked,
       @Schema(description = "Below 0 after a delivery of more than was counted") BigDecimal onHand,
+      @Schema(
+              description =
+                  "On hand less what is in its lots; below 0 when more left than the lots held")
+          BigDecimal withoutLot,
       @Schema(description = "What placed and confirmed orders hold") BigDecimal committed,
       @Schema(description = "On hand less committed; below 0 when more is promised than there is")
           BigDecimal available,
@@ -162,6 +169,11 @@ public final class Views {
       @Schema(nullable = true, description = "The order delivered; null for any other reason")
           Long orderId,
       @Schema(nullable = true) Long orderNumber,
+      @Schema(nullable = true, description = "The lot it was of; null for goods in no lot")
+          Long lotId,
+      @Schema(nullable = true, description = "That lot's code, empty for none") String lotCode,
+      @Schema(format = "date", nullable = true, description = "That lot's expiry date, if any")
+          String lotExpiresOn,
       @Schema(nullable = true, description = "The name now of who made it") String actorName,
       @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
 

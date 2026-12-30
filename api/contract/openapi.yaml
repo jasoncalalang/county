@@ -1056,6 +1056,9 @@ components:
           type: string
         tracked:
           type: boolean
+        lotsTracked:
+          type: boolean
+          description: Whether goods in must name a lot
         unitName:
           type: string
         fractional:
@@ -1094,6 +1097,9 @@ components:
         stockTracked:
           type: boolean
           description: Whether its stock is counted
+        lotsTracked:
+          type: boolean
+          description: Whether goods in must name a lot
         variants:
           type: array
           items:
@@ -1717,6 +1723,23 @@ components:
           - integer
           - "null"
           format: int64
+        lotId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The lot it was of; null for goods in no lot
+        lotCode:
+          type:
+          - string
+          - "null"
+          description: "That lot's code, empty for none"
+        lotExpiresOn:
+          type:
+          - string
+          - "null"
+          description: "That lot's expiry date, if any"
+          format: date
         actorName:
           type:
           - string
@@ -1748,9 +1771,16 @@ components:
         active:
           type: boolean
           description: Whether the variant and its product are both in use
+        lotsTracked:
+          type: boolean
+          description: Whether goods in must name a lot
         onHand:
           type: number
           description: Below 0 after a delivery of more than was counted
+        withoutLot:
+          type: number
+          description: On hand less what is in its lots; below 0 when more left than
+            the lots held
         committed:
           type: number
           description: What placed and confirmed orders hold

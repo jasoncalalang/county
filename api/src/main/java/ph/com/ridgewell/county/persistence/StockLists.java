@@ -18,6 +18,7 @@ import ph.com.ridgewell.county.domain.Wire;
 @ApplicationScoped
 public class StockLists {
   @Inject StockLevels levels;
+  @Inject StockLots lots;
   @Inject Tenants tenants;
 
   private static final String ROWS =
@@ -97,6 +98,7 @@ public class StockLists {
         product.id,
         product.name,
         product.stockTracked,
+        product.lotsTracked,
         unit.name,
         unit.fractional,
         rows(
@@ -158,8 +160,9 @@ public class StockLists {
   }
 
   private List<Results.StockRow> rows(long tenant, List<Object[]> read) {
-    var committed =
-        levels.committed(tenant, read.stream().map(row -> ((ProductVariant) row[0]).id).toList());
+    var variants = read.stream().map(row -> ((ProductVariant) row[0]).id).toList();
+    var committed = levels.committed(tenant, variants);
+    var inLots = lots.inLots(tenant, variants);
     return read.stream()
         .map(
             row -> {
@@ -169,7 +172,8 @@ public class StockLists {
                   (Product) row[1],
                   (String) row[2],
                   (StockLevel) row[3],
-                  committed.getOrDefault(variant.id, BigDecimal.ZERO));
+                  committed.getOrDefault(variant.id, BigDecimal.ZERO),
+                  inLots.getOrDefault(variant.id, BigDecimal.ZERO));
             })
         .toList();
   }
@@ -179,7 +183,8 @@ public class StockLists {
       Product product,
       String unit,
       StockLevel level,
-      BigDecimal committed) {
+      BigDecimal committed,
+      BigDecimal inLots) {
     var available = StockRules.available(level.onHand, committed);
     return new Results.StockRow(
         variant.id,
@@ -188,7 +193,9 @@ public class StockLists {
         variant.label,
         unit,
         product.active && variant.active,
+        product.lotsTracked,
         level.onHand,
+        level.onHand.subtract(inLots),
         committed,
         available,
         level.reorderPoint,

@@ -18,12 +18,13 @@ public class MovementLists {
   @Inject StockLists levels;
   @Inject Tenants tenants;
 
-  // The order and the people are joined for what they are called now.
+  // The order, the people and the lot are joined for what they are called now.
   private static final String MOVEMENTS =
-      "select m, o.number, u.displayName, b.ownerUserId from StockMovement m"
+      "select m, o.number, u.displayName, b.ownerUserId, t from StockMovement m"
           + " join Business b on b.id = m.tenantId"
           + " join AppUser u on u.id = m.actorUserId"
           + " left join SalesOrder o on o.tenantId = m.tenantId and o.id = m.orderId"
+          + " left join StockLot t on t.tenantId = m.tenantId and t.id = m.lotId"
           + " where m.tenantId = :tenant";
 
   /** Left out otherwise: a reason of a later release, which this one may be rolled back from. */
@@ -71,6 +72,7 @@ public class MovementLists {
 
   private static Results.StockMovement movement(Object[] row) {
     var m = (StockMovement) row[0];
+    var lot = (StockLot) row[4];
     return new Results.StockMovement(
         m.id,
         m.at,
@@ -80,6 +82,9 @@ public class MovementLists {
         m.note,
         m.orderId,
         (Long) row[1],
+        m.lotId,
+        lot == null ? null : lot.code,
+        lot == null ? null : lot.expiresOn,
         (String) row[2],
         m.actorUserId == (Long) row[3] ? Role.OWNER : Role.STAFF);
   }

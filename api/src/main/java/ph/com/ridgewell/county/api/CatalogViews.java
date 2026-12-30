@@ -19,6 +19,7 @@ final class CatalogViews {
         p.active(),
         Quantity.wire(p.minOrderQuantity()),
         p.stockTracked(),
+        p.lotsTracked(),
         p.variants().stream().map(CatalogViews::variant).toList(),
         p.sellingUnits().stream().map(SellingUnitViews::sellingUnit).toList());
   }

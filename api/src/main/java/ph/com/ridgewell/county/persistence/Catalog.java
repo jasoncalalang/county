@@ -190,7 +190,7 @@ public class Catalog {
         p.active,
         p.minOrderQuantity,
         p.stockTracked,
-        false,
+        p.lotsTracked,
         variants,
         sold);
   }

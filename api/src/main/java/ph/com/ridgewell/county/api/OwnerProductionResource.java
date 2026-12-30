@@ -8,7 +8,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
-import ph.com.ridgewell.county.persistence.ProductionRuns;
+import ph.com.ridgewell.county.persistence.ProductionDay;
 
 /** What the business has to make (plan PI13). Tenant comes from the verified subject. */
 @Path("/")
@@ -17,7 +17,7 @@ import ph.com.ridgewell.county.persistence.ProductionRuns;
 @Tag(name = "Owner Resource")
 public class OwnerProductionResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
-  @Inject ProductionRuns productionRuns;
+  @Inject ProductionDay day;
 
   private String subject() {
     return Subjects.of(identity);
@@ -27,6 +27,6 @@ public class OwnerProductionResource {
   @GET
   @Path("production-run")
   public Views.ProductionRun production(@QueryParam("date") String date) {
-    return ProductionViews.run(productionRuns.of(subject(), date));
+    return ProductionViews.run(day.of(subject(), date));
   }
 }

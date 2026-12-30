@@ -23,7 +23,7 @@ import ph.com.ridgewell.county.domain.Results;
  * recipes of today take for them (plan PI13).
  */
 @ApplicationScoped
-public class ProductionRuns {
+public class ProductionDay {
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject StockLots lots;

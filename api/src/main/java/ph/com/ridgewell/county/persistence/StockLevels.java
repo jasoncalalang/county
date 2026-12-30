@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.LotRules;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.StockRules;
 
 /**
@@ -83,9 +85,16 @@ public class StockLevels {
     return write(level, null, change, caller, at);
   }
 
-  /** Changes the goods of a lot of a held level: the lot and the level change by the same. */
+  /**
+   * Changes the goods of a lot of a held level: the lot and the level change by the same. A lot
+   * with nothing in it is not filled while as many as may be hold stock.
+   */
   StockMovement moveLot(
       StockLevel level, StockLot lot, Change change, Caller caller, Instant at) {
+    boolean fills = lot.onHand.signum() == 0 && change.by().signum() > 0;
+    if (fills && lots.withStock(level) >= LotRules.MAX_WITH_STOCK)
+      throw Refusal.conflict(
+          "This variant already has " + LotRules.MAX_WITH_STOCK + " lots with stock");
     lot.onHand = lot.onHand.add(change.by());
     return write(level, lot.id, change, caller, at);
   }

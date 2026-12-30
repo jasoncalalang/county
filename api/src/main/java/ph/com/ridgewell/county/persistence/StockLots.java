@@ -64,6 +64,11 @@ class StockLots {
     return lot;
   }
 
+  /** How many lots of a held level hold stock. */
+  long withStock(StockLevel level) {
+    return StockLot.count("levelId = ?1 and onHand > 0", level.id);
+  }
+
   /** How much of each of these variants is in lots; a variant with no lot is not in it. */
   Map<Long, BigDecimal> inLots(long tenantId, Collection<Long> variants) {
     return StockLevels.sums(

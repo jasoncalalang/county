@@ -2434,7 +2434,8 @@ paths:
                 $ref: "#/components/schemas/LotChangeView"
         "409":
           description: "The lot does not hold what was shown, its stock or its lots\
-            \ are not tracked, or the key was used for another request"
+            \ are not tracked, 50 lots hold stock and this would fill another, or\
+            \ the key was used for another request"
         "401":
           description: Not Authorized
         "403":
@@ -4619,8 +4620,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/LotChangeView"
         "409":
-          description: "Its stock or its lots are not tracked, or the key was used\
-            \ for another request"
+          description: "Its stock or its lots are not tracked, 50 lots hold stock\
+            \ and this would fill another, or the key was used for another request"
         "401":
           description: Not Authorized
         "403":

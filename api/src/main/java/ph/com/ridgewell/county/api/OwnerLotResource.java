@@ -65,7 +65,9 @@ public class OwnerLotResource {
   @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.LotChange.class)))
-  @APIResponse(responseCode = "409", description = "Its stock or its lots are not tracked, or the key was used for another request")
+  @APIResponse(responseCode = "409", description =
+          "Its stock or its lots are not tracked, 50 lots hold stock and this would fill another,"
+              + " or the key was used for another request")
   public Response receive(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotReceipt input) {
     return moved(lots.receive(subject(), variantId, input.toRequest()));
@@ -103,8 +105,8 @@ public class OwnerLotResource {
   @APIResponse(
       responseCode = "409",
       description =
-          "The lot does not hold what was shown, its stock or its lots are not tracked, or the"
-              + " key was used for another request")
+          "The lot does not hold what was shown, its stock or its lots are not tracked, 50 lots"
+              + " hold stock and this would fill another, or the key was used for another request")
   public Response count(@PathParam("lotId") long lotId, @NotNull @Valid Inputs.LotCount input) {
     return moved(lots.count(subject(), lotId, input.toRequest()));
   }

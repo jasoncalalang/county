@@ -17,6 +17,9 @@ public final class LotRules {
   /** The most a lot's code may hold, in characters. */
   public static final int MAX_CODE = 40;
 
+  /** The most lots of a variant that hold stock at once: what a delivery picks from. */
+  public static final int MAX_WITH_STOCK = 50;
+
   /** The message of a reason that does not bring goods in. */
   public static final String GOODS_IN = "Use received or returned";
 

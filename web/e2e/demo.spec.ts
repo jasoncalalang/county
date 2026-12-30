@@ -6794,7 +6794,7 @@ test("made: a conflict says what moved, else the API's own words, and a spent ke
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(await runsKept(request)).toHaveLength(1);
 
-  // Of what is not tracked no figure moves: the refusal says it itself.
+  // Of what is not tracked no figure moves: the refusal says it itself, and that the run may be kept.
   await saveRecipe(request, made.tocino, made.small, 48, [[made.casing, 50]]);
   await page.unrouteAll();
   await loseRun(page);
@@ -6804,7 +6804,9 @@ test("made: a conflict says what moved, else the API's own words, and a spent ke
   await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
   await dialog.getByLabel("Made in pack").fill("37");
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Idempotency key already used");
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Idempotency key already used. An earlier save may have gone through: close this and see what was made before saving again.",
+  );
   await expect(dialog.getByText("lot")).toHaveCount(0);
 });
 

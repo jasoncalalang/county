@@ -412,6 +412,41 @@ describe("the save of what was made", () => {
     await shows(both, "Pork 7, Sugar 7, Casing 7");
   });
 
+  describe("after an answer that was lost", () => {
+    const MAY_BE_KEPT = "An earlier save may have gone through: close this and see what was made before saving again.";
+    const lost = [new TypeError("Failed to fetch"), refusal(502), {}];
+
+    it.each(lost)("says that a run may be kept when a conflict follows and nothing moved: %s", async (answer) => {
+      const key = keys();
+      const { api } = fakeApi([answer, refusal(409, SPENT), refusal(409, FULL)]);
+      await press(api, key);
+      expect(await press(api, key)).toEqual({ kind: "changed", recipe: lots, message: `${SPENT}. ${MAY_BE_KEPT}` });
+      // It was said once, and the key is another now: nothing was kept under that one.
+      expect(await press(api, key)).toEqual({ kind: "changed", recipe: lots, message: FULL });
+    });
+
+    it("still says so once the recipe can be read again", async () => {
+      const key = keys();
+      await press(fakeApi([lost[0]]).api, key);
+      await press(fakeApi([refusal(409, SPENT)], new TypeError("Failed to fetch")).api, key);
+      expect(await press(fakeApi([refusal(409, SPENT)]).api, key)).toMatchObject({ message: `${SPENT}. ${MAY_BE_KEPT}` });
+    });
+
+    it("leaves it to the figure that moved, which says it", async () => {
+      const key = keys();
+      const { api } = fakeApi([lost[0], refusal(409, SPENT)], pork(12, 0));
+      await press(api, key);
+      expect(await press(api, key)).toMatchObject({ message: expect.stringMatching(/^On hand is now Pork 12\. .* check before saving again\.$/) });
+    });
+
+    it("is not said of a save that was refused", async () => {
+      const key = keys();
+      const { api } = fakeApi([refusal(422, "x", { produced: "No" }), refusal(409, FULL)]);
+      await press(api, key);
+      expect(await press(api, key)).toMatchObject({ message: FULL });
+    });
+  });
+
   it("keeps its key after a conflict until the figures now are read", async () => {
     const key = keys();
     const unread = fakeApi([refusal(409, SPENT)], new TypeError("Failed to fetch"));

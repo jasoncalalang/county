@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
 import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
+import static ph.com.ridgewell.county.persistence.StockMoves.within;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -19,6 +20,7 @@ import ph.com.ridgewell.county.domain.RecipeRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.StockRules;
 
 /**
  * Records what was made and what went into it (plan PI13). Lock order: the products of what was
@@ -51,13 +53,24 @@ public class Production {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
     var goods = held(tenant, variants(input));
-    var held = levels.held(tenant, goods.keySet());
+    var tracked = tracked(levels.held(tenant, goods.keySet()), goods);
     Instant at = Times.now(clock);
     var batch = recipes.batches(tenant, List.of(input.variantId())).get(input.variantId());
+    if (tracked.containsKey(input.variantId()))
+      within(
+          "produced",
+          () ->
+              StockRules.adjusted(
+                  tracked.get(input.variantId()).onHand,
+                  StockRules.Reason.PRODUCED,
+                  input.produced()));
     var run = run(caller, input, goods.get(input.variantId()), batch, at);
     for (var line : input.lines())
       write(run, line, goods.get(line.ingredientVariantId()), planned(batch, line, run.produced));
-    move(run, held, goods, input.lines(), caller, at);
+    if (batch != null)
+      for (var line : batch.lines())
+        if (!goods.containsKey(line.ingredientVariantId())) writeUnused(run, line, batch.yield());
+    move(run, tracked, input.lines(), caller, at);
     return lists.of(run);
   }
 
@@ -129,17 +142,35 @@ public class Production {
     line.persist();
   }
 
-  /** Moves what is tracked: what was made first, then each ingredient of which some went in. */
-  private void move(
-      ProductionRun run,
-      List<StockLevel> held,
-      Map<Long, Goods> goods,
-      List<Requests.UsedIngredient> lines,
-      Caller caller,
-      Instant at) {
+  /** An ingredient of the recipe that was not sent: the run has all of them, or it looks complete. */
+  private static void writeUnused(ProductionRun run, Results.RecipeLine of, BigDecimal yield) {
+    var line = new ProductionRunLine();
+    line.tenantId = run.tenantId;
+    line.runId = run.id;
+    line.ingredientVariantId = of.ingredientVariantId();
+    line.productName = of.productName();
+    line.variantLabel = of.variantLabel();
+    line.unitName = of.unitName();
+    line.planned = RecipeRules.needed(of.quantity(), run.produced, yield, of.fractional());
+    line.used = BigDecimal.ZERO;
+    line.persist();
+  }
+
+  /** The held levels of what is tracked, by variant. */
+  private static Map<Long, StockLevel> tracked(List<StockLevel> held, Map<Long, Goods> goods) {
     Map<Long, StockLevel> tracked = new HashMap<>();
     for (var level : held)
       if (goods.get(level.variantId).product().stockTracked) tracked.put(level.variantId, level);
+    return tracked;
+  }
+
+  /** Moves what is tracked: what was made first, then each ingredient of which some went in. */
+  private void move(
+      ProductionRun run,
+      Map<Long, StockLevel> tracked,
+      List<Requests.UsedIngredient> lines,
+      Caller caller,
+      Instant at) {
     if (tracked.containsKey(run.variantId))
       levels.move(
           tracked.get(run.variantId),

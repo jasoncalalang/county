@@ -6,20 +6,45 @@ import type { OrderCountsView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
 import { confirmedFooter, runRowKey } from "@/lib/dashboard/orders";
+import { canBeMade, leftToMake, madeText } from "@/lib/dashboard/production";
 import { stockText } from "@/lib/dashboard/recipes";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatLongDate, formatShortDate } from "@/lib/format";
 import { lineName } from "@/lib/items";
 import { DatePicker } from "../_components/date-picker";
 import { IngredientsNeeded } from "../_components/ingredients-needed";
+import { MadeDialog, type ToMake } from "../_components/made-dialog";
 import { Placeholder, useShell } from "../_components/shell";
+import { useAsked } from "../_components/use-asked";
 import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
 
+type DayLine = ProductionRunView["lines"][number];
+
 /** What there is of it already, under what is to be made: it may be promised to another date, so it is not taken off. */
-function OnHand({ of }: { of: ProductionRunView["lines"][number] }) {
+function OnHand({ of }: { of: DayLine }) {
   const text = stockText(of);
   return text && <div className={ui.small}>{text}</div>;
+}
+
+/** What was made of it for this day. */
+function Made({ of }: { of: DayLine }) {
+  const text = madeText(of);
+  return text && <div className={ui.small}>{text}</div>;
+}
+
+/** Under its name, which is in view on a phone whatever the row holds. */
+function RecordMade({ line, date, onAsk }: { line: DayLine; date: string; onAsk: (toMake: ToMake) => void }) {
+  const { productId, variantId, productName, variantLabel } = line;
+  if (!canBeMade(line) || variantId === undefined) return null;
+  const name = lineName(productName, variantLabel);
+  return (
+    <div className={ui.noPrint}>
+      <button type="button" className={ui.textButton} aria-label={`Made, ${name}`} onClick={() => onAsk({ productId, variantId, name, produced: leftToMake(line), forDate: date })}>
+        Made
+      </button>
+    </div>
+  );
 }
 
 export default function ProductionRunPage() {
@@ -34,10 +59,11 @@ export default function ProductionRunPage() {
     ]);
     return { run, counts };
   }, [api, date]);
-  const { data: loaded } = useLoad(fetchRun, {
+  const { data: loaded, reload } = useLoad(fetchRun, {
     enabled: Boolean(date) && api.ready,
     onError: () => toast("Could not load the production run, try again", "error"),
   });
+  const { asked: toMake, ask, close, done } = useAsked<ToMake>(reload);
   const run = loaded?.run ?? null;
   const footer = confirmedFooter(loaded?.counts ?? null);
   const unconfirmed = run?.unconfirmedCount ?? 0;
@@ -96,10 +122,14 @@ export default function ProductionRunPage() {
                   <tbody>
                     {run.lines.map((line, position) => (
                       <tr key={runRowKey(line, position)}>
-                        <td>{lineName(line.productName, line.variantLabel)}</td>
+                        <td>
+                          {lineName(line.productName, line.variantLabel)}
+                          <RecordMade line={line} date={run.date} onAsk={ask} />
+                        </td>
                         <td>{line.unit}</td>
                         <td className={ui.right}>
                           {line.quantity} <OnHand of={line} />
+                          <Made of={line} />
                         </td>
                         <td className={ui.right}>{line.orderCount}</td>
                       </tr>
@@ -113,6 +143,7 @@ export default function ProductionRunPage() {
           )}
         </>
       )}
+      <MadeDialog toMake={toMake} onClose={close} onDone={done} />
     </>
   );
 }

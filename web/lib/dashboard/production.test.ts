@@ -16,6 +16,7 @@ import {
   readMade,
   saveRun,
   shortage,
+  startOf,
   stockChanges,
   usedText,
   withProduced,
@@ -54,6 +55,46 @@ describe("a row of the day", () => {
     }
     expect(canBeMade(row(0, 96))).toBe(true);
     expect(canBeMade(row(96, 0))).toBe(true);
+  });
+});
+
+// Threat T12, over two dialogs or two phones: the page behind the form may have read the day before a run that is kept.
+describe("what the form starts with", () => {
+  const row = (variantId: number, made: number | null, left: number | null) => ({ productId: 1, productName: "Tocino", variantId, unit: "Pack", quantity: 96, orderCount: 1, made, left });
+  const day = (...lines: ReturnType<typeof row>[]) => {
+    const asked: string[] = [];
+    const get = async <T>(path: string) => {
+      asked.push(path);
+      return { date: "2027-02-15", lines, unconfirmedCount: 0 } as T;
+    };
+    return { asked, get };
+  };
+
+  it("is what is left by now of its own row, beside what was made", async () => {
+    const { asked, get } = day(row(12, 0, 4), row(11, 60, 36));
+    expect(await startOf(get, 11, "2027-02-15")).toEqual({ produced: "36", made: "made 60 of 96" });
+    expect(asked).toEqual(["/production-run?date=2027-02-15"]);
+    expect(await startOf(get, 12, "2027-02-15")).toEqual({ produced: "4", made: null });
+  });
+
+  it("is nothing once all of it is made, and for a row the day no longer has", async () => {
+    expect(await startOf(day(row(11, 96, 0)).get, 11, "2027-02-15")).toEqual({ produced: "", made: "made 96 of 96" });
+    expect(await startOf(day(row(12, 0, 4)).get, 11, "2027-02-15")).toEqual({ produced: "", made: null });
+  });
+
+  it("is of the row in the unit of now when an older order is in another", async () => {
+    expect(await startOf(day(row(11, null, null), row(11, 60, 36)).get, 11, "2027-02-15")).toEqual({ produced: "36", made: "made 60 of 96" });
+  });
+
+  it("is nothing for no day, and reads none", async () => {
+    const { asked, get } = day(row(11, 0, 96));
+    expect(await startOf(get, 11)).toEqual({ produced: "", made: null });
+    expect(asked).toEqual([]);
+  });
+
+  it("is not guessed when the day cannot be read", async () => {
+    const failed = refused(503);
+    await expect(startOf(() => Promise.reject(failed), 11, "2027-02-15")).rejects.toBe(failed);
   });
 });
 

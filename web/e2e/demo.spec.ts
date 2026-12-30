@@ -6696,6 +6696,54 @@ test("made: staff record what the day made, and the day, its ingredients and the
   await expect(stockRow(page, "Pork")).toContainText("-1 on hand");
 });
 
+test("made: a run whose answer was lost is not offered again once its dialog was closed", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  await dayToMake(request, page);
+  await page.goto("/production-run");
+  await loseRun(page);
+  await madeButton(page, "Tocino · 250 g").click();
+  const dialog = madeDialog(page, "Tocino · 250 g");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The API kept it. The form starts from that and says so, and pressing Save by habit makes no second run.
+  await madeButton(page, "Tocino · 250 g").click();
+  await expect(dialog.getByLabel("Made in pack")).toHaveValue("");
+  await expect(dialog.getByText("made 96 of 96")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Enter a whole number from 1 to 9999999.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(await runsKept(request)).toHaveLength(1);
+  await expect(dayRow(page, "Tocino · 250 g")).toContainText("made 96 of 96");
+});
+
+test("made: a page that went stale offers what is left now, and nothing when the day cannot be read", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { small } = await dayToMake(request, page);
+  await page.goto("/production-run");
+  const row = dayRow(page, "Tocino · 250 g");
+  const dialog = madeDialog(page, "Tocino · 250 g");
+  await expect(row).toContainText("12 on hand");
+  // Another phone records a part, and then the rest.
+  for (const [produced, left, made] of [[60, "36", "made 60 of 96"], [36, "", "made 96 of 96"]] as const) {
+    await recordRun(request, small, produced, { forDate: "2027-02-15" });
+    await expect(row).not.toContainText(made);
+    await madeButton(page, "Tocino · 250 g").click();
+    await expect(dialog.getByLabel("Made in pack")).toHaveValue(left);
+    await expect(dialog.getByText(made)).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(row).toContainText(made);
+  }
+
+  await page.route(/\/api\/production-run\?/, (route) => route.fulfill({ status: 503, json: {} }));
+  await madeButton(page, "Tocino · 250 g").click();
+  await expect(dialog.getByRole("status")).toHaveText("Could not load this, try again");
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Save" })).toHaveCount(0);
+});
+
 test("made: a part of the day leaves the rest to make, and what went in may be something else", async ({ browser, baseURL, request }) => {
   const page = await signedIn(browser, baseURL!);
   await dayToMake(request, page);

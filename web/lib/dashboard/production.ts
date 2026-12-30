@@ -5,6 +5,7 @@ import { auditActor } from "./audit";
 import type { Verbs } from "./api";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import { lotName } from "./lots";
+import type { Get } from "./paging";
 import { CHOOSE_INGREDIENT, GOODS_GONE, ingredientOf, needed, quantityMessage, readQuantity, recipePath, type RecipeRow } from "./recipes";
 import { amountMessage, overtaken, readAmount, type Read, type SaveKey } from "./stock-forms";
 
@@ -20,6 +21,17 @@ export function madeText({ made, quantity }: Pick<DayLine, "made" | "quantity">)
 /** What the form starts with: what is left of a row to make, nothing when that is nothing. */
 export function leftToMake({ left }: Pick<DayLine, "left">): string {
   return left ? String(left) : "";
+}
+
+/** What the form starts with, and what it says was made already. */
+export interface StartsWith {
+  produced: string;
+  made: string | null;
+}
+
+/** What is left to make of a variant as the day has it now, whatever the page behind the form still shows. */
+export async function startOf(_get: Get, _variantId: number, _forDate?: string): Promise<StartsWith> {
+  throw new Error("Not built yet");
 }
 
 /** Whether what was made of a row can be recorded: not in a unit its product no longer has. */

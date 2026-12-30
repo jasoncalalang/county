@@ -353,7 +353,8 @@ public final class Views {
       @Schema(description = "That variant's label, empty for none") String variantLabel,
       @Schema(description = "The variant's base unit") long sellingUnitId,
       String unit,
-      BigDecimal basePrice,
+      @Schema(description = "0 while it has never had a price; its tier price is then null")
+          BigDecimal basePrice,
       @Schema(nullable = true) BigDecimal tierPrice,
       @Schema(description = "The bigger units it is sold by, in the order they were added")
           List<TierSellingUnitPrice> sellingUnits) {}

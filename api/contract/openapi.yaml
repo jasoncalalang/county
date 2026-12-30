@@ -2153,6 +2153,7 @@ components:
           type: string
         basePrice:
           type: number
+          description: 0 while it has never had a price; its tier price is then null
         tierPrice:
           type:
           - number
@@ -3882,6 +3883,7 @@ paths:
       - SecurityScheme: []
   /api/products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}:
     put:
+      description: "A unit that has never had a price takes none on a tier: 409"
       tags:
       - Owner Resource
       parameters:

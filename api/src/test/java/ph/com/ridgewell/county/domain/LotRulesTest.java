@@ -110,6 +110,20 @@ class LotRulesTest {
       refused("code", "Give a lot code or an expiry date", none, null);
   }
 
+  // R3, T15
+  @Test
+  void aCodeIsTrimmedOfEverySpaceNobodySees() {
+    for (String unseen : List.of("\u00a0", "\u202f", "\u3000", "\u200b", "\ufeff", " \u00a0\t")) {
+      String name = unseen.codePoints().mapToObj(Integer::toHexString).toList().toString();
+      assertEquals("A1", LotRules.identity("A1" + unseen, null, TODAY).code(), name);
+      assertEquals("A1", LotRules.identity(unseen + "A1", null, TODAY).code(), name);
+      assertEquals(new Identity("", feb(20)), LotRules.identity(unseen, feb(20), TODAY), name);
+      refused("code", "Give a lot code or an expiry date", unseen, null);
+    }
+    assertEquals(
+        "A\u00a01", LotRules.identity("A\u00a01", null, TODAY).code(), "one inside a code stays");
+  }
+
   // R3
   @Test
   void aCodeAndADateHaveBounds() {

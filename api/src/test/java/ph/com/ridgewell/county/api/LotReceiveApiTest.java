@@ -176,6 +176,44 @@ class LotReceiveApiTest {
         .body("variants.withoutLot", contains(4, 0));
   }
 
+  /** The JSON escapes of a no-break space and of a zero-width space. */
+  private static final List<String> UNSEEN = List.of("\\u00a0", "\\u200b");
+
+  // G2, T15
+  @Test
+  @TestSecurity(
+      user = "lot-receive-unseen",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-unseen")})
+  void aSpaceNobodySeesAfterACodeMakesNoSecondLot() throws SQLException {
+    var s = shop("lot-receive-unseen");
+    receive(s.small(), "received", "10", "A1", "2027-02-20").then().statusCode(201);
+    for (String unseen : UNSEEN)
+      receive(s.small(), "received", "1", "A1" + unseen, "2027-02-20").then().statusCode(201);
+    assertEquals(List.of("A1 2027-02-20 12"), LotApi.lots(s.small()));
+  }
+
+  // G2, G3, T15
+  @Test
+  @TestSecurity(
+      user = "lot-receive-blank",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-blank")})
+  void aCodeNobodyCanSeeIsNoCode() throws SQLException {
+    var s = shop("lot-receive-blank");
+    var before = stored(s);
+    for (String unseen : UNSEEN)
+      refused(
+          receive(s.small(), "received", "5", unseen, null),
+          "code",
+          "Give a lot code or an expiry date");
+    assertEquals(before, stored(s));
+    receive(s.small(), "received", "5", UNSEEN.getFirst(), "2027-02-20")
+        .then()
+        .statusCode(201)
+        .body("lot.code", is(""));
+  }
+
   // G2: goods found expired are recorded, and then written off.
   @Test
   @TestSecurity(

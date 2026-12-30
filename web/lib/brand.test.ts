@@ -26,6 +26,10 @@ test.each(SHIPPED_SVGS)("%s is a small drawing in county's colours, and nothing 
   expect(svg).not.toMatch(/<script|<metadata|c2pa|foreignObject|<image|<use|<rect|\son\w+\s*=|href|url\(/i);
   expect(svg.replace('xmlns="http://www.w3.org/2000/svg"', "")).not.toMatch(/http/i);
 
+  // Every tag opened: a <style> can call out by an @import, with none of the words above in it.
+  const opened = [...svg.matchAll(/<([^\s/>]+)/g)].map(([, name]) => name);
+  expect(["svg", "title", "g", "path"]).toEqual(expect.arrayContaining(opened));
+
   const fills = [...svg.matchAll(/fill="([^"]*)"/g)].map(([, fill]) => fill.toLowerCase());
   expect(fills).not.toEqual([]);
   expect(["#176b3a", "#ffffff", "#d98e04", "#1c1917"]).toEqual(expect.arrayContaining(fills));

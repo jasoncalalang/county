@@ -485,13 +485,14 @@ always stop. Its answers of 2026-12-30 are Claude's, under Jason's delegation of
 One thing is left for the next item with a migration, or a later ADR: a receipt or a sort sent again after its lot was corrected is a 409, not the
 replay ADR 0025 has for a request sent twice (section 10, 2 of the plan).
 
-Recipes (PI13) have no ADR of their own: ADR 0020 accepts the increment and ADR 0023 has the stock they read. The 32 decisions in section 6 of the plan
+Recipes (PI13) have no ADR of their own: ADR 0020 accepts the increment and ADR 0023 has the stock they read. The 33 decisions in section 6 of the plan
 (`docs/superpowers/plans/2026-12-30-recipes.md`) are Claude's, under Jason's delegation of 2026-12-30, and so are these three of the build of PR A. He can overrule any of them:
 
 - `RecipeRules` refuses a quantity above 1,000,000,000,000,000,000, so that a number written as `1e400` is never expanded. No order comes near it. Overrule by raising the bound.
 - A row of the production run whose lines took fractions where the unit now does not, or the other way round, counts for no recipe and shows no stock, because its quantity
   is in another unit than theirs. The screen names what is not counted. Overrule by counting it in the unit of today.
-- A recipe can be saved for a variant that is retired, so that it can be written before the goods are on sale again. Overrule by refusing the save as a line's ingredient is.
+- A recipe can be saved for a variant that is retired and for one of a product that is inactive, so that it can be written before the goods are on sale again. Overrule by refusing
+  either save as a line's ingredient is.
 
 Open for Jason, and not in the way of the build: whether a count is enough to undo a production run; whether finished goods on hand come off what is to make; whether the cap of 50
 lots gives way for production; what a batch that is a total loss is recorded as; whether a second variant of a product that is not for sale can be made without a price; whether

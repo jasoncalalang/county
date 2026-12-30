@@ -278,4 +278,21 @@ class SupplierApiTest {
         .body("detail", is("A business has at most 200 suppliers"));
     suppliers().then().body("$", hasSize(200));
   }
+
+  // S8
+  @Test
+  @TestSecurity(
+      user = "supplier-headers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "supplier-headers")})
+  void noAnswerAboutASupplierIsKeptOrTellsWhereItWasReadFrom() throws SQLException {
+    business("supplier-headers");
+    long id = supplierId("Acme");
+    for (var answer :
+        List.of(suppliers(), createSupplier(supplier("Bayan")), saveSupplier(id, acme())))
+      answer
+          .then()
+          .header("Cache-Control", is("no-store"))
+          .header("Referrer-Policy", is("no-referrer"));
+  }
 }

@@ -81,7 +81,7 @@ const OWNER_ONLY = [
   ["PUT", /^\/products\/\d+$/],
   ["POST", /^\/products\/\d+\/variants$/],
   ["PUT", /^\/products\/\d+\/variants\/\d+$/],
-  ["POST", /^\/products\/\d+\/stock-tracking\/(start|stop)$/],
+  ["POST", /^\/products\/\d+\/(stock|lot)-tracking\/(start|stop)$/],
   ["PUT", /^\/stock\/\d+\/reorder-point$/],
   ["POST", /^\/products\/\d+\/selling-units$/],
   ["PUT", /^\/products\/\d+\/selling-units\/\d+$/],
@@ -564,6 +564,7 @@ const stock = fakeStock(() => db, {
   field,
   pageOf,
   now,
+  today: manilaToday,
   actor: () => (db.role === "staff" ? { actorName: STAFF_NAME, actorRole: "staff" } : { actorName: OWNER_NAME, actorRole: "owner" }),
   resellerName,
   baseQuantity,
@@ -572,7 +573,7 @@ const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
 const AUDIT_AREA = [
-  [/^(product|variant|price_tier|tier_price|unit|selling_unit|stock_tracking|reorder_point)_/, "catalog"],
+  [/^(product|variant|price_tier|tier_price|unit|selling_unit|stock_tracking|lot_tracking|reorder_point)_/, "catalog"],
   [/^reseller_/, "resellers"],
   [/^((settings|order_window|day_cutoffs)_changed|delivery_blackout_(set|removed))$/, "settings"],
   [/^staff_/, "staff"],
@@ -803,15 +804,15 @@ function saveSellingUnit(res, product, sold, { price, active = sold.active }) {
 }
 /** A product as the API sends it; one from before units names only the code. */
 function productView(p) {
-  const { unitId, fractional, variants, stockTracked, ...product } = p;
+  const { unitId, fractional, variants, stockTracked, lotsTracked, ...product } = p;
   const bases = basesOf(p);
   const rest = { ...product, price: bases.length === 1 ? bases[0].price : null, sellingUnits: p.sellingUnits.map(sellingUnitView) };
-  if (!db.legacy) return { ...rest, unitId, fractional, stockTracked, variants: variants.map((v) => variantView(p, v)) };
+  if (!db.legacy) return { ...rest, unitId, fractional, stockTracked, lotsTracked, variants: variants.map((v) => variantView(p, v)) };
   return { ...rest, unit: db.units.find((u) => u.id === unitId).code ?? (fractional ? "kg" : "pc") };
 }
 function addProduct(input, unit) {
   const variant = { id: db.nextVariant++, label: "", active: true };
-  const p = { id: db.nextId++, name: input.name, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, stockTracked: false, variants: [variant], sellingUnits: [newSellingUnit(variant.id, unit.id, 1, input.price)] };
+  const p = { id: db.nextId++, name: input.name, active: input.active ?? true, minOrderQuantity: input.minOrderQuantity ?? 0, stockTracked: false, lotsTracked: false, variants: [variant], sellingUnits: [newSellingUnit(variant.id, unit.id, 1, input.price)] };
   db.products.push(sell(p, unit));
   return p;
 }

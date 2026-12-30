@@ -144,4 +144,29 @@ class ReceivingConcurrencyTest {
         .body("lines.tracked", contains(false));
     assertEquals(List.of(), movements(f.variant()));
   }
+
+  // K9
+  @Test
+  @TestSecurity(
+      user = "receive-lock-two",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-lock-two")})
+  void ofTwoReceiptsMadeOnTheSameFiguresTheSecondIsRefused() throws Exception {
+    var f = flour("receive-lock-two");
+    BlockedRequest.whileHeld(
+            source,
+            holder -> {
+              TestSql.rows(
+                  holder, "SELECT id FROM purchase_order WHERE id = ? FOR NO KEY UPDATE", f.order());
+              PurchaseFixtures.receipt(
+                  holder, f.line(), AuditRows.owner(holder, f.s().tenant()), "4");
+            },
+            true,
+            () -> receive(f.order(), receipt(came(f.line(), "10", "0"))))
+        .then()
+        .statusCode(409)
+        .body("detail", is("Goods were received meanwhile"));
+    assertEquals(List.of(), movements(f.variant()));
+    toReceive(f.order()).then().body("lines.received", contains(4)).body("receipts", hasSize(1));
+  }
 }

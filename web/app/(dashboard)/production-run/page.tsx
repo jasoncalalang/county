@@ -81,7 +81,6 @@ function Day() {
     reload();
     runs.reload();
   };
-  // `done` also when a dialog is cancelled: a run may be kept whose answer was lost, or that another phone recorded.
   const row = useAsked<ToMake>(readAgain);
   const other = useAsked<true>(readAgain);
   const run = loaded?.run ?? null;
@@ -164,8 +163,8 @@ function Day() {
           <MadeList runs={runs} onOther={() => other.ask(true)} />
         </>
       )}
-      <MadeDialog toMake={row.asked} onClose={row.done} onDone={row.done} />
-      <MadeOtherDialog open={other.asked !== null} onClose={other.done} onDone={other.done} />
+      <MadeDialog toMake={row.asked} onClose={row.done} />
+      <MadeOtherDialog open={other.asked !== null} onClose={other.done} />
     </>
   );
 }

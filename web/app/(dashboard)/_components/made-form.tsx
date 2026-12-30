@@ -35,10 +35,9 @@ interface Props {
   /** The day it is made for, if any. */
   forDate?: string;
   onClose: () => void;
-  onDone: () => void;
 }
 
-export function MadeForm({ recipe: opened, products, start, forDate, onClose, onDone }: Props) {
+export function MadeForm({ recipe: opened, products, start, forDate, onClose }: Props) {
   const api = useApi();
   const { toast } = useShell();
   const [key] = useState(() => saveKey(() => crypto.randomUUID()));
@@ -71,7 +70,7 @@ export function MadeForm({ recipe: opened, products, start, forDate, onClose, on
         return setRecipe(save.recipe);
       case "saved":
         toast(`Recorded ${madeLine(save.run).what}`);
-        return onDone();
+        return onClose();
     }
   }
 

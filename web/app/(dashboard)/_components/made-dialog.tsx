@@ -24,32 +24,31 @@ export interface ToMake {
 }
 
 interface FormProps {
+  /** Saved or not: the dialog goes and what is behind it is read again, for a run may be kept whose answer was lost. */
   onClose: () => void;
-  /** The dialog goes and what is behind it is read again. */
-  onDone: () => void;
 }
 
 /** Records a row of the day, or is closed for null. */
-export function MadeDialog({ toMake, onClose, onDone }: FormProps & { toMake: ToMake | null }) {
+export function MadeDialog({ toMake, onClose }: FormProps & { toMake: ToMake | null }) {
   return (
     <Dialog open={toMake !== null} title={`Made: ${toMake?.name}`} onClose={onClose}>
-      {toMake && <Loaded toMake={toMake} onClose={onClose} onDone={onDone} />}
+      {toMake && <Loaded toMake={toMake} onClose={onClose} />}
     </Dialog>
   );
 }
 
 /** Records what the day does not list, a sauce or stock for later: it is for no day. */
-export function MadeOtherDialog({ open, onClose, onDone }: FormProps & { open: boolean }) {
+export function MadeOtherDialog({ open, onClose }: FormProps & { open: boolean }) {
   return (
     <Dialog open={open} title="Make something else" onClose={onClose}>
-      {open && <Other onClose={onClose} onDone={onDone} />}
+      {open && <Other onClose={onClose} />}
     </Dialog>
   );
 }
 
 const productsOf = async (get: Get): Promise<ProductView[]> => (await loadRows<ProductView>(get, "/products", {}, Infinity)).items;
 
-function Other({ onClose, onDone }: FormProps) {
+function Other({ onClose }: FormProps) {
   const api = useApi();
   const [chosen, setChosen] = useState("");
   const fetchProducts = useCallback(() => productsOf(api.get), [api]);
@@ -72,7 +71,7 @@ function Other({ onClose, onDone }: FormProps) {
         )}
       </StockField>
       {choice ? (
-        <Loaded key={choice.variantId} toMake={choice} onClose={onClose} onDone={onDone} />
+        <Loaded key={choice.variantId} toMake={choice} onClose={onClose} />
       ) : (
         <DialogActions>
           <button type="button" className={ui.secondary} onClick={onClose}>
@@ -84,7 +83,7 @@ function Other({ onClose, onDone }: FormProps) {
   );
 }
 
-function Loaded({ toMake, onClose, onDone }: FormProps & { toMake: ToMake }) {
+function Loaded({ toMake, onClose }: FormProps & { toMake: ToMake }) {
   const api = useApi();
   const { productId, variantId, forDate } = toMake;
   const fetchGoods = useCallback(async () => {
@@ -92,7 +91,7 @@ function Loaded({ toMake, onClose, onDone }: FormProps & { toMake: ToMake }) {
     return { recipe, products, start };
   }, [api, productId, variantId, forDate]);
   const { data, error } = useLoad(fetchGoods, { enabled: api.ready });
-  if (data) return <MadeForm {...data} forDate={forDate} onClose={onClose} onDone={onDone} />;
+  if (data) return <MadeForm {...data} forDate={forDate} onClose={onClose} />;
   const why = hasStatus(error, 404) ? "This product no longer exists." : "Could not load this, try again";
   return <NotRead why={error ? why : null} onClose={onClose} />;
 }

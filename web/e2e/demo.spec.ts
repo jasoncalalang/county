@@ -4675,7 +4675,7 @@ test("stock: a save on the history page brings its figures, its history and its 
 
   await expect(page.getByText("6 on hand, 2 promised, 4 available").first()).toBeVisible();
   await expect(historyRow(page, /^Spoiled -0\.5 6 /)).toBeVisible();
-  const delivery = historyRow(page, /^Delivered order #1 -1\.5 6\.5 /);
+  const delivery = historyRow(page, /^Delivered order #1 to Aling Rosa -1\.5 6\.5 /);
   await expect(delivery).toBeVisible();
   await expect(page.getByRole("region", { name: "Open orders" }).getByRole("listitem")).toContainText("#2 · Aling Rosa");
   await delivery.getByRole("link", { name: "order #1" }).click();

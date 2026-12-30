@@ -87,8 +87,8 @@ test("a delivered order empties the lot that expires first and takes the rest ou
   await expect(lotRow(page, LATER_LOT)).toContainText("7");
   await expect(lotRow(page, EARLIER_LOT)).toHaveCount(0);
   await expect(page.getByText("7 on hand, 0 promised, 7 available")).toBeVisible();
-  await expect(movement(page, new RegExp(`^Delivered order #1 ${EARLIER_LOT} -5 10 `))).toBeVisible();
-  await expect(movement(page, new RegExp(`^Delivered order #1 ${LATER_LOT} -3 7 `))).toBeVisible();
+  await expect(movement(page, new RegExp(`^Delivered order #1 to Aling Rosa ${EARLIER_LOT} -5 10 `))).toBeVisible();
+  await expect(movement(page, new RegExp(`^Delivered order #1 to Aling Rosa ${LATER_LOT} -3 7 `))).toBeVisible();
   await page.context().close();
 });
 

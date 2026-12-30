@@ -75,6 +75,12 @@ function Missing({ what, href }: { what: string; href: string }) {
 function Form({ order, onStored, moves, goods, suppliers, units }: Props & Choices) {
   const api = useApi();
   const [draft, setDraft] = useState(() => purchaseDraft(order, goods));
+  // The draft was saved, here or in another window: the form is of what is stored now.
+  const [revision, setRevision] = useState(order?.revision);
+  if (order && order.revision !== revision) {
+    setRevision(order.revision);
+    setDraft(purchaseDraft(order, goods));
+  }
   const [key] = useState(() => saveKey(() => crypto.randomUUID()));
   // An earlier press of a new one, whose answer was lost: the form is of that draft from then on.
   const [earlier, setEarlier] = useState<{ order: PurchaseOrderView; message: string } | null>(null);
@@ -110,7 +116,6 @@ function Form({ order, onStored, moves, goods, suppliers, units }: Props & Choic
       case "over":
         return onStored(save.order, save.message, true);
       case "saved":
-        setDraft(purchaseDraft(save.order, goods));
         return onStored(save.order, `${purchaseTitle(save.order.number)} saved${stored ? "" : " as a draft"}`, false);
     }
   }

@@ -37,8 +37,6 @@ function PurchaseOrder() {
   const [busy, setBusy] = useState(false);
   /** Why the last thing asked was not done. */
   const [refusal, setRefusal] = useState<string | null>(null);
-  /** One more each time the order is read again: its form then starts from what was read. */
-  const [reading, setReading] = useState(0);
   const fetchOrder = useCallback(() => api.get<PurchaseOrderView>(`/purchase-orders/${encodeURIComponent(id)}`), [api, id]);
   const { data: order, error, replace: setOrder } = useLoad(fetchOrder, {
     enabled: api.ready,
@@ -60,7 +58,6 @@ function PurchaseOrder() {
     const { order: now, message, refused } = await asked;
     setBusy(false);
     show(now, message, refused);
-    if (now) setReading((times) => times + 1);
   }
 
   if (!order) return hasStatus(error, 404) ? <NotFound /> : <Placeholder />;
@@ -86,7 +83,6 @@ function PurchaseOrder() {
         )}
         {draft && (
           <PurchaseOrderForm
-            key={reading}
             order={order}
             onStored={show}
             moves={{ busy, onOrder: () => move(orderPurchase(api, order)), onCancel: () => setEnding("cancel") }}

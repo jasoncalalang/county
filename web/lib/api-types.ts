@@ -855,8 +855,104 @@ export interface ReorderPointInput {
   reorderPoint: number | null;
 }
 
+/** Who the business buys from (plan PI14). Only the owner reads one. */
+export interface SupplierView {
+  id: number;
+  name: string;
+  /** Who to ask for; this, the address and the note are empty for none. */
+  contactName: string;
+  mobile: string | null;
+  email: string | null;
+  address: string;
+  note: string;
+  /** A retired one takes no new purchase order. */
+  active: boolean;
+}
+
+/** The whole of a supplier: what is left out is none. */
+export interface SupplierInput {
+  name: string;
+  contactName?: string;
+  mobile?: string;
+  email?: string;
+  address?: string;
+  note?: string;
+}
+
+export interface SupplierEditInput extends SupplierInput {
+  /** Left out, the stored state is kept. */
+  active?: boolean;
+}
+
+export type PurchaseOrderStatus = "draft" | "ordered" | "closed" | "cancelled";
+
+/** A purchase order as the list says it (plan PI14). */
+export interface PurchaseOrderRowView {
+  id: number;
+  /** Runs from 1 in each business. */
+  number: number;
+  status: PurchaseOrderStatus;
+  supplierName: string;
+  /** `yyyy-MM-dd`, or null for none. */
+  expectedOn: string | null;
+  total: number;
+  createdAt: string;
+}
+
+/** What is bought of a variant, as it was called when the draft was last saved. */
+export interface PurchaseOrderLineView {
+  id: number;
+  variantId: number;
+  productName: string;
+  /** Empty for a product with one variant. */
+  variantLabel: string;
+  /** The unit it is bought in, and whether that takes fractions. */
+  unitId: number;
+  unitName: string;
+  fractional: boolean;
+  /** How much of the product's own unit one of that unit contains. */
+  contains: number;
+  baseUnitName: string;
+  quantity: number;
+  /** Of one of the unit it is bought in. */
+  cost: number;
+  total: number;
+  /** The quantity in the product's own unit. */
+  baseQuantity: number;
+}
+
+/** What is ordered of a supplier. Only the owner reads one. */
+export interface PurchaseOrderView extends PurchaseOrderRowView {
+  /** One more at each save of the draft: ordering names the one that was read. */
+  revision: number;
+  supplierId: number;
+  note: string;
+  orderedAt: string | null;
+  /** When it was closed or cancelled. */
+  closedAt: string | null;
+  lines: PurchaseOrderLineView[];
+}
+
+/** How a variant was last bought of a supplier, on what was ordered or closed. */
+export interface PurchaseLastLineView {
+  variantId: number;
+  unitId: number;
+  unitName: string;
+  contains: number;
+  cost: number;
+}
+
+/** The whole of a draft: what is left out is none, and the lines are all of them. */
+export interface PurchaseOrderInput {
+  supplierId: number;
+  /** `yyyy-MM-dd`. */
+  expectedOn?: string;
+  note?: string;
+  lines: { variantId: number; unitId: number; contains: number; quantity: number; cost: number }[];
+}
+
 /** The areas of the audit log, as `GET /audit-log?area=` takes them. */
-export type AuditArea = "catalog" | "resellers" | "settings" | "staff" | "quotes";
+export type AuditArea = "catalog" | "resellers" | "settings" | "staff" | "quotes" | "purchasing";
 
 /**
  * A field an audit log entry changed: what it was and what it became, null for nothing. A field
@@ -887,6 +983,9 @@ export interface AuditEntryView {
   sellingUnitUnit?: string | null;
   /** The label of the variant it is about, empty for none; null for no variant. Absent from an API release before variants. */
   variantLabel?: string | null;
+  /** What it names of a purchase. Both absent from an API release before purchase orders. */
+  supplierName?: string | null;
+  purchaseOrderNumber?: number | null;
   invitationId: number | null;
   changes: AuditChangeView[];
 }

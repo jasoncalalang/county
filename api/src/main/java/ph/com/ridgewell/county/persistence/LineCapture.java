@@ -1,11 +1,13 @@
 package ph.com.ridgewell.county.persistence;
 
 import java.math.BigDecimal;
+import ph.com.ridgewell.county.domain.PurchaseRules;
 
 /**
  * The one place a line's captured fields are written: the product's name, its variant's label, the
  * selling unit with its name, whether it takes fractions, what it contains of which base unit, and
- * its price, as they were then (ADR 0012). Nothing updates them.
+ * its price, as they were then (ADR 0012). Nothing updates them. A purchase line's unit is the one it
+ * is bought in, and its price what that costs.
  */
 final class LineCapture {
   private LineCapture() {}
@@ -80,6 +82,31 @@ final class LineCapture {
     line.receivedQuantity = received;
     line.price = from.price;
     line.shortfallTotal = shortfall;
+    return line;
+  }
+
+  /** A line of a purchase order's draft; the purchase order's id is set once it has one. */
+  static PurchaseOrderLine purchased(
+      Product product,
+      ProductVariant variant,
+      Unit base,
+      Unit unit,
+      int contains,
+      BigDecimal quantity,
+      BigDecimal cost) {
+    var line = new PurchaseOrderLine();
+    line.tenantId = product.tenantId;
+    line.variantId = variant.id;
+    line.productName = product.name;
+    line.variantLabel = variant.label;
+    line.unitId = unit.id;
+    line.unitName = unit.name;
+    line.fractional = unit.fractional;
+    line.contains = contains;
+    line.baseUnitName = base.name;
+    line.quantity = quantity;
+    line.cost = cost;
+    line.total = PurchaseRules.lineTotal(cost, quantity);
     return line;
   }
 }

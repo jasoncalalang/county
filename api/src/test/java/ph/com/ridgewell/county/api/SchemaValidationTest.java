@@ -60,6 +60,15 @@ class SchemaValidationTest {
       assertTrue(mapped.contains(entity), entity + " is not mapped");
   }
 
+  /** Plan PI14, M3: the tables of purchasing are mapped, so the check above covers them. */
+  @Test
+  void purchasingIsMappedAndSoValidated() {
+    var mapped =
+        sessions.getMetamodel().getEntities().stream().map(entity -> entity.getName()).toList();
+    for (String entity : java.util.List.of("Supplier", "PurchaseOrder", "PurchaseOrderLine"))
+      assertTrue(mapped.contains(entity), entity + " is not mapped");
+  }
+
   @Test
   void aColumnMissingFromTheRunSchemaIsRefused() throws Exception {
     try (Connection c = source.getConnection()) {

@@ -13,6 +13,7 @@ import ph.com.ridgewell.county.domain.OrderRules.Status;
 import ph.com.ridgewell.county.domain.Paging.AuditKey;
 import ph.com.ridgewell.county.domain.Paging.OrderKey;
 import ph.com.ridgewell.county.domain.Paging.ProductKey;
+import ph.com.ridgewell.county.domain.Paging.PurchaseKey;
 import ph.com.ridgewell.county.domain.Paging.QuoteKey;
 import ph.com.ridgewell.county.domain.Paging.ResellerKey;
 import ph.com.ridgewell.county.domain.Paging.RunKey;
@@ -312,5 +313,27 @@ class CursorsTest {
     assertEquals(
         Optional.empty(), Cursors.AUDIT.decode(Cursors.PRODUCTS.encode(new ProductKey(true, 51))));
     assertEquals(Optional.empty(), Cursors.QUOTES.decode(Cursors.AUDIT.encode(new AuditKey(51))));
+  }
+
+  // Plan PI14, P10
+  @Test
+  void theCursorOfAPurchaseOrderIsOfNoOtherListAndTheirsOfNoPurchaseOrder() {
+    var key = new PurchaseKey(51);
+    assertEquals("[\"po\",51]", unb64(Cursors.PURCHASE_ORDERS.encode(key)));
+    assertEquals(
+        Optional.of(key), Cursors.PURCHASE_ORDERS.decode(Cursors.PURCHASE_ORDERS.encode(key)));
+    for (var other : List.of(Cursors.PRODUCTS, Cursors.RESELLERS, Cursors.RUNS, Cursors.QUOTES))
+      assertEquals(Optional.empty(), other.decode(Cursors.PURCHASE_ORDERS.encode(key)));
+    for (String text :
+        List.of(
+            Cursors.PRODUCTS.encode(new ProductKey(true, 51)),
+            Cursors.RESELLERS.encode(new ResellerKey("rosa", 51)),
+            Cursors.RUNS.encode(new RunKey(51)),
+            Cursors.QUOTES.encode(new QuoteKey(51)),
+            b64("[\"po\",0]"),
+            b64("[\"po\",\"51\"]"),
+            b64("[\"po\",51,52]"),
+            b64("[\"po\"]")))
+      assertEquals(Optional.empty(), Cursors.PURCHASE_ORDERS.decode(text), text);
   }
 }

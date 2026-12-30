@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.DiscrepancyRules;
 import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.QuoteRules;
 import ph.com.ridgewell.county.domain.ResellerStatus;
 
@@ -28,7 +29,7 @@ class StatusLiteralTest {
 
   private static final String VALUES =
       "placed|confirmed|delivered|cancelled|draft|sent|accepted|declined|expired|open|approved"
-          + "|invited|active|blocked|owner|reseller";
+          + "|invited|active|blocked|owner|reseller|ordered|closed";
 
   /** A status or actor value in single quotes (JPQL) or double quotes (Java). */
   private static final Pattern LITERAL = Pattern.compile("(['\"])(" + VALUES + ")\\1");
@@ -80,6 +81,7 @@ class StatusLiteralTest {
             QuoteRules.Status.class,
             QuoteRules.Actor.class,
             DiscrepancyRules.Status.class,
+            PurchaseRules.Status.class,
             ResellerStatus.class))
       for (Object constant : type.getEnumConstants()) {
         String expected = ((Enum<?>) constant).name().toLowerCase(java.util.Locale.ROOT);

@@ -6,7 +6,7 @@ import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 import static java.util.stream.Collectors.collectingAndThen;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toList;
-import static ph.com.ridgewell.county.persistence.StockMoves.within;
+import static ph.com.ridgewell.county.domain.Refusal.within;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

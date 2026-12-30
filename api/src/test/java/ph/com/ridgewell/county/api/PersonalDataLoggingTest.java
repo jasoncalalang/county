@@ -166,4 +166,56 @@ class PersonalDataLoggingTest {
     }
     assertEquals(List.of(), leaks, "a unit's name reached the log");
   }
+
+  /** Plan PI14, S7: what is known of a supplier is personal data and the business's own. */
+  @Test
+  @TestSecurity(
+      user = "supplier-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "supplier-logs")})
+  void whatASupplierIsCalledAndHowItIsReachedIsNotWrittenToTheLog() throws Exception {
+    try (Connection c = dataSource.getConnection()) {
+      TestOwners.createBusiness(c, "supplier-logs");
+    }
+    java.util.Map<String, Object> supplier =
+        java.util.Map.of(
+            "name", "Gilingan ni Aling Nena",
+            "contactName", "Nenita Umali",
+            "mobile", MOBILE,
+            "email", "nenita.umali@giling.example",
+            "address", "88 Sampaguita St, Malabon");
+    long id =
+        PurchaseApi.createSupplier(supplier)
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    PurchaseApi.createSupplier(supplier).then().statusCode(409);
+    PurchaseApi.createSupplier(PurchaseApi.with(supplier, "mobile", MOBILE + "8"))
+        .then()
+        .statusCode(422);
+    PurchaseApi.saveSupplier(id, PurchaseApi.with(supplier, "address", "90 Sampaguita St, Malabon"))
+        .then()
+        .statusCode(200);
+    PurchaseApi.saveSupplier(id, PurchaseApi.with(supplier, "email", "nenita.umali@"))
+        .then()
+        .statusCode(422);
+    long other = PurchaseApi.supplierId("Acme");
+    PurchaseApi.saveSupplier(other, supplier).then().statusCode(409);
+
+    List<String> leaks;
+    synchronized (captured) {
+      leaks =
+          captured.stream()
+              .map(line -> line.toLowerCase(java.util.Locale.ROOT))
+              .filter(
+                  line ->
+                      java.util.stream.Stream.of(
+                              "gilingan", "nenita", "umali", MOBILE, NORMALISED, "sampaguita")
+                          .anyMatch(line::contains))
+              .toList();
+    }
+    assertEquals(List.of(), leaks, "what is known of a supplier reached the log");
+  }
 }

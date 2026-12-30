@@ -1,7 +1,5 @@
 package ph.com.ridgewell.county.persistence;
 
-import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,10 +18,7 @@ record ProductionGoods(Product product, Named named, boolean fractional) {
     Map<Long, Long> ids = new HashMap<>();
     for (long variant : variants(input))
       ids.put(variant, ProductVariant.productOf(tenant, variant).orElseThrow(Refusal::notFound));
-    Map<Long, Product> products = new HashMap<>();
-    for (long id : new TreeSet<>(ids.values()))
-      products.put(
-          id, Product.inTenant(tenant, id, PESSIMISTIC_READ).orElseThrow(Refusal::notFound));
+    var products = Product.shared(tenant, ids.values());
     Map<Long, ProductionGoods> goods = new HashMap<>();
     ids.forEach((variant, product) -> goods.put(variant, of(products.get(product), variant)));
     return goods;

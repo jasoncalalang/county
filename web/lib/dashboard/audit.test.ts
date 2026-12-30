@@ -123,6 +123,25 @@ describe("auditSentence", () => {
     expect(auditSentence({ ...saved, action: "recipe_removed", variantLabel: "" })).toBe("Removed the recipe of product Tocino");
   });
 
+  // Plan PI14, W4
+  it("names the supplier or the purchase order a change is about", () => {
+    const about = (action: string, fields: Partial<AuditEntryView> = {}) => auditSentence(entry({ action, ...named, supplierName: null, purchaseOrderNumber: null, ...fields }));
+    expect(about("supplier_created", { supplierName: "Acme" })).toBe("Added supplier Acme");
+    expect(about("supplier_updated", { supplierName: "Acme" })).toBe("Changed supplier Acme");
+    expect(about("purchase_order_created", { purchaseOrderNumber: 12 })).toBe("Created purchase order 12");
+    expect(about("purchase_order_updated", { purchaseOrderNumber: 12 })).toBe("Changed purchase order 12");
+    expect(about("purchase_order_ordered", { purchaseOrderNumber: 12 })).toBe("Ordered purchase order 12");
+    expect(about("purchase_order_closed", { purchaseOrderNumber: 12 })).toBe("Closed purchase order 12");
+    expect(about("purchase_order_cancelled", { purchaseOrderNumber: 12 })).toBe("Cancelled purchase order 12");
+  });
+
+  it("reads a supplier or a purchase order that is not named as its kind, also from an older API", () => {
+    expect(auditSentence(entry({ action: "supplier_updated", supplierName: null }))).toBe("Changed a supplier");
+    expect(auditSentence(entry({ action: "supplier_updated" }))).toBe("Changed a supplier");
+    expect(auditSentence(entry({ action: "purchase_order_ordered", purchaseOrderNumber: null }))).toBe("Ordered a purchase order");
+    expect(auditSentence(entry({ action: "purchase_order_ordered" }))).toBe("Ordered a purchase order");
+  });
+
   it("names the variant whose unit or price a change is about, when it has a label", () => {
     const about = (action: string, variantLabel: string | null) => auditSentence(entry({ action, ...named, productName: "Longganisa", sellingUnitUnit: "Case", variantLabel }));
     expect(about("selling_unit_created", "500 g")).toBe("Added the unit Case to product Longganisa · 500 g");
@@ -180,6 +199,10 @@ describe("auditChangeLines", () => {
       "Name changed",
       "Mobile number changed",
     ]);
+  });
+
+  it("says that a supplier's name or contact changed, and never to what (plan PI14, W4)", () => {
+    expect(lines({ field: "supplier_name", from: null, to: null }, { field: "supplier_contact", from: null, to: null })).toEqual(["Name changed", "Contact changed"]);
   });
 
   it("names each field the API records and reads its value", () => {
@@ -299,7 +322,7 @@ describe("auditActor", () => {
 });
 
 describe("AUDIT_AREAS", () => {
-  it("are All, then the five areas, in the screen's words", () => {
+  it("are All, then the six areas, in the screen's words", () => {
     expect(AUDIT_AREAS).toEqual([
       { area: null, label: "All" },
       { area: "catalog", label: "Products and prices" },
@@ -307,6 +330,7 @@ describe("AUDIT_AREAS", () => {
       { area: "settings", label: "Settings" },
       { area: "staff", label: "Staff" },
       { area: "quotes", label: "Quotes" },
+      { area: "purchasing", label: "Purchasing" },
     ]);
   });
 
@@ -318,11 +342,12 @@ describe("AUDIT_AREAS", () => {
       "/audit-log?area=settings",
       "/audit-log?area=staff",
       "/audit-log?area=quotes",
+      "/audit-log?area=purchasing",
     ]);
   });
 
   it("read the area the address asks for, and anything else as All", () => {
-    for (const area of ["catalog", "resellers", "settings", "staff", "quotes"] as const) expect(auditArea(area)).toBe(area);
+    for (const area of ["catalog", "resellers", "settings", "staff", "quotes", "purchasing"] as const) expect(auditArea(area)).toBe(area);
     for (const wanted of [null, "", "Catalog", "prices", "all", "constructor"]) expect(auditArea(wanted)).toBeNull();
   });
 });

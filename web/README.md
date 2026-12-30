@@ -78,7 +78,8 @@ fake is pinned to, and each conflict in the API's words (403 for staff on the tw
 `e2e/fake-recipes.mjs` answers the three operations of a recipe with the API's refusals and what a day takes, and `POST /products/not-for-sale` is beside the other
 products (403 for staff on all but reading a recipe, 404 under `/__legacy`).
 `e2e/fake-production.mjs` answers the three operations of what was made with the API's refusals, and moves the stock and the lots of the two files above (404 under `/__legacy`).
-Only the correction of a lot writes an audit log entry in the fake; a test seeds the others. Set `E2E_SCREENSHOTS=<dir>` to save a screenshot of each screen.
+`e2e/fake-purchasing.mjs` answers the eleven operations of suppliers and purchase orders with the API's refusals, the revision of a draft and a key sent again (403 for staff, 404 under `/__legacy`), and keeps the unit of a product on a purchase order.
+Only the correction of a lot and what is done to suppliers and purchase orders write an audit log entry in the fake; a test seeds the others. Set `E2E_SCREENSHOTS=<dir>` to save a screenshot of each screen.
 
 To run the end-to-end tests against a deployed environment instead of a
 local build:

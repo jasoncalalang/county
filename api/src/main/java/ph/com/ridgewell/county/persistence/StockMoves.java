@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.StockRules;
 
@@ -87,14 +86,5 @@ class StockMoves {
   /** Whether a quantity of the product may have decimals. */
   boolean fractional(Product product) {
     return Unit.<Unit>findById(product.unitId).fractional;
-  }
-
-  /** What a rule answers, or its refusal beside the field. */
-  static BigDecimal within(String field, Supplier<BigDecimal> rule) {
-    try {
-      return rule.get();
-    } catch (IllegalArgumentException e) {
-      throw Refusal.field(field, e.getMessage());
-    }
   }
 }

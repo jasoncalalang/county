@@ -3,7 +3,7 @@ import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 
 export type UnitErrors = { name?: string; form?: string };
 
-/** One choice of a product's unit select. */
+/** One choice of a select of units, or of anything else that is retired. */
 export interface UnitChoice {
   id: number;
   label: string;
@@ -36,7 +36,7 @@ export function sortUnits(units: UnitView[]): UnitView[] {
 }
 
 /** The active units, and a product's own when it is retired: it may stay on it. */
-export function unitChoices(units: UnitView[], currentId?: number): UnitChoice[] {
+export function unitChoices(units: Pick<UnitView, "id" | "name" | "active">[], currentId?: number): UnitChoice[] {
   const retired = units.filter((unit) => !unit.active && unit.id === currentId);
   return [
     ...units.filter((unit) => unit.active).map(({ id, name }) => ({ id, label: name })),

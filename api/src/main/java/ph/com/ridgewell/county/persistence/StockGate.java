@@ -83,7 +83,7 @@ class StockGate {
   /**
    * Holds the levels of every variant among the lines of a quote, given by id: an acceptance holds
    * no product (its inserted lines only key-share lock theirs, {@code api/README.md}, lock target
-   * 4), so which of them are tracked is read after their levels.
+   * 5), so which of them are tracked is read after their levels.
    */
   Held hold(long tenantId, List<QuoteLine> quoted) {
     var variantOf = variantsOf(tenantId, quoted);

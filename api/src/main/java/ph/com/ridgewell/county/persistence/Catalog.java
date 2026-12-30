@@ -137,9 +137,9 @@ public class Catalog {
   }
 
   /**
-   * Refuses another unit once a line, a bigger selling unit, in use or not, a stock movement or a
-   * recipe counts in this one. The product is held for writing: a movement that could still come
-   * needs it, or is of a delivery, whose order has a line.
+   * Refuses another unit once a line, a bigger selling unit, in use or not, a stock movement, a
+   * recipe or a purchase order counts in this one. The product is held for writing: a movement or a
+   * purchase order that could still come needs it, or is of a delivery, whose order has a line.
    */
   private void checkUnitChange(Product product, Results.Product before) {
     if (onALine(product)) throw Refusal.conflict("Unit cannot change after ordering");
@@ -149,6 +149,8 @@ public class Catalog {
       throw Refusal.conflict("Unit cannot change once stock has been counted");
     if (recipes.use(product))
       throw Refusal.conflict("Unit cannot change while a recipe makes or uses this product");
+    if (PurchaseOrderLine.ofProduct(product.tenantId, product.id))
+      throw Refusal.conflict("Unit cannot change once the product is on a purchase order");
   }
 
   /** Whether an order or a quote has a line of the product, whose quantity its unit gave meaning. */

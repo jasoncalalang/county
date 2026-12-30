@@ -6,6 +6,24 @@ import { hasStatus } from "./errors";
 // What the Stock screens and the Products screen say of stock on hand (plan PI11). The forms
 // that change it are in stock-forms.ts.
 
+/** A screen of Stock, and whether the page shown is of it. */
+export interface StockTab {
+  href: string;
+  label: string;
+  current: boolean;
+}
+
+const TABS: { href: string; label: string; ownerOnly?: boolean; under: RegExp }[] = [
+  { href: "/stock", label: "On hand", under: /^\/stock$/ },
+  { href: "/stock/expiring", label: "Expiring", under: /^\/stock\/expiring(\/|$)/ },
+  { href: "/stock/purchase-orders", label: "Purchase orders", ownerOnly: true, under: /^\/stock\/(purchase-orders|suppliers)(\/|$)/ },
+];
+
+/** The screens a member has, and which of them the page at this address is under. */
+export function stockTabs(owner: boolean, pathname: string): StockTab[] {
+  return TABS.filter(({ ownerOnly }) => owner || !ownerOnly).map(({ href, label, under }) => ({ href, label, current: under.test(pathname) }));
+}
+
 export const stockName = ({ productName, variantLabel }: Pick<StockRowView, "productName" | "variantLabel">): string => lineName(productName, variantLabel);
 
 /** "12 on hand, 5 promised, 7 available", or how much short of what is promised; with what is expired, if any is. */

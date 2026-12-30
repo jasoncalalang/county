@@ -476,4 +476,37 @@ class AuditChangesTest {
         List.of(), AuditChanges.recipe(saved, recipe("48.000", "5 1.500", "4 10.000")));
     assertEquals(List.of(), AuditChanges.recipe(none, none));
   }
+
+  private static Purchases.Supplier supplier(
+      String name, String contact, String mobile, String email, String address, String note,
+      boolean active) {
+    return new Purchases.Supplier(5, name, contact, mobile, email, address, note, active);
+  }
+
+  // Plan PI14, S6
+  @Test
+  void aSuppliersNameAndContactAreRecordedAsChangedAndWhetherItIsActiveWithItsValues() {
+    var acme = supplier("Acme", "Maria", "+639175550101", "a@acme.example", "Pasig", "", true);
+    var contact = List.of(Change.changed(Field.SUPPLIER_CONTACT));
+    assertEquals(List.of(), AuditChanges.supplier(acme, acme));
+    assertEquals(
+        List.of(Change.changed(Field.SUPPLIER_NAME)),
+        AuditChanges.supplier(
+            acme,
+            supplier("Acme Flour", "Maria", "+639175550101", "a@acme.example", "Pasig", "", true)));
+    for (var changed :
+        List.of(
+            supplier("Acme", "Jun", "+639175550101", "a@acme.example", "Pasig", "", true),
+            supplier("Acme", "Maria", null, "a@acme.example", "Pasig", "", true),
+            supplier("Acme", "Maria", "+639175550101", null, "Pasig", "", true),
+            supplier("Acme", "Maria", "+639175550101", "a@acme.example", "Pasay", "", true),
+            supplier("Acme", "Maria", "+639175550101", "a@acme.example", "Pasig", "x", true)))
+      assertEquals(contact, AuditChanges.supplier(acme, changed));
+    assertEquals(
+        List.of(
+            Change.changed(Field.SUPPLIER_NAME),
+            Change.changed(Field.SUPPLIER_CONTACT),
+            new Change(Field.ACTIVE, "true", "false")),
+        AuditChanges.supplier(acme, supplier("Bayan", "", null, null, "", "", false)));
+  }
 }

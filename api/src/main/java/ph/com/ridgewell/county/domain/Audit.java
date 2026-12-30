@@ -1,10 +1,13 @@
 package ph.com.ridgewell.county.domain;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 /**
  * The audit log's words (plan PI6): what was done, in which area, to which kind of record, and
  * which stored values changed. Each is a {@link Wire} enum: the stored and sent text is its
  * lower-case name. Nothing here holds personal data: a reseller's name and mobile are recorded as
- * changed, never as values.
+ * changed, never as values, and so is what is known of a supplier.
  */
 public final class Audit {
   private Audit() {}
@@ -18,7 +21,8 @@ public final class Audit {
     RESELLERS,
     SETTINGS,
     STAFF,
-    QUOTES
+    QUOTES,
+    PURCHASING
   }
 
   /** The kind of record an entry refers to. */
@@ -33,7 +37,9 @@ public final class Audit {
     QUOTE,
     INVITATION,
     STAFF,
-    BUSINESS
+    BUSINESS,
+    SUPPLIER,
+    PURCHASE_ORDER
   }
 
   /** What was done: one constant per recorded kind of change. */
@@ -76,7 +82,14 @@ public final class Audit {
     STAFF_REMOVED(Area.STAFF, Kind.STAFF),
     QUOTE_CREATED(Area.QUOTES, Kind.QUOTE),
     QUOTE_SENT(Area.QUOTES, Kind.QUOTE),
-    QUOTE_CANCELLED(Area.QUOTES, Kind.QUOTE);
+    QUOTE_CANCELLED(Area.QUOTES, Kind.QUOTE),
+    SUPPLIER_CREATED(Area.PURCHASING, Kind.SUPPLIER),
+    SUPPLIER_UPDATED(Area.PURCHASING, Kind.SUPPLIER),
+    PURCHASE_ORDER_CREATED(Area.PURCHASING, Kind.PURCHASE_ORDER),
+    PURCHASE_ORDER_ORDERED(Area.PURCHASING, Kind.PURCHASE_ORDER),
+    PURCHASE_ORDER_CLOSED(Area.PURCHASING, Kind.PURCHASE_ORDER),
+    PURCHASE_ORDER_CANCELLED(Area.PURCHASING, Kind.PURCHASE_ORDER),
+    PURCHASE_ORDER_UPDATED(Area.PURCHASING, Kind.PURCHASE_ORDER);
 
     private final Area area;
     private final Kind kind;
@@ -136,11 +149,22 @@ public final class Audit {
     /** A reseller's name: personal data, recorded as changed with no value. */
     RESELLER_NAME,
     /** A reseller's mobile number: personal data, recorded as changed with no value. */
-    RESELLER_MOBILE;
+    RESELLER_MOBILE,
+    /** What a supplier is called: the business's own, recorded as changed with no value. */
+    SUPPLIER_NAME,
+    /**
+     * How a supplier is reached, or what is noted of it: personal data, recorded as changed with no
+     * value and without which of them it was.
+     */
+    SUPPLIER_CONTACT;
+
+    private static final Set<Field> WITHOUT_VALUE =
+        EnumSet.of(
+            RESELLER_NAME, RESELLER_MOBILE, RECIPE_INGREDIENTS, SUPPLIER_NAME, SUPPLIER_CONTACT);
 
     /** Whether the change of this field is recorded with its values. */
     public boolean carriesValue() {
-      return this != RESELLER_NAME && this != RESELLER_MOBILE && this != RECIPE_INGREDIENTS;
+      return !WITHOUT_VALUE.contains(this);
     }
   }
 
@@ -179,55 +203,77 @@ public final class Audit {
       Long invitationId,
       Long unitId,
       Long sellingUnitId,
-      Long variantId) {
+      Long variantId,
+      Long supplierId,
+      Long purchaseOrderId) {
     public static Target product(long id) {
-      return new Target(Kind.PRODUCT, id, null, null, null, null, null, null, null, null);
+      return new Target(
+          Kind.PRODUCT, id, null, null, null, null, null, null, null, null, null, null);
     }
 
     /** A selling unit's price under a tier. */
     public static Target tierPrice(long productId, long sellingUnitId, long priceTierId) {
       return new Target(
-          Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, sellingUnitId, null);
+          Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, sellingUnitId,
+          null, null, null);
     }
 
     public static Target priceTier(long id) {
-      return new Target(Kind.PRICE_TIER, null, id, null, null, null, null, null, null, null);
+      return new Target(
+          Kind.PRICE_TIER, null, id, null, null, null, null, null, null, null, null, null);
     }
 
     public static Target unit(long id) {
-      return new Target(Kind.UNIT, null, null, null, null, null, null, id, null, null);
+      return new Target(Kind.UNIT, null, null, null, null, null, null, id, null, null, null, null);
     }
 
     /** A unit a product is sold by. */
     public static Target sellingUnit(long productId, long id) {
-      return new Target(Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id, null);
+      return new Target(
+          Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id, null, null, null);
     }
 
     /** One of the sizes or kinds a product comes in. */
     public static Target variant(long productId, long id) {
-      return new Target(Kind.VARIANT, productId, null, null, null, null, null, null, null, id);
+      return new Target(
+          Kind.VARIANT, productId, null, null, null, null, null, null, null, id, null, null);
     }
 
     public static Target reseller(long id) {
-      return new Target(Kind.RESELLER, null, null, id, null, null, null, null, null, null);
+      return new Target(
+          Kind.RESELLER, null, null, id, null, null, null, null, null, null, null, null);
     }
 
     public static Target quote(long id) {
-      return new Target(Kind.QUOTE, null, null, null, id, null, null, null, null, null);
+      return new Target(Kind.QUOTE, null, null, null, id, null, null, null, null, null, null, null);
     }
 
     public static Target invitation(long id) {
-      return new Target(Kind.INVITATION, null, null, null, null, null, id, null, null, null);
+      return new Target(
+          Kind.INVITATION, null, null, null, null, null, id, null, null, null, null, null);
     }
 
     /** A staff member, by their user id. */
     public static Target staff(long userId) {
-      return new Target(Kind.STAFF, null, null, null, null, userId, null, null, null, null);
+      return new Target(
+          Kind.STAFF, null, null, null, null, userId, null, null, null, null, null, null);
+    }
+
+    public static Target supplier(long id) {
+      return new Target(
+          Kind.SUPPLIER, null, null, null, null, null, null, null, null, null, id, null);
+    }
+
+    /** What the business orders of a supplier. */
+    public static Target purchaseOrder(long id) {
+      return new Target(
+          Kind.PURCHASE_ORDER, null, null, null, null, null, null, null, null, null, null, id);
     }
 
     /** The business itself, whose id every entry already carries. */
     public static Target business() {
-      return new Target(Kind.BUSINESS, null, null, null, null, null, null, null, null, null);
+      return new Target(
+          Kind.BUSINESS, null, null, null, null, null, null, null, null, null, null, null);
     }
   }
 }

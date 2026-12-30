@@ -115,7 +115,18 @@ final class AccessTable {
           "POST products/{id}/selling-units",
           "PUT products/{id}/selling-units/{sellingUnitId}",
           "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
-          "DELETE products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}"
+          "DELETE products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}",
+          "GET suppliers",
+          "POST suppliers",
+          "PUT suppliers/{id}",
+          "POST purchase-orders",
+          "GET purchase-orders/{id}",
+          "POST purchase-orders/{id}/order",
+          "POST purchase-orders/{id}/close",
+          "POST purchase-orders/{id}/cancel",
+          "GET purchase-orders",
+          "PUT purchase-orders/{id}",
+          "GET suppliers/{id}/last-lines"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -196,6 +207,17 @@ final class AccessTable {
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
       case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";
+      case "POST suppliers" -> "{\"name\":\"Walk supplier\"}";
+      case "PUT suppliers/{id}" -> "{\"name\":\"Walked supplier\",\"active\":true}";
+      case "POST purchase-orders" -> 
+          "{\"supplierId\":1,\"lines\":[{\"variantId\":1,\"unitId\":1,\"contains\":1,"
+              + "\"quantity\":10,\"cost\":5}],\"idempotencyKey\":\""
+              + UUID.randomUUID()
+              + "\"}";
+      case "POST purchase-orders/{id}/order" -> "{\"revision\":1}";
+      case "PUT purchase-orders/{id}" -> 
+          "{\"supplierId\":1,\"lines\":[{\"variantId\":1,\"unitId\":1,\"contains\":1,"
+              + "\"quantity\":12,\"cost\":5}]}";
       // One row whose name and number no other body here uses, and a key of its own.
       case "POST imports/products" ->
           ImportFixtures.body(

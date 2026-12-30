@@ -138,7 +138,15 @@ class StaffAccessApiTest {
       long lot,
       long order,
       long ingredient,
-      long run) {}
+      long run,
+      long supplier,
+      long purchaseOrder) {}
+
+  /** Ids no business has, where an operation that was let through would look one up. */
+  private static final World NOWHERE =
+      new World(
+          0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE,
+          Long.MAX_VALUE);
 
   private World world(String ownerSubject, String staffSubject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -163,6 +171,8 @@ class StaffAccessApiTest {
                       + " '+639171234567', ?) RETURNING id",
                   tenant,
                   token));
+      long ingredient = RecipeShop.notForSale(c, tenant, "Pork", "kg").variant();
+      long supplier = PurchaseFixtures.supplier(c, tenant, "Acme");
       return new World(
           tenant,
           product,
@@ -173,8 +183,10 @@ class StaffAccessApiTest {
           SellingUnitFixtures.base(c, product),
           emptyLot(c, variant),
           deliveredOrder(c, tenant, reseller),
-          RecipeShop.notForSale(c, tenant, "Pork", "kg").variant(),
-          RecipeShop.run(c, variant, AuditRows.owner(c, tenant), "5"));
+          ingredient,
+          RecipeShop.run(c, variant, AuditRows.owner(c, tenant), "5"),
+          supplier,
+          PurchaseFixtures.order(c, tenant, supplier, ingredient, "draft"));
     }
   }
 
@@ -229,7 +241,10 @@ class StaffAccessApiTest {
               "recipe",
               "recipe_line",
               "production_run",
-              "production_run_line"))
+              "production_run_line",
+              "supplier",
+              "purchase_order",
+              "purchase_order_line"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -676,6 +691,10 @@ class StaffAccessApiTest {
     if (path.startsWith("/api/lots/")) return path.replace("{lotId}", String.valueOf(w.lot));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
     if (path.startsWith("/api/units/")) return path.replace("{id}", String.valueOf(w.unit));
+    if (path.startsWith("/api/suppliers/"))
+      return path.replace("{id}", String.valueOf(w.supplier));
+    if (path.startsWith("/api/purchase-orders/"))
+      return path.replace("{id}", String.valueOf(w.purchaseOrder));
     if (path.startsWith("/api/resellers/")) return path.replace("{id}", String.valueOf(w.reseller));
     if (path.startsWith("/api/staff/invitations/"))
       return path.replace("{id}", String.valueOf(invitation));
@@ -780,6 +799,7 @@ class StaffAccessApiTest {
   /** The operation's valid body, naming a unit the world's business has. */
   private static String ofTheWorld(World w, String operation) {
     return AccessTable.validBody(operation)
+        .replace("\"supplierId\":1,", "\"supplierId\":" + w.supplier + ",")
         .replace("\"variantId\":1,", "\"variantId\":" + w.variant + ",")
         .replace("\"ingredientVariantId\":1,", "\"ingredientVariantId\":" + w.ingredient + ",")
         .replace("\"unitId\":1,", "\"unitId\":" + w.unit + ",");
@@ -820,12 +840,10 @@ class StaffAccessApiTest {
       throws SQLException {
     World w = world("access-staff-stock-owner", "access-staff-stock");
     World other = world("access-staff-stock-other", "access-staff-stock-other-staff");
-    World nowhere =
-        new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0, 0);
     String before = everythingOf(w);
     String ofOther = everythingOf(other);
     for (String operation : STOCK)
-      for (World ids : List.of(w, other, nowhere)) refusedAsOwnerOnly(stockWalk(ids, operation));
+      for (World ids : List.of(w, other, NOWHERE)) refusedAsOwnerOnly(stockWalk(ids, operation));
     assertEquals(before, everythingOf(w));
     assertEquals(ofOther, everythingOf(other));
     try (Connection c = source.getConnection()) {
@@ -883,15 +901,13 @@ class StaffAccessApiTest {
       throws SQLException {
     World w = world("access-staff-lots-owner", "access-staff-lots");
     World other = world("access-staff-lots-other", "access-staff-lots-other-staff");
-    World nowhere =
-        new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0, 0);
     try (Connection c = source.getConnection()) {
       StockShop.track(c, w.variant, "0");
     }
     String before = everythingOf(w);
     String ofOther = everythingOf(other);
     for (String operation : LOT_SWITCHES)
-      for (World ids : List.of(w, other, nowhere)) refusedAsOwnerOnly(stockWalk(ids, operation));
+      for (World ids : List.of(w, other, NOWHERE)) refusedAsOwnerOnly(stockWalk(ids, operation));
     assertEquals(before, everythingOf(w));
     assertEquals(ofOther, everythingOf(other));
     try (Connection c = source.getConnection()) {
@@ -990,12 +1006,10 @@ class StaffAccessApiTest {
       throws SQLException {
     World w = world("access-staff-recipes-owner", "access-staff-recipes");
     World other = world("access-staff-recipes-other", "access-staff-recipes-other-staff");
-    World nowhere =
-        new World(0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0, 0);
     String before = everythingOf(w);
     String ofOther = everythingOf(other);
     for (String operation : OWNERS_RECIPES)
-      for (World ids : List.of(w, other, nowhere)) refusedAsOwnerOnly(stockWalk(ids, operation));
+      for (World ids : List.of(w, other, NOWHERE)) refusedAsOwnerOnly(stockWalk(ids, operation));
     assertEquals(before, everythingOf(w));
     assertEquals(ofOther, everythingOf(other));
     try (Connection c = source.getConnection()) {
@@ -1063,6 +1077,107 @@ class StaffAccessApiTest {
     for (List<String> operations : List.of(OWNERS_RECIPES, RECIPES))
       for (String operation : operations)
         stockWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  /** Plan PI14, Z1: the suppliers and the purchase orders, all of them the owner's. */
+  private static final List<String> PURCHASING =
+      List.of(
+          "GET suppliers",
+          "POST suppliers",
+          "PUT suppliers/{id}",
+          "GET suppliers/{id}/last-lines",
+          "GET purchase-orders",
+          "POST purchase-orders",
+          "GET purchase-orders/{id}",
+          "PUT purchase-orders/{id}",
+          "POST purchase-orders/{id}/order",
+          "POST purchase-orders/{id}/close",
+          "POST purchase-orders/{id}/cancel");
+
+  @Test
+  void everyOperationOfPurchasingIsInItsWalk() {
+    var ofPurchasing = new TreeSet<>(AccessTable.LEVELS.keySet());
+    ofPurchasing.removeIf(
+        operation -> !operation.contains("suppliers") && !operation.contains("purchase-orders"));
+    assertEquals(ofPurchasing, new TreeSet<>(PURCHASING));
+  }
+
+  private static Response purchaseWalk(World w, String operation) {
+    return purchaseWalk(w, w.purchaseOrder, operation);
+  }
+
+  private static Response purchaseWalk(World w, long purchaseOrder, String operation) {
+    String[] parts = operation.split(" ");
+    long id = parts[1].startsWith("suppliers") ? w.supplier : purchaseOrder;
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(ofTheWorld(w, operation))
+        .request(parts[0], "/api/" + parts[1].replace("{id}", String.valueOf(id)));
+  }
+
+  // Plan PI14, Z1
+  @Test
+  @TestSecurity(
+      user = "access-staff-purchasing",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-purchasing")})
+  void staffAreRefusedPurchasingWhateverTheIdAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-purchasing-owner", "access-staff-purchasing");
+    World other = world("access-staff-purchasing-other", "access-staff-purchasing-other-staff");
+    String before = everythingOf(w);
+    String ofOther = everythingOf(other);
+    for (String operation : PURCHASING)
+      for (World ids : List.of(w, other, NOWHERE)) refusedAsOwnerOnly(purchaseWalk(ids, operation));
+    assertEquals(before, everythingOf(w));
+    assertEquals(ofOther, everythingOf(other));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  // Plan PI14, Z1
+  @Test
+  @TestSecurity(
+      user = "access-owner-purchasing",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-purchasing")})
+  void theOwnerMakesThePurchasingCallsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-purchasing", "access-owner-purchasing-staff");
+    for (String operation : PURCHASING)
+      purchaseWalk(w, readyFor(w, operation), operation)
+          .then()
+          .statusCode(is(oneOf(200, 201)));
+  }
+
+  /** A purchase order the operation can be made on: what one does to it would refuse the next. */
+  private long readyFor(World w, String operation) throws SQLException {
+    String status = operation.endsWith("/close") ? "ordered" : "draft";
+    try (Connection c = source.getConnection()) {
+      return PurchaseFixtures.order(c, w.tenant, w.supplier, w.ingredient, status);
+    }
+  }
+
+  // Plan PI14, Z2
+  @Test
+  @TestSecurity(
+      user = "access-removed-purchasing",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-purchasing")})
+  void aRemovedStaffMemberIsNotFoundOnThePurchasing() throws SQLException {
+    World w = world("access-removed-purchasing-owner", "access-removed-purchasing");
+    var ready = new java.util.HashMap<String, Long>();
+    for (String operation : PURCHASING) ready.put(operation, readyFor(w, operation));
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (String operation : PURCHASING)
+      purchaseWalk(w, ready.get(operation), operation)
+          .then()
+          .statusCode(404)
+          .body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
 

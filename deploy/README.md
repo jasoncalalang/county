@@ -244,6 +244,22 @@ everything above" once the production runs release is out, of what is only left 
 reloaded.
 Keep `V24__production_runs.sql` unchanged on `main` after a rollback.
 
+### Rolling back from the purchase orders release
+
+`V25__purchasing.sql` adds three tables and columns with a default or that may be empty, so the production runs release starts on its
+schema and every order, stock and total stays right. No statement is needed before the rollback. Until you roll forward again:
+
+- **Suppliers and purchase orders cannot be written or read.** What was written stays as it is. What was printed or copied for a supplier still holds.
+- **Do not change the unit of a product that is on a purchase order.** That release does not refuse it, and what a unit of the order contains would then be
+  read in the wrong unit. If one was changed, change it back before rolling forward.
+- A business set up meanwhile starts its purchase orders at number 1, as any other.
+- The audit log leaves out what was done to suppliers and purchase orders. It is there again after rolling forward.
+
+A purchase order moves no stock in this release: goods are received by hand on Stock, as before, and the purchase order is then closed.
+Nothing has to be counted or mended after rolling forward. **A dashboard opened on the purchase orders release** says that purchase orders and suppliers are not
+available yet while the production runs release runs. One opened on the production runs release has no such tab until it is reloaded.
+Keep `V25__purchasing.sql` unchanged on `main` after a rollback.
+
 ### Backups and restore
 
 Backups are Longhorn recurring snapshots of the postgres volume, daily at 02:00 Asia/Manila, retain 7

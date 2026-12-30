@@ -27,9 +27,15 @@ class AuditTest {
       assertNotNull(action.kind(), action.name());
       perArea.merge(action.area(), 1, Integer::sum);
     }
-    assertEquals(39, Action.values().length);
+    assertEquals(46, Action.values().length);
     assertEquals(
-        Map.of(Area.CATALOG, 20, Area.RESELLERS, 7, Area.SETTINGS, 5, Area.STAFF, 4, Area.QUOTES, 3),
+        Map.of(
+            Area.CATALOG, 20,
+            Area.RESELLERS, 7,
+            Area.SETTINGS, 5,
+            Area.STAFF, 4,
+            Area.QUOTES, 3,
+            Area.PURCHASING, 7),
         perArea);
   }
 
@@ -84,6 +90,20 @@ class AuditTest {
     assertEquals(Kind.INVITATION, Action.STAFF_JOINED.kind());
     assertEquals(Kind.STAFF, Action.STAFF_REMOVED.kind());
     assertEquals(Kind.QUOTE, Action.QUOTE_SENT.kind());
+    assertEquals(Area.PURCHASING, Action.SUPPLIER_CREATED.area());
+    assertEquals(Kind.SUPPLIER, Action.SUPPLIER_CREATED.kind());
+    assertEquals(Area.PURCHASING, Action.SUPPLIER_UPDATED.area());
+    assertEquals(Kind.SUPPLIER, Action.SUPPLIER_UPDATED.kind());
+    assertEquals(Area.PURCHASING, Action.PURCHASE_ORDER_CREATED.area());
+    assertEquals(Kind.PURCHASE_ORDER, Action.PURCHASE_ORDER_CREATED.kind());
+    assertEquals(Area.PURCHASING, Action.PURCHASE_ORDER_ORDERED.area());
+    assertEquals(Kind.PURCHASE_ORDER, Action.PURCHASE_ORDER_ORDERED.kind());
+    assertEquals(Area.PURCHASING, Action.PURCHASE_ORDER_CLOSED.area());
+    assertEquals(Kind.PURCHASE_ORDER, Action.PURCHASE_ORDER_CLOSED.kind());
+    assertEquals(Area.PURCHASING, Action.PURCHASE_ORDER_CANCELLED.area());
+    assertEquals(Kind.PURCHASE_ORDER, Action.PURCHASE_ORDER_CANCELLED.kind());
+    assertEquals(Area.PURCHASING, Action.PURCHASE_ORDER_UPDATED.area());
+    assertEquals(Kind.PURCHASE_ORDER, Action.PURCHASE_ORDER_UPDATED.kind());
   }
 
   @Test
@@ -124,9 +144,19 @@ class AuditTest {
     assertNull(sellingUnit.unitId());
     assertNull(unit.sellingUnitId());
     var variant = Target.variant(12, 15);
-    assertEquals(new Target(Kind.VARIANT, 12L, null, null, null, null, null, null, null, 15L), variant);
+    assertEquals(
+        new Target(Kind.VARIANT, 12L, null, null, null, null, null, null, null, 15L, null, null),
+        variant);
     assertNull(sellingUnit.variantId());
     assertNull(tierPrice.variantId());
+    var supplier = Target.supplier(16);
+    assertEquals(Kind.SUPPLIER, supplier.kind());
+    assertEquals(16L, supplier.supplierId());
+    assertNull(supplier.purchaseOrderId());
+    var purchaseOrder = Target.purchaseOrder(17);
+    assertEquals(Kind.PURCHASE_ORDER, purchaseOrder.kind());
+    assertEquals(17L, purchaseOrder.purchaseOrderId());
+    assertNull(purchaseOrder.supplierId());
     var business = Target.business();
     assertEquals(Kind.BUSINESS, business.kind());
     assertNull(business.unitId());
@@ -205,5 +235,14 @@ class AuditTest {
     assertDoesNotThrow(() -> new Change(Field.NAME, wide, null));
     assertThrows(IllegalArgumentException.class, () -> new Change(Field.NAME, eighty + "b", "x"));
     assertThrows(IllegalArgumentException.class, () -> new Change(Field.NAME, "x", eighty + "b"));
+  }
+
+  // Plan PI14, S6
+  @Test
+  void whatASupplierIsCalledAndHowItIsReachedAreRecordedAsChangedWithNoValue() {
+    for (Field field : new Field[] {Field.SUPPLIER_NAME, Field.SUPPLIER_CONTACT}) {
+      assertEquals(new Change(field, null, null), Change.changed(field));
+      assertThrows(IllegalArgumentException.class, () -> new Change(field, "Acme", "Bayan"));
+    }
   }
 }

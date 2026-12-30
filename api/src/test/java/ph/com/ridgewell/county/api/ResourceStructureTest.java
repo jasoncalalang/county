@@ -210,6 +210,10 @@ class ResourceStructureTest {
         .removeIf(
             operation ->
                 operation.matches("[A-Z]+ (products/not-for-sale|production-runs(/.*)?)"));
+    // And the suppliers and purchase orders, which PI14 added after that.
+    before
+        .keySet()
+        .removeIf(operation -> operation.matches("[A-Z]+ (suppliers|purchase-orders)(/.*)?"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -267,6 +271,8 @@ class ResourceStructureTest {
     areas.put("exports", "OwnerReportResource");
     areas.put("imports", "OwnerImportResource");
     areas.put("units", "OwnerUnitResource");
+    areas.put("suppliers", "OwnerSupplierResource");
+    areas.put("purchase-orders", "OwnerPurchaseOrderResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;
@@ -460,6 +466,40 @@ class ResourceStructureTest {
         operations("OwnerRecipeResource"));
     Class<?> resource = load(API + "OwnerRecipeResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  /** Plan PI14, X1. */
+  @Test
+  void theSuppliersAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    onlyTheOwners(
+        "OwnerSupplierResource",
+        "GET suppliers",
+        "POST suppliers",
+        "PUT suppliers/{id}",
+        "GET suppliers/{id}/last-lines");
+  }
+
+  /** Plan PI14, X1. */
+  @Test
+  void thePurchaseOrdersAreOnlyInTheirOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    onlyTheOwners(
+        "OwnerPurchaseOrderResource",
+        "GET purchase-orders",
+        "POST purchase-orders",
+        "GET purchase-orders/{id}",
+        "PUT purchase-orders/{id}",
+        "POST purchase-orders/{id}/order",
+        "POST purchase-orders/{id}/close",
+        "POST purchase-orders/{id}/cancel");
+  }
+
+  /** The class is authenticated and has exactly these operations, each for the owner alone. */
+  private static void onlyTheOwners(String name, String... expected) {
+    assertEquals(Set.of(expected), operations(name));
+    Class<?> resource = load(API + name);
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+    for (Method m : resource.getDeclaredMethods())
+      if (verb(m) != null) assertEquals(Access.OWNER, m.getAnnotation(Requires.class).value());
   }
 
   @Test

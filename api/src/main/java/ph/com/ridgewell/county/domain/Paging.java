@@ -45,6 +45,9 @@ public final class Paging {
   /** What was made comes by id, newest first. */
   public record RunKey(long id) {}
 
+  /** Purchase orders come by number, newest first. */
+  public record PurchaseKey(long number) {}
+
   /**
    * A page from the rows a query read with {@code limit + 1} as its limit. The extra row only says
    * that there is a next page: it is not returned, and the key of the last row returned is the

@@ -1,18 +1,14 @@
 package ph.com.ridgewell.county.persistence;
 
-import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
-
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import ph.com.ridgewell.county.domain.Money;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -63,7 +59,7 @@ public class Pricing {
    */
   Priced price(Reseller reseller, List<Requests.Line> submitted) {
     var named = named(reseller.tenantId, submitted);
-    Map<Long, Product> products = locked(reseller.tenantId, named);
+    Map<Long, Product> products = Product.shared(reseller.tenantId, named.stream().map(Named::productId).toList());
     // After the locks: a price, or a selling unit or variant retired, by an edit waited for.
     var sold = sellingUnits.of(reseller.tenantId, products.keySet());
     var retired = variants.retired(reseller.tenantId);
@@ -94,17 +90,6 @@ public class Pricing {
     named.sort(
         Comparator.comparing(Named::productId).thenComparing(n -> n.line().sellingUnitId()));
     return named;
-  }
-
-  /** The products, share-locked in ascending id order: a stable order avoids deadlocks. */
-  private static Map<Long, Product> locked(long tenantId, List<Named> named) {
-    var ids = new TreeSet<Long>();
-    for (var each : named) ids.add(each.productId());
-    Map<Long, Product> products = new HashMap<>();
-    for (long id : ids)
-      products.put(
-          id, Product.inTenant(tenantId, id, PESSIMISTIC_READ).orElseThrow(Refusal::notFound));
-    return products;
   }
 
   private static PricedLine priced(

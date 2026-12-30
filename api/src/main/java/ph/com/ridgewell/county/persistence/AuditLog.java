@@ -34,6 +34,8 @@ public class AuditLog {
     entry.unitId = target.unitId();
     entry.sellingUnitId = target.sellingUnitId();
     entry.variantId = target.variantId();
+    entry.supplierId = target.supplierId();
+    entry.purchaseOrderId = target.purchaseOrderId();
     entry.persist();
     for (Audit.Change change : changes) {
       var row = new AuditChange();

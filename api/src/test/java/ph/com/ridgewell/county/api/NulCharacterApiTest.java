@@ -13,6 +13,7 @@ import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -293,5 +294,57 @@ class NulCharacterApiTest {
             ProductionApi.and(
                 ProductionApi.made(variant, "5"), "lotCode", "\"x" + NUL + "y\"")),
         "lotCode");
+  }
+
+  // Plan PI14, S3
+  @Test
+  @TestSecurity(
+      user = "nul-supplier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-supplier")})
+  void aSupplierWithANulCharacterIsRefusedOnThatField() throws SQLException {
+    business();
+    long id = PurchaseApi.supplierId("Acme");
+    for (String field : new String[] {"name", "contactName", "address", "note"}) {
+      String body =
+          field.equals("name")
+              ? "{\"name\":\"" + BAD + "\"}"
+              : "{\"name\":\"Bayan\",\"" + field + "\":\"" + BAD + "\"}";
+      refused(json("POST", "/api/suppliers", body), field);
+      refused(json("PUT", "/api/suppliers/" + id, body), field);
+    }
+    for (String field : new String[] {"mobile", "email"}) {
+      String body = "{\"name\":\"Bayan\",\"" + field + "\":\"" + BAD + "\"}";
+      json("POST", "/api/suppliers", body)
+          .then()
+          .statusCode(422)
+          .body("errors.keySet()", contains(field));
+    }
+    PurchaseApi.suppliers().then().body("name", contains("Acme"));
+  }
+
+  // Plan PI14, P2
+  @Test
+  @TestSecurity(
+      user = "nul-purchase",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-purchase")})
+  void aPurchaseOrderWithANulCharacterInItsNoteIsRefusedOnTheNote() throws SQLException {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "nul-purchase");
+    }
+    String good =
+        "{\"supplierId\":"
+            + s.supplier()
+            + ",\"idempotencyKey\":\""
+            + java.util.UUID.randomUUID()
+            + "\",\"lines\":[{\"variantId\":"
+            + s.flour().variant()
+            + ",\"unitId\":"
+            + s.sack()
+            + ",\"contains\":25,\"quantity\":10,\"cost\":5}],\"note\":\"";
+    refused(json("POST", "/api/purchase-orders", good + BAD + "\"}"), "note");
+    json("POST", "/api/purchase-orders", good + "x\"}").then().statusCode(201);
   }
 }

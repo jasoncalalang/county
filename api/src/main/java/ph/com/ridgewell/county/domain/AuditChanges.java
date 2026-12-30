@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -134,6 +135,28 @@ public final class AuditChanges {
     if (!before.mobile().equals(after.mobile()))
       changes.add(Audit.Change.changed(Audit.Field.RESELLER_MOBILE));
     return changes;
+  }
+
+  /**
+   * What a supplier is called and how it is reached are recorded as changed, never with a value;
+   * whether it is active is.
+   */
+  public static List<Audit.Change> supplier(Purchases.Supplier before, Purchases.Supplier after) {
+    List<Audit.Change> changes = new ArrayList<>();
+    if (!before.name().equals(after.name()))
+      changes.add(Audit.Change.changed(Audit.Field.SUPPLIER_NAME));
+    if (!contact(before).equals(contact(after)))
+      changes.add(Audit.Change.changed(Audit.Field.SUPPLIER_CONTACT));
+    changes.addAll(
+        diff(
+            one(Audit.Field.ACTIVE, flag(before.active())),
+            one(Audit.Field.ACTIVE, flag(after.active()))));
+    return changes;
+  }
+
+  /** Everything of a supplier but its name and whether it is active; null for a mobile it lacks. */
+  private static List<String> contact(Purchases.Supplier s) {
+    return Arrays.asList(s.contactName(), s.mobile(), s.email(), s.address(), s.note());
   }
 
   /** A reseller's own delivery days before and after, weekdays ascending, nothing for none. */

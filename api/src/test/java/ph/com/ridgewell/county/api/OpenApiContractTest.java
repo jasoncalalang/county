@@ -280,4 +280,93 @@ class OpenApiContractTest {
         java.util.Arrays.stream(Audit.Field.values()).map(Audit.Field::wire).toList(),
         contract.getList("components.schemas.AuditChangeView.properties.field.enum", String.class));
   }
+
+  /** Plan PI14, S8: a contact's mobile or email would stand in the address, and so in a log. */
+  @Test
+  void noOperationOfASupplierTakesAnythingInItsAddressButAnId() {
+    Map<String, Map<String, Map<String, Object>>> paths =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getMap("paths");
+    var ofSuppliers =
+        paths.keySet().stream().filter(path -> path.startsWith("/api/suppliers")).toList();
+    assertFalse(ofSuppliers.isEmpty());
+    for (String path : ofSuppliers)
+      for (var item : paths.get(path).entrySet()) {
+        var parameters =
+            item.getKey().equals("parameters")
+                ? (Object) item.getValue()
+                : item.getValue().getOrDefault("parameters", java.util.List.of());
+        for (Object each : (java.util.List<?>) parameters) {
+          var parameter = (Map<?, ?>) each;
+          assertEquals("path", parameter.get("in"), path + " takes " + parameter.get("name"));
+          assertEquals("id", parameter.get("name"), path);
+        }
+      }
+  }
+
+  /** Plan PI14, N1. */
+  @Test
+  void theSaveOfAProductSaysWhatKeepsItsUnit() {
+    String description =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getString("paths.'/api/products/{id}'.put.description");
+    assertNotNull(description);
+    assertTrue(description.contains("purchase order"), description);
+  }
+
+  /** Plan PI14, Z3: what the business pays, whom it buys from and what is to come are its own. */
+  @Test
+  void nothingAResellersLinkAnswersOrTakesNamesACostOrASupplier() {
+    var contract =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath();
+    Map<String, Object> paths = contract.getMap("paths");
+    Map<String, Object> schemas = contract.getMap("components.schemas");
+    var reached = new java.util.TreeSet<String>();
+    var properties = new java.util.TreeSet<String>();
+    var waiting = new java.util.ArrayDeque<Object>();
+    paths.forEach(
+        (path, operations) -> {
+          if (path.startsWith("/api/order/{token}")) waiting.add(operations);
+        });
+    while (!waiting.isEmpty()) {
+      Object node = waiting.remove();
+      if (node instanceof java.util.List<?> list) waiting.addAll(list);
+      if (!(node instanceof Map<?, ?> map)) continue;
+      if (map.get("$ref") instanceof String ref) {
+        String name = ref.substring(ref.lastIndexOf('/') + 1);
+        if (reached.add(name)) waiting.add(schemas.get(name));
+      }
+      if (map.get("properties") instanceof Map<?, ?> fields)
+        fields.keySet().forEach(field -> properties.add(field.toString()));
+      waiting.addAll(map.values());
+    }
+    assertTrue(
+        reached.containsAll(
+            java.util.List.of("CatalogView", "OrderView", "OrderLineView", "QuoteView")),
+        "The walk must reach what a link answers: " + reached);
+    properties.removeIf(
+        name -> !name.equals("cost") && !name.equals("onOrder") && !name.startsWith("supplier"));
+    assertEquals(java.util.Set.of(), properties);
+  }
 }

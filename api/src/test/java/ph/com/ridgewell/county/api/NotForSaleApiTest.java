@@ -9,12 +9,15 @@ import static ph.com.ridgewell.county.api.RecipeApi.createNotForSale;
 import static ph.com.ridgewell.county.api.RecipeApi.notForSale;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.edit;
 import static ph.com.ridgewell.county.api.SellingUnitApiTest.priced;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import java.sql.Connection;
@@ -279,5 +282,46 @@ class NotForSaleApiTest {
                   "fractional",
                   "contains",
                   "price"));
+  }
+
+  /** The whole body of a refusal that names nothing. */
+  private static String notFound(Response response) {
+    return response.then().statusCode(404).body("detail", is("Not found")).extract().asString();
+  }
+
+  // A12, and the rest of A42
+  @Test
+  @TestSecurity(
+      user = "not-for-sale-named",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "not-for-sale-named")})
+  void aUnitThatWasNeverPricedIsUnknownOnAnOrderAndAQuoteLine() throws SQLException {
+    var s = recipeShop("not-for-sale-named");
+    var pork = s.pork();
+    edit(pork.product(), pork.unit(), "{\"price\":50}").then().statusCode(422);
+    String unknown = by(9_999_999, "1");
+    String unpriced = by(pork.unit(), "1");
+    long ben = s.shop().ben();
+    String token = s.shop().benToken();
+    assertEquals(notFound(place(token, unknown)), notFound(place(token, unpriced)));
+    assertEquals(
+        notFound(place(token, unknown, unknown)), notFound(place(token, unpriced, unpriced)));
+    assertEquals(
+        notFound(SellingUnitQuoteApiTest.create(ben, unknown)),
+        notFound(SellingUnitQuoteApiTest.create(ben, unpriced)));
+    assertEquals(
+        notFound(SellingUnitQuoteApiTest.create(ben, unknown, unknown)),
+        notFound(SellingUnitQuoteApiTest.create(ben, unpriced, unpriced)));
+
+    edit(pork.product(), pork.unit(), priced("50", true)).then().statusCode(200);
+    edit(pork.product(), pork.unit(), priced("50", false)).then().statusCode(200);
+    for (var retired :
+        List.of(place(token, unpriced), SellingUnitQuoteApiTest.create(ben, unpriced)))
+      retired
+          .then()
+          .statusCode(422)
+          .body(
+              "errors",
+              is(Map.of("lines[0].sellingUnitId", "Pork by the Kilo is no longer available")));
   }
 }

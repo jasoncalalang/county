@@ -19,12 +19,12 @@ import { stockName } from "./stock";
 export type StockErrors = Partial<Record<string, string>>;
 export type Read<T> = { ok: true; input: T } | { ok: false; errors: StockErrors };
 
-/** What a dialog does after a save. */
-export type StockSave<T> =
+/** What a dialog does after a save; `S` is what it shows, its product's stock at least. */
+export type StockSave<T, S = ProductStockView> =
   | { kind: "saved"; result: T }
   | { kind: "refused"; errors: StockErrors }
   /** A conflict: it shows the figures now and why, a figure that moved or else a rule, and the next save goes by them. */
-  | { kind: "changed"; stock: ProductStockView; message: string }
+  | { kind: "changed"; stock: S; message: string }
   /** Tracking was started or stopped meanwhile: there is nothing left to save. */
   | { kind: "over"; message: string };
 
@@ -157,76 +157,98 @@ export function saveKey(newKey: () => string): SaveKey {
 export const stockOf = (api: Pick<Verbs, "get">, productId: number): Promise<ProductStockView> => api.get<ProductStockView>(`/products/${productId}/stock`);
 
 export function saveAdjustment(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockAdjustmentInput>) {
-  return saveMovement(api, key, stock, variantId, "adjustments", input);
+  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/adjustments`, input, ofVariant(api, stock, variantId));
 }
 
 export function saveCount(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockCountInput>) {
-  return saveMovement(api, key, stock, variantId, "counts", input);
+  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/counts`, input, ofVariant(api, stock, variantId));
 }
 
-async function saveMovement(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, path: string, input: object) {
+/** Sends a movement under the dialog's key, which ends once it is known what it saved. */
+export async function saveMovement<T extends { level: StockRowView }, S extends ProductStockView>(
+  api: StockApi,
+  key: SaveKey,
+  shown: S,
+  path: string,
+  input: object,
+  conflict: Conflict<S>,
+): Promise<StockSave<T, S>> {
   const send = async () => {
-    const change = await api.post<StockChangeView>(`/stock/${variantId}/${path}`, { ...input, idempotencyKey: key.current() });
+    const change = await api.post<T>(path, { ...input, idempotencyKey: key.current() });
     // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
     if (!change.level) throw new Error("The answer does not hold the level");
     return change;
   };
-  const outcome = await save(api, stock, true, send, (now) => onHandNow(stock, now, variantId));
+  const outcome = await save(shown, send, conflict);
   if (outcome.kind !== "refused") key.settled();
   return outcome;
 }
 
 export function saveReorderPoint(api: StockApi, stock: ProductStockView, variantId: number, input: ReorderPointInput): Promise<StockSave<StockRowView>> {
-  return save(api, stock, true, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, input), (now) => onHandNow(stock, now, variantId));
+  return save(stock, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, input), ofVariant(api, stock, variantId));
 }
 
 export function startTracking(api: StockApi, stock: ProductStockView, input: StockStartInput): Promise<StockSave<ProductStockView>> {
   const promised = (now: ProductStockView) => now.variants.map((variant) => `${stockName(variant)} ${variant.committed}`).join(", ");
-  return save(
-    api,
-    stock,
-    false,
-    () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/start`, input),
-    (now) => (promised(now) === promised(stock) ? null : `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`),
-  );
+  return save(stock, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/start`, input), {
+    again: () => stockOf(api, stock.productId),
+    over: (now) => (now.tracked ? `${now.productName} is already tracked.` : null),
+    moved: (now) => (promised(now) === promised(stock) ? null : `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`),
+  });
 }
 
 export function stopTracking(api: StockApi, stock: ProductStockView): Promise<StockSave<ProductStockView>> {
-  return save(api, stock, true, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/stop`), () => null);
+  return save(stock, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/stop`), {
+    again: () => stockOf(api, stock.productId),
+    over: notTracked,
+    moved: () => null,
+  });
 }
 
+/** What a conflict does to a dialog, by what it shows read again: never by the sentence of the refusal. */
+export interface Conflict<S> {
+  again: () => Promise<S>;
+  /** Why there is nothing left to save. */
+  over: (now: S) => string | null;
+  /** What moved of the figures the dialog showed. */
+  moved: (now: S) => string | null;
+}
+
+export const notTracked = ({ tracked, productName }: ProductStockView): string | null => (tracked ? null : `${productName} is no longer tracked.`);
+
+/** A dialog on one variant goes by what is on hand of it. */
+const ofVariant = (api: StockApi, shown: ProductStockView, variantId: number): Conflict<ProductStockView> => ({
+  again: () => stockOf(api, shown.productId),
+  over: notTracked,
+  moved: (now) => onHandNow(shown, now, variantId),
+});
+
 /** What a variant has on hand now, when that is not what the dialog showed. */
-function onHandNow(shown: ProductStockView, now: ProductStockView, variantId: number): string | null {
+export function onHandNow(shown: ProductStockView, now: ProductStockView, variantId: number): string | null {
   const onHand = variantIn(now, variantId)?.onHand;
   if (onHand === variantIn(shown, variantId)?.onHand) return null;
   return `On hand is now ${onHand}. It changed since you opened this, or an earlier save went through: check before saving again.`;
 }
 
 /**
- * Sends a save of a product that is to be tracked, or not yet. After a conflict the product's stock
- * is read again and that decides: the sentence of a refusal is never read for a figure. It is shown
- * when no figure the dialog showed has moved, for then the refusal is a rule.
+ * Sends a save. After a conflict what the dialog shows is read again and that decides: whether there
+ * is something left to save, then a figure that moved. When none did the refusal is a rule, and its
+ * own sentence is shown.
  */
-async function save<T>(
-  api: StockApi,
-  stock: ProductStockView,
-  tracked: boolean,
-  send: () => Promise<T>,
-  moved: (now: ProductStockView) => string | null,
-): Promise<StockSave<T>> {
+export async function save<T, S extends ProductStockView>(shown: S, send: () => Promise<T>, { again, over, moved }: Conflict<S>): Promise<StockSave<T, S>> {
   let rule: string;
   try {
     return { kind: "saved", result: await send() };
   } catch (error) {
-    if (!hasStatus(error, 409)) return { kind: "refused", errors: refusal(error, stock) };
+    if (!hasStatus(error, 409)) return { kind: "refused", errors: refusal(error, shown) };
     rule = error.problem.detail ?? TRY_AGAIN;
   }
   try {
-    const now = await stockOf(api, stock.productId);
-    if (now.tracked !== tracked) return { kind: "over", message: `${now.productName} is ${tracked ? "no longer" : "already"} tracked.` };
-    return { kind: "changed", stock: now, message: moved(now) ?? rule };
+    const now = await again();
+    const ended = over(now);
+    return ended ? { kind: "over", message: ended } : { kind: "changed", stock: now, message: moved(now) ?? rule };
   } catch (error) {
-    return { kind: "refused", errors: refusal(error, stock) };
+    return { kind: "refused", errors: refusal(error, shown) };
   }
 }
 

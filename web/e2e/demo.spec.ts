@@ -2669,6 +2669,44 @@ for (const [what, name] of [
   });
 }
 
+// Plan UI5, D9: staff have fewer links, so there are widths where they fit beside the name only without
+// the symbol. It stays there too, at the price of one row. With this name those widths span no more than
+// the 32 px the symbol and its gap take; the bar stops growing at 1100 px, so a longer name can lose the
+// row on every wider screen.
+test("the symbol stays in the app bar of staff at every width, and costs it at most one row", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const renamed = { name: "Nena's Longganisa House", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
+  expect((await request.put(`${API}/settings`, { headers: OWNER, data: renamed })).status()).toBe(200);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  const bar = page.getByRole("banner");
+  await expect(bar.getByText(renamed.name)).toBeVisible();
+  await expect(bar.getByRole("link", { name: "Products" })).toBeVisible();
+  await expect(bar.getByRole("link", { name: "Audit log" })).toHaveCount(0);
+
+  const step = 4;
+  const widths = [PHONE, ...Array.from({ length: 126 }, (_, i) => 900 + i * step)];
+  const heights = async (symbol: "shown" | "hidden") => {
+    const measured: number[] = [];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await symbolOf(page).isVisible(), `the symbol is ${symbol} at ${width} px`).toBe(symbol === "shown");
+      await expectFits(page, `Orders for staff at ${width} px, the symbol ${symbol}`);
+      measured.push((await bar.boundingBox())!.height);
+    }
+    return measured;
+  };
+  const withSymbol = await heights("shown");
+  await page.addStyleTag({ content: "header img { display: none !important; }" });
+  const without = await heights("hidden");
+
+  const taller = widths.map((width, i) => ({ width, by: withSymbol[i] - without[i] })).filter(({ by }) => by > 0);
+  for (const { width, by } of taller) expect(by, `the bar is ${by} px taller at ${width} px`).toBeLessThanOrEqual(44);
+  expect(taller.length * step, `taller at ${taller.map(({ width }) => width).join(", ")} px`).toBeLessThanOrEqual(32);
+  await page.context().close();
+});
+
 test("a dashboard page has county's icons", async ({ browser, baseURL, request }) => {
   await freshBusiness(request);
   const page = await signedIn(browser, baseURL!);

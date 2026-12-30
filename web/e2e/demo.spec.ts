@@ -7780,3 +7780,37 @@ for (const [what, wide] of [["ordinary names", false], ["names, a label, units a
     await shot(page, `purchase-order-paper-${wide}`);
   });
 }
+
+// The router keeps a page that was left, hidden and with its state: coming back shows it again.
+test("purchase orders: after one is saved, the next new one starts empty", async ({ browser, baseURL, request }) => {
+  await buyingBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await openNewPurchase(page);
+  await page.getByLabel("Supplier", { exact: true }).selectOption("Acme");
+  await itemRow(page, 1).getByLabel("Item").selectOption("Flour");
+  await itemRow(page, 1).getByLabel("Quantity").fill("10");
+  await itemRow(page, 1).getByLabel("Cost of one kg").fill("50");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(purchaseHeading(page, 1)).toBeVisible();
+  await page.getByRole("link", { name: "← Purchase orders" }).click();
+  await page.getByRole("link", { name: "New purchase order" }).click();
+  await expect(page.getByRole("heading", { name: "New purchase order", level: 1 })).toBeVisible();
+  await expect(page.getByLabel("Supplier", { exact: true }).filter({ visible: true })).toHaveValue("");
+  await expect(page.getByLabel("Quantity").filter({ visible: true })).toHaveCount(0);
+});
+
+test("purchase orders: a draft that is come back to is as it is stored now", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await buyingBusiness(request);
+  const line = { variantId: flour.variantId, unitId: kg, contains: 1, quantity: 10, cost: 50 };
+  await buy(request, acme, [line]);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/purchase-orders");
+  await purchaseRow(page, 1).getByRole("link").click();
+  await expect(itemRow(page, 1).getByLabel("Quantity")).toHaveValue("10");
+  await page.getByRole("link", { name: "← Purchase orders" }).click();
+  await expect(purchaseRow(page, 1)).toContainText("₱500.00");
+  expect((await request.put(`${API}/purchase-orders/1`, { headers: OWNER, data: { supplierId: acme, lines: [{ ...line, quantity: 99 }] } })).status()).toBe(200);
+  await purchaseRow(page, 1).getByRole("link").click();
+  await expect(itemRow(page, 1).getByLabel("Quantity")).toHaveValue("99");
+  await expect(page.getByRole("button", { name: "Order", exact: true })).toBeEnabled();
+});

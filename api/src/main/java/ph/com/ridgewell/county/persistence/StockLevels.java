@@ -7,6 +7,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.TypedQuery;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -78,6 +79,11 @@ public class StockLevels {
     static Change delivered(BigDecimal quantity, long orderId) {
       return new Change(StockRules.Reason.DELIVERED, quantity.negate(), "", null, orderId);
     }
+
+    /** Less of this much, for the same reason. */
+    private Change part(BigDecimal quantity) {
+      return new Change(reason, quantity.negate(), note, idempotencyKey, orderId);
+    }
   }
 
   /** Changes the goods of a held level that are in no lot, and writes who did it and why. */
@@ -97,6 +103,26 @@ public class StockLevels {
           "This variant already has " + LotRules.MAX_WITH_STOCK + " lots with stock");
     lot.onHand = lot.onHand.add(change.by());
     return write(level, lot.id, change, caller, at);
+  }
+
+  /**
+   * Takes what a change takes from a held level, out of the lots that expire first on this day, and what
+   * they do not hold out of the goods in no lot: one movement for each. It is never refused.
+   */
+  void takeFirstExpiring(
+      StockLevel level, Change change, LocalDate today, Caller caller, Instant at) {
+    var open = lots.open(level);
+    var picked =
+        LotRules.pick(
+            open.stream().map(l -> new LotRules.Lot(l.id, l.expiresOn, l.onHand)).toList(),
+            change.by().negate(),
+            today);
+    for (var taken : picked.lots()) {
+      var lot = open.stream().filter(l -> l.id == taken.lotId()).findFirst().orElseThrow();
+      moveLot(level, lot, change.part(taken.quantity()), caller, at);
+    }
+    if (picked.withoutLot().signum() > 0)
+      move(level, change.part(picked.withoutLot()), caller, at);
   }
 
   private static StockMovement write(
@@ -138,7 +164,12 @@ public class StockLevels {
     var tracked = tracked(order.tenantId, quantities.keySet());
     for (var level : held)
       if (tracked.contains(level.variantId))
-        move(level, Change.delivered(quantities.get(level.variantId), order.id), caller, at);
+        takeFirstExpiring(
+            level,
+            Change.delivered(quantities.get(level.variantId), order.id),
+            Quotes.today(at),
+            caller,
+            at);
   }
 
   /**

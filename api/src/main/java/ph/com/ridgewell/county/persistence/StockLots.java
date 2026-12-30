@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.LotRules;
@@ -62,6 +63,11 @@ class StockLots {
     lot.createdAt = at;
     lot.persist();
     return lot;
+  }
+
+  /** The lots of a held level that hold stock, in no order. */
+  List<StockLot> open(StockLevel level) {
+    return StockLot.list("levelId = ?1 and onHand > 0", level.id);
   }
 
   /** How many lots of a held level hold stock. */

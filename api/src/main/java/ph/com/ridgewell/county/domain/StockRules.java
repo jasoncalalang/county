@@ -140,11 +140,6 @@ public final class StockRules {
     return there.signum() > 0 ? "Only " + Quantity.wire(there).toPlainString() : "Nothing";
   }
 
-  /** On hand after a delivery, which is never refused: the goods have left. */
-  public static BigDecimal delivered(BigDecimal onHand, BigDecimal baseQuantity) {
-    return onHand.subtract(baseQuantity);
-  }
-
   /** What one line wants of a variant, by its own unit and in the base unit. */
   public record Wanted(String unit, int contains, boolean fractional, BigDecimal baseQuantity) {}
 

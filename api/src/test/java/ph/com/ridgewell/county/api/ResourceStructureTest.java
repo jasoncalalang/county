@@ -415,7 +415,8 @@ class ResourceStructureTest {
             "POST products/{id}/lot-tracking/stop",
             "GET stock/{variantId}/lots",
             "POST stock/{variantId}/lots",
-            "POST lots/{lotId}/removals"),
+            "POST lots/{lotId}/removals",
+            "POST lots/{lotId}/counts"),
         operations("OwnerLotResource"));
     Class<?> resource = load(API + "OwnerLotResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

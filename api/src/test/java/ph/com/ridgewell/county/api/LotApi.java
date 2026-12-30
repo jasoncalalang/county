@@ -61,6 +61,16 @@ final class LotApi {
     return remove(lot, StockApi.adjustment(reason, quantity, null, UUID.randomUUID()));
   }
 
+  /** Counts a lot: the body is a count's, with what was shown as in the lot. */
+  static Response count(long lot, String body) {
+    return post("/api/lots/" + lot + "/counts", body);
+  }
+
+  /** The same with no note and a key of its own. */
+  static Response count(long lot, String counted, String expectedOnHand) {
+    return count(lot, StockApi.counted(counted, expectedOnHand, null, UUID.randomUUID()));
+  }
+
   static Response list(long variant) {
     return given().basePath("").get("/api/stock/" + variant + "/lots");
   }

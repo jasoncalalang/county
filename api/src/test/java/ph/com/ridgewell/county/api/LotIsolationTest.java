@@ -101,10 +101,17 @@ class LotIsolationTest {
     var a = another();
     var ofA = stored(a);
     var ofB = stored(b);
-    for (long lot : new long[] {a.lot(), Long.MAX_VALUE}) notFound(LotApi.remove(lot, "lost", "1"));
+    for (long lot : new long[] {a.lot(), Long.MAX_VALUE}) {
+      notFound(LotApi.remove(lot, "lost", "1"));
+      notFound(LotApi.count(lot, "9", "10"));
+    }
     assertEquals(ofA, stored(a));
     assertEquals(ofB, stored(b));
     LotApi.remove(b.lot(), "lost", "1")
+        .then()
+        .statusCode(201)
+        .body("level.id", is((int) b.shop().small()));
+    LotApi.count(b.lot(), "8", "9")
         .then()
         .statusCode(201)
         .body("level.id", is((int) b.shop().small()));

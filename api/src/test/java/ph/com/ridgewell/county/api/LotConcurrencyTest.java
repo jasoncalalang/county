@@ -79,4 +79,50 @@ class LotConcurrencyTest {
       assertEquals(List.of("received 5 5"), StockShop.movements(c, s.small()));
     }
   }
+
+  /** A lot of 10 counted at 9, while a delivery takes 3 of it. */
+  private Response countedWhileDelivering(StockShop s, boolean commit) throws Exception {
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "A1", "2027-02-20", "10");
+    }
+    return BlockedRequest.whileHeld(
+        source,
+        c -> {
+          hold(c, s.small());
+          TestSql.execute(
+              c, "UPDATE stock_level SET on_hand = 7 WHERE variant_id = ?", s.small());
+          TestSql.execute(c, "UPDATE stock_lot SET on_hand = 7 WHERE id = ?", lot);
+        },
+        commit,
+        () -> LotApi.count(lot, "9", "10"));
+  }
+
+  // K3
+  @Test
+  @TestSecurity(
+      user = "lot-count-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-count-waits")})
+  void aLotCountThatWaitedForADeliveryIsRefusedWithWhatTheLotHoldsNow() throws Exception {
+    var s = shop("lot-count-waits");
+    countedWhileDelivering(s, true)
+        .then()
+        .statusCode(409)
+        .body("detail", is("This lot now holds 7"));
+    assertEquals(List.of("A1 2027-02-20 7"), LotApi.lots(s.small()));
+  }
+
+  // K3
+  @Test
+  @TestSecurity(
+      user = "lot-count-undone",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-count-undone")})
+  void aLotCountThatWaitedForADeliveryThatFailedIsSaved() throws Exception {
+    countedWhileDelivering(shop("lot-count-undone"), false)
+        .then()
+        .statusCode(201)
+        .body("lot.onHand", is(9));
+  }
 }

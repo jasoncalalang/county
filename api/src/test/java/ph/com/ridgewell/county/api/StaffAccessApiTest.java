@@ -884,7 +884,8 @@ class StaffAccessApiTest {
       List.of(
           "GET stock/{variantId}/lots",
           "POST stock/{variantId}/lots",
-          "POST lots/{lotId}/removals");
+          "POST lots/{lotId}/removals",
+          "POST lots/{lotId}/counts");
 
   /** Tracks the world's variant by lot, with 10 of it in its lot. */
   private void trackByLot(World w) throws SQLException {

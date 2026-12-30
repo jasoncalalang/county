@@ -218,6 +218,7 @@ class NulCharacterApiTest {
     }
     refused(
         LotApi.remove(lot, StockApi.adjustment("lost", "1", BAD, UUID.randomUUID())), "note");
+    refused(LotApi.count(lot, StockApi.counted("5", "5", BAD, UUID.randomUUID())), "note");
   }
 
   @Test

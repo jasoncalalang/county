@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
+import static ph.com.ridgewell.county.domain.Refusal.within;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -42,7 +44,7 @@ public class PurchaseOrders {
     order.tenantId = tenant;
     order.supplierId = supplier.id;
     order.expectedOn =
-        PurchaseGoods.within(
+        within(
             "expectedOn", () -> PurchaseRules.expected(draft.expectedOn(), Quotes.today(now)));
     order.note = draft.note() == null ? "" : draft.note().trim();
     order.total = total(lines);
@@ -76,7 +78,7 @@ public class PurchaseOrders {
   }
 
   private static BigDecimal total(List<PurchaseOrderLine> lines) {
-    return PurchaseGoods.within(
+    return within(
         "lines", () -> PurchaseRules.total(lines.stream().map(line -> line.total).toList()));
   }
 }

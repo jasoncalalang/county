@@ -1,6 +1,6 @@
 package ph.com.ridgewell.county.persistence;
 
-import static ph.com.ridgewell.county.persistence.StockMoves.within;
+import static ph.com.ridgewell.county.domain.Refusal.within;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

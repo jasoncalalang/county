@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.domain;
 
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * A request the business rules refuse. Services throw it; only the {@code api} package turns it
@@ -64,5 +65,14 @@ public final class Refusal extends RuntimeException {
 
   public Map<String, String> errors() {
     return errors;
+  }
+
+  /** What a rule answers, or its refusal beside the field. */
+  public static <T> T within(String field, Supplier<T> rule) {
+    try {
+      return rule.get();
+    } catch (IllegalArgumentException e) {
+      throw field(field, e.getMessage());
+    }
   }
 }

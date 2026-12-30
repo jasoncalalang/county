@@ -3,7 +3,12 @@ package ph.com.ridgewell.county.persistence;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
+import ph.com.ridgewell.county.domain.Refusal;
 
 @Entity
 @Table(name = "product")
@@ -35,6 +40,16 @@ public class Product extends PanacheEntityBase {
 
   public static Optional<Product> inTenant(long tenant, long id, LockModeType lock) {
     return find("tenantId = ?1 and id = ?2", tenant, id).withLock(lock).singleResultOptional();
+  }
+
+  /** The products with these ids, share-locked in ascending order: a stable order avoids deadlocks. */
+  static Map<Long, Product> shared(long tenant, Collection<Long> ids) {
+    Map<Long, Product> products = new HashMap<>();
+    for (long id : new TreeSet<>(ids))
+      products.put(
+          id,
+          inTenant(tenant, id, LockModeType.PESSIMISTIC_READ).orElseThrow(Refusal::notFound));
+    return products;
   }
 
   /** Whether an active product of the tenant has this name in any case, as its index compares. */

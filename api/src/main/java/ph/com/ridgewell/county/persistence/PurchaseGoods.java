@@ -1,16 +1,13 @@
 package ph.com.ridgewell.county.persistence;
 
-import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
+import static ph.com.ridgewell.county.domain.Refusal.within;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.function.Supplier;
 import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -30,10 +27,7 @@ record PurchaseGoods(long tenantId, List<Purchases.Line> lines, Map<Long, Produc
       ids.put(
           line.variantId(),
           ProductVariant.productOf(tenant, line.variantId()).orElseThrow(Refusal::notFound));
-    Map<Long, Product> products = new HashMap<>();
-    for (long id : new TreeSet<>(ids.values()))
-      products.put(
-          id, Product.inTenant(tenant, id, PESSIMISTIC_READ).orElseThrow(Refusal::notFound));
+    var products = Product.shared(tenant, ids.values());
     Map<Long, Product> byVariant = new HashMap<>();
     ids.forEach((variant, product) -> byVariant.put(variant, products.get(product)));
     return new PurchaseGoods(tenant, lines, byVariant);
@@ -83,14 +77,5 @@ record PurchaseGoods(long tenantId, List<Purchases.Line> lines, Map<Long, Produc
     if (!SellingUnitRules.fractionsFit(base.fractional, unit.fractional))
       throw Refusal.field(at + "unitId", SellingUnits.NO_FRACTIONS);
     return unit;
-  }
-
-  /** What a rule answers, or its refusal beside the field. */
-  static <T> T within(String field, Supplier<T> rule) {
-    try {
-      return rule.get();
-    } catch (IllegalArgumentException e) {
-      throw Refusal.field(field, e.getMessage());
-    }
   }
 }

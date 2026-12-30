@@ -40,6 +40,7 @@ public class Stock {
 
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject MovementLists movements;
   @Inject StockLevels levels;
   @Inject StockLists lists;
   @Inject Tenants tenants;
@@ -187,13 +188,13 @@ public class Stock {
     if (spent != null) {
       if (spent.variantId != variantId || !key.wrote(spent) || !sameQuantity.test(spent))
         throw Refusal.conflict("Idempotency key already used");
-      return new Outcome(true, lists.change(spent));
+      return new Outcome(true, movements.change(spent));
     }
     checkTracked(product);
     var change =
         StockLevels.Change.byHand(
             key.reason(), after.apply(level.onHand), key.note(), key.id());
-    return new Outcome(false, lists.change(levels.move(level, change, caller, Times.now(clock))));
+    return new Outcome(false, movements.change(levels.move(level, change, caller, Times.now(clock))));
   }
 
   /** The product of a variant of the business, held for sharing: its tracking cannot change now. */

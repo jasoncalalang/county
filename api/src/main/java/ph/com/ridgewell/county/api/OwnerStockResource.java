@@ -21,6 +21,7 @@ import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.MovementLists;
 import ph.com.ridgewell.county.persistence.Stock;
 import ph.com.ridgewell.county.persistence.StockLists;
 
@@ -34,6 +35,7 @@ public class OwnerStockResource {
   @Context UriInfo uri;
   @Inject Stock stock;
   @Inject StockLists lists;
+  @Inject MovementLists movements;
 
   private String subject() {
     return Subjects.of(identity);
@@ -91,7 +93,7 @@ public class OwnerStockResource {
           String after) {
     var position = PageParams.position(uri, Cursors.MOVEMENTS);
     return Cursors.MOVEMENTS.view(
-        lists.movements(subject(), variantId, position), StockViews::movement);
+        movements.page(subject(), variantId, position), StockViews::movement);
   }
 
   @Requires(Access.MEMBER)

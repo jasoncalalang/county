@@ -80,7 +80,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 35 operations are `MEMBER` (the owner or a staff member of the business); 42 are `OWNER` only (the 11 before staff,
+verified token; 40 operations are `MEMBER` (the owner or a staff member of the business); 43 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -89,8 +89,8 @@ the four staff operations below, `GET /audit-log`, the five of the delivery cale
 `PUT /units/{id}`, the four of selling units: `POST /products/{id}/selling-units`,
 `PUT /products/{id}/selling-units/{sellingUnitId}`, and `PUT` and `DELETE` on that path's `/tier-prices/{tierId}`, the two of
 variants: `POST /products/{id}/variants` and `PUT /products/{id}/variants/{variantId}`, three of stock:
-`POST /products/{id}/stock-tracking/start` and `/stop` and `PUT /stock/{variantId}/reorder-point`, and two of lots:
-`POST /products/{id}/lot-tracking/start` and `/stop`). A caller
+`POST /products/{id}/stock-tracking/start` and `/stop` and `PUT /stock/{variantId}/reorder-point`, and three of lots:
+`POST /products/{id}/lot-tracking/start` and `/stop` and `PUT /lots/{lotId}`). A caller
 with no business is `404` on a `MEMBER` or `OWNER` operation, a staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -118,16 +118,17 @@ it, or delete the `staff_member` rows first. Neither rollback starts, and H3 doe
 were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
 have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
 
-Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 36 kinds of change
+Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 37 kinds of change
 are recorded (`Audit.Action`: a product's or a price tier's creation and edit, a tier price set or cleared, a reseller's tier,
 creation, edit, block, unblock, link reissue and delivery days, the settings and the ordering hours, the cut-off by day, a day
 without delivery added or removed, a staff invitation, its cancellation, a join and a removal, a quote's creation, send and
 cancel, the creation and edit of a unit, a selling unit and a variant, the start and the stop of a product's stock tracking and of its lot
-tracking, and a variant's reorder point), each with the actor's user id, the time and, where values changed,
+tracking, a variant's reorder point, and the correction of a lot, whose entry always has the lot's code and date before and after, equal or not, since it
+names only the variant), each with the actor's user id, the time and, where values changed,
 one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
 replayed import records nothing.
-Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. Nor is stock received, removed or counted: a
+Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. Nor is stock received, removed, counted or sorted into a lot: a
 `stock_movement` names its own. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
@@ -384,7 +385,7 @@ After a rollback, keep `V20__variants.sql` unchanged on `main`.
 Stock on hand (PI11, ADR 0023; V21 `product.stock_tracked`, `stock_level`, `stock_movement`): what the business has of a variant, counted in the
 product's base unit whatever unit it is sold by. All nine operations are in `OwnerStockResource`. Tracking is switched on for each product, by the
 owner. The figures are `onHand`; `committed`, what the lines of placed and confirmed orders hold, summed from them on every read and never
-stored; and `available`, the first less the second. Placing, confirming and cancelling an order change only `committed`; delivering it
+stored; `expired`, what is in lots whose last day is over (below), worked out the same way; and `available`, the first less the other two. Placing, confirming and cancelling an order change only `committed`; delivering it
 takes its goods off `onHand`, in the transaction that delivers it, one movement for each variant whose product is tracked then, or for each part of it once lots are on (below). A delivery is never refused for stock, so on hand
 can go below 0: the goods have left, and a count puts the figure right. A delivery report changes no stock.
 Placing an order and accepting a quote are refused whole when the lines of a variant of a tracked product together want more than is available of
@@ -417,10 +418,10 @@ Deploy note: V21 is expand-first. The release before it starts on this schema an
 tracked variant after a roll forward; what else to do and to avoid is in `deploy/README.md`, "Rolling back from the stock release". After a rollback, keep
 `V21__stock_on_hand.sql` unchanged on `main`.
 
-Lots and expiry (PI12 PR A, ADR 0025; V22 `product.lots_tracked`, `stock_lot`, `stock_movement.lot_id`): a lot is goods of a variant with one
+Lots and expiry (PI12, ADR 0025; V22 `product.lots_tracked`, `stock_lot`, `stock_movement.lot_id`): a lot is goods of a variant with one
 code and one expiry date, and either may be missing. Lots are switched on for each product by the owner, on top of its stock being tracked
-(`POST /products/{id}/lot-tracking/start`, 409 "Track stock first"); turning them on moves nothing. The six operations are in `OwnerLotResource`,
-the switches owner only and in the audit log, the rest for every member. What a variant has in no lot (`withoutLot` on a stock row) is its on
+(`POST /products/{id}/lot-tracking/start`, 409 "Track stock first"); turning them on moves nothing. The operations are in `OwnerLotResource`, and the expiring list, a lot's
+movements and an order's lots in `OwnerLotTraceResource`; the switches and the correction are owner only and in the audit log, the rest is for every member. What a variant has in no lot (`withoutLot` on a stock row) is its on
 hand less its lots: worked out, never stored, and below 0 once more left than the lots held. A lot itself never goes below 0. `LotRules` has
 every rule and needs no database: an expiry date is the last good day in Manila, so a lot is `expired` from the day after it, and `daysLeft`
 counts from today. While lots are on:
@@ -433,16 +434,28 @@ counts from today. While lots are on:
   without a lot: write off from its lot, or count"), and a count of the variant is still of the total: the difference falls on what is in no lot;
 - a delivery takes the lots that expire first, the undated ones after them, never an expired one, and what they do not cover falls on what is in no
   lot. It writes one `delivered` movement for each part and is never refused;
-- a variant has at most 50 lots with stock, which bounds a delivery: filling a 51st is 409, by a receipt or by a count.
-The four keyed answers and the key itself work as an adjustment's do; each holds the lot as it is now beside the level and the movement.
+- `POST /stock/{variantId}/sorts` takes `{quantity, code, expiresOn, note, idempotencyKey}` and puts goods already on hand and in no lot into one, with the
+  rules of a receipt; more than is in none is a 422 on `quantity` ("Only 4 without a lot"). It writes two `lotted` movements, out of no lot and into
+  the lot, and what is on hand stays;
+- expired goods are on hand and not `available`, so no order and no quote is taken that only they could fill, a variant can be `low` for them, and the
+  refusal says what is left without saying why. Nothing is written when a lot expires, and it stays on the books until a member writes it off;
+- a variant has at most 50 lots with stock, which bounds a delivery: filling a 51st is 409, by a receipt, a sort or a count.
+The five keyed answers and the key itself work as an adjustment's do; each holds the lot as it is now beside the level and the movement.
 `GET /stock/{variantId}/lots` has the lots with stock, soonest to expire first, and a movement of the history names its lot (`lotId`, `lotCode`,
-`lotExpiresOn`). Lots stop only once all of them are empty (409 "Empty the lots first"), and stock tracking only once lots are off (409 "Stop lot
-tracking first"). Expired goods still count as `available` in this release, and nothing tells a reseller of lots or expiry.
+`lotExpiresOn`) and, of a delivery, the reseller (`resellerName`). Turning lots off empties each lot with stock into the goods in no lot, by two `lotted`
+movements, so what was expired is available again; the lots stay in the history. Stock tracking stops only once lots are off (409 "Stop lot tracking first").
+`PUT /lots/{lotId}` takes `{code, expiresOn}` and corrects what was typed wrong, for any lot of the business, one that is empty or whose product is no
+longer tracked too. It moves no stock; the code and date of another lot of the variant is 409 ("Another lot has this code and date").
+`GET /lots/expiring?days=` (7, 30, 60 or 90; 30 when absent, anything else 422) has the lots with stock that are expired or will be by then, the first 100 with the
+`count` of all, and the first 50 variants tracked by lot with goods in no lot (`withoutLot`, `withoutLotCount`). `GET /lots/{lotId}` has one lot, an empty
+one too, and `GET /lots/{lotId}/movements` pages through what changed it, each delivery with its order and reseller: a recall starts there.
+`GET /orders/{id}/lots` has what a delivered order was taken from, in parts, with `lotId` null for goods in no lot. It is an operation of its own so that the
+reseller's view of an order cannot gain a lot: nothing tells a reseller of lots or expiry (`LotResellerApiTest`).
 Deploy note: V22 is expand-only. The release before it starts on this schema and ignores lots, so what it moves falls on what is in no lot and
 every sum stays true; it also lets stock tracking stop while lots are on. After a roll forward count each lot and then the variant: a count of a
 lot moves the lot and the level by as much, so it never changes what is in no lot, and only a count of the variant clears a shortage there. See
-`deploy/README.md`, "Rolling back from the lots release". This release leaves out of a history any movement whose reason it does not know, which the release after it relies
-on. Keep `V22__lots_and_expiry.sql` unchanged on `main`.
+`deploy/README.md`, "Rolling back from the lots release". That release leaves out of a history any movement whose reason it does not know, which
+the one after it, the first to write `lotted`, relies on: rolled back to, it hides those lines, offers what is expired and keeps every sum. See "Rolling back from the expiry release" there. Keep `V22__lots_and_expiry.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
 means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on
@@ -671,7 +684,8 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      product for writing, and whoever counts holds the product too. `stock_movement` is not a lock target: a movement is inserted under
      the lock of its level and never changed. Nor is `stock_lot` (PI12, ADR 0025): a lot is read and written only under the lock of its level, and an
      operation on a lot by its id reads only ids before that lock and loads the lot after it. Turning lots on or off takes the product for
-     writing and then the levels of its variants.
+     writing and then the levels of its variants, and turning them off empties the lots under those locks. A correction takes the level of its lot, so that it and
+     a receipt into the same code and date run one after the other.
 
   `discrepancy_report` and its lines are not a lock target: filing and resolving lock the order for
   writing (the reseller first, on a reseller's request) and nothing locks a report on its own; the

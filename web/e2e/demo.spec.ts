@@ -6877,3 +6877,66 @@ test("made: an API from before it has no list and nothing else to make, and says
   await expect(madeList(page)).toHaveCount(0);
   await expect(page.getByText("Could not load what was made, try again")).toHaveCount(0);
 });
+
+const runTitle = (page: Page, what: string) => page.getByRole("heading", { name: what, level: 1 });
+
+test("made: a run opens from the list and by its address, with what was planned beside what was used", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { small, pork } = await dayToMake(request, page);
+  const id = await recordRun(request, small, 96, { forDate: "2027-02-15", lines: [{ ingredientVariantId: pork, used: 18 }] });
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await page.goto("/production-run");
+  await madeList(page).getByRole("link", { name: "96 pack Tocino · 250 g" }).click();
+  await expect(page).toHaveURL(new RegExp(`/production-run\\?made=${id}$`));
+  await expect(runTitle(page, "96 pack Tocino · 250 g")).toBeVisible();
+  await expect(page.getByText(/^for Mon, 15 Feb · E2E \(owner\) · /)).toBeVisible();
+  // Casing was not used, and the run says so.
+  await expect(page.getByRole("list", { name: "What went in" }).getByRole("listitem")).toHaveText(["Porkplanned 20 kg, used 18 kg", "Casingplanned 100 pc, used 0 pc"]);
+  await shot(page, "made-run");
+  await page.getByRole("link", { name: "← Production run" }).click();
+  await expect(page).toHaveURL(/\/production-run\?date=2027-02-15$/);
+  await expect(dayRow(page, "Tocino · 250 g")).toContainText("made 96 of 96");
+
+  for (const other of ["999", "abc", ""]) {
+    await page.goto(`/production-run?made=${other}`);
+    await expect(page.getByRole("heading", { name: "Nothing was made under this address" })).toBeVisible();
+  }
+});
+
+test("made: a lot and the history of its product say which run made it and which used it", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { tocino, small } = await dayToMake(request, page);
+  await switchLots(request, tocino, "start");
+  const tray = await addNotForSale(request, "Party tray", "pc");
+  const first = await recordRun(request, small, 96, { lotCode: "<b>B7</b>", expiresOn: "2027-03-20" });
+  const second = await recordRun(request, tray.variantId, 2, { lines: [{ ingredientVariantId: small, used: 6 }] });
+
+  await page.goto(`/stock/${small}?product=${tocino}`);
+  const check = async () => {
+    await expect(movedLine(page, /^Made · the run.*\+96/).getByRole("link", { name: "the run" })).toHaveAttribute("href", `/production-run?made=${first}`);
+    await expect(movedLine(page, /^Used to make · the run.*-6/).getByRole("link", { name: "the run" })).toHaveAttribute("href", `/production-run?made=${second}`);
+  };
+  await check();
+  await lotLine(page, "<b>B7</b>, expires 20 Mar 2027").getByRole("link").first().click();
+  await expect(page.getByRole("heading", { name: "<b>B7</b>, expires 20 Mar 2027" })).toBeVisible();
+  await check();
+  await shot(page, "made-lot-page");
+  await movedLine(page, /^Made/).getByRole("link", { name: "the run" }).click();
+  await expect(runTitle(page, "96 pack Tocino · 250 g")).toBeVisible();
+  await expect(page.getByText("Lot: <b>B7</b>, expires 20 Mar 2027")).toBeVisible();
+  await expect(page.locator("b", { hasText: "B7" })).toHaveCount(0);
+  await page.goto(`/production-run?made=${second}`);
+  await expect(page.getByRole("list", { name: "What went in" }).getByRole("listitem")).toHaveText(["Tocino · 250 gused 6 pack"]);
+});
+
+test("made: a run that cannot be read says so, and Try again reads it", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { small } = await dayToMake(request, page);
+  const id = await recordRun(request, small, 5);
+  await page.route(/\/production-runs\/\d+$/, (route) => route.fulfill({ status: 503, json: {} }));
+  await page.goto(`/production-run?made=${id}`);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("What was made could not be loaded.");
+  await page.unrouteAll();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(runTitle(page, "5 pack Tocino · 250 g")).toBeVisible();
+});

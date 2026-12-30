@@ -43,6 +43,16 @@ export function madeLine(run: ProductionRecordRowView): { what: string; forDay: 
   };
 }
 
+/** What went in of an ingredient, beside what the recipe took for as much: "planned 20 kg, used 18 kg". */
+export function usedText(_line: ProductionRecordView["lines"][number], _run: Pick<ProductionRecordView, "yield">): string {
+  return "";
+}
+
+/** The lot what was made entered, by its name then; null for goods without lots. */
+export function madeLot(_run: Pick<ProductionRecordView, "lotCode" | "expiresOn">): string | null {
+  return null;
+}
+
 /** Everything that can be made: each variant in use, with its product, which its recipe is read by. */
 export function madeChoices(products: ProductView[]): { productId: number; variantId: number; name: string }[] {
   return products

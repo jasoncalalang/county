@@ -9,6 +9,7 @@ import {
   madeChoices,
   madeDraft,
   madeLine,
+  madeLot,
   madeText,
   namesALot,
   neededFor,
@@ -16,6 +17,7 @@ import {
   saveRun,
   shortage,
   stockChanges,
+  usedText,
   withProduced,
   withUsed,
   type MadeDraft,
@@ -96,6 +98,25 @@ describe("a line of what was made", () => {
 
   it("lets no name turn the role around after it", () => {
     expect(madeLine({ ...run, actorName: "\u202eAna" }).who).toBe("Ana (staff)");
+  });
+});
+
+// B33: a run by its address.
+describe("a run", () => {
+  const pork = { ingredientVariantId: 31, productName: "Pork", variantLabel: "", unitName: "kg", planned: 20, used: 18 };
+
+  it("has what was planned of an ingredient beside what was used", () => {
+    expect(usedText(pork, { yield: 48 })).toBe("planned 20 kg, used 18 kg");
+    expect(usedText({ ...pork, planned: 0 }, { yield: 48 })).toBe("planned 0 kg, used 18 kg");
+    // With no recipe nothing was planned.
+    expect(usedText({ ...pork, planned: 0 }, { yield: null })).toBe("used 18 kg");
+  });
+
+  it("names the lot it entered, if any", () => {
+    expect(madeLot({ lotCode: "B7", expiresOn: "2027-03-20" })).toBe("B7, expires 20 Mar 2027");
+    expect(madeLot({ lotCode: "B7", expiresOn: null })).toBe("B7, no expiry date");
+    expect(madeLot({ lotCode: "", expiresOn: "2027-03-20" })).toBe("Expires 20 Mar 2027");
+    expect(madeLot({ lotCode: "", expiresOn: null })).toBeNull();
   });
 });
 

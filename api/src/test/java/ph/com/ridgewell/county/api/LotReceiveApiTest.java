@@ -307,4 +307,92 @@ class LotReceiveApiTest {
     LotApi.start(s.puto()).then().statusCode(200);
     receive(s.plain(), "received", "5", "A1", null).then().statusCode(201);
   }
+
+  // G4
+  @Test
+  @TestSecurity(
+      user = "lot-receive-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-again")})
+  void theSameKeyAndBodyAgainAnswersWithTheSameMovement() throws SQLException {
+    var s = shop("lot-receive-again");
+    String first =
+        receipt("received", "10", "A1", "2027-02-20", "From the plant", UUID.randomUUID());
+    int movement =
+        receive(s.small(), first).then().statusCode(201).extract().path("movement.id");
+    receive(s.small(), "received", "3", "A1", "2027-02-20").then().statusCode(201);
+
+    for (String again : List.of(first, first.replace(":10,", ":10.000,").replace("A1", " A1 ")))
+      receive(s.small(), again)
+          .then()
+          .statusCode(200)
+          .body("movement.id", is(movement))
+          .body("movement.change", is(10))
+          .body("movement.onHandAfter", is(14))
+          .body("level.onHand", is(17))
+          .body("lot.code", is("A1"))
+          .body("lot.onHand", is(13));
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c,
+          "UPDATE product SET lots_tracked = false, stock_tracked = false WHERE id = ?",
+          s.tocino());
+    }
+    receive(s.small(), first).then().statusCode(200).body("movement.id", is(movement));
+    assertEquals(List.of("A1 2027-02-20 13"), LotApi.lots(s.small()));
+  }
+
+  // G4: ten years ahead was good on the day it was sent, and is not asked again.
+  @Test
+  @TestSecurity(
+      user = "lot-receive-later",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-later")})
+  void aRepeatIsAnsweredBeforeTheRulesOfTheDay() throws SQLException {
+    var s = shop("lot-receive-later");
+    clock.pin(manila("2027-02-15T00:10:00"));
+    String first = receipt("received", "10", null, "2037-02-15", null, UUID.randomUUID());
+    receive(s.small(), first).then().statusCode(201);
+    clock.pin(manila("2027-02-14T23:50:00"));
+    receive(s.small(), first).then().statusCode(200).body("lot.onHand", is(10));
+  }
+
+  // G4
+  @Test
+  @TestSecurity(
+      user = "lot-receive-spent",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-spent")})
+  void aSpentKeyWithAnythingElseIsRefusedAndShowsNothing() throws SQLException {
+    var s = shop("lot-receive-spent");
+    receive(s.small(), "received", "1", "B7", "2027-02-20").then().statusCode(201);
+    var key = UUID.randomUUID();
+    String date = "2027-02-20";
+    String note = "From the plant";
+    String first = receipt("received", "10", "A1", date, note, key);
+    receive(s.small(), first).then().statusCode(201);
+    var before = stored(s);
+
+    List<Response> others =
+        List.of(
+            receive(s.small(), receipt("received", "12", "A1", date, note, key)),
+            receive(s.small(), receipt("returned", "10", "A1", date, note, key)),
+            receive(s.small(), receipt("received", "10", "B7", date, note, key)),
+            receive(s.small(), receipt("received", "10", "C9", date, note, key)),
+            receive(s.small(), receipt("received", "10", null, date, note, key)),
+            receive(s.small(), receipt("received", "10", "A1", "2027-02-21", note, key)),
+            receive(s.small(), receipt("received", "10", "A1", null, note, key)),
+            receive(s.small(), receipt("received", "10", "A1", date, "From the market", key)),
+            receive(s.small(), receipt("received", "10", "A1", date, null, key)),
+            receive(s.large(), first),
+            StockApi.adjust(s.small(), StockApi.adjustment("received", "10", note, key)));
+    for (Response other : others)
+      other
+          .then()
+          .statusCode(409)
+          .body("detail", is("Idempotency key already used"))
+          .body("keySet()", everyItem(not(in(List.of("movement", "level", "lot")))))
+          .body(not(containsString("plant")));
+    assertEquals(before, stored(s));
+  }
 }

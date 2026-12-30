@@ -1,10 +1,11 @@
 package ph.com.ridgewell.county.api;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Results;
 
-/** The wire form of what there is to make. */
+/** The wire form of what there is to make and of what was made. */
 final class ProductionViews {
   private ProductionViews() {}
 
@@ -24,6 +25,8 @@ final class ProductionViews {
         l.variantLabel(),
         l.unit(),
         Quantity.wire(l.quantity()),
+        known(l.made()),
+        known(l.left()),
         l.orderCount(),
         l.recipe(),
         known(l.onHand()),
@@ -41,6 +44,52 @@ final class ProductionViews {
         known(i.onHand()),
         known(i.expired()),
         known(i.shortBy()));
+  }
+
+  static Views.ProductionRecordRow row(Results.ProductionRecordRow r) {
+    return new Views.ProductionRecordRow(
+        r.id(),
+        WireTimes.instant(r.at()),
+        day(r.forDate()),
+        r.variantId(),
+        r.productName(),
+        r.variantLabel(),
+        r.unitName(),
+        Quantity.wire(r.produced()),
+        r.actorName(),
+        r.actorRole().wire());
+  }
+
+  static Views.ProductionRecord record(Results.ProductionRecord r) {
+    return new Views.ProductionRecord(
+        r.id(),
+        WireTimes.instant(r.at()),
+        day(r.forDate()),
+        r.variantId(),
+        r.productName(),
+        r.variantLabel(),
+        r.unitName(),
+        Quantity.wire(r.produced()),
+        r.actorName(),
+        r.actorRole().wire(),
+        known(r.yield()),
+        r.lotCode(),
+        day(r.expiresOn()),
+        r.lines().stream().map(ProductionViews::line).toList());
+  }
+
+  private static Views.ProductionRecordLine line(Results.ProductionRecordLine l) {
+    return new Views.ProductionRecordLine(
+        l.ingredientVariantId(),
+        l.productName(),
+        l.variantLabel(),
+        l.unitName(),
+        Quantity.wire(l.planned()),
+        Quantity.wire(l.used()));
+  }
+
+  private static String day(LocalDate day) {
+    return day == null ? null : day.toString();
   }
 
   private static BigDecimal known(BigDecimal quantity) {

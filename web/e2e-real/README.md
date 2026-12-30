@@ -57,6 +57,8 @@ Each file is a story on its own owner, so tenants never share data.
 - `recipes.spec.ts`: products that are not for sale, and recipes. The owner adds Pork and Flour without a price and writes what 48 pack of
   Tocino take; a reseller's page has no ingredient on it, and an order of 96 pack makes the production run say what the kitchen needs and what is
   short; Flour gets its first price after a confirm and only then is on the page; and another business gets a 404 for the recipe.
+- `production.spec.ts`: what was made. The owner records the day's Tocino into a lot, short of Pork, and the day says that nothing is left to make; a tray made on a
+  day with no orders takes of that lot, and the lot's page leads to both runs; another business gets a 404 and an empty list, and the reseller's page says nothing of it.
 - `minimum-order.spec.ts`: the minimum order per product. The owner sets minimums from the Add product dialog and from a row
   on Products, the reseller's price list (JavaScript off) shows them, an order under one is refused with the reasons and makes
   no order, an order at it is placed, and a small top-up for the same delivery date is placed too. It places orders in real

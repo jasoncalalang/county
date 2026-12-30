@@ -97,6 +97,11 @@ export function manilaClock(iso: string): string {
   return `${get("hour")}:${get("minute")}`;
 }
 
+/** "Sun, 14 Feb 10:00", in Manila. */
+export function formatShortMoment(iso: string): string {
+  return `${formatShortDate(manilaDate(new Date(iso)))} ${manilaClock(iso)}`;
+}
+
 /** `Fri, 1 Jan 2027, 00:30`: the Manila date and 24-hour clock time of an instant. */
 export function formatLongDateTime(iso: string): string {
   return `${formatLongDate(manilaDate(new Date(iso)))}, ${manilaClock(iso)}`;

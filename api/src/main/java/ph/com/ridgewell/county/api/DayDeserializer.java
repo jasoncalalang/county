@@ -11,10 +11,10 @@ import java.util.regex.Pattern;
 
 /**
  * A day as text, YYYY-MM-DD and nothing else. Jackson's own reading also takes a list of numbers
- * and a signed year, which may be one PostgreSQL has no date for.
+ * and a signed year, which may be one PostgreSQL has no date for, as it has none for the year 0.
  */
 class DayDeserializer extends StdScalarDeserializer<LocalDate> {
-  private static final Pattern DAY = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+  private static final Pattern DAY = Pattern.compile("(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
   DayDeserializer() {
     super(LocalDate.class);

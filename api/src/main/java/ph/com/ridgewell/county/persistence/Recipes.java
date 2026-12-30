@@ -34,6 +34,7 @@ import ph.com.ridgewell.county.domain.StockRules;
 public class Recipes {
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject StockNow stock;
   @Inject Tenants tenants;
 
   /** What a batch makes, in the base unit of the made variant's product, and what goes in. */
@@ -59,7 +60,8 @@ public class Recipes {
   public Results.Recipe of(String subject, long productId, long variantId) {
     long tenant = tenants.caller(subject).tenantId();
     var product = Product.inTenant(tenant, productId, NONE).orElseThrow(Refusal::notFound);
-    return view(product, ProductVariant.of(product, variantId).orElseThrow(Refusal::notFound));
+    var made = ProductVariant.of(product, variantId).orElseThrow(Refusal::notFound);
+    return stocked(product, view(product, made));
   }
 
   /**
@@ -91,7 +93,7 @@ public class Recipes {
         Audit.Action.RECIPE_SAVED,
         Audit.Target.variant(productId, variantId),
         AuditChanges.recipe(before, saved));
-    return saved;
+    return stocked(product, saved);
   }
 
   /** Removes the recipe of a product's variant with its lines: nothing is done for none. */
@@ -208,6 +210,43 @@ public class Recipes {
         unit.fractional,
         batch.yield(),
         batch.lines());
+  }
+
+  /** The recipe of a product's variant with what there is of what goes in. */
+  private Results.Recipe stocked(Product product, Results.Recipe recipe) {
+    var stocked =
+        stock.of(
+            product.tenantId,
+            recipe.lines().stream().map(Results.RecipeLine::ingredientVariantId).toList());
+    return new Results.Recipe(
+        recipe.productId(),
+        recipe.variantId(),
+        recipe.productName(),
+        recipe.variantLabel(),
+        recipe.unitName(),
+        recipe.fractional(),
+        product.stockTracked,
+        product.lotsTracked,
+        recipe.yield(),
+        recipe.lines().stream()
+            .map(line -> stocked(line, stocked.get(line.ingredientVariantId())))
+            .toList());
+  }
+
+  /** The line with this stock of its ingredient, null for one that is not tracked. */
+  private static Results.RecipeLine stocked(Results.RecipeLine line, StockNow.OnHand stock) {
+    return new Results.RecipeLine(
+        line.ingredientVariantId(),
+        line.productId(),
+        line.productName(),
+        line.variantLabel(),
+        line.unitName(),
+        line.fractional(),
+        line.quantity(),
+        line.active(),
+        stock != null,
+        stock == null ? null : stock.onHand(),
+        stock == null ? null : stock.expired());
   }
 
   /**

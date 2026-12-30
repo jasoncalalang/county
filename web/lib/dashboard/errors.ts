@@ -5,6 +5,11 @@ export function hasStatus(error: unknown, ...statuses: number[]): error is ApiEr
   return error instanceof ApiError && statuses.includes(error.status);
 }
 
+/** Whether it is not known what a request did: no answer came, not all of it, or the server failed. */
+export function isUnanswered(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status >= 500;
+}
+
 export const TRY_AGAIN = "Could not save, try again";
 export const OWNER_ONLY = "Only the owner can do this";
 

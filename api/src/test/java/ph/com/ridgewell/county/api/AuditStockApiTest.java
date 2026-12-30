@@ -22,7 +22,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 
-/** What the audit log keeps of the owner's stock decisions (plan PI11, U1, U2 and P1). */
+/**
+ * What the audit log keeps of the owner's stock decisions (plan PI11, U1, U2 and P1), and that it
+ * keeps nothing of a production run (plan PI13, B27).
+ */
 @QuarkusTest
 class AuditStockApiTest {
   private static final Instant AT = manila("2026-12-24T10:15:00");
@@ -136,5 +139,25 @@ class AuditStockApiTest {
         .statusCode(200)
         .body("items[0].productName", is("Tocino"))
         .body("items[0].variantLabel", is("500 g"));
+  }
+
+  // Plan PI13, B27
+  @Test
+  @TestSecurity(
+      user = "audit-production-run",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-production-run")})
+  void whatWasMadeIsOnTheRunAndNotInTheLog() throws SQLException {
+    var s = shop("audit-production-run");
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, s.plain(), "5");
+      StockShop.track(c, s.loose(), "5");
+      ProductionApi.record(ProductionApi.made(s.plain(), "10", RecipeShop.part(s.loose(), "1")))
+          .then()
+          .statusCode(201);
+      ProductionApi.record("{}").then().statusCode(422);
+      assertEquals(List.of(), AuditRows.entries(c, s.tenant()));
+      assertEquals(List.of("produced 10 15"), StockShop.movements(c, s.plain()));
+    }
   }
 }

@@ -29,7 +29,7 @@ public final class StockRules {
   private static final BigDecimal LEAST = new BigDecimal("0.001");
   private static final int DECIMALS = 3;
 
-  /** Which way an adjustment for a reason moves stock, or that only the system gives it. */
+  /** Which way a reason moves stock, or that only the system gives it and it may move either way. */
   private enum Direction {
     ADDS,
     REMOVES,
@@ -48,12 +48,22 @@ public final class StockRules {
     OWN_USE(Direction.REMOVES),
     DELIVERED(Direction.SYSTEM),
     /** Put into a lot, or taken out of one: what is on hand stays. */
-    LOTTED(Direction.SYSTEM);
+    LOTTED(Direction.SYSTEM),
+    /** Made by a production run, which names it. */
+    PRODUCED(Direction.ADDS, false),
+    /** Gone into what a production run made. */
+    USED(Direction.REMOVES, false);
 
     private final Direction direction;
+    private final boolean byHand;
 
     Reason(Direction direction) {
+      this(direction, direction != Direction.SYSTEM);
+    }
+
+    Reason(Direction direction, boolean byHand) {
       this.direction = direction;
+      this.byHand = byHand;
     }
 
     /** The reason this text names, when it is one a person gives. */
@@ -63,10 +73,10 @@ public final class StockRules {
 
     /** Whether a person gives this reason, rather than the system. */
     public boolean byHand() {
-      return direction != Direction.SYSTEM;
+      return byHand;
     }
 
-    /** Whether an adjustment for this reason adds stock, rather than removing it. */
+    /** Whether this reason adds stock, rather than removing it. */
     public boolean adds() {
       return direction == Direction.ADDS;
     }

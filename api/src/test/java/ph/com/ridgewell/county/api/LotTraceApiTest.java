@@ -7,6 +7,9 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.ProductionApi.and;
+import static ph.com.ridgewell.county.api.ProductionApi.made;
+import static ph.com.ridgewell.county.api.RecipeShop.part;
 import static ph.com.ridgewell.county.api.StockApi.onOrder;
 import static ph.com.ridgewell.county.api.StockShop.line;
 
@@ -193,5 +196,46 @@ class LotTraceApiTest {
       LotApi.movements(lot, "?" + bad).then().statusCode(422).body("errors.keySet()", containsInAnyOrder("limit"));
     for (String bad : new String[] {"after=", "after=x", "after=!!!"})
       LotApi.movements(lot, "?" + bad).then().statusCode(422).body("errors.keySet()", containsInAnyOrder("after"));
+  }
+
+  // Plan PI13, B18
+  @Test
+  @TestSecurity(
+      user = "lot-trace-run",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-trace-run")})
+  void aLotSaysWhichRunMadeItAndWhichUsedIt() throws SQLException {
+    StockShop s;
+    long order;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "lot-trace-run");
+      StockShop.track(c, s.small(), "0");
+      StockShop.lots(c, s.tocino());
+      order = s.order(c, "confirmed", line(s.smallPack(), "3"));
+    }
+    int making =
+        ProductionApi.record(and(made(s.small(), "96"), "lotCode", "\"A1\""))
+            .then()
+            .statusCode(201)
+            .extract()
+            .path("id");
+    int using =
+        ProductionApi.record(made(s.plain(), "10", part(s.small(), "2")))
+            .then()
+            .statusCode(201)
+            .extract()
+            .path("id");
+    onOrder(order, "deliver").then().statusCode(200);
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = TestSql.id(TestSql.one(c, "SELECT id FROM stock_lot WHERE tenant_id = ?", s.tenant()));
+    }
+    LotApi.movements(lot, "")
+        .then()
+        .statusCode(200)
+        .body("items.reason", contains("delivered", "used", "produced"))
+        .body("items.change", contains(-3, -2, 96))
+        .body("items.productionRunId", contains(nullValue(), is(using), is(making)))
+        .body("items.orderId", contains(is((int) order), nullValue(), nullValue()));
   }
 }

@@ -15,6 +15,8 @@ final class RecipeViews {
         r.variantLabel(),
         r.unitName(),
         r.fractional(),
+        r.tracked(),
+        r.lotsTracked(),
         r.yield() == null ? null : Quantity.wire(r.yield()),
         r.lines().stream().map(RecipeViews::line).toList());
   }
@@ -28,6 +30,9 @@ final class RecipeViews {
         l.unitName(),
         l.fractional(),
         Quantity.wire(l.quantity()),
-        l.active());
+        l.active(),
+        l.tracked(),
+        l.onHand() == null ? null : Quantity.wire(l.onHand()),
+        l.expired() == null ? null : Quantity.wire(l.expired()));
   }
 }

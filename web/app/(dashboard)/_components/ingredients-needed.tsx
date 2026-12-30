@@ -3,6 +3,7 @@
 // day whose products have no recipe, nor where the API is of a release before recipes.
 import { useId } from "react";
 import type { ProductionRunView } from "@/lib/api-types";
+import { neededFor } from "@/lib/dashboard/production";
 import { ingredientsOfDay, ingredientText } from "@/lib/dashboard/recipes";
 import { lineName } from "@/lib/items";
 import ui from "../../ui.module.css";
@@ -14,7 +15,7 @@ export function IngredientsNeeded({ run }: { run: ProductionRunView }) {
   return (
     <section className={ui.report} aria-labelledby={heading}>
       <h2 id={heading} className={ui.heading}>
-        Ingredients for everything above
+        {neededFor(run)}
       </h2>
       <ul className={ui.sellingUnits}>
         {day.needs.map((needed) => (

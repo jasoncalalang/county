@@ -227,6 +227,23 @@ recipe, and adding a product that is not for sale, say that they are not availab
 ingredient at ₱0.00 once the recipes release is out, and its price field is refused with "Put it on sale to give it a price" until it is reloaded.
 Keep `V23__recipes.sql` unchanged on `main` after a rollback.
 
+### Rolling back from the production runs release
+
+`V24__production_runs.sql` adds two tables and a column that may be empty, so the recipes release starts on its schema and every
+total stays right. No statement is needed before the rollback. Until you roll forward again:
+
+- **What was made cannot be recorded or read.** What was recorded stays as it is.
+- The history of a variant leaves out the lines "Made" and "Used to make", so its figures seem to jump. What is on hand is right.
+- **The production run counts nothing as made**: it says what the whole day needs, also what was cooked already.
+- What is made meanwhile is recorded as "Received", and what goes into it as "Used by the business" or by a count. Do not record it once more after
+  rolling forward.
+
+Nothing has to be counted or mended after rolling forward. **A dashboard opened on the production runs release** shows no "Made" and
+no list while the recipes release runs, and both after a reload. A dashboard opened on the recipes release still says "Ingredients for
+everything above" once the production runs release is out, of what is only left to make, and calls the two new lines "Changed", until it is
+reloaded.
+Keep `V24__production_runs.sql` unchanged on `main` after a rollback.
+
 ### Backups and restore
 
 Backups are Longhorn recurring snapshots of the postgres volume, daily at 02:00 Asia/Manila, retain 7

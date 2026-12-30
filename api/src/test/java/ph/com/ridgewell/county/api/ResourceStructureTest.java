@@ -204,8 +204,12 @@ class ResourceStructureTest {
             operation ->
                 operation.matches(
                     "[A-Z]+ (lots(/.*)?|products/\\{id}/lot-tracking(/.*)?|orders/\\{id}/lots)"));
-    // And the products not for sale and the recipes, which PI13 added after that.
-    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ products/not-for-sale"));
+    // And the products not for sale and the runs that were made, which PI13 added after that.
+    before
+        .keySet()
+        .removeIf(
+            operation ->
+                operation.matches("[A-Z]+ (products/not-for-sale|production-runs(/.*)?)"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -251,6 +255,7 @@ class ResourceStructureTest {
     areas.put("price-tiers", "OwnerPriceTierResource");
     areas.put("products/not-for-sale", "OwnerCatalogResource");
     areas.put("products", "OwnerCatalogResource");
+    areas.put("production-runs", "OwnerProductionResource");
     areas.put("production-run", "OwnerProductionResource");
     areas.put("quotes", "OwnerQuoteResource");
     areas.put("settings/order-window", "OwnerOrderWindowResource");
@@ -492,10 +497,16 @@ class ResourceStructureTest {
         operations("OwnerCatalogResource"));
   }
 
-  /** Plan PI13, A7. */
+  /** Plan PI13, A7 and B5. */
   @Test
-  void theDaysProductionRunIsOnlyInTheProductionResource() {
-    assertEquals(Set.of("GET production-run"), operations("OwnerProductionResource"));
+  void whatThereIsToMakeAndWhatWasMadeAreOnlyInTheProductionResource() {
+    assertEquals(
+        Set.of(
+            "GET production-run",
+            "POST production-runs",
+            "GET production-runs",
+            "GET production-runs/{id}"),
+        operations("OwnerProductionResource"));
     Class<?> resource = load(API + "OwnerProductionResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }

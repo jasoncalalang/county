@@ -3,6 +3,7 @@
 // Owner calls need any bearer token: the dashboard's Google sign-in cannot run in a test.
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
+import { fakeProduction } from "./fake-production.mjs";
 import { fakeRecipes } from "./fake-recipes.mjs";
 import { fakeStock, noStock } from "./fake-stock.mjs";
 
@@ -16,7 +17,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map() };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [] };
 }
 reset();
 
@@ -568,6 +569,7 @@ const QUOTE_LIST = {
   view: quoteSummary,
   legacy: (a, b) => b.id - a.id,
 };
+const actor = () => (db.role === "staff" ? { actorName: STAFF_NAME, actorRole: "staff" } : { actorName: OWNER_NAME, actorRole: "owner" });
 const stock = fakeStock(() => db, {
   send,
   problem,
@@ -575,12 +577,13 @@ const stock = fakeStock(() => db, {
   pageOf,
   now,
   today: manilaToday,
-  actor: () => (db.role === "staff" ? { actorName: STAFF_NAME, actorRole: "staff" } : { actorName: OWNER_NAME, actorRole: "owner" }),
+  actor,
   audit: (entry) => recordAudit({ actorName: OWNER_NAME, ...entry }),
   resellerName,
   baseQuantity,
 });
 const recipes = fakeRecipes(() => db, { send, problem, field, there: stock.there });
+const production = fakeProduction(() => db, { send, problem, field, pageOf, now, actor, recipes, stock });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
@@ -1296,6 +1299,7 @@ createServer(async (req, res) => {
       return send(res, 201, unitViews().find((u) => u.id === unit.id));
     }
     if (stock.owns(path)) return stock.answer(req, res, url, path, await body(req));
+    if (production.owns(path)) return production.answer(req.method, res, url, path, await body(req));
     if (recipes.owns(path)) return recipes.answer(req.method, res, path, await body(req));
     if (path === "/products") {
       if (req.method === "POST") {
@@ -1514,7 +1518,7 @@ createServer(async (req, res) => {
         }
       return send(res, 200, {
         date,
-        ...recipes.ofDay([...lines.values()].sort((a, b) => a.productId - b.productId || a.variantId - b.variantId)),
+        ...recipes.ofDay(date, [...lines.values()].sort((a, b) => a.productId - b.productId || a.variantId - b.variantId)),
         unconfirmedCount: db.orders.filter((o) => o.deliveryDate === date && o.status === "placed").length,
       });
     }

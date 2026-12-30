@@ -4,14 +4,19 @@ import Link from "next/link";
 import type { StockMovementView } from "@/lib/api-types";
 import { movedLot } from "@/lib/dashboard/lots";
 import { historyLine } from "@/lib/dashboard/stock";
-import { formatShortDate, manilaClock, manilaDate } from "@/lib/format";
+import { formatShortMoment } from "@/lib/format";
 import ui from "../../ui.module.css";
 
-const when = (iso: string) => `${formatShortDate(manilaDate(new Date(iso)))} ${manilaClock(iso)}`;
-
-/** What moved, with the order when it was a delivery. */
+/** What moved, with the order when it was a delivery and the run when it was made or used to make something. */
 function What({ movement }: { movement: StockMovementView }) {
-  const { what, to } = historyLine(movement);
+  const { what, to, run } = historyLine(movement);
+  if (run) {
+    return (
+      <>
+        {what} · <Link href={run}>the run</Link>
+      </>
+    );
+  }
   if (movement.orderId === null) return what;
   return (
     <>
@@ -76,7 +81,7 @@ function Movements({ movements, left, under }: Props) {
                   </td>
                   <td className={ui.right}>{change}</td>
                   {left && <td className={ui.right}>{left(movement)}</td>}
-                  <td className={ui.small}>{when(movement.at)}</td>
+                  <td className={ui.small}>{formatShortMoment(movement.at)}</td>
                   <td className={ui.small}>{who}</td>
                 </tr>
               );
@@ -101,7 +106,7 @@ function Movements({ movements, left, under }: Props) {
               {under?.(movement)}
               {movement.note && <div className={ui.small}>{movement.note}</div>}
               <div className={ui.small}>
-                {when(movement.at)} by {who}
+                {formatShortMoment(movement.at)} by {who}
               </div>
             </li>
           );

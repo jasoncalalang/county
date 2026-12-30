@@ -48,10 +48,10 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   const productView = (p) => ({ productId: p.id, productName: p.name, tracked: p.stockTracked, lotsTracked: p.lotsTracked, unitName: p.unit, fractional: p.fractional, variants: p.variants.map((v) => rowOf(p, v)) });
 
   /** Makes a level hold `after`; a lot that the movement is of changes by the same. */
-  function move(variantId, { reason, after, note = "", order = null, key = null, lot = null }) {
+  function move(variantId, { reason, after, note = "", order = null, run = null, key = null, lot = null }) {
     const level = levelOf(variantId);
     const { movements } = db().stock;
-    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null };
+    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null, productionRunId: run?.id ?? null };
     level.onHand = after;
     if (lot) lot.onHand = movement.lotAfter = three(lot.onHand + movement.change);
     movements.push(movement);
@@ -196,6 +196,15 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     "GET movements": (res, lot, input, url) => pageOf(res, url, db().stock.movements.filter((m) => m.lotId === lot.id), MOVEMENT_LIST),
   };
 
+  /** Takes goods of a tracked product off what is on hand, which may go below 0: first out of the lots that expire first. */
+  function takeFirst(variantId, quantity, why) {
+    if (!productOf(variantId).stockTracked || quantity === 0) return;
+    const take = (part, lot) => move(variantId, { ...why, after: three(levelOf(variantId).onHand - part), lot });
+    const { taken, withoutLot } = lots.pick(variantId, quantity);
+    for (const { lot, quantity: part } of taken) take(part, lot);
+    if (withoutLot > 0) take(withoutLot, null);
+  }
+
   return {
     /** Whether the path is one of stock's. */
     owns: (path) => /^\/(stock|lots)(\/|$)/.test(path) || ORDER_LOTS.test(path) || /^\/products\/\d+\/(stock(-tracking\/|$)|lot-tracking\/)/.test(path),
@@ -219,16 +228,18 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
       if (!known || !operation) return problem(res, 404, "Not found");
       return variant ? operation(res, Number(id), url, input ?? {}) : operation(res, known, input ?? {});
     },
-    /** Takes what a delivered order held off what is on hand, which may go below 0: first out of the lots that expire first. */
+    /** Takes what a delivered order held off what is on hand. */
     delivered(order) {
-      const take = (variantId, quantity, lot) => move(variantId, { reason: "delivered", after: three(levelOf(variantId).onHand - quantity), order, lot });
-      for (const variantId of new Set(order.lines.map((l) => l.variantId))) {
-        if (!productOf(variantId).stockTracked) continue;
-        const { taken, withoutLot } = lots.pick(variantId, holds(order, variantId));
-        for (const { lot, quantity } of taken) take(variantId, quantity, lot);
-        if (withoutLot > 0) take(variantId, withoutLot, null);
-      }
+      for (const variantId of new Set(order.lines.map((l) => l.variantId))) takeFirst(variantId, holds(order, variantId), { reason: "delivered", order });
     },
+    /** How to add what a run made, to its lot when its product has lots; null once it has refused. */
+    made(res, variantId, { produced, lotCode, expiresOn }) {
+      const { stockTracked, lotsTracked } = productOf(variantId);
+      if (!stockTracked) return () => {};
+      const lot = lotsTracked ? lots.lotFor(res, variantId, lotCode, expiresOn, "lotCode") : () => null;
+      return lot && ((run) => move(variantId, { reason: "produced", after: three(levelOf(variantId).onHand + produced), run, lot: lot() }));
+    },
+    used: (variantId, quantity, run) => takeFirst(variantId, quantity, { reason: "used", run }),
     /** The lines that want more of a tracked variant than is available, as the API names them; null when none does. */
     short(lines) {
       const errors = {};

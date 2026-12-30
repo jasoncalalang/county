@@ -131,6 +131,8 @@ public final class Views {
       @Schema(description = "Empty for none") String variantLabel,
       String unitName,
       @Schema(description = "Whether the yield may have decimals") boolean fractional,
+      @Schema(description = "Whether its stock is tracked") boolean tracked,
+      @Schema(description = "Whether what is made of it must name a lot") boolean lotsTracked,
       @Schema(nullable = true, description = "What a batch makes, in unitName; null for no recipe")
           BigDecimal yield,
       @Schema(description = "By product, then by variant") List<RecipeLine> lines) {}
@@ -144,8 +146,11 @@ public final class Views {
       String unitName,
       @Schema(description = "Whether the quantity may have decimals") boolean fractional,
       @Schema(description = "In unitName") BigDecimal quantity,
-      @Schema(description = "Whether the variant and its product are both in use")
-          boolean active) {}
+      @Schema(description = "Whether the variant and its product are both in use") boolean active,
+      @Schema(description = "Whether its stock is tracked") boolean tracked,
+      @Schema(nullable = true, description = "Null when its stock is not tracked") BigDecimal onHand,
+      @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
+          BigDecimal expired) {}
 
   @Schema(name = "StockRowView", description = "The stock of one variant, in its product's base unit")
   public record StockRow(
@@ -192,7 +197,9 @@ public final class Views {
                 "lost",
                 "own_use",
                 "delivered",
-                "lotted"
+                "lotted",
+                "produced",
+                "used"
               })
           String reason,
       @Schema(description = "Below 0 for stock that left") BigDecimal change,
@@ -208,6 +215,10 @@ public final class Views {
       @Schema(nullable = true, description = "That lot's code, empty for none") String lotCode,
       @Schema(format = "date", nullable = true, description = "That lot's expiry date, if any")
           String lotExpiresOn,
+      @Schema(
+              nullable = true,
+              description = "What was made, or what it was used to make; null for any other reason")
+          Long productionRunId,
       @Schema(nullable = true, description = "The name now of who made it") String actorName,
       @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
 
@@ -537,6 +548,56 @@ public final class Views {
       @Schema(description = "Weekdays with their own cut-off, by weekday") List<DayCutoff> cutoffs,
       @Schema(description = "Days without delivery from today on, by date") List<Blackout> blackouts) {}
 
+  @Schema(
+      name = "ProductionRecordView",
+      description = "What was made of a variant and what went in, under the names of then")
+  public record ProductionRecord(
+      long id,
+      @Schema(format = "date-time") String at,
+      @Schema(format = "date", nullable = true, description = "The day it was made for, if any")
+          String forDate,
+      long variantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "In unitName") BigDecimal produced,
+      @Schema(nullable = true, description = "The name now of who made it") String actorName,
+      @Schema(enumeration = {"owner", "staff"}) String actorRole,
+      @Schema(nullable = true, description = "What a batch of its recipe made then; null for none")
+          BigDecimal yield,
+      @Schema(description = "The code of its lot as typed then; empty for none") String lotCode,
+      @Schema(format = "date", nullable = true, description = "The expiry date typed then, if any")
+          String expiresOn,
+      @Schema(description = "By variant") List<ProductionRecordLine> lines) {}
+
+  @Schema(
+      name = "ProductionRecordRowView",
+      description = "What was made of a variant, under the names of then, without what went in")
+  public record ProductionRecordRow(
+      long id,
+      @Schema(format = "date-time") String at,
+      @Schema(format = "date", nullable = true, description = "The day it was made for, if any")
+          String forDate,
+      long variantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "In unitName") BigDecimal produced,
+      @Schema(nullable = true, description = "The name now of who made it") String actorName,
+      @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
+
+  @Schema(
+      name = "ProductionRecordLineView",
+      description = "An ingredient of what was made, in its own base unit")
+  public record ProductionRecordLine(
+      long ingredientVariantId,
+      String productName,
+      @Schema(description = "Empty for none") String variantLabel,
+      String unitName,
+      @Schema(description = "What the recipe asked for; 0 for an ingredient it lacked")
+          BigDecimal planned,
+      BigDecimal used) {}
+
   @Schema(name = "ProductionLineView")
   public record ProductionLine(
       long productId,
@@ -545,6 +606,14 @@ public final class Views {
       @Schema(description = "That variant's label, empty for none") String variantLabel,
       String unit,
       @Schema(description = "Sum of the confirmed lines, up to three decimals") BigDecimal quantity,
+      @Schema(
+              nullable = true,
+              description =
+                  "What was recorded as made for the date; null for lines in a unit the product no"
+                      + " longer has")
+          BigDecimal made,
+      @Schema(nullable = true, description = "The rest, never below 0; null with it")
+          BigDecimal left,
       long orderCount,
       @Schema(description = "Whether a recipe of this variant says what goes in") boolean recipe,
       @Schema(
@@ -558,7 +627,7 @@ public final class Views {
 
   @Schema(
       name = "ProductionIngredientView",
-      description = "What everything to make takes of an ingredient, by the recipes of today")
+      description = "What everything left to make takes of an ingredient, by the recipes of today")
   public record ProductionIngredient(
       long variantId,
       long productId,

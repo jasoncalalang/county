@@ -395,6 +395,56 @@ public final class Inputs {
       @NotNull(message = "Choose an ingredient") @Positive Long ingredientVariantId,
       @NotNull BigDecimal quantity) {}
 
+  /**
+   * What was made of a variant and what went in. Who made it, when, and what the recipe asked for
+   * are the server's to say. {@code StockRules} has the bounds of both amounts.
+   */
+  public record ProductionRecord(
+      @NotNull @Positive Long variantId,
+      @NotNull BigDecimal produced,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The delivery date it was made for, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate forDate,
+      @Schema(nullable = true, description = "With lots, this or the date; without, neither")
+          @Size(max = LotRules.MAX_CODE)
+          @Storable
+          String lotCode,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The last day it is good, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate expiresOn,
+      @NotNull
+          @Size(
+              max = RecipeRules.MAX_LINES,
+              message = "Use at most " + RecipeRules.MAX_LINES + " ingredients")
+          List<@NotNull @Valid UsedIngredient> lines,
+      @NotNull UUID idempotencyKey) {
+    Requests.ProductionRecord toRequest() {
+      return new Requests.ProductionRecord(
+          variantId,
+          produced,
+          forDate,
+          lotCode,
+          expiresOn,
+          lines.stream()
+              .map(l -> new Requests.UsedIngredient(l.ingredientVariantId(), l.used()))
+              .toList(),
+          idempotencyKey);
+    }
+  }
+
+  /** An ingredient, by its variant, and how much of it went in. */
+  public record UsedIngredient(
+      @NotNull(message = "Choose an ingredient") @Positive Long ingredientVariantId,
+      @NotNull BigDecimal used) {}
+
   /** A line of an order or a quote: a selling unit, and how many of it. */
   public record Line(
       @NotNull @Positive Long sellingUnitId,

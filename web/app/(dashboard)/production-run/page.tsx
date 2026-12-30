@@ -1,28 +1,63 @@
 "use client";
 // 6.5 Production run: what the kitchen makes for one delivery date, from confirmed orders.
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
-import type { OrderCountsView, ProductionRunView } from "@/lib/api-types";
+import type { OrderCountsView, ProductionRecordRowView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
 import { confirmedFooter, runRowKey } from "@/lib/dashboard/orders";
+import { beforeRuns, canBeMade, madeText } from "@/lib/dashboard/production";
 import { stockText } from "@/lib/dashboard/recipes";
 import { useLoad } from "@/lib/dashboard/use-load";
+import { useRows } from "@/lib/dashboard/use-rows";
 import { formatLongDate, formatShortDate } from "@/lib/format";
 import { lineName } from "@/lib/items";
 import { DatePicker } from "../_components/date-picker";
 import { IngredientsNeeded } from "../_components/ingredients-needed";
+import { MadeDialog, MadeOtherDialog, type ToMake } from "../_components/made-dialog";
+import { MadeList } from "../_components/made-list";
+import { MadeRun } from "../_components/made-run";
 import { Placeholder, useShell } from "../_components/shell";
+import { useAsked } from "../_components/use-asked";
 import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
 
+type DayLine = ProductionRunView["lines"][number];
+
 /** What there is of it already, under what is to be made: it may be promised to another date, so it is not taken off. */
-function OnHand({ of }: { of: ProductionRunView["lines"][number] }) {
+function OnHand({ of }: { of: DayLine }) {
   const text = stockText(of);
   return text && <div className={ui.small}>{text}</div>;
 }
 
+/** What was made of it for this day. */
+function Made({ of }: { of: DayLine }) {
+  const text = madeText(of);
+  return text && <div className={ui.small}>{text}</div>;
+}
+
+/** Under its name, which is in view on a phone whatever the row holds. */
+function RecordMade({ line, date, onAsk }: { line: DayLine; date: string; onAsk: (toMake: ToMake) => void }) {
+  const { productId, variantId, productName, variantLabel } = line;
+  if (!canBeMade(line) || variantId === undefined) return null;
+  const name = lineName(productName, variantLabel);
+  return (
+    <div className={ui.noPrint}>
+      <button type="button" className={ui.textButton} aria-label={`Made, ${name}`} onClick={() => onAsk({ productId, variantId, name, forDate: date })}>
+        Made
+      </button>
+    </div>
+  );
+}
+
+/** The day, or one run when the address names it. */
 export default function ProductionRunPage() {
+  const made = useSearchParams().get("made");
+  return made === null ? <Day /> : <MadeRun asked={made} />;
+}
+
+function Day() {
   const api = useApi();
   const { business, toast } = useShell();
   const [date, setDate] = useDeliveryDate();
@@ -34,10 +69,20 @@ export default function ProductionRunPage() {
     ]);
     return { run, counts };
   }, [api, date]);
-  const { data: loaded } = useLoad(fetchRun, {
+  const { data: loaded, reload } = useLoad(fetchRun, {
     enabled: Boolean(date) && api.ready,
     onError: () => toast("Could not load the production run, try again", "error"),
   });
+  const runs = useRows<ProductionRecordRowView>(api.get, "/production-runs", {}, {
+    enabled: api.ready,
+    onError: (error) => !beforeRuns(error) && toast("Could not load what was made, try again", "error"),
+  });
+  const readAgain = () => {
+    reload();
+    runs.reload();
+  };
+  const row = useAsked<ToMake>(readAgain);
+  const other = useAsked<true>(readAgain);
   const run = loaded?.run ?? null;
   const footer = confirmedFooter(loaded?.counts ?? null);
   const unconfirmed = run?.unconfirmedCount ?? 0;
@@ -96,10 +141,14 @@ export default function ProductionRunPage() {
                   <tbody>
                     {run.lines.map((line, position) => (
                       <tr key={runRowKey(line, position)}>
-                        <td>{lineName(line.productName, line.variantLabel)}</td>
+                        <td>
+                          {lineName(line.productName, line.variantLabel)}
+                          <RecordMade line={line} date={run.date} onAsk={row.ask} />
+                        </td>
                         <td>{line.unit}</td>
                         <td className={ui.right}>
                           {line.quantity} <OnHand of={line} />
+                          <Made of={line} />
                         </td>
                         <td className={ui.right}>{line.orderCount}</td>
                       </tr>
@@ -111,8 +160,11 @@ export default function ProductionRunPage() {
               {footer && <p className={`${ui.small} ${ui.freshness}`}>{footer}</p>}
             </>
           )}
+          <MadeList runs={runs} onOther={() => other.ask(true)} />
         </>
       )}
+      <MadeDialog toMake={row.asked} onClose={row.done} />
+      <MadeOtherDialog open={other.asked !== null} onClose={other.done} />
     </>
   );
 }

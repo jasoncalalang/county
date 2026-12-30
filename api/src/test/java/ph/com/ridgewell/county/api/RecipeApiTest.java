@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.RecipeApi.made;
 import static ph.com.ridgewell.county.api.RecipeApi.recipe;
 import static ph.com.ridgewell.county.api.RecipeApi.remove;
@@ -22,13 +23,21 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.api.RecipeShop.Part;
 
 /** What a variant is made of (plan PI13, A16 to A20). */
 @QuarkusTest
 class RecipeApiTest {
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   private RecipeShop shop(String subject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -60,6 +69,8 @@ class RecipeApiTest {
                 "variantLabel",
                 "unitName",
                 "fractional",
+                "tracked",
+                "lotsTracked",
                 "yield",
                 "lines"))
         .body("productId", is(i(s.tocino())))
@@ -345,6 +356,70 @@ class RecipeApiTest {
         .then()
         .statusCode(200)
         .body("yield", is(30));
+  }
+
+  // B16
+  @Test
+  @TestSecurity(
+      user = "recipe-stock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-stock")})
+  void aRecipeSaysWhatThereIsOfWhatGoesInAndWhatOfThatIsExpired() throws SQLException {
+    var r = shop("recipe-stock");
+    var s = r.shop();
+    try (Connection c = source.getConnection()) {
+      RecipeShop.recipe(
+          c,
+          s.small(),
+          "48",
+          part(r.pork().variant(), "10"),
+          part(r.sugar().variant(), "1.5"),
+          part(r.vinegar().variant(), "0.25"));
+      StockShop.track(c, r.pork().variant(), "12");
+      StockShop.lots(c, r.pork().product());
+      StockShop.lot(c, r.pork().variant(), "Old", "2027-02-13", "4");
+      StockShop.lot(c, r.pork().variant(), "New", "2027-02-14", "3");
+      StockShop.track(c, r.sugar().variant(), "-2");
+    }
+    clock.pin(manila("2027-02-14T07:00:00"));
+    var read = recipe(s.tocino(), s.small());
+    read.then()
+        .statusCode(200)
+        .body("tracked", is(true))
+        .body("lotsTracked", is(false))
+        .body(
+            "lines[0].keySet()",
+            containsInAnyOrder(
+                "ingredientVariantId",
+                "productId",
+                "productName",
+                "variantLabel",
+                "unitName",
+                "fractional",
+                "quantity",
+                "active",
+                "tracked",
+                "onHand",
+                "expired"))
+        .body("lines.productName", contains("Pork", "Sugar", "Vinegar"))
+        .body("lines.tracked", contains(true, true, false))
+        .body("lines.onHand", contains(is(19), is(-2), nullValue()))
+        .body("lines.expired", contains(is(4), is(0), nullValue()));
+    // A save answers with the same, and what is made may have lots of its own, or no stock.
+    try (Connection c = source.getConnection()) {
+      StockShop.lots(c, s.tocino());
+    }
+    save(s.tocino(), s.small(), made("48", part(r.pork().variant(), "10")))
+        .then()
+        .statusCode(200)
+        .body("lotsTracked", is(true))
+        .body("lines.onHand", contains(19))
+        .body("lines.expired", contains(4));
+    recipe(s.puto(), s.plain())
+        .then()
+        .statusCode(200)
+        .body("tracked", is(false))
+        .body("lotsTracked", is(false));
   }
 
   // A20

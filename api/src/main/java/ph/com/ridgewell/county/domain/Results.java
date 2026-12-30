@@ -115,10 +115,38 @@ public final class Results {
       String variantLabel,
       String unitName,
       boolean fractional,
+      boolean tracked,
+      boolean lotsTracked,
       BigDecimal yield,
-      List<RecipeLine> lines) {}
+      List<RecipeLine> lines) {
+    /** The recipe alone, with nothing said of the stock of what it makes. */
+    public Recipe(
+        long productId,
+        long variantId,
+        String productName,
+        String variantLabel,
+        String unitName,
+        boolean fractional,
+        BigDecimal yield,
+        List<RecipeLine> lines) {
+      this(
+          productId,
+          variantId,
+          productName,
+          variantLabel,
+          unitName,
+          fractional,
+          false,
+          false,
+          yield,
+          lines);
+    }
+  }
 
-  /** How much of an ingredient a batch takes. It is active when its product is in use too. */
+  /**
+   * How much of an ingredient a batch takes. It is active when its product is in use too. What is
+   * on hand and what of that is expired are null when it is not tracked.
+   */
   public record RecipeLine(
       long ingredientVariantId,
       long productId,
@@ -127,12 +155,39 @@ public final class Results {
       String unitName,
       boolean fractional,
       BigDecimal quantity,
-      boolean active) {}
+      boolean active,
+      boolean tracked,
+      BigDecimal onHand,
+      BigDecimal expired) {
+    /** The line alone, with nothing said of the ingredient's stock. */
+    public RecipeLine(
+        long ingredientVariantId,
+        long productId,
+        String productName,
+        String variantLabel,
+        String unitName,
+        boolean fractional,
+        BigDecimal quantity,
+        boolean active) {
+      this(
+          ingredientVariantId,
+          productId,
+          productName,
+          variantLabel,
+          unitName,
+          fractional,
+          quantity,
+          active,
+          false,
+          null,
+          null);
+    }
+  }
 
   /**
    * One change of a variant's stock, with who made it: their name now, or null for none, and
    * whether they are the owner. The order, and the reseller it is of, are of a delivery and of
-   * nothing else; the lot is null for goods in none.
+   * nothing else, and the run is of what was made and used; the lot is null for goods in none.
    */
   public record StockMovement(
       long id,
@@ -147,6 +202,7 @@ public final class Results {
       Long lotId,
       String lotCode,
       LocalDate lotExpiresOn,
+      Long productionRunId,
       String actorName,
       Role actorRole) {}
 
@@ -260,8 +316,9 @@ public final class Results {
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 
   /**
-   * A variant to make for a date, whether it is made by a recipe, and what is on hand of it: null
-   * when it is not tracked, or when its lines are in a unit its product no longer has.
+   * A variant to make for a date, what of that was made for it and what is left, whether it is made
+   * by a recipe, and what is on hand of it: null when it is not tracked. All but the quantity is
+   * null, and no recipe makes it, when its lines are in a unit its product no longer has.
    */
   public record ProductionLine(
       long productId,
@@ -270,6 +327,8 @@ public final class Results {
       String variantLabel,
       String unit,
       BigDecimal quantity,
+      BigDecimal made,
+      BigDecimal left,
       long orderCount,
       boolean recipe,
       BigDecimal onHand,
@@ -295,6 +354,49 @@ public final class Results {
       List<ProductionLine> lines,
       List<ProductionIngredient> ingredients,
       long unconfirmedCount) {}
+
+  /**
+   * What was made of a variant, by whom, for which day if any, and what went in, under the names of
+   * then. The yield is what a batch of its recipe made then, null for none. The code and the date
+   * are those typed for the lot it entered, whatever that is called now.
+   */
+  public record ProductionRecord(
+      long id,
+      Instant at,
+      LocalDate forDate,
+      long variantId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      BigDecimal produced,
+      String actorName,
+      Role actorRole,
+      BigDecimal yield,
+      String lotCode,
+      LocalDate expiresOn,
+      List<ProductionRecordLine> lines) {}
+
+  /** What a list says of a run: what was made and by whom, not what went in. */
+  public record ProductionRecordRow(
+      long id,
+      Instant at,
+      LocalDate forDate,
+      long variantId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      BigDecimal produced,
+      String actorName,
+      Role actorRole) {}
+
+  /** What the recipe asked for of an ingredient, and what was used of it. */
+  public record ProductionRecordLine(
+      long ingredientVariantId,
+      String productName,
+      String variantLabel,
+      String unitName,
+      BigDecimal planned,
+      BigDecimal used) {}
 
   /** A delivered order as a statement of account lists it. */
   public record StatementOrder(

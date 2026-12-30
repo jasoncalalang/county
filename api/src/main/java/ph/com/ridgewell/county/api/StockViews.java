@@ -54,6 +54,7 @@ final class StockViews {
         m.lotId(),
         m.lotCode(),
         m.lotExpiresOn() == null ? null : m.lotExpiresOn().toString(),
+        m.productionRunId(),
         m.actorName(),
         m.actorRole().wire());
   }

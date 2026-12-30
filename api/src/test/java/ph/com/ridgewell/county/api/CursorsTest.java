@@ -15,6 +15,7 @@ import ph.com.ridgewell.county.domain.Paging.OrderKey;
 import ph.com.ridgewell.county.domain.Paging.ProductKey;
 import ph.com.ridgewell.county.domain.Paging.QuoteKey;
 import ph.com.ridgewell.county.domain.Paging.ResellerKey;
+import ph.com.ridgewell.county.domain.Paging.RunKey;
 
 /**
  * A cursor is a position in one list's order and nothing else (plan PI4, threat A1 and A3). The
@@ -276,6 +277,21 @@ class CursorsTest {
       assertEquals(Optional.of(key), Cursors.AUDIT.decode(Cursors.AUDIT.encode(key)));
     }
     assertEquals("[\"a\",51]", unb64(Cursors.AUDIT.encode(new AuditKey(51))));
+  }
+
+  // Plan PI13, B15
+  @Test
+  void theCursorOfARunIsOfNoResellerAndTheirsOfNoRun() {
+    var key = new RunKey(51);
+    assertEquals("[\"r\",51]", unb64(Cursors.RUNS.encode(key)));
+    assertEquals(Optional.of(key), Cursors.RUNS.decode(Cursors.RUNS.encode(key)));
+    assertEquals(Optional.empty(), Cursors.RESELLERS.decode(Cursors.RUNS.encode(key)));
+    assertEquals(
+        Optional.empty(),
+        Cursors.RUNS.decode(Cursors.RESELLERS.encode(new ResellerKey("rosa", 51))));
+    for (String text :
+        List.of(b64("[\"r\",0]"), b64("[\"r\",\"51\"]"), b64("[\"r\"]"), b64("[\"R\",51]")))
+      assertEquals(Optional.empty(), Cursors.RUNS.decode(text), text);
   }
 
   @Test

@@ -104,6 +104,7 @@ public class MovementLists {
         m.lotId,
         lot == null ? null : lot.code,
         lot == null ? null : lot.expiresOn,
+        m.productionRunId,
         (String) row[2],
         m.actorUserId == (Long) row[3] ? Role.OWNER : Role.STAFF);
   }

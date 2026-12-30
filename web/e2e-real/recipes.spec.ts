@@ -78,7 +78,7 @@ test("a reseller sees no ingredient, and her order of 96 says what the kitchen n
 
   const page = await signedIn(browser, OWNER);
   await page.goto(`/production-run?date=${order.deliveryDate}`);
-  const needed = page.getByRole("region", { name: "Ingredients for everything above" }).getByRole("listitem");
+  const needed = page.getByRole("region", { name: "Ingredients for what is left to make" }).getByRole("listitem");
   await expect(needed).toHaveText(["Porkneeds 20 kg, 15 on hand, short by 5", "Casingneeds 100 pc, not tracked"]);
   await page.context().close();
 });

@@ -92,6 +92,11 @@ describe("dashboard structure", () => {
     expect(pages.length).toBeGreaterThanOrEqual(12);
   });
 
+  // Plan PI14, S-W0: they are among the pages read below, and staff are told why not.
+  it.each(["purchase-orders/page.tsx", "purchase-orders/new/page.tsx", "purchase-orders/[id]/page.tsx", "suppliers/page.tsx"])("shows stock/%s to the owner only", (name) => {
+    expect(pages.find((page) => page.name === `app/(dashboard)/stock/${name}`)?.text).toContain("<OwnerOnly>");
+  });
+
   it.each(pages.map((page) => [page.name, page] as const))("%s stays under the page line limit", (_name, page) => {
     expect(page.text.trimEnd().split("\n").length).toBeLessThanOrEqual(PAGE_LINE_LIMIT);
   });

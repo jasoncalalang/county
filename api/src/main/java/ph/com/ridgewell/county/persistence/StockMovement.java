@@ -41,6 +41,10 @@ public class StockMovement extends PanacheEntityBase {
   @Column(name = "lot_id")
   public Long lotId;
 
+  /** The run that made it or used it, and null for any other reason. */
+  @Column(name = "production_run_id")
+  public Long productionRunId;
+
   @Column(name = "actor_user_id")
   public long actorUserId;
 

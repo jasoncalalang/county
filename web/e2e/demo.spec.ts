@@ -2619,6 +2619,56 @@ test("the app bar keeps the business name whole beside every owner link, from 90
   }
 });
 
+/** The symbol in the app bar. It says nothing beside the name, so its alt text is empty and it has no role. */
+const symbolOf = (page: Page) => page.getByRole("banner").locator('img[alt=""]');
+
+test("the app bar shows the symbol left of the name, at one place before and after the business is known", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const answer = await holdAnswer(page, "GET", /\/api\/me$/);
+  await page.goto("/orders");
+  const symbol = symbolOf(page);
+  const besideName = async (name: string) => {
+    const text = page.getByRole("banner").getByText(name, { exact: true });
+    await expect(text).toBeVisible();
+    await expect(symbol).toBeVisible();
+    await expect.poll(() => symbol.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const box = (await symbol.boundingBox())!;
+    expect(box.x + box.width, `the symbol ends before ${name}`).toBeLessThanOrEqual((await text.boundingBox())!.x);
+    return box.x;
+  };
+
+  const before = await besideName("county");
+  answer();
+  expect(await besideName("Nena's Longganisa")).toBe(before);
+});
+
+for (const [what, name] of [
+  ["a name of ordinary length", "Nena's Longganisa House"],
+  ["the widest name", unbroken("W", 80)],
+]) {
+  test(`the symbol makes the app bar no taller beside every owner link: ${what}`, async ({ browser, baseURL, request }) => {
+    await freshBusiness(request, STAFF_SEED);
+    const renamed = { name, cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
+    expect((await request.put(`${API}/settings`, { headers: OWNER, data: renamed })).status()).toBe(200);
+    for (const width of [PHONE, 900, 1100, 1280]) {
+      const page = await signedIn(browser, baseURL!, width);
+      await page.goto("/orders");
+      const bar = page.getByRole("banner");
+      await expect(bar.getByText(name)).toBeVisible();
+      await expect(bar.getByRole("link", { name: "Audit log" })).toBeAttached();
+      await expect(symbolOf(page)).toBeVisible();
+      await expectFits(page, `Orders with the symbol at ${width} px`);
+
+      const withSymbol = (await bar.boundingBox())!.height;
+      await page.addStyleTag({ content: "header img { display: none !important; }" });
+      await expect(symbolOf(page)).toBeHidden();
+      expect(withSymbol, `the bar's height at ${width} px`).toBe((await bar.boundingBox())!.height);
+      await page.context().close();
+    }
+  });
+}
+
 test("a dashboard page has county's icons", async ({ browser, baseURL, request }) => {
   await freshBusiness(request);
   const page = await signedIn(browser, baseURL!);

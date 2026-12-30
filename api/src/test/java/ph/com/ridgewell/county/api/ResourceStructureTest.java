@@ -227,6 +227,7 @@ class ResourceStructureTest {
     areas.put("products/{id}/variants", "OwnerVariantResource");
     areas.put("products/{id}/stock-tracking", "OwnerStockResource");
     areas.put("products/{id}/stock", "OwnerStockResource");
+    areas.put("stock/{variantId}/lots", "OwnerLotResource");
     areas.put("stock", "OwnerStockResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
@@ -394,6 +395,14 @@ class ResourceStructureTest {
             "POST products/{id}/stock-tracking/stop"),
         operations("OwnerStockResource"));
     Class<?> resource = load(API + "OwnerStockResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  /** Plan PI12, X1. */
+  @Test
+  void theLotsAreOnlyInTheirOwnAuthenticatedResource() {
+    assertEquals(Set.of("GET stock/{variantId}/lots"), operations("OwnerLotResource"));
+    Class<?> resource = load(API + "OwnerLotResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 

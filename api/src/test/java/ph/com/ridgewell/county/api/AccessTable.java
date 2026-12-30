@@ -49,6 +49,7 @@ final class AccessTable {
           "GET stock/{variantId}/movements",
           "POST stock/{variantId}/adjustments",
           "POST stock/{variantId}/counts",
+          "GET stock/{variantId}/lots",
           "GET price-tiers",
           "GET resellers",
           "POST resellers",

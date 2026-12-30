@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.domain;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,6 +36,16 @@ class LotRulesTest {
     assertFalse(LotRules.expired(feb(14), TODAY));
     assertFalse(LotRules.expired(feb(15), TODAY));
     assertFalse(LotRules.expired(null, TODAY), "no date never expires");
+  }
+
+  // S2, and R4 of the plan, whose half of it this is
+  @Test
+  void theDaysLeftOfALotEndAtItsLastDay() {
+    assertEquals(1, LotRules.daysLeft(feb(15), TODAY));
+    assertEquals(0, LotRules.daysLeft(feb(14), TODAY));
+    assertEquals(-1, LotRules.daysLeft(feb(13), TODAY));
+    assertEquals(365, LotRules.daysLeft(LocalDate.of(2028, 2, 14), TODAY));
+    assertNull(LotRules.daysLeft(null, TODAY));
   }
 
   private static Lot lot(long id, LocalDate expiresOn, String onHand) {

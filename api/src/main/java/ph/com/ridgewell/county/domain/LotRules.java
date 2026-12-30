@@ -41,6 +41,11 @@ public final class LotRules {
     return expiresOn != null && expiresOn.isBefore(today);
   }
 
+  /** How many days it is good after today, below 0 once expired; null for no date. */
+  public static Integer daysLeft(LocalDate expiresOn, LocalDate today) {
+    throw new UnsupportedOperationException();
+  }
+
   /**
    * What names a lot, as it was typed off the pack. A date already past is taken: goods found
    * expired are recorded and then written off.

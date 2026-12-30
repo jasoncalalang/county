@@ -140,7 +140,7 @@ record StockShop(
   /** Everything a stock operation could write in this business. */
   List<Object> stored(Connection c) throws SQLException {
     List<Object> stored = new ArrayList<>();
-    for (String table : List.of("product", "stock_level", "stock_movement", "audit_entry"))
+    for (String table : List.of("product", "stock_level", "stock_lot", "stock_movement", "audit_entry"))
       stored.addAll(
           TestSql.rows(c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", tenant));
     return stored;

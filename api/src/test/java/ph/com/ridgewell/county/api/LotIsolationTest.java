@@ -1,0 +1,64 @@
+package ph.com.ridgewell.county.api;
+
+import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** The lots of one business and the owner and the staff of another (plan PI12, I1). */
+@QuarkusTest
+class LotIsolationTest {
+  @Inject AgroalDataSource source;
+
+  /** A shop whose tocino is tracked by lot, with 10 of its 250 g in a lot. */
+  private record Lots(StockShop shop, long lot) {}
+
+  private Lots shop(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var shop = StockShop.make(c, subject);
+      StockShop.track(c, shop.small(), "4");
+      StockShop.lots(c, shop.tocino());
+      return new Lots(shop, StockShop.lot(c, shop.small(), "A1", "2027-02-20", "10"));
+    }
+  }
+
+  private Lots another() throws SQLException {
+    return shop("lot-iso-other-" + UUID.randomUUID());
+  }
+
+  private List<Object> stored(Lots of) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return of.shop().stored(c);
+    }
+  }
+
+  private static void notFound(Response response) {
+    response.then().statusCode(404).body("detail", is("Not found"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "lot-iso-list",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-iso-list")})
+  void theLotsOfAnotherBusinessesVariantAreNotRead() throws SQLException {
+    var b = shop("lot-iso-list");
+    var a = another();
+    var ofA = stored(a);
+    notFound(LotApi.list(a.shop().small()));
+    notFound(LotApi.list(Long.MAX_VALUE));
+    assertEquals(ofA, stored(a));
+    assertEquals(List.of("A1 2027-02-20 10"), LotApi.lots(b.shop().small()));
+  }
+}

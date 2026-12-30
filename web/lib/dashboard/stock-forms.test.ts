@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProductStockView, StockRowView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
 import {
+  adjustReasons,
   countedField,
   openingFigures,
   readAdjustForm,
@@ -91,6 +92,13 @@ describe("the adjust form", () => {
     const noted = (emoji: number) => readAdjustForm(form({ reason: "lost", quantity: "1", note: "\u{1F4E6}".repeat(emoji) }), stock());
     expect(noted(101)).toEqual({ ok: false, errors: { note: "Use 200 characters or fewer." } });
     expect(noted(100).ok).toBe(true);
+  });
+
+  // Plan PI12, WA3: with lots on, goods in name a lot in a form of their own.
+  it("offers only the reasons that take from stock when lots are on", () => {
+    expect(adjustReasons(stock())).toEqual(REASONS);
+    expect(adjustReasons(stock({ lotsTracked: false }))).toEqual(REASONS);
+    expect(adjustReasons(stock({ lotsTracked: true })).map(({ label }) => label)).toEqual(["Takes from stock"]);
   });
 
   it("offers each reason by the way it moves stock", () => {
@@ -298,6 +306,28 @@ describe("a conflict", () => {
     const again = readOpeningForm(form({ [countedField({ id: 11 })]: "40", [countedField({ id: 12 })]: "0" }), save.stock);
     expect(again.ok && again.input.counts.map((count) => count.expectedCommitted)).toEqual([0, 20]);
     expect(await startTracking(fakeApi([refusal(409)], stock()).api, counting, input)).toEqual({ kind: "over", message: "Tocino is already tracked." });
+  });
+
+  // Plan PI12, WA4: with lots a conflict may be a rule, and its sentence is the only way out.
+  it("that left every figure shown as it was shows its own sentence", async () => {
+    const byLot = stock({ lotsTracked: true });
+    const RECEIVE = "This product is tracked by lot: receive into a lot";
+    const { api } = fakeApi([refusal(409, RECEIVE), refusal(409, "Idempotency key already used"), refusal(409, "Stop lot tracking first"), refusal(409)], byLot);
+    expect(await saveAdjustment(api, keys(), stock(), 11, received)).toEqual({ kind: "changed", stock: byLot, message: RECEIVE });
+    expect(await saveCount(api, keys(), stock(), 11, counted)).toEqual({ kind: "changed", stock: byLot, message: "Idempotency key already used" });
+    expect(await stopTracking(api, stock())).toEqual({ kind: "changed", stock: byLot, message: "Stop lot tracking first" });
+    expect(await stopTracking(api, stock())).toEqual({ kind: "changed", stock: byLot, message: "Could not save, try again" });
+  });
+
+  it("that is a rule says what is on hand now all the same when that moved too", async () => {
+    const { api } = fakeApi([refusal(409, "This product is tracked by lot: receive into a lot")], now);
+    expect(await saveAdjustment(api, keys(), stock(), 11, received)).toEqual({ kind: "changed", stock: now, message: NOW });
+  });
+
+  it("of a start whose orders are as they were shows its own sentence", async () => {
+    const counting = stock({ tracked: false });
+    const { api } = fakeApi([refusal(409, "Another rule")], counting);
+    expect(await startTracking(api, counting, { counts: [] })).toEqual({ kind: "changed", stock: counting, message: "Another rule" });
   });
 
   it("whose new read fails asks to try again", async () => {

@@ -50,6 +50,11 @@ export const REASONS: { label: string; reasons: { reason: AdjustmentReason; labe
   },
 ];
 
+/** The reasons a variant's stock may be adjusted for. */
+export function adjustReasons({ lotsTracked }: Pick<ProductStockView, "lotsTracked">): typeof REASONS {
+  throw new Error(`Not written yet: ${lotsTracked}`);
+}
+
 const MAX_NOTE = 200;
 const NOTE_MESSAGE = `Use ${MAX_NOTE} characters or fewer.`;
 

@@ -36,12 +36,12 @@ public class Lots {
   @Transactional
   public Outcome receive(String subject, long variantId, Requests.LotReceipt input) {
     var caller = tenants.caller(subject);
-    var product = StockMoves.productOf(caller.tenantId(), variantId);
+    var product = moves.productOf(caller.tenantId(), variantId);
     var reason =
         StockRules.Reason.byHand(input.reason())
             .filter(StockRules.Reason::adds)
             .orElseThrow(() -> Refusal.field("reason", LotRules.GOODS_IN));
-    boolean fractional = StockMoves.fractional(product);
+    boolean fractional = moves.fractional(product);
     var quantity =
         within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
     var typed = LotRules.Identity.typed(input.code(), input.expiresOn());
@@ -71,7 +71,7 @@ public class Lots {
         StockRules.Reason.byHand(input.reason())
             .filter(r -> !r.adds())
             .orElseThrow(() -> Refusal.field("reason", LotRules.WRITTEN_OFF));
-    boolean fractional = StockMoves.fractional(of.product());
+    boolean fractional = moves.fractional(of.product());
     var quantity =
         within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
     var by = reason.change(quantity);
@@ -94,7 +94,7 @@ public class Lots {
   public Outcome count(String subject, long lotId, Requests.StockCount input) {
     var caller = tenants.caller(subject);
     var of = of(caller, lotId);
-    boolean fractional = StockMoves.fractional(of.product());
+    boolean fractional = moves.fractional(of.product());
     var counted = within("counted", () -> StockRules.total(input.counted(), fractional));
     return moveLot(
         caller,
@@ -112,10 +112,10 @@ public class Lots {
   /** A lot of the business by its id, not loaded, with its variant and the product, held. */
   private record OfLot(long lotId, long variantId, Product product) {}
 
-  private static OfLot of(Caller caller, long lotId) {
+  private OfLot of(Caller caller, long lotId) {
     long variantId =
-        StockLots.variantOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
-    return new OfLot(lotId, variantId, StockMoves.productOf(caller.tenantId(), variantId));
+        lots.variantOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
+    return new OfLot(lotId, variantId, moves.productOf(caller.tenantId(), variantId));
   }
 
   /** Moves one lot, loaded once its level is held, by what the rule makes of what is in it. */

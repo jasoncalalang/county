@@ -74,7 +74,7 @@ class StockMoves {
   }
 
   /** The product of a variant of the business, held for sharing: its tracking cannot change now. */
-  static Product productOf(long tenantId, long variantId) {
+  Product productOf(long tenantId, long variantId) {
     long productId =
         ProductVariant.productOf(tenantId, variantId).orElseThrow(Refusal::notFound);
     return Product.inTenant(tenantId, productId, PESSIMISTIC_READ).orElseThrow(Refusal::notFound);
@@ -85,7 +85,7 @@ class StockMoves {
   }
 
   /** Whether a quantity of the product may have decimals. */
-  static boolean fractional(Product product) {
+  boolean fractional(Product product) {
     return Unit.<Unit>findById(product.unitId).fractional;
   }
 

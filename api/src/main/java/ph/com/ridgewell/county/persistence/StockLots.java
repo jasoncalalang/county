@@ -38,7 +38,7 @@ class StockLots {
   }
 
   /** The variant a lot of the business is of. Only ids are read: the lot is loaded once held. */
-  static Optional<Long> variantOf(long tenantId, long lotId) {
+  Optional<Long> variantOf(long tenantId, long lotId) {
     return StockLot.getEntityManager()
         .createQuery(VARIANT, Long.class)
         .setParameter("tenant", tenantId)

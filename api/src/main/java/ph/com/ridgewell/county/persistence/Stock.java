@@ -103,11 +103,11 @@ public class Stock {
   @Transactional
   public Outcome adjust(String subject, long variantId, Requests.Adjustment input) {
     var caller = tenants.caller(subject);
-    var product = StockMoves.productOf(caller.tenantId(), variantId);
+    var product = moves.productOf(caller.tenantId(), variantId);
     var reason =
         StockRules.Reason.byHand(input.reason())
             .orElseThrow(() -> Refusal.field("reason", StockRules.BY_HAND));
-    boolean fractional = StockMoves.fractional(product);
+    boolean fractional = moves.fractional(product);
     var quantity =
         within("quantity", () -> StockRules.quantity(input.quantity(), fractional));
     var by = reason.change(quantity);
@@ -140,8 +140,8 @@ public class Stock {
   @Transactional
   public Outcome count(String subject, long variantId, Requests.StockCount input) {
     var caller = tenants.caller(subject);
-    var product = StockMoves.productOf(caller.tenantId(), variantId);
-    boolean fractional = StockMoves.fractional(product);
+    var product = moves.productOf(caller.tenantId(), variantId);
+    boolean fractional = moves.fractional(product);
     var counted = within("counted", () -> StockRules.total(input.counted(), fractional));
     var key =
         StockMoves.Key.of(input.idempotencyKey(), StockRules.Reason.COUNT, input.note());
@@ -167,8 +167,8 @@ public class Stock {
   @Transactional
   public Results.StockRow reorderPoint(String subject, long variantId, BigDecimal point) {
     var caller = tenants.caller(subject);
-    var product = StockMoves.productOf(caller.tenantId(), variantId);
-    boolean fractional = StockMoves.fractional(product);
+    var product = moves.productOf(caller.tenantId(), variantId);
+    boolean fractional = moves.fractional(product);
     var wanted =
         point == null ? null : within("reorderPoint", () -> StockRules.total(point, fractional));
     var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
@@ -185,9 +185,9 @@ public class Stock {
   }
 
   /** What was counted, by variant: each of the product's once, within the bounds of its unit. */
-  private static Map<Long, BigDecimal> counted(Product product, List<Requests.OpeningCount> counts) {
+  private Map<Long, BigDecimal> counted(Product product, List<Requests.OpeningCount> counts) {
     checkVariants(ProductVariant.idsOf(product), counts);
-    boolean fractional = StockMoves.fractional(product);
+    boolean fractional = moves.fractional(product);
     Map<Long, BigDecimal> counted = new HashMap<>();
     Map<String, String> errors = new LinkedHashMap<>();
     for (int i = 0; i < counts.size(); i++)

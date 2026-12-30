@@ -220,4 +220,58 @@ class PurchaseConcurrencyTest {
         .statusCode(200)
         .body("lines.baseUnitName", contains("Sack"));
   }
+
+  // K3
+  @Test
+  @TestSecurity(
+      user = "purchase-lock-unit-new",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-lock-unit-new")})
+  void aNewPurchaseOrderWaitsForTheUnitOfItsProductAndCapturesTheNewOne() throws Exception {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "purchase-lock-unit-new");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            holder -> onUnit(holder, s.shop().puto(), s.sack()),
+            true,
+            () ->
+                PurchaseApi.createOrder(
+                    PurchaseApi.order(
+                        s.supplier(),
+                        PurchaseApi.line(s.shop().plain(), s.crate(), 2, "10", "5"))))
+        .then()
+        .statusCode(201)
+        .body("lines.baseUnitName", contains("Sack"));
+  }
+
+  // K3
+  @Test
+  @TestSecurity(
+      user = "purchase-lock-unit-save",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-lock-unit-save")})
+  void aUnitChangeWaitsForThePurchaseOrderThatTakesItsProductAndIsRefused() throws Exception {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "purchase-lock-unit-save");
+    }
+    BlockedRequest.whileHeld(
+            source,
+            holder -> {
+              TestSql.rows(
+                  holder, "SELECT id FROM product WHERE id = ? FOR SHARE", s.shop().puto());
+              PurchaseFixtures.order(
+                  holder, s.tenant(), s.supplier(), s.shop().plain(), "draft");
+            },
+            true,
+            () ->
+                ProductUnitApiTest.save(
+                    s.shop().puto(),
+                    ProductUnitApiTest.change("Puto", ProductUnitApiTest.by(s.sack()), "0")))
+        .then()
+        .statusCode(409)
+        .body("detail", is("Unit cannot change once the product is on a purchase order"));
+  }
 }

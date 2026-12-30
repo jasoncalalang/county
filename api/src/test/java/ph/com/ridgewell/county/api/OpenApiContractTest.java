@@ -310,4 +310,21 @@ class OpenApiContractTest {
         }
       }
   }
+
+  /** Plan PI14, N1. */
+  @Test
+  void theSaveOfAProductSaysWhatKeepsItsUnit() {
+    String description =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getString("paths.'/api/products/{id}'.put.description");
+    assertNotNull(description);
+    assertTrue(description.contains("purchase order"), description);
+  }
 }

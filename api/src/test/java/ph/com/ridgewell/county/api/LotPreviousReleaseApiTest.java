@@ -31,6 +31,21 @@ class LotPreviousReleaseApiTest {
     return shop;
   }
 
+  /** The previous release delivers 7 of the 250 g: it lowers the level and names no lot. */
+  private static void deliverSeven(Connection c, StockShop s) throws SQLException {
+    long order = s.order(c, "delivered", StockShop.line(s.smallPack(), "7"));
+    TestSql.execute(
+        c, "UPDATE stock_level SET on_hand = on_hand - 7 WHERE variant_id = ?", s.small());
+    TestSql.execute(
+        c,
+        "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,order_id,"
+            + "actor_user_id,at) SELECT b.id, ?, -7, 7, 'delivered', ?, b.owner_user_id, now()"
+            + " FROM business b WHERE b.id = ?",
+        s.small(),
+        order,
+        s.tenant());
+  }
+
   // P1
   @Test
   @TestSecurity(
@@ -41,17 +56,7 @@ class LotPreviousReleaseApiTest {
     StockShop s;
     try (Connection c = source.getConnection()) {
       s = shop(c, "lot-previous-deliver");
-      long order = s.order(c, "delivered", StockShop.line(s.smallPack(), "7"));
-      TestSql.execute(
-          c, "UPDATE stock_level SET on_hand = on_hand - 7 WHERE variant_id = ?", s.small());
-      TestSql.execute(
-          c,
-          "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,order_id,"
-              + "actor_user_id,at) SELECT b.id, ?, -7, 7, 'delivered', ?, b.owner_user_id, now()"
-              + " FROM business b WHERE b.id = ?",
-          s.small(),
-          order,
-          s.tenant());
+      deliverSeven(c, s);
     }
     StockApi.ofProduct(s.tocino())
         .then()
@@ -66,6 +71,34 @@ class LotPreviousReleaseApiTest {
         .body("items.reason", contains("delivered", "received"))
         .body("items[0].lotId", nullValue());
     StockApi.openOrders(s.small()).then().statusCode(200);
+  }
+
+  // P1: 7 are left, all of them in A1. deploy/README.md asks for the two counts in this order.
+  @Test
+  @TestSecurity(
+      user = "lot-previous-count",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-previous-count")})
+  void aCountOfTheLotLeavesTheShortageAndACountOfTheVariantAfterItClearsIt()
+      throws SQLException {
+    StockShop s;
+    try (Connection c = source.getConnection()) {
+      s = shop(c, "lot-previous-count");
+      deliverSeven(c, s);
+    }
+    int lot = LotApi.list(s.small()).path("items[0].id");
+    LotApi.count(lot, "7", "10")
+        .then()
+        .statusCode(201)
+        .body("lot.onHand", is(7))
+        .body("level.onHand", is(4))
+        .body("level.withoutLot", is(-3));
+    StockApi.count(s.small(), "7", "4")
+        .then()
+        .statusCode(201)
+        .body("level.onHand", is(7))
+        .body("level.withoutLot", is(0));
+    assertEquals(List.of("A1 null 7"), LotApi.lots(s.small()));
   }
 
   // P2

@@ -109,4 +109,15 @@ final class PurchaseApi {
     body.put("revision", revision);
     return send("POST", "purchase-orders/" + id + "/order", body);
   }
+
+  static Response closeOrder(long id) {
+    return send("POST", "purchase-orders/" + id + "/close", Map.of());
+  }
+
+  /** The id of a purchase order that was made as it was sent and then ordered. */
+  static long orderedId(Map<String, Object> body) {
+    long id = orderId(body);
+    placeOrder(id, 1).then().statusCode(200);
+    return id;
+  }
 }

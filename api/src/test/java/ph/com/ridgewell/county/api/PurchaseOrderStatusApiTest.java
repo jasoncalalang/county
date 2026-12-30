@@ -7,8 +7,10 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.PurchaseApi.closeOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.order;
 import static ph.com.ridgewell.county.api.PurchaseApi.orderId;
+import static ph.com.ridgewell.county.api.PurchaseApi.orderedId;
 import static ph.com.ridgewell.county.api.PurchaseApi.placeOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.readOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.saveSupplier;
@@ -164,5 +166,34 @@ class PurchaseOrderStatusApiTest {
     assertEquals(before, stored(s));
     saveSupplier(s.supplier(), with(supplier("Acme"), "active", true)).then().statusCode(200);
     placeOrder(id, 1).then().statusCode(200);
+  }
+
+  // P9
+  @Test
+  @TestSecurity(
+      user = "po-closed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-closed")})
+  void anOrderedOneIsClosedOnceAndADraftIsNot() throws SQLException {
+    var s = shop("po-closed");
+    long draft = orderId(order(s.supplier(), s.tenSacks()));
+    long id = orderedId(order(s.supplier(), s.tenSacks()));
+    clock.pin(LATER);
+    closeOrder(id)
+        .then()
+        .statusCode(200)
+        .body("status", is("closed"))
+        .body("number", is(2))
+        .body("supplierName", is("Acme"))
+        .body("orderedAt", is("2027-01-05T02:00:00Z"))
+        .body("closedAt", is("2027-01-06T01:30:00Z"));
+    assertEquals(owner(s), AuditRows.id(row(id), "closed_by_user_id"));
+    logged("purchase_order_closed", 2);
+    var before = stored(s);
+    refused(closeOrder(id), "This purchase order is now closed");
+    refused(placeOrder(id, 1), "This purchase order is now closed");
+    refused(closeOrder(draft), "This purchase order is now draft");
+    closeOrder(Long.MAX_VALUE).then().statusCode(404);
+    assertEquals(before, stored(s));
   }
 }

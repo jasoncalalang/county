@@ -37,8 +37,8 @@ class AuditCoverageTest {
 
   @Test
   void theMutationsNotRecordedAreRecordedElsewhereButForTheOneThatMakesTheBusiness() {
-    assertEquals(61, mutations().size());
-    assertEquals(46, AuditTable.RECORDED.size());
+    assertEquals(62, mutations().size());
+    assertEquals(47, AuditTable.RECORDED.size());
     var reasons = AuditTable.NOT_RECORDED.values();
     assertEquals(4, reasons.stream().filter(AuditTable.ORDER_HISTORY::equals).count());
     assertEquals(3, reasons.stream().filter(AuditTable.DELIVERY_REPORT::equals).count());

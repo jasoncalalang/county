@@ -1088,7 +1088,8 @@ class StaffAccessApiTest {
           "PUT suppliers/{id}",
           "POST purchase-orders",
           "GET purchase-orders/{id}",
-          "POST purchase-orders/{id}/order");
+          "POST purchase-orders/{id}/order",
+          "POST purchase-orders/{id}/close");
 
   @Test
   void everyOperationOfPurchasingIsInItsWalk() {

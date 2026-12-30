@@ -148,4 +148,27 @@ class PurchaseIsolationTest {
     assertEquals(ofB, stored(b));
     PurchaseApi.placeOrder(b.draft(), 1).then().statusCode(200);
   }
+
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-closed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-closed")})
+  void aPurchaseOrderOfAnotherBusinessIsNotClosed() throws SQLException {
+    var b = buyer("purchase-iso-closed", "Acme");
+    var a = another();
+    long ofA = ordered(a);
+    var before = stored(a);
+    notFound(PurchaseApi.closeOrder(ofA));
+    assertEquals(before, stored(a));
+    PurchaseApi.closeOrder(ordered(b)).then().statusCode(200);
+  }
+
+  /** One more purchase order of a business, ordered; its id. */
+  private long ordered(Buyer b) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return PurchaseFixtures.order(
+          c, b.shop().tenant(), b.supplier(), b.shop().small(), "ordered");
+    }
+  }
 }

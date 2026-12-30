@@ -53,7 +53,7 @@ public class SellingUnits {
   private static final String PRODUCT_OF =
       "select v.productId from ProductVariant v"
           + " join SellingUnit s on s.tenantId = v.tenantId and s.variantId = v.id"
-          + " where v.tenantId = :tenant and s.id = :id";
+          + " where v.tenantId = :tenant and s.id = :id and s.price > 0";
 
   /** Gives a new variant its base selling unit, on its product's unit. */
   void addBase(Product product, ProductVariant variant, BigDecimal price) {
@@ -145,7 +145,10 @@ public class SellingUnits {
     return saved;
   }
 
-  /** The product a selling unit of the business is of, which never changes, so no lock is needed; or 404. */
+  /**
+   * The product a selling unit of the business is of, which never changes, so no lock is needed; or
+   * 404, also for a unit that never had a price: whoever holds a link learns nothing of it.
+   */
   long productOf(long tenantId, long id) {
     return SellingUnit.getEntityManager()
         .createQuery(PRODUCT_OF, Long.class)

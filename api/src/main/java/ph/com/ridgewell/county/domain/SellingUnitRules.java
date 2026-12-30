@@ -24,6 +24,6 @@ public final class SellingUnitRules {
 
   /** Whether a selling unit's stored price is none: it was never on sale. */
   public static boolean unpriced(BigDecimal price) {
-    throw new UnsupportedOperationException();
+    return price.signum() == 0;
   }
 }

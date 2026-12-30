@@ -1,7 +1,6 @@
 package ph.com.ridgewell.county.api;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.OptBoolean;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
@@ -226,7 +225,7 @@ public final class Inputs {
       @NotNull BigDecimal quantity,
       @Size(max = LotRules.MAX_CODE) @Storable String code,
       @Schema(description = "The last day it is good, null for none")
-          @JsonFormat(lenient = OptBoolean.FALSE)
+          @JsonDeserialize(using = DayDeserializer.class)
           LocalDate expiresOn,
       @Size(max = StockRules.MAX_NOTE) @Storable String note,
       @NotNull UUID idempotencyKey) {

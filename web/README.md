@@ -41,6 +41,7 @@ cover the wiring. Code that reads time takes a `now` argument.
 | `lib/dashboard/invitations.ts`, `app/setup/` | Set-up for someone who was invited: "Signed in as {email}" and Sign out, then one card per open invitation ("{business} invited you to join as staff", the name as text) with Join, above the set-up form. `loadInvitations` reads `GET /invitations` and answers none on a 404 (an older API), so no card and no error show. `joinFailure`: a 409 goes to Orders, a 404 says "This invitation is no longer open" and drops the card, anything else says "Could not join, try again". |
 | `lib/auth/` | The token refresh decision (`refresh.ts`), from a `now` argument and an injected refresh call; `auth.ts` only wires it. |
 | `app/setup/`, `app/page.tsx` | Set-up after the first sign-in, and the sign-in page. |
+| `app/_brand/county-logo.svg`, `app/icon.svg`, `app/favicon.ico`, `app/apple-icon.png`, `lib/brand.ts` | county's logo (UI5), on the sign-in page, and its symbol: in the app bar and the tab icon of every page. Next.js links the three icon files by their names; the reseller's pages link `ICON_PATH` themselves. `lib/brand.test.ts` keeps an SVG free of scripts, links and metadata. The ICO (16 and 32 px, transparent) and the Apple icon (180 px on white, no alpha) were drawn from `icon.svg` and are redrawn by hand when it changes. |
 | `app/tokens.css` | Design tokens (UI design, section 3). The order page repeats them; a test keeps them equal. |
 
 ## Local development

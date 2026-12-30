@@ -1,6 +1,7 @@
 // The reseller's pages (interface design, section 7). Every page is a full HTML document with
 // the stylesheet and the optional script inlined; every action is a link or a form post.
 import type { CatalogView, DiscrepancyView, OrderView, QuoteStatus, QuoteSummaryView, QuoteView } from "../api-types";
+import { ICON_PATH } from "../brand";
 import { DISCREPANCY_STATUS_LABEL } from "../discrepancy";
 import { formatClock, formatMoney, formatShortDate, manilaClock, manilaDate, QUOTE_STATUS_LABEL, quoteNumber, STATUS_LABEL, type Status } from "../format";
 import { lineName } from "../items";
@@ -10,7 +11,7 @@ import { ORDER_PAGE_SCRIPT } from "./script";
 import { ORDER_PAGE_CSS } from "./styles";
 
 export function page(title: string, body: Html, withScript = true): string {
-  return `<!doctype html>${html`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>${title}</title><style>${raw(ORDER_PAGE_CSS)}</style></head><body>${body}${withScript ? html`<script>${raw(ORDER_PAGE_SCRIPT)}</script>` : ""}</body></html>`}`;
+  return `<!doctype html>${html`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><link rel="icon" href="${ICON_PATH}" type="image/svg+xml"><title>${title}</title><style>${raw(ORDER_PAGE_CSS)}</style></head><body>${body}${withScript ? html`<script>${raw(ORDER_PAGE_SCRIPT)}</script>` : ""}</body></html>`}`;
 }
 
 function badge(status: Status): Html {

@@ -2,11 +2,13 @@
 // The dashboard frame: app bar, navigation with the placed-order count, toasts, and the
 // business and role every page works on. A signed-in user without a business is sent to /setup,
 // when they sign in and on every poll, so a removed staff member leaves within 30 seconds.
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { BusinessView, MeView, OrderCountsView } from "@/lib/api-types";
+import { ICON_PATH } from "@/lib/brand";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
 import { navFor, roleOf, type Role } from "@/lib/dashboard/roles";
@@ -109,7 +111,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <>
       <header className={ui.appBar}>
         <div className={ui.appBarInner}>
-          <span className={ui.business}>{business?.name ?? "county"}</span>
+          <span className={ui.identity}>
+            <Image src={ICON_PATH} alt="" width={24} height={24} loading="eager" />
+            <span className={ui.business}>{business?.name ?? "county"}</span>
+          </span>
           <nav className={ui.nav} aria-label="Dashboard">
             {(business && role ? navFor({ tenant: business, role: apiRole }) : []).map((item) => {
               const current = pathname === item.href || pathname.startsWith(`${item.href}/`);

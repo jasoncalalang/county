@@ -89,12 +89,14 @@ Money and quantities use `font-variant-numeric: tabular-nums`.
 
 No shadows except on the open dialog. No icons in v1; the few glyphs are
 typographic: `‹ ›` on the date picker, `×` on dismiss, `←` on back links.
+The one exception is county's own mark: the logo on the sign-in page, and
+its symbol in the app bar and as the icon of the browser tab.
 
 ## 4. Dashboard components
 
 | Component | Shape | Notes |
 |---|---|---|
-| App bar | Business name on the left, navigation in the middle, Sign out on the right. 56 px tall. | Below 900 px the navigation becomes a horizontally scrolling row under the bar. |
+| App bar | The county symbol, 24 px, then the business name, on the left, navigation in the middle, Sign out on the right. 56 px tall. | Below 900 px the navigation becomes a horizontally scrolling row under the bar. |
 | Navigation | Orders, Production run, Resellers, Products, Settings | Active item in `accent` with a 2 px underline. |
 | Page header | `title`, then the page's control row | Control row holds the date picker or the Add button. |
 | Date picker | `‹` Wed, 5 Nov 2026 `›` plus a native date input | Arrows step to the previous or next configured delivery day. |
@@ -135,8 +137,8 @@ It shares the colour and type tokens and nothing else.
 
 ### 6.1 Sign in `/`
 
-Centred card: "county", "Sign in to your business", one primary button
-**Continue with Google**. Nothing else. Below 480 px the card fills the
+Centred card: the county logo, 56 px tall and named "county", "Sign in to
+your business", one primary button **Continue with Google**. Nothing else. Below 480 px the card fills the
 width.
 
 ### 6.2 Set up your business `/setup`
@@ -306,7 +308,8 @@ change by asking the API, and a primary **Save**. A `small` success line
   the script runs; without it, the cancel route shows a one-button
   confirmation page.
 - Page budget: HTML plus inline CSS under 50 KB, no images, no fonts, one
-  optional script under 2 KB.
+  optional script under 2 KB. The page links the county tab icon, which the
+  browser asks for on its own, outside the 50 KB.
 
 ### 7.2 Validation re-render
 

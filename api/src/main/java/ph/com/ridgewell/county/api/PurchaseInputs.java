@@ -25,6 +25,7 @@ public final class PurchaseInputs {
 
   private static final String CONTAINS =
       "Use a whole number from 1 to " + SellingUnitRules.MAX_CONTAINS;
+  private static final String REVISION = "Use the revision that was read";
 
   /** A new supplier. Only its name is needed. */
   public record Supplier(
@@ -98,8 +99,21 @@ public final class PurchaseInputs {
     }
   }
 
-  /** The draft that is ordered, as the owner's screen showed it. */
-  public record PurchaseOrderRevision(@NotNull @Positive Integer revision) {}
+  /**
+   * The draft that is ordered, as the owner's screen showed it. Its revision is read as {@code
+   * contains} is: 1.9 would be taken as 1, and order that.
+   */
+  public record PurchaseOrderRevision(
+      @NotNull(message = REVISION)
+          @Min(value = 1, message = REVISION)
+          @Max(value = Integer.MAX_VALUE, message = REVISION)
+          @Digits(integer = 10, fraction = 0, message = REVISION)
+          @Schema(type = SchemaType.INTEGER, format = "int32")
+          BigDecimal revision) {
+    int shown() {
+      return revision.intValueExact();
+    }
+  }
 
   /** The whole of a draft: a date or a note left out is none, and the lines are all of them. */
   public record PurchaseOrderEdit(

@@ -1866,9 +1866,11 @@ components:
       - revision
       properties:
         revision:
-          type: integer
           format: int32
-          exclusiveMinimum: 0
+          type: integer
+          multipleOf: 1
+          maximum: 2147483647
+          minimum: 1
     PurchaseOrderRowView:
       type: object
       properties:

@@ -106,7 +106,7 @@ public class OwnerPurchaseOrderResource {
   @Operation(description = "Orders the draft of this revision; another one is a 409")
   public PurchaseViews.PurchaseOrder order(
       @PathParam("id") long id, @NotNull @Valid PurchaseInputs.PurchaseOrderRevision input) {
-    return PurchaseViews.order(orders.order(subject(), id, input.revision()));
+    return PurchaseViews.order(orders.order(subject(), id, input.shown()));
   }
 
   @Requires(Access.OWNER)

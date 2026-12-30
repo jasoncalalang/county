@@ -19,7 +19,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
-/** The lots of one business, the owner and the staff of another, and a reseller (plan PI12, I1, Z2). */
+/** The lots of one business, the owner and the staff of another, and a reseller (plan PI12, I1, I2, Z2, RS2). */
 @QuarkusTest
 class LotIsolationTest {
   @Inject AgroalDataSource source;
@@ -85,11 +85,13 @@ class LotIsolationTest {
     for (long variant : new long[] {a.shop().small(), Long.MAX_VALUE}) {
       notFound(LotApi.list(variant));
       notFound(LotApi.receive(variant, "received", "5", "A1", "2027-02-20"));
+      notFound(LotApi.sort(variant, "2", "A1", "2027-02-20"));
     }
     assertEquals(ofA, stored(a));
     assertEquals(ofB, stored(b));
     LotApi.receive(b.shop().small(), "received", "5", "A1", "2027-02-20").then().statusCode(201);
-    assertEquals(List.of("A1 2027-02-20 15"), LotApi.lots(b.shop().small()));
+    LotApi.sort(b.shop().small(), "2", "A1", "2027-02-20").then().statusCode(201);
+    assertEquals(List.of("A1 2027-02-20 17"), LotApi.lots(b.shop().small()));
     assertEquals(ofA, stored(a));
   }
 
@@ -121,7 +123,7 @@ class LotIsolationTest {
     assertEquals(ofA, stored(a));
   }
 
-  /** The six operations of lots, each with a body it would take from a member. */
+  /** The operations of lots, each with a body it would take from a member. */
   private static List<Response> calls(Lots of, String bearer) {
     Supplier<RequestSpecification> as =
         () ->
@@ -130,7 +132,8 @@ class LotIsolationTest {
                 .contentType("application/json")
                 .header("Authorization", "Bearer " + bearer);
     String product = "/api/products/" + of.shop().tocino() + "/lot-tracking/";
-    String variant = "/api/stock/" + of.shop().small() + "/lots";
+    String stock = "/api/stock/" + of.shop().small();
+    String variant = stock + "/lots";
     String lot = "/api/lots/" + of.lot();
     var key = UUID.randomUUID();
     return List.of(
@@ -140,6 +143,9 @@ class LotIsolationTest {
         as.get()
             .body(LotApi.receipt("received", "5", "A1", "2027-02-20", null, key))
             .post(variant),
+        as.get()
+            .body(LotApi.sorting("2", "A1", "2027-02-20", null, key))
+            .post(stock + "/sorts"),
         as.get().body(StockApi.adjustment("lost", "1", null, key)).post(lot + "/removals"),
         as.get().body(StockApi.counted("9", "10", null, key)).post(lot + "/counts"));
   }

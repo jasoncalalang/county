@@ -885,6 +885,7 @@ class StaffAccessApiTest {
       List.of(
           "GET stock/{variantId}/lots",
           "POST stock/{variantId}/lots",
+          "POST stock/{variantId}/sorts",
           "POST lots/{lotId}/removals",
           "POST lots/{lotId}/counts");
 
@@ -894,14 +895,14 @@ class StaffAccessApiTest {
     var walked = new TreeSet<>(LOTS);
     walked.addAll(LOT_SWITCHES);
     var ofLots = new TreeSet<>(AccessTable.LEVELS.keySet());
-    ofLots.removeIf(operation -> !operation.contains("lot"));
+    ofLots.removeIf(operation -> !operation.contains("lot") && !operation.contains("/sorts"));
     assertEquals(ofLots, walked);
   }
 
-  /** Tracks the world's variant by lot, with 10 of it in its lot. */
+  /** Tracks the world's variant by lot, with 10 of it in its lot and 5 in none. */
   private void trackByLot(World w) throws SQLException {
     try (Connection c = source.getConnection()) {
-      StockShop.track(c, w.variant, "10");
+      StockShop.track(c, w.variant, "15");
       StockShop.lots(c, w.product);
       TestSql.execute(c, "UPDATE stock_lot SET on_hand = 10 WHERE id = ?", w.lot);
     }

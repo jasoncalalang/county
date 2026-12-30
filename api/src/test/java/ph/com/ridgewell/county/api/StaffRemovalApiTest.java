@@ -228,7 +228,7 @@ class StaffRemovalApiTest {
     // The lots have their own walk, in StaffAccessApiTest.
     var operations =
         AccessTable.LEVELS.keySet().stream()
-            .filter(o -> o.contains("stock") && !o.contains("/lots"))
+            .filter(o -> o.contains("stock") && !o.contains("/lots") && !o.contains("/sorts"))
             .toList();
     assertEquals(9, operations.size());
     for (String operation : operations) {

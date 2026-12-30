@@ -30,7 +30,7 @@ class StockRulesTest {
     assertEquals(
         List.of(
             "opening", "count", "received", "returned", "damaged", "spoiled", "lost", "own_use",
-            "delivered"),
+            "delivered", "lotted"),
         Arrays.stream(Reason.values()).map(Reason::wire).toList());
     assertEquals(
         List.of(

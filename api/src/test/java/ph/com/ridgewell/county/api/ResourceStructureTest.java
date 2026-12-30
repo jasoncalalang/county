@@ -235,6 +235,7 @@ class ResourceStructureTest {
     areas.put("products/{id}/stock", "OwnerStockResource");
     areas.put("products/{id}/lot-tracking", "OwnerLotResource");
     areas.put("stock/{variantId}/lots", "OwnerLotResource");
+    areas.put("stock/{variantId}/sorts", "OwnerLotResource");
     areas.put("stock", "OwnerStockResource");
     areas.put("lots", "OwnerLotResource");
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
@@ -415,6 +416,7 @@ class ResourceStructureTest {
             "POST products/{id}/lot-tracking/stop",
             "GET stock/{variantId}/lots",
             "POST stock/{variantId}/lots",
+            "POST stock/{variantId}/sorts",
             "POST lots/{lotId}/removals",
             "POST lots/{lotId}/counts"),
         operations("OwnerLotResource"));

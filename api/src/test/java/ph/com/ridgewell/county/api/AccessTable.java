@@ -51,6 +51,7 @@ final class AccessTable {
           "POST stock/{variantId}/counts",
           "GET stock/{variantId}/lots",
           "POST stock/{variantId}/lots",
+          "POST stock/{variantId}/sorts",
           "POST lots/{lotId}/removals",
           "POST lots/{lotId}/counts",
           "GET price-tiers",
@@ -166,6 +167,8 @@ final class AccessTable {
           StockApi.adjustment("received", "5", "Walk", UUID.randomUUID());
       case "POST stock/{variantId}/lots" ->
           LotApi.receipt("received", "5", "Walk", null, "Walk", UUID.randomUUID());
+      case "POST stock/{variantId}/sorts" ->
+          LotApi.sorting("5", "Walk", null, "Walk", UUID.randomUUID());
       case "POST lots/{lotId}/removals" ->
           StockApi.adjustment("damaged", "5", "Walk", UUID.randomUUID());
       // What the walk's lot holds once 5 were removed from its 10.

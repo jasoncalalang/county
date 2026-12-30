@@ -703,6 +703,7 @@ public final class Views {
                 "lot_corrected",
                 "reorder_point_changed",
                 "recipe_saved",
+                "recipe_removed",
                 "reseller_tier_changed",
                 "reseller_created",
                 "reseller_updated",

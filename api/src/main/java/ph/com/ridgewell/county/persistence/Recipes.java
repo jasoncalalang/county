@@ -79,6 +79,34 @@ public class Recipes {
     return saved;
   }
 
+  /** Removes the recipe of a product's variant with its lines: nothing is done for none. */
+  @Transactional
+  public void remove(String subject, long productId, long variantId) {
+    var caller = tenants.caller(subject);
+    var product =
+        Product.inTenant(caller.tenantId(), productId, PESSIMISTIC_WRITE)
+            .orElseThrow(Refusal::notFound);
+    var made = ProductVariant.of(product, variantId).orElseThrow(Refusal::notFound);
+    var before = view(product, made);
+    of(made)
+        .ifPresent(
+            recipe -> {
+              clear(recipe);
+              recipe.delete();
+            });
+    Recipe.flush();
+    auditLog.recordIfChanged(
+        caller,
+        Times.now(clock),
+        Audit.Action.RECIPE_REMOVED,
+        Audit.Target.variant(productId, variantId),
+        AuditChanges.recipe(before, view(product, made)));
+  }
+
+  private static void clear(Recipe recipe) {
+    RecipeLine.delete("tenantId = ?1 and recipeId = ?2", recipe.tenantId, recipe.id);
+  }
+
   private static long productOf(long tenant, long variantId) {
     return ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
   }
@@ -121,7 +149,7 @@ public class Recipes {
     recipe.variantId = made.id;
     recipe.yield = yield;
     recipe.persist();
-    RecipeLine.delete("tenantId = ?1 and recipeId = ?2", recipe.tenantId, recipe.id);
+    clear(recipe);
     for (var line : lines) {
       var row = new RecipeLine();
       row.tenantId = recipe.tenantId;

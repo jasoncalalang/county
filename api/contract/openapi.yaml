@@ -82,6 +82,7 @@ components:
           - lot_corrected
           - reorder_point_changed
           - recipe_saved
+          - recipe_removed
           - reseller_tier_changed
           - reseller_created
           - reseller_updated
@@ -4239,6 +4240,32 @@ paths:
         "400":
           description: Bad Request
       summary: Save
+      security:
+      - SecurityScheme: []
+    delete:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: "No Content, also when there was none"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Remove
       security:
       - SecurityScheme: []
     get:

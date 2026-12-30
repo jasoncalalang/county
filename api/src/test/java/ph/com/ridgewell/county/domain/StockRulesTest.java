@@ -212,11 +212,4 @@ class StockRulesTest {
           () -> StockRules.adjusted(d(none), Reason.LOST, d("1")));
     assertEquals(d("-2"), StockRules.adjusted(d("-5"), Reason.RECEIVED, d("3")));
   }
-
-  // R4
-  @Test
-  void aDeliveryIsNeverRefusedAndMayLeaveLessThanNothing() {
-    assertEquals(d("3"), StockRules.delivered(d("30"), d("27")));
-    assertEquals(d("-10008999"), StockRules.delivered(d("0"), d("10008999")));
-  }
 }

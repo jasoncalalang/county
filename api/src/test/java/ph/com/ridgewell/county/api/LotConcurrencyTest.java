@@ -12,7 +12,9 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -124,5 +126,71 @@ class LotConcurrencyTest {
         .then()
         .statusCode(201)
         .body("lot.onHand", is(9));
+  }
+
+  // K1
+  @Test
+  @TestSecurity(
+      user = "lot-deliver-waits",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-deliver-waits")})
+  void aDeliveryThatWaitedForAReceiptTakesWhatCameIn() throws Exception {
+    var s = shop("lot-deliver-waits");
+    long order;
+    long lot;
+    try (Connection c = source.getConnection()) {
+      lot = StockShop.lot(c, s.small(), "A1", "2027-02-20", "3");
+      order = s.order(c, "confirmed", StockShop.line(s.smallPack(), "8"));
+    }
+    BlockedRequest.whileHeld(
+            source,
+            c -> {
+              hold(c, s.small());
+              TestSql.execute(
+                  c, "UPDATE stock_level SET on_hand = 13 WHERE variant_id = ?", s.small());
+              TestSql.execute(c, "UPDATE stock_lot SET on_hand = 13 WHERE id = ?", lot);
+            },
+            true,
+            () -> StockApi.onOrder(order, "deliver"))
+        .then()
+        .statusCode(200);
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("A1 -8 5"), StockShop.deliveredOf(c, order));
+    }
+    assertEquals(List.of("A1 2027-02-20 5"), LotApi.lots(s.small()));
+  }
+
+  // K2
+  @Test
+  @TestSecurity(
+      user = "lot-deliver-two",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-deliver-two")})
+  void twoDeliveriesAtOnceTakeALotOnceAndNoMoreThanItHas() throws Exception {
+    var s = shop("lot-deliver-two");
+    long one;
+    long two;
+    try (Connection c = source.getConnection()) {
+      StockShop.lot(c, s.small(), "A1", "2027-02-20", "10");
+      one = s.order(c, "confirmed", StockShop.line(s.smallPack(), "8"));
+      two = s.order(c, "confirmed", StockShop.line(s.smallPack(), "8"));
+    }
+    for (Response answer :
+        BlockedRequest.whileHeldByAll(
+            source,
+            c -> hold(c, s.small()),
+            true,
+            List.of(
+                () -> StockApi.onOrder(one, "deliver"), () -> StockApi.onOrder(two, "deliver"))))
+      answer.then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("received 10 10", "delivered -8 2", "delivered -2 0", "delivered -6 -6"),
+          StockShop.movements(c, s.small()));
+      Set<String> taken = new HashSet<>(StockShop.deliveredOf(c, one));
+      taken.addAll(StockShop.deliveredOf(c, two));
+      assertEquals(Set.of("A1 -8 2", "A1 -2 0", "none -6 -6"), taken);
+    }
+    assertEquals(List.of(), LotApi.lots(s.small()));
   }
 }

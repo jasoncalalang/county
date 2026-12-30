@@ -144,6 +144,20 @@ record StockShop(
         .toList();
   }
 
+  /** What a delivery moved, in that order, as {@code "lot change on-hand-after"}. */
+  static List<String> deliveredOf(Connection c, long order) throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT coalesce(t.code, 'none') || ' ' || trim_scale(m.change) || ' ' ||"
+                + " trim_scale(m.on_hand_after) AS m FROM stock_movement m LEFT JOIN stock_lot t"
+                + " ON t.id = m.lot_id WHERE m.order_id = ? AND m.reason = 'delivered' ORDER BY"
+                + " m.id",
+            order)
+        .stream()
+        .map(row -> (String) row.get("m"))
+        .toList();
+  }
+
   /** Everything a stock operation could write in this business. */
   List<Object> stored(Connection c) throws SQLException {
     List<Object> stored = new ArrayList<>();

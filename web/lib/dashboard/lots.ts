@@ -1,6 +1,7 @@
 import type { LotDetailView, LotView, OrderLotView, ProductView, StockMovementView, StockRowView } from "../api-types";
 import { formatDate } from "../format";
-import { stockActions, stockPath } from "./stock";
+import { hasStatus } from "./errors";
+import { stockActions, stockName, stockPath } from "./stock";
 
 // What the screens say of the lots of a variant (plan PI12). The forms that change them are in
 // lot-forms.ts. Whether a lot is expired is the API's word: nothing here reads a clock.
@@ -47,39 +48,43 @@ export const receivePath = (row: Pick<StockRowView, "id" | "productId" | "lotsTr
 
 /** The days ahead that the expiring list may look. */
 export const EXPIRING_DAYS = [7, 30, 60, 90];
+const USUAL_DAYS = 30;
 
-export function expiringDays(text: string | null): number {
-  throw new Error(`Not built: ${text}`);
-}
+/** The days the address asks for; anything the page does not offer is the usual ones. */
+export const expiringDays = (text: string | null): number => EXPIRING_DAYS.find((days) => String(days) === text) ?? USUAL_DAYS;
 
-export function expiringPath(days: number): string {
-  throw new Error(`Not built: ${days}`);
-}
+export const expiringPath = (days: number): string => (days === USUAL_DAYS ? "/stock/expiring" : `/stock/expiring?days=${days}`);
 
+/** What is expired, and then what will be, without a part that has nothing in it. */
 export function expiringGroups(lots: LotDetailView[]): { title: string; lots: LotDetailView[] }[] {
-  throw new Error(`Not built: ${lots.length}`);
+  return [
+    { title: "Expired", lots: lots.filter(({ expired }) => expired) },
+    { title: "Expires soon", lots: lots.filter(({ expired }) => !expired) },
+  ].filter((group) => group.lots.length > 0);
 }
 
-export function shownOf(shown: number, count: number, what: string): string | null {
-  throw new Error(`Not built: ${shown} ${count} ${what}`);
-}
+/** That a list is only the first of all there is, or null. */
+export const shownOf = (shown: number, count: number, what: string): string | null => (count > shown ? `The first ${shown} of ${count} ${what}.` : null);
 
-export function expiringFailure(error: unknown): string | null {
-  throw new Error(`Not built: ${error}`);
-}
+/** What the expiring list says of an API release that has none; any other failure is said elsewhere. */
+export const expiringFailure = (error: unknown): string | null => (hasStatus(error, 404) ? "The expiring list is not available yet. Try again in a few minutes." : null);
 
-export function beforeExpiry({ expired }: Pick<StockRowView, "expired">): boolean {
-  throw new Error(`Not built: ${expired}`);
-}
+/** Whether the API is of a release before the expiring list: it has no sort, no page of a lot and no correction either. */
+export const beforeExpiry = ({ expired }: Pick<StockRowView, "expired">): boolean => expired === undefined;
 
-export function maySort({ expired }: Pick<StockRowView, "lotsTracked" | "withoutLot" | "expired">): boolean {
-  throw new Error(`Not built: ${expired}`);
-}
+/** Whether there is anything to sort into a lot. */
+export const maySort = (row: Pick<StockRowView, "lotsTracked" | "withoutLot" | "expired">): boolean =>
+  Boolean(row.lotsTracked) && !beforeExpiry(row) && (row.withoutLot ?? 0) > 0;
 
-export function lotPath({ expired }: Pick<StockRowView, "expired">, { id }: Pick<LotView, "id">): string | null {
-  throw new Error(`Not built: ${expired} ${id}`);
-}
+/** A lot's own page, or null when the API has none. */
+export const lotPath = (row: Pick<StockRowView, "expired">, { id }: Pick<LotView, "id">): string | null => (beforeExpiry(row) ? null : `/stock/lots/${id}`);
 
+/** What an order was delivered from: "5 Pack" of a variant, from a lot or from the goods in none. */
 export function orderLots(lots: OrderLotView[]): { name: string; lot: string; lotId: number | null; quantity: string }[] {
-  throw new Error(`Not built: ${lots.length}`);
+  return lots.map((each) => ({
+    name: stockName(each),
+    lot: movedLot({ lotId: each.lotId, lotCode: each.code, lotExpiresOn: each.expiresOn }) ?? "Without a lot",
+    lotId: each.lotId,
+    quantity: `${each.quantity} ${each.unitName}`,
+  }));
 }

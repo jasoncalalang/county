@@ -376,7 +376,8 @@ class ProductionApiTest {
     for (String key : new String[] {null, "null", "\"12.75\""})
       refused.put(with(rightful, "idempotencyKey", key), "idempotencyKey");
     for (String day :
-        new String[] {"\"\"", "\"2027-02-30\"", "\"14/02/2027\"", "\"+12027-02-14\"", "20270214"})
+        // PostgreSQL has no year 0: it would be kept as another day than the one sent.
+        new String[] {"\"\"", "\"0000-01-01\"", "\"2027-02-30\"", "\"14/02/2027\"", "\"+12027-02-14\"", "20270214"})
       refused.put(and(rightful, "forDate", day), "forDate");
     var before = stored(s);
     for (var each : refused.entrySet()) {
@@ -571,7 +572,7 @@ class ProductionApiTest {
     assertEquals(before, stored(s));
 
     // It moves no stock, so it has no range: the year is only compared with a day's.
-    for (String any : List.of("0000-01-01", "9999-12-31")) {
+    for (String any : List.of("0001-01-01", "9999-12-31")) {
       String run = and(made(s.small(), "1"), "forDate", "\"" + any + "\"");
       ProductionApi.record(run).then().statusCode(201).body("forDate", is(any));
       ProductionApi.record(run).then().statusCode(200).body("forDate", is(any));

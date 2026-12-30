@@ -4955,3 +4955,40 @@ test("phone: a quote, its refusal, a report's form, its refusal and the report f
   await expectFits(page, "the filed report");
   await page.context().close();
 });
+
+test("phone: a name, a label and a unit with no space do not widen a dashboard page", async ({ browser, baseURL, request }) => {
+  const link = await wideBusiness(request);
+  const tier = (await (await request.post(`${API}/price-tiers`, { headers: OWNER, data: { name: "Gold" } })).json()) as { id: number };
+  const confirmed = await placeOrder(request, link, [[WIDE_NAME, 9999]]);
+  const reported = await placeOrder(request, link, [[WIDE_NAME, 9999]]);
+  await confirmOrder(request, confirmed);
+  await confirmOrder(request, reported);
+  await deliverOrder(request, reported);
+  await fileReport(request, reported, [[WIDE_NAME, 1]], "Most of it is missing");
+  const quoteId = await draftQuote(request, [[WIDE_NAME, 9999]]);
+  const entry = { action: "selling_unit_created", productName: WIDE_NAME, variantLabel: WIDE_LABEL, sellingUnitUnit: WIDE_UNIT };
+  expect((await request.post(`${API}/__audit`, { data: { entries: [entry] } })).status()).toBe(204);
+
+  const page = await signedIn(browser, baseURL!, PHONE);
+  const seen = (text: string) => visibleText(page, text);
+  const pages: [path: string, ready: Locator][] = [
+    ["/orders", seen(WIDE_NAME)],
+    [`/orders/${confirmed}`, seen(WIDE_NAME)],
+    [`/orders/${reported}`, page.getByRole("region", { name: "Delivery report" }).getByText(WIDE_NAME)],
+    ["/production-run", seen(WIDE_NAME)],
+    ["/quotes", seen("Aling Rosa")],
+    ["/quotes/new", seen(WIDE_NAME)],
+    [`/quotes/${quoteId}`, seen(WIDE_NAME)],
+    ["/discrepancies", seen("Aling Rosa")],
+    ["/products", seen(WIDE_NAME)],
+    [`/price-tiers/${tier.id}`, seen(WIDE_NAME)],
+    ["/reports", page.getByRole("heading", { name: "Reports", level: 1 })],
+    ["/audit-log", seen(WIDE_NAME)],
+  ];
+  for (const [path, ready] of pages) {
+    await page.goto(path);
+    await expect(ready, `${path} did not show`).toBeVisible();
+    await shot(page, `wide${path.replace(/\W+/g, "-")}`);
+    await expectFits(page, path);
+  }
+});

@@ -11,6 +11,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -307,6 +308,95 @@ class BranchConcurrencyTest {
     try (Connection c = source.getConnection()) {
       assertEquals(0, ProductionApi.runs(c, writes.shop().tenant()));
       assertEquals("7", BranchFixtures.onHand(c, main, writes.shop().loose()));
+    }
+  }
+
+  private static final String CHANGED = "409 Branches changed while you were counting";
+
+  /** A shop with a second branch, and what its first product with one variant could write. */
+  private record Counting(StockShop shop, long main, long cebu, List<Object> before) {
+    /** Counts 5 of it at each branch. */
+    Response start() {
+      return StockApi.start(
+          shop.puto(),
+          StockApi.at(main, StockApi.opening(shop.plain(), "5", "0")),
+          StockApi.at(cebu, StockApi.opening(shop.plain(), "5", "0")));
+    }
+  }
+
+  private Counting counting(String subject) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = StockShop.make(c, subject);
+      long cebu = BranchFixtures.cebu(c, s.tenant());
+      return new Counting(s, BranchFixtures.first(c, s.tenant()), cebu, s.stored(c));
+    }
+  }
+
+  // B-K6
+  @Test
+  @TestSecurity(
+      user = "branch-close-start",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-close-start")})
+  void aCountOfABranchThatIsClosingWaitsAndIsRefused() throws Exception {
+    var of = counting("branch-close-start");
+    var s = of.shop();
+    assertEquals(
+        CHANGED,
+        said(
+            BlockedRequest.whileHeld(
+                source, closing(s.tenant(), of.cebu()), true, of::start)));
+    try (Connection c = source.getConnection()) {
+      assertEquals(of.before(), s.stored(c));
+    }
+  }
+
+  // B-K6
+  @Test
+  @TestSecurity(
+      user = "branch-start-close",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-start-close")})
+  void aCloseWaitsForACountOfItsStockAndThenSeesIt() throws Exception {
+    var of = counting("branch-start-close");
+    var s = of.shop();
+    assertEquals(
+        "409 This branch still has stock: bring every count and every lot to 0 first",
+        said(
+            BlockedRequest.whileHeld(
+                source,
+                holder -> {
+                  TestSql.execute(
+                      holder, "UPDATE product SET stock_tracked = true WHERE id = ?", s.puto());
+                  level(of.cebu(), s.plain(), "5").work(holder);
+                },
+                true,
+                () -> BranchApi.close(of.cebu()))));
+  }
+
+  // B-K7
+  @Test
+  @TestSecurity(
+      user = "branch-add-start",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-add-start")})
+  void aCountThatWaitsWhileABranchIsAddedIsRefused() throws Exception {
+    var of = counting("branch-add-start");
+    var s = of.shop();
+    assertEquals(
+        CHANGED,
+        said(
+            BlockedRequest.whileHeld(
+                source,
+                holder -> {
+                  level(of.main(), s.plain(), "0").work(holder);
+                  BranchFixtures.open(holder, s.tenant(), List.of("Davao"));
+                },
+                true,
+                of::start)));
+    try (Connection c = source.getConnection()) {
+      assertEquals(of.before().size() + 1, s.stored(c).size());
+      assertEquals(List.of(), StockShop.movements(c, s.plain()));
     }
   }
 

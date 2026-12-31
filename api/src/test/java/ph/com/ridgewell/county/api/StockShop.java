@@ -173,8 +173,8 @@ record StockShop(
   }
 
   /**
-   * How far the figures of a variant are from its movements, as {@code "level 0"} and then one
-   * {@code "code 0"} for each lot, by id. All are 0 when every change was written down; what is in
+   * How far the figures of a variant are from its movements, as one {@code "level 0"} for each
+   * branch and then one {@code "code 0"} for each lot, by id. All are 0 when every change was written down; what is in
    * no lot is what is left of the level, so it needs no figure of its own.
    */
   static List<String> outOfStep(Connection c, long variant) throws SQLException {
@@ -182,7 +182,8 @@ record StockShop(
             c,
             "SELECT w.name || ' ' || trim_scale(w.on_hand - coalesce(w.moved, 0)) AS m FROM ("
                 + "SELECT 0 AS id, 'level' AS name, l.on_hand, (SELECT sum(change) FROM"
-                + " stock_movement m WHERE m.variant_id = l.variant_id) AS moved FROM stock_level l"
+                + " stock_movement m WHERE m.variant_id = l.variant_id AND m.branch_id ="
+                + " l.branch_id) AS moved FROM stock_level l"
                 + " WHERE l.variant_id = ? UNION ALL SELECT t.id, t.code, t.on_hand, (SELECT"
                 + " sum(change) FROM stock_movement m WHERE m.lot_id = t.id) FROM stock_lot t JOIN"
                 + " stock_level l ON l.id = t.level_id WHERE l.variant_id = ?) w ORDER BY w.id",

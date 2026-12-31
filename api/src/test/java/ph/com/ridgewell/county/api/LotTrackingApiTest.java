@@ -16,6 +16,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
@@ -193,6 +194,57 @@ class LotTrackingApiTest {
     try (Connection c = source.getConnection()) {
       assertEquals(List.of("lot_tracking_stopped"), AuditRows.actions(c, s.tenant()));
       assertEquals(List.of("count 0 40"), StockShop.movements(c, s.small()));
+    }
+  }
+
+  // Plan PI15, B-LT2
+  @Test
+  @TestSecurity(
+      user = "lot-stop-two",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-stop-two")})
+  void turningLotsOffEmptiesThemAtEveryBranch() throws SQLException {
+    var s = onTheFourteenth("lot-stop-two");
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.move(c, s.ben(), cebu);
+    }
+    StockApi.start(
+            s.tocino(),
+            StockApi.at(main, StockApi.opening(s.small(), "11", "0")),
+            StockApi.at(cebu, StockApi.opening(s.small(), "2", "0")),
+            StockApi.at(main, StockApi.opening(s.large(), "0", "0")),
+            StockApi.at(cebu, StockApi.opening(s.large(), "0", "0")))
+        .then()
+        .statusCode(200);
+    LotApi.start(s.tocino()).then().statusCode(200);
+    for (long branch : new long[] {main, cebu})
+      LotApi.receive(
+              s.small(),
+              StockApi.at(
+                  branch,
+                  LotApi.receipt("received", "5", "A1", "2027-02-20", null, UUID.randomUUID())))
+          .then()
+          .statusCode(201);
+
+    LotApi.stop(s.tocino())
+        .then()
+        .statusCode(200)
+        .body("variants.onHand", contains(16, 7, 0, 0))
+        .body("variants.withoutLot", contains(16, 7, 0, 0));
+    long order;
+    try (Connection c = source.getConnection()) {
+      order = s.order(c, s.ben(), 1, "confirmed", StockShop.line(s.smallPack(), "3"));
+    }
+    StockApi.onOrder(order, "deliver").then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("none -3 4"), StockShop.deliveredOf(c, order));
+      assertEquals("16", BranchFixtures.onHand(c, main, s.small()));
+      assertEquals(
+          List.of("level 0", "level 0", "A1 0", "A1 0"), StockShop.outOfStep(c, s.small()));
     }
   }
 }

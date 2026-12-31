@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -13,11 +14,15 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.Requests;
+import ph.com.ridgewell.county.domain.StockTransfers;
 
 /** What a request says of a branch (ADR 0024). */
 public final class BranchInputs {
@@ -49,6 +54,28 @@ public final class BranchInputs {
           Long branchId,
       @NotBlank @Size(max = 80) @Storable String name,
       @NotBlank String mobile) {}
+
+  /** Goods to go from one branch to another. Who moves them, and when, are the server's to say. */
+  public record Transfer(
+      @NotNull @Positive @JsonDeserialize(using = Id.class) Long fromBranchId,
+      @NotNull @Positive @JsonDeserialize(using = Id.class) Long toBranchId,
+      @Schema(nullable = true) String note,
+      @NotNull List<@NotNull @Valid TransferLine> lines,
+      @NotNull UUID idempotencyKey) {
+    StockTransfers.Request toRequest() {
+      return new StockTransfers.Request(
+          fromBranchId,
+          toBranchId,
+          note,
+          lines.stream()
+              .map(l -> new StockTransfers.Line(l.variantId(), l.quantity()))
+              .toList(),
+          idempotencyKey);
+    }
+  }
+
+  /** A variant and how much of it goes, in its base unit. */
+  public record TransferLine(@NotNull @Positive Long variantId, @NotNull BigDecimal quantity) {}
 
   static final String OR_THE_ONLY =
       "Where; may be left out while the business has one branch in all, closed ones counted";

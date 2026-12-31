@@ -53,6 +53,10 @@ public class StockMovement extends PanacheEntityBase {
   @Column(name = "purchase_receipt_id")
   public Long purchaseReceiptId;
 
+  /** The transfer it went or came by; null for any other reason. */
+  @Column(name = "transfer_id")
+  public Long transferId;
+
   @Column(name = "actor_user_id")
   public long actorUserId;
 

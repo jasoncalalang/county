@@ -3368,6 +3368,94 @@ components:
           type:
           - number
           - "null"
+    Transfer:
+      type: object
+      required:
+      - fromBranchId
+      - toBranchId
+      - lines
+      - idempotencyKey
+      properties:
+        fromBranchId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        toBranchId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        note:
+          type:
+          - string
+          - "null"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferLine"
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+    TransferLine:
+      type: object
+      required:
+      - variantId
+      - quantity
+      properties:
+        variantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        quantity:
+          type: number
+    TransferLineView:
+      type: object
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        quantity:
+          type: number
+          description: In unitName
+    TransferView:
+      description: "Goods that went from one branch to another, under the names of\
+        \ now"
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        fromBranchId:
+          type: integer
+          format: int64
+        toBranchId:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        note:
+          type: string
+          description: Empty for none
+        actorName:
+          type:
+          - string
+          - "null"
+          description: The name now of who moved them
+        actorRole:
+          type: string
+          enum:
+          - owner
+          - staff
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferLineView"
     UUID:
       type: string
       format: uuid
@@ -6823,6 +6911,35 @@ paths:
         "403":
           description: Not Allowed
       summary: Stock
+      security:
+      - SecurityScheme: []
+  /api/stock/transfers:
+    post:
+      description: "Takes goods from one open branch and adds them to another, in\
+        \ one step"
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Transfer"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferView"
+        "409":
+          description: "A branch is closed, or stock is not tracked for a product"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Make
       security:
       - SecurityScheme: []
   /api/stock/{variantId}/adjustments:

@@ -1,9 +1,10 @@
 // Pure helpers for the dashboard's order screens, kept apart so they can be tested.
 import type { BranchView, OrderCountsView, OrderEventView, OrderItemView, OrderSummaryView, OrderView, PaymentStatus, ProductionRunView } from "../api-types";
-import { formatClock, formatMoney, manilaDate, type Status } from "../format";
+import { formatClock, formatLongDateTime, formatMoney, manilaDate, type Status } from "../format";
 import { lineName } from "../items";
 import type { Verbs } from "./api";
 import { listPath, type QueryValue } from "./paging";
+import { paymentState } from "./payments";
 
 const ORDER_STATUSES: Status[] = ["placed", "confirmed", "delivered", "cancelled"];
 
@@ -169,23 +170,51 @@ export function orderHistory(order: HistorySource): HistoryEntry[] {
 /** What a member can do to an order. */
 export type OrderAction = "cancel" | "confirm" | "deliver" | "pay";
 
+type Paid = Pick<OrderSummaryView, "status" | "paid" | "paymentStatus">;
+
+const STEPS: Record<Status, OrderAction[]> = { placed: ["cancel", "confirm"], confirmed: ["cancel", "deliver"], delivered: [], cancelled: [] };
+
+const owes = (order: Paid): boolean => order.status !== "cancelled" && paymentState(order) !== "paid";
+
+/** What its row in a list offers, the main action last: money is asked for once it is delivered. */
+export function rowActions(order: Paid): OrderAction[] {
+  return order.status === "delivered" && owes(order) ? ["pay"] : STEPS[order.status];
+}
+
+/** What its own page offers: it can also be paid before it is delivered. */
+export function pageActions(order: Paid): OrderAction[] {
+  const steps = STEPS[order.status];
+  return owes(order) ? [...steps.slice(0, -1), "pay", ...steps.slice(-1)] : steps;
+}
+
+/** A delivery says nothing of money: what is paid is recorded as a payment. */
+export function deliverOrder(api: Pick<Verbs, "post">, id: number): Promise<OrderView> {
+  return api.post<OrderView>(`/orders/${id}/deliver`, { paid: false });
+}
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = { unpaid: "Unpaid", part_paid: "Part paid", paid: "Paid" };
+
+/** The badge of an order's money: always once it is delivered, before that only when some is paid. */
+export function paymentBadge(order: Paid): PaymentStatus | null {
+  if (order.status === "cancelled") return null;
+  const state = paymentState(order);
+  return order.status === "delivered" || state !== "unpaid" ? state : null;
+}
+
 /** One line of what is said of an order's money. */
 export interface MoneyFact {
   term: string;
   text: string;
 }
 
-const notBuilt = (): never => {
-  throw new Error("Not built");
-};
-
-type Paid = Pick<OrderSummaryView, "status" | "paid" | "amountPaid" | "paymentStatus">;
-
-/* eslint-disable @typescript-eslint/no-unused-vars */
-export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = { unpaid: "", part_paid: "", paid: "" };
-export const rowActions = (order: Paid): OrderAction[] => notBuilt();
-export const pageActions = (order: Paid): OrderAction[] => notBuilt();
-export const deliverOrder = async (api: Pick<Verbs, "post">, id: number): Promise<OrderView> => notBuilt();
-export const paymentBadge = (order: Paid): PaymentStatus | null => notBuilt();
-export const orderMoney = (order: Pick<OrderView, "status" | "amountPaid" | "amountDue" | "paidAt">): MoneyFact[] => notBuilt();
-/* eslint-enable @typescript-eslint/no-unused-vars */
+/** What is paid and left of an order that is not cancelled, and when it was marked paid. */
+export function orderMoney({ status, amountPaid, amountDue, paidAt }: Pick<OrderView, "status" | "amountPaid" | "amountDue" | "paidAt">): MoneyFact[] {
+  if (status === "cancelled") return [];
+  const facts: MoneyFact[] = [];
+  // An API of before payments sends no figures.
+  if (amountPaid !== undefined && amountDue !== undefined) {
+    facts.push({ term: "Paid", text: formatMoney(amountPaid) }, { term: "Left to pay", text: formatMoney(amountDue) });
+  }
+  if (paidAt) facts.push({ term: "Marked paid", text: formatLongDateTime(paidAt) });
+  return facts;
+}

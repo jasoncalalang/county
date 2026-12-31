@@ -111,6 +111,30 @@ class PaymentIsolationTest {
     assertEquals(1, stored(b).size());
   }
 
+  // C-I1, T5: nor is one that put credit on an order there.
+  @Test
+  @TestSecurity(
+      user = "payment-iso-credit-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-iso-credit-key")})
+  void aKeyThatAnotherBusinessUsedCreditUnderPutsCreditOnAnOrderHere() throws SQLException {
+    var a = shop("payment-iso-credit-key-" + UUID.randomUUID());
+    var b = shop("payment-iso-credit-key");
+    var key = UUID.randomUUID();
+    try (Connection c = source.getConnection()) {
+      long payment =
+          PaymentFixtures.payment(c, a.tenant(), a.rosa().id(), "100", PaymentShop.TODAY);
+      PaymentFixtures.credited(c, a, payment, a.rosa().thousand(), "100", key);
+    }
+    var before = stored(a);
+    PaymentApi.recorded(b.rosa().id(), "100");
+    PaymentApi.credit(b.rosa().thousand(), PaymentApi.creditKey(key))
+        .then()
+        .statusCode(201)
+        .body("amountPaid", is(100.0f));
+    assertEquals(before, stored(a));
+  }
+
   // A-Z2
   @Test
   void aLinkIsNoCredentialOnAnyOperationOfPayments() throws SQLException {

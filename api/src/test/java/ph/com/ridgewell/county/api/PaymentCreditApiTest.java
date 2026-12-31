@@ -257,4 +257,56 @@ class PaymentCreditApiTest {
     PaymentApi.credit(order, sent).then().statusCode(200).body("status", is("cancelled"));
     receivable(s.rosa().id()).then().body("credit", is(200.0f));
   }
+
+  // C-C4, T6: what was used of a payment goes with it, and of one order both its lines.
+  @Test
+  @TestSecurity(
+      user = "credit-voided",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "credit-voided")})
+  void aVoidOfAPaymentWhoseCreditWasUsedLeavesItsOrderOwingAndNoCredit() throws SQLException {
+    var s = shop("credit-voided");
+    long rosa = s.rosa().id();
+    long order = s.rosa().thousand();
+    long payment = PaymentApi.recorded(rosa, "500", line(order, "100"));
+    PaymentApi.credit(order)
+        .then()
+        .statusCode(201)
+        .body("amountPaid", is(500.0f))
+        .body("payments.id", contains((int) payment))
+        .body("payments[0].allocations.orderId", contains((int) order, (int) order))
+        .body("payments[0].allocations.amount", contains(100.0f, 400.0f))
+        .body("payments[0].unapplied", is(0.0f));
+    receivable(rosa).then().body("credit", is(0.0f)).body("owed", is(1300.0f));
+
+    PaymentApi.voided(payment, "\"Typed twice\"")
+        .then()
+        .statusCode(200)
+        .body("allocations.amount", contains(100.0f, 400.0f))
+        .body("allocations.counted", contains(false, false))
+        .body("unapplied", is(0.0f));
+    receivable(rosa)
+        .then()
+        .body("credit", is(0.0f))
+        .body("owed", is(1800.0f))
+        .body("orders[0].amountPaid", is(0.0f));
+    conflict(PaymentApi.credit(order), "This reseller has no credit");
+  }
+
+  // T15, as every answer of a payment
+  @Test
+  @TestSecurity(
+      user = "credit-headers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "credit-headers")})
+  void noAnswerOfAUseOfCreditIsKeptOrNamedToAnotherSite() throws SQLException {
+    var s = shop("credit-headers");
+    PaymentApi.recorded(s.rosa().id(), "100");
+    for (Response answer :
+        List.of(PaymentApi.credit(s.rosa().thousand()), PaymentApi.credit(s.rosa().thousand())))
+      answer
+          .then()
+          .header("Cache-Control", is("no-store"))
+          .header("Referrer-Policy", is("no-referrer"));
+  }
 }

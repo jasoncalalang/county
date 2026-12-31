@@ -41,6 +41,7 @@ class ReportWordingTest {
           "domain/PaymentRules.java",
           "persistence/Payment.java",
           "persistence/PaymentAllocation.java",
+          "persistence/PaymentCredit.java",
           "persistence/PaymentLists.java",
           "persistence/PaymentReplays.java",
           "persistence/PaymentSplits.java",

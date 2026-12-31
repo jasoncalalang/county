@@ -14,7 +14,7 @@ export function StockAdjustForm({ row, loaded, onClose, onDone }: VariantFormPro
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const read = readAdjustForm(new FormData(event.currentTarget), stock);
-    submit(read, (input) => saveAdjustment(api, key, stock, row.id, input), ({ level }) => `${stockName(level)}: ${level.onHand} on hand`);
+    submit(read, (input) => saveAdjustment(api, key, stock, row, input), ({ level }) => `${stockName(level)}: ${level.onHand} on hand`);
   }
 
   return (

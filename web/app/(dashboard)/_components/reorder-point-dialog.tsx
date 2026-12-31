@@ -13,7 +13,7 @@ export function ReorderPointForm({ row, loaded, onClose, onDone }: VariantFormPr
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const read = readReorderForm(new FormData(event.currentTarget), stock);
-    submit(read, (input) => saveReorderPoint(api, stock, row.id, input), (saved) => `Reorder point of ${stockName(saved)} saved`);
+    submit(read, (input) => saveReorderPoint(api, stock, row, input), (saved) => `Reorder point of ${stockName(saved)} saved`);
   }
 
   return (

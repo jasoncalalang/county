@@ -19,7 +19,7 @@ export function LotSortForm({ row, loaded, onClose, onDone }: VariantFormProps) 
     event.preventDefault();
     const form = event.currentTarget;
     const read = readSortForm(new FormData(form), stock, new Date(), unfinishedDate(form));
-    submit(read, (input) => saveSort(api, key, stock, row.id, input), ({ lot }) => `${lotName(lot)}: ${lot.onHand} in this lot`);
+    submit(read, (input) => saveSort(api, key, stock, row, input), ({ lot }) => `${lotName(lot)}: ${lot.onHand} in this lot`);
   }
 
   return (

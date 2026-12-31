@@ -231,8 +231,8 @@ const change = { level: row(), lot: lot(), movement: {} };
 
 type Press = (api: ReturnType<typeof fakeApi>["api"], key: ReturnType<typeof keys>) => Promise<unknown>;
 const SAVES: [string, string, object, Press][] = [
-  ["a receipt", "/stock/11/lots", receipt, (api, key) => saveReceipt(api, key, stock(), 11, receipt)],
-  ["a sort", "/stock/11/sorts", sorted, (api, key) => saveSort(api, key, stock(), 11, sorted)],
+  ["a receipt", "/stock/11/lots", receipt, (api, key) => saveReceipt(api, key, stock(), row(), receipt)],
+  ["a sort", "/stock/11/sorts", sorted, (api, key) => saveSort(api, key, stock(), row(), sorted)],
   ["a removal", "/lots/21/removals", removal, (api, key) => saveRemoval(api, key, shown(), removal)],
   ["a count", "/lots/21/counts", counted, (api, key) => saveLotCount(api, key, shown(), counted)],
 ];
@@ -291,7 +291,7 @@ describe("a conflict on a lot", () => {
 
   it("of a receipt goes by what is on hand of the variant", async () => {
     const now = stock({ variants: [row({ onHand: 9 })] });
-    expect(await saveReceipt(fakeApi([refusal(409, "A rule")], { stock: now }).api, keys(), stock(), 11, receipt)).toEqual({
+    expect(await saveReceipt(fakeApi([refusal(409, "A rule")], { stock: now }).api, keys(), stock(), row(), receipt)).toEqual({
       kind: "changed",
       stock: now,
       message: "On hand is now 9. It changed since you opened this, or an earlier save went through: check before saving again.",
@@ -303,7 +303,7 @@ describe("a conflict on a lot", () => {
 describe("a conflict on a sort", () => {
   it("goes by what is without a lot, the figure its dialog shows", async () => {
     const now = stock({ variants: [row({ withoutLot: 2 })] });
-    expect(await saveSort(fakeApi([refusal(409, "A rule")], { stock: now }).api, keys(), stock(), 11, sorted)).toEqual({
+    expect(await saveSort(fakeApi([refusal(409, "A rule")], { stock: now }).api, keys(), stock(), row(), sorted)).toEqual({
       kind: "changed",
       stock: now,
       message: "Without a lot is now 2. It changed since you opened this, or an earlier save went through: check before saving again.",
@@ -380,13 +380,37 @@ describe("turning lots on and off", () => {
 // Plan PI15, A-W1: goods that name no lot yet are at the branch of the row; a lot is at its own.
 describe("the branch of a row", () => {
   it.each<[string, object, (api: ReturnType<typeof fakeApi>["api"], of: ProductStockView) => Promise<unknown>]>([
-    ["a receipt", receipt, (api, of) => saveReceipt(api, keys(), of, 11, receipt)],
-    ["a sort", sorted, (api, of) => saveSort(api, keys(), of, 11, sorted)],
+    ["a receipt", receipt, (api, of) => saveReceipt(api, keys(), of, row(), receipt)],
+    ["a sort", sorted, (api, of) => saveSort(api, keys(), of, row(), sorted)],
   ])("goes with %s, and none from an API release before branches", async (_name, input, save) => {
     const { api, sent } = fakeApi([change, change]);
     await save(api, stock({ variants: [row({ id: 12, branchId: 8 }), row({ branchId: 3 })] }));
     await save(api, stock());
     const body = { ...input, idempotencyKey: "k1" };
     expect(sent.map((each) => JSON.parse(JSON.stringify(each.body)))).toEqual([{ ...body, branchId: 3 }, body]);
+  });
+});
+
+// Plan PI15, A-W1. This dashboard may still run once a variant has a row at each of two branches.
+describe("a form opened on one of two rows of a variant", () => {
+  const main = row({ branchId: 3, withoutLot: 14 });
+  const cebu = row({ branchId: 4, withoutLot: 7 });
+  const both = stock({ variants: [main, cebu] });
+
+  it.each<[string, object, (api: ReturnType<typeof fakeApi>["api"], opened: StockRowView) => Promise<unknown>]>([
+    ["a receipt", receipt, (api, opened) => saveReceipt(api, keys(), both, opened, receipt)],
+    ["a sort", sorted, (api, opened) => saveSort(api, keys(), both, opened, sorted)],
+  ])("sends %s to the branch of that row", async (_name, input, save) => {
+    const { api, sent } = fakeApi([change, change]);
+    await save(api, cebu);
+    await save(api, main);
+    const body = { ...input, idempotencyKey: "k1" };
+    expect(sent.map((each) => each.body)).toEqual([{ ...body, branchId: 4 }, { ...body, branchId: 3 }]);
+  });
+
+  it("sorts by what is without a lot in that row", async () => {
+    const now = stock({ variants: [main, { ...cebu, withoutLot: 2 }] });
+    const answer = await saveSort(fakeApi([refusal(409, "A rule")], { stock: now }).api, keys(), both, cebu, sorted);
+    expect(answer).toMatchObject({ kind: "changed", message: expect.stringContaining("Without a lot is now 2.") });
   });
 });

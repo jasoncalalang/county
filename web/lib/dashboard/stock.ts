@@ -1,6 +1,6 @@
 import type { ProductStockView, ProductView, StockMovementView, StockRowView } from "../api-types";
 import { lineName } from "../items";
-import { auditActor } from "./audit";
+import { auditActor, DIRECTION_CONTROLS } from "./audit";
 import { hasStatus } from "./errors";
 
 // What the Stock screens and the Products screen say of stock on hand (plan PI11). The forms
@@ -26,9 +26,10 @@ export function stockTabs(owner: boolean, pathname: string): StockTab[] {
 
 export const stockName = ({ productName, variantLabel }: Pick<StockRowView, "productName" | "variantLabel">): string => lineName(productName, variantLabel);
 
-/** "12 on hand, 5 promised, 7 available", or how much short of what is promised; with what is expired, if any is. */
-export function stockFigures({ onHand, expired, committed, available }: Pick<StockRowView, "onHand" | "expired" | "committed" | "available" | "onOrder">): string {
-  return `${onHand} on hand, ${expired ? `${expired} expired, ` : ""}${committed} promised, ${available < 0 ? `short by ${-available}` : `${available} available`}`;
+/** "12 on hand, 5 promised, 7 available", or how much short of what is promised; with what is expired and what is on order, if any is. */
+export function stockFigures({ onHand, expired, committed, available, onOrder }: Pick<StockRowView, "onHand" | "expired" | "committed" | "available" | "onOrder">): string {
+  const left = available < 0 ? `short by ${-available}` : `${available} available`;
+  return `${onHand} on hand, ${expired ? `${expired} expired, ` : ""}${committed} promised, ${left}${onOrder ? `, ${onOrder} on order` : ""}`;
 }
 
 /** The mark of a variant to order again, or null. */
@@ -91,7 +92,8 @@ const MOVED: Record<string, string> = {
  * What moved the stock. Goods between a lot and none are two movements: the one that names the lot
  * says which way they went, and the other is the same goods from the other side.
  */
-function moved({ reason, change, lotId }: Pick<StockMovementView, "reason" | "change" | "lotId">): string {
+function moved({ reason, change, lotId, supplierName, purchaseOrderNumber }: Pick<StockMovementView, "reason" | "change" | "lotId" | "supplierName" | "purchaseOrderNumber">): string {
+  if (supplierName && purchaseOrderNumber) return `Received from ${supplierName.replace(DIRECTION_CONTROLS, "")}, purchase order ${purchaseOrderNumber}`;
   if (reason === "lotted") {
     if (!lotId) return "Moved between lots and no lot";
     return change < 0 ? "Taken out of the lot" : "Sorted into a lot";
@@ -115,7 +117,7 @@ export interface HistoryLine {
 }
 
 /** Who made it is the audit log's rule: the role always, and no name that can pass for the other. */
-export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "lotId" | "resellerName" | "productionRunId" | "actorName" | "actorRole">): HistoryLine {
+export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "lotId" | "resellerName" | "productionRunId" | "purchaseOrderNumber" | "supplierName" | "actorName" | "actorRole">): HistoryLine {
   const { change, resellerName, productionRunId } = movement;
   return {
     what: moved(movement),

@@ -590,6 +590,7 @@ const stock = fakeStock(() => db, {
   audit: (entry) => recordAudit({ actorName: OWNER_NAME, ...entry }),
   resellerName,
   baseQuantity,
+  onOrder: (variantId) => purchasing.onOrder(variantId),
 });
 const recipes = fakeRecipes(() => db, { send, problem, field, there: stock.there });
 const production = fakeProduction(() => db, { send, problem, field, pageOf, now, actor, recipes, stock });
@@ -599,6 +600,8 @@ const purchasing = fakePurchasing(() => db, {
   field,
   pageOf,
   now,
+  actor,
+  stock,
   audit: (entry) => recordAudit({ actorName: OWNER_NAME, ...entry }),
   lineTotal,
   sumTotals,

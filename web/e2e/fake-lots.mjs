@@ -39,17 +39,17 @@ export function fakeLots(db, { send, problem, field, now, today, audit, stock })
   const notByLot = (res, variantId) => !productOf(variantId).lotsTracked && (problem(res, 409, "Lots are not tracked for this product"), true);
   const full = (res, variantId) => ofVariant(variantId).length >= MAX_WITH_STOCK && (problem(res, 409, `This variant already has ${MAX_WITH_STOCK} lots with stock`), true);
 
-  /** Whether a lot may have the code and the date; false once it has refused. */
-  function wellNamed(res, code, expiresOn, codeField = "code") {
-    if (!code && expiresOn === null) return field(res, codeField, "Give a lot code or an expiry date"), false;
-    if (code.length > MAX_CODE) return field(res, codeField, `Use at most ${MAX_CODE} characters`), false;
+  /** Whether a lot may have the code and the date; false once it has refused. `names` is what the request calls the two. */
+  function wellNamed(res, code, expiresOn, names = { code: "code", expiresOn: "expiresOn" }) {
+    if (!code && expiresOn === null) return field(res, names.code, "Give a lot code or an expiry date"), false;
+    if (code.length > MAX_CODE) return field(res, names.code, `Use at most ${MAX_CODE} characters`), false;
     const wrong = dateProblem(expiresOn);
-    return wrong ? (field(res, "expiresOn", wrong), false) : true;
+    return wrong ? (field(res, names.expiresOn, wrong), false) : true;
   }
 
   /** How to get the lot that goods go into, there already or new; null once it has refused. */
-  function lotFor(res, variantId, code, expiresOn, codeField) {
-    if (notByLot(res, variantId) || !wellNamed(res, code, expiresOn, codeField)) return null;
+  function lotFor(res, variantId, code, expiresOn, names) {
+    if (notByLot(res, variantId) || !wellNamed(res, code, expiresOn, names)) return null;
     const there = named(variantId, code, expiresOn);
     if (!there?.onHand && full(res, variantId)) return null;
     return () => there ?? made(variantId, code, expiresOn);

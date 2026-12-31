@@ -7345,7 +7345,7 @@ test("purchase orders: the owner writes a draft, finds it in the list and change
   const errors = failures(page);
   const sent = purchaseSaves(page);
   await page.goto("/stock");
-  await expect(stockTabs(page).getByRole("link")).toHaveText(["On hand", "Expiring", "Purchase orders"]);
+  await expect(stockTabs(page).getByRole("link")).toHaveText(["On hand", "Expiring", "Receiving", "Purchase orders"]);
   await stockTabs(page).getByRole("link", { name: "Purchase orders" }).click();
   await expect(page).toHaveURL(/\/stock\/purchase-orders$/);
   await expect(page.getByRole("heading", { name: "No purchase orders yet" })).toBeVisible();
@@ -7506,7 +7506,7 @@ test("purchase orders: staff see no tab and why not at each address, and an olde
   });
   for (const path of ["/stock", "/stock/expiring"]) {
     await page.goto(path);
-    await expect(stockTabs(page).getByRole("link")).toHaveText(["On hand", "Expiring"]);
+    await expect(stockTabs(page).getByRole("link")).toHaveText(["On hand", "Expiring", "Receiving"]);
   }
   for (const path of ["", "/new", "/1"]) {
     await page.goto(`/stock/purchase-orders${path}`);
@@ -7883,8 +7883,338 @@ test("suppliers: the tabs of Stock are on the page, under Purchase orders", asyn
   await page.goto("/stock/suppliers");
   await expect(page.getByRole("heading", { name: "Suppliers", level: 1 })).toBeVisible();
   const tabs = stockTabs(page).getByRole("link");
-  await expect(tabs).toHaveText(["On hand", "Expiring", "Purchase orders"]);
+  await expect(tabs).toHaveText(["On hand", "Expiring", "Receiving", "Purchase orders"]);
   await expect(tabs.and(page.locator('[aria-current="page"]'))).toHaveText(["Purchase orders"]);
   await stockTabs(page).getByRole("link", { name: "Expiring" }).click();
   await expect(page).toHaveURL(/\/stock\/expiring$/);
+});
+
+// Receiving (plan PI14, E3): every member receives what was ordered.
+const toReceive = (page: Page) => page.getByRole("list", { name: "To receive" }).getByRole("listitem");
+const receivingRow = (page: Page, number: number) => toReceive(page).filter({ hasText: new RegExp(`Purchase order ${number}(?!\\d)`) });
+const receiveDialog = (page: Page, number: number) => page.getByRole("dialog", { name: `Receive purchase order ${number}`, exact: true });
+const arrivalLine = (dialog: Locator, name: string) => dialog.getByRole("list", { name: "Items" }).getByRole("listitem").filter({ hasText: name });
+const addsOf = (dialog: Locator) => dialog.getByRole("list", { name: "What this adds to the stock" }).getByRole("listitem");
+const receiptsOf = (scope: Locator) => scope.getByRole("list", { name: "Receipts" }).getByRole("listitem");
+const RECEIVED_MOVED = "Received so far changed since you opened this, or an earlier save went through: check the receipts below before saving again";
+
+async function openReceiving(page: Page, number: number): Promise<Locator> {
+  await page.goto("/stock/receiving");
+  await receivingRow(page, number).getByRole("button", { name: "Receive" }).click();
+  const dialog = receiveDialog(page, number);
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeVisible();
+  return dialog;
+}
+
+const receivingOf = async (request: APIRequestContext, id: number) => (await request.get(`${API}/receiving/${id}`, { headers: OWNER })).json();
+
+/** What another phone receives of the first line of a purchase order, in the product's own unit. */
+async function receiveFirst(request: APIRequestContext, id: number, baseQuantity: number, lot: { lotCode?: string; expiresOn?: string } = {}) {
+  const [line] = (await receivingOf(request, id)).lines as { id: number; received: number }[];
+  const data = { lines: [{ lineId: line.id, baseQuantity, expectedReceived: line.received, ...lot }], idempotencyKey: randomUUID() };
+  expect((await request.post(`${API}/receiving/${id}/receipts`, { headers: OWNER, data })).status()).toBe(201);
+}
+
+/** Loses the answer to the next receipt: the API kept it, and the page does not know. */
+async function loseReceipt(page: Page) {
+  let lost = false;
+  await page.route(/\/receiving\/\d+\/receipts$/, async (route) => {
+    if (lost) return route.fallback();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+}
+
+/** Ten sacks of 25 kg of flour, which is tracked, are ordered of Acme. */
+async function receivingBusiness(request: APIRequestContext) {
+  const bought = await buyingBusiness(request);
+  const { flour, sack, acme } = bought;
+  await trackStock(request, "Flour", () => 5);
+  await buy(request, acme, [{ variantId: flour.variantId, unitId: sack, contains: 25, quantity: 10, cost: 1250 }], { then: ["order"] });
+  return bought;
+}
+
+test("receiving: staff receive a part, then more than the rest, and the purchase order leaves the list", async ({ browser, baseURL, request }) => {
+  const { flour, casing, sack, acme, pc } = await buyingBusiness(request);
+  await trackStock(request, "Flour", () => 5);
+  await buy(
+    request,
+    acme,
+    [
+      { variantId: flour.variantId, unitId: sack, contains: 25, quantity: 10, cost: 1250 },
+      { variantId: casing.variantId, unitId: pc, contains: 1, quantity: 100, cost: 2 },
+    ],
+    { note: "Deliver to the back gate", then: ["order"] },
+  );
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  const { refused } = watch(page);
+  await page.goto("/stock");
+  await expect(stockRow(page, "Flour")).toContainText("5 on hand, 0 promised, 5 available, 250 on order");
+  await stockTabs(page).getByRole("link", { name: "Receiving" }).click();
+  await expect(page.getByRole("heading", { name: "Receiving", level: 1 })).toBeVisible();
+  await expect(receivingRow(page, 1)).toContainText("Acme");
+  await expect(receivingRow(page, 1)).toContainText("Nothing came yet");
+
+  await receivingRow(page, 1).getByRole("button", { name: "Receive" }).click();
+  const dialog = receiveDialog(page, 1);
+  const ofFlour = arrivalLine(dialog, "Flour");
+  const ofCasing = arrivalLine(dialog, "Casing");
+  await expect(ofFlour.getByLabel("Quantity")).toHaveValue("10");
+  await expect(ofFlour.getByLabel("Unit").locator("option:checked")).toHaveText("Sack");
+  await expect(ofFlour).toContainText("10 Sack = 250 kg");
+  await expect(ofFlour).toContainText("0 of 250 kg received, 250 kg outstanding");
+  await expect(ofCasing.getByLabel("Quantity in pc")).toHaveValue("100");
+  await expect(addsOf(dialog)).toHaveText(["+250 kg Flour", "100 pc Casing, not added to stock: it is not tracked"]);
+  await expect(receiptsOf(dialog)).toHaveCount(0);
+  // Staff see nothing of what it costs, nor of what the owner told the supplier.
+  await expect(page.getByText(/₱|back gate|Reyes/)).toHaveCount(0);
+  await shot(page, "receiving-dialog");
+
+  await ofFlour.getByLabel("Quantity").fill("four");
+  await ofCasing.getByLabel("Quantity in pc").fill("");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(ofFlour.getByText("Enter a number with up to 3 decimals that comes to at most 9999999.999 kg.")).toBeVisible();
+  await ofFlour.getByLabel("Quantity").fill("");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Enter how much came of at least one item.");
+  await ofFlour.getByLabel("Quantity").fill("4");
+  await dialog.getByLabel("Supplier's delivery receipt no. (optional)").fill("DR 118");
+  await expect(addsOf(dialog)).toHaveText(["+100 kg Flour"]);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Purchase order 1: received")).toBeVisible();
+  await expect(receivingRow(page, 1)).toContainText("Partly received");
+  await shot(page, "receiving-list");
+
+  await receivingRow(page, 1).getByRole("button", { name: "Receive" }).click();
+  await expect(ofFlour).toContainText("100 of 250 kg received, 150 kg outstanding");
+  await expect(ofFlour.getByLabel("Quantity")).toHaveValue("6");
+  await expect(ofCasing.getByLabel("Quantity in pc")).toHaveValue("100");
+  await expect(receiptsOf(dialog)).toHaveCount(1);
+  for (const text of ["100 kg Flour", "Ramon Cruz (staff)", "DR 118"]) await expect(receiptsOf(dialog)).toContainText(text);
+  await ofFlour.getByLabel("Unit").selectOption("kg");
+  await expect(ofFlour.getByLabel("Quantity")).toHaveValue("150");
+  await ofFlour.getByLabel("Quantity").fill("162");
+  await expect(addsOf(dialog)).toHaveText(["+162 kg Flour, 12 kg more than ordered", "100 pc Casing, not added to stock: it is not tracked"]);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Purchase order 1: all of it was received")).toBeVisible();
+  await expect(receivingRow(page, 1)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Nothing is on its way" })).toBeVisible();
+
+  await page.goto("/stock");
+  await expect(stockRow(page, "Flour")).toContainText("267 on hand, 0 promised, 267 available");
+  await expect(stockRow(page, "Flour")).not.toContainText("on order");
+  await stockRow(page, "Flour").getByRole("link", { name: "Flour" }).click();
+  await expect(historyRow(page, /Received from Acme, purchase order 1.*\+162/)).toContainText("Ramon Cruz (staff)");
+  await expect(historyRow(page, /Received from Acme, purchase order 1.*\+100/)).toBeVisible();
+  expect(refused).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("receiving: what someone received meanwhile is shown, and the next press goes by it", async ({ browser, baseURL, request }) => {
+  await receivingBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const dialog = await openReceiving(page, 1);
+  await receiveFirst(request, 1, 100);
+  await arrivalLine(dialog, "Flour").getByLabel("Quantity").fill("3");
+  await dialog.getByLabel("Supplier's delivery receipt no. (optional)").fill("DR 119");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(RECEIVED_MOVED);
+  await expect(receiptsOf(dialog)).toContainText(["100 kg Flour"]);
+  await expect(arrivalLine(dialog, "Flour")).toContainText("100 of 250 kg received, 150 kg outstanding");
+  await expect(arrivalLine(dialog, "Flour").getByLabel("Quantity")).toHaveValue("3");
+  await expect(dialog.getByLabel("Supplier's delivery receipt no. (optional)")).toHaveValue("DR 119");
+  await shot(page, "receiving-changed");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  const now = await receivingOf(request, 1);
+  expect(now.lines[0].received).toBe(175);
+  expect(now.receipts.map(({ reference }: { reference: string }) => reference)).toEqual(["", "DR 119"]);
+});
+
+test("receiving: a rule is said in its own words, and the goods then go into a lot that is there", async ({ browser, baseURL, request }) => {
+  const { flour } = await receivingBusiness(request);
+  await switchLots(request, flour.productId, "start");
+  for (let i = 1; i <= 50; i += 1) await receiveLot(request, flour.variantId, `L${i}`, "2027-02-20", 1);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, LOTS_DAY, page);
+  const dialog = await openReceiving(page, 1);
+  const line = arrivalLine(dialog, "Flour");
+  await expect(line.getByText("A lot this product already has is found by its code and date.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(line.getByText("Give a lot code or an expiry date.")).toBeVisible();
+  await line.getByLabel("Expiry date").focus();
+  await page.keyboard.type("02");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(line.getByText("Enter the whole date, or clear it.")).toBeVisible();
+  await line.getByLabel("Lot code").fill("L51");
+  await line.getByLabel("Expiry date").fill("2027-02-20");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("This variant already has 50 lots with stock");
+  await expect(line.getByLabel("Lot code")).toHaveValue("L51");
+  await expect(line.getByLabel("Expiry date")).toHaveValue("2027-02-20");
+  await expect(line.getByLabel("Quantity")).toHaveValue("10");
+  await expect(receiptsOf(dialog)).toHaveCount(0);
+  await line.getByLabel("Lot code").fill("l7");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto(`/stock/${flour.variantId}?product=${flour.productId}`);
+  await expect(lotLine(page, "L7, expires 20 Feb 2027")).toContainText("251");
+  await expect(movedLine(page, /Received from Acme, purchase order 1.*\+250/)).toContainText("L7, expires 20 Feb 2027");
+});
+
+test("receiving: once it is closed or cancelled there is no form, and the list is read again", async ({ browser, baseURL, request }) => {
+  const { flour, acme, sack } = await receivingBusiness(request);
+  await buy(request, acme, [{ variantId: flour.variantId, unitId: sack, contains: 25, quantity: 1, cost: 1250 }], { then: ["order"] });
+  const page = await signedIn(browser, baseURL!);
+  await loseReceipt(page);
+  const dialog = await openReceiving(page, 1);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+  // It was kept, and was all of it. What is typed now is another receipt.
+  await arrivalLine(dialog, "Flour").getByLabel("Quantity").fill("9");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  const over = "Purchase order 1 is now closed: nothing more can be received. If you pressed Save before, that receipt is below";
+  await expect(dialog.getByText(over)).toBeVisible();
+  await expect(receiptsOf(dialog)).toHaveCount(1);
+  for (const text of ["250 kg Flour", "(owner)"]) await expect(receiptsOf(dialog)).toContainText(text);
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByRole("button")).toHaveText(["Close"]);
+  await shot(page, "receiving-closed");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(receivingRow(page, 1)).toHaveCount(0);
+
+  // The owner cancels the other while its dialog is open; the list behind it does not know yet.
+  await receivingRow(page, 2).getByRole("button", { name: "Receive" }).click();
+  const second = receiveDialog(page, 2);
+  await expect(second.getByRole("button", { name: "Save" })).toBeVisible();
+  expect((await request.post(`${API}/purchase-orders/2/cancel`, { headers: OWNER })).status()).toBe(200);
+  await second.getByRole("button", { name: "Save" }).click();
+  await expect(second.getByText("This purchase order was cancelled.")).toBeVisible();
+  await expect(second.getByRole("textbox")).toHaveCount(0);
+  await second.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("heading", { name: "Nothing is on its way" })).toBeVisible();
+});
+
+test("receiving: the same press sent again after a lost answer is received once", async ({ browser, baseURL, request }) => {
+  await receivingBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await loseReceipt(page);
+  const dialog = await openReceiving(page, 1);
+  await arrivalLine(dialog, "Flour").getByLabel("Quantity").fill("4");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(receivingRow(page, 1)).toContainText("Partly received");
+  const now = await receivingOf(request, 1);
+  expect([now.receipts.length, now.lines[0].received]).toEqual([1, 100]);
+});
+
+test("receiving: what is expected first comes first, 50 at a time, and an older API says it has none", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await buyingBusiness(request);
+  const line = { variantId: flour.variantId, unitId: kg, contains: 1, quantity: 1, cost: 1 };
+  for (let i = 1; i <= 51; i += 1) await buy(request, acme, [line], { then: ["order"] });
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  await buy(request, acme, [line], { expectedOn: day, then: ["order"] });
+  await buy(request, acme, [line]);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/receiving");
+  await expect(toReceive(page)).toHaveCount(50);
+  await expect(toReceive(page).first()).toContainText("Purchase order 52");
+  await expect(toReceive(page).first()).toContainText("expected ");
+  await expect(toReceive(page).nth(1)).toContainText("Purchase order 1");
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(toReceive(page)).toHaveCount(52);
+  await expect(receivingRow(page, 53)).toHaveCount(0);
+
+  await request.post(`${API}/__legacy`);
+  await page.reload();
+  await expect(page.getByText("Receiving is not available yet. Try again in a few minutes.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing is on its way" })).toHaveCount(0);
+});
+
+test("receiving: a purchase order that cannot be read says so and has no form", async ({ browser, baseURL, request }) => {
+  await receivingBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.route(/\/api\/receiving\/1$/, (route) => route.fulfill({ status: 503, json: {} }));
+  await page.goto("/stock/receiving");
+  await receivingRow(page, 1).getByRole("button", { name: "Receive" }).click();
+  const dialog = receiveDialog(page, 1);
+  await expect(dialog.getByRole("status")).toHaveText("Could not load this, try again");
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+for (const [what, wide] of [["ordinary names", false], ["names, a label, a unit, a lot code and a reference without a space", true]] as const) {
+  test(`phone: Receiving, its dialog and its receipts fit 390 px with ${what}`, async ({ browser, baseURL, request }) => {
+    if (wide) await wideBusiness(request);
+    else await freshBusiness(request, { products: [["Tocino", "pack", 210]] });
+    const [name, product, item, unitName, code, reference] = wide
+      ? [unbroken("M", 80), WIDE_NAME, `${WIDE_NAME} · ${WIDE_LABEL}`, unbroken("M", 20), unbroken("W", 40), unbroken("W", 40)]
+      : ["Acme Flour Mills", "Tocino", "Tocino", "Sack", "A1", "DR 118"];
+    const supplier = await addSupplier(request, { name });
+    const [unitId] = await addUnits(request, unitName);
+    const { productId, variantIds } = await trackStock(request, product, () => 0);
+    await switchLots(request, productId, "start");
+    await buy(request, supplier, [{ variantId: variantIds[0], unitId, contains: 1000, quantity: 9999, cost: 1 }], { expectedOn: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), then: ["order"] });
+    const page = await signedIn(browser, baseURL!, PHONE);
+    await page.goto("/stock/receiving");
+    await expectInView(receivingRow(page, 1).getByRole("button", { name: "Receive" }), "Receive");
+    for (const tab of await stockTabs(page).getByRole("link").all()) await expectInView(tab, await tab.innerText());
+    await expectFits(page, "Receiving");
+    await shot(page, `receiving-phone-${wide}`);
+    await receivingRow(page, 1).getByRole("button", { name: "Receive" }).click();
+    const dialog = receiveDialog(page, 1);
+    const line = arrivalLine(dialog, item);
+    await line.getByLabel("Quantity").fill("9998.999");
+    await line.getByLabel("Lot code").fill(code);
+    await dialog.getByLabel("Supplier's delivery receipt no. (optional)").fill(reference);
+    await expectDialogFits(page, dialog, "the dialog");
+    await expectInView(line.getByLabel("Unit"), "the unit");
+    await expectInView(addsOf(dialog), "what it adds");
+    await shot(page, `receiving-dialog-phone-${wide}`);
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(receivingRow(page, 1)).toContainText("Partly received");
+    await receivingRow(page, 1).getByRole("button", { name: "Receive" }).click();
+    await expect(receiptsOf(dialog)).toContainText(code);
+    await expectDialogFits(page, dialog, "the dialog with a receipt");
+    await expectInView(receiptsOf(dialog), "the receipt");
+    await shot(page, `receiving-receipt-phone-${wide}`);
+  });
+}
+
+test("receiving: names, a label, a unit, a lot code and a reference like markup are text", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const flour = await addNotForSale(request, MARKUP, "kg");
+  await labelFirst(request, flour.productId, MARKUP_LABEL);
+  await trackStock(request, MARKUP, () => 0);
+  await switchLots(request, flour.productId, "start");
+  const [unit] = await addUnits(request, "<b>Sack</b>");
+  const supplier = await addSupplier(request, { name: "<b>Acme</b>" });
+  await buy(request, supplier, [{ variantId: flour.variantId, unitId: unit, contains: 25, quantity: 10, cost: 1250 }], { then: ["order"] });
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  const dialog = await openReceiving(page, 1);
+  await expect(receivingRow(page, 1)).toContainText("<b>Acme</b>");
+  await expect(addsOf(dialog)).toHaveText([`+250 kg ${MARKUP_ITEM}`]);
+  await expect(arrivalLine(dialog, MARKUP_ITEM)).toContainText("10 <b>Sack</b> = 250 kg");
+  await dialog.getByLabel("Quantity").fill("4");
+  await dialog.getByLabel("Lot code").fill("<b>A1</b>");
+  await dialog.getByLabel("Supplier's delivery receipt no. (optional)").fill("<b>DR</b>");
+  await expectText();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await receivingRow(page, 1).getByRole("button", { name: "Receive" }).click();
+  for (const text of [`100 kg ${MARKUP_ITEM}: <b>A1</b>, no expiry date`, "<b>DR</b>"]) await expect(receiptsOf(dialog)).toContainText(text);
+  await expectText();
+  await page.goto(`/stock/${flour.variantId}?product=${flour.productId}`);
+  await expect(movedLine(page, /Received from/)).toContainText("Received from <b>Acme</b>, purchase order 1");
+  await expectText();
 });

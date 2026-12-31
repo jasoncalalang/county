@@ -194,17 +194,18 @@ describe("the tabs of Stock", () => {
   const current = (pathname: string) => stockTabs(true, pathname).filter((tab) => tab.current).map(({ label }) => label);
 
   it("are of the owner and of staff", () => {
-    expect(labels(true)).toEqual(["On hand", "Expiring", "Purchase orders"]);
-    expect(labels(false)).toEqual(["On hand", "Expiring"]);
+    expect(labels(true)).toEqual(["On hand", "Expiring", "Receiving", "Purchase orders"]);
+    expect(labels(false)).toEqual(["On hand", "Expiring", "Receiving"]);
   });
 
   it("lead to the pages", () => {
-    expect(stockTabs(true, "/stock").map(({ href }) => href)).toEqual(["/stock", "/stock/expiring", "/stock/purchase-orders"]);
+    expect(stockTabs(true, "/stock").map(({ href }) => href)).toEqual(["/stock", "/stock/expiring", "/stock/receiving", "/stock/purchase-orders"]);
   });
 
   it("mark the one a page is under", () => {
     expect(current("/stock")).toEqual(["On hand"]);
     expect(current("/stock/expiring")).toEqual(["Expiring"]);
+    expect(current("/stock/receiving")).toEqual(["Receiving"]);
     for (const path of ["/stock/purchase-orders", "/stock/purchase-orders/new", "/stock/purchase-orders/12", "/stock/suppliers"]) {
       expect(current(path)).toEqual(["Purchase orders"]);
     }

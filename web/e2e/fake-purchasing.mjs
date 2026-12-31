@@ -1,5 +1,6 @@
 // The suppliers and what is ordered of them (plan PI14) of the in-memory API in fake-api.mjs, and
-// what the API refuses of them.
+// what the API refuses of them. What comes of it is received in fake-receiving.mjs.
+import { fakeReceiving } from "./fake-receiving.mjs";
 
 const SUPPLIERS = /^\/suppliers(?:\/(\d+)(\/last-lines)?)?$/;
 const ORDERS = /^\/purchase-orders(?:\/(\d+)(?:\/(order|close|cancel))?)?$/;
@@ -12,13 +13,19 @@ const DETAILS = ["contactName", "address", "note"];
 const MOVES = { order: [["draft"], "ordered"], close: [["ordered"], "closed"], cancel: [["draft", "ordered"], "cancelled"] };
 
 /** What the business buys, over the fake's records. `db` reads them now. */
-export function fakePurchasing(db, { send, problem, field, pageOf, now, audit, lineTotal, sumTotals }) {
+export function fakePurchasing(db, { send, problem, field, pageOf, now, actor, audit, stock, lineTotal, sumTotals }) {
   const supplierOf = (id) => db().suppliers.find((s) => s.id === id);
   /** Until it is ordered, a purchase order names its supplier as that is called now. */
   const supplierName = (order) => order.supplierName ?? supplierOf(order.supplierId).name;
   const without = (order, ...names) => Object.fromEntries(Object.entries(order).filter(([name]) => !names.includes(name)));
-  const view = (order) => ({ ...without(order, "key"), supplierName: supplierName(order) });
-  const rowView = (order) => without(view(order), "revision", "supplierId", "note", "orderedAt", "closedAt", "lines");
+  const view = (order) => ({ ...without(order, "key"), supplierName: supplierName(order), ...receiving.ofOrder(order) });
+  const rowView = ({ id, number, status, supplierId, supplierName: then, expectedOn, total, createdAt }) => ({ id, number, status, supplierName: supplierName({ supplierId, supplierName: then }), expectedOn, total, createdAt });
+  /** Takes a purchase order to its end, by whoever does it. */
+  function end(order, status) {
+    const { actorName, actorRole } = actor();
+    Object.assign(order, { status, closedAt: now(), closedByName: actorName, closedByRole: actorRole });
+  }
+  const receiving = fakeReceiving(db, { send, problem, field, pageOf, now, actor, of: { supplierName, end }, stock });
   const text = (typed) => (typeof typed === "string" ? typed.trim() : "");
 
   /** The purchase orders, newest first. */
@@ -111,7 +118,7 @@ export function fakePurchasing(db, { send, problem, field, pageOf, now, audit, l
     const draft = drafted(res, input);
     if (!draft) return undefined;
     const number = db().purchases.length + 1;
-    const order = { id: number, number, key: input.idempotencyKey, status: "draft", revision: 1, createdAt: now(), orderedAt: null, closedAt: null, ...draft };
+    const order = { id: number, number, key: input.idempotencyKey, status: "draft", revision: 1, createdAt: now(), orderedAt: null, closedAt: null, closedByName: null, closedByRole: null, receipts: [], ...draft };
     db().purchases.push(order);
     return recorded(res, 201, "created", order);
   }
@@ -130,9 +137,11 @@ export function fakePurchasing(db, { send, problem, field, pageOf, now, audit, l
     if (action === "order") {
       if (input.revision !== order.revision) return problem(res, 409, "This draft was changed: check it before ordering");
       if (!supplierOf(order.supplierId).active) return problem(res, 409, "This supplier is retired");
-      Object.assign(order, { orderedAt: now(), supplierName: supplierName(order) });
-    } else order.closedAt = now();
-    order.status = to;
+      Object.assign(order, { status: to, orderedAt: now(), supplierName: supplierName(order) });
+    } else {
+      if (action === "cancel" && order.receipts.length > 0) return problem(res, 409, "Goods were received: close it instead");
+      end(order, to);
+    }
     return recorded(res, 200, to, order);
   }
 
@@ -169,12 +178,14 @@ export function fakePurchasing(db, { send, problem, field, pageOf, now, audit, l
   }
 
   return {
-    owns: (path) => SUPPLIERS.test(path) || ORDERS.test(path),
+    owns: (path) => SUPPLIERS.test(path) || ORDERS.test(path) || receiving.owns(path),
+    onOrder: receiving.onOrder,
     /** Whether the product is on a purchase order: its unit then stays. */
     bought: (product) => db().purchases.some(({ lines }) => lines.some(({ variantId }) => product.variants.some((v) => v.id === variantId))),
     answer(method, res, url, path, body) {
       // An API from before purchase orders has none of these paths.
       if (db().legacy) return problem(res, 404, "Not found");
+      if (receiving.owns(path)) return receiving.answer(method, res, url, path, body ?? {});
       return SUPPLIERS.test(path) ? answerSuppliers(method, res, path, body ?? {}) : answerOrders(method, res, url, path, body ?? {});
     },
   };

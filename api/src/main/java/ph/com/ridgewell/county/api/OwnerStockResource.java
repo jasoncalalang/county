@@ -24,6 +24,7 @@ import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.MovementLists;
 import ph.com.ridgewell.county.persistence.Stock;
 import ph.com.ridgewell.county.persistence.StockLists;
+import ph.com.ridgewell.county.persistence.StockTracking;
 
 /** The business's stock on hand (ADR 0023). Tenant comes from the verified subject. */
 @Path("/")
@@ -36,6 +37,7 @@ public class OwnerStockResource {
   @Inject Stock stock;
   @Inject StockLists lists;
   @Inject MovementLists movements;
+  @Inject StockTracking tracking;
 
   private String subject() {
     return Subjects.of(identity);
@@ -108,7 +110,7 @@ public class OwnerStockResource {
   @Path("products/{id}/stock-tracking/start")
   public Views.ProductStock start(
       @PathParam("id") long id, @NotNull @Valid Inputs.StockStart input) {
-    return StockViews.product(stock.start(subject(), id, input.toRequests()));
+    return StockViews.product(tracking.start(subject(), id, input.toRequests()));
   }
 
   @Requires(Access.OWNER)
@@ -119,7 +121,7 @@ public class OwnerStockResource {
       content = @Content(schema = @Schema(implementation = Views.ProductStock.class)))
   @APIResponse(responseCode = "409", description = "Its stock is not tracked, or its lots still are")
   public Views.ProductStock stop(@PathParam("id") long id) {
-    return StockViews.product(stock.stop(subject(), id));
+    return StockViews.product(tracking.stop(subject(), id));
   }
 
   @Requires(Access.MEMBER)

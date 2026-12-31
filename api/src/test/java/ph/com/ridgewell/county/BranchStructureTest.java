@@ -16,7 +16,7 @@ import ph.com.ridgewell.county.persistence.Branch;
 class BranchStructureTest {
   /** The entities whose rows are at a branch. */
   private static final List<String> MAPPED =
-      List.of("CutoffOverride", "DeliveryBlackout", "Reseller", "SalesOrder", "StockLevel");
+      List.of("CutoffOverride", "DeliveryBlackout", "Reseller", "SalesOrder", "StockLevel", "StockMovement");
 
   @Test
   void whatIsAtABranchMapsItAsANumberThatIsNeverNull() throws ClassNotFoundException {

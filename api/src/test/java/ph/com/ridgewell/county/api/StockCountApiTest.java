@@ -265,4 +265,28 @@ class StockCountApiTest {
         .body("level.withoutLot", is(-3));
     assertEquals(List.of("A1 2027-02-20 8"), LotApi.lots(s.small()));
   }
+
+  // Plan PI15, A-K1
+  @Test
+  @TestSecurity(
+      user = "stock-count-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-count-branch")})
+  void stockIsCountedAtTheBranchNamedAndAtTheFirstWhenNoneIs() throws SQLException {
+    var s = shop("stock-count-branch");
+    long main;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+    }
+    for (var answer :
+        List.of(
+            count(s.small(), StockApi.at(main, counted("37", "40", null, UUID.randomUUID()))),
+            count(s.small(), counted("36", "37", null, UUID.randomUUID()))))
+      answer
+          .then()
+          .statusCode(201)
+          .body("level.branchId", is((int) main))
+          .body("movement.branchId", is((int) main));
+    assertEquals(List.of("count -3 37", "count -1 36"), movements(s.small()));
+  }
 }

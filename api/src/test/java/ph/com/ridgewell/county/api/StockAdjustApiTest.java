@@ -423,4 +423,34 @@ class StockAdjustApiTest {
         "quantity",
         "Nothing without a lot: write off from its lot, or count");
   }
+
+  // Plan PI15, A-K1
+  @Test
+  @TestSecurity(
+      user = "stock-adjust-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-adjust-branch")})
+  void stockIsAdjustedAtTheBranchNamedAndAtTheFirstWhenNoneIs() throws SQLException {
+    var s = shop("stock-adjust-branch");
+    long main;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+    }
+    String body = adjustment("received", "2", null, UUID.randomUUID());
+    for (var answer :
+        List.of(
+            adjust(s.small(), StockApi.at(main, body)),
+            adjust(s.small(), adjustment("received", "3", null, UUID.randomUUID()))))
+      answer
+          .then()
+          .statusCode(201)
+          .body("level.branchId", is((int) main))
+          .body("movement.branchId", is((int) main));
+    adjust(s.small(), StockApi.at(main, body))
+        .then()
+        .statusCode(200)
+        .body("level.branchId", is((int) main))
+        .body("level.onHand", is(45));
+    assertEquals(List.of("received 2 42", "received 3 45"), movements(s.small()));
+  }
 }

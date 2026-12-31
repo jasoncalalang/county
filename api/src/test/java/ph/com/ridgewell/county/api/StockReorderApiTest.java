@@ -167,4 +167,28 @@ class StockReorderApiTest {
           .body("errors.reorderPoint", is(row[1]));
     StockApi.list("").then().body("items[0].reorderPoint", is(7));
   }
+
+  // Plan PI15, A-K1
+  @Test
+  @TestSecurity(
+      user = "stock-reorder-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-reorder-branch")})
+  void aReorderPointIsSetAtTheBranchNamedAndAtTheFirstWhenNoneIs() throws SQLException {
+    var s = shop("stock-reorder-branch");
+    long main;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+    }
+    StockApi.reorder(s.small(), StockApi.at(main, "{\"reorderPoint\":50}"))
+        .then()
+        .statusCode(200)
+        .body("branchId", is((int) main))
+        .body("reorderPoint", is(50));
+    reorderAt(s.small(), "20")
+        .then()
+        .statusCode(200)
+        .body("branchId", is((int) main))
+        .body("reorderPoint", is(20));
+  }
 }

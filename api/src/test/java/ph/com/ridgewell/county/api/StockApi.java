@@ -52,6 +52,11 @@ final class StockApi {
         + "\"}";
   }
 
+  /** The same body, naming the branch. */
+  static String at(long branch, String body) {
+    return "{\"branchId\":" + branch + "," + body.substring(1);
+  }
+
   static Response adjust(long variant, String body) {
     return post("/api/stock/" + variant + "/adjustments", body);
   }
@@ -84,10 +89,14 @@ final class StockApi {
 
   /** Sets a variant's reorder point, or clears it with {@code "null"}. */
   static Response reorderAt(long variant, String point) {
+    return reorder(variant, "{\"reorderPoint\":" + point + "}");
+  }
+
+  static Response reorder(long variant, String body) {
     return given()
         .basePath("")
         .contentType("application/json")
-        .body("{\"reorderPoint\":" + point + "}")
+        .body(body)
         .put("/api/stock/" + variant + "/reorder-point");
   }
 

@@ -78,7 +78,7 @@ class LotListApiTest {
         .body(
             "items[0].keySet()",
             containsInAnyOrder(
-                "id", "variantId", "code", "expiresOn", "onHand", "expired", "daysLeft"));
+                "id", "variantId", "branchId", "code", "expiresOn", "onHand", "expired", "daysLeft"));
 
     // The day changes at midnight in Manila, 16:00 the day before in UTC.
     clock.pin(manila("2027-02-13T23:59:00"));
@@ -86,5 +86,41 @@ class LotListApiTest {
     clock.pin(manila("2027-02-14T00:00:00"));
     LotApi.list(s.small()).then().body("items[0].expired", is(true));
     LotApi.list(s.plain()).then().statusCode(200).body("items", empty());
+  }
+
+  // Plan PI15, A-K1
+  @Test
+  @TestSecurity(
+      user = "lot-list-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-list-branch")})
+  void aLotSaysWhichBranchItIsAt() throws SQLException {
+    StockShop s;
+    long main;
+    long lot;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "lot-list-branch");
+      main = BranchFixtures.first(c, s.tenant());
+      StockShop.track(c, s.small(), "4");
+      StockShop.lots(c, s.tocino());
+      lot = StockShop.lot(c, s.small(), "A1", "2027-02-20", "2");
+    }
+    clock.pin(manila("2027-02-14T10:00:00"));
+    LotApi.list(s.small()).then().statusCode(200).body("items.branchId", contains((int) main));
+    LotApi.lot(lot).then().statusCode(200).body("branchId", is((int) main));
+    LotApi.movements(lot, "").then().statusCode(200).body("items.branchId", contains((int) main));
+    LotApi.correct(lot, "A2", null).then().statusCode(200).body("branchId", is((int) main));
+    LotApi.correct(lot, "A2", "2027-02-20").then().statusCode(200);
+    LotApi.expiring("")
+        .then()
+        .statusCode(200)
+        .body("items.branchId", contains((int) main))
+        .body("withoutLot.branchId", contains((int) main));
+    LotApi.count(lot, "1", "2")
+        .then()
+        .statusCode(201)
+        .body("level.branchId", is((int) main))
+        .body("lot.branchId", is((int) main))
+        .body("movement.branchId", is((int) main));
   }
 }

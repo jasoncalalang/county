@@ -506,4 +506,32 @@ class LotReceiveApiTest {
     receive(s.small(), "received", "1", "Empty", null).then().statusCode(409);
     LotApi.list(s.small()).then().statusCode(200).body("items.size()", is(50));
   }
+
+  // Plan PI15, A-K1
+  @Test
+  @TestSecurity(
+      user = "lot-receive-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-receive-branch")})
+  void goodsAreReceivedAtTheBranchNamedAndAtTheFirstWhenNoneIs() throws SQLException {
+    var s = shop("lot-receive-branch");
+    long main;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+    }
+    for (var answer :
+        List.of(
+            receive(
+                s.small(),
+                StockApi.at(
+                    main, receipt("received", "2", "A1", null, null, UUID.randomUUID()))),
+            receive(s.small(), "received", "3", "A1", null)))
+      answer
+          .then()
+          .statusCode(201)
+          .body("level.branchId", is((int) main))
+          .body("lot.branchId", is((int) main))
+          .body("movement.branchId", is((int) main));
+    assertEquals(List.of("A1 null 5"), LotApi.lots(s.small()));
+  }
 }

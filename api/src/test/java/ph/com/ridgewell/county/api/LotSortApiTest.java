@@ -288,4 +288,31 @@ class LotSortApiTest {
     assertEquals(before, stored(s));
     sort(s.small(), "1", "L50", null).then().statusCode(201).body("lot.onHand", is(2));
   }
+
+  // Plan PI15, A-K1
+  @Test
+  @TestSecurity(
+      user = "lot-sort-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-sort-branch")})
+  void goodsAreSortedAtTheBranchNamedAndAtTheFirstWhenNoneIs() throws SQLException {
+    var s = shop("lot-sort-branch");
+    long main;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+    }
+    for (var answer :
+        List.of(
+            sort(
+                s.small(),
+                StockApi.at(main, sorting("1", "A1", null, null, UUID.randomUUID()))),
+            sort(s.small(), sorting("2", "A1", null, null, UUID.randomUUID()))))
+      answer
+          .then()
+          .statusCode(201)
+          .body("level.branchId", is((int) main))
+          .body("lot.branchId", is((int) main))
+          .body("movement.branchId", is((int) main));
+    assertEquals(List.of("A1 null 3"), LotApi.lots(s.small()));
+  }
 }

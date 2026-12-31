@@ -37,14 +37,21 @@ public class OwnerTransferResource {
   @Path("stock/transfers")
   @Operation(description = "Takes goods from one open branch and adds them to another, in one step")
   @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = BranchViews.Transfer.class)))
+  @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = BranchViews.Transfer.class)))
   @APIResponse(
       responseCode = "409",
-      description = "A branch is closed, or stock is not tracked for a product")
+      description =
+          "The key was used for another transfer, a branch is closed, stock or lots are not tracked"
+              + " for a product, or the branch has as many lots of it with stock as may be")
   public Response make(@NotNull @Valid BranchInputs.Transfer input) {
-    return Response.status(201)
-        .entity(BranchViews.transfer(transfers.make(subject(), input.toRequest())))
+    var outcome = transfers.make(subject(), input.toRequest());
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(BranchViews.transfer(outcome.transfer()))
         .build();
   }
 }

@@ -31,11 +31,19 @@ public class Transfers {
   @Inject StockLevels levels;
   @Inject TransferLists lists;
   @Inject StockLots lots;
+  @Inject TransferReplays replays;
   @Inject Tenants tenants;
 
-  /** Takes each line from the one branch and adds it to the other: all of them or none. */
+  /** The transfer of a request, made now or, for a replay, when its key was first used. */
+  public record Outcome(boolean replay, StockTransfers.Transfer transfer) {}
+
+  /**
+   * Takes each line from the one branch and adds it to the other: all of them or none. The key is
+   * read under the levels and before every refusal that what is stored now can bring, so a replay
+   * is answered with the transfer it made whatever became of the stock since.
+   */
   @Transactional
-  public StockTransfers.Transfer make(String subject, StockTransfers.Request input) {
+  public Outcome make(String subject, StockTransfers.Request input) {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
     long from = branches.inTenant(tenant, input.fromBranchId());
@@ -47,6 +55,8 @@ public class Transfers {
     var held =
         levels.held(tenant, List.of(from, to), products.keySet()).stream()
             .collect(Collectors.toMap(Place::of, Function.identity()));
+    var spent = replays.of(tenant, input);
+    if (spent.isPresent()) return new Outcome(true, lists.of(spent.get()));
     branches.checkOpen(tenant, from);
     branches.checkOpen(tenant, to);
     var going =
@@ -62,7 +72,7 @@ public class Transfers {
     var transfer = transfer(caller, input, at);
     for (var each : going)
       move(each, held.get(new Place(each.from().variantId, to)), transfer, caller);
-    return lists.of(transfer);
+    return new Outcome(false, lists.of(transfer));
   }
 
   /**
@@ -93,7 +103,7 @@ public class Transfers {
     transfer.tenantId = caller.tenantId();
     transfer.fromBranchId = input.fromBranchId();
     transfer.toBranchId = input.toBranchId();
-    transfer.note = input.note() == null ? "" : input.note().trim();
+    transfer.note = input.keptNote();
     transfer.actorUserId = caller.userId();
     transfer.at = at;
     transfer.idempotencyKey = input.idempotencyKey();

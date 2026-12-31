@@ -28,7 +28,7 @@ public class TransferLists {
           + " where m.tenantId = :tenant and m.transferId in (:transfer) and m.reason = :reason"
           + " order by m.id";
 
-  /** A transfer this transaction made. */
+  /** A transfer this transaction made or found. */
   StockTransfers.Transfer of(StockTransfer transfer) {
     Object[] row =
         StockTransfer.getEntityManager()

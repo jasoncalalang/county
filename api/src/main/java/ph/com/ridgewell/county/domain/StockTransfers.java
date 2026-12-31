@@ -17,7 +17,12 @@ public final class StockTransfers {
       String note,
       List<Line> lines,
       List<LotLine> lotLines,
-      UUID idempotencyKey) {}
+      UUID idempotencyKey) {
+    /** The note as it is kept: trimmed, and empty for none. */
+    public String keptNote() {
+      return note == null ? "" : note.trim();
+    }
+  }
 
   /** So much of a variant that is in no lot, in its base unit. */
   public record Line(long variantId, BigDecimal quantity) {}

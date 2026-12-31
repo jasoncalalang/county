@@ -6963,13 +6963,21 @@ paths:
               $ref: "#/components/schemas/Transfer"
         required: true
       responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferView"
         "201":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/TransferView"
         "409":
-          description: "A branch is closed, or stock is not tracked for a product"
+          description: "The key was used for another transfer, a branch is closed,\
+            \ stock or lots are not tracked for a product, or the branch has as many\
+            \ lots of it with stock as may be"
         "401":
           description: Not Authorized
         "403":

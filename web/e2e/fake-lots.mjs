@@ -110,6 +110,12 @@ export function fakeLots(db, { send, problem, field, now, today, audit, branches
     const product = productOf(lot.variantId);
     return { ...view(lot), createdAt: lot.createdAt, productId: product.id, productName: product.name, variantLabel: product.variants.find((v) => v.id === lot.variantId).label, unitName: product.unit };
   }
+  /** The lots of the same code and date at the other branches, those with nothing left too. */
+  const alsoAt = (lot) =>
+    db()
+      .stock.lots.filter((each) => each.branchId !== lot.branchId && named(lot.variantId, each.branchId, lot.code, lot.expiresOn) === each)
+      .sort((a, b) => a.branchId - b.branchId)
+      .map(({ id: lotId, branchId, onHand }) => ({ branchId, lotId, onHand }));
   function expiring(res, url) {
     const days = Number(url.searchParams.get("days") ?? 30);
     if (!EXPIRING_DAYS.includes(days)) return field(res, "days", "Use 7, 30, 60 or 90");
@@ -170,8 +176,10 @@ export function fakeLots(db, { send, problem, field, now, today, audit, branches
       "POST lots": ofBranch(receive), "POST sorts": ofBranch(sort),
     },
     ofProduct: { "POST lot-tracking/start": start, "POST lot-tracking/stop": stop },
-    ofLot: { "GET lot": (res, lot) => send(res, 200, detail(lot)), "PUT lot": correct, "POST removals": remove, "POST counts": count },
+    ofLot: { "GET lot": (res, lot) => send(res, 200, { ...detail(lot), alsoAt: alsoAt(lot) }), "PUT lot": correct, "POST removals": remove, "POST counts": count },
     expiring,
+    enter: (variantId, branchId, { code, expiresOn }) => named(variantId, branchId, code, expiresOn) ?? made(variantId, branchId, code, expiresOn),
+    full,
     lotFor,
     lotBy,
     view,

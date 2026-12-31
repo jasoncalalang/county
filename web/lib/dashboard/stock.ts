@@ -23,7 +23,8 @@ const TABS: { href: string; label: string; ownerOnly?: boolean; under: RegExp }[
 ];
 
 /** The screens a member has, and which of them the page at this address is under. */
-export function stockTabs(owner: boolean, pathname: string): StockTab[] {
+export function stockTabs(owner: boolean, pathname: string, branches: BranchView[] = []): StockTab[] {
+  void branches;
   return TABS.filter(({ ownerOnly }) => owner || !ownerOnly).map(({ href, label, under }) => ({ href, label, current: under.test(pathname) }));
 }
 
@@ -123,7 +124,8 @@ export interface HistoryLine {
 }
 
 /** Who made it is the audit log's rule: the role always, and no name that can pass for the other. */
-export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "lotId" | "resellerName" | "productionRunId" | "purchaseOrderNumber" | "supplierName" | "actorName" | "actorRole">): HistoryLine {
+export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "lotId" | "resellerName" | "productionRunId" | "purchaseOrderNumber" | "supplierName" | "actorName" | "actorRole" | "otherBranchId">, branches: BranchView[] = []): HistoryLine {
+  void branches;
   const { change, resellerName, productionRunId } = movement;
   return {
     what: moved(movement),

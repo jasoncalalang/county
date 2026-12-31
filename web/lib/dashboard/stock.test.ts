@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { StockMovementView, StockRowView } from "../api-types";
+import type { BranchView, StockMovementView, StockRowView } from "../api-types";
 import { ApiError } from "./api";
 import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
 import { beforeStock, historyLine, idIn, lowMark, newVariantNote, openingNote, stockActions, stockFigures, stockName, stockPath, stockRowKey, stockTabs, stockTitle, trackingControl, variantRow } from "./stock";
@@ -139,6 +139,20 @@ describe("a line of the history", () => {
     expect(movement({}).what).toBe("Received");
   });
 
+  // Plan PI15, C-W1
+  it("says where goods went and where they came from, by the branch as it is called now", () => {
+    const went = (reason: string, otherBranchId?: number | null, branches = [MAIN, CEBU]) =>
+      historyLine({ reason, change: 5, actorName: null, actorRole: "owner", otherBranchId }, branches).what;
+    expect(went("transfer_out", CEBU.id)).toBe("Moved to Cebu");
+    expect(went("transfer_in", MAIN.id)).toBe("Moved from Main");
+    expect(went("transfer_out", CLOSED.id, [MAIN, CLOSED])).toBe("Moved to Davao");
+    // The branches could not be read, or one was added since they were.
+    expect(went("transfer_out", 99)).toBe("Moved to another branch");
+    expect(went("transfer_in", CEBU.id, [])).toBe("Moved from another branch");
+    // Another reason names no branch, whatever comes with it.
+    expect(went("received", CEBU.id)).toBe("Received");
+  });
+
   it("says what moved the stock and which way", () => {
     const said = (reason: string, change: number) => {
       const line = movement({ reason, change });
@@ -218,6 +232,15 @@ describe("the tabs of Stock", () => {
 
   it("lead to the pages", () => {
     expect(stockTabs(true, "/stock").map(({ href }) => href)).toEqual(["/stock", "/stock/expiring", "/stock/receiving", "/stock/purchase-orders"]);
+  });
+
+  // Plan PI15, C-W1
+  it("have the transfers once there are two branches, a closed one too, and for staff as well", () => {
+    const of = (owner: boolean, branches: BranchView[]) => stockTabs(owner, "/stock/transfers", branches).map(({ label, current }) => (current ? `${label}, current` : label));
+    expect(of(true, [MAIN, CEBU])).toEqual(["On hand", "Expiring", "Receiving", "Transfers, current", "Purchase orders"]);
+    expect(of(false, [MAIN, CLOSED])).toEqual(["On hand", "Expiring", "Receiving", "Transfers, current"]);
+    expect(of(true, [MAIN])).toEqual(["On hand", "Expiring", "Receiving", "Purchase orders"]);
+    expect(stockTabs(true, "/stock", [MAIN, CEBU]).find(({ label }) => label === "Transfers")?.href).toBe("/stock/transfers");
   });
 
   it("mark the one a page is under", () => {

@@ -8382,6 +8382,11 @@ test("branches: with one, no page says the word but the button that adds another
     const said = (await page.getByRole("main").innerText()).split("\n").filter((line) => /branch/i.test(line));
     expect(said, path).toEqual(path === "/settings" ? ["Add a branch"] : []);
   }
+  // Nothing can be moved from one place to another, so there is no such tab.
+  await page.goto("/stock");
+  await expect(stockTabs(page).getByRole("link")).toHaveText(["On hand", "Expiring", "Receiving", "Purchase orders"]);
+  await page.goto("/stock/transfers");
+  await expect(page.getByText("There is only one place that keeps stock, so nothing can be moved.")).toBeVisible();
   // Nor does a dialog that has a select of them once there are two.
   await page.goto("/resellers");
   await page.getByRole("button", { name: "Add reseller" }).first().click();
@@ -8670,6 +8675,113 @@ test("branches: Stock has a row for each, and what is done to one leaves the oth
   await expect(levelRow(page, "Tocino", "Main")).toContainText("12 on hand");
 });
 
+/** The dialog that moves stock, opened from the list of what was moved. */
+async function openMove(page: Page): Promise<Locator> {
+  await page.goto("/stock/transfers");
+  await page.getByRole("button", { name: "Move stock" }).click();
+  return page.getByRole("dialog", { name: "Move stock" });
+}
+const movedList = (page: Page) => page.getByRole("list", { name: "What was moved" }).getByRole("listitem");
+const moveRow = (dialog: Locator, position: number) => dialog.getByRole("list", { name: "Items" }).getByRole("listitem").nth(position - 1);
+
+test("branches: the owner moves stock from one to the other, and the history of both says so", async ({ browser, baseURL, request }) => {
+  const { cebu, productId, variantId } = await twoBranches(request);
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  await page.goto("/stock");
+  await stockTabs(page).getByRole("link", { name: "Transfers" }).click();
+  await expect(page.getByRole("heading", { name: "Transfers", level: 1 })).toBeVisible();
+  await expect(page.getByText("Nothing was moved yet.")).toBeVisible();
+  const dialog = await openMove(page);
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog.getByText("Choose a branch.")).toHaveCount(2);
+  await dialog.getByLabel("From").selectOption("Main");
+  // There is one other branch, so that is where it goes.
+  await expect(dialog.getByLabel("To", { exact: true }).locator("option:checked")).toHaveText("Cebu");
+  await moveRow(dialog, 1).getByLabel("Item").selectOption("Tocino (12 kg)");
+  await moveRow(dialog, 1).getByLabel("Quantity in kg").fill("20");
+  await dialog.getByLabel("Note (optional)").fill(MARKUP);
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(moveRow(dialog, 1).getByText("Only 12 on hand: count the stock instead")).toBeVisible();
+  await moveRow(dialog, 1).getByLabel("Quantity in kg").fill("5");
+  await dialog.getByRole("button", { name: "Add item" }).click();
+  await moveRow(dialog, 2).getByLabel("Item").selectOption("Pork (1 kg)");
+  await moveRow(dialog, 2).getByLabel("Quantity in kg").fill("0.5");
+  await shot(page, "branches-transfer-dialog");
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Stock moved to Cebu")).toBeVisible();
+  await expect(movedList(page)).toHaveCount(1);
+  for (const said of ["From Main to Cebu", "5 kg Tocino", "0.5 kg Pork", MARKUP, "E2E (owner)"]) await expect(movedList(page)).toContainText(said);
+  await expectText();
+  await shot(page, "branches-transfers");
+
+  await page.goto(`/stock/${variantId}?product=${productId}&branch=1`);
+  await expect(historyRow(page, /^Moved to Cebu -5 7 /)).toBeVisible();
+  await page.goto(`/stock/${variantId}?product=${productId}&branch=${cebu}`);
+  await expect(historyRow(page, /^Moved from Main \+5 9 /)).toBeVisible();
+});
+
+test("branches: a transfer whose answer was lost is made once, and what was typed since is not", async ({ browser, baseURL, request }) => {
+  await twoBranches(request);
+  const page = await signedIn(browser, baseURL!);
+  let lost = false;
+  await page.route(/\/stock\/transfers$/, async (route) => {
+    if (lost || route.request().method() !== "POST") return route.fallback();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+  const dialog = await openMove(page);
+  await dialog.getByLabel("From").selectOption("Main");
+  await moveRow(dialog, 1).getByLabel("Item").selectOption("Tocino (12 kg)");
+  await moveRow(dialog, 1).getByLabel("Quantity in kg").fill("5");
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog.getByText("Could not save, try again")).toBeVisible();
+  await moveRow(dialog, 1).getByLabel("Quantity in kg").fill("6");
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog.getByText(/An earlier save may have gone through: close this and check the transfers before saving again\.$/)).toBeVisible();
+  await moveRow(dialog, 1).getByLabel("Quantity in kg").fill("5");
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(movedList(page)).toHaveCount(1);
+  await expect(movedList(page)).toContainText("5 kg Tocino");
+  await page.goto("/stock");
+  await expect(levelRow(page, "Tocino", "Main")).toContainText("7 on hand");
+  await expect(levelRow(page, "Tocino", "Cebu")).toContainText("9 on hand");
+});
+
+test("branches: staff move a lot, and its page says where else it is", async ({ browser, baseURL, request }) => {
+  const { cebu, productId, variantId } = await twoBranches(request);
+  await switchLots(request, productId, "start");
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, LOTS_DAY, page);
+  const lot = await receiveLot(request, variantId, "A1", SATURDAY, 5);
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  const dialog = await openMove(page);
+  await dialog.getByLabel("From").selectOption("Main");
+  await moveRow(dialog, 1).getByLabel("Item").selectOption("Tocino (17 kg)");
+  await moveRow(dialog, 1).getByLabel("Quantity in kg").fill("2");
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(moveRow(dialog, 1).getByText("Choose a lot.")).toBeVisible();
+  expect(await optionsOf(moveRow(dialog, 1).getByLabel("Lot"))).toEqual(["A1, expires 20 Feb 2027 (5 kg)", "Choose a lot", "Without a lot (12 kg)"]);
+  await moveRow(dialog, 1).getByLabel("Lot").selectOption("A1, expires 20 Feb 2027 (5 kg)");
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(movedList(page)).toContainText("2 kg Tocino: A1, expires 20 Feb 2027");
+  await expect(movedList(page)).toContainText("Ramon Cruz (staff)");
+
+  await page.goto(`/stock/lots/${lot}`);
+  await expect(page.getByText("3 kg in this lot")).toBeVisible();
+  await expect(historyRow(page, /^Moved to Cebu -2 /)).toBeVisible();
+  await shot(page, "branches-lot-also-at");
+  await page.getByRole("region", { name: "Also at" }).getByRole("link", { name: "Cebu, 2 kg" }).click();
+  await expect(page.getByRole("link", { name: "Tocino at Cebu" }).filter({ visible: true })).toBeVisible();
+  await expect(historyRow(page, /^Moved from Main \+2 /).filter({ visible: true })).toBeVisible();
+  await page.goto(`/stock/${variantId}?product=${productId}&branch=${cebu}`);
+  await expect(lotLine(page, "A1")).toContainText("2");
+});
+
 test("branches: goods come into a lot at one, and Expiring and the lot's page say which", async ({ browser, baseURL, request }) => {
   const { productId } = await twoBranches(request);
   await switchLots(request, productId, "start");
@@ -8789,6 +8901,9 @@ for (const [what, name] of [["an ordinary name", "Cebu"], ["a name without a spa
     const { items } = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
     expect((await request.put(`${API}/resellers/${items[0].id}/branch`, { headers: OWNER, data: { branchId } })).status()).toBe(200);
     await confirmOrder(request, await placeOrder(request, link, [[product, 5]]));
+    const lotId = (await lot.json()).lot.id;
+    const moved = await request.post(`${API}/stock/transfers`, { headers: OWNER, data: { fromBranchId: branchId, toBranchId: BRANCH, note: wide ? unbroken("N", 200) : "By van", lines: [{ variantId: variantIds[0], quantity: 5 }], lotLines: [{ lotId, quantity: 1 }], idempotencyKey: randomUUID() } });
+    expect(moved.status()).toBe(201);
 
     for (const [path, shown] of [
       ["/settings", branchCard(page, name)],
@@ -8802,12 +8917,13 @@ for (const [what, name] of [["an ordinary name", "Cebu"], ["a name without a spa
       [`/production-run?made=${made}`, page.getByRole("heading", { name: new RegExp(` at ${name}$`), level: 1 })],
       ["/stock", page.getByRole("listitem").getByRole("link", { name: new RegExp(` at ${name}$`) }).first()],
       [`/stock/${variantIds[0]}?product=${productId}&branch=${branchId}`, page.getByRole("heading", { name: new RegExp(` at ${name}$`), level: 1 })],
-      [`/stock/lots/${(await lot.json()).lot.id}`, page.getByRole("link", { name: new RegExp(` at ${name}$`) })],
+      [`/stock/lots/${lotId}`, page.getByRole("link", { name: new RegExp(` at ${name}$`) })],
       ["/stock/expiring", page.getByRole("listitem").getByRole("link", { name: new RegExp(` at ${name}$`) }).first()],
       ["/stock/purchase-orders", page.getByRole("link", { name: `Purchase order 1 at ${name}` }).filter({ visible: true })],
       ["/stock/purchase-orders/1", page.getByRole("heading", { name: `Purchase order 1 at ${name}`, level: 1 })],
       ["/stock/purchase-orders/new", branchSelect(page)],
       ["/stock/receiving", page.getByText(`Purchase order 1 at ${name}`)],
+      ["/stock/transfers", movedList(page)],
     ] as const) {
       await page.goto(path);
       await expect(shown).toBeVisible();
@@ -8823,6 +8939,7 @@ for (const [what, name] of [["an ordinary name", "Cebu"], ["a name without a spa
       ["/stock/receiving", `Receive purchase order 1 at ${name}`, `Receive purchase order 1 at ${name}`],
       [`/production-run?date=${SATURDAY}&branch=${branchId}`, /^Made, /, /^Made: /],
       ["/production-run", "Make something else", "Make something else"],
+      ["/stock/transfers", "Move stock", "Move stock"],
     ] as const) {
       await page.goto(path);
       await page.getByRole("button", { name: button, exact: typeof button === "string" }).filter({ visible: true }).first().click();

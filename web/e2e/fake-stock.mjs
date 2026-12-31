@@ -2,6 +2,7 @@
 // movements that changed it, and what the API refuses. Everything is in the product's base unit.
 // The lots a level is made up of are in fake-lots.mjs.
 import { fakeLots } from "./fake-lots.mjs";
+import { fakeTransfers } from "./fake-transfers.mjs";
 
 const MAX = 9_999_999.999;
 const ORDER_LOTS = /^\/orders\/(\d+)\/lots$/;
@@ -19,7 +20,7 @@ export function amountProblem(value, { fractional }, least) {
 }
 
 /** What is kept of stock, empty: fake-api.mjs keeps it with the rest and drops it on a reset. */
-export const noStock = () => ({ levels: new Map(), movements: [], lots: [] });
+export const noStock = () => ({ levels: new Map(), movements: [], lots: [], transfers: [] });
 
 /** Stock over the fake's records. `db` reads them now, `about` is what the rest of the fake knows. */
 export function fakeStock(db, { send, problem, field, pageOf, now, today, actor, audit, branches, resellerName, baseQuantity, onOrder }) {
@@ -51,10 +52,10 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   const productView = (p, branch) => ({ productId: p.id, productName: p.name, tracked: p.stockTracked, lotsTracked: p.lotsTracked, unitName: p.unit, fractional: p.fractional, variants: rowsOf(p, branch) });
 
   /** Makes a level hold `after`; a lot that the movement is of changes by the same. */
-  function move(variantId, branchId, { reason, after, note = "", order = null, run = null, purchase = null, key = null, lot = null }) {
+  function move(variantId, branchId, { reason, after, note = "", order = null, run = null, purchase = null, transfer = null, key = null, lot = null }) {
     const level = levelOf(variantId, branchId);
     const { movements } = db().stock;
-    const movement = { id: movements.length + 1, branchId, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null, productionRunId: run?.id ?? null, purchaseOrderId: purchase?.id ?? null, purchaseOrderNumber: purchase?.number ?? null, supplierName: purchase?.supplierName ?? null };
+    const movement = { id: movements.length + 1, branchId, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null, productionRunId: run?.id ?? null, purchaseOrderId: purchase?.id ?? null, purchaseOrderNumber: purchase?.number ?? null, supplierName: purchase?.supplierName ?? null, transferId: transfer?.id ?? null, otherBranchId: transfer && (branchId === transfer.fromBranchId ? transfer.toBranchId : transfer.fromBranchId) };
     level.onHand = after;
     if (lot) lot.onHand = movement.lotAfter = three(lot.onHand + movement.change);
     movements.push(movement);
@@ -194,6 +195,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   }
 
   const lots = fakeLots(db, { send, problem, field, now, today, audit, branches, stock: { ADDS, REMOVES, amountProblem, moveByHand, ofBranch, productOf, productView, levelOf, move, rowsOf } });
+  const transfers = fakeTransfers(db, { send, problem, field, pageOf, now, actor, branches, stock: { amountProblem, productOf, levelOf, move, lots } });
   const OF_VARIANT = {
     ...lots.ofVariant,
     "GET movements": (res, id, url) => {
@@ -247,6 +249,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
       // An API from before stock on hand has none of these paths.
       if (db().legacy) return problem(res, 404, "Not found");
       if (req.method === "GET" && path === "/stock") return list(res, url);
+      if (path === "/stock/transfers") return transfers.answer(req, res, url, input ?? {});
       if (req.method === "GET" && path === "/lots/expiring") return lots.expiring(res, url);
       const [, orderId] = ORDER_LOTS.exec(path) ?? [];
       if (orderId) return orderLots(res, db().orders.find((o) => o.id === Number(orderId)));

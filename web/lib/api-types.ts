@@ -757,6 +757,9 @@ export interface StockMovementView {
   purchaseOrderId?: number | null;
   purchaseOrderNumber?: number | null;
   supplierName?: string | null;
+  /** The transfer it was part of, and where that went or came from; null for any other. Both are absent from an API release before transfers. */
+  transferId?: number | null;
+  otherBranchId?: number | null;
   actorName: string | null;
   actorRole: "owner" | "staff";
 }
@@ -790,6 +793,57 @@ export interface LotDetailView extends LotView {
   variantLabel: string;
   unitName: string;
   createdAt: string;
+}
+
+/** A lot on its own page, with where else its goods are or were. */
+export interface TracedLotView extends LotDetailView {
+  /** The lots with its code and date at the other branches, those with nothing left too. Absent from an API release before transfers. */
+  alsoAt?: AlsoAtView[];
+}
+
+export interface AlsoAtView {
+  branchId: number;
+  lotId: number;
+  /** 0 for none left. */
+  onHand: number;
+}
+
+/** Goods to go from one branch to another (plan PI15). The quantities are in the product's base unit. */
+export interface TransferInput {
+  fromBranchId: number;
+  toBranchId: number;
+  note?: string;
+  /** What goes that is in no lot. */
+  lines: { variantId: number; quantity: number }[];
+  /** What goes of a lot. */
+  lotLines?: { lotId: number; quantity: number }[];
+  idempotencyKey: string;
+}
+
+/** What one transfer took, under the names of now. */
+export interface TransferLineView {
+  variantId: number;
+  productName: string;
+  variantLabel: string;
+  unitName: string;
+  quantity: number;
+  /** The lot it was taken from, null for goods in none. */
+  lotId: number | null;
+  lotCode: string;
+  expiresOn: string | null;
+}
+
+/** `GET /stock/transfers`: goods that went from one branch to another. Absent from an API release before transfers. */
+export interface TransferView {
+  id: number;
+  fromBranchId: number;
+  toBranchId: number;
+  at: string;
+  /** Empty for none. */
+  note: string;
+  actorName: string | null;
+  actorRole: "owner" | "staff";
+  lines: TransferLineView[];
 }
 
 /** What is expired or will be within the days, and the goods whose date no lot says. */

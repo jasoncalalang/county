@@ -1,6 +1,6 @@
 package ph.com.ridgewell.county.persistence;
 
-import static jakarta.persistence.LockModeType.NONE;
+import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -12,28 +12,42 @@ import ph.com.ridgewell.county.domain.PaymentRecords;
 import ph.com.ridgewell.county.domain.PaymentRules;
 import ph.com.ridgewell.county.domain.Refusal;
 
-/** Writes the ledger of what resellers paid (ADR 0026), and nothing else does. */
+/**
+ * Writes the ledger of what resellers paid (ADR 0026), and nothing else does. Lock order: the
+ * reseller for writing, then the orders of the split, shared, by ascending id.
+ */
 @ApplicationScoped
 public class Payments {
   @Inject Clock clock;
   @Inject PaymentLists lists;
+  @Inject PaymentReplays replays;
   @Inject PaymentSplits splits;
   @Inject Tenants tenants;
 
-  /** Records what a reseller paid and what of it is for which order: all of it or nothing. */
+  /** The payment of a request, recorded now or, for a replay, when its key was first used. */
+  public record Outcome(boolean replay, PaymentRecords.Payment payment) {}
+
+  /**
+   * Records what a reseller paid and what of it is for which order: all of it or nothing. The key
+   * is read under the reseller and before every refusal that what is stored now can bring, so a
+   * replay is answered with its payment whatever became of the orders since.
+   */
   @Transactional
-  public PaymentRecords.Payment record(
+  public Outcome record(
       String subject, long resellerId, PaymentRecords.Draft draft) {
     var caller = tenants.caller(subject);
     var reseller =
-        Reseller.inTenant(caller.tenantId(), resellerId, NONE).orElseThrow(Refusal::notFound);
-    var orders = splits.orders(reseller, draft.split());
+        Reseller.inTenant(caller.tenantId(), resellerId, PESSIMISTIC_WRITE)
+            .orElseThrow(Refusal::notFound);
+    var spent = replays.of(reseller, draft);
+    if (spent.isPresent()) return new Outcome(true, lists.of(spent.get()));
+    var orders = splits.held(reseller, draft.split());
     Instant at = Times.now(clock);
     Refusal.within("paidOn", () -> PaymentRules.paidOn(draft.paidOn(), Quotes.today(at)));
     splits.check(reseller, orders, draft.split());
     var payment = payment(caller, reseller, draft, at);
     for (var line : draft.split()) allocate(payment, line);
-    return lists.of(payment);
+    return new Outcome(false, lists.of(payment));
   }
 
   private static Payment payment(

@@ -1,12 +1,14 @@
 package ph.com.ridgewell.county.persistence;
 
-import static jakarta.persistence.LockModeType.NONE;
+import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.PaymentRecords;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -16,19 +18,32 @@ import ph.com.ridgewell.county.domain.Refusal;
 class PaymentSplits {
   @Inject Receivables receivables;
 
-  /** The orders of a split, by id: each of the business, and of the reseller who paid. */
-  Map<Long, SalesOrder> orders(Reseller reseller, List<PaymentRecords.Line> split) {
+  /**
+   * The orders of a split, by id: each of the business, and of the reseller who paid. They are held
+   * shared, by ascending id, so none is cancelled or marked before the payment is written.
+   */
+  Map<Long, SalesOrder> held(Reseller reseller, List<PaymentRecords.Line> split) {
     Map<Long, SalesOrder> orders = new HashMap<>();
-    for (int i = 0; i < split.size(); i++) {
+    for (int i : byOrder(split)) {
       long id = split.get(i).orderId();
       var order =
-          SalesOrder.inTenant(reseller.tenantId, id, null, NONE).orElseThrow(Refusal::notFound);
+          SalesOrder.inTenant(reseller.tenantId, id, null, PESSIMISTIC_READ)
+              .orElseThrow(Refusal::notFound);
       if (order.resellerId != reseller.id)
         throw Refusal.field(
             "allocations[" + i + "].orderId", "This order is of another reseller");
       orders.put(id, order);
     }
     return orders;
+  }
+
+  /** The places of the lines, by the id of the order each is for. */
+  private static int[] byOrder(List<PaymentRecords.Line> split) {
+    return IntStream.range(0, split.size())
+        .boxed()
+        .sorted(Comparator.comparingLong(i -> split.get(i).orderId()))
+        .mapToInt(Integer::intValue)
+        .toArray();
   }
 
   /** Refuses a line for a cancelled order, and one for more than its order owes. */

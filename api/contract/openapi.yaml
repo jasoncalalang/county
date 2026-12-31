@@ -6813,13 +6813,20 @@ paths:
               $ref: "#/components/schemas/Payment"
         required: true
       responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentView"
         "201":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentView"
         "409":
-          description: "An order it is for is cancelled, or owes less than it brings"
+          description: "The key was used for another payment, or an order it is for\
+            \ is cancelled or owes less than it brings"
         "401":
           description: Not Authorized
         "403":

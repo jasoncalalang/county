@@ -36,15 +36,22 @@ public class OwnerPaymentResource {
   @Path("resellers/{id}/payments")
   @Operation(description = "Records money that came from a reseller, and what of it is for which order")
   @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = PaymentViews.Payment.class)))
+  @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = PaymentViews.Payment.class)))
   @APIResponse(
       responseCode = "409",
-      description = "An order it is for is cancelled, or owes less than it brings")
+      description =
+          "The key was used for another payment, or an order it is for is cancelled or owes less"
+              + " than it brings")
   public Response record(
       @PathParam("id") long id, @NotNull @Valid PaymentInputs.Payment input) {
-    return Response.status(201)
-        .entity(PaymentViews.payment(payments.record(subject(), id, input.toDraft())))
+    var outcome = payments.record(subject(), id, input.toDraft());
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(PaymentViews.payment(outcome.payment()))
         .build();
   }
 }

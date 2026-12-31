@@ -9404,7 +9404,21 @@ test("payments page: an answer that comes after its dialog was closed leaves the
   await expect(form.getByLabel("Amount")).toHaveValue("70");
   await page.keyboard.press("Escape");
 
-  // The same with a void.
+  // A payment is on its way, and a void is half typed.
+  await record.click();
+  await form.getByLabel("Amount").fill("60");
+  await form.getByLabel("Paid by").selectOption("Cash");
+  const paidLater = await holdAnswer(page, "POST", /\/payments$/, { times: 1 });
+  await save(form);
+  await page.keyboard.press("Escape");
+  await rows.filter({ hasText: "₱100.00 for" }).getByRole("button", { name: "Void" }).click();
+  await toVoid.getByLabel("Reason").fill("Not ours");
+  await letIn(page, /\/payments$/, paidLater);
+  await expect(rows).toHaveCount(3);
+  await expect(toVoid.getByLabel("Reason")).toHaveValue("Not ours");
+  await page.keyboard.press("Escape");
+
+  // A void is on its way, and a payment is half typed.
   await rows.filter({ hasText: "₱100.00 for" }).getByRole("button", { name: "Void" }).click();
   await toVoid.getByLabel("Reason").fill("Typed twice");
   const voided = await holdAnswer(page, "POST", /\/void$/, { times: 1 });

@@ -1,5 +1,6 @@
 // The owner's Reports (plan PI8): the four files of a period of delivery dates. The rules and
 // messages are the API's, so the owner hears them before anything is asked.
+import type { BranchView } from "../api-types";
 import { manilaDate } from "../format";
 import { hasStatus, unexpectedFailure } from "./errors";
 
@@ -60,7 +61,8 @@ export function defaultPeriod(now: Date): Period {
 }
 
 /** The file's address: its name and the two dates, nothing else. */
-export function exportPath(name: ReportName, period: Period): string {
+export function exportPath(name: ReportName, period: Period, chosen: BranchView | null = null): string {
+  void chosen;
   return `/exports/${name}?from=${period.from}&to=${period.to}`;
 }
 

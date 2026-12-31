@@ -287,13 +287,14 @@ function events(o, viewer) {
 }
 function orderView(o, viewer = "owner") {
   const view = { ...o, resellerName: resellerName(o), lines: o.lines.map(lineView), events: events(o, viewer) };
-  delete view.branchId;
+  // A reseller is told of no branch.
+  if (viewer !== "owner") delete view.branchId;
   return view;
 }
 function summary(o) {
-  const { id, number, resellerId, placedAt, deliveryDate, status, total, paid, note } = o;
+  const { id, number, branchId, resellerId, placedAt, deliveryDate, status, total, paid, note } = o;
   const items = o.lines.map(({ productName, variantLabel, unit, quantity }) => ({ productName, variantLabel, unit, quantity }));
-  return { id, number, resellerId, resellerName: resellerName(o), placedAt, deliveryDate, status, total, paid, note, items };
+  return { id, number, branchId, resellerId, resellerName: resellerName(o), placedAt, deliveryDate, status, total, paid, note, items };
 }
 
 function transition(o, target, actor, paid) {
@@ -684,7 +685,8 @@ function readPeriod(res, url) {
   if (Object.keys(errors).length) return problem(res, 422, "Check the submitted fields", errors), null;
   return { from, to };
 }
-const inPeriod = (o, period) => o.deliveryDate >= period.from && o.deliveryDate <= period.to;
+/** Whether an order is of the days of a file, and at its branch when it is of one. */
+const inPeriod = (o, { from, to, branch }) => o.deliveryDate >= from && o.deliveryDate <= to && (!branch || o.branchId === branch.id);
 /** A text cell: quoted, quotes doubled, and a leading ' before what a spreadsheet would evaluate. */
 const csvText = (value) => {
   const text = String(value ?? "");
@@ -717,13 +719,15 @@ function salesBy(period, key) {
 function exportFile(res, name, period) {
   const reseller = (id) => db.resellers.find((r) => r.id === id);
   if (name === "orders") {
+    const several = db.branches.length > 1;
+    const where = (o) => (several ? [csvText(branches.byId(o.branchId).name)] : []);
     const rows = db.orders
       .filter((o) => inPeriod(o, period))
       .sort(byDelivery)
       .flatMap((o) =>
-        o.lines.map((l) => [o.number, manilaWall(o.placedAt), o.deliveryDate, o.status, o.paid ? "yes" : "no", csvText(reseller(o.resellerId)?.name), csvMobile(reseller(o.resellerId)?.mobile), csvText(l.productName), csvText(l.unit), String(l.quantity), csvMoney(l.price), csvMoney(l.total), csvText(o.note), l.contains, String(threeDecimals(baseQuantity(l))), csvText(l.baseUnit), csvText(l.variantLabel)]),
+        o.lines.map((l) => [o.number, manilaWall(o.placedAt), o.deliveryDate, o.status, o.paid ? "yes" : "no", csvText(reseller(o.resellerId)?.name), csvMobile(reseller(o.resellerId)?.mobile), csvText(l.productName), csvText(l.unit), String(l.quantity), csvMoney(l.price), csvMoney(l.total), csvText(o.note), l.contains, String(threeDecimals(baseQuantity(l))), csvText(l.baseUnit), csvText(l.variantLabel), ...where(o)]),
       );
-    return sendCsv(res, name, period, ["Order", "Placed at (Manila)", "Delivery date", "Status", "Paid", "Reseller", "Mobile", "Product", "Unit", "Quantity", "Unit price", "Line total", "Note", "Contains", "Base quantity", "Base unit", "Variant"], rows);
+    return sendCsv(res, name, period, ["Order", "Placed at (Manila)", "Delivery date", "Status", "Paid", "Reseller", "Mobile", "Product", "Unit", "Quantity", "Unit price", "Line total", "Note", "Contains", "Base quantity", "Base unit", "Variant", ...(several ? ["Branch"] : [])], rows);
   }
   if (name === "sales-by-reseller") {
     const rows = salesBy(period, (o) => o.resellerId)
@@ -1331,7 +1335,8 @@ createServer(async (req, res) => {
     if ((x = m(/^\/exports\/([^/]+)$/)) && req.method === "GET") {
       if (db.legacy) return problem(res, 404, "Not found");
       const period = readPeriod(res, url);
-      return period && exportFile(res, x[1], period);
+      const branch = period && branches.named(res, url);
+      return branch === null ? undefined : exportFile(res, x[1], { ...period, branch });
     }
     if ((x = m(/^\/resellers\/(\d+)\/statement$/)) && req.method === "GET") {
       if (db.legacy) return problem(res, 404, "Not found");
@@ -1497,13 +1502,17 @@ createServer(async (req, res) => {
       const date = url.searchParams.get("date");
       const status = url.searchParams.get("status");
       if (status !== null && !["placed", "confirmed", "delivered", "cancelled"].includes(status)) return field(res, "status", "Use placed, confirmed, delivered or cancelled");
-      return pageOf(res, url, db.orders.filter((o) => (!date || o.deliveryDate === date) && (!status || o.status === status)), ORDER_LIST);
+      const branch = branches.named(res, url);
+      if (branch === null) return;
+      return pageOf(res, url, db.orders.filter((o) => (!date || o.deliveryDate === date) && (!status || o.status === status) && (!branch || o.branchId === branch.id)), ORDER_LIST);
     }
     // The orders of one delivery date, or of every date, by status. The API from before paging has no such endpoint.
     if (path === "/orders/counts") {
       if (db.legacy) return problem(res, 404, "Not found");
       const date = url.searchParams.get("date");
-      const of = db.orders.filter((o) => !date || o.deliveryDate === date);
+      const branch = branches.named(res, url);
+      if (branch === null) return;
+      const of = db.orders.filter((o) => (!date || o.deliveryDate === date) && (!branch || o.branchId === branch.id));
       const count = (status) => {
         const rows = of.filter((o) => o.status === status);
         return { count: rows.length, total: pesos(rows.reduce((sum, o) => sum + o.total, 0)) };

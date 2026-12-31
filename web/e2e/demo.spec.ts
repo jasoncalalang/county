@@ -8357,6 +8357,8 @@ test("branches: with one, no page says the word but the button that adds another
   const lots = (await (await request.get(`${API}/lots/expiring`, { headers: OWNER })).json()).items as { id: number }[];
   for (const [path, heading] of [
     ["/orders", "Orders"],
+    [`/orders/${await orderIdOf(request, 1)}`, "Order #1"],
+    ["/reports", "Reports"],
     ["/production-run", "Production run"],
     ["/production-run?made=1", "5 pack Tocino · 250 g"],
     ["/products", "Products"],
@@ -8561,6 +8563,77 @@ test("branches: the production day has the stock of the branch that is chosen, a
   await expect(madeList(page).getByText("Nothing was recorded yet.")).toBeVisible();
 });
 
+test("branches: Orders is of the one that is chosen, each order says where it is, and the day counts that one's alone", async ({ browser, baseURL, request }) => {
+  const { link: rosa, cebu } = await twoBranches(request);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, LOTS_DAY, page);
+  const added = await request.post(`${API}/resellers`, { headers: OWNER, data: { name: "Mang Ben", mobile: "0918 765 4321", branchId: cebu } });
+  expect(added.status()).toBe(201);
+  const ben = (await added.json()).orderLink as string;
+  // The next day of Main is Monday and that of Cebu is Saturday; each has one order for it, and Main one not confirmed.
+  const atMain = await placeOrder(request, rosa, [["Tocino", 2]]);
+  await placeOrder(request, rosa, [["Tocino", 1]]);
+  const atCebu = await placeOrder(request, ben, [["Tocino", 1]]);
+  await confirmOrder(request, atMain);
+  await confirmOrder(request, atCebu);
+  const orderRow = (name: string) => page.getByRole("table").getByRole("row").filter({ hasText: name });
+  const MONDAY = "2027-02-15";
+
+  await page.goto(`/orders?date=${MONDAY}`);
+  await expect(orderRow("Aling Rosa").first().getByRole("cell", { name: "Main", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All 2" })).toBeVisible();
+  await branchSelect(page).selectOption("Cebu");
+  await expect(page).toHaveURL(new RegExp(`branch=${cebu}`));
+  await expect(page.getByRole("heading", { name: "No orders for Mon, 15 Feb" })).toBeVisible();
+  await expect(page.getByText("Orders placed before 10:00 AM today will show here.")).toBeVisible();
+  // Cebu delivers on weekends, so the arrow goes to its Saturday.
+  await page.getByRole("button", { name: "Next delivery day" }).click();
+  await expect(page).toHaveURL(new RegExp(`date=${SATURDAY}`));
+  await expect(orderRow("Mang Ben").getByRole("cell", { name: "Cebu", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "All 1" })).toBeVisible();
+  await shot(page, "branches-orders");
+
+  // With no day in the address it opens on the first that has an open order of the branch.
+  await page.goto(`/orders?branch=${cebu}`);
+  await expect(orderRow("Mang Ben")).toHaveCount(1);
+  await orderRow("Mang Ben").getByRole("link", { name: "#3" }).click();
+  await expect(page.getByRole("heading", { name: "Order #3", level: 1 })).toBeVisible();
+  await expect(page.getByRole("complementary").filter({ visible: true })).toContainText(/Branch\s*Cebu/);
+
+  await page.goto(`/production-run?date=${MONDAY}&branch=1`);
+  await expect(page.getByText("1 confirmed order · ₱640.00")).toBeVisible();
+  await page.getByRole("link", { name: "1 order is not yet confirmed and is not included." }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders\\?date=${MONDAY}&status=placed&branch=1$`));
+  await expect(orderRow("Aling Rosa")).toHaveCount(1);
+});
+
+test("branches: Reports saves the files of the one that is chosen", async ({ browser, baseURL, request }) => {
+  const { link, cebu } = await twoBranches(request);
+  await pinDay(request, LOTS_DAY);
+  const orderId = await placeOrder(request, link, [["Tocino", 2]]);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/reports");
+  await typePeriod(page, "2027-02-01", "2027-02-28");
+  const lines = async (label: string) => {
+    const saved = page.waitForEvent("download");
+    await page.getByRole("button", { name: label, exact: true }).click();
+    return (await readFile((await (await saved).path())!)).toString("utf8").trim().split("\r\n");
+  };
+  const [header, line] = await lines("Orders");
+  expect(header).toMatch(/,"Variant","Branch"$/);
+  expect(line).toMatch(/,"Main"$/);
+  await branchSelect(page).selectOption("Cebu");
+  await expect(page).toHaveURL(new RegExp(`branch=${cebu}$`));
+  // The dates that were typed stay.
+  await expect(page.getByLabel("From")).toHaveValue("2027-02-01");
+  for (const label of ["Orders", "Sales by reseller", "Sales by product", "Sales by delivery date"]) expect(await lines(label), label).toHaveLength(1);
+  await branchSelect(page).selectOption("Main");
+  await expect(page).toHaveURL(/branch=1$/);
+  expect(await lines("Sales by product")).toHaveLength(2);
+});
+
 test("branches: Stock has a row for each, and what is done to one leaves the other", async ({ browser, baseURL, request }) => {
   const { cebu } = await twoBranches(request);
   const page = await signedIn(browser, baseURL!);
@@ -8720,7 +8793,10 @@ for (const [what, name] of [["an ordinary name", "Cebu"], ["a name without a spa
     for (const [path, shown] of [
       ["/settings", branchCard(page, name)],
       ["/resellers", page.getByRole("listitem").getByText(name, { exact: true })],
-      ["/orders", page.getByRole("heading", { name: "Orders", level: 1 })],
+      [`/orders?date=${SATURDAY}`, page.getByRole("listitem").getByText(name, { exact: true })],
+      [`/orders?date=${SATURDAY}&branch=${branchId}`, branchSelect(page)],
+      [`/orders/${await orderIdOf(request, 1)}`, page.getByRole("complementary").getByText(name, { exact: true })],
+      ["/reports", branchSelect(page)],
       ["/production-run", branchSelect(page)],
       [`/production-run?date=${SATURDAY}&branch=${branchId}`, dayRow(page, product).getByRole("button", { name: /^Made, / })],
       [`/production-run?made=${made}`, page.getByRole("heading", { name: new RegExp(` at ${name}$`), level: 1 })],

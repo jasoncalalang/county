@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import type { OrderCountsView, OrderEventView } from "../api-types";
-import { calendarOf } from "./branches";
-import { CEBU, MAIN } from "./branches.fixtures";
+import type { OrderCountsView, OrderEventView, OrderSummaryView } from "../api-types";
+import { branchLabel, calendarOf } from "./branches";
+import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
 import {
   confirmedFooter,
   defaultDeliveryDate,
@@ -9,11 +9,14 @@ import {
   itemsSummary,
   orderChips,
   orderHistory,
+  ordersPath,
+  ordersQuery,
   previewQuery,
   runRowKey,
   stepDeliveryDay,
   summarize,
 } from "./orders";
+import { listPath } from "./paging";
 
 const counts = (
   placed: [number, number],
@@ -119,6 +122,40 @@ describe("orders list", () => {
 
   test("the preview query repeats deliveryDays and trims seconds from the cut-off", () => {
     expect(previewQuery("16:00:00", [1, 4])).toBe("cutoff=16%3A00&deliveryDays=1&deliveryDays=4");
+  });
+});
+
+// Plan PI15, C-W1
+describe("the orders of a branch", () => {
+  test("are asked for by their day, their status and the branch that is chosen", () => {
+    expect(listPath("/orders", ordersQuery("2026-11-06", CEBU, "placed"))).toBe("/orders?date=2026-11-06&status=placed&branchId=4");
+    expect(listPath("/orders", ordersQuery("2026-11-06", CEBU, "all"))).toBe("/orders?date=2026-11-06&branchId=4");
+    // The counts are of the same orders, whatever their status.
+    expect(listPath("/orders/counts", ordersQuery("2026-11-06", CEBU))).toBe("/orders/counts?date=2026-11-06&branchId=4");
+    expect(listPath("/orders", ordersQuery("2026-11-06", null, "placed"))).toBe("/orders?date=2026-11-06&status=placed");
+  });
+
+  test("are led to from another screen of that branch", () => {
+    expect(ordersPath("2026-11-06", CEBU, "placed")).toBe("/orders?date=2026-11-06&status=placed&branch=4");
+    expect(ordersPath("2026-11-06", CEBU)).toBe("/orders?date=2026-11-06&branch=4");
+    expect(ordersPath("2026-11-06", null)).toBe("/orders?date=2026-11-06");
+  });
+
+  test("each say where they are, and nothing while there is one branch or an older API", () => {
+    expect(branchLabel([MAIN, CEBU], { id: 7, branchId: 4 } as OrderSummaryView)).toBe("Cebu");
+    expect(branchLabel([MAIN], { id: 7, branchId: 3 } as OrderSummaryView)).toBeNull();
+    expect(branchLabel([MAIN, CEBU], { id: 7 } as OrderSummaryView)).toBeNull();
+  });
+
+  test("have the arrows and the cut-off of the branch that is chosen", () => {
+    const { cutoff, deliveryDays } = calendarOf([MAIN, CEBU], CEBU, MAIN);
+    expect(stepDeliveryDay("2026-11-27", deliveryDays, 1)).toBe("2026-11-28"); // Fri to Sat
+    expect(stepDeliveryDay("2026-11-29", deliveryDays, 1)).toBe("2026-12-05"); // Sun to Sat
+    expect(emptyDateNote(cutoff, CEBU)).toBe("Orders placed before 10:00 AM today will show here.");
+  });
+
+  test("do not come to a branch that is closed", () => {
+    expect(emptyDateNote("10:00:00", CLOSED)).toBe("Davao is closed: it gets no more orders.");
   });
 });
 

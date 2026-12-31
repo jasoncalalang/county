@@ -1,7 +1,8 @@
 // Pure helpers for the dashboard's order screens, kept apart so they can be tested.
-import type { OrderCountsView, OrderEventView, OrderItemView, OrderView, ProductionRunView } from "../api-types";
+import type { BranchView, OrderCountsView, OrderEventView, OrderItemView, OrderView, ProductionRunView } from "../api-types";
 import { formatClock, formatMoney, manilaDate, type Status } from "../format";
 import { lineName } from "../items";
+import type { QueryValue } from "./paging";
 
 const ORDER_STATUSES: Status[] = ["placed", "confirmed", "delivered", "cancelled"];
 
@@ -95,8 +96,21 @@ export function defaultDeliveryDate(
   return earliest ?? next ?? stepDeliveryDay(manilaDate(now), deliveryDays, 1);
 }
 
+/** The orders of a day at the branch that is chosen, or at every one, as the API is asked for them. */
+export function ordersQuery(date: string | null, chosen: BranchView | null, filter: Status | "all" = "all"): Record<string, QueryValue> {
+  void [date, chosen, filter];
+  throw new Error("Not built");
+}
+
+/** The Orders screen of that day and that branch. */
+export function ordersPath(date: string, chosen: BranchView | null, status?: Status): string {
+  void [date, chosen, status];
+  throw new Error("Not built");
+}
+
 /** What a date with no orders says: until when they are placed, unless each branch has a cut-off of its own. */
-export function emptyDateNote(cutoff: string | null): string {
+export function emptyDateNote(cutoff: string | null, chosen: BranchView | null = null): string {
+  void chosen;
   return `Orders placed ${cutoff === null ? "" : `before ${formatClock(cutoff)} `}today will show here.`;
 }
 

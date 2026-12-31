@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
+import { CEBU } from "./branches.fixtures";
 import { REPORT_FILES, defaultPeriod, downloadFailure, exportFilename, exportPath, readPeriod } from "./reports";
 
 // Plan PI8, W2 to W5: the period the owner types, the files' addresses and names, and what a
@@ -59,6 +60,12 @@ describe("exportPath and exportFilename", () => {
   it("asks for the file by its name and the two dates, and nothing else", () => {
     expect(exportPath("orders", period)).toBe("/exports/orders?from=2026-12-01&to=2026-12-31");
     expect(exportPath("sales-by-date", period)).toBe("/exports/sales-by-date?from=2026-12-01&to=2026-12-31");
+  });
+
+  // Plan PI15, C-W1
+  it("asks for the file of the branch that is chosen", () => {
+    expect(exportPath("orders", period, CEBU)).toBe("/exports/orders?from=2026-12-01&to=2026-12-31&branchId=4");
+    expect(exportPath("sales-by-product", period, null)).toBe("/exports/sales-by-product?from=2026-12-01&to=2026-12-31");
   });
 
   it("names the file as the API does", () => {

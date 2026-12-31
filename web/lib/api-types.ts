@@ -303,6 +303,8 @@ export interface OrderSummaryView {
   total: number;
   paid: boolean;
   note: string | null;
+  /** Where it was placed, and is delivered from (plan PI15). Absent from an API release before branches had orders, and from a reseller's order. */
+  branchId?: number;
   /** Lines in the order they were entered. */
   items: OrderItemView[];
 }

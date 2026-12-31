@@ -9,7 +9,7 @@ import { madeChoices, startOf } from "@/lib/dashboard/production";
 import { recipePath } from "@/lib/dashboard/recipes";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
-import { Dialog, DialogActions } from "./dialog";
+import { Dialog, DialogActions, DialogNotice } from "./dialog";
 import { MadeForm } from "./made-form";
 import { StockField } from "./stock-dialog";
 
@@ -53,7 +53,7 @@ function Other({ onClose }: FormProps) {
   const [chosen, setChosen] = useState("");
   const fetchProducts = useCallback(() => productsOf(api.get), [api]);
   const { data: products, error } = useLoad(fetchProducts, { enabled: api.ready });
-  if (!products) return <NotRead why={error ? "Could not load products, try again" : null} onClose={onClose} />;
+  if (!products) return <DialogNotice text={error ? "Could not load products, try again" : "Loading…"} onClose={onClose} />;
   const choices = madeChoices(products);
   const choice = choices.find(({ variantId }) => String(variantId) === chosen);
   return (
@@ -93,19 +93,5 @@ function Loaded({ toMake, onClose }: FormProps & { toMake: ToMake }) {
   const { data, error } = useLoad(fetchGoods, { enabled: api.ready });
   if (data) return <MadeForm {...data} forDate={forDate} onClose={onClose} />;
   const why = hasStatus(error, 404) ? "This product no longer exists." : "Could not load this, try again";
-  return <NotRead why={error ? why : null} onClose={onClose} />;
-}
-
-/** Until what a form needs is read, or in its place when that failed. */
-function NotRead({ why, onClose }: { why: string | null; onClose: () => void }) {
-  return (
-    <>
-      <p role="status">{why ?? "Loading…"}</p>
-      <DialogActions>
-        <button type="button" className={ui.secondary} onClick={onClose}>
-          Close
-        </button>
-      </DialogActions>
-    </>
-  );
+  return <DialogNotice text={error ? why : "Loading…"} onClose={onClose} />;
 }

@@ -7,8 +7,7 @@ import { hasStatus } from "@/lib/dashboard/errors";
 import { purchaseTitle } from "@/lib/dashboard/purchase-orders";
 import { overText, receivingPath } from "@/lib/dashboard/receiving";
 import { useLoad } from "@/lib/dashboard/use-load";
-import ui from "../../ui.module.css";
-import { Dialog, DialogActions } from "./dialog";
+import { Dialog, DialogNotice } from "./dialog";
 import { PurchaseReceipts } from "./purchase-receipts";
 import { ReceiveForm } from "./receive-form";
 
@@ -31,20 +30,15 @@ function Loaded({ id, onClose }: { id: number; onClose: () => void }) {
   const api = useApi();
   const fetchOrder = useCallback(() => api.get<ReceivingView>(receivingPath(id)), [api, id]);
   const { data, error } = useLoad(fetchOrder, { enabled: api.ready });
-  // What it is by now, once a save was told that nothing more can be received.
-  const [ended, setEnded] = useState<{ order: ReceivingView | null } | null>(null);
-  const now = ended ? ended.order : hasStatus(error, 404) ? null : data;
-  const over = ended || now || hasStatus(error, 404) ? overText(now) : null;
-  if (now && !over) return <ReceiveForm loaded={now} onOver={(order) => setEnded({ order })} onClose={onClose} />;
+  // What it is by now, once a save was told that nothing more can be received: null when it was cancelled.
+  const [ended, setEnded] = useState<ReceivingView | null>();
+  const cancelled = ended === null || hasStatus(error, 404);
+  const now = ended ?? (cancelled ? null : data);
+  const over = now || cancelled ? overText(now) : null;
+  if (now && !over) return <ReceiveForm loaded={now} onOver={setEnded} onClose={onClose} />;
   return (
-    <>
-      <p role="status">{over ?? (error ? "Could not load this, try again" : "Loading…")}</p>
+    <DialogNotice text={over ?? (error ? "Could not load this, try again" : "Loading…")} onClose={onClose}>
       {now && <PurchaseReceipts receipts={now.receipts} lines={now.lines} />}
-      <DialogActions>
-        <button type="button" className={ui.secondary} onClick={onClose}>
-          Close
-        </button>
-      </DialogActions>
-    </>
+    </DialogNotice>
   );
 }

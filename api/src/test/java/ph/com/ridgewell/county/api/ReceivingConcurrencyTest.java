@@ -20,12 +20,20 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** Goods received beside whatever else is done to the same (plan PI14, K5 to K9), on real locks. */
 @QuarkusTest
 class ReceivingConcurrencyTest {
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseTheClock() {
+    clock.release();
+  }
 
   /** 10 Kilo of tracked Flour, ordered of a shop. */
   private record Flour(PurchaseShop s, long order, long line) {
@@ -230,5 +238,26 @@ class ReceivingConcurrencyTest {
         .statusCode(201);
     assertEquals(List.of("received 3 3"), movements(s.shop().small()));
     assertEquals(List.of("received 4 4"), movements(s.shop().large()));
+  }
+
+  // Decision 29
+  @Test
+  @TestSecurity(
+      user = "receive-lock-clock",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-lock-clock")})
+  void aReceiptThatWaitedPastMidnightIsOfTheTimeItGotItsLastLock() throws Exception {
+    var f = flour("receive-lock-clock");
+    BlockedRequest.whileLocked(
+            source,
+            clock,
+            "SELECT id FROM stock_level WHERE variant_id = ? FOR NO KEY UPDATE",
+            f.variant(),
+            TestClock.manila("2027-01-05T10:00:00"),
+            TestClock.manila("2027-01-06T10:00:00"),
+            () -> receive(f.order(), receipt(came(f.line(), "4", "0"))))
+        .then()
+        .statusCode(201)
+        .body("receipts.at", contains("2027-01-06T02:00:00Z"));
   }
 }

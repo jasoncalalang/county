@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.function.Function;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.PaymentRecords;
-import ph.com.ridgewell.county.domain.PaymentRules;
 import ph.com.ridgewell.county.domain.Period;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.ReportRows;
@@ -85,7 +84,7 @@ public class Statements {
         o.number,
         o.deliveryDate,
         o.total,
-        money.state() == PaymentRules.State.PAID,
+        money.isPaid(),
         money.paid(),
         money.due());
   }

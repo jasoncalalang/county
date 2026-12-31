@@ -152,7 +152,7 @@ public class Orders {
         o.currentStatus(),
         o.total,
         o.note,
-        money.state() == PaymentRules.State.PAID,
+        money.isPaid(),
         o.confirmedAt,
         o.deliveredAt,
         o.cancelledAt,

@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.PaymentRecords;
-import ph.com.ridgewell.county.domain.PaymentRules;
 import ph.com.ridgewell.county.domain.Period;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.ReportRows;
@@ -101,7 +100,7 @@ public class Reports {
         (Instant) r[1],
         (LocalDate) r[2],
         status,
-        money.state() == PaymentRules.State.PAID,
+        money.isPaid(),
         (String) r[5],
         (String) r[6],
         (String) r[7],

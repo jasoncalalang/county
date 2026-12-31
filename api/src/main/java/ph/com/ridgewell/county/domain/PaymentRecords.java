@@ -53,6 +53,11 @@ public final class PaymentRecords {
           PaymentRules.owes(total, kept, cancelled),
           PaymentRules.state(total, kept, cancelled));
     }
+
+    /** That nothing is owed for the order; a cancelled one is never paid. */
+    public boolean isPaid() {
+      return state == PaymentRules.State.PAID;
+    }
   }
 
   /** What a reseller owes on what was delivered to them, and what they paid that is for no order. */

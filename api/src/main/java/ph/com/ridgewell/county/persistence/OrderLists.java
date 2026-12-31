@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.OptionalLong;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Paging;
-import ph.com.ridgewell.county.domain.PaymentRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -170,7 +169,7 @@ public class OrderLists {
                     o.deliveryDate,
                     o.currentStatus(),
                     o.total,
-                    money.get(o.id).state() == PaymentRules.State.PAID,
+                    money.get(o.id).isPaid(),
                     money.get(o.id).paid(),
                     money.get(o.id).due(),
                     money.get(o.id).state(),

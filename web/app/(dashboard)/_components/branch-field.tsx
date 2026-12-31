@@ -7,6 +7,7 @@ import { useShell } from "./shell";
 type Select = Pick<React.ComponentProps<"select">, "value" | "defaultValue" | "onChange">;
 
 interface Props extends Select {
+  label?: string;
   /** What is chosen from: the open branches when it is left out. */
   choices?: BranchChoice[];
   /** What it says while none is chosen; null when one always is. */
@@ -18,7 +19,7 @@ interface Props extends Select {
  * Where something new is put, or what a screen is of (plan PI15). No select while there is no choice: the business
  * has one branch, or its branches could not be read. A refusal is said all the same.
  */
-export function BranchField({ choices: given, none = "Choose a branch", error, ...select }: Props) {
+export function BranchField({ label = "Branch", choices: given, none = "Choose a branch", error, ...select }: Props) {
   const { branches } = useShell();
   const id = useId();
   const choices = given ?? branchChoices(branches);
@@ -26,7 +27,7 @@ export function BranchField({ choices: given, none = "Choose a branch", error, .
   return (
     <div className={ui.field}>
       <label htmlFor={id} className={ui.label}>
-        Branch
+        {label}
       </label>
       <select id={id} name="branchId" aria-invalid={Boolean(error)} {...select}>
         {none !== null && <option value="">{none}</option>}

@@ -61,8 +61,8 @@ export function adjustReasons({ lotsTracked }: Pick<ProductStockView, "lotsTrack
   return lotsTracked ? REASONS.filter(({ adds }) => !adds) : REASONS;
 }
 
-const MAX_NOTE = 200;
-const NOTE_MESSAGE = `Use ${MAX_NOTE} characters or fewer.`;
+export const MAX_NOTE = 200;
+export const NOTE_MESSAGE = `Use ${MAX_NOTE} characters or fewer.`;
 
 /** A quantity in the base unit up to 9999999.999, else null. */
 export function readAmount(text: string, fractional: boolean): number | null {

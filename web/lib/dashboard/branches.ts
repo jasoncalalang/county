@@ -39,6 +39,9 @@ export function branchLabel(branches: BranchView[], { branchId }: AtBranch): str
   return (showBranches(branches) && branches.find(({ id }) => id === branchId)?.name) || null;
 }
 
+/** What a branch is called that is none of those that were read: one was added since. */
+export const OTHER_BRANCH = "another branch";
+
 /** "Tocino at Cebu", or the text alone. */
 export function atBranchText(text: string, branches: BranchView[], of: AtBranch): string {
   const label = branchLabel(branches, of);

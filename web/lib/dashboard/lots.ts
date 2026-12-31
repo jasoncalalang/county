@@ -1,5 +1,6 @@
 import type { BranchView, LotDetailView, LotView, OrderLotView, ProductView, StockMovementView, StockRowView, TracedLotView } from "../api-types";
 import { formatDate } from "../format";
+import { branchLabel } from "./branches";
 import { hasStatus } from "./errors";
 import { stockActions, stockName, stockPath } from "./stock";
 
@@ -49,8 +50,10 @@ export const receivePath = (row: Pick<StockRowView, "id" | "productId" | "branch
 
 /** Where else goods of a lot's code and date are or were, each with its page: "Cebu, 4 Pack". */
 export function alsoAt(lot: Pick<TracedLotView, "alsoAt" | "unitName">, branches: BranchView[]): { lotId: number; text: string }[] {
-  void [lot, branches];
-  throw new Error("Not built");
+  return (lot.alsoAt ?? []).map(({ lotId, branchId, onHand }) => ({
+    lotId,
+    text: `${branchLabel(branches, { branchId }) ?? "Another branch"}, ${onHand > 0 ? `${onHand} ${lot.unitName}` : "none left"}`,
+  }));
 }
 
 /** The days ahead that the expiring list may look. */

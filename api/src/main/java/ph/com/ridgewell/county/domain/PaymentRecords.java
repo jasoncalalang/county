@@ -66,6 +66,9 @@ public final class PaymentRecords {
   /** What a reseller owes on what was delivered to them, and what they paid that is for no order. */
   public record Account(BigDecimal owed, BigDecimal credit) {}
 
+  /** What of a payment that stands is for no order, or for one that was cancelled. */
+  public record Unapplied(long paymentId, BigDecimal amount) {}
+
   /** An order that owes something, whatever its status. */
   public record OpenOrder(
       long id,

@@ -87,6 +87,22 @@ public class Receivables {
           + PAID_OF
           + " order by o.deliveryDate, o.number";
 
+  /** What of a payment {@code p} is for an order that was not cancelled. */
+  private static final String APPLIED_OF =
+      "(select coalesce(sum(l.amount), 0) from PaymentAllocation l"
+          + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
+          + " where l.tenantId = p.tenantId and l.paymentId = p.id"
+          + " and o.status <> :cancelledStatus)";
+
+  private static final String UNAPPLIED =
+      "select p.id, p.amount - "
+          + APPLIED_OF
+          + " from Payment p where p.tenantId = :tenant and p.resellerId = :resellerId"
+          + PaymentVoid.NONE_OF
+          + " and p.amount > "
+          + APPLIED_OF
+          + " order by p.paidOn, p.id";
+
   @Inject Tenants tenants;
 
   /** What a reseller of the caller's business owes and has left over, and for which orders. */
@@ -137,6 +153,19 @@ public class Receivables {
         .setMaxResults(PaymentRules.OPEN_ORDERS_MAX + 1)
         .getResultStream()
         .map(Receivables::openOrder)
+        .toList();
+  }
+
+  /**
+   * The credit of a reseller by the payment it is left of, the earliest day paid first and then as
+   * it was recorded. It comes to the credit of their account.
+   */
+  List<PaymentRecords.Unapplied> unapplied(long tenantId, long resellerId) {
+    return query(UNAPPLIED, tenantId)
+        .setParameter("resellerId", resellerId)
+        .setParameter("cancelledStatus", OrderRules.Status.CANCELLED.wire())
+        .getResultStream()
+        .map(row -> new PaymentRecords.Unapplied((Long) row[0], pesos(row[1])))
         .toList();
   }
 

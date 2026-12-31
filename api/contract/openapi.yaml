@@ -3983,6 +3983,13 @@ components:
         active:
           type: boolean
           description: A retired unit cannot be picked for a product
+    UseOfCredit:
+      type: object
+      required:
+      - idempotencyKey
+      properties:
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
     UsedIngredient:
       type: object
       required:
@@ -5223,6 +5230,43 @@ paths:
         "403":
           description: Not Allowed
       summary: Confirm
+      security:
+      - SecurityScheme: []
+  /api/orders/{id}/credit:
+    post:
+      description: "Puts the credit of its reseller on an order: as much as it owes,\
+        \ or all there is"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UseOfCredit"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerOrderView"
+        "409":
+          description: "The order is cancelled, marked paid or owes nothing, or its\
+            \ reseller has no credit"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Use Credit
       security:
       - SecurityScheme: []
   /api/orders/{id}/deliver:

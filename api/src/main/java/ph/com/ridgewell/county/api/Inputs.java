@@ -204,8 +204,8 @@ public final class Inputs {
   }
 
   /**
-   * What was counted of a variant at a branch, and what was shown as promised of it. The bounds of a count
-   * depend on the product's unit: {@code StockRules} has them.
+   * What was counted of a variant at a branch, and what was shown as promised of it. The bounds of
+   * a count depend on the product's unit: {@code StockRules} has them.
    */
   public record OpeningCount(
       @NotNull @Positive Long variantId,

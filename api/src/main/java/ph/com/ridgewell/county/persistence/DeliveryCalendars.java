@@ -26,10 +26,11 @@ import ph.com.ridgewell.county.domain.Results;
 /**
  * The delivery calendar of the business's first branch (plan PI7, ADR 0024): the cut-offs of
  * weekdays that have their own, the days without delivery and a reseller's own delivery days. The
- * tenant comes from the verified subject. A save of the cut-offs or of a day takes the business row for writing before it reads
- * anything (the only row it locks, ADR 0013), so it waits for a placement or quote that holds the
- * row, and the next one reads what it committed; a save of a reseller's days locks only that
- * reseller. Each reads the clock once, after its lock, and records the change in the audit log.
+ * tenant comes from the verified subject. A save of the cut-offs or of a day takes the business row
+ * for writing before it reads anything (the only row it locks, ADR 0013), so it waits for a
+ * placement or quote that holds the row, and the next one reads what it committed; a save of a
+ * reseller's days locks only that reseller. Each reads the clock once, after its lock, and records
+ * the change in the audit log.
  */
 @ApplicationScoped
 public class DeliveryCalendars {
@@ -209,7 +210,8 @@ public class DeliveryCalendars {
         SalesOrder.getEntityManager()
             .createQuery(
                 "select o.deliveryDate, count(o) from SalesOrder o where o.tenantId = ?1"
-                    + " and o.branchId = ?2 and o.deliveryDate in ?3 and o.status in ?4 group by o.deliveryDate",
+                    + " and o.branchId = ?2 and o.deliveryDate in ?3 and o.status in ?4"
+                    + " group by o.deliveryDate",
                 Object[].class)
             .setParameter(1, branch.tenantId)
             .setParameter(2, branch.id)

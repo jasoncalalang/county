@@ -46,9 +46,9 @@ public class PurchaseOrders {
   @Inject Tenants tenants;
 
   /**
-   * Writes down a draft for a branch, with the next number; one that is refused uses none. A key that was used
-   * answers with the purchase order as it is now, whatever the request says: the draft may have
-   * been changed since, and a replay says what is stored, not that this was saved.
+   * Writes down a draft for a branch, with the next number; one that is refused uses none. A key
+   * that was used answers with the purchase order as it is now, whatever the request says: the
+   * draft may have been changed since, and a replay says what is stored, not that this was saved.
    */
   @Transactional
   public Outcome create(

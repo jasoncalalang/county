@@ -47,10 +47,10 @@ class StockMoves {
   record Moved(boolean replay, StockMovement movement, Instant at) {}
 
   /**
-   * Moves a variant, at a branch, of a product held for sharing. The key is read under the level's lock and
-   * before every other refusal, so a replay is answered whatever became of the stock since: with
-   * the movement the key wrote, to the request that wrote it and to no other. The clock is read
-   * once the level is held.
+   * Moves a variant, at a branch, of a product held for sharing. The key is read under the level's
+   * lock and before every other refusal, so a replay is answered whatever became of the stock
+   * since: with the movement the key wrote, to the request that wrote it and to no other. The clock
+   * is read once the level is held.
    *
    * @param same whether a movement for this reason and note is of the same goods and as many
    */

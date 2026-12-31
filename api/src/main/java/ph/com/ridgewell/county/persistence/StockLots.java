@@ -44,7 +44,10 @@ class StockLots {
         .orElseGet(() -> made(level, identity, at));
   }
 
-  /** Which level a lot of the business is of, which never changes. Only ids are read: the lot is loaded once held. */
+  /**
+   * Which level a lot of the business is of, which never changes. Only ids are read: the lot is
+   * loaded once held.
+   */
   Optional<StockLevels.Place> placeOf(long tenantId, long lotId) {
     return StockLot.getEntityManager()
         .createQuery(PLACE, Object[].class)

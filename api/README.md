@@ -550,7 +550,7 @@ A write of stock may name its `branchId`: each count of `stock-tracking/start`, 
 one that is no whole number is 422 on `branchId` (`counts[i].branchId` in a start). An operation on a lot by its id is at the lot's branch.
 A read that adds up over branches gives no figure of stock while two or more are open: the ingredients of a day and a recipe then have `onHand`, `expired` and `shortBy` null, with `tracked` as it is. What is left to make of a day is each branch's own, added up.
 Deploy note: V27 is expand-only, and the receiving release starts on it: triggers (`fill_branch`, `business_calendar_to_branch`) give what it writes a branch, and the keys it relies on stay. So a variant has one level until V28, whatever branches there are. The
-`nextCursor` of `GET /stock` now holds the branch, so one from before this release is a 422 on `after`: reload a Stock list opened before it. See `deploy/README.md`, "The branches release goes out as two releases". Keep `V27__branches.sql` unchanged on `main`.
+`nextCursor` of `GET /stock` now holds the branch, so one from before this release is a 422 on `after`. The dashboard keeps none between loads (`loadRows`), so an open one needs no reload. See `deploy/README.md`, "The branches release goes out as two releases". Keep `V27__branches.sql` unchanged on `main`.
 Tests that write rows by SQL take a business's branch from `TestSql.firstBranch`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,

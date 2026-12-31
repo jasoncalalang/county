@@ -549,7 +549,8 @@ decision. The 30 decisions in section 6 of the plan are Claude's, under Jason's 
 - Starting to track takes one count for each variant at each branch, not one for each variant, so that a count is always of a place. Overrule by counting the first branch and starting the others at 0.
 - The list of open orders that hold a variant has those of every branch, each with its branch, while what is promised of a row is its branch's. Overrule by listing the row's branch alone; PR B adds the filter.
 - With two branches open, a day's ingredients and a recipe say that a product is tracked and give no figure. Overrule by adding the branches up.
-- A place kept in a Stock list from before the release is refused, and a reload reads the list from the top. Overrule by reading the older form as of the first branch.
+- A `nextCursor` of `GET /stock` from before the release is refused. The dashboard keeps none between loads, so nobody has to reload: only a load whose pages both releases answer, while the release rolls out, can fail, and the next poll reads the list. Overrule by reading the older form as of the first branch.
+- A form on stock acts on the row it was opened on, by variant and branch, already in PR A: its dashboard still runs, in an open tab or after a rollback, once a variant has two rows. Overrule by leaving that to PR B and a reload.
 
 ADRs are in `county-architecture/adr/`. A new decision goes in this table with "open" in the Answer column
 until a human answers it. Do not implement against a guessed answer.

@@ -302,8 +302,9 @@ nothing has to be counted or mended after rolling forward:
 - What that release writes is at the business's one branch, and a business set up meanwhile gets one.
 - A cut-off or delivery days saved on it reach the branch.
 
-**A Stock list opened before a deploy or a rollback needs a reload** before "Load more" works on it: the two releases mark the place in the
-list differently, and the other's mark is refused. Nothing else of an open dashboard changes, either way.
+**No open dashboard needs a reload**, either way. The two releases mark the place in the Stock list differently and refuse each other's mark,
+but a dashboard keeps none: every poll and every "Load more" reads the list from its first row. While pods of both releases answer, one load
+of more than a page can be refused; the rows stay on the screen, and the next poll, within 30 seconds, or the next press reads them.
 Keep `V27__branches.sql` unchanged on `main` after a rollback.
 
 ### Backups and restore

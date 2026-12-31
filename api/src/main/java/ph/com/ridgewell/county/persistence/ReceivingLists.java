@@ -187,7 +187,7 @@ public class ReceivingLists {
         product.lotsTracked);
   }
 
-  /** What came for a purchase order, the first first, with who received it. */
+  /** What came for a purchase order, oldest first, with who received it. */
   List<Purchases.Receipt> receipts(PurchaseOrder order) {
     var receipts =
         PurchaseReceipt.getEntityManager()

@@ -38,7 +38,7 @@ public final class ReceivingViews {
       @Schema(nullable = true) LocalDate expectedOn,
       @Schema(enumeration = {"none", "partly", "fully"}) String progress,
       List<Line> lines,
-      @Schema(description = "The first first") List<Receipt> receipts) {}
+      @Schema(description = "Oldest first") List<Receipt> receipts) {}
 
   @Schema(name = "ReceivingLineView")
   public record Line(

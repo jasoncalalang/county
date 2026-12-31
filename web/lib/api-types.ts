@@ -944,7 +944,7 @@ export interface PurchaseOrderView extends PurchaseOrderRowView {
   closedByRole?: "owner" | "staff" | null;
   progress?: PurchaseProgress;
   lines: PurchaseOrderLineView[];
-  /** The first first. */
+  /** Oldest first. */
   receipts?: PurchaseReceiptView[];
 }
 
@@ -998,7 +998,7 @@ export interface PurchaseReceiptView {
 export interface ReceivingView extends ReceivingRowView {
   status: "ordered" | "closed";
   lines: ReceivingLineView[];
-  /** The first first. */
+  /** Oldest first. */
   receipts: PurchaseReceiptView[];
 }
 

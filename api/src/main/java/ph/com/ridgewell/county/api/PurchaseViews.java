@@ -59,7 +59,7 @@ public final class PurchaseViews {
               description = "How much of what was ordered came")
           String progress,
       List<PurchaseOrderLine> lines,
-      @Schema(description = "The first first") List<ReceivingViews.Receipt> receipts) {}
+      @Schema(description = "Oldest first") List<ReceivingViews.Receipt> receipts) {}
 
   @Schema(
       name = "PurchaseOrderLineView",

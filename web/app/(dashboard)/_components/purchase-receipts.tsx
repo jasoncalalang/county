@@ -1,4 +1,4 @@
-// What came for a purchase order, the first first (plan PI14): how much, into which lot, by whom and when.
+// What came for a purchase order, oldest first (plan PI14): how much, into which lot, by whom and when.
 import type { PurchaseReceiptView, ReceivingLineView } from "@/lib/api-types";
 import { auditActor } from "@/lib/dashboard/audit";
 import { receiptGoods } from "@/lib/dashboard/receiving";

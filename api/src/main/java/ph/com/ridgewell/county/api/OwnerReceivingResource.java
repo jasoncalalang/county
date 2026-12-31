@@ -83,8 +83,8 @@ public class OwnerReceivingResource {
       responseCode = "409",
       description =
           "The purchase order is not ordered; goods were received of a line since it was shown; the"
-              + " key was used for another receipt; or a line would open a 51st lot with stock of"
-              + " its item, which the code and the date of a lot that holds stock do not")
+              + " key was used for another receipt; or a line would open a 51st lot with stock"
+              + " under its variant (use the code and date of a lot that already holds stock)")
   public Response receive(
       @PathParam("purchaseOrderId") long purchaseOrderId,
       @NotNull @Valid PurchaseInputs.PurchaseReceipt input) {

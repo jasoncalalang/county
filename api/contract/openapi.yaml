@@ -5252,14 +5252,20 @@ paths:
               $ref: "#/components/schemas/UseOfCredit"
         required: true
       responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerOrderView"
         "201":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/OwnerOrderView"
         "409":
-          description: "The order is cancelled, marked paid or owes nothing, or its\
-            \ reseller has no credit"
+          description: "The key was used for another order, the order is cancelled,\
+            \ marked paid or owes nothing, or its reseller has no credit"
         "401":
           description: Not Authorized
         "403":

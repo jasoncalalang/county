@@ -1,6 +1,8 @@
 package ph.com.ridgewell.county.persistence;
 
 import static jakarta.persistence.LockModeType.NONE;
+import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
+import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -17,7 +19,8 @@ import ph.com.ridgewell.county.domain.Refusal;
 
 /**
  * Puts a reseller's credit on an order (ADR 0026, 4): what is left of payments already recorded, as
- * new lines of those payments. No payment is written and none is changed.
+ * new lines of those payments. No payment is written and none is changed. Lock order: the reseller
+ * for writing, then the order, shared.
  */
 @ApplicationScoped
 public class PaymentCredit {
@@ -27,16 +30,38 @@ public class PaymentCredit {
   @Inject Receivables receivables;
   @Inject Tenants tenants;
 
-  /** Gives an order as much as it owes, or all the credit of its reseller if that is less. */
+  /** The order that took credit now or, for a replay, when its key was first used, as it stands. */
+  public record Outcome(boolean replay, OwnerOrder order) {}
+
+  /**
+   * Gives an order as much as it owes, or all the credit of its reseller if that is less. The key
+   * is read under the reseller and before every refusal that what is stored now can bring.
+   */
   @Transactional
-  public OwnerOrder use(String subject, long orderId, UUID key) {
+  public Outcome use(String subject, long orderId, UUID key) {
     var caller = tenants.caller(subject);
-    var order = orders.order(caller.tenantId(), orderId, null, NONE);
+    long tenant = caller.tenantId();
+    long reseller = SalesOrder.resellerOf(tenant, orderId).orElseThrow(Refusal::notFound);
+    Reseller.inTenant(tenant, reseller, PESSIMISTIC_WRITE).orElseThrow(Refusal::notFound);
+    if (used(tenant, orderId, key))
+      return new Outcome(true, orders.ownerView(orders.order(tenant, orderId, null, NONE)));
+    var order = orders.order(tenant, orderId, null, PESSIMISTIC_READ);
     BigDecimal due = due(order);
     var credit = receivables.unapplied(order.tenantId, order.resellerId);
     if (credit.isEmpty()) throw Refusal.conflict("This reseller has no credit");
     allocate(caller, order, due, credit, key, Times.now(clock));
-    return orders.ownerView(order);
+    return new Outcome(false, orders.ownerView(order));
+  }
+
+  /** Whether this key put credit on this order; one that did on another only is refused. */
+  private static boolean used(long tenantId, long orderId, UUID key) {
+    var lines =
+        PaymentAllocation.<PaymentAllocation>list(
+            "tenantId = ?1 and creditKey = ?2", tenantId, key);
+    if (lines.isEmpty()) return false;
+    if (lines.stream().noneMatch(line -> line.orderId == orderId))
+      throw Refusal.conflict("Idempotency key already used");
+    return true;
   }
 
   /** What an order still owes, or why it takes nothing. */

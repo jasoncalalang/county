@@ -117,15 +117,22 @@ public class OwnerPaymentResource {
       description =
           "Puts the credit of its reseller on an order: as much as it owes, or all there is")
   @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = BranchViews.OwnerOrder.class)))
+  @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = BranchViews.OwnerOrder.class)))
   @APIResponse(
       responseCode = "409",
       description =
-          "The order is cancelled, marked paid or owes nothing, or its reseller has no credit")
+          "The key was used for another order, the order is cancelled, marked paid or owes"
+              + " nothing, or its reseller has no credit")
   public Response useCredit(
       @PathParam("id") long id, @NotNull @Valid PaymentInputs.UseOfCredit input) {
-    var order = credit.use(subject(), id, input.idempotencyKey());
-    return Response.status(201).entity(OrderViews.ownerOrder(order)).build();
+    var outcome = credit.use(subject(), id, input.idempotencyKey());
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(OrderViews.ownerOrder(outcome.order()))
+        .build();
   }
 }

@@ -517,7 +517,8 @@ class ResourceStructureTest {
   @Test
   void theBranchesAreOnlyInTheirOwnAuthenticatedResource() {
     assertEquals(
-        Set.of("GET branches", "POST branches", "PUT branches/{id}"),
+        Set.of(
+            "GET branches", "POST branches", "PUT branches/{id}", "POST branches/{id}/close"),
         operations("OwnerBranchResource"));
     Class<?> resource = load(API + "OwnerBranchResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

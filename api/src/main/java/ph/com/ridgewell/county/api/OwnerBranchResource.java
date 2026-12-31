@@ -62,4 +62,10 @@ public class OwnerBranchResource {
       @PathParam("id") long id, @NotNull @Valid BranchInputs.BranchEdit input) {
     return BranchViews.branch(edits.update(subject(), id, input.toSettings()));
   }
+
+  @POST
+  @Path("branches/{id}/close")
+  public BranchViews.Branch close(@PathParam("id") long id) {
+    throw new UnsupportedOperationException();
+  }
 }

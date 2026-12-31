@@ -404,4 +404,156 @@ class BranchApiTest {
     // The name of a closed branch is free.
     BranchApi.edit(davao, BranchApi.edited("Cebu", "15:00", "[6]")).then().statusCode(200);
   }
+
+  // B-BR5
+  @Test
+  @TestSecurity(
+      user = "branch-close",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-close")})
+  void anEmptyBranchIsClosedOnceAndItsNameIsFree() throws SQLException {
+    clock.pin(AT);
+    StockShop s;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "branch-close");
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      // What is not tracked does not keep it open, and neither does what another branch has.
+      TestSql.execute(
+          c,
+          "UPDATE stock_level SET on_hand = 3 WHERE id = ?",
+          BranchFixtures.level(c, cebu, s.loose()));
+      BranchFixtures.stock(c, BranchFixtures.first(c, s.tenant()), s.small(), "9");
+      s.order(c, "placed", StockShop.line(s.smallPack(), "1"));
+      // Nor do an order and a purchase order that have ended.
+      BranchFixtures.move(c, s.ben(), cebu);
+      for (String ended : List.of("delivered", "cancelled"))
+        s.order(c, s.ben(), 1, ended, StockShop.line(s.smallPack(), "1"));
+      BranchFixtures.move(c, s.ben(), BranchFixtures.first(c, s.tenant()));
+      long acme = PurchaseFixtures.supplier(c, s.tenant(), "Acme");
+      for (String ended : List.of("closed", "cancelled"))
+        BranchFixtures.at(
+            c,
+            "purchase_order",
+            PurchaseFixtures.order(c, s.tenant(), acme, s.small(), ended),
+            cebu);
+    }
+    BranchApi.close(cebu)
+        .then()
+        .statusCode(200)
+        .body("id", is((int) cebu))
+        .body("name", is("Cebu"))
+        .body("active", is(false));
+    BranchApi.close(cebu).then().statusCode(409).body("detail", is("This branch is closed"));
+    BranchApi.list().then().body("name", contains("Main", "Cebu")).body("active", contains(true, false));
+    try (Connection c = source.getConnection()) {
+      var entry = AuditRows.only(c, s.tenant());
+      assertEquals("branch_closed", entry.get("action"));
+      assertEquals(cebu, AuditRows.id(entry, "branch_id"));
+      assertEquals(AT, AuditRows.instant(entry.get("at")));
+      assertEquals(List.of(), AuditRows.changes(c, TestSql.id(entry)));
+    }
+    BranchApi.add("Cebu").then().statusCode(201);
+  }
+
+  /** What is put at a branch that then stays open. */
+  private interface Occupied {
+    void by(Connection c, StockShop s, long branch) throws SQLException;
+  }
+
+  private static Occupied ordered(String status) {
+    return (c, s, branch) -> {
+      BranchFixtures.move(c, s.ben(), branch);
+      s.order(c, s.ben(), 1, status, StockShop.line(s.smallPack(), "1"));
+      BranchFixtures.move(c, s.ben(), BranchFixtures.first(c, s.tenant()));
+    };
+  }
+
+  private static Occupied purchased(String status) {
+    return (c, s, branch) ->
+        BranchFixtures.at(
+            c,
+            "purchase_order",
+            PurchaseFixtures.order(
+                c,
+                s.tenant(),
+                PurchaseFixtures.supplier(c, s.tenant(), "Acme " + status),
+                s.small(),
+                status),
+            branch);
+  }
+
+  // B-BR6
+  @Test
+  @TestSecurity(
+      user = "branch-blocked",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-blocked")})
+  void aBranchWithAnythingAtItIsNotClosedAndTheOwnerIsToldWhatItIs() throws SQLException {
+    String resellers = "This branch still has resellers: move them to another branch first";
+    String orders = "This branch still has open orders: deliver or cancel them first";
+    String purchases = "This branch still has open purchase orders: close or cancel them first";
+    String stock = "This branch still has stock: bring every count and every lot to 0 first";
+    Map<String, Occupied> occupied = new LinkedHashMap<>();
+    Map<String, String> expected = new LinkedHashMap<>();
+    occupied.put("a reseller", (c, s, branch) -> BranchFixtures.move(c, s.ben(), branch));
+    expected.put("a reseller", resellers);
+    occupied.put(
+        "a blocked reseller",
+        (c, s, branch) -> {
+          BranchFixtures.move(c, s.rosa(), branch);
+          TestSql.execute(c, "UPDATE reseller SET status = 'blocked' WHERE id = ?", s.rosa());
+        });
+    expected.put("a blocked reseller", resellers);
+    for (String status : List.of("placed", "confirmed")) {
+      occupied.put(status, ordered(status));
+      expected.put(status, orders);
+    }
+    for (String status : List.of("draft", "ordered")) {
+      occupied.put(status, purchased(status));
+      expected.put(status, purchases);
+    }
+    for (String onHand : List.of("5", "-2")) {
+      occupied.put(
+          onHand, (c, s, branch) -> BranchFixtures.stock(c, branch, s.small(), onHand));
+      expected.put(onHand, stock);
+    }
+    occupied.put(
+        "a lot of 5 with -5 in no lot",
+        (c, s, branch) -> {
+          BranchFixtures.stock(c, branch, s.large(), "-5");
+          StockShop.lots(c, s.tocino());
+          StockShop.lotAt(c, BranchFixtures.level(c, branch, s.large()), "A1", null, "5");
+        });
+    expected.put("a lot of 5 with -5 in no lot", stock);
+
+    StockShop s;
+    long main;
+    Map<String, Long> branches = new LinkedHashMap<>();
+    List<String> before;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "branch-blocked");
+      main = BranchFixtures.first(c, s.tenant());
+      for (var each : occupied.entrySet()) {
+        long branch = BranchFixtures.open(c, s.tenant(), List.of(each.getKey())).getFirst();
+        each.getValue().by(c, s, branch);
+        branches.put(each.getKey(), branch);
+      }
+      before = BranchFixtures.all(c, s.tenant());
+    }
+    branches.put("the first", main);
+    expected.put("the first", "The first branch is always open");
+    Map<String, String> answered = new LinkedHashMap<>();
+    for (var each : branches.entrySet()) {
+      var answer = BranchApi.close(each.getValue());
+      answered.put(
+          each.getKey(),
+          answer.statusCode() == 409 ? answer.path("detail") : "status " + answer.statusCode());
+    }
+    assertEquals(expected, answered);
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, BranchFixtures.all(c, s.tenant()));
+      assertEquals(List.of(), AuditRows.entries(c, s.tenant()));
+    }
+  }
 }

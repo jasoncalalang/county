@@ -76,7 +76,9 @@ class BranchIsolationTest {
       before = BranchFixtures.all(c, other);
     }
     for (long id : new long[] {theirs, Long.MAX_VALUE, 0})
-      for (var answer : List.of(BranchApi.edit(id, BranchApi.edited("Mine", "15:00", "[1]"))))
+      for (var answer :
+          List.of(
+              BranchApi.edit(id, BranchApi.edited("Mine", "15:00", "[1]")), BranchApi.close(id)))
         answer.then().statusCode(404).body("detail", is("Not found"));
     try (Connection c = source.getConnection()) {
       assertEquals(before, BranchFixtures.all(c, other));

@@ -103,22 +103,28 @@ record StockShop(
    */
   static long lot(Connection c, long variant, String code, String expiresOn, String onHand)
       throws SQLException {
+    long level =
+        TestSql.id(
+            TestSql.one(c, "SELECT id FROM stock_level WHERE variant_id = ?", variant));
+    return lotAt(c, level, code, expiresOn, onHand);
+  }
+
+  /** The same of one level. */
+  static long lotAt(Connection c, long level, String code, String expiresOn, String onHand)
+      throws SQLException {
     TestSql.execute(
-        c,
-        "UPDATE stock_level SET on_hand = on_hand + ?::numeric WHERE variant_id = ?",
-        onHand,
-        variant);
+        c, "UPDATE stock_level SET on_hand = on_hand + ?::numeric WHERE id = ?", onHand, level);
     long lot =
         TestSql.id(
             TestSql.one(
                 c,
                 "INSERT INTO stock_lot(tenant_id,level_id,code,expires_on,on_hand,created_at)"
                     + " SELECT tenant_id, id, ?, ?::date, ?::numeric, now() FROM stock_level"
-                    + " WHERE variant_id = ? RETURNING id",
+                    + " WHERE id = ? RETURNING id",
                 code,
                 expiresOn,
                 onHand,
-                variant));
+                level));
     var at = TestSql.atBranch(c, "l.branch_id");
     TestSql.execute(
         c,

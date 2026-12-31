@@ -143,7 +143,26 @@ class StaffAccessApiTest {
       long run,
       long supplier,
       long purchaseOrder,
-      long branch) {}
+      long branch) {
+    /** The same business with another of its branches to act on. */
+    World at(long other) {
+      return new World(
+          tenant,
+          product,
+          tier,
+          reseller,
+          unit,
+          variant,
+          sellingUnit,
+          lot,
+          order,
+          ingredient,
+          run,
+          supplier,
+          purchaseOrder,
+          other);
+    }
+  }
 
   /** Ids no business has, where an operation that was let through would look one up. */
   private static final World NOWHERE =
@@ -1098,7 +1117,7 @@ class StaffAccessApiTest {
 
   /** What only the owner does to them. */
   private static final List<String> OWNERS_BRANCHES =
-      List.of("POST branches", "PUT branches/{id}");
+      List.of("POST branches", "PUT branches/{id}", "POST branches/{id}/close");
 
   /** Both, for whom neither is. */
   private static final List<String> ALL_BRANCHES =
@@ -1151,8 +1170,13 @@ class StaffAccessApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-branches")})
   void theOwnerMakesTheBranchCallsStaffAreRefused() throws SQLException {
     World w = world("access-owner-branches", "access-owner-branches-staff");
-    for (String operation : OWNERS_BRANCHES)
-      branchWalk(w, operation).then().statusCode(is(oneOf(200, 201)));
+    for (String operation : OWNERS_BRANCHES) {
+      long empty;
+      try (Connection c = source.getConnection()) {
+        empty = BranchFixtures.open(c, w.tenant, List.of("For " + operation)).getFirst();
+      }
+      branchWalk(w.at(empty), operation).then().statusCode(is(oneOf(200, 201)));
+    }
   }
 
   @Test

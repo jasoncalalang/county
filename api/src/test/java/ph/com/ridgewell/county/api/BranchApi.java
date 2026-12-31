@@ -29,6 +29,10 @@ final class BranchApi {
     return "{\"name\":\"" + name + "\",\"cutoff\":\"" + cutoff + "\",\"deliveryDays\":" + days + "}";
   }
 
+  static Response close(long branch) {
+    return sent("POST", "branches/" + branch + "/close", "");
+  }
+
   static Response list() {
     return given().basePath("").get("/api/branches");
   }

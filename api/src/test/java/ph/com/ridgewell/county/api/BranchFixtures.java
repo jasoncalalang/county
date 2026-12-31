@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Branches as stored, in plain SQL. A second one has a level at nothing for every variant. */
@@ -23,15 +24,19 @@ final class BranchFixtures {
             tenant));
   }
 
-  /** Open branches of these names, each like {@link #cebu}. */
-  static void open(Connection c, long tenant, List<String> names) throws SQLException {
+  /** Open branches of these names, each like {@link #cebu}; their ids. */
+  static List<Long> open(Connection c, long tenant, List<String> names) throws SQLException {
+    List<Long> ids = new ArrayList<>();
     for (String name : names)
-      TestSql.execute(
-          c,
-          "INSERT INTO branch(tenant_id,name,cutoff,delivery_days,created_at) VALUES"
-              + " (?,?,'14:00','{6,7}',now())",
-          tenant,
-          name);
+      ids.add(
+          TestSql.id(
+              TestSql.one(
+                  c,
+                  "INSERT INTO branch(tenant_id,name,cutoff,delivery_days,created_at) VALUES"
+                      + " (?,?,'14:00','{6,7}',now()) RETURNING id",
+                  tenant,
+                  name)));
+    return ids;
   }
 
   /** The branches of a business as text the database writes, to compare before and after. */
@@ -105,7 +110,40 @@ final class BranchFixtures {
 
   /** Puts a reseller at a branch. */
   static void move(Connection c, long reseller, long branch) throws SQLException {
-    TestSql.execute(c, "UPDATE reseller SET branch_id = ? WHERE id = ?", branch, reseller);
+    at(c, "reseller", reseller, branch);
+  }
+
+  /** Puts a row of a table at a branch. */
+  static void at(Connection c, String table, long id, long branch) throws SQLException {
+    TestSql.execute(c, "UPDATE " + table + " SET branch_id = ? WHERE id = ?", branch, id);
+  }
+
+  /**
+   * Tracks a variant's product, with this much of the variant at a branch and what it had at the
+   * others.
+   */
+  static void stock(Connection c, long branch, long variant, String onHand) throws SQLException {
+    TestSql.execute(
+        c,
+        "UPDATE product SET stock_tracked = true WHERE id = (SELECT product_id FROM"
+            + " product_variant WHERE id = ?)",
+        variant);
+    TestSql.execute(
+        c,
+        "UPDATE stock_level SET on_hand = ?::numeric WHERE branch_id = ? AND variant_id = ?",
+        onHand,
+        branch,
+        variant);
+  }
+
+  /** The level of a variant at a branch. */
+  static long level(Connection c, long branch, long variant) throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "SELECT id FROM stock_level WHERE branch_id = ? AND variant_id = ?",
+            branch,
+            variant));
   }
 
   /** What is on hand of a variant at a branch, as {@code "4.5"}. */

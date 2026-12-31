@@ -36,7 +36,20 @@ class ReportWordingTest {
           "api/Periods.java",
           "api/ReportCsv.java",
           "api/ReportViews.java",
-          "api/OwnerReportResource.java");
+          "api/OwnerReportResource.java",
+          "domain/PaymentRecords.java",
+          "domain/PaymentRules.java",
+          "persistence/Payment.java",
+          "persistence/PaymentAllocation.java",
+          "persistence/PaymentLists.java",
+          "persistence/PaymentReplays.java",
+          "persistence/PaymentSplits.java",
+          "persistence/PaymentVoid.java",
+          "persistence/Payments.java",
+          "persistence/Receivables.java",
+          "api/OwnerPaymentResource.java",
+          "api/PaymentInputs.java",
+          "api/PaymentViews.java");
 
   @Test
   void noHeaderOfTheFourFilesSaysInvoiceReceiptOfficialTinOrVat() {
@@ -77,6 +90,27 @@ class ReportWordingTest {
         if (FORBIDDEN.matcher(lines.get(i)).find())
           found.add(source + ":" + (i + 1) + ": " + lines.get(i).strip());
     }
+    assertEquals(List.of(), found);
+  }
+
+  // Plan PI16, A-X3 (T21)
+  @Test
+  void noComponentOfAPaymentSaysInvoiceReceiptOfficialTinOrVatAndNoPaymentHasANumber() {
+    List<String> found = new ArrayList<>();
+    for (Class<?> records : List.of(PaymentViews.class, PaymentRecords.class))
+      for (Class<?> record : records.getDeclaredClasses())
+        for (RecordComponent component : record.getRecordComponents())
+          if (FORBIDDEN.matcher(component.getName()).find())
+            found.add(record.getName() + "." + component.getName());
+    for (Class<?> payment :
+        List.of(
+            PaymentViews.Payment.class,
+            PaymentViews.StatementPayment.class,
+            PaymentRecords.Payment.class,
+            PaymentRecords.StatementPayment.class))
+      for (RecordComponent component : payment.getRecordComponents())
+        if (component.getName().toLowerCase(java.util.Locale.ROOT).contains("number"))
+          found.add(payment.getName() + "." + component.getName());
     assertEquals(List.of(), found);
   }
 }

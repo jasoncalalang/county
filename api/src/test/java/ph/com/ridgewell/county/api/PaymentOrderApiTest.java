@@ -6,6 +6,8 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.PaymentApi.line;
 
@@ -18,6 +20,8 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -133,5 +137,53 @@ class PaymentOrderApiTest {
         .body("amountDue", is(120.0f))
         .body("paymentStatus", is("part_paid"))
         .body("payments.amount", contains(80.0f));
+  }
+
+  // A-X1, T12: the link says that an order is paid, as it did, and nothing of how.
+  @Test
+  @TestSecurity(
+      user = "order-link",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-link")})
+  void aLinkIsToldThatNothingIsOwedAndNothingElse() throws SQLException {
+    var s = shop("order-link");
+    var rosa = s.rosa();
+    PaymentApi.recorded(rosa.id(), "499", line(rosa.fiveHundred(), "499"));
+    var before = byLink(rosa.token(), rosa.fiveHundred());
+    assertEquals(false, before.get("paid"));
+    PaymentApi.recorded(rosa.id(), "1", line(rosa.fiveHundred(), "1"));
+    var after = byLink(rosa.token(), rosa.fiveHundred());
+    assertEquals(true, after.get("paid"));
+    assertNull(after.get("paidAt"));
+    assertEquals(
+        Set.of(
+            "id",
+            "resellerId",
+            "resellerName",
+            "number",
+            "placedAt",
+            "deliveryDate",
+            "status",
+            "total",
+            "note",
+            "paid",
+            "confirmedAt",
+            "deliveredAt",
+            "cancelledAt",
+            "paidAt",
+            "lines",
+            "events"),
+        after.keySet());
+  }
+
+  private static Map<String, Object> byLink(String token, long order) {
+    return given()
+        .basePath("")
+        .get("/api/order/" + token + "/orders/" + order)
+        .then()
+        .statusCode(200)
+        .extract()
+        .jsonPath()
+        .getMap("$");
   }
 }

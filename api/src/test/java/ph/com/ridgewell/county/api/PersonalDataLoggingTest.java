@@ -218,4 +218,50 @@ class PersonalDataLoggingTest {
     }
     assertEquals(List.of(), leaks, "what is known of a supplier reached the log");
   }
+
+  /** Plan PI16, A-N1: what is written about a payment is the business's own, and names people. */
+  @Test
+  @TestSecurity(
+      user = "payment-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-logs")})
+  void whatIsWrittenAboutAPaymentIsNotWrittenToTheLog() throws Exception {
+    PaymentShop s;
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "payment-logs");
+    }
+    long rosa = s.rosa().id();
+    var sent = PaymentApi.with(PaymentApi.payment("1"), "reference", "\"Resibo-kay-Nenita\"");
+    sent = PaymentApi.with(sent, "note", "\"Umali " + MOBILE + "\"");
+    // A day that is past by any clock.
+    sent = PaymentApi.with(sent, "paidOn", "\"" + java.time.LocalDate.now().minusDays(2) + "\"");
+    long id =
+        PaymentApi.record(rosa, sent).then().statusCode(201).extract().jsonPath().getLong("id");
+    PaymentApi.record(rosa, PaymentApi.with(sent, "amount", "2")).then().statusCode(409);
+    PaymentApi.record(s.ben().id(), sent).then().statusCode(409);
+    for (String field : List.of("reference", "note"))
+      PaymentApi.record(
+              rosa,
+              PaymentApi.with(sent, field, "\"Nenita " + "Umali ".repeat(100) + MOBILE + "\""))
+          .then()
+          .statusCode(422);
+    PaymentApi.record(rosa, PaymentApi.with(sent, "method", "\"Nenita\"")).then().statusCode(422);
+    PaymentApi.voided(id, "\"" + "Nenita Umali ".repeat(20) + "\"").then().statusCode(422);
+    PaymentApi.voided(id, "\"Typed twice for Nenita Umali, " + MOBILE + "\"")
+        .then()
+        .statusCode(200);
+
+    List<String> leaks;
+    synchronized (captured) {
+      leaks =
+          captured.stream()
+              .map(line -> line.toLowerCase(java.util.Locale.ROOT))
+              .filter(
+                  line ->
+                      java.util.stream.Stream.of("resibo", "nenita", "umali", MOBILE, NORMALISED)
+                          .anyMatch(line::contains))
+              .toList();
+    }
+    assertEquals(List.of(), leaks, "what is written about a payment reached the log");
+  }
 }

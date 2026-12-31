@@ -277,4 +277,28 @@ class PaymentApiTest {
       PaymentApi.cancel(cancelled).then().statusCode(200).body("status", is("cancelled"));
     }
   }
+
+  // A-N1, T15
+  @Test
+  @TestSecurity(
+      user = "payment-headers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-headers")})
+  void noAnswerOfAPaymentIsKeptOrNamedToAnotherSite() throws SQLException {
+    var s = shop("payment-headers");
+    long rosa = s.rosa().id();
+    long id = PaymentApi.recorded(rosa, "100");
+    for (Response answer :
+        List.of(
+            PaymentApi.record(rosa, payment("100")),
+            PaymentApi.record(rosa, payment("0")),
+            PaymentApi.page(rosa, ""),
+            PaymentApi.receivable(rosa),
+            PaymentApi.voided(id, "\"Typed twice\""),
+            PaymentApi.voided(Long.MAX_VALUE, "\"Typed twice\"")))
+      answer
+          .then()
+          .header("Cache-Control", is("no-store"))
+          .header("Referrer-Policy", is("no-referrer"));
+  }
 }

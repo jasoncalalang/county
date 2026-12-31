@@ -158,4 +158,54 @@ class PaymentIsolationTest {
         .statusCode(200)
         .body("items", org.hamcrest.Matchers.empty());
   }
+
+  // A-I2, T2: the two businesses have resellers of one name and orders of the same numbers.
+  @Test
+  @TestSecurity(
+      user = "payment-iso-figures",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-iso-figures")})
+  void whatAnotherBusinessIsPaidVoidsAndCancelsLeavesEveryFigureAsItWas() throws SQLException {
+    var a = shop("payment-iso-figures-" + UUID.randomUUID());
+    var b = shop("payment-iso-figures");
+    PaymentApi.recorded(b.rosa().id(), "450", line(b.rosa().fiveHundred(), "400"));
+    var before = figures(b);
+    try (Connection c = source.getConnection()) {
+      PaymentFixtures.paidInEveryWay(c, a);
+    }
+    assertEquals(before, figures(b));
+    PaymentApi.receivable(b.rosa().id())
+        .then()
+        .body("owed", is(1400.0f))
+        .body("credit", is(50.0f));
+  }
+
+  /** Every answer that says what is paid or owed, as sent. */
+  private static List<String> figures(PaymentShop s) {
+    String rosa = "resellers/" + s.rosa().id();
+    String december = "?from=2026-12-01&to=2027-01-31";
+    return List.of(
+            "orders",
+            "orders/" + s.rosa().fiveHundred(),
+            "resellers",
+            rosa + "/receivable",
+            rosa + "/payments",
+            rosa + "/statement" + december,
+            "exports/orders" + december,
+            "exports/sales-by-reseller" + december,
+            "exports/sales-by-product" + december,
+            "exports/sales-by-date" + december)
+        .stream()
+        .map(
+            path ->
+                given()
+                    .basePath("")
+                    .accept("*/*")
+                    .get("/api/" + path)
+                    .then()
+                    .statusCode(200)
+                    .extract()
+                    .asString())
+        .toList();
+  }
 }

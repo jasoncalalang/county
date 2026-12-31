@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalTime;
+import ph.com.ridgewell.county.domain.Requests;
 
 /**
  * A place the business delivers from, with a cut-off, delivery days and stock of its own (ADR
@@ -36,4 +37,10 @@ public class Branch extends PanacheEntityBase {
 
   @Column(name = "created_at")
   public Instant createdAt;
+
+  /** Sets the cut-off and delivery days a settings form carries, or throws its field errors. */
+  void applySettings(Requests.Settings input) {
+    cutoff = Business.cutoff(input.cutoff());
+    deliveryDays = input.deliveryDays().toArray(Integer[]::new);
+  }
 }

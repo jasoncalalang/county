@@ -42,6 +42,7 @@ import ph.com.ridgewell.county.domain.Wire;
 @ApplicationScoped
 public class Quotes {
   @Inject AuditLog auditLog;
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject DeliverySchedule schedule;
   @Inject Orders orders;
@@ -118,7 +119,8 @@ public class Quotes {
     q.number = business.nextQuoteNumber++;
     q.createdAt = now;
     q.expiresOn = expiresOn;
-    q.deliveryDate = schedule.of(business, reseller, now).dateFor(now, Orders.ZONE);
+    q.deliveryDate =
+        schedule.of(branches.first(tenant), reseller, now).dateFor(now, Orders.ZONE);
     q.total = priced.total();
     q.note = note == null ? "" : note;
     q.persist();
@@ -253,7 +255,8 @@ public class Quotes {
     // Computed at acceptance, as for any order placed now, so a quote accepted after the cut-off
     // never promises a date the kitchen can no longer meet. The quote's own delivery date stays as
     // the estimate it showed (build plan §3.6).
-    order.deliveryDate = schedule.of(business, reseller, now).dateFor(now, Orders.ZONE);
+    order.deliveryDate =
+        schedule.of(branches.first(business.id), reseller, now).dateFor(now, Orders.ZONE);
     order.total = q.total;
     order.note = "";
     order.idempotencyKey = idempotencyKey;

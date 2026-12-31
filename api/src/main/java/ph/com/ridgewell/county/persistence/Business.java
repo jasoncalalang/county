@@ -18,6 +18,11 @@ public class Business extends PanacheEntityBase {
   public long ownerUserId;
 
   public String name;
+
+  /**
+   * The first branch's cut-off and, below, its delivery days, written for the release before
+   * branches (ADR 0024) and read by nothing here: {@link Branch} has them.
+   */
   public LocalTime cutoff;
 
   @Column(name = "delivery_days")

@@ -19,18 +19,18 @@ import ph.com.ridgewell.county.domain.DeliveryCalendar;
 @ApplicationScoped
 class DeliverySchedule {
   /**
-   * The calendar that dates an order of this reseller placed at {@code now}: the business's
+   * The calendar that dates an order of this reseller placed at {@code now}: the branch's
    * cut-off, the cut-offs of weekdays that have their own, the reseller's delivery days among the
-   * business's, and the days without delivery after today. It takes no lock: a placement or quote
+   * branch's, and the days without delivery after today. It takes no lock: a placement or quote
    * asks after it holds the reseller and business rows, so it reads every save committed before
    * it.
    */
-  DeliveryCalendar of(Business business, Reseller reseller, Instant now) {
+  DeliveryCalendar of(Branch branch, Reseller reseller, Instant now) {
     return calendar(
-        business.id,
-        business.cutoff,
+        branch.tenantId,
+        branch.cutoff,
         DeliveryCalendar.effectiveDays(
-            weekdays(business.deliveryDays), weekdays(reseller.deliveryDays)),
+            weekdays(branch.deliveryDays), weekdays(reseller.deliveryDays)),
         now);
   }
 

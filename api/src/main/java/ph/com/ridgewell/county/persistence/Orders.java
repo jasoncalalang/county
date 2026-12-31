@@ -21,6 +21,7 @@ import ph.com.ridgewell.county.domain.*;
 public class Orders {
   static final ZoneId ZONE = ZoneId.of("Asia/Manila");
 
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject DeliverySchedule schedule;
   @Inject OrderHistory history;
@@ -69,7 +70,8 @@ public class Orders {
     var held = stock.hold(reseller.tenantId, priced);
     Instant now = Times.now(clock);
     windows.check(business, now);
-    LocalDate deliveryDate = schedule.of(business, reseller, now).dateFor(now, ZONE);
+    LocalDate deliveryDate =
+        schedule.of(branches.first(business.id), reseller, now).dateFor(now, ZONE);
     minimums.check(reseller, deliveryDate, priced);
     stock.check(held, Quotes.today(now));
     var lines =

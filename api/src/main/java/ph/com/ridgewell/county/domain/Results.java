@@ -210,6 +210,8 @@ public final class Results {
       Long purchaseOrderId,
       Long purchaseOrderNumber,
       String supplierName,
+      Long transferId,
+      Long otherBranchId,
       String actorName,
       Role actorRole) {}
 

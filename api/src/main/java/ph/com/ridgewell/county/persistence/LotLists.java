@@ -14,6 +14,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.StockRules;
+import ph.com.ridgewell.county.domain.TracedLot;
 
 /** What the business reads of its lots (ADR 0025). The tenant comes from the verified subject. */
 @ApplicationScoped
@@ -40,6 +41,14 @@ public class LotLists {
   private static final String LOTS = "select t, v, p, u.name, s.branchId" + OF_LOTS;
 
   private static final String EXPIRING = " and t.onHand > 0 and t.expiresOn <= :until";
+
+  // The database compares the code, as it does for the lots of one level.
+  private static final String ALSO_AT =
+      "select s.branchId, t.id, t.onHand"
+          + OF_LOTS
+          + " and s.variantId = :variant and lower(t.code) = lower(:code)"
+          + " and t.expiresOn is not distinct from :expiresOn and s.branchId <> :branch"
+          + " order by s.branchId";
 
   private static final String WITHOUT_LOT =
       " from StockLevel s"
@@ -150,17 +159,28 @@ public class LotLists {
         stored.createdAt);
   }
 
-  /** A lot of the business, one with nothing left too. */
+  /** A lot of the business, one with nothing left too, and where else its goods are or were. */
   @Transactional
-  public Results.LotDetail lot(String subject, long lotId) {
+  public TracedLot lot(String subject, long lotId) {
     long tenant = tenants.caller(subject).tenantId();
     var today = Quotes.today(Times.now(clock));
-    return read(LOTS + " and t.id = :lot", Object[].class, tenant)
-        .setParameter("lot", lotId)
-        .getResultStream()
-        .findFirst()
-        .map(row -> detail(row, today))
-        .orElseThrow(Refusal::notFound);
+    var lot =
+        read(LOTS + " and t.id = :lot", Object[].class, tenant)
+            .setParameter("lot", lotId)
+            .getResultStream()
+            .findFirst()
+            .map(row -> detail(row, today))
+            .orElseThrow(Refusal::notFound);
+    return new TracedLot(lot, alsoAt(tenant, lot));
+  }
+
+  private static List<TracedLot.AlsoAt> alsoAt(long tenant, Results.LotDetail lot) {
+    return read(ALSO_AT, TracedLot.AlsoAt.class, tenant)
+        .setParameter("variant", lot.variantId())
+        .setParameter("code", lot.code())
+        .setParameter("expiresOn", lot.expiresOn())
+        .setParameter("branch", lot.branchId())
+        .getResultList();
   }
 
   /** What an order was delivered from: each lot, and what was in none, as they were taken. */

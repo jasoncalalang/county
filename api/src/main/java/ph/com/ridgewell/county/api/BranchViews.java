@@ -33,6 +33,24 @@ public final class BranchViews {
       @JsonUnwrapped Views.Order order,
       @Schema(description = "Where it was placed, and is delivered from") long branchId) {}
 
+  @Schema(name = "TracedLotView", description = "A lot, with where else its goods are or were")
+  public record TracedLot(
+      @JsonUnwrapped Views.LotDetail lot,
+      @Schema(description = "The other branches with this code and expiry date, by id")
+          List<AlsoAt> alsoAt) {}
+
+  @Schema(name = "AlsoAtView")
+  public record AlsoAt(
+      long branchId, long lotId, @Schema(description = "0 for none left") BigDecimal onHand) {}
+
+  static TracedLot traced(ph.com.ridgewell.county.domain.TracedLot t) {
+    return new TracedLot(
+        LotViews.detail(t.lot()),
+        t.alsoAt().stream()
+            .map(a -> new AlsoAt(a.branchId(), a.lotId(), Quantity.wire(a.onHand())))
+            .toList());
+  }
+
   @Schema(
       name = "TransferView",
       description = "Goods that went from one branch to another, under the names of now")

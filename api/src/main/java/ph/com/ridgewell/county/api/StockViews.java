@@ -61,6 +61,8 @@ final class StockViews {
         m.purchaseOrderId(),
         m.purchaseOrderNumber(),
         m.supplierName(),
+        m.transferId(),
+        m.otherBranchId(),
         m.actorName(),
         m.actorRole().wire());
   }

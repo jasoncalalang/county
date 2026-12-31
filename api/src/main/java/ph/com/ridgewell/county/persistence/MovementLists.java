@@ -27,12 +27,13 @@ public class MovementLists {
 
   // The order, its reseller, the people and the lot are joined for what they are called now.
   private static final String MOVEMENTS =
-      "select m, o.number, u.displayName, b.ownerUserId, t, r.name from StockMovement m"
+      "select m, o.number, u.displayName, b.ownerUserId, t, r.name, x from StockMovement m"
           + " join Business b on b.id = m.tenantId"
           + " join AppUser u on u.id = m.actorUserId"
           + " left join SalesOrder o on o.tenantId = m.tenantId and o.id = m.orderId"
           + " left join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
           + " left join StockLot t on t.tenantId = m.tenantId and t.id = m.lotId"
+          + " left join StockTransfer x on x.tenantId = m.tenantId and x.id = m.transferId"
           + " where m.tenantId = :tenant";
 
   /** Left out otherwise: a reason of a later release, which this one may be rolled back from. */
@@ -124,6 +125,7 @@ public class MovementLists {
   private static Results.StockMovement movement(Object[] row, Purchases.Source source) {
     var m = (StockMovement) row[0];
     var lot = (StockLot) row[4];
+    var transfer = (StockTransfer) row[6];
     return new Results.StockMovement(
         m.id,
         m.branchId,
@@ -142,6 +144,8 @@ public class MovementLists {
         source == null ? null : source.orderId(),
         source == null ? null : source.number(),
         source == null ? null : source.supplierName(),
+        m.transferId,
+        transfer == null ? null : transfer.otherThan(m.branchId),
         (String) row[2],
         m.actorUserId == (Long) row[3] ? Role.OWNER : Role.STAFF);
   }

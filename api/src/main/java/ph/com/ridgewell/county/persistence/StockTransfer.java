@@ -43,4 +43,9 @@ public class StockTransfer extends PanacheEntityBase {
 
   @Column(name = "idempotency_key")
   public UUID idempotencyKey;
+
+  /** The other of its two branches. */
+  long otherThan(long branchId) {
+    return branchId == fromBranchId ? toBranchId : fromBranchId;
+  }
 }

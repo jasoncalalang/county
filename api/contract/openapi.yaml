@@ -9,6 +9,18 @@ components:
       properties:
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+    AlsoAtView:
+      type: object
+      properties:
+        branchId:
+          type: integer
+          format: int64
+        lotId:
+          type: integer
+          format: int64
+        onHand:
+          type: number
+          description: 0 for none left
     AuditChangeView:
       description: "A field the change set: what it was and what it became, null for\
         \ nothing; a reseller's name and mobile number, what goes into a recipe, and\
@@ -3212,6 +3224,18 @@ components:
           - string
           - "null"
           description: "Its supplier, as they were called when it was ordered"
+        transferId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The transfer it was part of; null for any other reason
+        otherBranchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: "Where that transfer went, or came from"
         actorName:
           type:
           - string
@@ -3451,6 +3475,60 @@ components:
           type:
           - number
           - "null"
+    TracedLotView:
+      description: "A lot, with where else its goods are or were"
+      type: object
+      properties:
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is
+        code:
+          type: string
+          description: "As typed off the pack, empty for none"
+        productId:
+          type: integer
+          format: int64
+        unitName:
+          type: string
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        createdAt:
+          type: string
+          format: date-time
+        expired:
+          type: boolean
+          description: "Whether its last day was before today, in Manila"
+        onHand:
+          type: number
+          description: In the product's base unit
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: The last day it is good; null for none
+          format: date
+        id:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        daysLeft:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Days it is good after today; below 0 once expired, null for\
+            \ no date"
+        alsoAt:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlsoAtView"
+          description: "The other branches with this code and expiry date, by id"
     Transfer:
       type: object
       required:
@@ -4178,7 +4256,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LotDetailView"
+                $ref: "#/components/schemas/TracedLotView"
         "401":
           description: Not Authorized
         "403":

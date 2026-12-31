@@ -96,7 +96,7 @@ class LotCorrectApiTest {
         .body("onHand", is(5))
         .body("expired", is(false))
         .body("daysLeft", is(0))
-        .body("size()", is(7));
+        .body("size()", is(8));
     assertEquals(List.of("A1 2027-02-14 5", "B7 2028-02-14 4"), LotApi.lots(s.small()));
     LotApi.movements(lot, "")
         .then()

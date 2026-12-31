@@ -100,12 +100,14 @@ class PageParamsApiTest {
           "/api/stock",
           b64("[\"p\",true,1]"),
           List.of(
-              b64("[\"s\",0,1]"),
-              b64("[\"s\",1,0]"),
+              b64("[\"s\",0,1,1]"),
+              b64("[\"s\",1,0,1]"),
+              b64("[\"s\",1,1,0]"),
               b64("[\"s\",1]"),
-              b64("[\"s\",1,2,3]"),
-              b64("[\"s\",\"1\",2]"),
-              b64("[\"s\",1,null]")));
+              b64("[\"s\",1,2]"),
+              b64("[\"s\",1,2,3,4]"),
+              b64("[\"s\",\"1\",2,3]"),
+              b64("[\"s\",1,2,null]")));
 
   /** Its cursor has the letter of the resellers' and one part less. */
   private static final Listing RUNS =

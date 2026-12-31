@@ -94,6 +94,7 @@ class LotExpiringApiTest {
             containsInAnyOrder(
                 "id",
                 "variantId",
+                "branchId",
                 "code",
                 "expiresOn",
                 "onHand",

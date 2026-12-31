@@ -21,6 +21,7 @@ import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -204,5 +205,56 @@ class PaymentCreditApiTest {
           .body("errors", is(Map.of("idempotencyKey", each.getValue())));
     assertEquals(before, stored(s));
     PaymentApi.credit(s.rosa().thousand()).then().statusCode(201);
+  }
+
+  // C-C3, T5
+  @Test
+  @TestSecurity(
+      user = "credit-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "credit-again")})
+  void aUseOfCreditSentAgainIsTheOneThatWasMadeAndAKeyIsOfNoOther() throws SQLException {
+    var s = shop("credit-again");
+    long rosa = s.rosa().id();
+    long order = s.rosa().fiveHundred();
+    String sent = PaymentApi.creditKey(UUID.randomUUID());
+    deposit(rosa, "100", "2026-12-29");
+    deposit(rosa, "200", "2026-12-30");
+    PaymentApi.credit(order, sent).then().statusCode(201).body("amountPaid", is(300.0f));
+    // More credit came since, and the order would take it.
+    deposit(rosa, "700", PaymentShop.TODAY);
+    deposit(s.ben().id(), "700", PaymentShop.TODAY);
+    var before = stored(s);
+
+    PaymentApi.credit(order, sent)
+        .then()
+        .statusCode(200)
+        .body("id", is((int) order))
+        .body("amountPaid", is(300.0f));
+    conflict(PaymentApi.credit(s.rosa().thousand(), sent), "Idempotency key already used");
+    conflict(PaymentApi.credit(s.ben().thousand(), sent), "Idempotency key already used");
+    assertEquals(before, stored(s));
+
+    PaymentApi.credit(order).then().statusCode(201).body("amountDue", is(0.0f));
+    var paid = stored(s);
+    PaymentApi.credit(order, sent).then().statusCode(200).body("amountDue", is(0.0f));
+    assertEquals(paid, stored(s));
+  }
+
+  // C-C3: a repeat says how the order stands, whatever became of it since.
+  @Test
+  @TestSecurity(
+      user = "credit-again-cancelled",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "credit-again-cancelled")})
+  void aUseOfCreditIsFoundAgainOnceItsOrderIsCancelled() throws SQLException {
+    var s = shop("credit-again-cancelled");
+    long order = s.rosa().placed();
+    String sent = PaymentApi.creditKey(UUID.randomUUID());
+    PaymentApi.recorded(s.rosa().id(), "200");
+    PaymentApi.credit(order, sent).then().statusCode(201);
+    PaymentApi.cancel(order).then().statusCode(200);
+    PaymentApi.credit(order, sent).then().statusCode(200).body("status", is("cancelled"));
+    receivable(s.rosa().id()).then().body("credit", is(200.0f));
   }
 }

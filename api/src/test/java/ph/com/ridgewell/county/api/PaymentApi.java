@@ -75,6 +75,11 @@ final class PaymentApi {
         .post("/api/payments/" + payment + "/void");
   }
 
+  /** A page of a reseller's payments: the query with its {@code ?}, or nothing. */
+  static Response page(long reseller, String query) {
+    return given().basePath("").get("/api/resellers/" + reseller + "/payments" + query);
+  }
+
   /** What a reseller owes and has left over, and for which orders. */
   static Response receivable(long reseller) {
     return given().basePath("").get("/api/resellers/" + reseller + "/receivable");

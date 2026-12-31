@@ -138,4 +138,24 @@ class PaymentIsolationTest {
     PaymentApi.voided(mine, "\"Mine\"").then().statusCode(200);
     assertEquals(before, stored(a));
   }
+
+  // A-I1
+  @Test
+  @TestSecurity(
+      user = "payment-iso-list",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-iso-list")})
+  void thePaymentsOfAnotherBusinessAreNotListed() throws SQLException {
+    var a = shop("payment-iso-list-" + UUID.randomUUID());
+    var b = shop("payment-iso-list");
+    try (Connection c = source.getConnection()) {
+      PaymentFixtures.payment(c, a.tenant(), a.rosa().id(), "100", PaymentShop.TODAY);
+    }
+    notFound(PaymentApi.page(a.rosa().id(), ""));
+    notFound(PaymentApi.page(Long.MAX_VALUE, ""));
+    PaymentApi.page(b.rosa().id(), "")
+        .then()
+        .statusCode(200)
+        .body("items", org.hamcrest.Matchers.empty());
+  }
 }

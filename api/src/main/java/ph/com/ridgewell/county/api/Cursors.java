@@ -229,4 +229,14 @@ final class Cursors {
           1,
           key -> List.of(key.id()),
           parts -> id(parts.get(0)).map(Paging.TransferKey::new));
+
+  /** Three letters: the products have the first of them. */
+  static final Codec<Paging.PaymentKey> PAYMENTS =
+      new Codec<>(
+          "pay",
+          1,
+          key -> {
+            throw new UnsupportedOperationException("the cursor is not written");
+          },
+          parts -> Optional.empty());
 }

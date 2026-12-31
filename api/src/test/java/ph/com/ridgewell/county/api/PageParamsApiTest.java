@@ -307,4 +307,34 @@ class PageParamsApiTest {
     for (String q : new String[] {"", "x", "\u0000", "a".repeat(81)})
       get(AUDIT, "q", q).then().statusCode(200);
   }
+
+  // Plan PI16, A-L1: a list under one reseller, so its path is known once there is one.
+  @Test
+  @TestSecurity(
+      user = "params-payments",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "params-payments")})
+  void thePaymentsOfAResellerReadTheirLimitAndCursorLikeEveryList() throws SQLException {
+    long reseller;
+    try (Connection c = source.getConnection()) {
+      reseller = PaymentShop.make(c, "params-payments").rosa().id();
+    }
+    var payments =
+        new Listing(
+            "/api/resellers/" + reseller + "/payments",
+            b64("[\"t\",1]"),
+            List.of(
+                b64("[\"pay\",0]"),
+                b64("[\"pay\",\"1\"]"),
+                b64("[\"pay\",1,2]"),
+                b64("[\"pay\"]"),
+                b64("[\"pay\",null]")));
+    for (String limit : new String[] {"1", "200"})
+      get(payments, "limit", limit).then().statusCode(200);
+    for (String limit : new String[] {"0", "201", "abc", ""})
+      refused(get(payments, "limit", limit), "limit", LIMIT, limit);
+    List<String> bad = new ArrayList<>(payments.forgedKeys());
+    bad.addAll(List.of("", "x", "!!!", payments.otherListsCursor(), "A".repeat(2000)));
+    for (String after : bad) refused(get(payments, "after", after), "after", AFTER, after);
+  }
 }

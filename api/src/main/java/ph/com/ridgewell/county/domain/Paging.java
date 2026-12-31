@@ -49,6 +49,9 @@ public final class Paging {
   /** Transfers come by id, newest first. */
   public record TransferKey(long id) {}
 
+  /** The payments of a reseller come by id, newest first. */
+  public record PaymentKey(long id) {}
+
   /** Purchase orders come by number, newest first. */
   public record PurchaseKey(long number) {}
 

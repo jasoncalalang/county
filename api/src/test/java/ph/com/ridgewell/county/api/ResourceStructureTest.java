@@ -553,6 +553,7 @@ class ResourceStructureTest {
     assertEquals(
         Set.of(
             "POST resellers/{id}/payments",
+            "GET resellers/{id}/payments",
             "GET resellers/{id}/receivable",
             "POST payments/{id}/void"),
         operations("OwnerPaymentResource"));

@@ -272,6 +272,7 @@ class StaffRemovalApiTest {
     clock.pin(TestClock.manila(PaymentShop.TODAY + "T15:00:00"));
     long rosa = shop.rosa().id();
     long payment = PaymentApi.recorded(rosa, "100");
+    PaymentApi.page(rosa, "").then().statusCode(200);
     PaymentApi.receivable(rosa).then().statusCode(200);
     List<Object> before;
     try (Connection c = source.getConnection()) {
@@ -282,6 +283,7 @@ class StaffRemovalApiTest {
     var refused =
         List.of(
             PaymentApi.record(rosa, PaymentApi.payment("100")),
+            PaymentApi.page(rosa, ""),
             PaymentApi.receivable(rosa),
             PaymentApi.voided(payment, "\"Typed twice\""));
     assertEquals(PaymentApi.operations().size(), refused.size());

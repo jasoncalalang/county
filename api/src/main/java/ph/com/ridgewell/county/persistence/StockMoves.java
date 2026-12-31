@@ -7,12 +7,12 @@ import jakarta.inject.Inject;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.StockRules;
+import ph.com.ridgewell.county.persistence.StockLevels.Place;
 
 /**
  * A movement a person asks for, under a key, of the goods of one variant that are in no lot or of
@@ -56,15 +56,14 @@ class StockMoves {
    */
   Moved move(
       Product product,
-      long branchId,
-      long variantId,
+      Place place,
       Key key,
       Predicate<StockMovement> same,
       BiFunction<StockLevel, Instant, StockMovement> making) {
-    var level = levels.held(product.tenantId, branchId, List.of(variantId)).getFirst();
+    var level = levels.held(product.tenantId, place);
     var spent = levels.spent(product.tenantId, key.id()).orElse(null);
     if (spent != null) {
-      if (spent.variantId != variantId || !key.wrote(spent) || !same.test(spent))
+      if (spent.variantId != place.variantId() || !key.wrote(spent) || !same.test(spent))
         throw Refusal.conflict("Idempotency key already used");
       return new Moved(true, spent, Times.now(clock));
     }

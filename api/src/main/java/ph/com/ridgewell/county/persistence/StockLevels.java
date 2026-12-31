@@ -79,9 +79,14 @@ public class StockLevels {
         .list();
   }
 
+  /** One level of the business, held for writing. */
+  StockLevel held(long tenantId, Place place) {
+    return held(tenantId, place.branchId(), List.of(place.variantId())).getFirst();
+  }
+
   /**
-   * The same in every branch, for what turns the tracking of a product or of its lots on or off:
-   * that is the product's, wherever its goods are.
+   * The levels of these variants in every branch, held alike, for what turns the tracking of a
+   * product or of its lots on or off: that is the product's, wherever its goods are.
    */
   List<StockLevel> heldEverywhere(long tenantId, Collection<Long> variants) {
     return StockLevel.<StockLevel>find(

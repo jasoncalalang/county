@@ -16,6 +16,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.StockRules;
+import ph.com.ridgewell.county.persistence.StockLevels.Place;
 
 /**
  * What the business does to its stock (ADR 0023), one method for each action. Lock order: the
@@ -37,8 +38,10 @@ public class Stock {
 
   /** Adds or removes stock by hand: which of the two, the reason says. */
   @Transactional
-  public Outcome adjust(String subject, long variantId, Requests.Adjustment input) {
+  public Outcome adjust(
+      String subject, long variantId, Requests.NamedBranch branch, Requests.Adjustment input) {
     var caller = tenants.caller(subject);
+    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
     var product = moves.productOf(caller.tenantId(), variantId);
     var reason =
         StockRules.Reason.byHand(input.reason())
@@ -51,8 +54,7 @@ public class Stock {
     return outcome(
         moves.move(
             product,
-            branches.first(product.tenantId).id,
-            variantId,
+            place,
             key,
             m -> m.lotId == null && m.change.compareTo(by) == 0,
             (level, at) -> {
@@ -75,8 +77,10 @@ public class Stock {
    * history says it was counted.
    */
   @Transactional
-  public Outcome count(String subject, long variantId, Requests.StockCount input) {
+  public Outcome count(
+      String subject, long variantId, Requests.NamedBranch branch, Requests.StockCount input) {
     var caller = tenants.caller(subject);
+    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
     var product = moves.productOf(caller.tenantId(), variantId);
     boolean fractional = moves.fractional(product);
     var counted = within("counted", () -> StockRules.total(input.counted(), fractional));
@@ -85,8 +89,7 @@ public class Stock {
     return outcome(
         moves.move(
             product,
-            branches.first(product.tenantId).id,
-            variantId,
+            place,
             key,
             m -> m.lotId == null && m.onHandAfter.compareTo(counted) == 0,
             (level, at) -> {
@@ -103,14 +106,15 @@ public class Stock {
 
   /** Sets how little available is a reason to order a variant again, or clears it with null. */
   @Transactional
-  public Results.StockRow reorderPoint(String subject, long variantId, BigDecimal point) {
+  public Results.StockRow reorderPoint(
+      String subject, long variantId, Requests.NamedBranch branch, BigDecimal point) {
     var caller = tenants.caller(subject);
+    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
     var product = moves.productOf(caller.tenantId(), variantId);
     boolean fractional = moves.fractional(product);
     var wanted =
         point == null ? null : within("reorderPoint", () -> StockRules.total(point, fractional));
-    long branch = branches.first(product.tenantId).id;
-    var level = levels.held(product.tenantId, branch, List.of(variantId)).getFirst();
+    var level = levels.held(product.tenantId, place);
     StockMoves.checkTracked(product);
     var changes = AuditChanges.reorderPoint(level.reorderPoint, wanted);
     level.reorderPoint = wanted;

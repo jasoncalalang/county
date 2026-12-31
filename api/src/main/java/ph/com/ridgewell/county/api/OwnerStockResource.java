@@ -141,7 +141,9 @@ public class OwnerStockResource {
               + " request")
   public Response adjust(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockAdjustment input) {
-    return moved(stock.adjust(subject(), variantId, input.toRequest()));
+    return moved(
+        stock.adjust(
+            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
   }
 
   @Requires(Access.MEMBER)
@@ -156,7 +158,9 @@ public class OwnerStockResource {
       content = @Content(schema = @Schema(implementation = Views.StockChange.class)))
   public Response count(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockCount input) {
-    return moved(stock.count(subject(), variantId, input.toRequest()));
+    return moved(
+        stock.count(
+            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
   }
 
   @Requires(Access.OWNER)
@@ -164,7 +168,9 @@ public class OwnerStockResource {
   @Path("stock/{variantId}/reorder-point")
   public Views.StockRow reorderPoint(
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.ReorderPoint input) {
-    return StockViews.row(stock.reorderPoint(subject(), variantId, input.reorderPoint()));
+    return StockViews.row(
+        stock.reorderPoint(
+            subject(), variantId, BranchInputs.named(input.branchId()), input.reorderPoint()));
   }
 
   private static Response moved(Stock.Outcome outcome) {

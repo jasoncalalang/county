@@ -146,11 +146,6 @@ export function withLine(form: PaymentForm, orderId: number, amount: string): Pa
   return { ...form, split: { ...form.split, [orderId]: amount }, byHand: true };
 }
 
-/** What of the money is for no order, by what is typed so far. */
-export function leftAsCredit({ amount, split }: PaymentForm): number {
-  return Math.max(0, Object.values(split).reduce((left, line) => left - centavos(soFar(line)), centavos(soFar(amount)))) / 100;
-}
-
 /** The most characters, as the API says it, or nothing wrong. */
 const tooLong = (text: string, most: number): string | undefined => (text.length > most ? `Use at most ${most} characters` : undefined);
 
@@ -180,6 +175,11 @@ function readSplit({ target, split }: PaymentForm): { allocations: PaymentLineIn
     allocations.push({ orderId: order.id, amount: soFar(text) });
   }
   return { allocations, lines };
+}
+
+/** What of the money is for no order, by what is typed so far: the amount less the lines that would be sent. */
+export function leftAsCredit(form: PaymentForm): number {
+  return Math.max(0, readSplit(form).allocations.reduce((left, line) => left - centavos(line.amount), centavos(soFar(form.amount)))) / 100;
 }
 
 /** What is wrong with the lines together. */

@@ -702,7 +702,7 @@ for it is the reseller's credit from then on. `GET /resellers` gives each row's 
 gets `paid` and none of the rest. **The mark of before stands:** `POST /orders/{id}/mark-paid` and `paid: true` on a delivery still set
 `sales_order.paid`, and an order marked so reads as paid in full, owes nothing and takes no payment. If a part was paid before, the mark wins and the part
 stays applied: it is not credit. `paidAt` is the time of the mark, and null for an order paid by payments. No payment was made up for the orders marked before V30.
-Both operations go with playbook item PI16-F1.
+`mark-paid`, and `paid` in the body of a delivery, go with playbook item PI16-F1; the delivery itself stays.
 Deploy note: V30 only adds, so the previous release starts on it and ignores the tables; see "Rolling back from the payments release" in `deploy/README.md`.
 
 Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the

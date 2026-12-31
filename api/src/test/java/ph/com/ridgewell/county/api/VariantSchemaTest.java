@@ -180,7 +180,7 @@ class VariantSchemaTest {
                   + " pg_trigger t WHERE NOT t.tgisinternal AND t.tgrelid IN"
                   + " ('business'::regclass, 'product'::regclass, 'product_tier_price'::regclass,"
                   + " 'order_line'::regclass, 'quote_line'::regclass,"
-                  + " 'discrepancy_line'::regclass)"));
+                  + " 'discrepancy_line'::regclass) ORDER BY v"));
     }
   }
 

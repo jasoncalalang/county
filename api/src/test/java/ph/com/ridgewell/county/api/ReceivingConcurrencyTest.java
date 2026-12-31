@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.PurchaseApi.came;
+import static ph.com.ridgewell.county.api.PurchaseApi.cancelOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.closeOrder;
 import static ph.com.ridgewell.county.api.PurchaseApi.receipt;
 import static ph.com.ridgewell.county.api.PurchaseApi.receive;
@@ -117,6 +118,30 @@ class ReceivingConcurrencyTest {
         .body("status", is("closed"))
         .body("lines.received", contains(4))
         .body("receipts", hasSize(1));
+  }
+
+  // K5, of a cancel
+  @Test
+  @TestSecurity(
+      user = "receive-lock-cancel",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-lock-cancel")})
+  void aCancelWaitsForAReceiptAndIsThenRefused() throws Exception {
+    var f = flour("receive-lock-cancel");
+    BlockedRequest.whileHeld(
+            source,
+            holder -> {
+              TestSql.rows(
+                  holder, "SELECT id FROM purchase_order WHERE id = ? FOR NO KEY UPDATE", f.order());
+              PurchaseFixtures.receipt(
+                  holder, f.line(), AuditRows.owner(holder, f.s().tenant()), "4");
+            },
+            true,
+            () -> cancelOrder(f.order()))
+        .then()
+        .statusCode(409)
+        .body("detail", is("Goods were received: close it instead"));
+    toReceive(f.order()).then().body("status", is("ordered")).body("receipts", hasSize(1));
   }
 
   // K8

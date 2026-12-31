@@ -150,6 +150,34 @@ class PaymentConcurrencyTest {
     assertEquals(1, payments(s));
   }
 
+  // T13: the day a payment is judged by, and its time, are those after the wait.
+  @Test
+  @TestSecurity(
+      user = "payment-midnight",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-midnight")})
+  void aPaymentThatWaitedPastMidnightIsOfTheNewDay() throws Exception {
+    var s = shop("payment-midnight");
+    var after = manila("2027-01-01T00:00:05");
+    var answer =
+        BlockedRequest.whileLocked(
+            source,
+            clock,
+            "SELECT id FROM reseller WHERE id = ? FOR UPDATE",
+            s.rosa().id(),
+            manila(PaymentShop.TODAY + "T23:59:55"),
+            after,
+            () ->
+                PaymentApi.record(
+                    s.rosa().id(),
+                    PaymentApi.with(payment("100"), "paidOn", "\"2027-01-01\"")));
+    answer
+        .then()
+        .statusCode(201)
+        .body("paidOn", is("2027-01-01"))
+        .body("recordedAt", is(after.toString()));
+  }
+
   // A-K3, T6
   @Test
   @TestSecurity(

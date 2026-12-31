@@ -351,8 +351,11 @@ class StockListApiTest {
       StockShop.track(c, s.large(), "0");
       TestSql.execute(
           c,
-          "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,note,"
-              + "actor_user_id,at) VALUES (?,?,30,30,'returned','From Ben',?,now())",
+          "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,change,on_hand_after,reason,"
+              + "note,"
+              + "actor_user_id,at) VALUES (?,"
+              + TestSql.firstBranch(s.tenant())
+              + ",?,30,30,'returned','From Ben',?,now())",
           s.tenant(),
           s.small(),
           staff);
@@ -420,9 +423,10 @@ class StockListApiTest {
     TestSql.execute(c, "ALTER TABLE stock_movement DROP CONSTRAINT stock_movement_reason_check");
     TestSql.execute(
         c,
-        "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,"
-            + "actor_user_id,at) SELECT id, ?, 1, 1, 'zz_later', owner_user_id, now() FROM business"
-            + " WHERE id = ?",
+        "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,change,on_hand_after,reason,"
+            + "actor_user_id,at) SELECT id, "
+            + TestSql.firstBranch("business.id")
+            + ", ?, 1, 1, 'zz_later', owner_user_id, now() FROM business WHERE id = ?",
         variant,
         s.tenant());
     TestSql.execute(

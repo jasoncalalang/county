@@ -33,10 +33,15 @@ final class ReportFixtures {
 
   static long reseller(Connection c, long tenant, String name, String mobile) throws SQLException {
     String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
+    var at = TestSql.atBranch(c, TestSql.firstBranch(tenant));
     return TestSql.id(
         TestSql.one(
             c,
-            "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
+            "INSERT INTO reseller("
+                + at.column()
+                + "tenant_id,name,mobile,token) VALUES ("
+                + at.value()
+                + "?,?,?,?) RETURNING id",
             tenant,
             name,
             mobile,
@@ -63,13 +68,17 @@ final class ReportFixtures {
       throws SQLException {
     BigDecimal total = BigDecimal.ZERO;
     for (Line line : lines) total = total.add(line.total());
+    var at = TestSql.atBranch(c, TestSql.firstBranch(tenant));
     long id =
         TestSql.id(
             TestSql.one(
                 c,
-                "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,"
-                    + "status,total,note,paid,idempotency_key) VALUES (?,?,?,?,?,?,?,?,?,?)"
-                    + " RETURNING id",
+                "INSERT INTO sales_order("
+                    + at.column()
+                    + "tenant_id,reseller_id,number,placed_at,delivery_date,status,total,note,"
+                    + "paid,idempotency_key) VALUES ("
+                    + at.value()
+                    + "?,?,?,?,?,?,?,?,?,?) RETURNING id",
                 tenant,
                 reseller,
                 number,

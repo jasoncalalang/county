@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -57,5 +58,34 @@ class BranchInputApiTest {
       }
     assertEquals(expected, answered);
     assertEquals(before, stored(writes));
+  }
+
+  // As the dashboard of the release before branches sends it, and this one's of a row without one.
+  @Test
+  @TestSecurity(
+      user = "branch-unnamed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-unnamed")})
+  void aWriteThatNamesNoBranchIsAtTheFirst() throws SQLException {
+    BranchWrites writes;
+    long first;
+    try (Connection c = source.getConnection()) {
+      writes = BranchWrites.make(c, "branch-unnamed");
+      first = BranchFixtures.first(c, writes.shop().tenant());
+      BranchFixtures.cebu(c, writes.shop().tenant());
+    }
+    for (var write : writes.all()) {
+      int status = write.send().apply("null").statusCode();
+      assertTrue(status == 200 || status == 201, write.name() + " -> " + status);
+    }
+    try (Connection c = source.getConnection()) {
+      for (String table : List.of("stock_movement", "production_run", "purchase_order"))
+        assertEquals(
+            List.of(Map.of("branch_id", first)),
+            TestSql.rows(
+                c, "SELECT DISTINCT branch_id FROM " + table + " WHERE tenant_id = ?",
+                writes.shop().tenant()),
+            table);
+    }
   }
 }

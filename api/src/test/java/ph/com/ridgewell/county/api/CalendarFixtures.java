@@ -12,9 +12,14 @@ final class CalendarFixtures {
 
   /** Makes {@code date} a day without delivery for the business. */
   static void closeDay(Connection c, long tenant, String date, String label) throws SQLException {
+    var at = TestSql.atBranch(c, TestSql.firstBranch(tenant));
     TestSql.execute(
         c,
-        "INSERT INTO delivery_blackout(tenant_id,blackout_date,label) VALUES (?,?::date,?)",
+        "INSERT INTO delivery_blackout("
+            + at.column()
+            + "tenant_id,blackout_date,label) VALUES ("
+            + at.value()
+            + "?,?::date,?)",
         tenant,
         date,
         label);
@@ -22,9 +27,14 @@ final class CalendarFixtures {
 
   /** Gives a weekday, 1 Monday to 7 Sunday, its own cut-off such as {@code 12:00}. */
   static void cutoff(Connection c, long tenant, int day, String time) throws SQLException {
+    var at = TestSql.atBranch(c, TestSql.firstBranch(tenant));
     TestSql.execute(
         c,
-        "INSERT INTO cutoff_override(tenant_id,day_of_week,cutoff) VALUES (?,?,?::time)",
+        "INSERT INTO cutoff_override("
+            + at.column()
+            + "tenant_id,day_of_week,cutoff) VALUES ("
+            + at.value()
+            + "?,?,?::time)",
         tenant,
         day,
         time);

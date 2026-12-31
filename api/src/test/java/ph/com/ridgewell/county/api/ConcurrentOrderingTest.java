@@ -25,8 +25,9 @@ class ConcurrentOrderingTest {
       product = CatalogFixtures.product(c, tenant, "Product", "pack", "120");
       insert(
           c,
-          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa','+639171234567',?)"
-              + " RETURNING id",
+          "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+              + TestSql.firstBranch(tenant)
+              + ",'Rosa','+639171234567',?) RETURNING id",
           tenant,
           token);
     }
@@ -99,8 +100,9 @@ class ConcurrentOrderingTest {
       product = CatalogFixtures.product(c, tenant, "Rice", "kg", "120");
       insert(
           c,
-          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa','+639171234567',?)"
-              + " RETURNING id",
+          "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+              + TestSql.firstBranch(tenant)
+              + ",'Rosa','+639171234567',?) RETURNING id",
           tenant,
           token);
     }

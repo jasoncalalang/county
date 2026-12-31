@@ -28,7 +28,9 @@ final class ListFixtures {
         TestSql.id(
             TestSql.one(
                 c,
-                "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
+                "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                    + TestSql.firstBranch(tenant)
+                    + ",?,?,?) RETURNING id",
                 tenant,
                 name,
                 "+63917" + MOBILES.incrementAndGet(),
@@ -64,9 +66,10 @@ final class ListFixtures {
         TestSql.id(
             TestSql.one(
                 c,
-                "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,"
-                    + "status,total,idempotency_key) VALUES (?,?,?,now(),?,?,?::numeric,?)"
-                    + " RETURNING id",
+                "INSERT INTO sales_order(tenant_id,branch_id,reseller_id,number,placed_at,"
+                    + "delivery_date,status,total,idempotency_key) VALUES (?,"
+                    + TestSql.firstBranch(tenant)
+                    + ",?,?,now(),?,?,?::numeric,?) RETURNING id",
                 tenant,
                 reseller,
                 number,

@@ -38,8 +38,9 @@ class PriceTierConcurrencyTest {
       long reseller =
           ConcurrentOrderingTest.insert(
               c,
-              "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Buyer','+639171234567',?)"
-                  + " RETURNING id",
+              "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                  + TestSql.firstBranch(tenant)
+                  + ",'Buyer','+639171234567',?) RETURNING id",
               tenant,
               token);
       CatalogFixtures.tierPrice(c, tenant, product, tier, "100");
@@ -108,8 +109,9 @@ class PriceTierConcurrencyTest {
       reseller =
           ConcurrentOrderingTest.insert(
               c,
-              "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Buyer','+639171234567',?)"
-                  + " RETURNING id",
+              "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                  + TestSql.firstBranch(tenant)
+                  + ",'Buyer','+639171234567',?) RETURNING id",
               tenant,
               UUID.randomUUID().toString().replace("-", "").substring(0, 22));
     }

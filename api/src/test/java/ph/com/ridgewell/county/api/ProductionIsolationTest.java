@@ -156,8 +156,10 @@ class ProductionIsolationTest {
               TestSql.one(c, "SELECT (current_date + 1)::text AS d").get("d").toString());
       TestSql.execute(
           c,
-          "INSERT INTO production_run(tenant_id,variant_id,product_name,variant_label,unit_name,"
-              + "produced,for_date,actor_user_id,at,idempotency_key) SELECT id, ?, 'Tocino',"
+          "INSERT INTO production_run(tenant_id,branch_id,variant_id,product_name,variant_label,"
+              + "unit_name,produced,for_date,actor_user_id,at,idempotency_key) SELECT id, "
+              + TestSql.firstBranch("business.id")
+              + ", ?, 'Tocino',"
               + " '250 g', 'Pack', 11, ?::date, owner_user_id, now(), ? FROM business WHERE id = ?",
           a.shop().small(),
           day.toString(),

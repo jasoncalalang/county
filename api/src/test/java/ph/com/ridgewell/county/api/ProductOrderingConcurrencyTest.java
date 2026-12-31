@@ -25,8 +25,9 @@ class ProductOrderingConcurrencyTest {
       long product = CatalogFixtures.product(c, tenant, "Original", "pack", "120");
       ConcurrentOrderingTest.insert(
           c,
-          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Buyer','+639171234567',?)"
-              + " RETURNING id",
+          "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+              + TestSql.firstBranch(tenant)
+              + ",'Buyer','+639171234567',?) RETURNING id",
           tenant,
           token);
       return new Fixture(tenant, product, token);
@@ -55,8 +56,9 @@ class ProductOrderingConcurrencyTest {
           String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
           ConcurrentOrderingTest.insert(
               c,
-              "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Other buyer',?,?)"
-                  + " RETURNING id",
+              "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                  + TestSql.firstBranch(f.tenant())
+                  + ",'Other buyer',?,?) RETURNING id",
               f.tenant(),
               "+63917123456" + i,
               token);

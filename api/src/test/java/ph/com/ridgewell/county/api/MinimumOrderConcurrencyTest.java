@@ -69,9 +69,10 @@ class MinimumOrderConcurrencyTest {
           TestSql.id(
               TestSql.one(
                   holder,
-                  "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,"
-                      + "total,idempotency_key) VALUES (?,?,1000,now(),?::date,600,?)"
-                      + " RETURNING id",
+                  "INSERT INTO sales_order(tenant_id,branch_id,reseller_id,number,placed_at,"
+                      + "delivery_date,total,idempotency_key) VALUES (?,"
+                      + TestSql.firstBranch(s.tenant())
+                      + ",?,1000,now(),?::date,600,?) RETURNING id",
                   s.tenant(),
                   s.rosa(),
                   DELIVERY,

@@ -31,7 +31,7 @@ class CutoffApiTest {
   private DiscrepancyFixtures.Shop shop(String subject, String cutoff) throws SQLException {
     try (var c = source.getConnection()) {
       var shop = DiscrepancyFixtures.shop(c, subject);
-      TestSql.execute(c, "UPDATE business SET cutoff=?::time WHERE id=?", cutoff, shop.tenant());
+      TestSql.execute(c, "UPDATE branch SET cutoff=?::time WHERE tenant_id=?", cutoff, shop.tenant());
       return shop;
     }
   }

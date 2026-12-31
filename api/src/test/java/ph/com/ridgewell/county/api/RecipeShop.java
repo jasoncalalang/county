@@ -76,8 +76,10 @@ record RecipeShop(
     return TestSql.id(
         TestSql.one(
             c,
-            "INSERT INTO production_run(tenant_id,variant_id,product_name,variant_label,unit_name,"
-                + "produced,actor_user_id,at,idempotency_key) SELECT v.tenant_id, v.id, p.name,"
+            "INSERT INTO production_run(tenant_id,branch_id,variant_id,product_name,variant_label,"
+                + "unit_name,produced,actor_user_id,at,idempotency_key) SELECT v.tenant_id, "
+                + TestSql.firstBranch("v.tenant_id")
+                + ", v.id, p.name,"
                 + " v.label, u.name, ?::numeric, ?, now(), ? FROM product_variant v JOIN product p"
                 + " ON p.id = v.product_id JOIN unit u ON u.id = p.unit_id WHERE v.id = ?"
                 + " RETURNING id",

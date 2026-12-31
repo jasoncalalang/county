@@ -168,8 +168,9 @@ class StaffAccessApiTest {
           TestSql.id(
               TestSql.one(
                   c,
-                  "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?, 'Rosa',"
-                      + " '+639171234567', ?) RETURNING id",
+                  "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                      + TestSql.firstBranch(tenant)
+                      + ",'Rosa', '+639171234567', ?) RETURNING id",
                   tenant,
                   token));
       long ingredient = RecipeShop.notForSale(c, tenant, "Pork", "kg").variant();
@@ -197,9 +198,10 @@ class StaffAccessApiTest {
     return TestSql.id(
         TestSql.one(
             c,
-            "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,status,"
-                + "total,idempotency_key) VALUES (?,?,1,now(),current_date,'delivered',0,?)"
-                + " RETURNING id",
+            "INSERT INTO sales_order(tenant_id,branch_id,reseller_id,number,placed_at,"
+                + "delivery_date,status,total,idempotency_key) VALUES (?,"
+                + TestSql.firstBranch(tenant)
+                + ",?,1,now(),current_date,'delivered',0,?) RETURNING id",
             tenant,
             reseller,
             UUID.randomUUID()));

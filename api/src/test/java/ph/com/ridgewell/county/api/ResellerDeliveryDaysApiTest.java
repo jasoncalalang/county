@@ -143,7 +143,7 @@ class ResellerDeliveryDaysApiTest {
       throws SQLException {
     var s = shop("reseller-days-refused");
     try (Connection c = source.getConnection()) {
-      TestSql.execute(c, "UPDATE business SET delivery_days = '{1,2,3,4,5}' WHERE id = ?", s.tenant());
+      TestSql.execute(c, "UPDATE branch SET delivery_days = '{1,2,3,4,5}' WHERE tenant_id = ?", s.tenant());
     }
     saveDays(s.rosa(), "[2]").then().statusCode(200);
 

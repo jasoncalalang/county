@@ -39,8 +39,9 @@ class AuditSchemaTest {
         TestSql.id(
             TestSql.one(
                 c,
-                "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa','+639171234567',?)"
-                    + " RETURNING id",
+                "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                    + TestSql.firstBranch(tenant)
+                    + ",'Rosa','+639171234567',?) RETURNING id",
                 tenant,
                 UUID.randomUUID().toString().replace("-", "").substring(0, 22)));
     long quote =
@@ -234,9 +235,11 @@ class AuditSchemaTest {
           TestSql.id(
               TestSql.one(
                   c,
-                  "INSERT INTO purchase_order(tenant_id,number,supplier_id,status,total,"
+                  "INSERT INTO purchase_order(tenant_id,branch_id,number,supplier_id,status,total,"
                       + "created_by_user_id,created_at,idempotency_key) VALUES"
-                      + " (?,1,?,'draft',0,?,now(),?) RETURNING id",
+                      + " (?,"
+                      + TestSql.firstBranch(a.tenant())
+                      + ",1,?,'draft',0,?,now(),?) RETURNING id",
                   a.tenant(),
                   supplier,
                   a.owner(),

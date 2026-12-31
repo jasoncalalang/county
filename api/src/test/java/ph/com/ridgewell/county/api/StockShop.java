@@ -66,10 +66,15 @@ record StockShop(
 
   private static long reseller(Connection c, long tenant, String name, String mobile, String token)
       throws SQLException {
+    var at = TestSql.atBranch(c, TestSql.firstBranch(tenant));
     return TestSql.id(
         TestSql.one(
             c,
-            "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
+            "INSERT INTO reseller("
+                + at.column()
+                + "tenant_id,name,mobile,token) VALUES ("
+                + at.value()
+                + "?,?,?,?) RETURNING id",
             tenant,
             name,
             mobile,
@@ -114,10 +119,14 @@ record StockShop(
                 expiresOn,
                 onHand,
                 variant));
+    var at = TestSql.atBranch(c, "l.branch_id");
     TestSql.execute(
         c,
-        "INSERT INTO stock_movement(tenant_id,variant_id,lot_id,change,on_hand_after,reason,"
-            + "actor_user_id,at) SELECT l.tenant_id, l.variant_id, t.id, t.on_hand, l.on_hand,"
+        "INSERT INTO stock_movement("
+            + at.column()
+            + "tenant_id,variant_id,lot_id,change,on_hand_after,reason,actor_user_id,at) SELECT "
+            + at.value()
+            + " l.tenant_id, l.variant_id, t.id, t.on_hand, l.on_hand,"
             + " CASE WHEN t.on_hand = 0 THEN 'count' ELSE 'received' END, b.owner_user_id, now()"
             + " FROM stock_lot t JOIN stock_level l ON l.id = t.level_id JOIN business b ON b.id ="
             + " t.tenant_id WHERE t.id = ?",
@@ -230,12 +239,17 @@ record StockShop(
   /** An order of a reseller's due so many days from today. */
   long order(Connection c, long reseller, int inDays, String status, Line... lines)
       throws SQLException {
+    var at = TestSql.atBranch(c, "(SELECT branch_id FROM reseller WHERE id = " + reseller + ")");
     long order =
         TestSql.id(
             TestSql.one(
                 c,
-                "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,"
-                    + "status,total,idempotency_key) SELECT ?, ?, coalesce(max(number),0) + 1,"
+                "INSERT INTO sales_order("
+                    + at.column()
+                    + "tenant_id,reseller_id,number,placed_at,delivery_date,"
+                    + "status,total,idempotency_key) SELECT "
+                    + at.value()
+                    + " ?, ?, coalesce(max(number),0) + 1,"
                     + " now(), current_date + ?, ?, 0, ? FROM sales_order WHERE tenant_id = ?"
                     + " RETURNING id",
                 tenant,

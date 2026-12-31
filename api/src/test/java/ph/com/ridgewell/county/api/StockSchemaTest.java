@@ -63,21 +63,25 @@ class StockSchemaTest {
     try (Connection c = source.getConnection()) {
       var s = shop(c);
       long variant = CatalogFixtures.firstVariant(c, s.ham());
-      String insert = "INSERT INTO stock_level(tenant_id,variant_id) VALUES (?,?)";
-      refused(c, "stock_level_one_per_variant", insert, s.tenant(), variant);
+      String insert =
+          "INSERT INTO stock_level(tenant_id,branch_id,variant_id) SELECT id, "
+              + TestSql.firstBranch("business.id")
+              + ", ? FROM business WHERE id = ?";
+      refused(c, "stock_level_one_per_variant", insert, variant, s.tenant());
       String reorder = "UPDATE stock_level SET reorder_point = ?::numeric WHERE variant_id = ?";
       refused(c, "stock_level_reorder_point_check", reorder, "-0.001", variant);
       assertEquals(1, TestSql.execute(c, reorder, "0", variant));
       TestSql.execute(c, "DELETE FROM stock_level WHERE variant_id = ?", variant);
-      refused(c, "foreign key", insert, shop(c).tenant(), variant);
-      assertEquals(1, TestSql.execute(c, insert, s.tenant(), variant));
+      refused(c, "foreign key", insert, variant, shop(c).tenant());
+      assertEquals(1, TestSql.execute(c, insert, variant, s.tenant()));
     }
   }
 
   private static final String MOVE =
-      "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,order_id,"
-          + "actor_user_id,at,idempotency_key) SELECT id, ?, ?::numeric, ?::numeric, ?, ?,"
-          + " owner_user_id, now(), ? FROM business WHERE id = ?";
+      "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,change,on_hand_after,reason,"
+          + "order_id,actor_user_id,at,idempotency_key) SELECT id, "
+          + TestSql.firstBranch("business.id")
+          + ", ?, ?::numeric, ?::numeric, ?, ?, owner_user_id, now(), ? FROM business WHERE id = ?";
 
   // M1: 9 999 of a selling unit of 1000 and 9 999 of the base unit, delivered at once.
   @Test

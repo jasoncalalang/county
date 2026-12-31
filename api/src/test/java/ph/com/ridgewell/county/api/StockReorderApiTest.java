@@ -1,6 +1,5 @@
 package ph.com.ridgewell.county.api;
 
-import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
@@ -79,11 +78,7 @@ class StockReorderApiTest {
   void aBodyThatLeavesTheReorderPointOutClearsItAsNullDoes() throws SQLException {
     var s = shop("stock-reorder-left-out");
     reorderAt(s.small(), "7").then().statusCode(200).body("reorderPoint", is(7));
-    given()
-        .basePath("")
-        .contentType("application/json")
-        .body("{}")
-        .put("/api/stock/" + s.small() + "/reorder-point")
+    StockApi.reorder(s.small(), "{}")
         .then()
         .statusCode(200)
         .body("reorderPoint", nullValue());

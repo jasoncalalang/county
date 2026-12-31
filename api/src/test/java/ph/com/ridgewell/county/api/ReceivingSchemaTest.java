@@ -35,9 +35,10 @@ class ReceivingSchemaTest {
           + "expires_on) VALUES (?,?,?,?::numeric,?,?::date)";
 
   private static final String MOVE =
-      "INSERT INTO stock_movement(tenant_id,variant_id,lot_id,change,on_hand_after,reason,"
-          + "purchase_receipt_id,actor_user_id,at) SELECT id, ?, ?, ?::numeric, 0, ?, ?,"
-          + " owner_user_id, now() FROM business WHERE id = ?";
+      "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,lot_id,change,on_hand_after,"
+          + "reason,purchase_receipt_id,actor_user_id,at) SELECT id, "
+          + TestSql.firstBranch("business.id")
+          + ", ?, ?, ?::numeric, 0, ?, ?, owner_user_id, now() FROM business WHERE id = ?";
 
   /** As the previous release cancels one, which knows no receipts. */
   private static final String CANCEL =

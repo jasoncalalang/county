@@ -44,7 +44,9 @@ final class DiscrepancyFixtures {
     return TestSql.id(
         TestSql.one(
             c,
-            "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
+            "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                + TestSql.firstBranch(tenant)
+                + ",?,?,?) RETURNING id",
             tenant,
             name,
             mobile,
@@ -103,8 +105,10 @@ final class DiscrepancyFixtures {
         TestSql.id(
             TestSql.one(
                 c,
-                "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,"
-                    + "status,total,idempotency_key,delivered_at) VALUES (?,?,?,now(),current_date,"
+                "INSERT INTO sales_order(tenant_id,branch_id,reseller_id,number,placed_at,"
+                    + "delivery_date,status,total,idempotency_key,delivered_at) VALUES (?,"
+                    + TestSql.firstBranch(s.tenant())
+                    + ",?,?,now(),current_date,"
                     + "?,?,?,CASE WHEN ? = 'delivered' THEN now() END) RETURNING id",
                 s.tenant(),
                 reseller,

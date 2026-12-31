@@ -126,7 +126,9 @@ class BranchIsolationTest {
     for (var shop : shops) {
       rows.addAll(
           TestSql.rows(
-              c, "SELECT * FROM reseller WHERE tenant_id = ? ORDER BY id", shop.tenant()));
+              c,
+              "SELECT r::text AS r FROM reseller r WHERE tenant_id = ? ORDER BY id",
+              shop.tenant()));
       rows.addAll(AuditRows.entries(c, shop.tenant()));
     }
     return rows;

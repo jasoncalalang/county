@@ -828,4 +828,35 @@ class ReceivingApiTest {
     receive(orderOf(line), receipt(came(line, "25", "0"))).then().statusCode(201);
     onHand(s.flour().variant(), "28");
   }
+
+  // Plan PI15, A-N1. Cebu is written by SQL and has no level yet, so what comes there is not counted.
+  @Test
+  @TestSecurity(
+      user = "receive-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receive-branch")})
+  void whatComesEntersTheBranchItWasOrderedFor() throws SQLException {
+    var s = shop("receive-branch");
+    long atMain = flourToCome(s, "5");
+    long atCebu = flourToCome(s, "5");
+    long main;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+      TestSql.execute(
+          c,
+          "UPDATE purchase_order SET branch_id = ? WHERE id = (SELECT po_id FROM"
+              + " purchase_order_line WHERE id = ?)",
+          BranchFixtures.cebu(c, s.tenant()),
+          atCebu);
+    }
+    receive(orderOf(atCebu), receipt(came(atCebu, "100", "0"))).then().statusCode(201);
+    onHand(s.flour().variant(), "5");
+    receive(orderOf(atMain), receipt(came(atMain, "50", "0"))).then().statusCode(201);
+    onHand(s.flour().variant(), "55");
+    StockApi.movements(s.flour().variant(), "")
+        .then()
+        .statusCode(200)
+        .body("items.change", contains(50))
+        .body("items.branchId", contains((int) main));
+  }
 }

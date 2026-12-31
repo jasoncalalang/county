@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static java.util.stream.Collectors.joining;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -7,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Table;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
@@ -15,6 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.BranchStructureTest;
 
 /**
  * Branches as stored (plan PI15, A-M1 and A-M2): what the release before them leaves out and the
@@ -23,6 +27,7 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 class BranchSchemaTest {
   @Inject AgroalDataSource source;
+  @Inject EntityManager entities;
 
   @BeforeEach
   void theSchemaHasBranches() throws SQLException {
@@ -242,6 +247,25 @@ class BranchSchemaTest {
       assertEquals(1, TestSql.execute(c, BRANCH, tenant, "x".repeat(40), "{1,2,3,4,5,6,7}"));
       TestSql.execute(c, "UPDATE branch SET active = false WHERE tenant_id = ?", tenant);
       assertEquals(1, TestSql.execute(c, BRANCH, tenant, "main", "{1}"));
+    }
+  }
+
+  // A-X1
+  @Test
+  void everyTableWithABranchHasAnEntityThatIsListedAsBeingAtOne() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          TestSql.one(
+              c,
+              "SELECT string_agg(table_name, ',' ORDER BY table_name COLLATE \"C\") FROM"
+                  + " information_schema.columns WHERE table_schema = current_schema() AND"
+                  + " column_name = 'branch_id'")
+              .get("string_agg"),
+          entities.getMetamodel().getEntities().stream()
+              .filter(entity -> BranchStructureTest.MAPPED.contains(entity.getName()))
+              .map(entity -> entity.getJavaType().getAnnotation(Table.class).name())
+              .sorted()
+              .collect(joining(",")));
     }
   }
 }

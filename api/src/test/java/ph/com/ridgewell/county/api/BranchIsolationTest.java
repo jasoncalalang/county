@@ -180,7 +180,7 @@ class BranchIsolationTest {
     return stored;
   }
 
-  // A-I1 and C-I1
+  // A-I1
   @Test
   @TestSecurity(
       user = "branch-iso",
@@ -189,23 +189,48 @@ class BranchIsolationTest {
   void aBranchOfAnotherBusinessIsNotFoundAsAnUnknownOneIsNot() throws SQLException {
     BranchWrites a;
     BranchWrites b;
-    long theirs;
     long own;
-    List<BranchWrites.Write> all;
     try (Connection c = source.getConnection()) {
       a = BranchWrites.make(c, "branch-iso-a-" + UUID.randomUUID());
       b = BranchWrites.make(c, "branch-iso");
-      theirs = BranchFixtures.first(c, a.shop().tenant());
       own = BranchFixtures.first(c, b.shop().tenant());
-      long cebu = BranchFixtures.cebu(c, b.shop().tenant());
+    }
+    onlyItsOwn(a, b, own, b.all());
+  }
+
+  // C-I1
+  @Test
+  @TestSecurity(
+      user = "branch-iso-ends",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-ends")})
+  void nothingGoesFromABranchOfAnotherBusinessNorToOne() throws SQLException {
+    BranchWrites a;
+    BranchWrites b;
+    long own;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      a = BranchWrites.make(c, "branch-iso-ends-a-" + UUID.randomUUID());
+      b = BranchWrites.make(c, "branch-iso-ends");
+      own = BranchFixtures.first(c, b.shop().tenant());
+      cebu = BranchFixtures.cebu(c, b.shop().tenant());
       BranchFixtures.stock(c, cebu, b.shop().loose(), "7");
-      all = new ArrayList<>(b.all());
-      all.addAll(b.ofTransfer(cebu));
+    }
+    onlyItsOwn(a, b, own, b.ofTransfer(cebu));
+  }
+
+  /** Each write names the other business's branch and an unknown one, and then its own. */
+  private void onlyItsOwn(
+      BranchWrites a, BranchWrites b, long own, List<BranchWrites.Write> writes)
+      throws SQLException {
+    long theirs;
+    try (Connection c = source.getConnection()) {
+      theirs = BranchFixtures.first(c, a.shop().tenant());
     }
     var before = stored(a, b);
     Map<String, String> expected = new TreeMap<>();
     Map<String, String> answered = new TreeMap<>();
-    for (var write : all)
+    for (var write : writes)
       for (long branch : new long[] {theirs, Long.MAX_VALUE}) {
         var answer = write.send(String.valueOf(branch));
         String which = write.name() + (branch == theirs ? ", theirs" : ", unknown");
@@ -215,7 +240,7 @@ class BranchIsolationTest {
     assertEquals(expected, answered);
     assertEquals(before, stored(a, b));
     // Each is good but for the branch.
-    for (var write : all)
+    for (var write : writes)
       assertEquals(
           2, write.send(String.valueOf(own)).statusCode() / 100, write.name());
   }

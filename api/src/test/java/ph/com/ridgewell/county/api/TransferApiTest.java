@@ -97,13 +97,16 @@ class TransferApiTest {
     Two two;
     try (Connection c = source.getConnection()) {
       two = Two.make(c, "transfer-staff-owner");
-      TestOwners.addStaff(c, two.shop().tenant(), "transfer-staff");
+      TestSql.execute(
+          c,
+          "UPDATE app_user SET display_name = 'Liza' WHERE id = ?",
+          TestOwners.addStaff(c, two.shop().tenant(), "transfer-staff"));
     }
     TransferApi.send(two.main(), two.cebu(), TransferApi.line(two.shop().small(), "12"))
         .then()
         .statusCode(201)
         .body("actorRole", is("staff"))
-        .body("actorName", notNullValue());
+        .body("actorName", is("Liza"));
     try (Connection c = source.getConnection()) {
       assertEquals("0", BranchFixtures.onHand(c, two.main(), two.shop().small()));
       assertEquals("15", BranchFixtures.onHand(c, two.cebu(), two.shop().small()));

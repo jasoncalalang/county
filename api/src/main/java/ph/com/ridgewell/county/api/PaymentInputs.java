@@ -20,6 +20,7 @@ public final class PaymentInputs {
   private PaymentInputs() {}
 
   private static final String AMOUNT = "Enter an amount";
+  private static final String REASON = "Enter a reason";
   private static final String METHOD = "Use cash, gcash, maya, bank_transfer, cheque or other";
 
   /**
@@ -67,6 +68,17 @@ public final class PaymentInputs {
           paidOn,
           idempotencyKey,
           PaymentRules.split(kept, allocations.stream().map(PaymentLine::toLine).toList()));
+    }
+  }
+
+  /** Why a payment is voided: the owner's to read later, and shown wherever the payment is. */
+  public record Void(
+      @NotNull(message = REASON)
+          @Schema(maxLength = PaymentRules.REASON_MAX)
+          @Storable
+          String reason) {
+    String toReason() {
+      return within("reason", () -> PaymentRules.reason(reason));
     }
   }
 

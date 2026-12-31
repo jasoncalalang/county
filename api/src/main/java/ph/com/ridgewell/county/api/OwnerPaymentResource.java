@@ -65,4 +65,15 @@ public class OwnerPaymentResource {
   public PaymentViews.Receivable receivable(@PathParam("id") long id) {
     return PaymentViews.receivable(receivables.receivable(subject(), id));
   }
+
+  @Requires(Access.OWNER)
+  @POST
+  @Path("payments/{id}/void")
+  @Operation(
+      description =
+          "Voids a payment recorded by mistake; one that is voided already keeps its first reason")
+  public PaymentViews.Payment voided(
+      @PathParam("id") long id, @NotNull @Valid PaymentInputs.Void input) {
+    return PaymentViews.payment(payments.voided(subject(), id, input.toReason()));
+  }
 }

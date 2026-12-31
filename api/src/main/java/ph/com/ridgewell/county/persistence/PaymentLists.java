@@ -12,9 +12,11 @@ import ph.com.ridgewell.county.domain.Wire;
 @ApplicationScoped
 public class PaymentLists {
   private static final String PAYMENTS =
-      "select p, u.displayName, b.ownerUserId from Payment p"
+      "select p, u.displayName, b.ownerUserId, v, w.displayName from Payment p"
           + " join Business b on b.id = p.tenantId"
           + " join AppUser u on u.id = p.actorUserId"
+          + " left join PaymentVoid v on v.tenantId = p.tenantId and v.paymentId = p.id"
+          + " left join AppUser w on w.id = v.actorUserId"
           + " where p.tenantId = :tenant";
 
   private static final String LINES =
@@ -23,37 +25,38 @@ public class PaymentLists {
           + " where l.tenantId = :tenant and l.paymentId = :payment"
           + " order by l.id";
 
-  /** A payment this transaction recorded. */
-  PaymentRecords.Payment of(Payment payment) {
+  /** A payment of the business. */
+  PaymentRecords.Payment of(long tenantId, long paymentId) {
     var row =
         Payment.getEntityManager()
             .createQuery(PAYMENTS + " and p.id = :payment", Object[].class)
-            .setParameter("tenant", payment.tenantId)
-            .setParameter("payment", payment.id)
+            .setParameter("tenant", tenantId)
+            .setParameter("payment", paymentId)
             .getSingleResult();
-    return payment(row, lines(payment));
+    return payment(row, lines(tenantId, paymentId));
   }
 
-  private static List<PaymentRecords.Allocation> lines(Payment payment) {
+  private static List<Object[]> lines(long tenantId, long paymentId) {
     return PaymentAllocation.getEntityManager()
         .createQuery(LINES, Object[].class)
-        .setParameter("tenant", payment.tenantId)
-        .setParameter("payment", payment.id)
-        .getResultStream()
-        .map(PaymentLists::line)
-        .toList();
+        .setParameter("tenant", tenantId)
+        .setParameter("payment", paymentId)
+        .getResultList();
   }
 
-  private static PaymentRecords.Allocation line(Object[] row) {
+  /** A line counts while its payment stands and its order is not cancelled. */
+  private static PaymentRecords.Allocation line(Object[] row, boolean stands) {
     var line = (PaymentAllocation) row[0];
-    boolean counted = !OrderRules.Status.CANCELLED.wire().equals(row[2]);
+    boolean counted = stands && !OrderRules.Status.CANCELLED.wire().equals(row[2]);
     return new PaymentRecords.Allocation(
         line.orderId, (Long) row[1], line.amount, counted, line.at);
   }
 
-  private static PaymentRecords.Payment payment(
-      Object[] row, List<PaymentRecords.Allocation> lines) {
+  private static PaymentRecords.Payment payment(Object[] row, List<Object[]> itsLines) {
     var payment = (Payment) row[0];
+    var voided = (PaymentVoid) row[3];
+    boolean stands = voided == null;
+    var lines = itsLines.stream().map(line -> line(line, stands)).toList();
     return new PaymentRecords.Payment(
         payment.id,
         payment.resellerId,
@@ -65,11 +68,16 @@ public class PaymentLists {
         payment.at,
         (String) row[1],
         OrderHistory.roleOf(payment.actorUserId, (Long) row[2]),
-        lines.stream()
-            .filter(PaymentRecords.Allocation::counted)
-            .map(PaymentRecords.Allocation::amount)
-            .reduce(payment.amount, BigDecimal::subtract),
+        stands ? unapplied(payment, lines) : BigDecimal.ZERO.setScale(2),
         lines,
-        null);
+        stands ? null : new PaymentRecords.Void(voided.reason, voided.at, (String) row[4]));
+  }
+
+  private static BigDecimal unapplied(
+      Payment payment, List<PaymentRecords.Allocation> lines) {
+    return lines.stream()
+        .filter(PaymentRecords.Allocation::counted)
+        .map(PaymentRecords.Allocation::amount)
+        .reduce(payment.amount, BigDecimal::subtract);
   }
 }

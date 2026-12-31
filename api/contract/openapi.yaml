@@ -3944,6 +3944,14 @@ components:
         active:
           type: boolean
           description: A retired one cannot be ordered
+    Void:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          maxLength: 200
   securitySchemes:
     SecurityScheme:
       type: openIdConnect
@@ -5335,6 +5343,41 @@ paths:
         "403":
           description: Not Allowed
       summary: Paid
+      security:
+      - SecurityScheme: []
+  /api/payments/{id}/void:
+    post:
+      description: Voids a payment recorded by mistake; one that is voided already
+        keeps its first reason
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Void"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Voided
       security:
       - SecurityScheme: []
   /api/price-tiers:

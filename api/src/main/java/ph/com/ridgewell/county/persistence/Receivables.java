@@ -25,10 +25,17 @@ import ph.com.ridgewell.county.domain.Wire;
  */
 @ApplicationScoped
 public class Receivables {
+  /** That a line {@code l} is of a payment that stands. */
+  private static final String STANDS =
+      "not exists (select v.paymentId from PaymentVoid v"
+          + " where v.tenantId = l.tenantId and v.paymentId = l.paymentId)";
+
   /** What is paid of an order {@code o}, for a query over orders. */
   private static final String PAID_OF =
       "(select coalesce(sum(l.amount), 0) from PaymentAllocation l"
-          + " where l.tenantId = o.tenantId and l.orderId = o.id)";
+          + " where l.tenantId = o.tenantId and l.orderId = o.id and "
+          + STANDS
+          + ")";
 
   private static final String MONEY = "select o.id, o.total, o.status, " + PAID_OF;
 
@@ -42,7 +49,10 @@ public class Receivables {
 
   private static final String CAME =
       "select p.resellerId, sum(p.amount) from Payment p"
-          + " where p.tenantId = :tenant and p.resellerId in :resellers group by p.resellerId";
+          + " where p.tenantId = :tenant and p.resellerId in :resellers"
+          + " and not exists (select v.paymentId from PaymentVoid v"
+          + " where v.tenantId = p.tenantId and v.paymentId = p.id)"
+          + " group by p.resellerId";
 
   /** What is for an order that was not cancelled: what a cancelled one was paid is credit. */
   private static final String APPLIED =
@@ -50,6 +60,8 @@ public class Receivables {
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " where l.tenantId = :tenant and l.resellerId in :resellers"
           + " and o.status <> :cancelledStatus"
+          + " and "
+          + STANDS
           + " group by l.resellerId";
 
   private static final String OPEN =

@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.annotations.Immutable;
 import ph.com.ridgewell.county.domain.PaymentRules;
@@ -54,4 +55,16 @@ public class Payment extends PanacheEntityBase {
 
   @Column(name = "idempotency_key")
   public UUID idempotencyKey;
+
+  /** Whose payment it is, or empty for none of the tenant's: read before its reseller is held. */
+  static Optional<Long> resellerOf(long tenant, long id) {
+    return getEntityManager()
+        .createQuery(
+            "select p.resellerId from Payment p where p.tenantId = :tenant and p.id = :id",
+            Long.class)
+        .setParameter("tenant", tenant)
+        .setParameter("id", id)
+        .getResultStream()
+        .findFirst();
+  }
 }

@@ -99,7 +99,11 @@ public final class PaymentViews {
         p.recordedByRole().wire(),
         p.unapplied(),
         p.allocations().stream().map(PaymentViews::allocation).toList(),
-        null);
+        p.voided() == null ? null : voided(p.voided()));
+  }
+
+  private static Void voided(PaymentRecords.Void v) {
+    return new Void(v.reason(), WireTimes.instant(v.at()), v.byName());
   }
 
   private static Allocation allocation(PaymentRecords.Allocation a) {

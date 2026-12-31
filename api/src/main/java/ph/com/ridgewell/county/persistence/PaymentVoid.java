@@ -29,4 +29,9 @@ public class PaymentVoid extends PanacheEntityBase {
   public long actorUserId;
 
   public Instant at;
+
+  /** Whether a payment of the tenant is voided. */
+  static boolean isOf(long tenant, long payment) {
+    return count("tenantId = ?1 and paymentId = ?2", tenant, payment) > 0;
+  }
 }

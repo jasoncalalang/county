@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import java.util.List;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import ph.com.ridgewell.county.domain.BranchResult;
 
 /** The wire form of the business's branches (ADR 0024). */
 public final class BranchViews {
@@ -17,4 +18,9 @@ public final class BranchViews {
           boolean active,
       @Schema(description = "The one the business has from the start: it is never closed")
           boolean first) {}
+
+  static Branch branch(BranchResult b) {
+    return new Branch(
+        b.id(), b.name(), WireTimes.clock(b.cutoff()), b.deliveryDays(), b.active(), b.first());
+  }
 }

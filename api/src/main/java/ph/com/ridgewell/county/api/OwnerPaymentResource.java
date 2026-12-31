@@ -5,6 +5,7 @@ import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -17,6 +18,7 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.Payments;
+import ph.com.ridgewell.county.persistence.Receivables;
 
 /** What resellers paid (ADR 0026). Tenant comes from the verified subject. */
 @Path("/")
@@ -26,6 +28,7 @@ import ph.com.ridgewell.county.persistence.Payments;
 public class OwnerPaymentResource {
   @Inject SecurityIdentity identity;
   @Inject Payments payments;
+  @Inject Receivables receivables;
 
   private String subject() {
     return Subjects.of(identity);
@@ -53,5 +56,13 @@ public class OwnerPaymentResource {
     return Response.status(outcome.replay() ? 200 : 201)
         .entity(PaymentViews.payment(outcome.payment()))
         .build();
+  }
+
+  @Requires(Access.MEMBER)
+  @GET
+  @Path("resellers/{id}/receivable")
+  @Operation(description = "What a reseller owes and has left over, and for which orders")
+  public PaymentViews.Receivable receivable(@PathParam("id") long id) {
+    return PaymentViews.receivable(receivables.receivable(subject(), id));
   }
 }

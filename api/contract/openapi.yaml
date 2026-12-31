@@ -1016,6 +1016,31 @@ components:
           items:
             $ref: "#/components/schemas/OpenOrderView"
           description: "The first 50, by delivery date then number"
+    OpenReceivableView:
+      description: An order that is not paid in full
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        deliveryDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - placed
+          - confirmed
+          - delivered
+        total:
+          type: number
+        amountPaid:
+          type: number
+        amountDue:
+          type: number
     OpeningCount:
       type: object
       required:
@@ -2662,6 +2687,28 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuoteLineView"
+    ReceivableView:
+      description: What a reseller owes and has left over
+      type: object
+      properties:
+        resellerId:
+          type: integer
+          format: int64
+        owed:
+          type: number
+          description: What is still to be paid of their delivered orders
+        credit:
+          type: number
+          description: What they paid that is for no order
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenReceivableView"
+          description: "The orders that owe, delivered or not, by delivery date then\
+            \ number: the first 200"
+        moreOrders:
+          type: boolean
+          description: Whether more orders owe
     ReceivingLineView:
       type: object
       properties:
@@ -6867,6 +6914,32 @@ paths:
         "400":
           description: Bad Request
       summary: Reseller Tier
+      security:
+      - SecurityScheme: []
+  /api/resellers/{id}/receivable:
+    get:
+      description: "What a reseller owes and has left over, and for which orders"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivableView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Receivable
       security:
       - SecurityScheme: []
   /api/resellers/{id}/reissue-link:

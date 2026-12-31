@@ -55,6 +55,27 @@ public final class PaymentRecords {
     }
   }
 
+  /** What a reseller owes on what was delivered to them, and what they paid that is for no order. */
+  public record Account(BigDecimal owed, BigDecimal credit) {}
+
+  /** An order that owes something, whatever its status. */
+  public record OpenOrder(
+      long id,
+      long number,
+      LocalDate deliveryDate,
+      OrderRules.Status status,
+      BigDecimal total,
+      BigDecimal amountPaid,
+      BigDecimal amountDue) {}
+
+  /** A reseller's account, with the first of the orders that owe, and whether there are more. */
+  public record Receivable(
+      long resellerId,
+      BigDecimal owed,
+      BigDecimal credit,
+      List<OpenOrder> orders,
+      boolean moreOrders) {}
+
   /** That a payment was recorded by mistake, why, and who said so. */
   public record Void(String reason, Instant at, String byName) {}
 }

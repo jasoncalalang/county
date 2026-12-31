@@ -43,6 +43,48 @@ public final class PaymentViews {
       @Schema(format = "date-time") String at,
       @Schema(nullable = true, description = "The name now of who voided it") String byName) {}
 
+  @Schema(name = "ReceivableView", description = "What a reseller owes and has left over")
+  public record Receivable(
+      long resellerId,
+      @Schema(description = "What is still to be paid of their delivered orders") BigDecimal owed,
+      @Schema(description = "What they paid that is for no order") BigDecimal credit,
+      @Schema(
+              description =
+                  "The orders that owe, delivered or not, by delivery date then number: the first"
+                      + " 200")
+          List<OpenOrder> orders,
+      @Schema(description = "Whether more orders owe") boolean moreOrders) {}
+
+  @Schema(name = "OpenReceivableView", description = "An order that is not paid in full")
+  public record OpenOrder(
+      long id,
+      long number,
+      @Schema(format = "date") String deliveryDate,
+      @Schema(enumeration = {"placed", "confirmed", "delivered"}) String status,
+      BigDecimal total,
+      BigDecimal amountPaid,
+      BigDecimal amountDue) {}
+
+  static Receivable receivable(PaymentRecords.Receivable r) {
+    return new Receivable(
+        r.resellerId(),
+        r.owed(),
+        r.credit(),
+        r.orders().stream().map(PaymentViews::openOrder).toList(),
+        r.moreOrders());
+  }
+
+  private static OpenOrder openOrder(PaymentRecords.OpenOrder o) {
+    return new OpenOrder(
+        o.id(),
+        o.number(),
+        o.deliveryDate().toString(),
+        o.status().wire(),
+        o.total(),
+        o.amountPaid(),
+        o.amountDue());
+  }
+
   static Payment payment(PaymentRecords.Payment p) {
     return new Payment(
         p.id(),

@@ -37,6 +37,9 @@ public final class PaymentRules {
   /** The most orders one payment may cover. */
   public static final int SPLIT_MAX = 50;
 
+  /** The most orders that owe one answer names. */
+  public static final int OPEN_ORDERS_MAX = 200;
+
   /** How many days back a payment may be dated. */
   public static final int BACK_DAYS = 365;
 

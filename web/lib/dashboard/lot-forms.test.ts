@@ -376,3 +376,17 @@ describe("turning lots on and off", () => {
     expect(await stopLots(fakeApi([refusal(409, "Empty the lots first")]).api, stock())).toEqual({ kind: "changed", stock: stock(), message: "Empty the lots first" });
   });
 });
+
+// Plan PI15, A-W1: goods that name no lot yet are at the branch of the row; a lot is at its own.
+describe("the branch of a row", () => {
+  it.each<[string, object, (api: ReturnType<typeof fakeApi>["api"], of: ProductStockView) => Promise<unknown>]>([
+    ["a receipt", receipt, (api, of) => saveReceipt(api, keys(), of, 11, receipt)],
+    ["a sort", sorted, (api, of) => saveSort(api, keys(), of, 11, sorted)],
+  ])("goes with %s, and none from an API release before branches", async (_name, input, save) => {
+    const { api, sent } = fakeApi([change, change]);
+    await save(api, stock({ variants: [row({ id: 12, branchId: 8 }), row({ branchId: 3 })] }));
+    await save(api, stock());
+    const body = { ...input, idempotencyKey: "k1" };
+    expect(sent.map((each) => JSON.parse(JSON.stringify(each.body)))).toEqual([{ ...body, branchId: 3 }, body]);
+  });
+});

@@ -43,7 +43,7 @@ export function listPath(path: string, query: Record<string, QueryValue>): strin
  * Reads pages from the first row until `want` rows are held, the cursor is null, a page is empty
  * or the API answers a bare array. `want` of `Infinity` reads the whole list.
  */
-export async function loadRows<T extends { id: number }>(get: Get, path: string, query: Record<string, QueryValue>, want: number): Promise<Rows<T>> {
+export async function loadRows<T extends { id: number }>(get: Get, path: string, query: Record<string, QueryValue>, want: number, keyOf?: (row: T) => string | number): Promise<Rows<T>> {
   let items: T[] = [];
   let after: string | null = null;
   for (;;) {

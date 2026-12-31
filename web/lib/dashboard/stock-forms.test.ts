@@ -377,3 +377,34 @@ describe("a save that is answered", () => {
     ]);
   });
 });
+
+// Plan PI15, A-W1: a level is a variant at a branch. An API release before branches names none, and is sent none.
+describe("the branch of a row", () => {
+  const change = { level: row(11, "250 g"), movement: {} };
+  const at = (branchId?: number) => stock({ variants: [row(12, "500 g", { branchId: 8 }), row(11, "250 g", { branchId })] });
+  type Save = (api: ReturnType<typeof fakeApi>["api"], shown: ProductStockView) => Promise<unknown>;
+
+  it.each<[string, object, Save]>([
+    ["an adjustment", { ...received, idempotencyKey: "k1" }, (api, shown) => saveAdjustment(api, keys(), shown, 11, received)],
+    ["a count", { ...counted, idempotencyKey: "k1" }, (api, shown) => saveCount(api, keys(), shown, 11, counted)],
+    ["a reorder point", { reorderPoint: 5 }, (api, shown) => saveReorderPoint(api, shown, 11, { reorderPoint: 5 })],
+  ])("goes with %s of it", async (_name, body, save) => {
+    const { api, sent } = fakeApi([change, change]);
+    await save(api, at(3));
+    await save(api, at());
+    expect(sent.map((each) => JSON.parse(JSON.stringify(each.body)))).toEqual([{ ...body, branchId: 3 }, body]);
+  });
+
+  it("goes with each count that starts tracking", async () => {
+    const { api, sent } = fakeApi([stock()]);
+    const read = readOpeningForm(form({ [countedField({ id: 11 })]: "40", [countedField({ id: 12 })]: "0" }), at(3));
+    if (!read.ok) throw new Error("not read");
+    await startTracking(api, at(3), read.input);
+    expect(sent[0].body).toEqual({
+      counts: [
+        { variantId: 12, branchId: 8, counted: 0, expectedCommitted: 5 },
+        { variantId: 11, branchId: 3, counted: 40, expectedCommitted: 5 },
+      ],
+    });
+  });
+});

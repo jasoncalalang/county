@@ -124,6 +124,7 @@ public final class Requests {
    * names the lot it is in, both null when it is in none.
    */
   public record ProductionRecord(
+      NamedBranch branch,
       long variantId,
       BigDecimal produced,
       LocalDate forDate,

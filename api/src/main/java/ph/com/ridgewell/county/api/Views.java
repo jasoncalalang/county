@@ -571,6 +571,7 @@ public final class Views {
       description = "What was made of a variant and what went in, under the names of then")
   public record ProductionRecord(
       long id,
+      @Schema(description = "Where it was made") long branchId,
       @Schema(format = "date-time") String at,
       @Schema(format = "date", nullable = true, description = "The day it was made for, if any")
           String forDate,
@@ -593,6 +594,7 @@ public final class Views {
       description = "What was made of a variant, under the names of then, without what went in")
   public record ProductionRecordRow(
       long id,
+      @Schema(description = "Where it was made") long branchId,
       @Schema(format = "date-time") String at,
       @Schema(format = "date", nullable = true, description = "The day it was made for, if any")
           String forDate,

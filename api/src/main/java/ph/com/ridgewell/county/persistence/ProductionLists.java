@@ -81,6 +81,7 @@ public class ProductionLists {
     var run = row(row);
     return new Results.ProductionRecord(
         run.id(),
+        run.branchId(),
         run.at(),
         run.forDate(),
         run.variantId(),
@@ -104,6 +105,7 @@ public class ProductionLists {
     var run = (ProductionRun) row[0];
     return new Results.ProductionRecordRow(
         run.id,
+        run.branchId,
         run.at,
         run.forDate,
         run.variantId,

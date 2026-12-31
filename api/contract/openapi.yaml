@@ -1584,12 +1584,14 @@ components:
           description: How much of what is on hand is expired; null with it
     ProductionRecord:
       type: object
-      required:
-      - variantId
-      - produced
-      - lines
-      - idempotencyKey
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
+          exclusiveMinimum: 0
         variantId:
           type: integer
           format: int64
@@ -1621,6 +1623,11 @@ components:
           maxItems: 30
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+      required:
+      - variantId
+      - produced
+      - lines
+      - idempotencyKey
     ProductionRecordLineView:
       type: object
       description: "An ingredient of what was made, in its own base unit"
@@ -1648,6 +1655,10 @@ components:
         id:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it was made
         at:
           type: string
           format: date-time
@@ -1688,6 +1699,10 @@ components:
         id:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it was made
         at:
           type: string
           format: date-time
@@ -1810,11 +1825,14 @@ components:
           description: Of one of the unit it is bought in; 0 for goods given free
     PurchaseOrder:
       type: object
-      required:
-      - supplierId
-      - lines
-      - idempotencyKey
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
+          exclusiveMinimum: 0
         supplierId:
           type: integer
           format: int64
@@ -1837,6 +1855,10 @@ components:
           minItems: 1
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+      required:
+      - supplierId
+      - lines
+      - idempotencyKey
     PurchaseOrderEdit:
       type: object
       required:

@@ -426,6 +426,10 @@ public final class Inputs {
    * are the server's to say. {@code StockRules} has the bounds of both amounts.
    */
   public record ProductionRecord(
+      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
+          @JsonDeserialize(using = BranchInputs.Id.class)
+          @Positive
+          Long branchId,
       @NotNull @Positive Long variantId,
       @NotNull BigDecimal produced,
       @Schema(
@@ -454,6 +458,7 @@ public final class Inputs {
       @NotNull UUID idempotencyKey) {
     Requests.ProductionRecord toRequest() {
       return new Requests.ProductionRecord(
+          BranchInputs.named(branchId),
           variantId,
           produced,
           forDate,

@@ -29,6 +29,10 @@ public class ProductionRun extends PanacheEntityBase {
   @Column(name = "tenant_id")
   public long tenantId;
 
+  /** Where it was made, of what was there. */
+  @Column(name = "branch_id")
+  public long branchId;
+
   @Column(name = "variant_id")
   public long variantId;
 

@@ -27,7 +27,6 @@ public class Receiving {
   /** A purchase order and what came of it by now, for a replay with nothing received again. */
   public record Outcome(boolean replay, Purchases.Receiving order) {}
 
-  @Inject Branches branches;
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject ReceivingLists lists;
@@ -56,7 +55,7 @@ public class Receiving {
             ordered.of(order),
             lists.received(order.tenantId, List.of(order.id)),
             input.lines());
-    var held = tracked(order.tenantId, came);
+    var held = tracked(order, came);
     // Read after the last lock: a request that waited acts when it got it.
     Instant at = Times.now(clock);
     var receipt = receipt(caller, order, input, at);
@@ -74,14 +73,14 @@ public class Receiving {
   }
 
   /**
-   * The levels of what came that is tracked, by variant, held together: by ascending id, as a
-   * delivery does.
+   * The levels of what came that is tracked, at the order's branch, by variant, held together: by
+   * ascending id, as a delivery does.
    */
-  private Map<Long, StockLevel> tracked(long tenant, List<ReceivedGoods> came) {
+  private Map<Long, StockLevel> tracked(PurchaseOrder order, List<ReceivedGoods> came) {
     return levels
         .held(
-            tenant,
-            branches.first(tenant).id,
+            order.tenantId,
+            order.branchId,
             came.stream()
                 .filter(each -> each.goods().product().stockTracked)
                 .map(each -> each.goods().line().variantId)

@@ -49,6 +49,7 @@ final class ProductionViews {
   static Views.ProductionRecordRow row(Results.ProductionRecordRow r) {
     return new Views.ProductionRecordRow(
         r.id(),
+        r.branchId(),
         WireTimes.instant(r.at()),
         day(r.forDate()),
         r.variantId(),
@@ -63,6 +64,7 @@ final class ProductionViews {
   static Views.ProductionRecord record(Results.ProductionRecord r) {
     return new Views.ProductionRecord(
         r.id(),
+        r.branchId(),
         WireTimes.instant(r.at()),
         day(r.forDate()),
         r.variantId(),

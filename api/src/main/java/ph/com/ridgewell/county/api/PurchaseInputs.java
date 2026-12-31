@@ -63,6 +63,10 @@ public final class PurchaseInputs {
    * server. {@code PurchaseRules} has the bounds of the date.
    */
   public record PurchaseOrder(
+      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
+          @JsonDeserialize(using = BranchInputs.Id.class)
+          @Positive
+          Long branchId,
       @NotNull @Positive Long supplierId,
       @Schema(
               implementation = String.class,

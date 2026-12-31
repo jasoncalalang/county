@@ -371,6 +371,7 @@ public final class Results {
    */
   public record ProductionRecord(
       long id,
+      long branchId,
       Instant at,
       LocalDate forDate,
       long variantId,
@@ -388,6 +389,7 @@ public final class Results {
   /** What a list says of a run: what was made and by whom, not what went in. */
   public record ProductionRecordRow(
       long id,
+      long branchId,
       Instant at,
       LocalDate forDate,
       long variantId,

@@ -23,6 +23,11 @@ final class BranchFixtures {
             tenant));
   }
 
+  /** Closes a branch, whatever is at it. */
+  static void close(Connection c, long branch) throws SQLException {
+    TestSql.execute(c, "UPDATE branch SET active = false WHERE id = ?", branch);
+  }
+
   /** Makes a date a day without delivery at a branch. */
   static void closeDay(Connection c, long branch, String date) throws SQLException {
     TestSql.execute(

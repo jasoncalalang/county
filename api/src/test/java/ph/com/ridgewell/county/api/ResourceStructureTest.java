@@ -161,7 +161,7 @@ class ResourceStructureTest {
   /**
    * The table without the staff and invitation operations that PI5 added to the 41 before it, and
    * without the audit log, the delivery calendar, the reports, the imports, the units, the
-   * variants, the stock and the recipes that came after.
+   * variants, the stock, the recipes and the branches that came after.
    */
   private static Map<String, Access> beforePi5() {
     Map<String, Access> before = new TreeMap<>(AccessTable.LEVELS);
@@ -215,6 +215,11 @@ class ResourceStructureTest {
         .keySet()
         .removeIf(
             operation -> operation.matches("[A-Z]+ (suppliers|purchase-orders|receiving)(/.*)?"));
+    // And the branches, which PI15 added after that.
+    before
+        .keySet()
+        .removeIf(
+            operation -> operation.matches("[A-Z]+ (branches(/.*)?|resellers/\\{id}/branch)"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -257,6 +262,8 @@ class ResourceStructureTest {
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
     areas.put("resellers/{id}/statement", "OwnerReportResource");
+    areas.put("resellers/{id}/branch", "OwnerBranchResource");
+    areas.put("branches", "OwnerBranchResource");
     areas.put("price-tiers", "OwnerPriceTierResource");
     areas.put("products/not-for-sale", "OwnerCatalogResource");
     areas.put("products", "OwnerCatalogResource");
@@ -504,6 +511,14 @@ class ResourceStructureTest {
         "GET receiving",
         "GET receiving/{purchaseOrderId}",
         "POST receiving/{purchaseOrderId}/receipts");
+  }
+
+  /** Plan PI15: each says its own level, which {@link AccessTable} pins. */
+  @Test
+  void theBranchesAreOnlyInTheirOwnAuthenticatedResource() {
+    assertEquals(Set.of("GET branches"), operations("OwnerBranchResource"));
+    Class<?> resource = load(API + "OwnerBranchResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

@@ -232,6 +232,7 @@ class StaffAccessApiTest {
               "price_tier",
               "product_tier_price",
               "reseller",
+              "branch",
               "delivery_blackout",
               "cutoff_override",
               "import_batch",
@@ -1086,6 +1087,72 @@ class StaffAccessApiTest {
     for (List<String> operations : List.of(OWNERS_RECIPES, RECIPES))
       for (String operation : operations)
         stockWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  /** Plan PI15, B-Z1: what every member does with the branches. */
+  private static final List<String> BRANCHES = List.of("GET branches");
+
+  @Test
+  void everyOperationOfBranchesIsInOneOfTheirWalks() {
+    var ofBranches = new TreeSet<>(AccessTable.LEVELS.keySet());
+    ofBranches.removeIf(operation -> !operation.contains("branch"));
+    assertEquals(ofBranches, new TreeSet<>(BRANCHES));
+  }
+
+  private static Response branchWalk(World w, String operation) {
+    String[] parts = operation.split(" ");
+    return given().basePath("").request(parts[0], "/api/" + parts[1]);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-member-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-branches")})
+  void aStaffMemberReadsTheBranches() throws SQLException {
+    World w = world("access-member-branches-owner", "access-member-branches");
+    for (String operation : BRANCHES) branchWalk(w, operation).then().statusCode(200);
+  }
+
+  // Plan PI15, B-Z2
+  @Test
+  @TestSecurity(
+      user = "access-removed-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-branches")})
+  void aRemovedStaffMemberIsNotFoundOnTheBranches() throws SQLException {
+    World w = world("access-removed-branches-owner", "access-removed-branches");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (String operation : BRANCHES)
+      branchWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  // Plan PI15, B-Z2
+  @Test
+  void neitherNoCredentialNorAResellersLinkReachesTheBranches() throws SQLException {
+    World w = world("access-link-branches-owner", "access-link-branches");
+    String token;
+    try (Connection c = source.getConnection()) {
+      token =
+          (String)
+              TestSql.one(c, "SELECT token FROM reseller WHERE id = ?", w.reseller).get("token");
+    }
+    String before = everythingOf(w);
+    for (String operation : BRANCHES) {
+      String[] parts = operation.split(" ");
+      branchWalk(w, operation).then().statusCode(401);
+      given()
+          .basePath("")
+          .header("Authorization", "Bearer " + token)
+          .request(parts[0], "/api/" + parts[1])
+          .then()
+          .statusCode(401);
+    }
     assertEquals(before, everythingOf(w));
   }
 

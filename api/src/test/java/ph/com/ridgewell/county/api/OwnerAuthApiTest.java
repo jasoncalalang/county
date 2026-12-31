@@ -103,6 +103,7 @@ class OwnerAuthApiTest {
           "get /api/receiving",
           "get /api/receiving/{purchaseOrderId}",
           "post /api/receiving/{purchaseOrderId}/receipts",
+          "get /api/branches",
           "get /api/units",
           "post /api/units",
           "put /api/units/{id}",

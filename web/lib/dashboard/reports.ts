@@ -34,7 +34,7 @@ const ENTER = "Enter a date such as 2026-11-05";
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Days since 1970 of an exact `YYYY-MM-DD` that is a real date, else null. */
-function day(text: string): number | null {
+export function day(text: string): number | null {
   if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(text)) return null;
   const at = Date.parse(`${text}T00:00:00Z`);
   if (Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== text) return null;

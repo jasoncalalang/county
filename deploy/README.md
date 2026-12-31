@@ -290,6 +290,8 @@ carries everything.
 - **Once V28 has run, never roll back past the first release.** The first one itself is built to start on V28.
 - V27 takes the tables it changes for itself while it fills them, so requests wait for it. That is short on a small
   database; roll it out when nobody orders if the history of stock is long.
+  A request that has read the business and then needs its resellers can meet V27 the other way round, and PostgreSQL ends one of the two
+  with "deadlock detected": a V27 that fails so has changed nothing (it is one transaction) and runs again when the pod restarts, and a request that does is an error once.
 
 The owner and staff see nothing new in the first release.
 

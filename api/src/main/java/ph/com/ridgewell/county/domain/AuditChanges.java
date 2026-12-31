@@ -128,6 +128,11 @@ public final class AuditChanges {
     return List.of(new Audit.Change(Audit.Field.PRICE_TIER, before, after));
   }
 
+  /** The branch a reseller was at and the one they are at now, by name. */
+  public static List<Audit.Change> resellerBranch(String before, String after) {
+    return List.of(new Audit.Change(Audit.Field.BRANCH, before, after));
+  }
+
   /** A reseller's name and mobile are personal data: recorded as changed, never with a value. */
   public static List<Audit.Change> reseller(Results.Reseller before, Results.Reseller after) {
     List<Audit.Change> changes = new ArrayList<>();

@@ -21,6 +21,7 @@ import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.BranchClosing;
 import ph.com.ridgewell.county.persistence.BranchEdits;
 import ph.com.ridgewell.county.persistence.BranchLists;
+import ph.com.ridgewell.county.persistence.ResellerBranches;
 
 /** The branches of the business (ADR 0024): every member reads them, the owner changes them. */
 @Path("/")
@@ -32,6 +33,7 @@ public class OwnerBranchResource {
   @Inject BranchClosing closing;
   @Inject BranchEdits edits;
   @Inject BranchLists lists;
+  @Inject ResellerBranches resellers;
 
   private String subject() {
     return Subjects.of(identity);
@@ -76,10 +78,12 @@ public class OwnerBranchResource {
     return BranchViews.branch(closing.close(subject(), id));
   }
 
+  @Requires(Access.OWNER)
   @PUT
   @Path("resellers/{id}/branch")
+  @Operation(description = "Orders placed before stay at the branch they are at")
   public Views.Reseller resellerBranch(
       @PathParam("id") long id, @NotNull @Valid BranchInputs.ResellerBranch input) {
-    throw new UnsupportedOperationException();
+    return ResellerViews.reseller(resellers.move(subject(), id, input.branchId()));
   }
 }

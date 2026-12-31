@@ -27,6 +27,7 @@ components:
           - active
           - min_order_quantity
           - price_tier
+          - branch
           - cutoff
           - delivery_days
           - order_window_start
@@ -86,6 +87,7 @@ components:
           - recipe_saved
           - recipe_removed
           - reseller_tier_changed
+          - reseller_branch_changed
           - reseller_created
           - reseller_updated
           - reseller_blocked
@@ -2646,6 +2648,15 @@ components:
         mobile:
           type: string
           pattern: \S
+    ResellerBranch:
+      type: object
+      required:
+      - branchId
+      properties:
+        branchId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
     ResellerDays:
       type: object
       required:
@@ -6147,6 +6158,40 @@ paths:
         "403":
           description: Not Allowed
       summary: Block
+      security:
+      - SecurityScheme: []
+  /api/resellers/{id}/branch:
+    put:
+      description: Orders placed before stay at the branch they are at
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResellerBranch"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResellerView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Reseller Branch
       security:
       - SecurityScheme: []
   /api/resellers/{id}/delivery-days:

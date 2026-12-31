@@ -39,12 +39,25 @@ class Branches {
 
   /** An open branch to change, read once its business is locked for writing; 409 when closed. */
   Branch toChange(long tenantId, long id) {
-    var branch =
-        Branch.<Branch>find("tenantId = ?1 and id = ?2", tenantId, id)
-            .firstResultOptional()
-            .orElseThrow(Refusal::notFound);
+    var branch = named(tenantId, id);
     if (!branch.active) throw Refusal.conflict(BranchRules.CLOSED);
     return branch;
+  }
+
+  /**
+   * An open branch to put something at that names it, read once its business is held; a closed one
+   * is refused on {@code branchId}.
+   */
+  Branch toJoin(long tenantId, long id) {
+    var branch = named(tenantId, id);
+    if (!branch.active) throw Refusal.field("branchId", BranchRules.CLOSED);
+    return branch;
+  }
+
+  private static Branch named(long tenantId, long id) {
+    return Branch.<Branch>find("tenantId = ?1 and id = ?2", tenantId, id)
+        .firstResultOptional()
+        .orElseThrow(Refusal::notFound);
   }
 
   /** The one open branch of a business, or none while two or more are open. */

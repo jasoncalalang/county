@@ -75,6 +75,25 @@ final class PaymentApi {
         .post("/api/payments/" + payment + "/void");
   }
 
+  /** The credit of its reseller put on an order: the body as sent. */
+  static Response credit(long order, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .post("/api/orders/" + order + "/credit");
+  }
+
+  /** The body of a use of credit under this key. */
+  static String creditKey(UUID key) {
+    return "{\"idempotencyKey\":\"" + key + "\"}";
+  }
+
+  /** The credit of its reseller put on an order, under a key of its own. */
+  static Response credit(long order) {
+    return credit(order, creditKey(UUID.randomUUID()));
+  }
+
   /** A page of a reseller's payments: the query with its {@code ?}, or nothing. */
   static Response page(long reseller, String query) {
     return given().basePath("").get("/api/resellers/" + reseller + "/payments" + query);
@@ -93,7 +112,10 @@ final class PaymentApi {
   /** The operations of payments, as {@link AccessTable} has them. */
   static List<String> operations() {
     return AccessTable.LEVELS.keySet().stream()
-        .filter(o -> o.matches("[A-Z]+ (payments(/.*)?|resellers/\\{id}/(payments|receivable))"))
+        .filter(
+            o ->
+                o.matches(
+                    "[A-Z]+ (payments(/.*)?|resellers/\\{id}/(payments|receivable)|orders/\\{id}/credit)"))
         .sorted()
         .toList();
   }

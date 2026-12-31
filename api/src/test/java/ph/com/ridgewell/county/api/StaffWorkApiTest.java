@@ -98,6 +98,31 @@ class StaffWorkApiTest {
         .body("status", is("cancelled"));
   }
 
+  // Plan PI16, C-I1: the line is by who used the credit, not by who recorded the payment.
+  @Test
+  @TestSecurity(
+      user = "work-credit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "work-credit")})
+  void aStaffMemberPutsTheCreditOfAResellerOnAnOrder() throws SQLException {
+    PaymentShop s;
+    long staff;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "work-credit-owner");
+      staff = TestOwners.addStaff(c, s.tenant(), "work-credit");
+      PaymentFixtures.payment(c, s.tenant(), s.rosa().id(), "300", PaymentShop.TODAY);
+    }
+    PaymentApi.credit(s.rosa().threeHundred()).then().statusCode(201).body("paid", is(true));
+    try (Connection c = source.getConnection()) {
+      var line =
+          TestSql.one(
+              c,
+              "SELECT actor_user_id AS by FROM payment_allocation WHERE tenant_id = ?",
+              s.tenant());
+      assertEquals(staff, line.get("by"));
+    }
+  }
+
   @Test
   @TestSecurity(
       user = "work-quotes",

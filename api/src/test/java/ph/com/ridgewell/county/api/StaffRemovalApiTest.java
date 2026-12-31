@@ -257,7 +257,7 @@ class StaffRemovalApiTest {
     }
   }
 
-  // Plan PI16, A-Z2
+  // Plan PI16, A-Z2 and C-I1
   @Test
   @TestSecurity(
       user = "removed-payments",
@@ -274,6 +274,8 @@ class StaffRemovalApiTest {
     long payment = PaymentApi.recorded(rosa, "100");
     PaymentApi.page(rosa, "").then().statusCode(200);
     PaymentApi.receivable(rosa).then().statusCode(200);
+    PaymentApi.credit(shop.rosa().threeHundred()).then().statusCode(201);
+    PaymentApi.recorded(rosa, "100");
     List<Object> before;
     try (Connection c = source.getConnection()) {
       assertEquals(
@@ -285,7 +287,8 @@ class StaffRemovalApiTest {
             PaymentApi.record(rosa, PaymentApi.payment("100")),
             PaymentApi.page(rosa, ""),
             PaymentApi.receivable(rosa),
-            PaymentApi.voided(payment, "\"Typed twice\""));
+            PaymentApi.voided(payment, "\"Typed twice\""),
+            PaymentApi.credit(shop.rosa().threeHundred()));
     assertEquals(PaymentApi.operations().size(), refused.size());
     for (var answer : refused)
       answer.then().statusCode(404).body("detail", is("Not found"));

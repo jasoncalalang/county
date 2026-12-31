@@ -14,7 +14,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * A-X2 (plan PI16, T8): what was paid has one writer, and nothing in the production sources changes
+ * A-X2 and C-C4 (plan PI16, T8): what was paid has one writer, but for the lines that put what is
+ * left of it on an order, and nothing in the production sources changes
  * or removes a payment, a line of its split or its void. The database refuses the second too; this
  * keeps the code from trying.
  */
@@ -45,9 +46,10 @@ class PaymentStructureTest {
   }
 
   @Test
-  void onlyTheRecorderMakesAPaymentALineOrAVoidEachInOnePlace() throws IOException {
+  void onlyTheRecorderMakesAPaymentALineOrAVoidAndAUseOfCreditALineAlone() throws IOException {
     assertEquals(
         List.of(
+            "PaymentCredit.java: var allocation = new PaymentAllocation();",
             "Payments.java: var allocation = new PaymentAllocation();",
             "Payments.java: var payment = new Payment();",
             "Payments.java: var voided = new PaymentVoid();"),

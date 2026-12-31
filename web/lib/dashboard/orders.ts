@@ -96,7 +96,8 @@ export function defaultDeliveryDate(
 }
 
 /** The settings preview's query string: `cutoff=16:00&deliveryDays=1&deliveryDays=4`. */
-export function previewQuery(cutoff: string, deliveryDays: number[]): string {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function previewQuery(cutoff: string, deliveryDays: number[], branchId?: number): string {
   const query = new URLSearchParams({ cutoff: cutoff.slice(0, 5) });
   for (const day of deliveryDays) query.append("deliveryDays", String(day));
   return query.toString();
@@ -146,3 +147,9 @@ export function orderHistory(order: HistorySource): HistoryEntry[] {
   ];
   return [placed, ...stamped.flatMap(([label, at]) => (at ? [{ label, at, by: null }] : []))];
 }
+
+/* eslint-disable @typescript-eslint/no-unused-vars */
+const notBuilt = (): never => {
+  throw new Error("Not built");
+};
+export const emptyDateNote = (cutoff: string | null): string => notBuilt();

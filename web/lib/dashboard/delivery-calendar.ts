@@ -1,4 +1,4 @@
-import type { BlackoutView, BusinessView, DayCutoffsInput, DeliveryCalendarView, SettingsPreviewView } from "../api-types";
+import type { BlackoutView, DayCutoffsInput, DeliveryCalendarView, SettingsPreviewView } from "../api-types";
 import { manilaDate } from "../format";
 import { WEEKDAYS } from "./business-form";
 import { calendarDay, yearsAfter } from "./dates";
@@ -19,7 +19,8 @@ const TOO_FAR_MESSAGE = "Choose a day within the next two years";
 const LABEL_MESSAGE = "Use 80 characters or fewer.";
 
 /** The calendar, or null on a 404 (an API before the calendar). Any other failure is thrown. */
-export async function loadCalendar(get: Get): Promise<DeliveryCalendarView | null> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function loadCalendar(get: Get, branchId?: number): Promise<DeliveryCalendarView | null> {
   try {
     return await get<DeliveryCalendarView>("/settings/delivery-calendar");
   } catch (error) {
@@ -73,6 +74,13 @@ export function blackoutWarning(blackout: Pick<BlackoutView, "openOrders">): str
 }
 
 /** Today's cut-off: the preview's, else the business's when the preview has none or failed. */
-export function cutoffToday(business: Pick<BusinessView, "cutoff">, preview: Pick<SettingsPreviewView, "cutoff"> | null): string {
+export function cutoffToday<T extends string | null>(business: { cutoff: T }, preview: Pick<SettingsPreviewView, "cutoff"> | null): string | T {
   return preview?.cutoff ?? business.cutoff;
 }
+
+/* eslint-disable @typescript-eslint/no-unused-vars */
+const notBuilt = (): never => {
+  throw new Error("Not built");
+};
+export const cutoffsPath = (branchId?: number): string => notBuilt();
+export const blackoutPath = (date: string, branchId?: number): string => notBuilt();

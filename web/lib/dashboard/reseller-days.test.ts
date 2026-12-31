@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ResellerView } from "../api-types";
 import { ApiError } from "./api";
+import { calendarAt } from "./branches";
+import { CEBU, MAIN } from "./branches.fixtures";
 import { daysSavedMessage, readDaysChoice, resellerDaysLabel, saveDaysFailure, withDeliveryDays } from "./reseller-days";
 
 // A reseller's own delivery days (plan PI7, W6 to W8): the line under the name, the days the
@@ -62,6 +64,22 @@ describe("readDaysChoice", () => {
 
   it("drops a day the business does not deliver on and anything that is not a weekday", () => {
     expect(readDaysChoice(ticked("6", "0", "x", "1.5", "3"), WEEKDAYS)).toEqual({ deliveryDays: [3] });
+  });
+});
+
+// Plan PI15, B-W6: Main delivers Monday to Friday, and Cebu on Saturday and Sunday.
+describe("the days of a reseller of another branch", () => {
+  const business = { cutoff: "16:00:00", deliveryDays: MAIN.deliveryDays };
+  const atCebu = () => calendarAt([MAIN, CEBU], { ...ROSA, branchId: 4 }, business);
+
+  it("are chosen among those of their branch", () => {
+    expect(readDaysChoice(ticked("1", "6"), atCebu())).toEqual({ deliveryDays: [6] });
+    expect(readDaysChoice(ticked("1", "6"), calendarAt([MAIN, CEBU], { ...ROSA, branchId: 3 }, business))).toEqual({ deliveryDays: [1] });
+  });
+
+  it("are said as their branch delivers them", () => {
+    expect(resellerDaysLabel({ deliveryDays: [1, 6] }, atCebu())).toBe("Delivered Sat");
+    expect(resellerDaysLabel({ deliveryDays: [1] }, atCebu())).toBe("Follows your delivery days");
   });
 });
 

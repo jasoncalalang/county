@@ -1,4 +1,4 @@
-import type { BusinessInput } from "../api-types";
+import type { BranchView, BusinessInput } from "../api-types";
 
 export const WEEKDAYS = [
   { day: 1, label: "Mon" },
@@ -13,7 +13,8 @@ export const WEEKDAYS = [
 export type BusinessErrors = Partial<Record<"name" | "cutoff" | "deliveryDays", string>>;
 
 /** Reads and checks the set-up and settings form (functional spec 3.1). */
-export function readBusinessForm(data: FormData): { input: BusinessInput; errors: BusinessErrors } {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function readBusinessForm(data: FormData, branches: BranchView[] = []): { input: BusinessInput; errors: BusinessErrors } {
   const name = String(data.get("name") ?? "").trim();
   const cutoff = String(data.get("cutoff") ?? "");
   const deliveryDays = data.getAll("deliveryDays").map(Number).filter((d) => d >= 1 && d <= 7);

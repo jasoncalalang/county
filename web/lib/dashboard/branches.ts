@@ -1,4 +1,4 @@
-import type { BranchView } from "../api-types";
+import type { BranchView, BusinessView } from "../api-types";
 import { hasStatus } from "./errors";
 import type { Get } from "./paging";
 
@@ -74,3 +74,16 @@ export function pickBranch(branches: BranchView[], text?: string | null): { bran
   const branch = showBranches(branches) ? openOf(branches).find(({ id }) => String(id) === text) : branches[0];
   return branch ? { branchId: branch.id } : null;
 }
+
+/** The days and the cut-off a screen goes by. */
+export type Calendar = Pick<BusinessView, "deliveryDays"> & { cutoff: string | null };
+
+/* eslint-disable @typescript-eslint/no-unused-vars */
+const notBuilt = (): never => {
+  throw new Error("Not built");
+};
+export const keepBranch = (branches: BranchView[], saved: BranchView): BranchView[] => notBuilt();
+export const businessAfter = (business: BusinessView, saved: BranchView): BusinessView => notBuilt();
+export const branchesAfter = (branches: BranchView[], business: Pick<BusinessView, "cutoff" | "deliveryDays">): BranchView[] => notBuilt();
+export const calendarOf = (branches: BranchView[], chosen: BranchView | null, business: Pick<BusinessView, "cutoff" | "deliveryDays">): Calendar => notBuilt();
+export const calendarAt = (branches: BranchView[], of: AtBranch, business: Pick<BusinessView, "cutoff" | "deliveryDays">): Calendar => notBuilt();

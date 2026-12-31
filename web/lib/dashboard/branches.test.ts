@@ -2,7 +2,21 @@ import { describe, expect, it } from "vitest";
 import type { BranchView } from "../api-types";
 import { ApiError } from "./api";
 import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
-import { branchChoices, branchFilters, branchLabel, chosenBranch, pickBranch, readBranches, showBranches, startingBranch } from "./branches";
+import {
+  branchChoices,
+  branchesAfter,
+  branchFilters,
+  branchLabel,
+  businessAfter,
+  calendarAt,
+  calendarOf,
+  chosenBranch,
+  keepBranch,
+  pickBranch,
+  readBranches,
+  showBranches,
+  startingBranch,
+} from "./branches";
 
 // Plan PI15 B: the one place that says when a screen names branches, and which.
 
@@ -103,5 +117,49 @@ describe("where something new is put", () => {
     expect(startingBranch([MAIN, CEBU, CLOSED], CLOSED)).toBe("");
     expect(startingBranch([MAIN, CLOSED])).toBe("3");
     expect(startingBranch([MAIN, CLOSED], CLOSED)).toBe("3");
+  });
+});
+
+// B-W5: the shell keeps the branches and the business, whose cut-off and days are its first branch's.
+describe("what the screens hold once something is saved", () => {
+  const business = { id: 1, name: "Nena's", cutoff: "16:00:00", deliveryDays: [1, 2, 3, 4, 5] };
+
+  it("has the branch as it was saved, in its place, or as a new one at the end", () => {
+    const later = { ...MAIN, cutoff: "14:00:00" };
+    expect(keepBranch([MAIN, CEBU], later)).toEqual([later, CEBU]);
+    expect(keepBranch([MAIN], CEBU)).toEqual([MAIN, CEBU]);
+  });
+
+  it("has the first branch's cut-off and days as the business's, and no other's", () => {
+    expect(businessAfter(business, { ...MAIN, name: "Makati", cutoff: "14:00:00", deliveryDays: [1] })).toEqual({ ...business, cutoff: "14:00:00", deliveryDays: [1] });
+    expect(businessAfter(business, CEBU)).toEqual(business);
+  });
+
+  it("has the business's cut-off and days as the first branch's", () => {
+    expect(branchesAfter([MAIN, CEBU], { cutoff: "15:00:00", deliveryDays: [2] })).toEqual([{ ...MAIN, cutoff: "15:00:00", deliveryDays: [2] }, CEBU]);
+    expect(branchesAfter([], business)).toEqual([]);
+  });
+});
+
+// B-W6
+describe("the calendar a screen goes by", () => {
+  const business = { cutoff: "16:30:00", deliveryDays: [1, 3] };
+
+  it("is the business's while it has one branch", () => {
+    for (const one of [[], [MAIN]]) expect(calendarOf(one, null, business)).toEqual(business);
+  });
+
+  it("is the chosen branch's", () => {
+    expect(calendarOf([MAIN, CEBU], CEBU, business)).toEqual({ cutoff: "10:00:00", deliveryDays: [6, 7] });
+  });
+
+  it("is every day some open branch delivers with none chosen, and has no one cut-off", () => {
+    const all = [{ ...MAIN, deliveryDays: [5, 1] }, { ...CEBU, deliveryDays: [6, 5] }, { ...CLOSED, deliveryDays: [7] }];
+    expect(calendarOf(all, null, business)).toEqual({ cutoff: null, deliveryDays: [1, 5, 6] });
+  });
+
+  it("is that of the branch a record is at", () => {
+    expect(calendarAt([MAIN, CEBU], { branchId: 4 }, business)).toEqual({ cutoff: "10:00:00", deliveryDays: [6, 7] });
+    expect(calendarAt([MAIN], { branchId: 3 }, business)).toEqual(business);
   });
 });

@@ -300,6 +300,8 @@ The owner and staff see nothing new in the first release. In the second the owne
 - V28 takes the same tables for itself as V27, and the audit log, but fills nothing, so it is short.
 - A dashboard left open from before the first release sends no branch with a write of stock, which the second refuses (422): reload it. One of the first release needs no reload until there are two branches.
 
+The third (V29, transfers) only adds, so it may go out with the second or after it. Nobody sees more until there are two branches; then Stock has a tab "Transfers", and Orders and Reports a select of branches.
+
 ### Rolling back from the branches release
 
 **From the first release to the receiving release.** `V27__branches.sql` adds a table, columns that a trigger fills and keys beside the old ones, so the receiving
@@ -323,6 +325,10 @@ No statement is needed, before the rollback or after rolling forward. With one b
 - Settings and the delivery calendar are of the first branch. No branch can be added, changed or closed, and no reseller moved.
 - A new reseller, an import, a run and a purchase order go to the first branch. After rolling forward move such a reseller; what a run added is put right by a count at each branch.
 - What was received by a form is safe, but the same save sent again for another branch is taken for the first one and not refused.
+
+**From the third release to the second.** `V29__stock_transfers.sql` adds a table and a column, so the second release starts on its schema and what is on hand at each branch stays right. No statement is needed, before the rollback or after rolling forward.
+Nothing can be moved meanwhile: write goods off at one branch and receive them at the other. The history leaves out what a transfer moved, so its figures seem to jump there; after rolling forward it is whole again.
+Orders and the files are of every branch at once. An open dashboard of the third release says "Transfers are not available yet", and its orders and files are then of every branch whatever its select says: reload it. Keep `V29__stock_transfers.sql` unchanged on `main`.
 
 If a dashboard of the second release is still open with the first one's API, its branch screens find nothing and it shows one branch: reload it.
 Keep `V28__branch_keys.sql` unchanged on `main` after a rollback.

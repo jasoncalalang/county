@@ -3,6 +3,7 @@ import { formatMoney, manilaDate } from "../format";
 import { lineName } from "../items";
 import { CHOOSE_BRANCH, pickBranch, startingBranch } from "./branches";
 import { calendarDay, yearsAfter } from "./dates";
+import { addRow, changeRow, dropRow } from "./form-rows";
 import { readPrice } from "./price";
 import { amountText, lineTotal, orderTotal } from "./purchase-orders";
 import { unitChoices, type UnitChoice } from "./units";
@@ -111,27 +112,20 @@ export function purchaseDraft(stored: PurchaseOrderView | null, goods: Goods[], 
 
 /** The form with one more line; the same when it has as many as one may. */
 export function withLine(draft: PurchaseDraft): PurchaseDraft {
-  if (draft.rows.length >= MAX_LINES) return draft;
-  const key = Math.max(-1, ...draft.rows.map((row) => row.key)) + 1;
-  return { ...draft, rows: [...draft.rows, { key, quantity: "", ...NOT_CHOSEN }] };
+  return addRow<PurchaseRow, PurchaseDraft>(draft, { quantity: "", ...NOT_CHOSEN }, MAX_LINES);
 }
 
 export function withoutLine(draft: PurchaseDraft, key: number): PurchaseDraft {
-  return { ...draft, rows: draft.rows.filter((row) => row.key !== key) };
+  return dropRow(draft, key);
 }
 
-const changed = (draft: PurchaseDraft, key: number, change: (row: PurchaseRow) => Partial<PurchaseRow>): PurchaseDraft => ({
-  ...draft,
-  rows: draft.rows.map((row) => (row.key === key ? { ...row, ...change(row) } : row)),
-});
-
 export function withTyped(draft: PurchaseDraft, key: number, typed: Partial<Pick<PurchaseRow, "contains" | "quantity" | "cost">>): PurchaseDraft {
-  return changed(draft, key, () => typed);
+  return changeRow<PurchaseRow, PurchaseDraft>(draft, key, () => typed);
 }
 
 /** Chooses what a line is of, and fills in how it was last bought, else by the product's own unit. */
 export function withGoods(draft: PurchaseDraft, key: number, goods: Goods | null, from: PrefillFrom): PurchaseDraft {
-  return changed(draft, key, () => (goods ? { goods, ...filledIn(goods, from) } : NOT_CHOSEN));
+  return changeRow<PurchaseRow, PurchaseDraft>(draft, key, () => (goods ? { goods, ...filledIn(goods, from) } : NOT_CHOSEN));
 }
 
 /** A unit retired since it was last bought in is not filled in: the API refuses it, but for the product's own. */
@@ -144,7 +138,7 @@ function filledIn(goods: Goods, { last, units }: PrefillFrom): Pick<PurchaseRow,
 
 /** Chooses the unit a line is bought in. What it contains follows it; a cost was of the other unit. */
 export function withUnit(draft: PurchaseDraft, key: number, unitId: string): PurchaseDraft {
-  return changed(draft, key, ({ goods }) => ({ unitId, contains: containsOf(goods, Number(unitId)), cost: "" }));
+  return changeRow<PurchaseRow, PurchaseDraft>(draft, key, ({ goods }) => ({ unitId, contains: containsOf(goods, Number(unitId)), cost: "" }));
 }
 
 /** What the variant's own units say that one of this unit contains, or nothing. */

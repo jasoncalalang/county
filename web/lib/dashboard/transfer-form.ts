@@ -2,6 +2,7 @@ import type { BranchView, LotView, ProductView, StockRowView, TransferInput, Tra
 import type { Verbs } from "./api";
 import { branchChoices, CHOOSE_BRANCH } from "./branches";
 import { fieldErrors, hasStatus, isUnanswered, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { addRow, changeRow, dropRow, underRow } from "./form-rows";
 import { lotName } from "./lots";
 import { loadRows, type Get } from "./paging";
 import { quantityMessage, readQuantity } from "./recipes";
@@ -69,20 +70,11 @@ export const canMove = (branches: BranchView[]): boolean => branchChoices(branch
 export const newTransfer = (): TransferDraft => withLine({ from: "", to: "", note: "", rows: [] });
 
 /** The form with one more line; the same when it has as many as one may. */
-export function withLine(draft: TransferDraft): TransferDraft {
-  if (draft.rows.length >= MAX_LINES) return draft;
-  const key = Math.max(-1, ...draft.rows.map((row) => row.key)) + 1;
-  return { ...draft, rows: [...draft.rows, { key, goods: null, lot: "", quantity: "" }] };
-}
+export const withLine = (draft: TransferDraft): TransferDraft => addRow<TransferRow, TransferDraft>(draft, { goods: null, lot: "", quantity: "" }, MAX_LINES);
 
-export function withoutLine(draft: TransferDraft, key: number): TransferDraft {
-  return { ...draft, rows: draft.rows.filter((row) => row.key !== key) };
-}
+export const withoutLine = (draft: TransferDraft, key: number): TransferDraft => dropRow(draft, key);
 
-const changed = (draft: TransferDraft, key: number, change: Partial<TransferRow>): TransferDraft => ({
-  ...draft,
-  rows: draft.rows.map((row) => (row.key === key ? { ...row, ...change } : row)),
-});
+const changed = (draft: TransferDraft, key: number, change: Partial<Omit<TransferRow, "key">>): TransferDraft => changeRow<TransferRow, TransferDraft>(draft, key, () => change);
 
 /** Chooses what a line is of: a lot is of one item, so none is chosen yet. */
 export const withGoods = (draft: TransferDraft, key: number, goods: Movable | null): TransferDraft => changed(draft, key, { goods, lot: "" });
@@ -203,7 +195,7 @@ function transferFailure(error: unknown, key: SaveKey, { rows }: TransferDraft):
   for (const [name, message] of Object.entries(fields)) {
     const [, list, index, of] = LINE_FIELD.exec(name) ?? [];
     const row = rows.filter((each) => ofLot(each) === (list === "lotLines"))[Number(index)];
-    if (row && Object.hasOwn(ROW_FIELDS, of)) errors.rows = { ...errors.rows, [row.key]: { ...errors.rows?.[row.key], [ROW_FIELDS[of]]: message } };
+    if (row && Object.hasOwn(ROW_FIELDS, of)) errors.rows = underRow(errors.rows, row.key, ROW_FIELDS[of], message);
     else if (Object.hasOwn(FORM_FIELDS, name)) errors[FORM_FIELDS[name]] = message;
     else errors.form ??= message;
   }

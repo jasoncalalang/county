@@ -3,6 +3,7 @@ import type { Verbs } from "./api";
 import { branchLabel } from "./branches";
 import { sendSave } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { underRow } from "./form-rows";
 import { otherBranch, sameDraft, type PurchaseDraft, type PurchaseErrors, type RowErrors } from "./purchase-form";
 import { purchaseTitle } from "./purchase-orders";
 import type { SaveKey } from "./stock-forms";
@@ -86,7 +87,7 @@ function purchaseFailure(error: unknown, draft: PurchaseDraft): PurchaseErrors {
   for (const [name, message] of Object.entries(fields)) {
     const [, index, of] = LINE_FIELD.exec(name) ?? [];
     const row = draft.rows[Number(index)];
-    if (row && Object.hasOwn(ROW_FIELDS, of)) errors.rows = { ...errors.rows, [row.key]: { ...errors.rows?.[row.key], [ROW_FIELDS[of]]: message } };
+    if (row && Object.hasOwn(ROW_FIELDS, of)) errors.rows = underRow(errors.rows, row.key, ROW_FIELDS[of], message);
     else if (name === "branchId" || name === "supplierId" || name === "expectedOn" || name === "note" || name === "lines") errors[name] = message;
     else errors.form ??= message;
   }

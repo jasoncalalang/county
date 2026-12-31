@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { PaymentView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
 import type { Get } from "./paging";
-import { balanceOf, canVoid, methodLabel, METHODS, paymentSaid, paymentsFailure, paymentState, readReceivable, voidPayment, voidReason } from "./payments";
+import { applyCredit, balanceOf, canVoid, methodLabel, METHODS, offersCredit, paymentSaid, paymentsFailure, paymentState, readReceivable, voidPayment, voidReason } from "./payments";
+import { saveKey } from "./stock-forms";
 
-// Plan PI16, B-W1 and B-W5: how an order and a reseller stand, how a payment reads, and its void.
+// Plan PI16, B-W1, B-W5 and C-W1: how an order and a reseller stand, how a payment reads, its void, and the use of credit.
 
 const refused = (status: number, more: { detail?: string; errors?: Record<string, string> } = {}) => new ApiError({ status, ...more });
 const NOT_THERE = "Payments are not available yet, or this record no longer exists. Reload and try again.";
@@ -135,6 +136,48 @@ describe("voiding a payment", () => {
 
   it("does not take an answer that was cut off, which is read as {}, for a void", async () => {
     expect(await voidPayment(api({}), { id: 31 }, "x")).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+  });
+});
+
+describe("using credit", () => {
+  const order = { id: 104, number: 4 };
+  /** The keys of a page, k1 first. */
+  const keys = () => {
+    let last = 0;
+    return saveKey(() => `k${++last}`);
+  };
+
+  it("is offered beside an order that owes, while the reseller has some", () => {
+    expect(offersCredit({ credit: 200 }, { amountDue: 350 })).toBe(true);
+    expect(offersCredit({ credit: 0.01 }, { amountDue: 0.01 })).toBe(true);
+    expect(offersCredit({ credit: 0 }, { amountDue: 350 })).toBe(false);
+    expect(offersCredit({ credit: 200 }, { amountDue: 0 })).toBe(false);
+  });
+
+  it("asks for it on the order, with a key and no amount: the API says how much", async () => {
+    const { post, asked } = api({ id: 104, amountDue: 150 });
+    expect(await applyCredit({ post }, keys(), order)).toEqual({ kind: "used", message: "Credit used on order #4" });
+    expect(asked).toEqual([["/orders/104/credit", { idempotencyKey: "k1" }]]);
+  });
+
+  it("keeps its key until it is known that it was used, so no press uses it twice", async () => {
+    const key = keys();
+    // No answer, a failed server, one cut off, which is read as {}, and one refused before the key was read.
+    const { post, asked } = api(new TypeError("Failed to fetch"), refused(502), {}, refused(422), { id: 104 }, { id: 104 });
+    for (let press = 1; press <= 4; press++) expect(await applyCredit({ post }, key, order)).toEqual({ kind: "refused", message: "Could not save, try again" });
+    for (let press = 5; press <= 6; press++) expect(await applyCredit({ post }, key, order)).toMatchObject({ kind: "used" });
+    expect(asked.map(([, body]) => (body as { idempotencyKey: string }).idempotencyKey)).toEqual(["k1", "k1", "k1", "k1", "k1", "k2"]);
+  });
+
+  it("says in the API's words why an order takes none", async () => {
+    const of = (answer: unknown) => applyCredit(api(answer), keys(), order);
+    expect(await of(refused(409, { detail: "This reseller has no credit" }))).toEqual({ kind: "refused", message: "This reseller has no credit" });
+    expect(await of(refused(409))).toEqual({ kind: "refused", message: "Could not save, try again" });
+  });
+
+  it("says Reload on a 404, which the API of before it answers, and nothing on the way to sign-in", async () => {
+    expect(await applyCredit(api(refused(404)), keys(), order)).toEqual({ kind: "refused", message: NOT_THERE });
+    expect(await applyCredit(api(refused(401)), keys(), order)).toEqual({ kind: "refused", message: null });
   });
 });
 

@@ -1,11 +1,11 @@
-import type { OrderSummaryView, PaymentAllocationView, PaymentMethod, PaymentStatus, PaymentView, ReceivableView } from "../api-types";
+import type { OpenReceivableView, OrderSummaryView, PaymentAllocationView, PaymentMethod, PaymentStatus, PaymentView, ReceivableView } from "../api-types";
 import { formatLongDate, formatLongDateTime, formatMoney } from "../format";
 import type { Verbs } from "./api";
 import { auditActor } from "./audit";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import type { Get } from "./paging";
 import { isOwner, type Role } from "./roles";
-import type { Read } from "./stock-forms";
+import type { Read, SaveKey } from "./stock-forms";
 
 // What resellers paid and owe, as the dashboard says it (plan PI16).
 
@@ -84,6 +84,18 @@ export async function voidPayment(api: Pick<Verbs, "post">, { id }: Pick<Payment
     return { kind: "refused", errors: form ? { form } : {} };
   }
 }
+
+/** What a press of "Use credit" came to, and what to say of it: null on the way to sign-in. Either way the figures are read again. */
+export type CreditUse = { kind: "used"; message: string } | { kind: "refused"; message: string | null };
+
+const notBuilt = (): never => {
+  throw new Error("Not built");
+};
+
+/* eslint-disable @typescript-eslint/no-unused-vars */
+export const offersCredit = (receivable: Pick<ReceivableView, "credit">, order: Pick<OpenReceivableView, "amountDue">): boolean => notBuilt();
+export const applyCredit = async (api: Pick<Verbs, "post">, key: SaveKey, order: Pick<OpenReceivableView, "id" | "number">): Promise<CreditUse> => notBuilt();
+/* eslint-enable @typescript-eslint/no-unused-vars */
 
 /** A payment as a screen lists it. Its reference, its note and the reason of its void are the text a person typed. */
 export interface PaymentSaid {

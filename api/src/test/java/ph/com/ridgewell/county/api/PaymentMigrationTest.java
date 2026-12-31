@@ -204,6 +204,8 @@ class PaymentMigrationTest {
       heldRow(previous, "reseller", s.rosa().id());
       heldRow(previous, "business", s.tenant());
 
+      // Both are of this thread: a migration that waited for the placement would wait for ever.
+      TestSql.execute(scratch.connection(), "SET LOCAL lock_timeout = '5s'");
       scratch.migrate();
 
       BlockedRequest.whileHeldBy(

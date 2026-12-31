@@ -29,7 +29,7 @@ public class OwnerResource {
   @GET
   @Path("settings")
   public Views.Business settings() {
-    return BusinessViews.business(owners.settings(subject()));
+    return BusinessViews.business(owners.settings(subject(), BranchInputs.named(null)));
   }
 
   @Requires(Access.OWNER)

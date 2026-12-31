@@ -15,9 +15,11 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.api.DiscrepancyFixtures.Shop;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.persistence.Owners;
 
 /** A staff member does the daily work of their business, and loses it the moment they are removed. */
@@ -233,7 +235,7 @@ class StaffWorkApiTest {
     given().basePath("").get("/api/me").then().statusCode(200)
         .body("tenant", nullValue())
         .body("role", nullValue());
-    var refusal = assertThrows(Refusal.class, () -> owners.settings("work-removed"));
+    var refusal = assertThrows(Refusal.class, () -> owners.settings("work-removed", new Requests.NamedBranch(Optional.empty())));
     assertEquals(Refusal.Kind.NOT_FOUND, refusal.kind());
   }
 }

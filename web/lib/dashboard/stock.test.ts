@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StockMovementView } from "../api-types";
 import { ApiError } from "./api";
-import { beforeStock, historyLine, idIn, lowMark, newVariantNote, openingNote, stockActions, stockFigures, stockName, stockPath, stockTabs, trackingControl } from "./stock";
+import { beforeStock, historyLine, idIn, lowMark, newVariantNote, openingNote, stockActions, stockFigures, stockName, stockPath, stockRowKey, stockTabs, trackingControl } from "./stock";
 
 // Plan PI11, W1, W5, W8 and W9: what the screens say of stock on hand.
 
@@ -42,6 +42,15 @@ describe("a variant's figures", () => {
     expect(lowMark({ low: true, reorderPoint: 6 })).toBe("Low: order again at 6");
     expect(lowMark({ low: false, reorderPoint: 6 })).toBeNull();
     expect(lowMark({ low: false, reorderPoint: null })).toBeNull();
+  });
+});
+
+// Plan PI15, A-W1
+describe("a row of stock", () => {
+  it("is a variant at a branch, and the variant alone from an API release before branches", () => {
+    const keys = [{ id: 11, branchId: 1 }, { id: 11, branchId: 2 }, { id: 1, branchId: 11 }, { id: 11 }].map(stockRowKey);
+    expect(new Set(keys).size).toBe(4);
+    expect(stockRowKey({ id: 11, branchId: 2 })).toBe(keys[1]);
   });
 });
 

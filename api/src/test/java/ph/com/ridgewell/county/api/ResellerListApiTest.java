@@ -51,7 +51,9 @@ class ResellerListApiTest {
       return TestSql.id(
           TestSql.one(
               c,
-              "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
+              "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                  + TestSql.firstBranch(tenant)
+                  + ",?,?,?) RETURNING id",
               tenant,
               name,
               mobile,
@@ -70,8 +72,10 @@ class ResellerListApiTest {
     try (Connection c = source.getConnection()) {
       TestSql.execute(
           c,
-          "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,status,"
-              + "total,idempotency_key) VALUES (?,?,?,?,current_date,'placed',10,?)",
+          "INSERT INTO sales_order(tenant_id,branch_id,reseller_id,number,placed_at,"
+              + "delivery_date,status,total,idempotency_key) VALUES (?,"
+              + TestSql.firstBranch(tenant)
+              + ",?,?,?,current_date,'placed',10,?)",
           tenant,
           reseller,
           number,

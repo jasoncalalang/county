@@ -22,14 +22,13 @@ class StockLots {
   static final String EXPIRED = "t.expiresOn < :today";
 
   private static final String HELD =
-      "select s.variantId, sum(t.onHand) from StockLot t"
-          + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
-          + " where t.tenantId = :tenant and s.variantId in :variants and t.onHand > 0";
+      "select t.levelId, sum(t.onHand) from StockLot t"
+          + " where t.tenantId = :tenant and t.levelId in :levels and t.onHand > 0";
 
-  private static final String BY_VARIANT = " group by s.variantId";
+  private static final String BY_LEVEL = " group by t.levelId";
 
-  private static final String VARIANT =
-      "select s.variantId from StockLot t"
+  private static final String PLACE =
+      "select s.variantId, s.branchId from StockLot t"
           + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
           + " where t.tenantId = :tenant and t.id = :lot";
 
@@ -45,14 +44,18 @@ class StockLots {
         .orElseGet(() -> made(level, identity, at));
   }
 
-  /** The variant a lot of the business is of. Only ids are read: the lot is loaded once held. */
-  Optional<Long> variantOf(long tenantId, long lotId) {
+  /**
+   * Which level a lot of the business is of, which never changes. Only ids are read: the lot is
+   * loaded once held.
+   */
+  Optional<StockLevels.Place> placeOf(long tenantId, long lotId) {
     return StockLot.getEntityManager()
-        .createQuery(VARIANT, Long.class)
+        .createQuery(PLACE, Object[].class)
         .setParameter("tenant", tenantId)
         .setParameter("lot", lotId)
         .getResultStream()
-        .findFirst();
+        .findFirst()
+        .map(row -> new StockLevels.Place((Long) row[0], (Long) row[1]));
   }
 
   /**
@@ -100,23 +103,22 @@ class StockLots {
     return StockLot.count("levelId = ?1 and onHand > 0", level.id);
   }
 
-  /** How much of each of these variants is in lots; one with no lot with stock is not in it. */
-  Map<Long, BigDecimal> inLots(long tenantId, Collection<Long> variants) {
-    return StockLevels.sums(held("", tenantId, variants));
+  /** How much of each of these levels is in lots, by its id; one with no lot with stock is not. */
+  Map<Long, BigDecimal> inLots(long tenantId, Collection<StockLevel> levels) {
+    return StockLevels.sums(held("", tenantId, levels));
   }
 
-  /** How much of each of these variants is expired on this day; one with none is not in it. */
-  Map<Long, BigDecimal> expired(long tenantId, Collection<Long> variants, LocalDate today) {
-    return StockLevels.sums(
-        held(" and " + EXPIRED, tenantId, variants).setParameter("today", today));
+  /** How much of each of these levels is expired on this day, by its id; one with none is not. */
+  Map<Long, BigDecimal> expired(long tenantId, Collection<StockLevel> levels, LocalDate today) {
+    return StockLevels.sums(held(" and " + EXPIRED, tenantId, levels).setParameter("today", today));
   }
 
-  /** What each variant has in its lots that meet a condition of the code's own. */
+  /** What each level has in its lots that meet a condition of the code's own. */
   private static TypedQuery<Object[]> held(
-      String condition, long tenantId, Collection<Long> variants) {
+      String condition, long tenantId, Collection<StockLevel> levels) {
     return StockLot.getEntityManager()
-        .createQuery(HELD + condition + BY_VARIANT, Object[].class)
+        .createQuery(HELD + condition + BY_LEVEL, Object[].class)
         .setParameter("tenant", tenantId)
-        .setParameter("variants", variants);
+        .setParameter("levels", StockLevels.ids(levels));
   }
 }

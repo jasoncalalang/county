@@ -45,7 +45,9 @@ class ErrorShapeApiTest {
       String token = UUID.randomUUID().toString().replace("-", "").substring(0, 22);
       TestSql.execute(
           c,
-          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?)",
+          "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+              + TestSql.firstBranch(tenant)
+              + ",?,?,?)",
           tenant,
           "Rosa " + token,
           "+63917" + (1000000 + (int) (Math.random() * 8999999)),

@@ -32,9 +32,10 @@ class PurchaseSchemaTest {
       "INSERT INTO supplier(tenant_id,name,active) VALUES (?,?,?)";
 
   private static final String ORDER =
-      "INSERT INTO purchase_order(tenant_id,number,supplier_id,supplier_name,status,total,"
-          + "created_by_user_id,created_at,idempotency_key) SELECT id, ?, ?, ?, ?, 0,"
-          + " owner_user_id, now(), ? FROM business WHERE id = ?";
+      "INSERT INTO purchase_order(tenant_id,branch_id,number,supplier_id,supplier_name,status,"
+          + "total,created_by_user_id,created_at,idempotency_key) SELECT id, "
+          + TestSql.firstBranch("business.id")
+          + ", ?, ?, ?, ?, 0, owner_user_id, now(), ? FROM business WHERE id = ?";
 
   private static final String LINE =
       "INSERT INTO purchase_order_line(tenant_id,po_id,variant_id,product_name,variant_label,"

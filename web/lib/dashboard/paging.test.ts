@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { listPath, loadRows, readPage, searchText, type Get } from "./paging";
+import { stockRowKey } from "./stock";
 
 // The dashboard reads a list as pages of `{items, nextCursor}`, and reads an older API's bare
 // array as the whole list (plan PI4, version skew).
@@ -199,5 +200,16 @@ describe("the rows of the stock list", () => {
     ]);
     const { items } = await loadRows<{ id: number; productId: number }>(get, "/stock", {}, Infinity);
     expect(items).toEqual([row(1, 7), row(2, 7), row(3, 7), row(4, 8)]);
+  });
+
+  // Plan PI15, A-W1: a variant has a row for each branch it is at.
+  test("a variant at two branches is two rows, and one that moved to a later page is held once", async () => {
+    const row = (id: number, branchId: number, onHand = 5) => ({ id, branchId, onHand });
+    const { get } = fakeGet([
+      { items: [row(1, 1), row(1, 2)], nextCursor: "a" },
+      { items: [row(1, 2, 7), row(2, 1)], nextCursor: null },
+    ]);
+    const { items } = await loadRows<{ id: number; branchId: number; onHand: number }>(get, "/stock", {}, Infinity, stockRowKey);
+    expect(items).toEqual([row(1, 1), row(1, 2, 7), row(2, 1)]);
   });
 });

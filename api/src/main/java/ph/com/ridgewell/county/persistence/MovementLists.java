@@ -51,7 +51,7 @@ public class MovementLists {
   public Results.Page<Results.StockMovement, Paging.MovementKey> pageOfLot(
       String subject, long lotId, Paging.Request<Paging.MovementKey> request) {
     long tenant = tenants.caller(subject).tenantId();
-    lots.variantOf(tenant, lotId).orElseThrow(Refusal::notFound);
+    lots.placeOf(tenant, lotId).orElseThrow(Refusal::notFound);
     return page(tenant, " and t.id = :of", lotId, request);
   }
 
@@ -93,10 +93,10 @@ public class MovementLists {
         .toList();
   }
 
-  /** What a movement by hand of this transaction left of its variant, and the movement. */
+  /** What a movement by hand of this transaction left of its level, and the movement. */
   Results.StockChange change(StockMovement movement) {
     return new Results.StockChange(
-        levels.variant(movement.tenantId, movement.variantId),
+        levels.of(movement),
         movement(
             StockMovement.getEntityManager()
                 .createQuery(MOVEMENTS + " and m.id = :movement", Object[].class)
@@ -112,6 +112,7 @@ public class MovementLists {
     var lot = (StockLot) row[4];
     return new Results.StockMovement(
         m.id,
+        m.branchId,
         m.at,
         Wire.parse(StockRules.Reason.class, m.reason),
         m.change,

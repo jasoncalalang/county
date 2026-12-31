@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -67,17 +68,17 @@ class StockGate {
     }
   }
 
-  /** The lines of tracked variants, and what is on hand of those, held until the commit. */
-  record Held(long tenantId, List<Wanted> wanted, Map<Long, BigDecimal> onHand) {}
+  /** The lines of tracked variants, and the levels of those by variant, held until the commit. */
+  record Held(long tenantId, List<Wanted> wanted, Map<Long, StockLevel> levels) {}
 
   /**
-   * Holds the levels of the tracked variants among the lines of an order. Their products are
-   * locked, so which of them are tracked is final.
+   * Holds the levels of the tracked variants among the lines of a reseller's order, at the
+   * reseller's branch. Their products are locked, so which of them are tracked is final.
    */
-  Held hold(long tenantId, Pricing.Priced priced) {
+  Held hold(Reseller reseller, Pricing.Priced priced) {
     var wanted =
         priced.lines().stream().filter(l -> l.product().stockTracked).map(Wanted::of).toList();
-    return new Held(tenantId, wanted, held(tenantId, variants(wanted)));
+    return new Held(reseller.tenantId, wanted, held(reseller, variants(wanted)));
   }
 
   /**
@@ -85,15 +86,16 @@ class StockGate {
    * no product (its inserted lines only key-share lock theirs, {@code api/README.md}, lock target
    * 5), so which of them are tracked is read after their levels.
    */
-  Held hold(long tenantId, List<QuoteLine> quoted) {
+  Held hold(Reseller reseller, List<QuoteLine> quoted) {
+    long tenantId = reseller.tenantId;
     var variantOf = variantsOf(tenantId, quoted);
     List<Wanted> lines = new ArrayList<>();
     for (var line : quoted)
       lines.add(Wanted.of(lines.size(), line, variantOf.get(line.sellingUnitId)));
-    var onHand = held(tenantId, variants(lines));
-    var tracked = levels.tracked(tenantId, onHand.keySet());
+    var held = held(reseller, variants(lines));
+    var tracked = levels.tracked(tenantId, held.keySet());
     return new Held(
-        tenantId, lines.stream().filter(l -> tracked.contains(l.variantId())).toList(), onHand);
+        tenantId, lines.stream().filter(l -> tracked.contains(l.variantId())).toList(), held);
   }
 
   /** The variant of each selling unit on a quote, which never changes, so no lock is needed. */
@@ -107,10 +109,10 @@ class StockGate {
     return lines.stream().map(Wanted::variantId).collect(Collectors.toSet());
   }
 
-  private Map<Long, BigDecimal> held(long tenantId, Set<Long> variants) {
+  private Map<Long, StockLevel> held(Reseller reseller, Set<Long> variants) {
     if (variants.isEmpty()) return Map.of();
-    return levels.held(tenantId, variants).stream()
-        .collect(Collectors.toMap(l -> l.variantId, l -> l.onHand));
+    return levels.held(reseller.tenantId, reseller.branchId, variants).stream()
+        .collect(Collectors.toMap(l -> l.variantId, Function.identity()));
   }
 
   /**
@@ -121,16 +123,17 @@ class StockGate {
   void check(Held held, LocalDate today) {
     if (held.wanted().isEmpty()) return;
     var byVariant = held.wanted().stream().collect(Collectors.groupingBy(Wanted::variantId));
-    var committed = levels.committed(held.tenantId(), byVariant.keySet());
-    var expired = lots.expired(held.tenantId(), byVariant.keySet(), today);
+    var committed = levels.committed(held.tenantId(), held.levels().values());
+    var expired = lots.expired(held.tenantId(), held.levels().values(), today);
     Map<String, String> shortLines = new HashMap<>();
     byVariant.forEach(
         (variant, lines) -> {
+          var level = held.levels().get(variant);
           var available =
               StockRules.available(
-                  held.onHand().get(variant),
-                  expired.getOrDefault(variant, BigDecimal.ZERO),
-                  committed.getOrDefault(variant, BigDecimal.ZERO));
+                  level.onHand,
+                  expired.getOrDefault(level.id, BigDecimal.ZERO),
+                  committed.getOrDefault(level.id, BigDecimal.ZERO));
           var wanted = lines.stream().map(Wanted::ofVariant).toList();
           var one = lines.getFirst();
           var shortage = StockRules.shortage(available, wanted, one.baseUnitName());

@@ -27,8 +27,10 @@ class ProductionSchemaTest {
   }
 
   private static final String RUN =
-      "INSERT INTO production_run(tenant_id,variant_id,product_name,variant_label,unit_name,"
-          + "produced,yield,actor_user_id,at,idempotency_key) SELECT id, ?, 'Tocino', '250 g',"
+      "INSERT INTO production_run(tenant_id,branch_id,variant_id,product_name,variant_label,"
+          + "unit_name,produced,yield,actor_user_id,at,idempotency_key) SELECT id, "
+          + TestSql.firstBranch("business.id")
+          + ", ?, 'Tocino', '250 g',"
           + " 'Pack', ?::numeric, 48, owner_user_id, now(), ? FROM business WHERE id = ?";
 
   private static final String LINE =
@@ -37,9 +39,10 @@ class ProductionSchemaTest {
           + "?::numeric)";
 
   private static final String MOVE =
-      "INSERT INTO stock_movement(tenant_id,variant_id,lot_id,change,on_hand_after,reason,"
-          + "production_run_id,actor_user_id,at) SELECT id, ?, ?, ?::numeric, 0, ?, ?,"
-          + " owner_user_id, now() FROM business WHERE id = ?";
+      "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,lot_id,change,on_hand_after,"
+          + "reason,production_run_id,actor_user_id,at) SELECT id, "
+          + TestSql.firstBranch("business.id")
+          + ", ?, ?, ?::numeric, 0, ?, ?, owner_user_id, now() FROM business WHERE id = ?";
 
   private static void refused(Connection c, String rule, String sql, Object... args) {
     var refusal = assertThrows(SQLException.class, () -> TestSql.execute(c, sql, args), sql);

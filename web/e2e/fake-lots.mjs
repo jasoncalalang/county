@@ -15,11 +15,11 @@ const firstToExpire = (a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresO
 
 /** Lots over the fake's records; `today` answers the day in Manila, and `stock` is what fake-stock.mjs does with a level. */
 export function fakeLots(db, { send, problem, field, now, today, audit, stock }) {
-  const { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move, rowOf } = stock;
+  const { ADDS, BRANCH, REMOVES, amountProblem, moveByHand, ofBranch, productOf, productView, levelOf, move, rowOf } = stock;
   const ofVariant = (variantId) => db().stock.lots.filter((lot) => lot.variantId === variantId && lot.onHand > 0).sort(firstToExpire);
   const lotBy = (id) => db().stock.lots.find((lot) => lot.id === id);
   const expired = ({ expiresOn }) => expiresOn !== null && expiresOn < today();
-  const view = ({ id, variantId, code, expiresOn, onHand }) => ({ id, variantId, code, expiresOn, onHand, expired: expired({ expiresOn }), daysLeft: expiresOn && (Date.parse(expiresOn) - Date.parse(today())) / 86_400_000 });
+  const view = ({ id, variantId, code, expiresOn, onHand }) => ({ id, variantId, branchId: BRANCH, code, expiresOn, onHand, expired: expired({ expiresOn }), daysLeft: expiresOn && (Date.parse(expiresOn) - Date.parse(today())) / 86_400_000 });
   const sum = (lots) => three(lots.reduce((all, lot) => all + lot.onHand, 0));
   const inLots = (variantId) => sum(ofVariant(variantId));
 
@@ -158,7 +158,7 @@ export function fakeLots(db, { send, problem, field, now, today, audit, stock })
   }
 
   return {
-    ofVariant: { "GET lots": (res, id) => send(res, 200, { items: ofVariant(id).map(view) }), "POST lots": (res, id, url, input) => receive(res, id, input), "POST sorts": (res, id, url, input) => sort(res, id, input) },
+    ofVariant: { "GET lots": (res, id) => send(res, 200, { items: ofVariant(id).map(view) }), "POST lots": ofBranch(receive), "POST sorts": ofBranch(sort) },
     ofProduct: { "POST lot-tracking/start": start, "POST lot-tracking/stop": stop },
     ofLot: { "GET lot": (res, lot) => send(res, 200, detail(lot)), "PUT lot": correct, "POST removals": remove, "POST counts": count },
     expiring,

@@ -18,6 +18,7 @@ import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Wire;
 
 /**
@@ -38,21 +39,24 @@ public class PurchaseOrders {
   private static final String RETIRED = "This supplier is retired";
 
   @Inject AuditLog auditLog;
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject PurchaseLists lists;
   @Inject ReceivingLists receiving;
   @Inject Tenants tenants;
 
   /**
-   * Writes down a draft, with the next number; one that is refused uses none. A key that was used
-   * answers with the purchase order as it is now, whatever the request says: the draft may have
-   * been changed since, and a replay says what is stored, not that this was saved.
+   * Writes down a draft for a branch, with the next number; one that is refused uses none. A key
+   * that was used answers with the purchase order as it is now, whatever the request says: the
+   * draft may have been changed since, and a replay says what is stored, not that this was saved.
    */
   @Transactional
-  public Outcome create(String subject, Purchases.Draft draft, UUID idempotencyKey) {
+  public Outcome create(
+      String subject, Requests.NamedBranch branch, Purchases.Draft draft, UUID idempotencyKey) {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
     var business = tenants.locked(caller);
+    long at = branches.at(tenant, branch);
     var spent = byKey(tenant, idempotencyKey);
     if (spent.isPresent()) return new Outcome(true, lists.stored(spent.get()));
     var goods = PurchaseGoods.held(tenant, draft.lines());
@@ -60,6 +64,7 @@ public class PurchaseOrders {
     Instant now = Times.now(clock);
     var order = new PurchaseOrder();
     order.tenantId = tenant;
+    order.branchId = at;
     order.createdByUserId = caller.userId();
     order.createdAt = now;
     order.idempotencyKey = idempotencyKey;

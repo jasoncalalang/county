@@ -33,10 +33,10 @@ public class StockLists {
 
   private static final int MAX_OPEN = 50;
   private static final String OPEN_ORDERS =
-      "select o.id, o.number, (select r.name from Reseller r where r.tenantId = :tenant and"
-          + " r.id = o.resellerId), o.deliveryDate, o.status, sum(l.baseQuantity)"
+      "select o.id, o.number, o.branchId, (select r.name from Reseller r where r.tenantId = :tenant"
+          + " and r.id = o.resellerId), o.deliveryDate, o.status, sum(l.baseQuantity)"
           + StockLevels.HOLDING
-          + " group by o.id, o.number, o.resellerId, o.deliveryDate, o.status"
+          + " group by o.id, o.number, o.branchId, o.resellerId, o.deliveryDate, o.status"
           + " order by o.deliveryDate, o.number";
 
   private static final String TRACKED = " and p.stockTracked = true";
@@ -45,17 +45,19 @@ public class StockLists {
       " and p.active = true and v.active = true and s.onHand - coalesce((select"
           + " sum(t.onHand) from StockLot t where t.tenantId = s.tenantId and t.levelId = s.id and "
           + StockLots.EXPIRED
-          + "), 0) - coalesce((select sum(line.baseQuantity) from OrderLine line join SalesOrder o on o.tenantId ="
-          + " line.tenantId and o.id = line.orderId join SellingUnit sold on sold.tenantId ="
-          + " line.tenantId and sold.id = line.sellingUnitId where line.tenantId = v.tenantId and"
-          + " sold.variantId = v.id and o.status in :holding), 0) <= s.reorderPoint";
+          + "), 0) - coalesce((select sum(line.baseQuantity) from OrderLine line join SalesOrder o"
+          + " on o.tenantId = line.tenantId and o.id = line.orderId join SellingUnit sold"
+          + " on sold.tenantId = line.tenantId and sold.id = line.sellingUnitId"
+          + " where line.tenantId = v.tenantId and sold.variantId = v.id"
+          + " and o.branchId = s.branchId and o.status in :holding), 0) <= s.reorderPoint";
   private static final String AFTER =
-      " and (p.id > :keyProduct or p.id = :keyProduct and v.id > :keyVariant)";
-  private static final String ORDER = " order by p.id, v.id";
+      " and (p.id > :keyProduct or p.id = :keyProduct and (v.id > :keyVariant or v.id = :keyVariant"
+          + " and s.branchId > :keyBranch))";
+  private static final String ORDER = " order by p.id, v.id, s.branchId";
 
   /**
-   * A page of the variants of tracked products, by product then variant: retired ones too, or only
-   * the ones to order again.
+   * A page of the variants of tracked products, by product, then variant, then branch: retired ones
+   * too, or only the ones to order again.
    */
   @Transactional
   public Results.Page<Results.StockRow, Paging.StockKey> page(
@@ -79,12 +81,17 @@ public class StockLists {
         key ->
             query
                 .setParameter("keyProduct", key.productId())
-                .setParameter("keyVariant", key.variantId()));
+                .setParameter("keyVariant", key.variantId())
+                .setParameter("keyBranch", key.branchId()));
     return Paging.page(
         query.getResultList(),
         request.limit(),
         page -> rows(tenant, page, today),
-        last -> new Paging.StockKey(((Product) last[1]).id, ((ProductVariant) last[0]).id));
+        last ->
+            new Paging.StockKey(
+                ((Product) last[1]).id,
+                ((ProductVariant) last[0]).id,
+                ((StockLevel) last[3]).branchId));
   }
 
   /** The stock of a product's variants, retired ones too, whether it is tracked or not. */
@@ -143,30 +150,37 @@ public class StockLists {
     return new Results.OpenOrder(
         (Long) row[0],
         (Long) row[1],
-        (String) row[2],
-        (LocalDate) row[3],
-        Wire.parse(OrderRules.Status.class, (String) row[4]),
-        (BigDecimal) row[5]);
+        (Long) row[2],
+        (String) row[3],
+        (LocalDate) row[4],
+        Wire.parse(OrderRules.Status.class, (String) row[5]),
+        (BigDecimal) row[6]);
   }
 
   /** The row of a level this transaction holds. */
   Results.StockRow of(StockLevel level) {
-    return variant(level.tenantId, level.variantId);
+    return levels(level.tenantId, List.of(level.id)).getFirst();
   }
 
-  /** The same by the ids of the business and the variant. */
-  Results.StockRow variant(long tenant, long variantId) {
-    return variants(tenant, List.of(variantId)).getFirst();
+  /** The row of the level a movement changed. */
+  Results.StockRow of(StockMovement movement) {
+    return of(
+        StockLevel.<StockLevel>find(
+                "tenantId = ?1 and variantId = ?2 and branchId = ?3",
+                movement.tenantId,
+                movement.variantId,
+                movement.branchId)
+            .singleResult());
   }
 
-  /** The rows of these variants, by product then variant. */
-  List<Results.StockRow> variants(long tenant, List<Long> variants) {
+  /** The rows of these levels, by product, then variant, then branch. */
+  List<Results.StockRow> levels(long tenant, List<Long> levels) {
     return rows(
         tenant,
         ProductVariant.getEntityManager()
-            .createQuery(ROWS + " and v.id in :variants" + ORDER, Object[].class)
+            .createQuery(ROWS + " and s.id in :levels" + ORDER, Object[].class)
             .setParameter("tenant", tenant)
-            .setParameter("variants", variants)
+            .setParameter("levels", levels)
             .getResultList(),
         today());
   }
@@ -176,24 +190,24 @@ public class StockLists {
   }
 
   private List<Results.StockRow> rows(long tenant, List<Object[]> read, LocalDate today) {
-    var variants = read.stream().map(row -> ((ProductVariant) row[0]).id).toList();
-    var committed = levels.committed(tenant, variants);
-    var inLots = lots.inLots(tenant, variants);
-    var expired = lots.expired(tenant, variants, today);
-    var onOrder = receiving.onOrder(tenant, variants);
+    var held = read.stream().map(row -> (StockLevel) row[3]).toList();
+    var committed = levels.committed(tenant, held);
+    var inLots = lots.inLots(tenant, held);
+    var expired = lots.expired(tenant, held, today);
+    var onOrder = receiving.onOrder(tenant, held);
     return read.stream()
         .map(
             row -> {
-              var variant = (ProductVariant) row[0];
+              var level = (StockLevel) row[3];
               return row(
-                  variant,
+                  (ProductVariant) row[0],
                   (Product) row[1],
                   (String) row[2],
-                  (StockLevel) row[3],
-                  committed.getOrDefault(variant.id, BigDecimal.ZERO),
-                  inLots.getOrDefault(variant.id, BigDecimal.ZERO),
-                  expired.getOrDefault(variant.id, BigDecimal.ZERO),
-                  onOrder.getOrDefault(variant.id, BigDecimal.ZERO));
+                  level,
+                  committed.getOrDefault(level.id, BigDecimal.ZERO),
+                  inLots.getOrDefault(level.id, BigDecimal.ZERO),
+                  expired.getOrDefault(level.id, BigDecimal.ZERO),
+                  onOrder.getOrDefault(level.id, BigDecimal.ZERO));
             })
         .toList();
   }
@@ -210,6 +224,7 @@ public class StockLists {
     var available = StockRules.available(level.onHand, expired, committed);
     return new Results.StockRow(
         variant.id,
+        level.branchId,
         product.id,
         product.name,
         variant.label,

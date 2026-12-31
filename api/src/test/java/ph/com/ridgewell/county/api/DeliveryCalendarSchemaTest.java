@@ -35,7 +35,9 @@ class DeliveryCalendarSchemaTest {
       throws SQLException {
     return TestSql.execute(
         c,
-        "INSERT INTO delivery_blackout(tenant_id,blackout_date,label) VALUES (?,?::date,?)",
+        "INSERT INTO delivery_blackout(tenant_id,branch_id,blackout_date,label) VALUES (?,"
+            + TestSql.firstBranch(tenant)
+            + ",?::date,?)",
         tenant,
         date,
         label);
@@ -44,7 +46,9 @@ class DeliveryCalendarSchemaTest {
   private static int cutoff(Connection c, long tenant, int day, String time) throws SQLException {
     return TestSql.execute(
         c,
-        "INSERT INTO cutoff_override(tenant_id,day_of_week,cutoff) VALUES (?,?,?::time)",
+        "INSERT INTO cutoff_override(tenant_id,branch_id,day_of_week,cutoff) VALUES (?,"
+            + TestSql.firstBranch(tenant)
+            + ",?,?::time)",
         tenant,
         day,
         time);
@@ -67,7 +71,9 @@ class DeliveryCalendarSchemaTest {
           1,
           TestSql.execute(
               c,
-              "INSERT INTO delivery_blackout(tenant_id,blackout_date) VALUES (?,'2026-12-27')",
+              "INSERT INTO delivery_blackout(tenant_id,branch_id,blackout_date) VALUES (?,"
+                  + TestSql.firstBranch(tenant)
+                  + ",'2026-12-27')",
               tenant));
       assertEquals(
           "",
@@ -105,8 +111,9 @@ class DeliveryCalendarSchemaTest {
           TestSql.id(
               TestSql.one(
                   c,
-                  "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa',"
-                      + "'+639171234567',?) RETURNING id",
+                  "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                      + TestSql.firstBranch(tenant)
+                      + ",'Rosa','+639171234567',?) RETURNING id",
                   tenant,
                   DiscrepancyFixtures.token()));
       var row = TestSql.one(c, "SELECT delivery_days AS days FROM reseller WHERE id=?", reseller);

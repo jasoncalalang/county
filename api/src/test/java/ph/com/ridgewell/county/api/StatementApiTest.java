@@ -142,8 +142,10 @@ class StatementApiTest {
       rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
       TestSql.execute(
           c,
-          "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,status,"
-              + "total,idempotency_key) SELECT ?, ?, n, now(), DATE '2026-12-10', 'delivered', 20,"
+          "INSERT INTO sales_order(tenant_id,branch_id,reseller_id,number,placed_at,"
+              + "delivery_date,status,total,idempotency_key) SELECT ?, "
+              + TestSql.firstBranch(tenant)
+              + ", ?, n, now(), DATE '2026-12-10', 'delivered', 20,"
               + " gen_random_uuid() FROM generate_series(1, 1000) n",
           tenant,
           rosa);
@@ -154,9 +156,10 @@ class StatementApiTest {
           .body("delivered", is(20000.0f));
       TestSql.execute(
           c,
-          "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,status,"
-              + "total,idempotency_key) VALUES (?, ?, 1001, now(), DATE '2026-12-31', 'delivered',"
-              + " 20, gen_random_uuid())",
+          "INSERT INTO sales_order(tenant_id,branch_id,reseller_id,number,placed_at,"
+              + "delivery_date,status,total,idempotency_key) VALUES (?,"
+              + TestSql.firstBranch(tenant)
+              + ",?, 1001, now(), DATE '2026-12-31', 'delivered', 20, gen_random_uuid())",
           tenant,
           rosa);
     }

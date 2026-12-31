@@ -32,6 +32,7 @@ public class OrderWindows {
       DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT);
 
   @Inject AuditLog auditLog;
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject Tenants tenants;
 
@@ -40,7 +41,8 @@ public class OrderWindows {
   public Results.Business save(String subject, Requests.OrderWindow input) {
     var caller = tenants.caller(subject);
     var business = tenants.locked(caller);
-    var before = BusinessResults.of(business);
+    var first = branches.first(caller.tenantId());
+    var before = BusinessResults.of(business, first);
     LocalTime start = time(input.start(), "start");
     LocalTime end = time(input.end(), "end");
     if ((start == null) != (end == null))
@@ -52,7 +54,7 @@ public class OrderWindows {
     business.orderWindowEnd = end;
     business.restrictedDays = input.restrictedDays().stream().sorted().toArray(Integer[]::new);
     Business.flush();
-    var after = BusinessResults.of(business);
+    var after = BusinessResults.of(business, first);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),

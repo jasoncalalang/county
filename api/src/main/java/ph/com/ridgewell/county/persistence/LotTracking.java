@@ -32,7 +32,7 @@ public class LotTracking {
     var product = held(caller, productId);
     if (!product.stockTracked) throw Refusal.conflict("Track stock first");
     if (product.lotsTracked) throw Refusal.conflict("Lots are already tracked");
-    levels.held(product.tenantId, ProductVariant.idsOf(product));
+    levels.heldEverywhere(product.tenantId, ProductVariant.idsOf(product));
     product.lotsTracked = true;
     return recorded(caller, product, Audit.Action.LOT_TRACKING_STARTED, Times.now(clock));
   }
@@ -46,7 +46,7 @@ public class LotTracking {
     var caller = tenants.caller(subject);
     var product = held(caller, productId);
     Lots.checkLotsTracked(product);
-    var held = levels.held(product.tenantId, ProductVariant.idsOf(product));
+    var held = levels.heldEverywhere(product.tenantId, ProductVariant.idsOf(product));
     Instant at = Times.now(clock);
     for (var level : held) levels.emptyLots(level, caller, at);
     product.lotsTracked = false;

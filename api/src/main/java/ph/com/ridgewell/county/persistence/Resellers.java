@@ -32,6 +32,7 @@ public class Resellers {
   String publicUrl;
 
   @Inject AuditLog auditLog;
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
@@ -94,16 +95,19 @@ public class Resellers {
   @Transactional
   public Results.Reseller create(String subject, String name, String mobileNumber) {
     var caller = tenants.caller(subject);
-    return add(caller, Times.now(clock), name, mobile(mobileNumber));
+    var branch = branches.first(caller.tenantId());
+    return add(caller, branch, Times.now(clock), name, mobile(mobileNumber));
   }
 
   /**
-   * Creates and records one reseller of the caller's business, with a link issued at {@code at}, in
-   * the transaction of its service. The mobile number is already in the stored form.
+   * Creates and records one reseller at a branch of the caller's business, with a link issued at
+   * {@code at}, in the transaction of its service. The mobile number is already in the stored form.
    */
-  Results.Reseller add(Caller caller, Instant at, String name, String mobile) {
+  Results.Reseller add(
+      Caller caller, Branch branch, Instant at, String name, String mobile) {
     var reseller = new Reseller();
     reseller.tenantId = caller.tenantId();
+    reseller.branchId = branch.id;
     links.issue(reseller, at);
     reseller.name = name.trim();
     reseller.mobile = mobile;

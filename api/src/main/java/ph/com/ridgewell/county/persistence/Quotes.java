@@ -42,6 +42,7 @@ import ph.com.ridgewell.county.domain.Wire;
 @ApplicationScoped
 public class Quotes {
   @Inject AuditLog auditLog;
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject DeliverySchedule schedule;
   @Inject Orders orders;
@@ -118,7 +119,8 @@ public class Quotes {
     q.number = business.nextQuoteNumber++;
     q.createdAt = now;
     q.expiresOn = expiresOn;
-    q.deliveryDate = schedule.of(business, reseller, now).dateFor(now, Orders.ZONE);
+    q.deliveryDate =
+        schedule.of(branches.of(reseller), reseller, now).dateFor(now, Orders.ZONE);
     q.total = priced.total();
     q.note = note == null ? "" : note;
     q.persist();
@@ -239,7 +241,7 @@ public class Quotes {
           true, orders.resellerView(SalesOrder.<SalesOrder>findById(q.acceptedOrderId)));
     List<QuoteLine> quoted =
         QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id);
-    var held = stock.hold(q.tenantId, quoted);
+    var held = stock.hold(reseller, quoted);
     // Read after the locks and the replay return: a request that waited acts when it got them.
     Instant now = Times.now(clock);
     LocalDate today = today(now);
@@ -247,13 +249,15 @@ public class Quotes {
     stock.check(held, today);
     var order = new SalesOrder();
     order.tenantId = reseller.tenantId;
+    order.branchId = reseller.branchId;
     order.resellerId = reseller.id;
     order.number = business.nextOrderNumber++;
     order.placedAt = now;
     // Computed at acceptance, as for any order placed now, so a quote accepted after the cut-off
     // never promises a date the kitchen can no longer meet. The quote's own delivery date stays as
     // the estimate it showed (build plan §3.6).
-    order.deliveryDate = schedule.of(business, reseller, now).dateFor(now, Orders.ZONE);
+    order.deliveryDate =
+        schedule.of(branches.of(reseller), reseller, now).dateFor(now, Orders.ZONE);
     order.total = q.total;
     order.note = "";
     order.idempotencyKey = idempotencyKey;

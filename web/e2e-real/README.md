@@ -11,6 +11,9 @@ verification and subject-to-tenant resolution.
 | `api/build/quarkus-app/quarkus-run.jar` | 3299 | The real API, pointed at the issuer and at a fresh schema. |
 | `npm run start` | 3200 | The production web build, calling the API. |
 
+The set-ups of these tests that write stock through the API name no branch, so they also show that the API takes such a write to be of the first branch
+(PI15). What the pages send names it.
+
 ## Run it
 
 ```bash

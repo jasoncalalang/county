@@ -457,4 +457,37 @@ class RecipeApiTest {
         .statusCode(200)
         .body("lines.size()", is(1));
   }
+
+  // Plan PI15, A-P1: goods at one branch are not on the other's shelf.
+  @Test
+  @TestSecurity(
+      user = "recipe-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-branches")})
+  void aRecipeSaysNothingOfStockWhileTwoBranchesAreOpen() throws SQLException {
+    var r = shop("recipe-branches");
+    var s = r.shop();
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      RecipeShop.recipe(
+          c, s.small(), "48", part(r.pork().variant(), "10"), part(r.vinegar().variant(), "0.25"));
+      StockShop.track(c, r.pork().variant(), "12");
+      cebu = BranchFixtures.cebu(c, r.tenant());
+    }
+    recipe(s.tocino(), s.small())
+        .then()
+        .statusCode(200)
+        .body("lines.tracked", contains(true, false))
+        .body("lines.onHand", contains(nullValue(), nullValue()))
+        .body("lines.expired", contains(nullValue(), nullValue()));
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE branch SET active = false WHERE id = ?", cebu);
+    }
+    recipe(s.tocino(), s.small())
+        .then()
+        .statusCode(200)
+        .body("lines.tracked", contains(true, false))
+        .body("lines.onHand", contains(is(12), nullValue()))
+        .body("lines.expired", contains(is(0), nullValue()));
+  }
 }

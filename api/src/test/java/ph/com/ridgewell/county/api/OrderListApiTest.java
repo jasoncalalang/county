@@ -62,12 +62,16 @@ class OrderListApiTest {
       tocino = CatalogFixtures.product(c, tenant, "Tocino", "kg", "320");
       TestSql.execute(
           c,
-          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Aling Rosa','+639171234567',?)",
+          "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+              + TestSql.firstBranch(tenant)
+              + ",'Aling Rosa','+639171234567',?)",
           tenant,
           rosa);
       TestSql.execute(
           c,
-          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Mang Ben','+639171234568',?)",
+          "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+              + TestSql.firstBranch(tenant)
+              + ",'Mang Ben','+639171234568',?)",
           tenant,
           ben);
     }

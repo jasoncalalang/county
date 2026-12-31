@@ -45,8 +45,9 @@ class IsolationApiTest {
       long reseller =
           insert(
               c,
-              "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?, 'Rosa',"
-                  + " '+639171234567',?) RETURNING id",
+              "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                  + TestSql.firstBranch(tenant)
+                  + ",'Rosa', '+639171234567',?) RETURNING id",
               tenant,
               token);
       return new Fixture(tenant, product, reseller, token);
@@ -196,8 +197,9 @@ class IsolationApiTest {
     try (var c = dataSource.getConnection()) {
       insert(
           c,
-          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?, 'Ben', '+639171234568',?)"
-              + " RETURNING id",
+          "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+              + TestSql.firstBranch(f.tenant)
+              + ",'Ben', '+639171234568',?) RETURNING id",
           f.tenant,
           secondToken);
     }
@@ -307,8 +309,9 @@ class IsolationApiTest {
     try (var c = dataSource.getConnection()) {
       insert(
           c,
-          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?, 'Ben', '+639171234568',?)"
-              + " RETURNING id",
+          "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+              + TestSql.firstBranch(f.tenant)
+              + ",'Ben', '+639171234568',?) RETURNING id",
           f.tenant,
           otherToken);
     }
@@ -973,7 +976,9 @@ class IsolationApiTest {
     try (Connection c = dataSource.getConnection()) {
       return insert(
           c,
-          "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,?,?,?) RETURNING id",
+          "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+              + TestSql.firstBranch(tenant)
+              + ",?,?,?) RETURNING id",
           tenant,
           name,
           mobile,

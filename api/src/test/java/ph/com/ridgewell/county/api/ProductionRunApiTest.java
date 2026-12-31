@@ -577,4 +577,55 @@ class ProductionRunApiTest {
         .body("lines.made", contains(5, null))
         .body("lines.left", contains(43, null));
   }
+
+  // Plan PI15, A-P1: what Cebu made too much of leaves Main all it has to make.
+  @Test
+  @TestSecurity(
+      user = "run-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-branches")})
+  void theDayOfTwoBranchesAddsUpWhatEachHasLeftToMakeAndSaysNothingOfStock()
+      throws SQLException {
+    RecipeShop r;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      r = RecipeShop.make(c, "run-branches");
+      var s = r.shop();
+      RecipeShop.recipe(c, s.small(), "10", part(r.pork().variant(), "2"));
+      StockShop.track(c, r.pork().variant(), "1");
+      cebu = BranchFixtures.cebu(c, r.tenant());
+      due(c, r, "confirmed", line(s.smallPack(), "10"));
+      BranchFixtures.move(c, s.rosa(), cebu);
+      due(c, r, "confirmed", line(s.smallPack(), "10"), line(s.putoPack(), "3"));
+      due(c, r, "placed", line(s.smallPack(), "4"));
+      for (String made : new String[] {"9", "6"})
+        RecipeShop.runFor(
+            c, cebu, DAY.toString(), s.small(), AuditRows.owner(c, r.tenant()), made);
+    }
+    day()
+        .body("lines.variantId", contains(i(r.shop().small()), i(r.shop().plain())))
+        .body("lines.quantity", contains(20, 3))
+        .body("lines.orderCount", contains(2, 1))
+        .body("lines.made", contains(15, 0))
+        .body("lines.left", contains(10, 3))
+        .body("lines.recipe", contains(true, false))
+        .body("lines.onHand", contains(nullValue(), nullValue()))
+        .body("lines.expired", contains(nullValue(), nullValue()))
+        .body("ingredients.needed", contains(2))
+        .body("ingredients.onHand", contains(nullValue()))
+        .body("ingredients.expired", contains(nullValue()))
+        .body("ingredients.shortBy", contains(nullValue()))
+        .body("unconfirmedCount", is(1));
+
+    // With Cebu closed the goods are Main's, and what was made there still counts.
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE branch SET active = false WHERE id = ?", cebu);
+    }
+    day()
+        .body("lines.made", contains(15, 0))
+        .body("lines.left", contains(10, 3))
+        .body("lines.onHand", contains(is(0), nullValue()))
+        .body("ingredients.onHand", contains(1))
+        .body("ingredients.shortBy", contains(1));
+  }
 }

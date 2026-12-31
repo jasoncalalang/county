@@ -9,6 +9,7 @@ import {
   readCountForm,
   readOpeningForm,
   readReorderForm,
+  rowIn,
   REASONS,
   saveAdjustment,
   saveCount,
@@ -34,6 +35,8 @@ const row = (id: number, variantLabel: string, more: Partial<StockRowView> = {})
   low: false,
   ...more,
 });
+const row11 = row(11, "250 g");
+const row12 = row(12, "500 g");
 const stock = (more: Partial<ProductStockView> = {}): ProductStockView => ({
   productId: 7,
   productName: "Tocino",
@@ -111,8 +114,8 @@ describe("the adjust form", () => {
 
 describe("the count form", () => {
   it("sends the figure shown as on hand with the count, which may be 0", () => {
-    expect(readCountForm(form({ counted: "37" }), stock(), 11)).toEqual({ ok: true, input: { counted: 37, expectedOnHand: 40, note: undefined } });
-    expect(readCountForm(form({ counted: "0", note: "Freezer 2" }), stock(), 12)).toEqual({
+    expect(readCountForm(form({ counted: "37" }), stock(), row11)).toEqual({ ok: true, input: { counted: 37, expectedOnHand: 40, note: undefined } });
+    expect(readCountForm(form({ counted: "0", note: "Freezer 2" }), stock(), row12)).toEqual({
       ok: true,
       input: { counted: 0, expectedOnHand: 0, note: "Freezer 2" },
     });
@@ -120,10 +123,10 @@ describe("the count form", () => {
 
   it("refuses what the API would", () => {
     for (const text of ["", "-1", "1.5", "10000000"]) {
-      expect(readCountForm(form({ counted: text }), stock(), 11), text).toEqual({ ok: false, errors: { counted: WHOLE } });
+      expect(readCountForm(form({ counted: text }), stock(), row11), text).toEqual({ ok: false, errors: { counted: WHOLE } });
     }
-    expect(readCountForm(form({ counted: "0.0001" }), byTheKilo, 11)).toEqual({ ok: false, errors: { counted: DECIMAL } });
-    expect(readCountForm(form({ counted: "1", note: "a".repeat(201) }), stock(), 11).ok).toBe(false);
+    expect(readCountForm(form({ counted: "0.0001" }), byTheKilo, row11)).toEqual({ ok: false, errors: { counted: DECIMAL } });
+    expect(readCountForm(form({ counted: "1", note: "a".repeat(201) }), stock(), row11).ok).toBe(false);
   });
 });
 
@@ -203,8 +206,8 @@ const counted = { counted: 37, expectedOnHand: 40 };
 type Press = (api: ReturnType<typeof fakeApi>["api"], key: ReturnType<typeof keys>) => Promise<unknown>;
 
 describe.each<[string, string, Press]>([
-  ["an adjustment", "/stock/11/adjustments", (api, key) => saveAdjustment(api, key, stock(), 11, received)],
-  ["a count", "/stock/11/counts", (api, key) => saveCount(api, key, stock(), 11, counted)],
+  ["an adjustment", "/stock/11/adjustments", (api, key) => saveAdjustment(api, key, stock(), row11, received)],
+  ["a count", "/stock/11/counts", (api, key) => saveCount(api, key, stock(), row11, counted)],
 ])("the key of %s", (_name, path, press) => {
   it("is the same until an answer arrives and after a refusal, and new after a save and a conflict", async () => {
     const change = { level: row(11, "250 g"), movement: {} };
@@ -271,22 +274,22 @@ describe("a conflict", () => {
     "of a tracked product shows what is on hand now, by a new read and never by the refusal: %s",
     async (detail) => {
       const { api, reads } = fakeApi([refusal(409, detail), refusal(409, detail)], now);
-      expect(await saveAdjustment(api, keys(), stock(), 11, received)).toEqual({ kind: "changed", stock: now, message: NOW });
-      const save = await saveCount(api, keys(), stock(), 11, counted);
+      expect(await saveAdjustment(api, keys(), stock(), row11, received)).toEqual({ kind: "changed", stock: now, message: NOW });
+      const save = await saveCount(api, keys(), stock(), row11, counted);
       expect(save).toEqual({ kind: "changed", stock: now, message: NOW });
       expect(reads).toEqual(["/products/7/stock", "/products/7/stock"]);
       // The next count goes with the figure read now.
       if (save.kind !== "changed") throw new Error("not changed");
-      expect(readCountForm(form({ counted: "37" }), save.stock, 11)).toEqual({ ok: true, input: { counted: 37, expectedOnHand: 10, note: undefined } });
+      expect(readCountForm(form({ counted: "37" }), save.stock, row11)).toEqual({ ok: true, input: { counted: 37, expectedOnHand: 10, note: undefined } });
     },
   );
 
   it("of a product no longer tracked ends the dialog", async () => {
     const over = { kind: "over", message: "Tocino is no longer tracked." };
     const { api } = fakeApi([refusal(409), refusal(409), refusal(409), refusal(409)], stock({ tracked: false }));
-    expect(await saveAdjustment(api, keys(), stock(), 11, received)).toEqual(over);
-    expect(await saveCount(api, keys(), stock(), 11, counted)).toEqual(over);
-    expect(await saveReorderPoint(api, stock(), 11, { reorderPoint: 5 })).toEqual(over);
+    expect(await saveAdjustment(api, keys(), stock(), row11, received)).toEqual(over);
+    expect(await saveCount(api, keys(), stock(), row11, counted)).toEqual(over);
+    expect(await saveReorderPoint(api, stock(), row11, { reorderPoint: 5 })).toEqual(over);
     expect(await stopTracking(api, stock())).toEqual(over);
   });
 
@@ -313,15 +316,15 @@ describe("a conflict", () => {
     const byLot = stock({ lotsTracked: true });
     const RECEIVE = "This product is tracked by lot: receive into a lot";
     const { api } = fakeApi([refusal(409, RECEIVE), refusal(409, "Idempotency key already used"), refusal(409, "Stop lot tracking first"), refusal(409)], byLot);
-    expect(await saveAdjustment(api, keys(), stock(), 11, received)).toEqual({ kind: "changed", stock: byLot, message: RECEIVE });
-    expect(await saveCount(api, keys(), stock(), 11, counted)).toEqual({ kind: "changed", stock: byLot, message: "Idempotency key already used" });
+    expect(await saveAdjustment(api, keys(), stock(), row11, received)).toEqual({ kind: "changed", stock: byLot, message: RECEIVE });
+    expect(await saveCount(api, keys(), stock(), row11, counted)).toEqual({ kind: "changed", stock: byLot, message: "Idempotency key already used" });
     expect(await stopTracking(api, stock())).toEqual({ kind: "changed", stock: byLot, message: "Stop lot tracking first" });
     expect(await stopTracking(api, stock())).toEqual({ kind: "changed", stock: byLot, message: "Could not save, try again" });
   });
 
   it("that is a rule says what is on hand now all the same when that moved too", async () => {
     const { api } = fakeApi([refusal(409, "This product is tracked by lot: receive into a lot")], now);
-    expect(await saveAdjustment(api, keys(), stock(), 11, received)).toEqual({ kind: "changed", stock: now, message: NOW });
+    expect(await saveAdjustment(api, keys(), stock(), row11, received)).toEqual({ kind: "changed", stock: now, message: NOW });
   });
 
   it("of a start whose orders are as they were shows its own sentence", async () => {
@@ -332,13 +335,13 @@ describe("a conflict", () => {
 
   it("whose new read fails asks to try again", async () => {
     const { api } = fakeApi([refusal(409)], lost());
-    expect(await saveCount(api, keys(), stock(), 11, counted)).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+    expect(await saveCount(api, keys(), stock(), row11, counted)).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
   });
 });
 
 describe("any other refusal", () => {
   const refused = async (error: Error) => {
-    const save = await saveAdjustment(fakeApi([error]).api, keys(), stock(), 11, received);
+    const save = await saveAdjustment(fakeApi([error]).api, keys(), stock(), row11, received);
     return save.kind === "refused" ? save.errors : save;
   };
 
@@ -369,11 +372,127 @@ describe("any other refusal", () => {
 describe("a save that is answered", () => {
   it("resolves with what the API says now", async () => {
     const { api, sent } = fakeApi([row(11, "250 g", { reorderPoint: 12 }), stock({ tracked: false })]);
-    expect(await saveReorderPoint(api, stock(), 11, { reorderPoint: 12 })).toEqual({ kind: "saved", result: row(11, "250 g", { reorderPoint: 12 }) });
+    expect(await saveReorderPoint(api, stock(), row11, { reorderPoint: 12 })).toEqual({ kind: "saved", result: row(11, "250 g", { reorderPoint: 12 }) });
     expect(await stopTracking(api, stock())).toEqual({ kind: "saved", result: stock({ tracked: false }) });
     expect(sent).toEqual([
       { path: "/stock/11/reorder-point", body: { reorderPoint: 12 } },
       { path: "/products/7/stock-tracking/stop", body: undefined },
     ]);
+  });
+});
+
+// Plan PI15, A-W1: a level is a variant at a branch. An API release before branches names none, and is sent none.
+describe("the branch of a row", () => {
+  const change = { level: row(11, "250 g"), movement: {} };
+  const at = (branchId?: number) => stock({ variants: [row(12, "500 g", { branchId: 8 }), row(11, "250 g", { branchId })] });
+  type Save = (api: ReturnType<typeof fakeApi>["api"], shown: ProductStockView) => Promise<unknown>;
+
+  it.each<[string, object, Save]>([
+    ["an adjustment", { ...received, idempotencyKey: "k1" }, (api, shown) => saveAdjustment(api, keys(), shown, row11, received)],
+    ["a count", { ...counted, idempotencyKey: "k1" }, (api, shown) => saveCount(api, keys(), shown, row11, counted)],
+    ["a reorder point", { reorderPoint: 5 }, (api, shown) => saveReorderPoint(api, shown, row11, { reorderPoint: 5 })],
+  ])("goes with %s of it", async (_name, body, save) => {
+    const { api, sent } = fakeApi([change, change]);
+    await save(api, at(3));
+    await save(api, at());
+    expect(sent.map((each) => JSON.parse(JSON.stringify(each.body)))).toEqual([{ ...body, branchId: 3 }, body]);
+  });
+
+  it("goes with each count that starts tracking", async () => {
+    const { api, sent } = fakeApi([stock()]);
+    const shown = at(3);
+    const [large, small] = shown.variants;
+    const read = readOpeningForm(form({ [countedField(small)]: "40", [countedField(large)]: "0" }), shown);
+    if (!read.ok) throw new Error("not read");
+    await startTracking(api, shown, read.input);
+    expect(sent[0].body).toEqual({
+      counts: [
+        { variantId: 12, branchId: 8, counted: 0, expectedCommitted: 5 },
+        { variantId: 11, branchId: 3, counted: 40, expectedCommitted: 5 },
+      ],
+    });
+  });
+});
+
+// Plan PI15, A-W1. This dashboard may still run once a variant has a row at each of two branches: in a tab opened before
+// that release, or after a rollback from it.
+describe("a form opened on one of two rows of a variant", () => {
+  const main = row(11, "250 g", { branchId: 3, onHand: 14 });
+  const cebu = row(11, "250 g", { branchId: 4, onHand: 7 });
+  const both = stock({ variants: [main, cebu] });
+  const change = { level: cebu, movement: {} };
+  type Save = (api: ReturnType<typeof fakeApi>["api"], opened: StockRowView) => Promise<unknown>;
+
+  it.each<[string, object, Save]>([
+    ["an adjustment", { ...received, idempotencyKey: "k1" }, (api, opened) => saveAdjustment(api, keys(), both, opened, received)],
+    ["a count", { ...counted, idempotencyKey: "k1" }, (api, opened) => saveCount(api, keys(), both, opened, counted)],
+    ["a reorder point", { reorderPoint: 5 }, (api, opened) => saveReorderPoint(api, both, opened, { reorderPoint: 5 })],
+  ])("sends %s to the branch of that row", async (_name, body, save) => {
+    const { api, sent } = fakeApi([change, change]);
+    await save(api, cebu);
+    await save(api, main);
+    expect(sent.map((each) => each.body)).toEqual([{ ...body, branchId: 4 }, { ...body, branchId: 3 }]);
+  });
+
+  it("goes by what is on hand in that row", async () => {
+    expect(readCountForm(form({ counted: "9" }), both, cebu)).toEqual({ ok: true, input: { counted: 9, expectedOnHand: 7, note: undefined } });
+    const now = stock({ variants: [main, { ...cebu, onHand: 2 }] });
+    const answer = await saveAdjustment(fakeApi([refusal(409, "A rule")], now).api, keys(), both, cebu, received);
+    expect(answer).toMatchObject({ kind: "changed", message: expect.stringContaining("On hand is now 2.") });
+    const elsewhere = stock({ variants: [{ ...main, onHand: 2 }, cebu] });
+    expect(await saveAdjustment(fakeApi([refusal(409, "A rule")], elsewhere).api, keys(), both, cebu, received)).toMatchObject({ kind: "changed", message: "A rule" });
+  });
+
+  it("shows that row as it is now", () => {
+    const now = { ...cebu, onHand: 2 };
+    expect(rowIn(stock({ variants: [main, now] }), cebu)).toBe(now);
+    expect(rowIn(both, main)).toBe(main);
+  });
+
+  it("shows it as it was opened when the product has it no more", () => {
+    expect(rowIn(stock({ variants: [main] }), cebu)).toBe(cebu);
+  });
+
+  // While A rolls out, the list and the dialog may be answered by different releases. The older one has one row of a variant.
+  it("finds the one row of a variant when either was read from an API release before branches", () => {
+    expect(rowIn(stock(), cebu)).toEqual(row11);
+    expect(rowIn(stock({ variants: [row12, main] }), row11)).toBe(main);
+  });
+});
+
+// Plan PI15, A-W1: this form shows every row of the product, so a variant at two branches has two counts in it.
+describe("the form that starts tracking a variant with two rows", () => {
+  const main = row(11, "250 g", { branchId: 3 });
+  const cebu = row(11, "250 g", { branchId: 4, committed: 2 });
+  const both = stock({ tracked: false, variants: [main, cebu] });
+  const typed = (atMain: string, atCebu: string) => {
+    // As a browser sends inputs of one name: both values, the first of them read.
+    const data = new FormData();
+    data.append(countedField(main), atMain);
+    data.append(countedField(cebu), atCebu);
+    return data;
+  };
+
+  it("sends each row the count typed for it", () => {
+    expect(readOpeningForm(typed("40", "5"), both)).toEqual({
+      ok: true,
+      input: {
+        counts: [
+          { variantId: 11, branchId: 3, counted: 40, expectedCommitted: 5 },
+          { variantId: 11, branchId: 4, counted: 5, expectedCommitted: 2 },
+        ],
+      },
+    });
+  });
+
+  it("asks for the count of the row that has none", () => {
+    expect(readOpeningForm(typed("40", ""), both)).toEqual({ ok: false, errors: { [countedField(cebu)]: WHOLE } });
+  });
+
+  it("shows a refused count under its row alone", async () => {
+    const { api } = fakeApi([refusal(422, "x", { "counts[1].counted": "Use a whole number" })]);
+    const save = await startTracking(api, both, { counts: [] });
+    if (save.kind !== "refused") throw new Error("not refused");
+    expect([main, cebu].map((each) => save.errors[countedField(each)])).toEqual([undefined, "Use a whole number"]);
   });
 });

@@ -279,6 +279,36 @@ release has no Receiving tab, and says "Received" of what came, until it is relo
 After a rollback further back, to the production runs release, the section before this one holds as well.
 Keep `V26__purchase_receipts.sql` unchanged on `main` after a rollback.
 
+### The branches release goes out as two releases
+
+Branches (PI15) comes in three pull requests. **The first (V27, every row has a branch) must be the one running before the second
+rolls out, with no pod of an older release left, and the two never go out in one deploy.** V27 keeps what the receiving release needs: triggers
+that give a row a branch, and a key that allows a variant one stock level. V28, the second's, takes both away, and an older release then
+cannot add a product or a reseller or take an order. On an empty database, as for the first install, there is no older pod and one deploy
+carries everything.
+
+- **Once V28 has run, never roll back past the first release.** The first one itself is built to start on V28.
+- V27 takes the tables it changes for itself while it fills them, so requests wait for it. That is short on a small
+  database; roll it out when nobody orders if the history of stock is long.
+  A request that has read the business and then needs its resellers can meet V27 the other way round, and PostgreSQL ends one of the two
+  with "deadlock detected": a V27 that fails so has changed nothing (it is one transaction) and runs again when the pod restarts, and a request that does is an error once.
+
+The owner and staff see nothing new in the first release.
+
+### Rolling back from the branches release
+
+This is of the first release. `V27__branches.sql` adds a table, columns that a trigger fills and keys beside the old ones, so the receiving
+release starts on its schema and every order, delivery date, stock and total stays right. No statement is needed before the rollback, and
+nothing has to be counted or mended after rolling forward:
+
+- What that release writes is at the business's one branch, and a business set up meanwhile gets one.
+- A cut-off or delivery days saved on it reach the branch.
+
+**No open dashboard needs a reload**, either way. The two releases mark the place in the Stock list differently and refuse each other's mark,
+but a dashboard keeps none: every poll and every "Load more" reads the list from its first row. While pods of both releases answer, one load
+of more than a page can be refused; the rows stay on the screen, and the next poll, within 30 seconds, or the next press reads them.
+Keep `V27__branches.sql` unchanged on `main` after a rollback.
+
 ### Backups and restore
 
 Backups are Longhorn recurring snapshots of the postgres volume, daily at 02:00 Asia/Manila, retain 7

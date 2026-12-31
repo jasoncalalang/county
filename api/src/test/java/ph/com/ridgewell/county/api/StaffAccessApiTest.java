@@ -140,13 +140,14 @@ class StaffAccessApiTest {
       long ingredient,
       long run,
       long supplier,
-      long purchaseOrder) {}
+      long purchaseOrder,
+      long branch) {}
 
   /** Ids no business has, where an operation that was let through would look one up. */
   private static final World NOWHERE =
       new World(
           0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE, 0, Long.MAX_VALUE, 0, 0, 0, Long.MAX_VALUE,
-          Long.MAX_VALUE);
+          Long.MAX_VALUE, Long.MAX_VALUE);
 
   private World world(String ownerSubject, String staffSubject) throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -167,8 +168,9 @@ class StaffAccessApiTest {
           TestSql.id(
               TestSql.one(
                   c,
-                  "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?, 'Rosa',"
-                      + " '+639171234567', ?) RETURNING id",
+                  "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                      + TestSql.firstBranch(tenant)
+                      + ",'Rosa', '+639171234567', ?) RETURNING id",
                   tenant,
                   token));
       long ingredient = RecipeShop.notForSale(c, tenant, "Pork", "kg").variant();
@@ -186,7 +188,8 @@ class StaffAccessApiTest {
           ingredient,
           RecipeShop.run(c, variant, AuditRows.owner(c, tenant), "5"),
           supplier,
-          PurchaseFixtures.order(c, tenant, supplier, ingredient, "draft"));
+          PurchaseFixtures.order(c, tenant, supplier, ingredient, "draft"),
+          BranchFixtures.first(c, tenant));
     }
   }
 
@@ -195,9 +198,10 @@ class StaffAccessApiTest {
     return TestSql.id(
         TestSql.one(
             c,
-            "INSERT INTO sales_order(tenant_id,reseller_id,number,placed_at,delivery_date,status,"
-                + "total,idempotency_key) VALUES (?,?,1,now(),current_date,'delivered',0,?)"
-                + " RETURNING id",
+            "INSERT INTO sales_order(tenant_id,branch_id,reseller_id,number,placed_at,"
+                + "delivery_date,status,total,idempotency_key) VALUES (?,"
+                + TestSql.firstBranch(tenant)
+                + ",?,1,now(),current_date,'delivered',0,?) RETURNING id",
             tenant,
             reseller,
             UUID.randomUUID()));
@@ -800,9 +804,10 @@ class StaffAccessApiTest {
   private static final List<String> IMPORTS =
       List.of("POST imports/products", "POST imports/resellers");
 
-  /** The operation's valid body, naming a unit the world's business has. */
+  /** The operation's valid body, naming a unit and a branch the world's business has. */
   private static String ofTheWorld(World w, String operation) {
     return AccessTable.validBody(operation)
+        .replace("\"branchId\":1,", "\"branchId\":" + w.branch + ",")
         .replace("\"supplierId\":1,", "\"supplierId\":" + w.supplier + ",")
         .replace("\"variantId\":1,", "\"variantId\":" + w.variant + ",")
         .replace("\"ingredientVariantId\":1,", "\"ingredientVariantId\":" + w.ingredient + ",")

@@ -39,9 +39,10 @@ class LotSchemaTest {
           + " SELECT ?, id, ?, ?::date, ?::numeric, now() FROM stock_level WHERE variant_id = ?";
 
   private static final String MOVE =
-      "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,order_id,lot_id,"
-          + "actor_user_id,at) SELECT id, ?, ?::numeric, 0, ?, ?, ?, owner_user_id, now()"
-          + " FROM business WHERE id = ?";
+      "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,change,on_hand_after,reason,"
+          + "order_id,lot_id,actor_user_id,at) SELECT id, "
+          + TestSql.firstBranch("business.id")
+          + ", ?, ?::numeric, 0, ?, ?, ?, owner_user_id, now() FROM business WHERE id = ?";
 
   /** A lot at nothing of a variant of this business; its id. */
   private static long lot(Connection c, StockShop s, long variant, String code)

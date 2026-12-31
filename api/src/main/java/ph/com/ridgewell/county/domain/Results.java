@@ -83,13 +83,14 @@ public final class Results {
       List<StockRow> variants) {}
 
   /**
-   * The stock of one variant, whose id it has, in its product's base unit: what is on hand, what
-   * of it is in no lot, which may be below 0, what of it is expired, what open orders hold of it
-   * and what is left to sell. It is active when its product is in use too. The reorder point is
-   * null for none.
+   * The stock of one variant, whose id it has, at one branch, in its product's base unit: what is
+   * on hand, what of it is in no lot, which may be below 0, what of it is expired, what open orders
+   * hold of it and what is left to sell. It is active when its product is in use too. The reorder
+   * point is null for none.
    */
   public record StockRow(
       long id,
+      long branchId,
       long productId,
       String productName,
       String variantLabel,
@@ -146,7 +147,8 @@ public final class Results {
 
   /**
    * How much of an ingredient a batch takes. It is active when its product is in use too. What is
-   * on hand and what of that is expired are null when it is not tracked.
+   * on hand and what of that is expired are null when it is not tracked, or while two branches are
+   * open.
    */
   public record RecipeLine(
       long ingredientVariantId,
@@ -192,6 +194,7 @@ public final class Results {
    */
   public record StockMovement(
       long id,
+      long branchId,
       Instant at,
       StockRules.Reason reason,
       BigDecimal change,
@@ -214,6 +217,7 @@ public final class Results {
   public record OpenOrder(
       long orderId,
       long number,
+      long branchId,
       String resellerName,
       LocalDate deliveryDate,
       OrderRules.Status status,
@@ -232,6 +236,7 @@ public final class Results {
   public record Lot(
       long id,
       long variantId,
+      long branchId,
       String code,
       LocalDate expiresOn,
       BigDecimal onHand,
@@ -247,6 +252,7 @@ public final class Results {
   public record LotDetail(
       long id,
       long variantId,
+      long branchId,
       String code,
       LocalDate expiresOn,
       BigDecimal onHand,
@@ -321,8 +327,9 @@ public final class Results {
 
   /**
    * A variant to make for a date, what of that was made for it and what is left, whether it is made
-   * by a recipe, and what is on hand of it: null when it is not tracked. All but the quantity is
-   * null, and no recipe makes it, when its lines are in a unit its product no longer has.
+   * by a recipe, and what is on hand of it: null when it is not tracked, or while two branches are
+   * open. All but the quantity is null, and no recipe makes it, when its lines are in a unit its
+   * product no longer has.
    */
   public record ProductionLine(
       long productId,
@@ -340,7 +347,7 @@ public final class Results {
 
   /**
    * What everything to make takes of an ingredient, and how much of that is not there: on hand,
-   * expired and short are null when it is not tracked.
+   * expired and short are null when it is not tracked, or while two branches are open.
    */
   public record ProductionIngredient(
       long variantId,
@@ -366,6 +373,7 @@ public final class Results {
    */
   public record ProductionRecord(
       long id,
+      long branchId,
       Instant at,
       LocalDate forDate,
       long variantId,
@@ -383,6 +391,7 @@ public final class Results {
   /** What a list says of a run: what was made and by whom, not what went in. */
   public record ProductionRecordRow(
       long id,
+      long branchId,
       Instant at,
       LocalDate forDate,
       long variantId,

@@ -315,7 +315,7 @@ class DeliveryCalendarDatesApiTest {
         .body("deliveryDate", is("2026-11-17"));
 
     try (Connection c = source.getConnection()) {
-      TestSql.execute(c, "UPDATE business SET delivery_days = '{1,2}' WHERE id = ?", s.tenant());
+      TestSql.execute(c, "UPDATE branch SET delivery_days = '{1,2}' WHERE tenant_id = ?", s.tenant());
     }
     assertEquals("2026-11-17", ClockFixtures.catalog(s).getString("deliveryDate"));
     assertEquals("2026-11-17", ClockFixtures.place(s).getString("deliveryDate"));

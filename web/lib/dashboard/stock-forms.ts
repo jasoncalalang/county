@@ -11,7 +11,7 @@ import type {
 import type { Verbs } from "./api";
 import { sendSave, type Conflict } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
-import { stockName } from "./stock";
+import { stockName, stockRowKey } from "./stock";
 
 // The forms that change stock on hand (plan PI11): what each reads and sends, the key a save keeps
 // until it is settled, and what a refusal does to the dialog.
@@ -90,11 +90,19 @@ export function readAdjustForm(data: FormData, stock: Pick<ProductStockView, "fr
   return { ok: false, errors };
 }
 
-const variantIn = ({ variants }: ProductStockView, id: number) => variants.find((variant) => variant.id === id);
+/**
+ * The row a dialog was opened on, as the stock it goes by has it now: a variant has one at each
+ * branch. An API release before branches names none and has one of a variant.
+ */
+export const rowIn = ({ variants }: ProductStockView, row: StockRowView): StockRowView =>
+  variants.find(({ id, branchId }) => id === row.id && (branchId === row.branchId || branchId === undefined || row.branchId === undefined)) ?? row;
+
+/** The branch of the row a dialog shows, which its save names: none from an API release before branches. */
+export const atBranch = (stock: ProductStockView, row: StockRowView): Pick<StockRowView, "branchId"> => ({ branchId: rowIn(stock, row).branchId });
 
 /** A count goes with the figure the dialog shows as on hand. */
-export function readCountForm(data: FormData, stock: ProductStockView, variantId: number): Read<Unkeyed<StockCountInput>> {
-  return readCounted(data, stock.fractional, variantIn(stock, variantId)?.onHand ?? 0);
+export function readCountForm(data: FormData, stock: ProductStockView, row: StockRowView): Read<Unkeyed<StockCountInput>> {
+  return readCounted(data, stock.fractional, rowIn(stock, row).onHand);
 }
 
 /** A count with the figure that was shown for what is counted. */
@@ -108,16 +116,16 @@ export function readCounted(data: FormData, fractional: boolean, expectedOnHand:
   return { ok: false, errors };
 }
 
-/** What the count of a variant is called in the form that starts tracking. */
-export const countedField = ({ id }: Pick<StockRowView, "id">): string => `counted-${id}`;
+/** What the count of a row is called in the form that starts tracking. */
+export const countedField = (row: Pick<StockRowView, "id" | "branchId">): string => `counted-${stockRowKey(row)}`;
 
-/** A count of every variant, each with the figure the dialog shows as promised. */
+/** A count of every row, each with the figure the dialog shows as promised. */
 export function readOpeningForm(data: FormData, stock: ProductStockView): Read<StockStartInput> {
   const errors: StockErrors = {};
   const counts = stock.variants.map((variant) => {
     const counted = readAmount(field(data, countedField(variant)), stock.fractional);
     if (counted === null) errors[countedField(variant)] = amountMessage(stock.fractional, "0");
-    return { variantId: variant.id, counted: counted ?? 0, expectedCommitted: variant.committed };
+    return { variantId: variant.id, branchId: variant.branchId, counted: counted ?? 0, expectedCommitted: variant.committed };
   });
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, input: { counts } };
 }
@@ -172,12 +180,12 @@ export function saveKey(newKey: () => string): SaveKey {
 
 export const stockOf = (api: Pick<Verbs, "get">, productId: number): Promise<ProductStockView> => api.get<ProductStockView>(`/products/${productId}/stock`);
 
-export function saveAdjustment(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockAdjustmentInput>) {
-  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/adjustments`, input, ofVariant(api, stock, variantId));
+export function saveAdjustment(api: StockApi, key: SaveKey, stock: ProductStockView, row: StockRowView, input: Unkeyed<StockAdjustmentInput>) {
+  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${row.id}/adjustments`, { ...input, ...atBranch(stock, row) }, ofVariant(api, stock, row));
 }
 
-export function saveCount(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockCountInput>) {
-  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/counts`, input, ofVariant(api, stock, variantId));
+export function saveCount(api: StockApi, key: SaveKey, stock: ProductStockView, row: StockRowView, input: Unkeyed<StockCountInput>) {
+  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${row.id}/counts`, { ...input, ...atBranch(stock, row) }, ofVariant(api, stock, row));
 }
 
 /** Sends a movement under the dialog's key, which ends once it is known what it saved. */
@@ -200,8 +208,8 @@ export async function saveMovement<T extends { level: StockRowView }, S extends 
   return outcome;
 }
 
-export function saveReorderPoint(api: StockApi, stock: ProductStockView, variantId: number, input: ReorderPointInput): Promise<StockSave<StockRowView>> {
-  return save(stock, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, input), ofVariant(api, stock, variantId));
+export function saveReorderPoint(api: StockApi, stock: ProductStockView, row: StockRowView, input: ReorderPointInput): Promise<StockSave<StockRowView>> {
+  return save(stock, () => api.put<StockRowView>(`/stock/${row.id}/reorder-point`, { ...input, ...atBranch(stock, row) }), ofVariant(api, stock, row));
 }
 
 export function startTracking(api: StockApi, stock: ProductStockView, input: StockStartInput): Promise<StockSave<ProductStockView>> {
@@ -224,16 +232,16 @@ export function stopTracking(api: StockApi, stock: ProductStockView): Promise<St
 export const notTracked = ({ tracked, productName }: ProductStockView): string | null => (tracked ? null : `${productName} is no longer tracked.`);
 
 /** A dialog on one variant goes by what is on hand of it. */
-const ofVariant = (api: StockApi, shown: ProductStockView, variantId: number): Conflict<ProductStockView> => ({
+const ofVariant = (api: StockApi, shown: ProductStockView, row: StockRowView): Conflict<ProductStockView> => ({
   again: () => stockOf(api, shown.productId),
   over: notTracked,
-  moved: (now) => onHandNow(shown, now, variantId),
+  moved: (now) => onHandNow(shown, now, row),
 });
 
 /** What a variant has on hand now, when that is not what the dialog showed. */
-export function onHandNow(shown: ProductStockView, now: ProductStockView, variantId: number): string | null {
-  const onHand = variantIn(now, variantId)?.onHand;
-  if (onHand === variantIn(shown, variantId)?.onHand) return null;
+export function onHandNow(shown: ProductStockView, now: ProductStockView, row: StockRowView): string | null {
+  const onHand = rowIn(now, row).onHand;
+  if (onHand === rowIn(shown, row).onHand) return null;
   return overtaken(`On hand is now ${onHand}`);
 }
 

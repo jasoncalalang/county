@@ -35,14 +35,19 @@ final class PurchaseFixtures {
 
   /** The same with no line yet. */
   static long empty(Connection c, long tenant, long supplier, String status) throws SQLException {
+    var at = TestSql.atBranch(c, TestSql.firstBranch("b.id"));
     return TestSql.id(
         TestSql.one(
             c,
             "WITH b AS (UPDATE business SET next_purchase_number = next_purchase_number + 1"
                 + " WHERE id = ? RETURNING id, owner_user_id, next_purchase_number - 1 AS"
-                + " number) INSERT INTO purchase_order(tenant_id,number,supplier_id,"
+                + " number) INSERT INTO purchase_order("
+                + at.column()
+                + "tenant_id,number,supplier_id,"
                 + "supplier_name,status,total,created_by_user_id,created_at,idempotency_key)"
-                + " SELECT b.id, b.number, s.id, CASE WHEN ? = 'draft' THEN NULL ELSE s.name"
+                + " SELECT "
+                + at.value()
+                + " b.id, b.number, s.id, CASE WHEN ? = 'draft' THEN NULL ELSE s.name"
                 + " END, ?, 50, b.owner_user_id, now(), ? FROM b, supplier s WHERE s.id = ?"
                 + " RETURNING id",
             tenant,

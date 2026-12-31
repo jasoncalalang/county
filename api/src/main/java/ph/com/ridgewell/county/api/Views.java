@@ -148,13 +148,16 @@ public final class Views {
       @Schema(description = "In unitName") BigDecimal quantity,
       @Schema(description = "Whether the variant and its product are both in use") boolean active,
       @Schema(description = "Whether its stock is tracked") boolean tracked,
-      @Schema(nullable = true, description = "Null when its stock is not tracked") BigDecimal onHand,
+      @Schema(nullable = true, description = UNKNOWN_STOCK) BigDecimal onHand,
       @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
           BigDecimal expired) {}
 
-  @Schema(name = "StockRowView", description = "The stock of one variant, in its product's base unit")
+  @Schema(
+      name = "StockRowView",
+      description = "The stock of one variant at one branch, in its product's base unit")
   public record StockRow(
       @Schema(description = "The variant's id") long id,
+      @Schema(description = "Where this stock is") long branchId,
       long productId,
       String productName,
       @Schema(description = "Empty for none") String variantLabel,
@@ -189,6 +192,7 @@ public final class Views {
   @Schema(name = "StockMovementView", description = "One change of a variant's stock")
   public record StockMovement(
       long id,
+      @Schema(description = "Where the stock was moved") long branchId,
       @Schema(format = "date-time") String at,
       @Schema(
               enumeration = {
@@ -237,6 +241,7 @@ public final class Views {
   public record OpenOrder(
       long orderId,
       long number,
+      @Schema(description = "Where it is delivered from") long branchId,
       String resellerName,
       @Schema(format = "date") String deliveryDate,
       @Schema(enumeration = {"placed", "confirmed"}) String status,
@@ -255,6 +260,7 @@ public final class Views {
   public record Lot(
       long id,
       long variantId,
+      @Schema(description = "Where it is") long branchId,
       @Schema(description = "As typed off the pack, empty for none") String code,
       @Schema(format = "date", nullable = true, description = "The last day it is good; null for none")
           String expiresOn,
@@ -274,6 +280,7 @@ public final class Views {
   public record LotDetail(
       long id,
       long variantId,
+      @Schema(description = "Where it is") long branchId,
       @Schema(description = "As typed off the pack, empty for none") String code,
       @Schema(format = "date", nullable = true, description = "The last day it is good; null for none")
           String expiresOn,
@@ -415,6 +422,9 @@ public final class Views {
 
   @Schema(name = "TierPricesView")
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
+
+  private static final String UNKNOWN_STOCK =
+      "Null when its stock is not tracked, or while the business has two open branches";
 
   private static final String CAPTURED_LABEL =
       "The label the product's variant had when it was ordered or offered, empty for none";
@@ -564,6 +574,7 @@ public final class Views {
       description = "What was made of a variant and what went in, under the names of then")
   public record ProductionRecord(
       long id,
+      @Schema(description = "Where it was made") long branchId,
       @Schema(format = "date-time") String at,
       @Schema(format = "date", nullable = true, description = "The day it was made for, if any")
           String forDate,
@@ -586,6 +597,7 @@ public final class Views {
       description = "What was made of a variant, under the names of then, without what went in")
   public record ProductionRecordRow(
       long id,
+      @Schema(description = "Where it was made") long branchId,
       @Schema(format = "date-time") String at,
       @Schema(format = "date", nullable = true, description = "The day it was made for, if any")
           String forDate,
@@ -630,8 +642,7 @@ public final class Views {
       @Schema(
               nullable = true,
               description =
-                  "Null when its stock is not tracked, or for lines in a unit the product no longer"
-                      + " has")
+                  UNKNOWN_STOCK + ", or for lines in a unit the product no longer has")
           BigDecimal onHand,
       @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
           BigDecimal expired) {}
@@ -647,7 +658,7 @@ public final class Views {
       String unit,
       @Schema(description = "Up to three decimals, or up to the next whole number for a whole unit")
           BigDecimal needed,
-      @Schema(nullable = true, description = "Null when its stock is not tracked") BigDecimal onHand,
+      @Schema(nullable = true, description = UNKNOWN_STOCK) BigDecimal onHand,
       @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
           BigDecimal expired,
       @Schema(

@@ -168,7 +168,7 @@ class StockListApiTest {
       assertEquals(page < 2, json.getString("nextCursor") != null);
       if (page == 0)
         assertEquals(
-            "[\"s\"," + s.tocino() + "," + s.small() + "]",
+            "[\"s\"," + s.tocino() + "," + s.small() + "," + first(s) + "]",
             new String(Base64.getUrlDecoder().decode(json.getString("nextCursor")), UTF_8));
     }
     assertEquals(List.of((int) s.small(), (int) s.large(), (int) s.loose()), read);
@@ -206,7 +206,13 @@ class StockListApiTest {
         .body(
             "items[0].keySet()",
             containsInAnyOrder(
-                "orderId", "number", "resellerName", "deliveryDate", "status", "baseQuantity"));
+                "orderId",
+                "number",
+                "branchId",
+                "resellerName",
+                "deliveryDate",
+                "status",
+                "baseQuantity"));
     StockApi.openOrders(s.loose())
         .then()
         .statusCode(200)
@@ -345,8 +351,11 @@ class StockListApiTest {
       StockShop.track(c, s.large(), "0");
       TestSql.execute(
           c,
-          "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,note,"
-              + "actor_user_id,at) VALUES (?,?,30,30,'returned','From Ben',?,now())",
+          "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,change,on_hand_after,reason,"
+              + "note,"
+              + "actor_user_id,at) VALUES (?,"
+              + TestSql.firstBranch(s.tenant())
+              + ",?,30,30,'returned','From Ben',?,now())",
           s.tenant(),
           s.small(),
           staff);
@@ -414,9 +423,10 @@ class StockListApiTest {
     TestSql.execute(c, "ALTER TABLE stock_movement DROP CONSTRAINT stock_movement_reason_check");
     TestSql.execute(
         c,
-        "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,"
-            + "actor_user_id,at) SELECT id, ?, 1, 1, 'zz_later', owner_user_id, now() FROM business"
-            + " WHERE id = ?",
+        "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,change,on_hand_after,reason,"
+            + "actor_user_id,at) SELECT id, "
+            + TestSql.firstBranch("business.id")
+            + ", ?, 1, 1, 'zz_later', owner_user_id, now() FROM business WHERE id = ?",
         variant,
         s.tenant());
     TestSql.execute(
@@ -670,5 +680,44 @@ class StockListApiTest {
         .body("items.supplierName", contains(is("Acme"), nullValue()))
         .body("items.orderId", contains(nullValue(), nullValue()));
     StockApi.movements(flour, "?limit=1").then().body("items.supplierName", contains("Acme"));
+  }
+
+  private long first(StockShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return BranchFixtures.first(c, s.tenant());
+    }
+  }
+
+  // Plan PI15, A-K1
+  @Test
+  @TestSecurity(
+      user = "stock-read-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-read-branch")})
+  void stockItsMovementsAndTheOrdersThatHoldItSayTheirBranch() throws SQLException {
+    var s = shop("stock-read-branch");
+    int main = (int) first(s);
+    track(s.tocino());
+    try (Connection c = source.getConnection()) {
+      s.order(c, "placed", line(s.smallPack(), "1"));
+      long cebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.move(c, s.ben(), cebu);
+      s.order(c, s.ben(), 2, "placed", line(s.smallPack(), "2"));
+      StockApi.openOrders(s.small())
+          .then()
+          .statusCode(200)
+          .body("count", is(2))
+          .body("items.branchId", contains(main, (int) cebu));
+    }
+    StockApi.list("").then().statusCode(200).body("items.branchId", contains(main, main));
+    StockApi.ofProduct(s.tocino())
+        .then()
+        .statusCode(200)
+        .body("variants.branchId", contains(main, main));
+    StockApi.adjust(s.small(), "received", "7").then().statusCode(201);
+    StockApi.movements(s.small(), "")
+        .then()
+        .statusCode(200)
+        .body("items.branchId", contains(main));
   }
 }

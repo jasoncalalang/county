@@ -95,6 +95,11 @@ final class PurchaseApi {
     return send("POST", "purchase-orders", body);
   }
 
+  /** The same with its body written out. */
+  static Response createOrder(String body) {
+    return send("POST", "purchase-orders", body);
+  }
+
   static Response readOrder(long id) {
     return given().basePath("").get("/api/purchase-orders/" + id);
   }

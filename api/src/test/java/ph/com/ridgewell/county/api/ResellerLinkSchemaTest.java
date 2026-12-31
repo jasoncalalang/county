@@ -41,8 +41,9 @@ class ResellerLinkSchemaTest {
           TestSql.id(
               TestSql.one(
                   c,
-                  "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa',"
-                      + "'+639171234567',?) RETURNING id",
+                  "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                      + TestSql.firstBranch(tenant)
+                      + ",'Rosa','+639171234567',?) RETURNING id",
                   tenant,
                   UUID.randomUUID().toString().replace("-", "").substring(0, 22)));
 

@@ -27,15 +27,23 @@ import ph.com.ridgewell.county.domain.StockRules;
  */
 @ApplicationScoped
 public class StockLevels {
-  /** The lines {@code l} of open orders {@code o} of the business that hold these variants. */
-  static final String HOLDING =
+  private static final String ORDERED =
       " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
-          + ProductVariant.OF_ORDER_LINE
-          + " where l.tenantId = :tenant and v.id in :variants and o.status in :holding";
+          + ProductVariant.OF_ORDER_LINE;
 
+  /** The lines {@code l} of open orders {@code o} of the business that hold these variants. */
+  static final String HOLDING =
+      ORDERED + " where l.tenantId = :tenant and v.id in :variants and o.status in :holding";
+
+  /** An order holds the goods of the branch it is at. */
   private static final String COMMITTED =
-      "select v.id, sum(l.baseQuantity)" + HOLDING + " group by v.id";
+      "select h.id, sum(l.baseQuantity)"
+          + ORDERED
+          + " join StockLevel h on h.tenantId = v.tenantId and h.variantId = v.id"
+          + " and h.branchId = o.branchId"
+          + " where l.tenantId = :tenant and h.id in :levels and o.status in :holding"
+          + " group by h.id";
 
   private static final String OF_ORDER =
       "select v.id, sum(l.baseQuantity) from OrderLine l"
@@ -49,12 +57,38 @@ public class StockLevels {
 
   @Inject StockLots lots;
 
+  /** What names a level: a variant at a branch. */
+  record Place(long variantId, long branchId) {
+    static Place of(StockLevel level) {
+      return new Place(level.variantId, level.branchId);
+    }
+  }
+
   /**
-   * The levels of these variants of the business, held for writing by ascending id: the last lock
-   * of a transaction. What is on hand is read here as it is locked, so a level is never loaded
-   * before it.
+   * The levels of these variants at a branch of the business, held for writing by ascending id: the
+   * last lock of a transaction. What is on hand is read here as it is locked, so a level is never
+   * loaded before it.
    */
-  List<StockLevel> held(long tenantId, Collection<Long> variants) {
+  List<StockLevel> held(long tenantId, long branchId, Collection<Long> variants) {
+    return StockLevel.<StockLevel>find(
+            "tenantId = ?1 and branchId = ?2 and variantId in ?3 order by id",
+            tenantId,
+            branchId,
+            variants)
+        .withLock(PESSIMISTIC_WRITE)
+        .list();
+  }
+
+  /** One level of the business, held for writing. */
+  StockLevel held(long tenantId, Place place) {
+    return held(tenantId, place.branchId(), List.of(place.variantId())).getFirst();
+  }
+
+  /**
+   * The levels of these variants in every branch, held alike, for what turns the tracking of a
+   * product or of its lots on or off: that is the product's, wherever its goods are.
+   */
+  List<StockLevel> heldEverywhere(long tenantId, Collection<Long> variants) {
     return StockLevel.<StockLevel>find(
             "tenantId = ?1 and variantId in ?2 order by id", tenantId, variants)
         .withLock(PESSIMISTIC_WRITE)
@@ -187,6 +221,7 @@ public class StockLevels {
     var movement = new StockMovement();
     movement.tenantId = level.tenantId;
     movement.variantId = level.variantId;
+    movement.branchId = level.branchId;
     movement.change = change.by();
     movement.onHandAfter = level.onHand;
     movement.reason = change.reason().wire();
@@ -204,13 +239,16 @@ public class StockLevels {
 
   /** How much of a held level is in no lot: below 0 when more left than the lots held. */
   BigDecimal withoutLot(StockLevel level) {
-    var inLots = lots.inLots(level.tenantId, List.of(level.variantId));
-    return level.onHand.subtract(inLots.getOrDefault(level.variantId, BigDecimal.ZERO));
+    var inLots = lots.inLots(level.tenantId, List.of(level));
+    return level.onHand.subtract(inLots.getOrDefault(level.id, BigDecimal.ZERO));
   }
 
-  /** The levels of every variant on an order this transaction holds, tracked or not. */
+  /**
+   * The levels of every variant on an order this transaction holds, tracked or not, at the branch
+   * it was placed at.
+   */
   List<StockLevel> held(SalesOrder order) {
-    return held(order.tenantId, quantities(order).keySet());
+    return held(order.tenantId, order.branchId, quantities(order).keySet());
   }
 
   /**
@@ -259,19 +297,23 @@ public class StockLevels {
   }
 
   /**
-   * What the placed and confirmed orders of the business hold of each of these variants, in the
-   * base unit; a variant none of them holds is not in it.
+   * What the placed and confirmed orders of the business hold of each of these levels, by its id
+   * and in the base unit; a level none of them holds is not in it.
    */
-  Map<Long, BigDecimal> committed(long tenantId, Collection<Long> variants) {
+  Map<Long, BigDecimal> committed(long tenantId, Collection<StockLevel> levels) {
     return sums(
         OrderLine.getEntityManager()
             .createQuery(COMMITTED, Object[].class)
             .setParameter("tenant", tenantId)
-            .setParameter("variants", variants)
+            .setParameter("levels", ids(levels))
             .setParameter("holding", SalesOrder.OPEN));
   }
 
-  /** The rows of a query for a variant's id and a sum, by that id. */
+  static List<Long> ids(Collection<StockLevel> levels) {
+    return levels.stream().map(level -> level.id).toList();
+  }
+
+  /** The rows of a query for an id and a sum, by that id. */
   static Map<Long, BigDecimal> sums(TypedQuery<Object[]> query) {
     Map<Long, BigDecimal> sums = new HashMap<>();
     for (Object[] row : query.getResultList()) sums.put((Long) row[0], (BigDecimal) row[1]);

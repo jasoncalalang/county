@@ -32,6 +32,7 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class Imports {
+  @Inject Branches branches;
   @Inject Catalog catalog;
   @Inject Clock clock;
   @Inject Resellers resellers;
@@ -60,9 +61,10 @@ public class Imports {
     var known = known(caller, ImportKind.RESELLERS, idempotencyKey);
     if (known.isPresent()) return known.get();
     var mobiles = numbers(caller.tenantId(), rows);
+    var branch = branches.first(caller.tenantId());
     Instant at = Times.now(clock);
     for (int i = 0; i < rows.size(); i++)
-      resellers.add(caller, at, rows.get(i).name(), mobiles.get(i));
+      resellers.add(caller, branch, at, rows.get(i).name(), mobiles.get(i));
     return finish(caller, at, ImportKind.RESELLERS, rows.size(), idempotencyKey);
   }
 

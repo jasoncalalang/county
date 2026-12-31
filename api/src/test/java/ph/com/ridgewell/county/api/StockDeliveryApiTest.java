@@ -175,4 +175,28 @@ class StockDeliveryApiTest {
     assertEquals(List.of(), movements(s.plain()));
     assertEquals(List.of(" 40 1 39"), StockApi.figures(StockApi.ofProduct(s.puto())));
   }
+
+  // Plan PI15, A-K1: the order was placed at the first branch, before its reseller moved to Cebu.
+  @Test
+  @TestSecurity(
+      user = "stock-deliver-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-deliver-branch")})
+  void aDeliveryTakesFromTheBranchItsOrderIsAt() throws SQLException {
+    var s = shop("stock-deliver-branch");
+    long main;
+    long order;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+      StockShop.track(c, s.small(), "40");
+      order = s.order(c, "confirmed", line(s.smallPack(), "3"));
+      BranchFixtures.move(c, s.rosa(), BranchFixtures.cebu(c, s.tenant()));
+    }
+    onOrder(order, "deliver").then().statusCode(200);
+    assertEquals(List.of("delivered -3 37"), movements(s.small()));
+    StockApi.movements(s.small(), "")
+        .then()
+        .statusCode(200)
+        .body("items.branchId", contains((int) main));
+  }
 }

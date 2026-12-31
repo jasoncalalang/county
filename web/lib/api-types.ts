@@ -662,6 +662,8 @@ export interface DiscrepancyInput {
 /** The stock of one variant in its product's base unit (plan PI11); `id` is the variant's. */
 export interface StockRowView {
   id: number;
+  /** The branch it is at (plan PI15). Absent from an API release before branches, and then the business has one. */
+  branchId?: number;
   productId: number;
   productName: string;
   /** Empty for a variant without one. */
@@ -817,6 +819,8 @@ export interface OpenOrdersView {
 }
 
 export interface StockAdjustmentInput {
+  /** Where the goods are (plan PI15): the branch of the row shown, and none when an API release before branches gave it. */
+  branchId?: number;
   reason: AdjustmentReason;
   quantity: number;
   note?: string;
@@ -824,6 +828,8 @@ export interface StockAdjustmentInput {
 }
 
 export interface StockCountInput {
+  /** As an adjustment has it. */
+  branchId?: number;
   counted: number;
   /** What was shown as on hand: the API refuses the count when it is not that any more. */
   expectedOnHand: number;
@@ -833,6 +839,8 @@ export interface StockCountInput {
 
 /** Goods that come in into the lot of a code, a date or both. */
 export interface LotReceiptInput {
+  /** As an adjustment has it. */
+  branchId?: number;
   reason: AdjustmentReason;
   quantity: number;
   code?: string;
@@ -853,10 +861,12 @@ export type LotCountInput = StockCountInput;
 
 /** The count a product's stock starts from: one for each of its variants, retired ones too. */
 export interface StockStartInput {
-  counts: { variantId: number; counted: number; expectedCommitted: number }[];
+  counts: { variantId: number; branchId?: number; counted: number; expectedCommitted: number }[];
 }
 
 export interface ReorderPointInput {
+  /** As an adjustment has it. */
+  branchId?: number;
   /** Null for none. */
   reorderPoint: number | null;
 }

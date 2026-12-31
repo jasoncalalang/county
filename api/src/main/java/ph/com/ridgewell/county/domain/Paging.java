@@ -37,8 +37,8 @@ public final class Paging {
   /** Audit entries come by id, newest first. */
   public record AuditKey(long id) {}
 
-  /** Stock comes by product, then by variant. */
-  public record StockKey(long productId, long variantId) {}
+  /** Stock comes by product, then by variant, then by branch. */
+  public record StockKey(long productId, long variantId, long branchId) {}
 
   /** The movements of a variant come by id, newest first. */
   public record MovementKey(long id) {}

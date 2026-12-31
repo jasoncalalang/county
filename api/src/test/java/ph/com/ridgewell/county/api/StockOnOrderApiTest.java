@@ -63,4 +63,31 @@ class StockOnOrderApiTest {
         .body("tracked", is(false))
         .body("variants.onOrder", contains(250));
   }
+
+  // Plan PI15, A-P1
+  @Test
+  @TestSecurity(
+      user = "on-order-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "on-order-branch")})
+  void whatIsToComeToAnotherBranchIsNotOnOrderHere() throws SQLException {
+    PurchaseShop s;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "on-order-branch");
+      long small = s.shop().small();
+      StockShop.track(c, small, "3");
+      long here = PurchaseFixtures.empty(c, s.tenant(), s.supplier(), "ordered");
+      PurchaseFixtures.line(c, here, small, s.crate(), 24, "2");
+      TestSql.execute(
+          c,
+          "UPDATE purchase_order SET branch_id = ? WHERE id = ?",
+          BranchFixtures.cebu(c, s.tenant()),
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), small, "ordered"));
+    }
+    StockApi.list("").then().statusCode(200).body("items.onOrder", contains(48, 0));
+    StockApi.ofProduct(s.shop().tocino())
+        .then()
+        .statusCode(200)
+        .body("variants.onOrder", contains(48, 0));
+  }
 }

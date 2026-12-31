@@ -7,10 +7,12 @@ import ph.com.ridgewell.county.domain.Results;
 
 @ApplicationScoped
 public class Owners {
+  @Inject Branches branches;
   @Inject Tenants tenants;
 
   @Transactional
   public Results.Business settings(String subject) {
-    return BusinessResults.of(tenants.of(subject));
+    var business = tenants.of(subject);
+    return BusinessResults.of(business, branches.first(business.id));
   }
 }

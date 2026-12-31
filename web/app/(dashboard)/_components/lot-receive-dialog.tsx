@@ -19,7 +19,7 @@ export function LotReceiveForm({ row, loaded, onClose, onDone }: VariantFormProp
     event.preventDefault();
     const form = event.currentTarget;
     const read = readReceiveForm(new FormData(form), stock, new Date(), unfinishedDate(form));
-    submit(read, (input) => saveReceipt(api, key, stock, row.id, input), ({ lot }) => `${lotName(lot)}: ${lot.onHand} in this lot`);
+    submit(read, (input) => saveReceipt(api, key, stock, row, input), ({ lot }) => `${lotName(lot)}: ${lot.onHand} in this lot`);
   }
 
   return (

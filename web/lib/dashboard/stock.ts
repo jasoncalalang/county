@@ -72,6 +72,9 @@ export function newVariantNote({ stockTracked, lotsTracked }: Pick<ProductView, 
     : "This product is tracked: count the new variant on Stock before resellers can order it.";
 }
 
+/** What tells two rows of stock apart: a variant has one at each branch. */
+export const stockRowKey = ({ id, branchId }: Pick<StockRowView, "id" | "branchId">): string => (branchId === undefined ? String(id) : `${id}-${branchId}`);
+
 /** Whether the server is of a release before stock on hand, which has no list of it. */
 export const beforeStock = (error: unknown): boolean => hasStatus(error, 404);
 

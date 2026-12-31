@@ -23,6 +23,10 @@ public class PurchaseOrder extends PanacheEntityBase {
   @Column(name = "tenant_id")
   public long tenantId;
 
+  /** Where its goods come in, from the day it was written; every receipt follows it. */
+  @Column(name = "branch_id")
+  public long branchId;
+
   public long number;
 
   @Column(name = "supplier_id")

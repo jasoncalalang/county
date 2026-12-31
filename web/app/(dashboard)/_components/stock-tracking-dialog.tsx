@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ProductView, StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { openingNote, stockName } from "@/lib/dashboard/stock";
+import { openingNote, stockName, stockRowKey } from "@/lib/dashboard/stock";
 import { countedField, openingFigures, readOpeningForm, startTracking, stopTracking } from "@/lib/dashboard/stock-forms";
 import { AmountField, StockDialog, StockFormEnd, useStockForm, type StockFormProps } from "./stock-dialog";
 
@@ -38,7 +38,7 @@ function StartForm({ loaded, onClose, onDone }: StockFormProps) {
     <form onSubmit={onSubmit} noValidate>
       <p>{openingNote(stock)}</p>
       {stock.variants.map((variant) => (
-        <OpeningCount key={variant.id} variant={variant} fractional={stock.fractional} error={errors[countedField(variant)]} />
+        <OpeningCount key={stockRowKey(variant)} variant={variant} fractional={stock.fractional} error={errors[countedField(variant)]} />
       ))}
       <StockFormEnd message={message} busy={busy} action="Start tracking" onClose={onClose} />
     </form>

@@ -344,4 +344,51 @@ class StockTrackingApiTest {
     assertEquals(before, stored(s));
     StockApi.start(s.longganisa(), opening(s.loose(), "9", "1.250")).then().statusCode(200);
   }
+
+  // Plan PI15, A-K1. Cebu is written by SQL and has no level yet, so nothing is counted there.
+  @Test
+  @TestSecurity(
+      user = "stock-start-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-start-branch")})
+  void eachVariantIsCountedAtItsBranchAndAtTheFirstWhenNoneIsNamed() throws SQLException {
+    var s = shop("stock-start-branch");
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+      cebu = BranchFixtures.cebu(c, s.tenant());
+    }
+    var before = stored(s);
+    refused(
+        StockApi.start(
+            s.tocino(),
+            StockApi.at(cebu, opening(s.small(), "40", "0")),
+            opening(s.large(), "4", "0")),
+        "counts",
+        EVERY);
+    refused(
+        StockApi.start(
+            s.tocino(),
+            StockApi.at(main, opening(s.small(), "40", "0")),
+            opening(s.small(), "40", "0"),
+            opening(s.large(), "4", "0")),
+        "counts",
+        EVERY);
+    assertEquals(before, stored(s));
+
+    StockApi.start(
+            s.tocino(),
+            StockApi.at(main, opening(s.small(), "40", "0")),
+            opening(s.large(), "4", "0"))
+        .then()
+        .statusCode(200)
+        .body("variants.branchId", contains((int) main, (int) main))
+        .body("variants.onHand", contains(40, 4));
+    StockApi.movements(s.small(), "")
+        .then()
+        .statusCode(200)
+        .body("items.reason", contains("opening"))
+        .body("items.branchId", contains((int) main));
+  }
 }

@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
 import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.toMap;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -8,6 +9,7 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -38,21 +40,23 @@ public class ProductionDay {
           + " sum(l.baseQuantity), count(distinct o.id),"
           + " case when "
           + IN_FRACTIONS
-          + " = u.fractional then true else false end"
+          + " = u.fractional then true else false end, o.branchId"
           + " from OrderLine l"
           + " join SalesOrder o on o.id = l.orderId and o.tenantId = l.tenantId"
           + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
           + ProductVariant.OF_ORDER_LINE
           + Unit.OF_PRODUCT
           + " where o.tenantId = ?1 and o.deliveryDate = ?2 and o.status = ?3"
-          + " group by l.productId, p.name, v.id, v.label, u.name, u.fractional, "
+          + " group by l.productId, p.name, v.id, v.label, u.name, u.fractional, o.branchId, "
           + IN_FRACTIONS
           + " order by l.productId, v.id, "
-          + IN_FRACTIONS;
+          + IN_FRACTIONS
+          + ", o.branchId";
 
   /**
-   * A variant to make, and what was made of it for the date, null when its quantity is not in its
-   * product's unit of today: only in that do its recipe, its stock and what was made count.
+   * A variant to make, what was made of it for the date and what is left, both null when its
+   * quantity is not in its product's unit of today: only in that do its recipe, its stock and what
+   * was made count.
    */
   private record ToMake(
       long productId,
@@ -62,13 +66,24 @@ public class ProductionDay {
       String unit,
       BigDecimal quantity,
       long orders,
-      BigDecimal made) {
+      BigDecimal made,
+      BigDecimal left) {
     boolean inTodaysUnit() {
       return made != null;
     }
 
-    BigDecimal left() {
-      return inTodaysUnit() ? quantity.subtract(made).max(BigDecimal.ZERO) : null;
+    /** With another branch's: what one makes too much of leaves the other all it has to make. */
+    ToMake and(ToMake other) {
+      return new ToMake(
+          productId,
+          productName,
+          variantId,
+          variantLabel,
+          unit,
+          quantity.add(other.quantity),
+          orders + other.orders,
+          made,
+          inTodaysUnit() ? left.add(other.left) : null);
     }
   }
 
@@ -118,26 +133,51 @@ public class ProductionDay {
         unconfirmed);
   }
 
+  /** The rows of every branch, added up by variant and by whether they are in its unit of today. */
   private List<ToMake> toMake(long tenant, LocalDate delivery) {
-    var made = runs.madeFor(tenant, delivery);
-    return OrderLine.getEntityManager()
-        .createQuery(TO_MAKE, Object[].class)
-        .setParameter(1, tenant)
-        .setParameter(2, delivery)
-        .setParameter(3, OrderRules.Status.CONFIRMED.wire())
-        .getResultStream()
-        .map(
-            r ->
-                new ToMake(
-                    (Long) r[0],
-                    (String) r[1],
-                    (Long) r[2],
-                    (String) r[3],
-                    (String) r[4],
-                    (BigDecimal) r[5],
-                    ((Number) r[6]).longValue(),
-                    (Boolean) r[7] ? made.getOrDefault((Long) r[2], BigDecimal.ZERO) : null))
-        .toList();
+    var atBranch = runs.madeFor(tenant, delivery);
+    var inAll =
+        atBranch.entrySet().stream()
+            .collect(
+                toMap(made -> made.getKey().variantId(), Map.Entry::getValue, BigDecimal::add));
+    var rows =
+        OrderLine.getEntityManager()
+            .createQuery(TO_MAKE, Object[].class)
+            .setParameter(1, tenant)
+            .setParameter(2, delivery)
+            .setParameter(3, OrderRules.Status.CONFIRMED.wire())
+            .getResultList();
+    return List.copyOf(
+        rows.stream()
+            .map(row -> ofBranch(row, atBranch, inAll))
+            .collect(
+                toMap(
+                    row -> List.of(row.variantId(), row.inTodaysUnit()),
+                    row -> row,
+                    ToMake::and,
+                    LinkedHashMap::new))
+            .values());
+  }
+
+  /** What one branch has to make: its own quantity and what is left of it, of all that was made. */
+  private static ToMake ofBranch(
+      Object[] row, Map<StockLevels.Place, BigDecimal> atBranch, Map<Long, BigDecimal> inAll) {
+    long variant = (Long) row[2];
+    var quantity = (BigDecimal) row[5];
+    boolean inTodaysUnit = (Boolean) row[7];
+    var here =
+        atBranch.getOrDefault(
+            new StockLevels.Place(variant, (Long) row[8]), BigDecimal.ZERO);
+    return new ToMake(
+        (Long) row[0],
+        (String) row[1],
+        variant,
+        (String) row[3],
+        (String) row[4],
+        quantity,
+        ((Number) row[6]).longValue(),
+        inTodaysUnit ? inAll.getOrDefault(variant, BigDecimal.ZERO) : null,
+        inTodaysUnit ? quantity.subtract(here).max(BigDecimal.ZERO) : null);
   }
 
   /** What the recipes of these variants take, by ingredient: one level, whatever is itself made. */
@@ -180,6 +220,7 @@ public class ProductionDay {
     var of = taken.getFirst().ingredient();
     BigDecimal needed =
         RecipeRules.needed(taken.stream().map(Taken::share).toList(), of.fractional());
+    boolean counted = stock != null && stock.onHand() != null;
     return new Results.ProductionIngredient(
         of.ingredientVariantId(),
         of.productId(),
@@ -187,10 +228,10 @@ public class ProductionDay {
         of.variantLabel(),
         of.unitName(),
         needed,
-        stock == null ? null : stock.onHand(),
-        stock == null ? null : stock.expired(),
-        stock == null
-            ? null
-            : RecipeRules.shortBy(needed, stock.onHand().subtract(stock.expired())));
+        counted ? stock.onHand() : null,
+        counted ? stock.expired() : null,
+        counted
+            ? RecipeRules.shortBy(needed, stock.onHand().subtract(stock.expired()))
+            : null);
   }
 }

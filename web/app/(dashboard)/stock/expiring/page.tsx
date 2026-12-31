@@ -7,7 +7,7 @@ import type { ExpiringLotsView, StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { EXPIRING_DAYS, expiringDays, expiringFailure, expiringGroups, expiringPath, shownOf, withoutLot } from "@/lib/dashboard/lots";
 import { isOwner } from "@/lib/dashboard/roles";
-import { stockName, stockPath } from "@/lib/dashboard/stock";
+import { stockName, stockPath, stockRowKey } from "@/lib/dashboard/stock";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { ExpiringLots } from "../../_components/expiring-lots";
 import { Freshness } from "../../_components/freshness";
@@ -70,7 +70,7 @@ function Loose({ rows, count }: { rows: StockRowView[]; count: number }) {
       <p className={ui.small}>No lot says when these expire. Sort them into lots by the date on the pack.</p>
       <ul className={ui.sellingUnits}>
         {rows.map((row) => (
-          <li key={row.id}>
+          <li key={stockRowKey(row)}>
             <span>
               <Link href={stockPath(row)}>{stockName(row)}</Link>
               <br />

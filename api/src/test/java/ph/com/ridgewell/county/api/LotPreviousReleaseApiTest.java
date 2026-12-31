@@ -38,9 +38,10 @@ class LotPreviousReleaseApiTest {
         c, "UPDATE stock_level SET on_hand = on_hand - 7 WHERE variant_id = ?", s.small());
     TestSql.execute(
         c,
-        "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,order_id,"
-            + "actor_user_id,at) SELECT b.id, ?, -7, 7, 'delivered', ?, b.owner_user_id, now()"
-            + " FROM business b WHERE b.id = ?",
+        "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,change,on_hand_after,"
+            + "reason,order_id,actor_user_id,at) SELECT b.id, "
+            + TestSql.firstBranch("b.id")
+            + ", ?, -7, 7, 'delivered', ?, b.owner_user_id, now() FROM business b WHERE b.id = ?",
         s.small(),
         order,
         s.tenant());

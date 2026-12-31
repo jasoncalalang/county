@@ -7,7 +7,7 @@ import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
 import type { LotStock } from "@/lib/dashboard/lot-forms";
 import { stockFigures } from "@/lib/dashboard/stock";
-import { stockOf, type Read, type REASONS, type StockErrors, type StockSave } from "@/lib/dashboard/stock-forms";
+import { rowIn, stockOf, type Read, type REASONS, type StockErrors, type StockSave } from "@/lib/dashboard/stock-forms";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
 import { Dialog, DialogActions, DialogNotice } from "./dialog";
@@ -95,7 +95,7 @@ export function useStockForm<S extends ProductStockView>({ loaded, onDone }: Pic
 
 /** What the form goes by as in stock, promised and available. */
 export function Figures({ stock, row }: { stock: ProductStockView; row: StockRowView }) {
-  return <p className={ui.small}>{stockFigures(stock.variants.find(({ id }) => id === row.id) ?? row)}</p>;
+  return <p className={ui.small}>{stockFigures(rowIn(stock, row))}</p>;
 }
 
 /** What the form goes by as in the lot. */

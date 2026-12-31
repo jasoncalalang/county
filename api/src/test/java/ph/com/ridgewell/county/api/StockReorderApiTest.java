@@ -1,6 +1,5 @@
 package ph.com.ridgewell.county.api;
 
-import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
@@ -79,11 +78,7 @@ class StockReorderApiTest {
   void aBodyThatLeavesTheReorderPointOutClearsItAsNullDoes() throws SQLException {
     var s = shop("stock-reorder-left-out");
     reorderAt(s.small(), "7").then().statusCode(200).body("reorderPoint", is(7));
-    given()
-        .basePath("")
-        .contentType("application/json")
-        .body("{}")
-        .put("/api/stock/" + s.small() + "/reorder-point")
+    StockApi.reorder(s.small(), "{}")
         .then()
         .statusCode(200)
         .body("reorderPoint", nullValue());
@@ -166,5 +161,29 @@ class StockReorderApiTest {
           .body("errors.keySet()", contains("reorderPoint"))
           .body("errors.reorderPoint", is(row[1]));
     StockApi.list("").then().body("items[0].reorderPoint", is(7));
+  }
+
+  // Plan PI15, A-K1
+  @Test
+  @TestSecurity(
+      user = "stock-reorder-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-reorder-branch")})
+  void aReorderPointIsSetAtTheBranchNamedAndAtTheFirstWhenNoneIs() throws SQLException {
+    var s = shop("stock-reorder-branch");
+    long main;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+    }
+    StockApi.reorder(s.small(), StockApi.at(main, "{\"reorderPoint\":50}"))
+        .then()
+        .statusCode(200)
+        .body("branchId", is((int) main))
+        .body("reorderPoint", is(50));
+    reorderAt(s.small(), "20")
+        .then()
+        .statusCode(200)
+        .body("branchId", is((int) main))
+        .body("reorderPoint", is(20));
   }
 }

@@ -13,8 +13,8 @@ export function StockCountForm({ row, loaded, onClose, onDone }: VariantFormProp
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const read = readCountForm(new FormData(event.currentTarget), stock, row.id);
-    submit(read, (input) => saveCount(api, key, stock, row.id, input), ({ level }) => `${stockName(level)}: ${level.onHand} on hand`);
+    const read = readCountForm(new FormData(event.currentTarget), stock, row);
+    submit(read, (input) => saveCount(api, key, stock, row, input), ({ level }) => `${stockName(level)}: ${level.onHand} on hand`);
   }
 
   return (

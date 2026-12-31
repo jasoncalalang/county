@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The columns the release before selling units reads are never read (plan PI9, L5), and since plan
  * PI10 never written: a row this release writes leaves them empty, and one it changes leaves them
- * stale. Each test makes them so for its own business.
+ * stale. Each test makes them so for its own business. The cut-off and the delivery days of a
+ * business are its first branch's since plan PI15: still written, and never read.
  */
 @QuarkusTest
 class LegacyColumnsUnreadApiTest {
@@ -273,6 +274,54 @@ class LegacyColumnsUnreadApiTest {
       TestSql.execute(c, "UPDATE quote_line SET unit = 'kg' WHERE quote_id = ?", quote);
       theLineIs(given().basePath("").get("/api/quotes/" + quote).then().statusCode(200), 120.0f);
       theLineIs(accepted(s.ben(), quote), 120.0f);
+    }
+  }
+
+  // Plan PI15, A-S1: what dates an order is in BranchSettingsApiTest.
+  @Test
+  @TestSecurity(
+      user = "legacy-calendar",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "legacy-calendar")})
+  void aBusinessesCutoffAndDaysAreReadFromItsFirstBranch() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, "legacy-calendar");
+      BranchFixtures.calendar(c, BranchFixtures.first(c, tenant), "09:00", "{2,4}");
+      given()
+          .basePath("")
+          .get("/api/settings")
+          .then()
+          .statusCode(200)
+          .body("cutoff", is("09:00:00"))
+          .body("deliveryDays", contains(2, 4));
+      given()
+          .basePath("")
+          .get("/api/me")
+          .then()
+          .statusCode(200)
+          .body("tenant.cutoff", is("09:00:00"))
+          .body("tenant.deliveryDays", contains(2, 4));
+      given()
+          .basePath("")
+          .contentType("application/json")
+          .body("{\"restrictedDays\":[7]}")
+          .put("/api/settings/order-window")
+          .then()
+          .statusCode(200)
+          .body("cutoff", is("09:00:00"))
+          .body("deliveryDays", contains(2, 4));
+      given()
+          .basePath("")
+          .contentType("application/json")
+          .body("{\"name\":\"Shop\",\"cutoff\":\"08:00\",\"deliveryDays\":[2,4]}")
+          .put("/api/settings")
+          .then()
+          .statusCode(200);
+      assertEquals(
+          List.of("cutoff 09:00 -> 08:00"),
+          AuditRows.changes(c, TestSql.id(AuditRows.last(c, tenant))).stream()
+              .filter(change -> !change.startsWith("name "))
+              .toList());
     }
   }
 }

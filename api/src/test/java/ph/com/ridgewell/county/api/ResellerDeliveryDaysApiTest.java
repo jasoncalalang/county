@@ -143,7 +143,7 @@ class ResellerDeliveryDaysApiTest {
       throws SQLException {
     var s = shop("reseller-days-refused");
     try (Connection c = source.getConnection()) {
-      TestSql.execute(c, "UPDATE business SET delivery_days = '{1,2,3,4,5}' WHERE id = ?", s.tenant());
+      TestSql.execute(c, "UPDATE branch SET delivery_days = '{1,2,3,4,5}' WHERE tenant_id = ?", s.tenant());
     }
     saveDays(s.rosa(), "[2]").then().statusCode(200);
 
@@ -163,6 +163,25 @@ class ResellerDeliveryDaysApiTest {
         .body("errors", hasKey("deliveryDays"));
     saveDays(s.rosa(), "[6]").then().body("errors.deliveryDays", is("Choose from the days you deliver"));
     saveDays(999_999_999L, "[2]").then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(List.of(2), stored(s.rosa()));
+  }
+
+  // Plan PI15, A-C1
+  @Test
+  @TestSecurity(
+      user = "reseller-days-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "reseller-days-branch")})
+  void theDaysToChooseFromAreTheBranches() throws SQLException {
+    var s = shop("reseller-days-branch");
+    try (Connection c = source.getConnection()) {
+      BranchFixtures.calendar(c, BranchFixtures.first(c, s.tenant()), "16:00", "{1,2,3,4,5}");
+    }
+    saveDays(s.rosa(), "[2]").then().statusCode(200);
+    saveDays(s.rosa(), "[6]")
+        .then()
+        .statusCode(422)
+        .body("errors.deliveryDays", is("Choose from the days you deliver"));
     assertEquals(List.of(2), stored(s.rosa()));
   }
 }

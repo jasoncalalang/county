@@ -42,7 +42,7 @@ final class LotApi {
   }
 
   static Response receive(long variant, String body) {
-    return post("/api/stock/" + variant + "/lots", body);
+    return post("/api/stock/" + variant + "/lots", StockApi.shown(body));
   }
 
   /** The same with no note and a key of its own. */
@@ -64,7 +64,7 @@ final class LotApi {
 
   /** Puts goods that are in no lot into one. */
   static Response sort(long variant, String body) {
-    return post("/api/stock/" + variant + "/sorts", body);
+    return post("/api/stock/" + variant + "/sorts", StockApi.shown(body));
   }
 
   /** The same with no note and a key of its own. */

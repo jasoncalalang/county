@@ -25,6 +25,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Base64;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
@@ -98,6 +99,7 @@ class ProductionListApiTest {
             "items[0].keySet()",
             containsInAnyOrder(
                 "id",
+                "branchId",
                 "at",
                 "forDate",
                 "variantId",
@@ -177,5 +179,47 @@ class ProductionListApiTest {
           + " AND tenant_id = ?", r.tenant());
     }
     assertEquals(answered, run(id).asString());
+  }
+
+  // Plan PI15, A-N1. Cebu is written by SQL and has no level yet, so nothing is tracked there.
+  @Test
+  @TestSecurity(
+      user = "runs-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "runs-branch")})
+  void whatWasMadeSaysWhichBranchMadeIt() throws SQLException {
+    var r = shop("runs-branch");
+    var s = r.shop();
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, r.tenant());
+      cebu = BranchFixtures.cebu(c, r.tenant());
+      StockShop.track(c, s.small(), "8");
+    }
+    long atCebu =
+        ProductionApi.record(StockApi.at(cebu, made(s.small(), "5")))
+            .then()
+            .statusCode(201)
+            .body("branchId", is(i(cebu)))
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    long atMain =
+        ProductionApi.record(StockApi.at(main, made(s.small(), "3")))
+            .then()
+            .statusCode(201)
+            .body("branchId", is(i(main)))
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    ProductionApi.record(made(s.small(), "2")).then().statusCode(201).body("branchId", is(i(main)));
+    page("").then().statusCode(200).body("items.branchId", contains(i(main), i(main), i(cebu)));
+    ProductionApi.run(atCebu).then().statusCode(200).body("branchId", is(i(cebu)));
+    try (Connection c = source.getConnection()) {
+      assertEquals(cebu, BranchFixtures.branchOf(c, "production_run", atCebu));
+      assertEquals(main, BranchFixtures.branchOf(c, "production_run", atMain));
+      assertEquals(List.of("produced 3 11", "produced 2 13"), StockShop.movements(c, s.small()));
+    }
   }
 }

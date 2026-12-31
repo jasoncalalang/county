@@ -80,8 +80,11 @@ class ProductionConcurrencyTest {
             c ->
                 TestSql.execute(
                     c,
-                    "INSERT INTO production_run(tenant_id,variant_id,product_name,variant_label,"
-                        + "unit_name,produced,actor_user_id,at,idempotency_key) SELECT id, ?,"
+                    "INSERT INTO production_run(tenant_id,branch_id,variant_id,product_name,"
+                        + "variant_label,unit_name,produced,actor_user_id,at,idempotency_key)"
+                        + " SELECT id, "
+                        + TestSql.firstBranch("business.id")
+                        + ", ?,"
                         + " 'Puto', '', 'Pack', 5, owner_user_id, now(), ? FROM business WHERE id"
                         + " = ?",
                     s.plain(),

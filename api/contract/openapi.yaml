@@ -651,6 +651,10 @@ components:
         variantId:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is
         code:
           type: string
           description: "As typed off the pack, empty for none"
@@ -688,11 +692,14 @@ components:
           format: date-time
     LotReceipt:
       type: object
-      required:
-      - reason
-      - quantity
-      - idempotencyKey
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
+          exclusiveMinimum: 0
         reason:
           type: string
           enum:
@@ -714,6 +721,10 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+      required:
+      - reason
+      - quantity
+      - idempotencyKey
     LotRemoval:
       type: object
       required:
@@ -737,10 +748,14 @@ components:
           $ref: "#/components/schemas/UUID"
     LotSort:
       type: object
-      required:
-      - quantity
-      - idempotencyKey
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
+          exclusiveMinimum: 0
         quantity:
           type: number
         code:
@@ -757,6 +772,9 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+      required:
+      - quantity
+      - idempotencyKey
     LotView:
       description: Goods of a variant with one code and one expiry date
       type: object
@@ -767,6 +785,10 @@ components:
         variantId:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is
         code:
           type: string
           description: "As typed off the pack, empty for none"
@@ -869,6 +891,10 @@ components:
         number:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is delivered from
         resellerName:
           type: string
         deliveryDate:
@@ -904,6 +930,13 @@ components:
         variantId:
           type: integer
           format: int64
+          exclusiveMinimum: 0
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
           exclusiveMinimum: 0
         counted:
           type: number
@@ -1490,7 +1523,8 @@ components:
           type:
           - number
           - "null"
-          description: Null when its stock is not tracked
+          description: "Null when its stock is not tracked, or while the business\
+            \ has two open branches"
         expired:
           type:
           - number
@@ -1542,8 +1576,9 @@ components:
           type:
           - number
           - "null"
-          description: "Null when its stock is not tracked, or for lines in a unit\
-            \ the product no longer has"
+          description: "Null when its stock is not tracked, or while the business\
+            \ has two open branches, or for lines in a unit the product no longer\
+            \ has"
         expired:
           type:
           - number
@@ -1551,12 +1586,14 @@ components:
           description: How much of what is on hand is expired; null with it
     ProductionRecord:
       type: object
-      required:
-      - variantId
-      - produced
-      - lines
-      - idempotencyKey
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
+          exclusiveMinimum: 0
         variantId:
           type: integer
           format: int64
@@ -1588,6 +1625,11 @@ components:
           maxItems: 30
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+      required:
+      - variantId
+      - produced
+      - lines
+      - idempotencyKey
     ProductionRecordLineView:
       type: object
       description: "An ingredient of what was made, in its own base unit"
@@ -1615,6 +1657,10 @@ components:
         id:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it was made
         at:
           type: string
           format: date-time
@@ -1655,6 +1701,10 @@ components:
         id:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it was made
         at:
           type: string
           format: date-time
@@ -1777,11 +1827,14 @@ components:
           description: Of one of the unit it is bought in; 0 for goods given free
     PurchaseOrder:
       type: object
-      required:
-      - supplierId
-      - lines
-      - idempotencyKey
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
+          exclusiveMinimum: 0
         supplierId:
           type: integer
           format: int64
@@ -1804,6 +1857,10 @@ components:
           minItems: 1
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+      required:
+      - supplierId
+      - lines
+      - idempotencyKey
     PurchaseOrderEdit:
       type: object
       required:
@@ -2460,7 +2517,8 @@ components:
           type:
           - number
           - "null"
-          description: Null when its stock is not tracked
+          description: "Null when its stock is not tracked, or while the business\
+            \ has two open branches"
         expired:
           type:
           - number
@@ -2505,6 +2563,13 @@ components:
     ReorderPoint:
       type: object
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
+          exclusiveMinimum: 0
         reorderPoint:
           type:
           - number
@@ -2793,11 +2858,14 @@ components:
           description: "What they come to, in pesos"
     StockAdjustment:
       type: object
-      required:
-      - reason
-      - quantity
-      - idempotencyKey
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
+          exclusiveMinimum: 0
         reason:
           type: string
           enum:
@@ -2814,6 +2882,10 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+      required:
+      - reason
+      - quantity
+      - idempotencyKey
     StockChangeView:
       description: "What a movement left, and the movement"
       type: object
@@ -2824,11 +2896,14 @@ components:
           $ref: "#/components/schemas/StockMovementView"
     StockCount:
       type: object
-      required:
-      - counted
-      - expectedOnHand
-      - idempotencyKey
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
+          exclusiveMinimum: 0
         counted:
           type: number
         expectedOnHand:
@@ -2839,6 +2914,10 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+      required:
+      - counted
+      - expectedOnHand
+      - idempotencyKey
     StockMovementView:
       type: object
       description: One change of a variant's stock
@@ -2846,6 +2925,10 @@ components:
         id:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where the stock was moved
         at:
           type: string
           format: date-time
@@ -2940,12 +3023,17 @@ components:
           - staff
     StockRowView:
       type: object
-      description: "The stock of one variant, in its product's base unit"
+      description: "The stock of one variant at one branch, in its product's base\
+        \ unit"
       properties:
         id:
           type: integer
           format: int64
           description: The variant's id
+        branchId:
+          type: integer
+          format: int64
+          description: Where this stock is
         productId:
           type: integer
           format: int64

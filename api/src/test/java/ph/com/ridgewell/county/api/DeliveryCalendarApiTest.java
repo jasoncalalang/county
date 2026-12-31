@@ -437,4 +437,43 @@ class DeliveryCalendarApiTest {
     }
     return rows;
   }
+
+  // Plan PI15, A-C1. No release adds a second branch yet: this one is written by SQL.
+  @Test
+  @TestSecurity(
+      user = "calendar-two-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-two-branches")})
+  void theCalendarIsTheFirstBranchesAndAnotherBranchesRowsAreLeft() throws SQLException {
+    var s = shop("calendar-two-branches");
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.cutoff(c, cebu, 1, "08:00");
+      BranchFixtures.closeDay(c, cebu, "2026-11-17");
+    }
+    clock.pin(manila(MONDAY));
+
+    calendar().body("cutoffs", empty()).body("blackouts", empty());
+    assertEquals("2026-11-17", ClockFixtures.place(s).getString("deliveryDate"));
+    given()
+        .basePath("")
+        .get("/api/settings/preview?cutoff=16:00&deliveryDays=2&deliveryDays=3")
+        .then()
+        .statusCode(200)
+        .body("deliveryDate", is("2026-11-17"));
+
+    saveCutoffs(cutoffs("5=12:00")).then().statusCode(200).body("cutoffs.day", contains(5));
+    closeDay("2026-12-25", "Christmas Day")
+        .then()
+        .statusCode(200)
+        .body("blackouts.date", contains("2026-12-25"));
+    openDay("2026-11-17").then().statusCode(404);
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("2026-12-25", "5=12:00:00"),
+          BranchFixtures.rowsOf(c, BranchFixtures.first(c, s.tenant())));
+      assertEquals(List.of("1=08:00:00", "2026-11-17"), BranchFixtures.rowsOf(c, cebu));
+    }
+  }
 }

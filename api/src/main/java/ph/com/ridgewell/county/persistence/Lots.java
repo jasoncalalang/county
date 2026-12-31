@@ -8,7 +8,6 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -21,6 +20,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.StockRules;
+import ph.com.ridgewell.county.persistence.StockLevels.Place;
 
 /**
  * What a person does to the lots of a variant (ADR 0025), one method for each action. Lock order:
@@ -32,6 +32,7 @@ public class Lots {
   public record Outcome(boolean replay, Results.LotChange change) {}
 
   @Inject AuditLog auditLog;
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject MovementLists movements;
   @Inject StockLevels levels;
@@ -41,8 +42,10 @@ public class Lots {
 
   /** Adds goods to the lot of a code and a date, which is made when it is new. */
   @Transactional
-  public Outcome receive(String subject, long variantId, Requests.LotReceipt input) {
+  public Outcome receive(
+      String subject, long variantId, Requests.NamedBranch branch, Requests.LotReceipt input) {
     var caller = tenants.caller(subject);
+    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
     var product = moves.productOf(caller.tenantId(), variantId);
     var reason =
         StockRules.Reason.byHand(input.reason())
@@ -54,7 +57,7 @@ public class Lots {
     var key = StockMoves.Key.of(input.idempotencyKey(), reason, input.note());
     return into(
         product,
-        variantId,
+        place,
         LotRules.Identity.typed(input.code(), input.expiresOn()),
         key,
         quantity,
@@ -66,8 +69,10 @@ public class Lots {
 
   /** Puts goods on hand that are in no lot into the lot of a code and a date: nothing comes in. */
   @Transactional
-  public Outcome sort(String subject, long variantId, Requests.LotSort input) {
+  public Outcome sort(
+      String subject, long variantId, Requests.NamedBranch branch, Requests.LotSort input) {
     var caller = tenants.caller(subject);
+    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
     var product = moves.productOf(caller.tenantId(), variantId);
     boolean fractional = moves.fractional(product);
     var quantity =
@@ -76,7 +81,7 @@ public class Lots {
         StockMoves.Key.of(input.idempotencyKey(), StockRules.Reason.LOTTED, input.note());
     return into(
         product,
-        variantId,
+        place,
         LotRules.Identity.typed(input.code(), input.expiresOn()),
         key,
         quantity,
@@ -91,10 +96,10 @@ public class Lots {
     StockMovement of(StockLevel level, StockLot lot, Instant at);
   }
 
-  /** Fills the lot of a variant that this names, which is made when it is new. */
+  /** Fills the lot of a level that this names, which is made when it is new. */
   private Outcome into(
       Product product,
-      long variantId,
+      Place place,
       LotRules.Identity typed,
       StockMoves.Key key,
       BigDecimal quantity,
@@ -102,7 +107,7 @@ public class Lots {
     return outcome(
         moves.move(
             product,
-            variantId,
+            place,
             key,
             m -> lots.names(typed, m) && m.change.compareTo(quantity) == 0,
             (level, at) -> {
@@ -168,7 +173,7 @@ public class Lots {
   public Results.Lot correct(String subject, long lotId, Requests.LotCorrection input) {
     var caller = tenants.caller(subject);
     var of = of(caller, lotId);
-    levels.held(caller.tenantId(), List.of(of.variantId()));
+    var level = levels.held(caller.tenantId(), of.place());
     Instant at = Times.now(clock);
     var today = Quotes.today(at);
     var identity = LotRules.identity(input.code(), input.expiresOn(), today);
@@ -179,18 +184,17 @@ public class Lots {
         caller,
         at,
         Audit.Action.LOT_CORRECTED,
-        Audit.Target.variant(of.product().id, of.variantId()),
+        Audit.Target.variant(of.product().id, level.variantId),
         AuditChanges.lot(before, identity));
-    return LotLists.row(lot, of.variantId(), today);
+    return LotLists.row(lot, level.variantId, level.branchId, today);
   }
 
-  /** A lot of the business by its id, not loaded, with its variant and the product, held. */
-  private record OfLot(long lotId, long variantId, Product product) {}
+  /** A lot of the business by its id, not loaded, with where it is and the product, held. */
+  private record OfLot(long lotId, Place place, Product product) {}
 
   private OfLot of(Caller caller, long lotId) {
-    long variantId =
-        lots.variantOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
-    return new OfLot(lotId, variantId, moves.productOf(caller.tenantId(), variantId));
+    var place = lots.placeOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
+    return new OfLot(lotId, place, moves.productOf(caller.tenantId(), place.variantId()));
   }
 
   /** Moves one lot, loaded once its level is held, by what the rule makes of what is in it. */
@@ -203,7 +207,7 @@ public class Lots {
     return outcome(
         moves.move(
             of.product(),
-            of.variantId(),
+            of.place(),
             key,
             m -> Objects.equals(m.lotId, of.lotId()) && sameQuantity.test(m),
             (level, at) -> {
@@ -226,7 +230,7 @@ public class Lots {
         moved.replay(),
         new Results.LotChange(
             left.level(),
-            LotLists.row(lot, movement.variantId, Quotes.today(moved.at())),
+            LotLists.row(lot, movement.variantId, movement.branchId, Quotes.today(moved.at())),
             left.movement()));
   }
 }

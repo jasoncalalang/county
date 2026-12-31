@@ -91,7 +91,7 @@ class LotTraceApiTest {
         .body("variantLabel", is("250 g"))
         .body("unitName", is("Pack"))
         .body("createdAt", is("2027-02-14T02:00:00Z"))
-        .body("size()", is(12));
+        .body("size()", is(13));
     LotApi.movements(lot, "")
         .then()
         .statusCode(200)

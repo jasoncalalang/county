@@ -38,16 +38,18 @@ class QuoteIsolationTest {
     long reseller =
         ConcurrentOrderingTest.insert(
             c,
-            "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Rosa','+639171234567',?)"
-                + " RETURNING id",
+            "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                + TestSql.firstBranch(tenant)
+                + ",'Rosa','+639171234567',?) RETURNING id",
             tenant,
             token);
     String otherToken = token();
     long other =
         ConcurrentOrderingTest.insert(
             c,
-            "INSERT INTO reseller(tenant_id,name,mobile,token) VALUES (?,'Ben','+639171234568',?)"
-                + " RETURNING id",
+            "INSERT INTO reseller(tenant_id,branch_id,name,mobile,token) VALUES (?,"
+                + TestSql.firstBranch(tenant)
+                + ",'Ben','+639171234568',?) RETURNING id",
             tenant,
             otherToken);
     return new Tenant(tenant, product, reseller, token, other, otherToken);

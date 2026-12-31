@@ -12,6 +12,7 @@ import ph.com.ridgewell.county.domain.Role;
 /** Who the caller is: their user, their business and their role in it. */
 @ApplicationScoped
 public class Accounts {
+  @Inject Branches branches;
   @Inject Tenants tenants;
   @Inject Identities identities;
   @Inject Units units;
@@ -27,9 +28,9 @@ public class Accounts {
         member.map(Caller::role).orElse(null));
   }
 
-  private static Results.Business business(long id) {
+  private Results.Business business(long id) {
     Business business = Business.findById(id);
-    return BusinessResults.of(business);
+    return BusinessResults.of(business, branches.first(id));
   }
 
   @Transactional
@@ -42,6 +43,6 @@ public class Accounts {
       throw Refusal.conflict("You already belong to a business");
     business.persist();
     units.seed(business.id);
-    return BusinessResults.of(business);
+    return BusinessResults.of(business, branches.first(business.id));
   }
 }

@@ -17,6 +17,10 @@ public class Reseller extends PanacheEntityBase {
   @Column(name = "tenant_id")
   public long tenantId;
 
+  /** Where their next order is placed (ADR 0024). */
+  @Column(name = "branch_id")
+  public long branchId;
+
   public String name;
   public String mobile;
 
@@ -37,8 +41,8 @@ public class Reseller extends PanacheEntityBase {
   public Long priceTierId;
 
   /**
-   * The weekdays, 1 Monday to 7 Sunday, this reseller is delivered on, among the business's; none
-   * means all of the business's days (plan PI7).
+   * The weekdays, 1 Monday to 7 Sunday, this reseller is delivered on, among their branch's; none
+   * means all of the branch's days (plan PI7).
    */
   @Column(name = "delivery_days")
   public Integer[] deliveryDays = new Integer[0];

@@ -31,6 +31,7 @@ public class Production {
   /** The run of a request, made now or, for a replay, when its key was first used. */
   public record Outcome(boolean replay, Results.ProductionRecord run) {}
 
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject ProductionLists lists;
@@ -51,8 +52,9 @@ public class Production {
   public Outcome record(String subject, Requests.ProductionRecord input) {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
+    long branch = branches.at(tenant, input.branch());
     var goods = ProductionGoods.held(tenant, input);
-    var tracked = ProductionGoods.tracked(levels.held(tenant, goods.keySet()), goods);
+    var tracked = ProductionGoods.tracked(levels.held(tenant, branch, goods.keySet()), goods);
     var spent = replays.of(tenant, input);
     if (spent.isPresent()) return new Outcome(true, lists.of(spent.get()));
     Instant at = Times.now(clock);
@@ -63,7 +65,7 @@ public class Production {
     var used = used(input, goods);
     var lot = lot(made.product(), input, Quotes.today(at));
     checkMost(tracked.get(input.variantId()), produced);
-    var run = run(caller, input, made, produced, lot, batch, at);
+    var run = run(caller, branch, input, made, produced, lot, batch, at);
     var lines = lines(run, used, goods, batch);
     lines.forEach(line -> line.persist());
     moves.write(run, lot, lines, tracked, caller, at);
@@ -120,6 +122,7 @@ public class Production {
 
   private static ProductionRun run(
       Caller caller,
+      long branch,
       Requests.ProductionRecord input,
       ProductionGoods goods,
       BigDecimal produced,
@@ -128,6 +131,7 @@ public class Production {
       Instant at) {
     var run = new ProductionRun();
     run.tenantId = caller.tenantId();
+    run.branchId = branch;
     run.variantId = input.variantId();
     run.productName = goods.named().product();
     run.variantLabel = goods.named().label();

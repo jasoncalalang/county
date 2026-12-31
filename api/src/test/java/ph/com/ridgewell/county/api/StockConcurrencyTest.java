@@ -125,8 +125,10 @@ class StockConcurrencyTest {
           c, "UPDATE stock_level SET on_hand = ?::numeric WHERE variant_id = ?", counted, variant);
       TestSql.execute(
           c,
-          "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,"
-              + "actor_user_id,at) SELECT b.id, v.id, ?::numeric, ?::numeric, 'opening',"
+          "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,change,on_hand_after,reason,"
+              + "actor_user_id,at) SELECT b.id, "
+              + TestSql.firstBranch("b.id")
+              + ", v.id, ?::numeric, ?::numeric, 'opening',"
               + " b.owner_user_id, now() FROM product_variant v JOIN business b ON b.id ="
               + " v.tenant_id WHERE v.id = ?",
           counted,
@@ -292,8 +294,10 @@ class StockConcurrencyTest {
                   c, "UPDATE stock_level SET on_hand = 15 WHERE variant_id = ?", s.small());
               TestSql.execute(
                   c,
-                  "INSERT INTO stock_movement(tenant_id,variant_id,change,on_hand_after,reason,"
-                      + "actor_user_id,at,idempotency_key) SELECT id, ?, 5, 15, 'received',"
+                  "INSERT INTO stock_movement(tenant_id,branch_id,variant_id,change,on_hand_after,"
+                      + "reason,actor_user_id,at,idempotency_key) SELECT id, "
+                      + TestSql.firstBranch("business.id")
+                      + ", ?, 5, 15, 'received',"
                       + " owner_user_id, now(), ? FROM business WHERE id = ?",
                   s.small(),
                   key,

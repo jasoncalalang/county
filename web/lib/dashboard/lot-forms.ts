@@ -8,6 +8,7 @@ import type {
   LotView,
   ProductStockView,
   StockAdjustmentInput,
+  StockRowView,
 } from "../api-types";
 import { manilaDate } from "../format";
 import type { Verbs } from "./api";
@@ -16,6 +17,7 @@ import { calendarDay, yearsAfter } from "./dates";
 import { beforeExpiry } from "./lots";
 import {
   amountMessage,
+  atBranch,
   field,
   notTracked,
   onHandNow,
@@ -25,6 +27,7 @@ import {
   readCounted,
   readNote,
   REASONS,
+  rowIn,
   save,
   saveMovement,
   stockOf,
@@ -105,11 +108,11 @@ export const readLotCountForm = (data: FormData, { fractional, lot }: LotStock):
 
 export const lotsOf = (api: Pick<Verbs, "get">, variantId: number): Promise<LotsView> => api.get<LotsView>(`/stock/${variantId}/lots`);
 
-export function saveReceipt(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<LotReceiptInput>): Promise<StockSave<LotChangeView>> {
-  return saveMovement(api, key, stock, `/stock/${variantId}/lots`, input, {
+export function saveReceipt(api: StockApi, key: SaveKey, stock: ProductStockView, row: StockRowView, input: Unkeyed<LotReceiptInput>): Promise<StockSave<LotChangeView>> {
+  return saveMovement(api, key, stock, `/stock/${row.id}/lots`, { ...input, ...atBranch(stock, row) }, {
     again: () => stockOf(api, stock.productId),
     over: notByLot,
-    moved: (now) => onHandNow(stock, now, variantId),
+    moved: (now) => onHandNow(stock, now, row),
   });
 }
 
@@ -121,9 +124,9 @@ export function saveLotCount(api: StockApi, key: SaveKey, shown: LotStock, input
   return saveMovement(api, key, shown, `/lots/${shown.lot.id}/counts`, input, ofLot(api, shown));
 }
 
-export function saveSort(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<LotSortInput>): Promise<StockSave<LotChangeView>> {
-  const left = ({ variants }: ProductStockView) => variants.find(({ id }) => id === variantId)?.withoutLot;
-  return saveMovement(api, key, stock, `/stock/${variantId}/sorts`, input, {
+export function saveSort(api: StockApi, key: SaveKey, stock: ProductStockView, row: StockRowView, input: Unkeyed<LotSortInput>): Promise<StockSave<LotChangeView>> {
+  const left = (of: ProductStockView) => rowIn(of, row).withoutLot;
+  return saveMovement(api, key, stock, `/stock/${row.id}/sorts`, { ...input, ...atBranch(stock, row) }, {
     again: () => stockOf(api, stock.productId),
     over: notByLot,
     moved: (now) => (left(now) === left(stock) ? null : overtaken(`Without a lot is now ${left(now)}`)),

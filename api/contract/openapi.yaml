@@ -1509,6 +1509,12 @@ components:
           description: The after value that asks for the next page; null at the end
     Payment:
       type: object
+      required:
+      - amount
+      - method
+      - paidOn
+      - idempotencyKey
+      - allocations
       properties:
         amount:
           type: number
@@ -1522,14 +1528,21 @@ components:
           - cheque
           - other
         reference:
-          type: string
+          type:
+          - string
+          - "null"
+          maxLength: 60
           description: What the money can be found by; empty for none
         note:
-          type: string
+          type:
+          - string
+          - "null"
+          maxLength: 200
           description: Empty for none
         paidOn:
           type: string
-          description: "The day the money came, in Manila"
+          description: "The day the money came, in Manila: today or one of the 365\
+            \ before"
           format: date
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
@@ -1538,6 +1551,7 @@ components:
           items:
             $ref: "#/components/schemas/PaymentLine"
           description: What of it is for which order; what is left over is credit
+          maxItems: 50
     PaymentAllocationView:
       description: So much of a payment for an order
       type: object
@@ -1558,10 +1572,14 @@ components:
           format: date-time
     PaymentLine:
       type: object
+      required:
+      - orderId
+      - amount
       properties:
         orderId:
           type: integer
           format: int64
+          exclusiveMinimum: 0
         amount:
           type: number
     PaymentView:
@@ -6800,6 +6818,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentView"
+        "409":
+          description: "An order it is for is cancelled, or owes less than it brings"
         "401":
           description: Not Authorized
         "403":

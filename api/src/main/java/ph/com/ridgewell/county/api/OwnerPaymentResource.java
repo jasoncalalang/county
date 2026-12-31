@@ -38,6 +38,9 @@ public class OwnerPaymentResource {
   @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = PaymentViews.Payment.class)))
+  @APIResponse(
+      responseCode = "409",
+      description = "An order it is for is cancelled, or owes less than it brings")
   public Response record(
       @PathParam("id") long id, @NotNull @Valid PaymentInputs.Payment input) {
     return Response.status(201)

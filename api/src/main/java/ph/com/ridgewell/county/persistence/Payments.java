@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.time.Instant;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.PaymentRecords;
+import ph.com.ridgewell.county.domain.PaymentRules;
 import ph.com.ridgewell.county.domain.Refusal;
 
 /** Writes the ledger of what resellers paid (ADR 0026), and nothing else does. */
@@ -16,6 +17,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 public class Payments {
   @Inject Clock clock;
   @Inject PaymentLists lists;
+  @Inject PaymentSplits splits;
   @Inject Tenants tenants;
 
   /** Records what a reseller paid and what of it is for which order: all of it or nothing. */
@@ -25,10 +27,11 @@ public class Payments {
     var caller = tenants.caller(subject);
     var reseller =
         Reseller.inTenant(caller.tenantId(), resellerId, NONE).orElseThrow(Refusal::notFound);
-    for (var line : draft.split())
-      SalesOrder.inTenant(caller.tenantId(), line.orderId(), null, NONE)
-          .orElseThrow(Refusal::notFound);
-    var payment = payment(caller, reseller, draft, Times.now(clock));
+    var orders = splits.orders(reseller, draft.split());
+    Instant at = Times.now(clock);
+    Refusal.within("paidOn", () -> PaymentRules.paidOn(draft.paidOn(), Quotes.today(at)));
+    splits.check(reseller, orders, draft.split());
+    var payment = payment(caller, reseller, draft, at);
     for (var line : draft.split()) allocate(payment, line);
     return lists.of(payment);
   }

@@ -43,6 +43,18 @@ public final class PaymentRecords {
   public record Allocation(
       long orderId, long orderNumber, BigDecimal amount, boolean counted, Instant at) {}
 
+  /** What is paid of an order, what is still to be paid of it, and how much of it that is. */
+  public record OrderMoney(BigDecimal paid, BigDecimal due, PaymentRules.State state) {
+    /** Of an order that comes to this, once so much is paid of it; nothing is of a cancelled one. */
+    public static OrderMoney of(BigDecimal total, BigDecimal paid, boolean cancelled) {
+      BigDecimal kept = cancelled ? BigDecimal.ZERO : paid;
+      return new OrderMoney(
+          kept.setScale(2),
+          PaymentRules.owes(total, kept, cancelled),
+          PaymentRules.state(total, kept, cancelled));
+    }
+  }
+
   /** That a payment was recorded by mistake, why, and who said so. */
   public record Void(String reason, Instant at, String byName) {}
 }

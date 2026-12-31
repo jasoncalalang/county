@@ -1,4 +1,6 @@
 import type { OpenReceivableView, OrderSummaryView, PaymentLineInput, PaymentMethod, ReceivableView } from "../api-types";
+import { manilaDate } from "../format";
+import { readPrice } from "./price";
 
 // The form that records what a reseller paid (plan PI16): what it holds, and how it proposes what the
 // money is for.
@@ -29,16 +31,60 @@ export interface PaymentForm {
 
 type PayableOrder = Pick<OrderSummaryView, "id" | "number" | "resellerId" | "deliveryDate" | "status" | "total" | "amountPaid" | "amountDue">;
 
-const notBuilt = (): never => {
-  throw new Error("Not built");
-};
+/** The most orders one payment may cover. */
+const MAX_ORDERS = 50;
 
-/* eslint-disable @typescript-eslint/no-unused-vars */
-export const proposeSplit = (amount: number, orders: OpenReceivableView[]): PaymentLineInput[] => notBuilt();
-export const forReseller = (receivable: ReceivableView): PaymentTarget => notBuilt();
-export const forOrder = (order: PayableOrder): PaymentTarget => notBuilt();
-export const newPayment = (target: PaymentTarget, now: Date): PaymentForm => notBuilt();
-export const withAmount = (form: PaymentForm, amount: string): PaymentForm => notBuilt();
-export const withLine = (form: PaymentForm, orderId: number, amount: string): PaymentForm => notBuilt();
-export const leftAsCredit = (form: PaymentForm): number => notBuilt();
-/* eslint-enable @typescript-eslint/no-unused-vars */
+const centavos = (pesos: number): number => Math.round(pesos * 100);
+
+/** Gives each order what it owes, in turn, until the money is used up. */
+function share(amount: number, orders: OpenReceivableView[]): PaymentLineInput[] {
+  let left = centavos(amount);
+  const lines: PaymentLineInput[] = [];
+  for (const { id, amountDue } of orders.slice(0, MAX_ORDERS)) {
+    const part = Math.min(left, centavos(amountDue));
+    if (part > 0) lines.push({ orderId: id, amount: part / 100 });
+    left -= part;
+  }
+  return lines;
+}
+
+/** What was delivered first is paid first; an order that is not delivered is no debt yet. */
+export function proposeSplit(amount: number, orders: OpenReceivableView[]): PaymentLineInput[] {
+  const delivered = orders.filter(({ status }) => status === "delivered");
+  return share(amount, delivered.sort((a, b) => a.deliveryDate.localeCompare(b.deliveryDate) || a.number - b.number));
+}
+
+/** Money from a reseller, for any of the orders that owe. */
+export function forReseller({ resellerId, orders }: ReceivableView): PaymentTarget {
+  return { resellerId, orders, starts: null, propose: (amount) => proposeSplit(amount, orders) };
+}
+
+/** Money for one order, delivered or not. An API of before payments does not say what is left of it. */
+export function forOrder({ id, number, resellerId, deliveryDate, status, total, amountPaid = 0, amountDue = total }: PayableOrder): PaymentTarget {
+  const order = { id, number, deliveryDate, status: status as OpenReceivableView["status"], total, amountPaid, amountDue };
+  return { resellerId, orders: [order], starts: amountDue, propose: (amount) => share(amount, [order]) };
+}
+
+const typed = (pesos: number): string => pesos.toFixed(2);
+
+export function newPayment(target: PaymentTarget, now: Date): PaymentForm {
+  const form: PaymentForm = { target, amount: "", method: "", reference: "", note: "", paidOn: manilaDate(now), split: {}, byHand: false };
+  return target.starts === null ? form : withAmount(form, typed(target.starts));
+}
+
+/** The form with another amount, shared again unless a person changed how. */
+export function withAmount(form: PaymentForm, amount: string): PaymentForm {
+  if (form.byHand) return { ...form, amount };
+  const lines = form.target.propose(readPrice(amount) ?? 0);
+  return { ...form, amount, split: Object.fromEntries(lines.map((line) => [line.orderId, typed(line.amount)])) };
+}
+
+export function withLine(form: PaymentForm, orderId: number, amount: string): PaymentForm {
+  return { ...form, split: { ...form.split, [orderId]: amount }, byHand: true };
+}
+
+/** What of the money is for no order, by what is typed so far. */
+export function leftAsCredit({ amount, split }: PaymentForm): number {
+  const read = (text: string) => centavos(readPrice(text) ?? 0);
+  return Math.max(0, Object.values(split).reduce((left, line) => left - read(line), read(amount))) / 100;
+}

@@ -11,6 +11,7 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** Changes of a business's branches against one another and against what is at them (plan PI15). */
@@ -79,6 +80,57 @@ class BranchConcurrencyTest {
     assertEquals(
         "409 This branch still has stock: bring every count and every lot to 0 first",
         said(answer));
+  }
+
+  /** Holds a branch and all that is at it and closes it, as a close does. */
+  private static BlockedRequest.Held closing(long tenant, long branch) {
+    return holder -> {
+      business(tenant).work(holder);
+      TestSql.rows(
+          holder,
+          "SELECT id FROM stock_level WHERE branch_id = ? ORDER BY id FOR UPDATE",
+          branch);
+      BranchFixtures.close(holder, branch);
+    };
+  }
+
+  // B-K1, second half, and the first of B-PR3
+  @Test
+  @TestSecurity(
+      user = "branch-closed-first",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-closed-first")})
+  void whatMovesTheStockOfABranchThatIsClosingWaitsAndIsRefused() throws Exception {
+    StockShop s;
+    long cebu;
+    List<Object> before;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "branch-closed-first");
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.stock(c, cebu, s.loose(), "0");
+      before = ProductionApi.stored(c, s);
+    }
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            closing(s.tenant(), cebu),
+            true,
+            List.of(
+                () ->
+                    StockApi.adjust(
+                        s.loose(),
+                        StockApi.at(
+                            cebu,
+                            StockApi.adjustment("received", "2", null, UUID.randomUUID()))),
+                () ->
+                    ProductionApi.record(
+                        StockApi.at(cebu, ProductionApi.made(s.loose(), "2")))));
+    assertEquals(
+        List.of("409 This branch is closed", "409 This branch is closed"),
+        answers.stream().map(BranchConcurrencyTest::said).toList());
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, ProductionApi.stored(c, s));
+    }
   }
 
   // B-K2

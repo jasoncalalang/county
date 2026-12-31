@@ -41,10 +41,11 @@ export default function PaymentsPage() {
     reloadReceivable();
     payments.reload();
   }
-  /** Saved or not, all of it is read again: a save whose answer was lost may be kept. */
+  /** Saved or not, all of it is read again: a save whose answer was lost may be kept. An answer can come
+   * after its dialog was closed, and another may be open by then: that one stays. */
   function close() {
-    setTarget(null);
-    setVoiding(null);
+    setTarget((now) => (now === target ? null : now));
+    setVoiding((now) => (now === voiding ? null : now));
     reload();
   }
 

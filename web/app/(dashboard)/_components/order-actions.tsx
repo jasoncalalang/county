@@ -63,14 +63,16 @@ export function useOrderActions(onUpdated: (order: OrderView) => void, offers: (
   const post = (order: Order, action: "confirm" | "cancel", done: string) => run(order, done, () => api.post<OrderView>(`/orders/${order.id}/${action}`));
   const deliver = (order: Order) => run(order, "delivered", () => deliverOrder(api, order.id));
 
+  /** Its form opens over no dialog that was opened while it was saved: the order offers "Record payment" too. */
   async function deliverAndPay(order: Order) {
     const delivered = await deliver(order);
-    if (delivered && paymentState(delivered) !== "paid") setAsk({ kind: "pay", order: delivered });
+    if (delivered && paymentState(delivered) !== "paid") setAsk((now) => now ?? { kind: "pay", order: delivered });
   }
 
-  function endPayment({ order }: NonNullable<Ask>) {
-    setAsk(null);
-    void readAgain(order, "Could not load the order, reload the page");
+  /** A save can answer after its form was closed, and another dialog may be open by then: that one stays. */
+  function endPayment(ended: NonNullable<Ask>) {
+    setAsk((now) => (now === ended ? null : now));
+    void readAgain(ended.order, "Could not load the order, reload the page");
   }
 
   function buttons(order: Order) {

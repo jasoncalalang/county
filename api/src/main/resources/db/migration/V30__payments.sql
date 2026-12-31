@@ -55,6 +55,7 @@ CREATE TABLE payment_allocation (
 );
 CREATE INDEX payment_allocation_order ON payment_allocation (tenant_id, order_id);
 CREATE INDEX payment_allocation_payment ON payment_allocation (tenant_id, payment_id);
+CREATE INDEX payment_allocation_reseller ON payment_allocation (tenant_id, reseller_id);
 
 -- A payment recorded by mistake: it stays, and counts for nothing. Once, and always for a reason.
 CREATE TABLE payment_void (

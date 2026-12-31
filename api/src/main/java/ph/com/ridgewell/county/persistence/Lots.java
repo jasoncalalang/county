@@ -43,9 +43,9 @@ public class Lots {
   /** Adds goods to the lot of a code and a date, which is made when it is new. */
   @Transactional
   public Outcome receive(
-      String subject, long variantId, Requests.NamedBranch branch, Requests.LotReceipt input) {
+      String subject, long variantId, long branchId, Requests.LotReceipt input) {
     var caller = tenants.caller(subject);
-    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
+    var place = new Place(variantId, branches.inTenant(caller.tenantId(), branchId));
     var product = moves.productOf(caller.tenantId(), variantId);
     var reason =
         StockRules.Reason.byHand(input.reason())
@@ -70,9 +70,9 @@ public class Lots {
   /** Puts goods on hand that are in no lot into the lot of a code and a date: nothing comes in. */
   @Transactional
   public Outcome sort(
-      String subject, long variantId, Requests.NamedBranch branch, Requests.LotSort input) {
+      String subject, long variantId, long branchId, Requests.LotSort input) {
     var caller = tenants.caller(subject);
-    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
+    var place = new Place(variantId, branches.inTenant(caller.tenantId(), branchId));
     var product = moves.productOf(caller.tenantId(), variantId);
     boolean fractional = moves.fractional(product);
     var quantity =

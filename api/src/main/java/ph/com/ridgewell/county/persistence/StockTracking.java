@@ -108,7 +108,8 @@ public class StockTracking {
     for (int i = 0; i < counts.size(); i++) {
       var count = counts.get(i);
       var place =
-          new Place(count.variantId(), branches.at(product.tenantId, count.branch()));
+          new Place(
+              count.variantId(), branches.inTenant(product.tenantId, count.branchId()));
       try {
         var total = StockRules.total(count.counted(), fractional);
         if (counted.put(place, new Counted(total, count.expectedCommitted())) != null)

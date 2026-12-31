@@ -103,7 +103,7 @@ class Branches {
   }
 
   /** A branch of the business by its id; 404 for any other. No row is loaded. */
-  private static long inTenant(long tenantId, long id) {
+  long inTenant(long tenantId, long id) {
     return Branch.getEntityManager()
         .createQuery("select b.id from Branch b where b.tenantId = ?1 and b.id = ?2", Long.class)
         .setParameter(1, tenantId)

@@ -57,8 +57,6 @@ public final class BranchInputs {
 
   static final String OF_THE_OPEN = "Of which branch, a closed one too; left out for every open one";
 
-  static final String OR_THE_FIRST = "Where; left out for the first branch of the business";
-
   /** The branch of a body that may leave it out, null then. */
   static Requests.NamedBranch named(Long branchId) {
     return new Requests.NamedBranch(Optional.ofNullable(branchId));
@@ -66,7 +64,7 @@ public final class BranchInputs {
 
   /**
    * A branch as a number and nothing else. Jackson's own reading takes empty text for a number left
-   * out, and that would mean the first branch.
+   * out, and that would mean the only branch.
    */
   static class Id extends StdScalarDeserializer<Long> {
     Id() {

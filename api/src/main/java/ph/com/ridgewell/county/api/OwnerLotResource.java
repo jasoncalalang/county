@@ -93,7 +93,7 @@ public class OwnerLotResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotReceipt input) {
     return moved(
         lots.receive(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
+            subject(), variantId, input.branchId(), input.toRequest()));
   }
 
   @Requires(Access.MEMBER)
@@ -115,7 +115,7 @@ public class OwnerLotResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotSort input) {
     return moved(
         lots.sort(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
+            subject(), variantId, input.branchId(), input.toRequest()));
   }
 
   @Requires(Access.MEMBER)

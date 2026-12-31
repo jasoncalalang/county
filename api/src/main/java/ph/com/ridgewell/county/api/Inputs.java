@@ -209,15 +209,11 @@ public final class Inputs {
    */
   public record OpeningCount(
       @NotNull @Positive Long variantId,
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull BigDecimal counted,
       @NotNull @DecimalMin("0") @Digits(integer = 11, fraction = 3) BigDecimal expectedCommitted) {
     Requests.OpeningCount toRequest() {
-      return new Requests.OpeningCount(
-          variantId, BranchInputs.named(branchId), counted, expectedCommitted);
+      return new Requests.OpeningCount(variantId, branchId, counted, expectedCommitted);
     }
   }
 
@@ -226,10 +222,7 @@ public final class Inputs {
    * the product's unit and on what is on hand: {@code StockRules} has them.
    */
   public record StockAdjustment(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull
           @Schema(
               enumeration = {"received", "returned", "damaged", "spoiled", "lost", "own_use"})
@@ -247,10 +240,7 @@ public final class Inputs {
    * says that one of them is there and which dates are taken.
    */
   public record LotReceipt(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull @Schema(enumeration = {"received", "returned"}) String reason,
       @NotNull BigDecimal quantity,
       @Size(max = LotRules.MAX_CODE) @Storable String code,
@@ -270,10 +260,7 @@ public final class Inputs {
 
   /** Goods on hand put into a lot, named as {@link LotReceipt} names it. */
   public record LotSort(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull BigDecimal quantity,
       @Size(max = LotRules.MAX_CODE) @Storable String code,
       @Schema(
@@ -321,10 +308,7 @@ public final class Inputs {
    * counted. {@code StockRules} has the bounds of the count.
    */
   public record StockCount(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull BigDecimal counted,
       @NotNull @Digits(integer = 11, fraction = 3) BigDecimal expectedOnHand,
       @Size(max = StockRules.MAX_NOTE) @Storable String note,
@@ -347,10 +331,7 @@ public final class Inputs {
 
   /** How little available is a reason to order again, or null for no reorder point. */
   public record ReorderPoint(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @Schema(nullable = true) BigDecimal reorderPoint) {}
 
   /** The message of an import with too few or too many rows. */

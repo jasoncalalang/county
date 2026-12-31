@@ -744,13 +744,15 @@ components:
           format: date-time
     LotReceipt:
       type: object
+      required:
+      - branchId
+      - reason
+      - quantity
+      - idempotencyKey
       properties:
         branchId:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int64
-          description: Where; left out for the first branch of the business
           exclusiveMinimum: 0
         reason:
           type: string
@@ -773,10 +775,6 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
-      required:
-      - reason
-      - quantity
-      - idempotencyKey
     LotRemoval:
       type: object
       required:
@@ -800,13 +798,14 @@ components:
           $ref: "#/components/schemas/UUID"
     LotSort:
       type: object
+      required:
+      - branchId
+      - quantity
+      - idempotencyKey
       properties:
         branchId:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int64
-          description: Where; left out for the first branch of the business
           exclusiveMinimum: 0
         quantity:
           type: number
@@ -824,9 +823,6 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
-      required:
-      - quantity
-      - idempotencyKey
     LotView:
       description: Goods of a variant with one code and one expiry date
       type: object
@@ -1006,6 +1002,7 @@ components:
       type: object
       required:
       - variantId
+      - branchId
       - counted
       - expectedCommitted
       properties:
@@ -1014,11 +1011,8 @@ components:
           format: int64
           exclusiveMinimum: 0
         branchId:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int64
-          description: Where; left out for the first branch of the business
           exclusiveMinimum: 0
         counted:
           type: number
@@ -2646,13 +2640,12 @@ components:
           description: "By product, then by variant"
     ReorderPoint:
       type: object
+      required:
+      - branchId
       properties:
         branchId:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int64
-          description: Where; left out for the first branch of the business
           exclusiveMinimum: 0
         reorderPoint:
           type:
@@ -2963,13 +2956,15 @@ components:
           description: "What they come to, in pesos"
     StockAdjustment:
       type: object
+      required:
+      - branchId
+      - reason
+      - quantity
+      - idempotencyKey
       properties:
         branchId:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int64
-          description: Where; left out for the first branch of the business
           exclusiveMinimum: 0
         reason:
           type: string
@@ -2987,10 +2982,6 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
-      required:
-      - reason
-      - quantity
-      - idempotencyKey
     StockChangeView:
       description: "What a movement left, and the movement"
       type: object
@@ -3001,13 +2992,15 @@ components:
           $ref: "#/components/schemas/StockMovementView"
     StockCount:
       type: object
+      required:
+      - branchId
+      - counted
+      - expectedOnHand
+      - idempotencyKey
       properties:
         branchId:
-          type:
-          - integer
-          - "null"
+          type: integer
           format: int64
-          description: Where; left out for the first branch of the business
           exclusiveMinimum: 0
         counted:
           type: number
@@ -3019,10 +3012,6 @@ components:
           maxLength: 200
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
-      required:
-      - counted
-      - expectedOnHand
-      - idempotencyKey
     StockMovementView:
       type: object
       description: One change of a variant's stock

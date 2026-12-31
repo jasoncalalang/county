@@ -166,7 +166,7 @@ public class OwnerStockResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockAdjustment input) {
     return moved(
         stock.adjust(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
+            subject(), variantId, input.branchId(), input.toRequest()));
   }
 
   @Requires(Access.MEMBER)
@@ -183,7 +183,7 @@ public class OwnerStockResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockCount input) {
     return moved(
         stock.count(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
+            subject(), variantId, input.branchId(), input.toRequest()));
   }
 
   @Requires(Access.OWNER)
@@ -193,7 +193,7 @@ public class OwnerStockResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.ReorderPoint input) {
     return StockViews.row(
         stock.reorderPoint(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.reorderPoint()));
+            subject(), variantId, input.branchId(), input.reorderPoint()));
   }
 
   private static Response moved(Stock.Outcome outcome) {

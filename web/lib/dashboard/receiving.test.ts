@@ -282,8 +282,9 @@ describe("saving what came", () => {
 
   it("puts what the API refuses of a line under the field of that line", async () => {
     const both = { lines: [...sends(9, 100).lines, ...sends(4, 0).lines] };
-    const refused = async (errors: Record<string, string>) => {
-      const answer = await savePurchaseReceipt(answering(refusal(422, "Check", errors)).api, keys(), order(), both);
+    const byLot = order({ lines: [flour({ lotsTracked: true }), casing({ lotsTracked: true })] });
+    const refused = async (errors: Record<string, string>, shown = byLot) => {
+      const answer = await savePurchaseReceipt(answering(refusal(422, "Check", errors)).api, keys(), shown, both);
       return answer.kind === "refused" ? answer.errors : answer.kind;
     };
     expect(await refused({ "lines[1].lotCode": "Give a lot code or an expiry date" })).toEqual({ lines: { 4: { code: "Give a lot code or an expiry date" } } });
@@ -293,6 +294,8 @@ describe("saving what came", () => {
     expect(await refused({ "lines[0].lineId": "This item and lot are already on another line" })).toEqual({ lines: { 9: { quantity: "This item and lot are already on another line" } } });
     expect(await refused({ "lines[7].lotCode": "Not here" })).toEqual({ form: "Not here" });
     expect(await refused({ constructor: "Not a field" })).toEqual({ form: "Not a field" });
+    // The lots were turned on since the form was opened: it has no field for one.
+    expect(await refused({ "lines[1].lotCode": "Give a lot code or an expiry date" }, order())).toEqual({ form: "Give a lot code or an expiry date" });
   });
 
   it("says that it is not there, and nothing on the way to sign-in", async () => {

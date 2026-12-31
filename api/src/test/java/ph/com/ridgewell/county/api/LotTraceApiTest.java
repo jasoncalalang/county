@@ -91,7 +91,8 @@ class LotTraceApiTest {
         .body("variantLabel", is("250 g"))
         .body("unitName", is("Pack"))
         .body("createdAt", is("2027-02-14T02:00:00Z"))
-        .body("size()", is(13));
+        .body("alsoAt", hasSize(0))
+        .body("size()", is(14));
     LotApi.movements(lot, "")
         .then()
         .statusCode(200)
@@ -274,5 +275,52 @@ class LotTraceApiTest {
         .body("items.purchaseOrderId", contains(is((int) order), nullValue()))
         .body("items.purchaseOrderNumber", contains(is(1), nullValue()))
         .body("items.supplierName", contains(is("Acme"), nullValue()));
+  }
+
+  // Plan PI15, C-L1
+  @Test
+  @TestSecurity(
+      user = "lot-trace-transfer",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-trace-transfer")})
+  void aLotSaysWhichTransferItCameByAndFromWhere() throws SQLException {
+    long small;
+    long main;
+    long cebu;
+    long here;
+    try (Connection c = source.getConnection()) {
+      var s = StockShop.make(c, "lot-trace-transfer");
+      small = s.small();
+      main = BranchFixtures.first(c, s.tenant());
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.stock(c, main, small, "0");
+      StockShop.lots(c, s.tocino());
+      here =
+          StockShop.lotAt(
+              c, BranchFixtures.level(c, main, small), "A1", "2027-02-20", "10");
+    }
+    int transfer =
+        TransferApi.sendLots(main, cebu, TransferApi.lotLine(here, "4"))
+            .then()
+            .statusCode(201)
+            .extract()
+            .path("id");
+    LotApi.movements(here, "")
+        .then()
+        .statusCode(200)
+        .body("items.reason", contains("transfer_out", "received"))
+        .body("items.transferId", contains(is(transfer), nullValue()))
+        .body("items.otherBranchId", contains(is((int) cebu), nullValue()));
+    long there = LotApi.lot(here).jsonPath().getLong("alsoAt[0].lotId");
+    LotApi.movements(there, "")
+        .then()
+        .statusCode(200)
+        .body("items.reason", contains("transfer_in"))
+        .body("items.transferId", contains(transfer))
+        .body("items.otherBranchId", contains((int) main));
+    // The variant's history says it too, at each branch.
+    StockApi.movements(small, "?limit=2")
+        .then()
+        .body("items.otherBranchId", contains((int) main, (int) cebu));
   }
 }

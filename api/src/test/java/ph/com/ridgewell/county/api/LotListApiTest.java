@@ -16,6 +16,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
@@ -122,5 +123,56 @@ class LotListApiTest {
         .body("level.branchId", is((int) main))
         .body("lot.branchId", is((int) main))
         .body("movement.branchId", is((int) main));
+  }
+
+  // Plan PI15, C-L1: what is asked when goods are bad, so an emptied lot and a closed branch count.
+  @Test
+  @TestSecurity(
+      user = "lot-also-at",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-also-at")})
+  void aLotSaysAtWhichOtherBranchesItsCodeAndExpiryAre() throws SQLException {
+    clock.pin(manila("2027-02-14T10:00:00"));
+    long atMain;
+    long atCebu;
+    long iloilo;
+    long here;
+    long inCebu;
+    long inIloilo;
+    long undated;
+    long undatedInCebu;
+    try (Connection c = source.getConnection()) {
+      var s = StockShop.make(c, "lot-also-at");
+      atMain = BranchFixtures.first(c, s.tenant());
+      atCebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.stock(c, atMain, s.small(), "0");
+      StockShop.lots(c, s.tocino());
+      iloilo = BranchFixtures.open(c, s.tenant(), List.of("Iloilo")).getFirst();
+      long main = BranchFixtures.level(c, atMain, s.small());
+      long cebu = BranchFixtures.level(c, atCebu, s.small());
+      here = StockShop.lotAt(c, main, "A1", "2027-02-20", "3");
+      inIloilo =
+          StockShop.lotAt(
+              c, BranchFixtures.level(c, iloilo, s.small()), "A1", "2027-02-20", "0");
+      inCebu = StockShop.lotAt(c, cebu, "a1", "2027-02-20", "2");
+      undated = StockShop.lotAt(c, main, "A1", null, "1");
+      undatedInCebu = StockShop.lotAt(c, cebu, "A1", null, "1");
+      StockShop.lotAt(c, cebu, "A1", "2027-02-21", "1");
+      StockShop.lotAt(c, cebu, "A2", "2027-02-20", "1");
+      StockShop.lotAt(c, BranchFixtures.level(c, atCebu, s.plain()), "A1", "2027-02-20", "1");
+      BranchFixtures.close(c, iloilo);
+    }
+    LotApi.lot(here)
+        .then()
+        .statusCode(200)
+        .body("branchId", is((int) atMain))
+        .body("alsoAt.branchId", contains((int) atCebu, (int) iloilo))
+        .body("alsoAt.lotId", contains((int) inCebu, (int) inIloilo))
+        .body("alsoAt.onHand", contains(2, 0))
+        .body("alsoAt[0].size()", is(3));
+    LotApi.lot(inCebu).then().body("alsoAt.lotId", contains((int) here, (int) inIloilo));
+    LotApi.lot(undated).then().body("alsoAt.lotId", contains((int) undatedInCebu));
+    // The list of what expires is of every branch as it is, and does not say it.
+    LotApi.expiring("").then().statusCode(200).body("items[0].size()", is(13));
   }
 }

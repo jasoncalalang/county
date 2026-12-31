@@ -94,7 +94,7 @@ export async function movableAt(get: Get, branchId: number): Promise<Movable[]> 
   const [stock, products] = await Promise.all([loadRows<StockRowView>(get, "/stock", { branchId }, Infinity), loadRows<ProductView>(get, "/products", {}, Infinity)]);
   const fractional = new Set(products.items.filter((product) => product.fractional).map(({ id }) => id));
   return stock.items
-    .filter(({ onHand, lotsTracked }) => onHand > 0 || lotsTracked)
+    .filter(({ onHand, withoutLot }) => onHand > 0 || (withoutLot ?? onHand) < onHand)
     .map((row) => ({
       variantId: row.id,
       name: stockName(row),

@@ -7,7 +7,7 @@ const MAX_REFERENCE = 40;
 const three = (n) => Math.round(n * 1000) / 1000;
 
 /** `of` answers a purchase order's supplier by name and closes it, `stock` is what fake-stock.mjs does with what came. */
-export function fakeReceiving(db, { send, problem, field, pageOf, now, actor, of, stock }) {
+export function fakeReceiving(db, { send, problem, field, pageOf, now, actor, branches, of, stock }) {
   const received = (order, lineId) => three(order.receipts.flatMap(({ lines }) => lines).filter((line) => line.lineId === lineId).reduce((sum, line) => sum + line.baseQuantity, 0));
   const outstanding = (order, line) => three(Math.max(0, line.baseQuantity - received(order, line.id)));
   function progress(order) {
@@ -16,7 +16,7 @@ export function fakeReceiving(db, { send, problem, field, pageOf, now, actor, of
   }
   const receipts = (order) => order.receipts.map((receipt) => Object.fromEntries(Object.entries(receipt).filter(([name]) => name !== "key")));
   const productOf = (variantId) => db().products.find((p) => p.variants.some((v) => v.id === variantId));
-  const rowView = (order) => ({ id: order.id, number: order.number, supplierName: of.supplierName(order), expectedOn: order.expectedOn, progress: progress(order) });
+  const rowView = (order) => ({ id: order.id, number: order.number, branchId: order.branchId, supplierName: of.supplierName(order), expectedOn: order.expectedOn, progress: progress(order) });
   function lineView(order, { id, variantId, productName, variantLabel, unitName, contains, baseUnitName, baseQuantity }) {
     const product = productOf(variantId);
     const line = { id, variantId, productId: product.id, productName, variantLabel, unitName, contains, baseUnitName, baseFractional: product.fractional, ordered: baseQuantity };
@@ -43,7 +43,7 @@ export function fakeReceiving(db, { send, problem, field, pageOf, now, actor, of
     const bad = amountProblem(line.baseQuantity, productOf(ordered.variantId), 0.001);
     if (bad) return field(res, `${at}baseQuantity`, bad), null;
     const purchase = { id: order.id, number: order.number, supplierName: of.supplierName(order) };
-    return stock.received(res, ordered.variantId, { quantity: line.baseQuantity, lotCode: line.lotCode, expiresOn: line.expiresOn, at }, purchase);
+    return stock.received(res, ordered.variantId, order.branchId, { quantity: line.baseQuantity, lotCode: line.lotCode, expiresOn: line.expiresOn, at }, purchase);
   }
 
   function receive(res, order, { reference: typed = "", lines: sent = [], idempotencyKey }) {
@@ -74,11 +74,15 @@ export function fakeReceiving(db, { send, problem, field, pageOf, now, actor, of
     /** What the owner's view of a purchase order has of what came. */
     ofOrder: (order) => ({ progress: progress(order), receipts: receipts(order), lines: order.lines.map((line) => ({ ...line, received: received(order, line.id), outstanding: outstanding(order, line) })) }),
     /** What is still to come of a variant. */
-    onOrder: (variantId) =>
-      three(db().purchases.filter(({ status }) => status === "ordered").flatMap((order) => order.lines.filter((line) => line.variantId === variantId).map((line) => outstanding(order, line))).reduce((sum, each) => sum + each, 0)),
+    onOrder: (variantId, branchId) =>
+      three(db().purchases.filter((order) => order.branchId === branchId && order.status === "ordered").flatMap((order) => order.lines.filter((line) => line.variantId === variantId).map((line) => outstanding(order, line))).reduce((sum, each) => sum + each, 0)),
     answer(method, res, url, path, input) {
       const [, id, receiptsOf] = RECEIVING.exec(path);
-      if (!id) return pageOf(res, url, db().purchases.filter(({ status }) => status === "ordered"), LIST);
+      if (!id) {
+        const branch = branches.named(res, url);
+        const at = branch !== null && branches.listed(branch);
+        return at && pageOf(res, url, db().purchases.filter((order) => at.includes(order.branchId) && order.status === "ordered"), LIST);
+      }
       const order = db().purchases.find((each) => each.id === Number(id));
       if (receiptsOf && order) return receive(res, order, input);
       return ["ordered", "closed"].includes(order?.status) ? send(res, 200, view(order)) : problem(res, 404, "Not found");

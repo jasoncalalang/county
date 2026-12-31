@@ -3,6 +3,7 @@
 // Owner calls need any bearer token: the dashboard's Google sign-in cannot run in a test.
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
+import { fakeBranches, oneBranch } from "./fake-branches.mjs";
 import { fakeProduction } from "./fake-production.mjs";
 import { fakePurchasing } from "./fake-purchasing.mjs";
 import { fakeRecipes } from "./fake-recipes.mjs";
@@ -18,7 +19,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], cutoffs: {}, blackouts: [], nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [] };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], branches: oneBranch(), nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [] };
 }
 reset();
 
@@ -34,31 +35,35 @@ const clockNow = () => db.pinnedNow ?? Date.now();
 
 /**
  * Tomorrow in Manila, then the next delivery day that is not a day without delivery. A reseller's own
- * days limit the business's; with none in common they follow the business's (plan PI7). No cut-off
+ * days limit their branch's; with none in common they follow the branch's (plans PI7 and PI15). No cut-off
  * logic: good enough for a fake. A test can pin the clock it reads.
  */
-function deliveryDate(days = db.tenant.deliveryDays, reseller = null) {
+function deliveryDate(days, blackouts, reseller = null) {
   const own = (reseller?.deliveryDays ?? []).filter((day) => days.includes(day));
   const effective = own.length ? own : days;
   const manila = new Date(clockNow() + 8 * 3600_000);
-  for (let i = 1; i <= 7 * (db.blackouts.length + 1) + 1; i += 1) {
+  for (let i = 1; i <= 7 * (blackouts.length + 1) + 1; i += 1) {
     const d = new Date(Date.UTC(manila.getUTCFullYear(), manila.getUTCMonth(), manila.getUTCDate() + i));
     const iso = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
     const date = d.toISOString().slice(0, 10);
-    if (effective.includes(iso) && !db.blackouts.some((b) => b.date === date)) return date;
+    if (effective.includes(iso) && !blackouts.some((b) => b.date === date)) return date;
   }
 }
-/** A reseller as an API from before the delivery calendar sends it: with no days. */
-const withoutDays = (r) => Object.fromEntries(Object.entries(r).filter(([key]) => key !== "deliveryDays"));
+/** A reseller as an API from before the delivery calendar sends it: with no days, and at no branch. */
+const withoutDays = (r) => Object.fromEntries(Object.entries(r).filter(([key]) => !["deliveryDays", "branchId"].includes(key)));
 /** The delivery date of an order this reseller places now. */
-const dateFor = (reseller) => deliveryDate(db.tenant.deliveryDays, reseller);
+const calendarFor = (reseller) => branches.calendarOf(branches.byId(reseller.branchId));
+const dateFor = (reseller) => {
+  const { deliveryDays, blackouts } = calendarFor(reseller);
+  return deliveryDate(deliveryDays, blackouts, reseller);
+};
 /** Today's weekday in Manila, 1 Monday to 7 Sunday. */
 const manilaWeekday = () => {
   const day = new Date(clockNow() + 8 * 3600_000).getUTCDay();
   return day === 0 ? 7 : day;
 };
-/** The cut-off that applies today: the weekday's own, else this one (`16:00` or `16:00:00`). */
-const cutoffToday = (cutoff) => db.cutoffs[manilaWeekday()] ?? `${cutoff.slice(0, 5)}:00`;
+/** The cut-off that applies today at a branch: the weekday's own, else this one (`16:00` or `16:00:00`). */
+const cutoffToday = ({ cutoffs }, cutoff) => cutoffs[manilaWeekday()] ?? `${cutoff.slice(0, 5)}:00`;
 
 function send(res, status, body) {
   res.writeHead(status, { "content-type": status >= 400 ? "application/problem+json" : "application/json" });
@@ -102,6 +107,10 @@ const OWNER_ONLY = [
   ["POST", /^\/resellers\/\d+\/(block|unblock)$/],
   ["PUT", /^\/settings$/],
   ["PUT", /^\/settings\/order-window$/],
+  ["POST", /^\/branches$/],
+  ["PUT", /^\/branches\/\d+$/],
+  ["POST", /^\/branches\/\d+\/close$/],
+  ["PUT", /^\/resellers\/\d+\/branch$/],
   ["GET", /^\/staff$/],
   ["POST", /^\/staff\/invitations$/],
   ["DELETE", /^\/staff\/invitations\/\d+$/],
@@ -277,7 +286,9 @@ function events(o, viewer) {
   }));
 }
 function orderView(o, viewer = "owner") {
-  return { ...o, resellerName: resellerName(o), lines: o.lines.map(lineView), events: events(o, viewer) };
+  const view = { ...o, resellerName: resellerName(o), lines: o.lines.map(lineView), events: events(o, viewer) };
+  delete view.branchId;
+  return view;
 }
 function summary(o) {
   const { id, number, resellerId, placedAt, deliveryDate, status, total, paid, note } = o;
@@ -326,14 +337,14 @@ const twoYearsAfter = (date) => {
   return new Date(Date.UTC(year + 2, month - 1, Math.min(day, last))).toISOString().slice(0, 10);
 };
 /** The calendar as the owner reads it: cut-offs by weekday, days without delivery from today on with their open orders. */
-const calendarView = () => ({
-  cutoffs: Object.entries(db.cutoffs)
+const calendarView = ({ id, cutoffs, blackouts }) => ({
+  cutoffs: Object.entries(cutoffs)
     .map(([day, cutoff]) => ({ day: Number(day), cutoff }))
     .sort((a, b) => a.day - b.day),
-  blackouts: db.blackouts
+  blackouts: blackouts
     .filter((b) => b.date >= manilaToday())
     .sort((a, b) => (a.date < b.date ? -1 : 1))
-    .map((b) => ({ ...b, openOrders: db.orders.filter((o) => o.deliveryDate === b.date && (o.status === "placed" || o.status === "confirmed")).length })),
+    .map((b) => ({ ...b, openOrders: db.orders.filter((o) => o.branchId === id && o.deliveryDate === b.date && (o.status === "placed" || o.status === "confirmed")).length })),
 });
 const quoteStatus = (q) => (q.status === "sent" && manilaToday() > q.expiresOn ? "expired" : q.status);
 function quoteSummary(q) {
@@ -579,6 +590,8 @@ const QUOTE_LIST = {
   legacy: (a, b) => b.id - a.id,
 };
 const actor = () => (db.role === "staff" ? { actorName: STAFF_NAME, actorRole: "staff" } : { actorName: OWNER_NAME, actorRole: "owner" });
+const audited = (entry) => recordAudit({ actorName: OWNER_NAME, ...entry });
+const branches = fakeBranches(() => db, { send, problem, field, audit: audited, held: (id) => stock.held(id) });
 const stock = fakeStock(() => db, {
   send,
   problem,
@@ -587,13 +600,14 @@ const stock = fakeStock(() => db, {
   now,
   today: manilaToday,
   actor,
-  audit: (entry) => recordAudit({ actorName: OWNER_NAME, ...entry }),
+  audit: audited,
+  branches,
   resellerName,
   baseQuantity,
-  onOrder: (variantId) => purchasing.onOrder(variantId),
+  onOrder: (variantId, branchId) => purchasing.onOrder(variantId, branchId),
 });
-const recipes = fakeRecipes(() => db, { send, problem, field, there: stock.there });
-const production = fakeProduction(() => db, { send, problem, field, pageOf, now, actor, recipes, stock });
+const recipes = fakeRecipes(() => db, { send, problem, field, branches, there: stock.there });
+const production = fakeProduction(() => db, { send, problem, field, pageOf, now, actor, branches, recipes, stock });
 const purchasing = fakePurchasing(() => db, {
   send,
   problem,
@@ -601,8 +615,9 @@ const purchasing = fakePurchasing(() => db, {
   pageOf,
   now,
   actor,
+  branches,
   stock,
-  audit: (entry) => recordAudit({ actorName: OWNER_NAME, ...entry }),
+  audit: audited,
   lineTotal,
   sumTotals,
 });
@@ -612,6 +627,7 @@ const pesos = (n) => Math.round(n * 100) / 100;
 const AUDIT_AREA = [
   [/^(product|variant|price_tier|tier_price|unit|selling_unit|stock_tracking|lot|lot_tracking|reorder_point)_/, "catalog"],
   [/^reseller_/, "resellers"],
+  [/^branch_/, "settings"],
   [/^((settings|order_window|day_cutoffs)_changed|delivery_blackout_(set|removed))$/, "settings"],
   [/^staff_/, "staff"],
   [/^quote_/, "quotes"],
@@ -629,6 +645,7 @@ const recordAudit = (e) =>
     productName: e.productName ?? null,
     tierName: e.tierName ?? null,
     resellerName: e.resellerName ?? null,
+    branchId: e.branchId ?? null,
     quoteNumber: e.quoteNumber ?? null,
     staffName: e.staffName ?? null,
     unitName: e.unitName ?? null,
@@ -888,9 +905,9 @@ function addNotForSale(res, input) {
   product.sellingUnits[0].active = false;
   return send(res, 201, productView(product));
 }
-function addReseller(name, mobile) {
+function addReseller(name, mobile, branchId) {
   const t = token();
-  const r = { id: db.nextId++, name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null, deliveryDays: [] };
+  const r = { id: db.nextId++, name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null, deliveryDays: [], branchId };
   db.resellers.push(r);
   return r;
 }
@@ -922,14 +939,16 @@ const IMPORT_RULES = {
   },
 };
 /** All the rows or none, once for each key: a key that was used gets its first answer again. */
-function importRows(res, kind, { idempotencyKey, rows }) {
+function importRows(res, kind, { idempotencyKey, rows, branchId }) {
   const seen = db.imports.get(idempotencyKey);
   if (seen) return seen.kind === kind ? send(res, 200, seen.answer) : problem(res, 409, "Idempotency key already used");
   const errors = IMPORT_RULES[kind](rows);
   if (Object.keys(errors).length) return problem(res, 422, "Check the submitted fields", errors);
+  const branch = kind === "resellers" ? branches.joined(res, { branchId }) : branches.first();
+  if (!branch) return undefined;
   for (const row of rows) {
     if (kind === "products") addProduct(row, unitNamed(row));
-    else addReseller(row.name, normalMobile(row.mobile));
+    else addReseller(row.name, normalMobile(row.mobile), branch.id);
   }
   const answer = { created: rows.length };
   db.imports.set(idempotencyKey, { kind, answer });
@@ -1025,12 +1044,13 @@ createServer(async (req, res) => {
       const input = await body(req);
       if (q.acceptedOrderId) return send(res, 200, orderView(db.orders.find((o) => o.id === q.acceptedOrderId), "reseller"));
       if (quoteStatus(q) !== "sent") return problem(res, 409, `Quote is now ${quoteStatus(q)}`);
-      const short = stock.short(q.lines);
+      const short = stock.short(q.lines, reseller.branchId);
       if (short) return problem(res, 422, "Check the submitted fields", short);
       const order = {
         id: db.nextId++,
         number: db.nextNumber++,
         resellerId: reseller.id,
+        branchId: reseller.branchId,
         placedAt: now(),
         deliveryDate: dateFor(reseller),
         status: "placed",
@@ -1072,7 +1092,7 @@ createServer(async (req, res) => {
           businessName: db.tenant.name,
           resellerName: reseller.name,
           deliveryDate: dateFor(reseller),
-          cutoff: cutoffToday(db.tenant.cutoff),
+          cutoff: cutoffToday(calendarFor(reseller), calendarFor(reseller).cutoff),
           orderingOpen: window.open,
           opensAt: window.opensAt,
           closesAt: window.closesAt,
@@ -1118,6 +1138,7 @@ createServer(async (req, res) => {
           id: db.nextId++,
           number: db.nextNumber++,
           resellerId: reseller.id,
+          branchId: reseller.branchId,
           placedAt: now(),
           deliveryDate: dateFor(reseller),
           status: "placed",
@@ -1181,13 +1202,21 @@ createServer(async (req, res) => {
       const days = url.searchParams.getAll("deliveryDays").map(Number);
       if (!days.length) return field(res, "deliveryDays", "Choose at least one delivery day");
       // An API from before the delivery calendar answers no cut-off.
-      const preview = { deliveryDate: deliveryDate(days), timeZone: "Asia/Manila" };
-      return send(res, 200, db.legacy ? preview : { ...preview, cutoff: cutoffToday(cutoff) });
+      const branch = branches.named(res, url);
+      if (branch === null) return;
+      const calendar = branch ?? branches.first();
+      const preview = { deliveryDate: deliveryDate(days, calendar.blackouts), timeZone: "Asia/Manila" };
+      return send(res, 200, db.legacy ? preview : { ...preview, cutoff: cutoffToday(calendar, cutoff) });
     }
     if (!db.tenant) return problem(res, 404, "Not found");
     // The delivery calendar (plan PI7); an API from before it has none of these paths.
     if (db.legacy && /^\/(settings\/delivery-calendar(\/|$)|resellers\/\d+\/delivery-days$)/.test(path)) return problem(res, 404, "Not found");
-    if (path === "/settings/delivery-calendar" && req.method === "GET") return send(res, 200, calendarView());
+    if (branches.owns(path)) return branches.answer(req.method, res, path, await body(req));
+    // What the calendar and the settings are of: the branch named, or the first.
+    const ofSettings = path.startsWith("/settings") ? branches.named(res, url) : undefined;
+    if (ofSettings === null) return;
+    const calendar = ofSettings ?? branches.first();
+    if (path === "/settings/delivery-calendar" && req.method === "GET") return send(res, 200, calendarView(calendar));
     if (path === "/settings/delivery-calendar/cutoffs" && req.method === "PUT") {
       const cutoffs = (await body(req))?.cutoffs;
       if (!Array.isArray(cutoffs)) return field(res, "cutoffs", "must not be null");
@@ -1199,16 +1228,16 @@ createServer(async (req, res) => {
       });
       if (Object.keys(errors).length) return problem(res, 422, "Check the submitted fields", errors);
       if (new Set(cutoffs.map((c) => c.day)).size !== cutoffs.length) return field(res, "cutoffs", "Give each day one cut-off");
-      db.cutoffs = Object.fromEntries(cutoffs.map((c) => [c.day, `${c.cutoff}:00`]));
-      return send(res, 200, calendarView());
+      calendar.cutoffs = Object.fromEntries(cutoffs.map((c) => [c.day, `${c.cutoff}:00`]));
+      return send(res, 200, calendarView(calendar));
     }
     if ((x = m(/^\/settings\/delivery-calendar\/blackouts\/([^/]+)$/))) {
       const date = decodeURIComponent(x[1]);
       if (req.method === "DELETE") {
         if (!isDate(date)) return field(res, "date", "Enter a date such as 2026-11-05");
         // A day before today is not listed, so it is not found either.
-        if (date < manilaToday() || !db.blackouts.some((b) => b.date === date)) return problem(res, 404, "Not found");
-        db.blackouts = db.blackouts.filter((b) => b.date !== date);
+        if (date < manilaToday() || !calendar.blackouts.some((b) => b.date === date)) return problem(res, 404, "Not found");
+        calendar.blackouts = calendar.blackouts.filter((b) => b.date !== date);
         return send(res, 204);
       }
       if (req.method === "PUT") {
@@ -1219,10 +1248,10 @@ createServer(async (req, res) => {
         else if (date > twoYearsAfter(manilaToday())) errors.date = "Choose a day within the next two years";
         if (typeof label !== "string" || label.length > 80) errors.label = "size must be between 0 and 80";
         if (Object.keys(errors).length) return problem(res, 422, "Check the submitted fields", errors);
-        const existing = db.blackouts.find((b) => b.date === date);
+        const existing = calendar.blackouts.find((b) => b.date === date);
         if (existing) existing.label = label.trim();
-        else db.blackouts.push({ date, label: label.trim() });
-        return send(res, 200, calendarView());
+        else calendar.blackouts.push({ date, label: label.trim() });
+        return send(res, 200, calendarView(calendar));
       }
     }
     if ((x = m(/^\/resellers\/(\d+)\/delivery-days$/)) && req.method === "PUT") {
@@ -1230,8 +1259,21 @@ createServer(async (req, res) => {
       if (!r) return problem(res, 404, "Not found");
       const days = (await body(req))?.deliveryDays;
       if (!Array.isArray(days) || days.some((d) => !Number.isInteger(d) || d < 1 || d > 7)) return field(res, "deliveryDays", "must be between 1 and 7");
-      if (days.some((d) => !db.tenant.deliveryDays.includes(d))) return field(res, "deliveryDays", "Choose from the days you deliver");
+      if (days.some((d) => !calendarFor(r).deliveryDays.includes(d))) return field(res, "deliveryDays", "Choose from the days you deliver");
       r.deliveryDays = [...new Set(days)].sort((a, b) => a - b);
+      // Like the API, the answer has lastOrderAt: null, whatever the reseller has ordered.
+      return send(res, 200, { ...r, lastOrderAt: null });
+    }
+    if ((x = m(/^\/resellers\/(\d+)\/branch$/)) && req.method === "PUT") {
+      const r = !db.legacy && db.resellers.find((q) => q.id === Number(x[1]));
+      if (!r) return problem(res, 404, "Not found");
+      const input = (await body(req)) ?? {};
+      const branch = input.branchId === undefined ? field(res, "branchId", "must not be null") : branches.joined(res, input);
+      if (!branch) return;
+      if (branch.id !== r.branchId) {
+        audited({ action: "reseller_branch_changed", resellerName: r.name, branchId: branch.id, changes: [{ field: "branch", from: branches.byId(r.branchId).name, to: branch.name }] });
+        r.branchId = branch.id;
+      }
       // Like the API, the answer has lastOrderAt: null, whatever the reseller has ordered.
       return send(res, 200, { ...r, lastOrderAt: null });
     }
@@ -1326,7 +1368,7 @@ createServer(async (req, res) => {
     if (stock.owns(path)) return stock.answer(req, res, url, path, await body(req));
     if (production.owns(path)) return production.answer(req.method, res, url, path, await body(req));
     if (purchasing.owns(path)) return purchasing.answer(req.method, res, url, path, await body(req));
-    if (recipes.owns(path)) return recipes.answer(req.method, res, path, await body(req));
+    if (recipes.owns(path)) return recipes.answer(req.method, res, url, path, await body(req));
     if (path === "/products") {
       if (req.method === "POST") {
         const input = await body(req);
@@ -1379,7 +1421,9 @@ createServer(async (req, res) => {
         const mobile = normalMobile(input.mobile);
         if (!mobile) return field(res, "mobile", "Enter a Philippine mobile number");
         if (db.resellers.some((r) => r.mobile === mobile)) return problem(res, 409, "A record with those details already exists");
-        const r = addReseller(input.name, mobile);
+        const branch = branches.joined(res, input);
+        if (!branch) return;
+        const r = addReseller(input.name, mobile, branch.id);
         return send(res, 201, db.legacy ? withoutDays(r) : r);
       }
       return pageOf(res, url, db.resellers, RESELLER_LIST);
@@ -1532,7 +1576,10 @@ createServer(async (req, res) => {
     }
     if (path === "/production-run") {
       const date = url.searchParams.get("date");
-      const confirmed = db.orders.filter((o) => o.deliveryDate === date && o.status === "confirmed");
+      const branch = branches.named(res, url);
+      if (branch === null) return;
+      const due = db.orders.filter((o) => o.deliveryDate === date && (!branch || o.branchId === branch.id));
+      const confirmed = due.filter((o) => o.status === "confirmed");
       const lines = new Map();
       for (const o of confirmed)
         for (const l of o.lines) {
@@ -1545,8 +1592,8 @@ createServer(async (req, res) => {
         }
       return send(res, 200, {
         date,
-        ...recipes.ofDay(date, [...lines.values()].sort((a, b) => a.productId - b.productId || a.variantId - b.variantId)),
-        unconfirmedCount: db.orders.filter((o) => o.deliveryDate === date && o.status === "placed").length,
+        ...recipes.ofDay(date, [...lines.values()].sort((a, b) => a.productId - b.productId || a.variantId - b.variantId), branch),
+        unconfirmedCount: due.filter((o) => o.status === "placed").length,
       });
     }
     return problem(res, 404, "Not found");

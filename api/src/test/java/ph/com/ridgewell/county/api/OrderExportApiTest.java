@@ -385,4 +385,33 @@ class OrderExportApiTest {
     assertEquals(List.of(header, second), atBranch(evil));
     assertEquals(List.of(header), records(orders("2026-10-01", "2026-10-31")));
   }
+
+  // Plan PI16, A-S2
+  @Test
+  @TestSecurity(
+      user = "export-orders-payments",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "export-orders-payments")})
+  void aLineSaysYesOnlyForAnOrderThatOwesNothing() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      PaymentFixtures.paidInEveryWay(c, PaymentShop.make(c, "export-orders-payments"));
+    }
+    var records = records(orders("2026-12-01", "2027-01-31"));
+    assertEquals(HEADER, records.get(0));
+    assertEquals(
+        List.of(
+            "1 delivered yes",
+            "5 delivered no",
+            "2 delivered no",
+            "6 delivered no",
+            "3 delivered yes",
+            "7 delivered no",
+            "4 placed yes",
+            "8 cancelled no"),
+        records.stream()
+            .skip(1)
+            .map(line -> line.split(","))
+            .map(cells -> cells[0] + " " + cells[3] + " " + cells[4])
+            .toList());
+  }
 }

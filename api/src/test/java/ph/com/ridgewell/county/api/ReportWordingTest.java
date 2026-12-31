@@ -12,7 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
-import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.PaymentRecords;
 
 /**
  * Plan PI8, T3 (abuse case A15): a file or a statement is never passed off as a BIR invoice or
@@ -56,10 +56,10 @@ class ReportWordingTest {
     List<String> found = new ArrayList<>();
     for (Class<?> record :
         List.of(
-            Results.Statement.class,
-            Results.StatementOrder.class,
-            Views.Statement.class,
-            Views.StatementOrder.class))
+            PaymentRecords.Statement.class,
+            PaymentRecords.StatementOrder.class,
+            PaymentViews.Statement.class,
+            PaymentViews.StatementOrder.class))
       for (String name :
           Arrays.stream(record.getRecordComponents()).map(RecordComponent::getName).toList())
         if (FORBIDDEN.matcher(name).find()) found.add(record.getName() + "." + name);

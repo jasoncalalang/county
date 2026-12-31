@@ -76,6 +76,23 @@ public final class PaymentRecords {
       List<OpenOrder> orders,
       boolean moreOrders) {}
 
+  /** A delivered order as a statement of account lists it. */
+  public record StatementOrder(
+      long id, long number, LocalDate deliveryDate, BigDecimal total, boolean paid) {}
+
+  /** A reseller's statement of account for a period: their delivered orders and what they come to. */
+  public record Statement(
+      long resellerId,
+      String resellerName,
+      String resellerMobile,
+      LocalDate from,
+      LocalDate to,
+      Instant generatedAt,
+      List<StatementOrder> orders,
+      BigDecimal delivered,
+      BigDecimal paid,
+      BigDecimal unpaid) {}
+
   /** That a payment was recorded by mistake, why, and who said so. */
   public record Void(String reason, Instant at, String byName) {}
 }

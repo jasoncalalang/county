@@ -65,6 +65,23 @@ public final class PaymentViews {
       BigDecimal amountPaid,
       BigDecimal amountDue) {}
 
+  /** A delivered order on a statement. */
+  public record StatementOrder(
+      long id, long number, String deliveryDate, BigDecimal total, boolean paid) {}
+
+  /** A reseller's statement of account: their delivered orders of a period. */
+  public record Statement(
+      long resellerId,
+      String resellerName,
+      String resellerMobile,
+      String from,
+      String to,
+      String generatedAt,
+      List<StatementOrder> orders,
+      BigDecimal delivered,
+      BigDecimal paid,
+      BigDecimal unpaid) {}
+
   static Receivable receivable(PaymentRecords.Receivable r) {
     return new Receivable(
         r.resellerId(),

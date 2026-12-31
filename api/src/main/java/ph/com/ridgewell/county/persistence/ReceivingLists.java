@@ -46,6 +46,13 @@ public class ReceivingLists {
           + " join PurchaseOrder o on o.tenantId = r.tenantId and o.id = r.poId"
           + " where r.tenantId = :tenant and r.id in :receipts";
 
+  private static final String TO_COME =
+      "select l.variantId, l.baseQuantity, (select coalesce(sum(r.baseQuantity), 0)"
+          + " from PurchaseReceiptLine r where r.tenantId = l.tenantId and r.poLineId = l.id)"
+          + " from PurchaseOrderLine l"
+          + " join PurchaseOrder o on o.tenantId = l.tenantId and o.id = l.poId"
+          + " where l.tenantId = :tenant and l.variantId in :variants and o.status = :status";
+
   @Inject Tenants tenants;
 
   /** A page of what is ordered and not closed, by the day it is expected, those with none last. */
@@ -230,5 +237,24 @@ public class ReceivingLists {
 
   private static Purchases.Source source(PurchaseOrder order) {
     return new Purchases.Source(order.id, order.number, order.supplierName);
+  }
+
+  /**
+   * What is still to come of each of these variants on the ordered purchase orders of the business,
+   * in the base unit; one nothing is to come of is not in it. More than was ordered of one line
+   * takes nothing off another.
+   */
+  static Map<Long, BigDecimal> onOrder(long tenant, Collection<Long> variants) {
+    return PurchaseOrderLine.getEntityManager()
+        .createQuery(TO_COME, Object[].class)
+        .setParameter("tenant", tenant)
+        .setParameter("variants", variants)
+        .setParameter("status", PurchaseRules.Status.ORDERED.wire())
+        .getResultStream()
+        .collect(
+            Collectors.toMap(
+                row -> (Long) row[0],
+                row -> PurchaseRules.outstanding((BigDecimal) row[1], (BigDecimal) row[2]),
+                BigDecimal::add));
   }
 }

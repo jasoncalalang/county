@@ -102,7 +102,8 @@ public final class Results {
       BigDecimal committed,
       BigDecimal available,
       BigDecimal reorderPoint,
-      boolean low) {}
+      boolean low,
+      BigDecimal onOrder) {}
 
   /**
    * What a variant is made of, in its product's base unit: a batch makes the yield, null for no

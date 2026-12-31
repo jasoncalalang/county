@@ -201,6 +201,39 @@ class BranchConcurrencyTest {
   // B-K3
   @Test
   @TestSecurity(
+      user = "branch-close-create",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-close-create")})
+  void aResellerForABranchThatIsClosingWaitsAndIsRefused() throws Exception {
+    BranchWrites writes;
+    long cebu;
+    List<Object> before;
+    try (Connection c = source.getConnection()) {
+      writes = BranchWrites.make(c, "branch-close-create");
+      cebu = BranchFixtures.cebu(c, writes.shop().tenant());
+      before = writes.stored(c);
+    }
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            closing(writes.shop().tenant(), cebu),
+            true,
+            List.of(
+                () -> named(writes, "reseller").send(String.valueOf(cebu)),
+                () -> named(writes, "import of resellers").send(String.valueOf(cebu))));
+    assertEquals(
+        List.of("422 This branch is closed", "422 This branch is closed"),
+        answers.stream()
+            .map(a -> a.statusCode() + " " + a.path("errors?.branchId"))
+            .toList());
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, writes.stored(c));
+    }
+  }
+
+  // B-K3
+  @Test
+  @TestSecurity(
       user = "branch-move-close",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-move-close")})

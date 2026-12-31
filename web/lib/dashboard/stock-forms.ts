@@ -11,7 +11,7 @@ import type {
 import type { Verbs } from "./api";
 import { sendSave, type Conflict } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
-import { stockName } from "./stock";
+import { stockName, stockRowKey } from "./stock";
 
 // The forms that change stock on hand (plan PI11): what each reads and sends, the key a save keeps
 // until it is settled, and what a refusal does to the dialog.
@@ -116,10 +116,10 @@ export function readCounted(data: FormData, fractional: boolean, expectedOnHand:
   return { ok: false, errors };
 }
 
-/** What the count of a variant is called in the form that starts tracking. */
-export const countedField = ({ id }: Pick<StockRowView, "id">): string => `counted-${id}`;
+/** What the count of a row is called in the form that starts tracking. */
+export const countedField = (row: Pick<StockRowView, "id" | "branchId">): string => `counted-${stockRowKey(row)}`;
 
-/** A count of every variant, each with the figure the dialog shows as promised. */
+/** A count of every row, each with the figure the dialog shows as promised. */
 export function readOpeningForm(data: FormData, stock: ProductStockView): Read<StockStartInput> {
   const errors: StockErrors = {};
   const counts = stock.variants.map((variant) => {

@@ -142,9 +142,9 @@ export function withAmount(form: PaymentForm, amount: string): PaymentForm {
   return { ...form, amount, split: Object.fromEntries(lines.map((line) => [line.orderId, typed(line.amount)])) };
 }
 
-/** The form over what is owed now. */
+/** The form over what is owed now, its amount shared again unless a person changed how. */
 export function withTarget(form: PaymentForm, target: PaymentTarget): PaymentForm {
-  return { ...form, target };
+  return withAmount({ ...form, target }, form.amount);
 }
 
 export function withLine(form: PaymentForm, orderId: number, amount: string): PaymentForm {

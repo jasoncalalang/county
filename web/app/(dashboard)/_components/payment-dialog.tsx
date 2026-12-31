@@ -2,7 +2,7 @@
 // Records what a reseller paid (plan PI16): how much, how, when, and which orders it is for.
 import { useState } from "react";
 import { useApi } from "@/lib/dashboard/api";
-import { leftAsCredit, newPayment, recordPayment, validate, withAmount, withLine, type PaymentErrors, type PaymentForm, type PaymentTarget } from "@/lib/dashboard/payment-form";
+import { leftAsCredit, newPayment, recordPayment, validate, withAmount, withLine, withTarget, type PaymentErrors, type PaymentForm, type PaymentTarget } from "@/lib/dashboard/payment-form";
 import { METHODS } from "@/lib/dashboard/payments";
 import { saveKey } from "@/lib/dashboard/stock-forms";
 import { formatMoney, formatShortDate } from "@/lib/format";
@@ -49,7 +49,7 @@ function Form({ target, onClose }: { target: PaymentTarget; onClose: () => void 
         return setErrors(save.errors);
       case "changed":
         setErrors({ form: save.message });
-        return type({ target: save.target });
+        return setForm(withTarget(form, save.target));
       case "over":
         toast(save.message, "error");
         return onClose();

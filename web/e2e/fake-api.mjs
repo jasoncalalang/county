@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { fakeBranches, oneBranch } from "./fake-branches.mjs";
+import { fakePayments } from "./fake-payments.mjs";
 import { fakeProduction } from "./fake-production.mjs";
 import { fakePurchasing } from "./fake-purchasing.mjs";
 import { fakeRecipes } from "./fake-recipes.mjs";
@@ -19,7 +20,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], branches: oneBranch(), nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [] };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], branches: oneBranch(), nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [], payments: [] };
 }
 reset();
 
@@ -123,6 +124,7 @@ const OWNER_ONLY = [
   ["PUT", /^\/resellers\/\d+\/delivery-days$/],
   ["GET", /^\/exports\/[^/]+$/],
   ["GET", /^\/resellers\/\d+\/statement$/],
+  ["POST", /^\/payments\/\d+\/void$/],
   ["GET", /^\/suppliers$/],
   ["POST", /^\/suppliers$/],
   ["PUT", /^\/suppliers\/\d+$/],
@@ -287,14 +289,17 @@ function events(o, viewer) {
 }
 function orderView(o, viewer = "owner") {
   const view = { ...o, resellerName: resellerName(o), lines: o.lines.map(lineView), events: events(o, viewer) };
-  // A reseller is told of no branch.
-  if (viewer !== "owner") delete view.branchId;
-  return view;
+  // A reseller is told of no branch, and that an order is paid but of no payment.
+  if (viewer !== "owner") {
+    delete view.branchId;
+    return { ...view, paid: payments.money(o).paid };
+  }
+  return db.legacy ? view : { ...view, ...payments.money(o), ...payments.ofOrder(o) };
 }
 function summary(o) {
   const { id, number, branchId, resellerId, placedAt, deliveryDate, status, total, paid, note } = o;
   const items = o.lines.map(({ productName, variantLabel, unit, quantity }) => ({ productName, variantLabel, unit, quantity }));
-  return { id, number, branchId, resellerId, resellerName: resellerName(o), placedAt, deliveryDate, status, total, paid, note, items };
+  return { id, number, branchId, resellerId, resellerName: resellerName(o), placedAt, deliveryDate, status, total, paid, note, ...(db.legacy ? {} : payments.money(o)), items };
 }
 
 function transition(o, target, actor, paid) {
@@ -540,6 +545,8 @@ function pageOf(res, url, rows, list) {
   const view = list.view ?? ((r) => r);
   return send(res, 200, { items: items.map(view), nextCursor: more ? cursorOf(list.tag, list.key(items.at(-1))) : null });
 }
+/** A reseller as every answer but the list has it: nothing is said of the last order or of what they owe. */
+const ofOne = (r) => ({ ...(db.legacy ? withoutDays(r) : { ...r, owed: null, credit: null }), lastOrderAt: null });
 /** Resellers: by lower-cased name, then as created. */
 const RESELLER_LIST = {
   tag: "r",
@@ -548,6 +555,7 @@ const RESELLER_LIST = {
   fromParts: ([name, id]) => (typeof name === "string" && !name.includes("\0") && Number.isInteger(id) && id >= 1 ? [name, id] : null),
   compare: (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]),
   legacy: (a, b) => a.id - b.id,
+  view: (r) => ({ ...r, ...payments.account(r.id) }),
   // An API from before the delivery calendar sends no days.
   legacyView: (r) => withoutDays(r),
 };
@@ -622,6 +630,7 @@ const purchasing = fakePurchasing(() => db, {
   lineTotal,
   sumTotals,
 });
+const payments = fakePayments(() => db, { send, problem, field, pageOf, now, today: manilaToday, actor, isDate, body });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
@@ -711,7 +720,7 @@ function salesBy(period, key) {
     const group = groups.get(key(o)) ?? { key: key(o), orders: 0, sales: 0, paid: 0 };
     group.orders += 1;
     group.sales += o.total;
-    if (o.paid) group.paid += o.total;
+    group.paid += payments.money(o).amountPaid;
     groups.set(key(o), group);
   }
   return [...groups.values()];
@@ -725,7 +734,7 @@ function exportFile(res, name, period) {
       .filter((o) => inPeriod(o, period))
       .sort(byDelivery)
       .flatMap((o) =>
-        o.lines.map((l) => [o.number, manilaWall(o.placedAt), o.deliveryDate, o.status, o.paid ? "yes" : "no", csvText(reseller(o.resellerId)?.name), csvMobile(reseller(o.resellerId)?.mobile), csvText(l.productName), csvText(l.unit), String(l.quantity), csvMoney(l.price), csvMoney(l.total), csvText(o.note), l.contains, String(threeDecimals(baseQuantity(l))), csvText(l.baseUnit), csvText(l.variantLabel), ...where(o)]),
+        o.lines.map((l) => [o.number, manilaWall(o.placedAt), o.deliveryDate, o.status, payments.money(o).paid ? "yes" : "no", csvText(reseller(o.resellerId)?.name), csvMobile(reseller(o.resellerId)?.mobile), csvText(l.productName), csvText(l.unit), String(l.quantity), csvMoney(l.price), csvMoney(l.total), csvText(o.note), l.contains, String(threeDecimals(baseQuantity(l))), csvText(l.baseUnit), csvText(l.variantLabel), ...where(o)]),
       );
     return sendCsv(res, name, period, ["Order", "Placed at (Manila)", "Delivery date", "Status", "Paid", "Reseller", "Mobile", "Product", "Unit", "Quantity", "Unit price", "Line total", "Note", "Contains", "Base quantity", "Base unit", "Variant", ...(several ? ["Branch"] : [])], rows);
   }
@@ -764,7 +773,7 @@ function exportFile(res, name, period) {
 function statementOf(reseller, period) {
   const orders = db.orders.filter((o) => o.resellerId === reseller.id && o.status === "delivered" && inPeriod(o, period)).sort(byDelivery);
   const delivered = orders.reduce((sum, o) => sum + Math.round(o.total * 100), 0) / 100;
-  const paid = orders.filter((o) => o.paid).reduce((sum, o) => sum + Math.round(o.total * 100), 0) / 100;
+  const paid = orders.reduce((sum, o) => sum + Math.round(payments.money(o).amountPaid * 100), 0) / 100;
   return {
     resellerId: reseller.id,
     resellerName: reseller.name,
@@ -772,10 +781,14 @@ function statementOf(reseller, period) {
     from: period.from,
     to: period.to,
     generatedAt: new Date(clockNow()).toISOString(),
-    orders: orders.map(({ id, number, deliveryDate, total, paid: isPaid }) => ({ id, number, deliveryDate, total, paid: isPaid })),
+    orders: orders.map((o) => {
+      const { paid: isPaid, amountPaid, amountDue } = payments.money(o);
+      return { id: o.id, number: o.number, deliveryDate: o.deliveryDate, total: o.total, paid: isPaid, amountPaid, amountDue };
+    }),
     delivered,
     paid,
     unpaid: Math.round((delivered - paid) * 100) / 100,
+    ...payments.onStatement(reseller.id, period),
   };
 }
 
@@ -1215,6 +1228,7 @@ createServer(async (req, res) => {
     if (!db.tenant) return problem(res, 404, "Not found");
     // The delivery calendar (plan PI7); an API from before it has none of these paths.
     if (db.legacy && /^\/(settings\/delivery-calendar(\/|$)|resellers\/\d+\/delivery-days$)/.test(path)) return problem(res, 404, "Not found");
+    if (payments.owns(path)) return payments.answer(req, res, url, path);
     if (branches.owns(path)) return branches.answer(req.method, res, path, await body(req));
     // What the calendar and the settings are of: the branch named, or the first.
     const ofSettings = path.startsWith("/settings") ? branches.named(res, url) : undefined;
@@ -1266,7 +1280,7 @@ createServer(async (req, res) => {
       if (days.some((d) => !calendarFor(r).deliveryDays.includes(d))) return field(res, "deliveryDays", "Choose from the days you deliver");
       r.deliveryDays = [...new Set(days)].sort((a, b) => a - b);
       // Like the API, the answer has lastOrderAt: null, whatever the reseller has ordered.
-      return send(res, 200, { ...r, lastOrderAt: null });
+      return send(res, 200, ofOne(r));
     }
     if ((x = m(/^\/resellers\/(\d+)\/branch$/)) && req.method === "PUT") {
       const r = !db.legacy && db.resellers.find((q) => q.id === Number(x[1]));
@@ -1279,7 +1293,7 @@ createServer(async (req, res) => {
         r.branchId = branch.id;
       }
       // Like the API, the answer has lastOrderAt: null, whatever the reseller has ordered.
-      return send(res, 200, { ...r, lastOrderAt: null });
+      return send(res, 200, ofOne(r));
     }
     if (path === "/settings/order-window" && req.method === "PUT") {
       const window = checkedWindow(res, await body(req));
@@ -1429,7 +1443,7 @@ createServer(async (req, res) => {
         const branch = branches.joined(res, input);
         if (!branch) return;
         const r = addReseller(input.name, mobile, branch.id);
-        return send(res, 201, db.legacy ? withoutDays(r) : r);
+        return send(res, 201, ofOne(r));
       }
       return pageOf(res, url, db.resellers, RESELLER_LIST);
     }
@@ -1470,7 +1484,7 @@ createServer(async (req, res) => {
       }
       r.priceTierId = priceTierId;
       // Like the API, a tier change answers with lastOrderAt: null, whatever the reseller has ordered.
-      return send(res, 200, { ...r, lastOrderAt: null });
+      return send(res, 200, ofOne(r));
     }
     if ((x = m(/^\/resellers\/(\d+)\/(block|unblock|reissue-link)$/))) {
       const r = db.resellers.find((q) => q.id === Number(x[1]));
@@ -1482,7 +1496,7 @@ createServer(async (req, res) => {
         r.orderLink = `${process.env.PUBLIC_URL}/order/${r.token}`;
         r.linkExpiresAt = linkExpiry();
       }
-      return send(res, 200, r);
+      return send(res, 200, ofOne(r));
     }
     if ((x = m(/^\/orders\/(\d+)\/discrepancy(?:\/(approve|decline))?$/))) {
       const o = db.orders.find((y) => y.id === Number(x[1]));

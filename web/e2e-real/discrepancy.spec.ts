@@ -40,7 +40,7 @@ test("the reseller orders 10 and the owner confirms and delivers", async ({ brow
   await row.getByRole("button", { name: "Confirm" }).click();
   await expect(row.getByText("Confirmed")).toBeVisible();
   await row.getByRole("button", { name: "Deliver" }).click();
-  await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+  await page.getByRole("dialog", { name: "Deliver order #1?" }).getByRole("button", { name: "Deliver", exact: true }).click();
   await expect(row.getByText("Unpaid")).toBeVisible();
 });
 

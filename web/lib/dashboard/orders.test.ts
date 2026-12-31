@@ -1,17 +1,24 @@
 import { describe, expect, test } from "vitest";
 import type { OrderCountsView, OrderEventView, OrderSummaryView } from "../api-types";
+import type { Verbs } from "./api";
 import { branchLabel, calendarOf } from "./branches";
 import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
 import {
   confirmedFooter,
   defaultDeliveryDate,
+  deliverOrder,
   emptyDateNote,
   itemsSummary,
   orderChips,
   orderHistory,
+  orderMoney,
   ordersPath,
   ordersQuery,
+  pageActions,
+  paymentBadge,
+  PAYMENT_STATUS_LABEL,
   previewQuery,
+  rowActions,
   runRowKey,
   stepDeliveryDay,
   summarize,
@@ -156,6 +163,80 @@ describe("the orders of a branch", () => {
 
   test("do not come to a branch that is closed", () => {
     expect(emptyDateNote("10:00:00", CLOSED)).toBe("Davao is closed: it gets no more orders.");
+  });
+});
+
+// Plan PI16, B-W4
+describe("the money of an order", () => {
+  const order = (status: OrderSummaryView["status"], amountPaid = 0, total = 1000) => ({
+    status,
+    paid: status !== "cancelled" && amountPaid === total,
+    amountPaid,
+    amountDue: status === "cancelled" ? 0 : total - amountPaid,
+    paymentStatus: amountPaid === 0 ? ("unpaid" as const) : amountPaid === total ? ("paid" as const) : ("part_paid" as const),
+  });
+  /** As an API of before payments sends it. */
+  const older = (status: OrderSummaryView["status"], paid = false) => ({ status, paid });
+
+  test("a row offers a payment once the order is delivered, while it owes", () => {
+    expect(rowActions(order("placed"))).toEqual(["cancel", "confirm"]);
+    expect(rowActions(order("confirmed", 400))).toEqual(["cancel", "deliver"]);
+    expect(rowActions(order("delivered"))).toEqual(["pay"]);
+    expect(rowActions(order("delivered", 400))).toEqual(["pay"]);
+    expect(rowActions(order("delivered", 1000))).toEqual([]);
+    expect(rowActions(order("cancelled"))).toEqual([]);
+  });
+
+  test("the order's page offers one before that too: nothing waits on it", () => {
+    expect(pageActions(order("placed"))).toEqual(["cancel", "pay", "confirm"]);
+    expect(pageActions(order("confirmed", 400))).toEqual(["cancel", "pay", "deliver"]);
+    expect(pageActions(order("confirmed", 1000))).toEqual(["cancel", "deliver"]);
+    expect(pageActions(order("delivered"))).toEqual(["pay"]);
+    expect(pageActions(order("delivered", 1000))).toEqual([]);
+    expect(pageActions(order("cancelled"))).toEqual([]);
+  });
+
+  test("an order marked paid by an API of before payments is offered none", () => {
+    expect(rowActions(older("delivered", true))).toEqual([]);
+    expect(rowActions(older("delivered"))).toEqual(["pay"]);
+    expect(pageActions(older("delivered", true))).toEqual([]);
+  });
+
+  test("a delivery says nothing of money", async () => {
+    const asked: unknown[][] = [];
+    const post = (async (...request: unknown[]) => (asked.push(request), { id: 7 })) as Verbs["post"];
+    expect(await deliverOrder({ post }, 7)).toEqual({ id: 7 });
+    expect(asked).toEqual([["/orders/7/deliver", { paid: false }]]);
+  });
+
+  test("a delivered order has a badge, one before that only with money on it, a cancelled one none", () => {
+    expect([0, 400, 1000].map((paid) => paymentBadge(order("delivered", paid)))).toEqual(["unpaid", "part_paid", "paid"]);
+    for (const status of ["placed", "confirmed"] as const) {
+      expect([0, 400, 1000].map((paid) => paymentBadge(order(status, paid)))).toEqual([null, "part_paid", "paid"]);
+    }
+    expect(paymentBadge(order("cancelled"))).toBeNull();
+    expect(paymentBadge(older("delivered", true))).toBe("paid");
+    expect(paymentBadge(older("delivered"))).toBe("unpaid");
+    expect(paymentBadge(older("placed"))).toBeNull();
+    expect(PAYMENT_STATUS_LABEL).toEqual({ unpaid: "Unpaid", part_paid: "Part paid", paid: "Paid" });
+  });
+
+  test("its page says what is paid and left, and when it was marked paid", () => {
+    expect(orderMoney({ ...order("delivered", 400), paidAt: null })).toEqual([
+      { term: "Paid", text: "₱400.00" },
+      { term: "Left to pay", text: "₱600.00" },
+    ]);
+    expect(orderMoney({ ...order("delivered", 1000), paidAt: "2026-12-31T02:00:00Z" })).toEqual([
+      { term: "Paid", text: "₱1,000.00" },
+      { term: "Left to pay", text: "₱0.00" },
+      { term: "Marked paid", text: "Thu, 31 Dec 2026, 10:00" },
+    ]);
+    expect(orderMoney({ status: "delivered", paidAt: "2026-12-31T02:00:00Z" })).toEqual([{ term: "Marked paid", text: "Thu, 31 Dec 2026, 10:00" }]);
+    expect(orderMoney({ status: "delivered", paidAt: null })).toEqual([]);
+  });
+
+  test("a cancelled order owes nothing, and nothing is said of its money", () => {
+    expect(orderMoney({ ...order("cancelled"), paidAt: null })).toEqual([]);
   });
 });
 

@@ -34,3 +34,18 @@ export async function findReseller(get: Get, id: number, name: string): Promise<
     return null;
   }
 }
+
+/** The reseller an address names by its id, or null when there is none or the list does not load. */
+export async function resellerById(get: Get, id: string): Promise<ResellerView | null> {
+  try {
+    const { items } = await loadRows<ResellerView>(get, "/resellers", {}, Infinity);
+    return items.find((r) => String(r.id) === id) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The row of a reseller after its link or status changed: only the list says when they last ordered and what they owe. */
+export function afterAction({ lastOrderAt, owed, credit }: ResellerView, answer: ResellerView): ResellerView {
+  return { ...answer, lastOrderAt, owed, credit };
+}

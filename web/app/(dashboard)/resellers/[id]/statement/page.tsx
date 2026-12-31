@@ -1,14 +1,14 @@
 "use client";
 // A reseller's statement of account (plan PI8): the delivered orders of a period of delivery dates
-// and their totals, a page the owner prints. The owner's page: staff see why not, and the page asks
+// and their totals, with the payments of the same days and what is owed now (plan PI16), a page the owner prints. The owner's page: staff see why not, and the page asks
 // the API for nothing. Its address holds the reseller's id and the two dates only.
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useId, useState, type FormEvent } from "react";
 import type { StatementView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { defaultPeriod, readPeriod, type PeriodErrors } from "@/lib/dashboard/reports";
-import { NOT_FOR_INPUT_TAX, STATEMENT_TITLE, statementFailure, statementPath } from "@/lib/dashboard/statement";
+import { NOT_FOR_INPUT_TAX, STATEMENT_TITLE, statementFailure, statementNow, statementPath, statementPayments, statementRows } from "@/lib/dashboard/statement";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatLongDate, formatLongDateTime, formatMobile, formatMoney } from "@/lib/format";
 import { OwnerOnly } from "../../../_components/owner-only";
@@ -73,6 +73,7 @@ function Statement() {
 }
 
 function StatementOfAccount({ business, statement }: { business: string; statement: StatementView }) {
+  const payments = statementPayments(statement);
   return (
     <>
       <dl className={ui.facts} style={{ marginBottom: 16 }}>
@@ -85,44 +86,74 @@ function StatementOfAccount({ business, statement }: { business: string; stateme
         <Fact term="Made">{formatLongDateTime(statement.generatedAt)}</Fact>
       </dl>
 
-      {statement.orders.length === 0 ? (
-        <p className={ui.muted}>No delivered orders in this period.</p>
-      ) : (
-        <div className={ui.tableScroll}>
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th scope="col">Delivery date</th>
-                <th scope="col">Order</th>
-                <th scope="col" className={ui.right}>
-                  Total
-                </th>
-                <th scope="col">Paid</th>
-              </tr>
-            </thead>
-            <tbody>
-              {statement.orders.map((order) => (
-                <tr key={order.id}>
-                  <td>{formatLongDate(order.deliveryDate)}</td>
-                  <td>#{order.number}</td>
-                  <td className={ui.right}>{formatMoney(order.total)}</td>
-                  <td>{order.paid ? "Paid" : "Unpaid"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <Section title="Delivered orders" columns={["Delivery date", "Order", "Total", "Paid", "Left"]} amounts={3} none="No delivered orders in this period.">
+        {statementRows(statement).map(({ id, number, deliveryDate, total, paid, left }) => (
+          <tr key={id}>
+            <td>{deliveryDate}</td>
+            <td>#{number}</td>
+            <td className={ui.right}>{total}</td>
+            <td className={ui.right}>{paid}</td>
+            <td className={ui.right}>{left}</td>
+          </tr>
+        ))}
+      </Section>
+      {payments && (
+        <Section title="Payments in this period" columns={["Paid on", "Paid by", "Reference", "Amount"]} amounts={1} none="No payments in this period.">
+          {payments.map(({ day, method, reference, amount }, i) => (
+            <tr key={i}>
+              <td>{day}</td>
+              <td>{method}</td>
+              <td className={ui.note}>{reference}</td>
+              <td className={ui.right}>{amount}</td>
+            </tr>
+          ))}
+        </Section>
       )}
 
       <dl className={ui.facts} style={{ margin: "16px 0" }}>
         <Fact term="Delivered">{formatMoney(statement.delivered)}</Fact>
         <Fact term="Paid">{formatMoney(statement.paid)}</Fact>
         <Fact term="Unpaid">{formatMoney(statement.unpaid)}</Fact>
+        {statementNow(statement).map(({ term, text }) => (
+          <Fact key={term} term={term}>
+            {text}
+          </Fact>
+        ))}
       </dl>
       <p>
         <strong>{NOT_FOR_INPUT_TAX}</strong>
       </p>
     </>
+  );
+}
+
+/** A table of the statement under its name, or what is said when it has no rows. The last `amounts` columns are money. */
+function Section({ title, columns, amounts, none, children }: { title: string; columns: string[]; amounts: number; none: string; children: React.ReactNode[] }) {
+  const heading = useId();
+  return (
+    <section style={{ marginTop: 16 }}>
+      <h2 id={heading} className={ui.heading}>
+        {title}
+      </h2>
+      {children.length === 0 ? (
+        <p className={ui.muted}>{none}</p>
+      ) : (
+        <div className={ui.tableScroll}>
+          <table className={ui.table} aria-labelledby={heading}>
+            <thead>
+              <tr>
+                {columns.map((column, i) => (
+                  <th key={column} scope="col" className={i < columns.length - amounts ? undefined : ui.right}>
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>{children}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

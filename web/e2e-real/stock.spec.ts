@@ -61,8 +61,8 @@ test("the order is delivered, and on hand falls by its packs and its Case", asyn
   await page.goto(`/orders/${order.id}`);
   await page.getByRole("button", { name: "Confirm" }).click();
   await page.getByRole("button", { name: "Deliver" }).click();
-  await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
-  await expect(page.getByRole("button", { name: "Mark paid" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Deliver order #1?" }).getByRole("button", { name: "Deliver", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Record payment" })).toBeVisible();
 
   await page.goto("/stock");
   await expect(stockRow(page)).toContainText("10 on hand, 0 promised, 10 available");

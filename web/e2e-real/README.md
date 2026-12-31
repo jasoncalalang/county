@@ -48,8 +48,10 @@ Each file is a story on its own owner, so tenants never share data.
 - `discrepancy.spec.ts`: short-delivery reports: the reseller reports with JavaScript off and the
   owner approves it, then the owner reports on a second order and the reseller declines.
 - `isolation.spec.ts`: two owners, one UI each, and guessed ids.
-- `history.spec.ts`: order history on the owner's order page: placed by the reseller, then confirmed,
-  delivered and marked paid by the owner, and a reseller's cancel from the link.
+- `history.spec.ts`: order history on the owner's order page: placed by the reseller, then confirmed
+  and delivered by the owner, whose payment adds no line to it, and a reseller's cancel from the link.
+- `payments.spec.ts`: payments (PI16 B). The owner delivers an order of ₱1,200.00 and records ₱400.00 of it at once, then the rest from its page, and voids the first as a mistake.
+  The reseller's payments page, the list of resellers and the statement say what is owed again. Another business is 404 to voiding the payment and finds nothing on that page.
 - `fractions.spec.ts`: a kg product takes 1.5 and 0.333, the total rounds half up, a half pack is refused
   with 422 by the order page and by the API (and makes no order), and the owner's order page and production run show the same quantities.
 - `price-tiers.spec.ts`: price tiers end to end. The owner creates a tier, prices a product and assigns a reseller through
@@ -103,7 +105,7 @@ Each file is a story on its own owner, so tenants never share data.
 - `reports.spec.ts`: Reports and the statement of account (PI8). A reseller named `=HYPERLINK("https://example.test","Rosa")`
   orders with the note `@SUM(1,2)` and the owner delivers. For the order's own delivery date, read from the API's answer since
   the run is in real time, the orders file saved from the Reports screen starts with the byte order mark, ends every record with
-  CRLF and starts both cells with a `'`; the three sales files agree on the sale; the statement shows the order, Unpaid and the
+  CRLF and starts both cells with a `'`; the three sales files agree on the sale; the statement shows the order with nothing paid and all of it left, and the
   line on input tax. A second owner's four files are headers alone, and the first owner's statement address says "Could not load
   the statement, try again" and shows nothing of theirs (the API's 404).
 - `import.spec.ts`: Import (PI8). The owner imports three products and two resellers from two files on the Import screen; they are
@@ -153,7 +155,7 @@ save, Sign out, the status chips, the Cancel order and Cancel quote dialogs, the
 |---|---|---|---|
 | `journey-owner.spec.ts` | A new owner from sign-in to a delivered, paid order and a delivery report, gives a reseller her own prices with a price tier, invites a staff member who joins and is removed (J1.11), reads who changed what in the Audit log (J1.12), keeps a delivery calendar: a Saturday cut-off, a closed day with a note and a reseller delivered on Tue and Fri only (J1.13), saves Sales by reseller for order 1's delivery date and shows Aling Rosa's statement of account for it (J1.14), imports two products and a reseller from files after a wrong price is named by its line (J1.15), then signs out (J1.16); another owner gets 404 for that order and quote | 1280 x 900 | `owner/` |
 | `journey-reseller.spec.ts` | A reseller with a link, JavaScript off: orders, cancels, is too late to cancel, accepts a quote, reports a short delivery and sees it answered; another reseller's order and a blocked link answer 404 | 390 x 844 | `reseller/` |
-| `journey-owner-phone.spec.ts` | The owner at the market: confirms, delivers and marks paid from the cards of a 390 px screen, and looks through Resellers, Products, Price tiers and Settings, and none of the ten screens scrolls sideways | 390 x 900 | `owner-phone/` |
+| `journey-owner-phone.spec.ts` | The owner at the market: confirms, delivers and records the payment from the cards of a 390 px screen, and looks through Resellers, Products, Price tiers and Settings, and none of the ten screens scrolls sideways | 390 x 900 | `owner-phone/` |
 
 ```bash
 npm run e2e:real -- --trace off journey     # the journeys alone

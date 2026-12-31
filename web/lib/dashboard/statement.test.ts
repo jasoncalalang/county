@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import type { StatementView } from "../api-types";
 import { ApiError } from "./api";
-import { NOT_FOR_INPUT_TAX, STATEMENT_TITLE, statementFailure, statementPath } from "./statement";
+import { NOT_FOR_INPUT_TAX, STATEMENT_TITLE, statementFailure, statementNow, statementPath, statementPayments, statementRows } from "./statement";
 
 // Plan PI8, W7: the statement's words, its address and what a failed load says. A statement is a
 // money document that must not pass for a BIR invoice or receipt (A15).
@@ -16,16 +17,28 @@ describe("the statement's words", () => {
     expect(NOT_FOR_INPUT_TAX).toBe("THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX");
   });
 
-  it("is said nowhere to be an invoice or a receipt, in the logic or on the two pages", () => {
+  // Plan PI16, B-W6: nor may a payment, which passes for a receipt more easily.
+  it("is said nowhere to be an invoice, a receipt or official, in the logic or on the pages of money", () => {
     const sources = [
       ["lib", "dashboard", "statement.ts"],
       ["lib", "dashboard", "reports.ts"],
+      ["lib", "dashboard", "payments.ts"],
+      ["lib", "dashboard", "payment-form.ts"],
+      ["lib", "dashboard", "orders.ts"],
+      ["app", "(dashboard)", "_components", "badges.tsx"],
+      ["app", "(dashboard)", "_components", "order-actions.tsx"],
+      ["app", "(dashboard)", "_components", "payment-dialog.tsx"],
+      ["app", "(dashboard)", "_components", "payment-rows.tsx"],
+      ["app", "(dashboard)", "_components", "reseller-balance.tsx"],
+      ["app", "(dashboard)", "_components", "void-dialog.tsx"],
+      ["app", "(dashboard)", "orders", "[id]", "page.tsx"],
       ["app", "(dashboard)", "reports", "page.tsx"],
+      ["app", "(dashboard)", "resellers", "[id]", "payments", "page.tsx"],
       ["app", "(dashboard)", "resellers", "[id]", "statement", "page.tsx"],
     ].map((parts) => join(WEB, ...parts));
     for (const source of sources) {
       expect(existsSync(source), `${source} is there`).toBe(true);
-      expect(readFileSync(source, "utf8"), source).not.toMatch(/invoice|receipt/i);
+      expect(readFileSync(source, "utf8"), source).not.toMatch(/invoice|receipt|official/i);
     }
   });
 });
@@ -47,5 +60,65 @@ describe("statementFailure", () => {
     expect(statementFailure(new ApiError({ status: 401, detail: "Please sign in again" }))).toBeNull();
     expect(statementFailure(new ApiError({ status: 404, detail: "Not Found" }))).toBe("Could not load the statement, try again");
     expect(statementFailure(new TypeError("Failed to fetch"))).toBe("Could not load the statement, try again");
+  });
+});
+
+// Plan PI16, B-W5
+describe("what the statement lists", () => {
+  const statement: StatementView = {
+    resellerId: 7,
+    resellerName: "Aling Rosa",
+    resellerMobile: "+639171234567",
+    from: "2026-12-01",
+    to: "2026-12-31",
+    generatedAt: "2026-12-31T02:00:00Z",
+    orders: [
+      { id: 103, number: 3, deliveryDate: "2026-12-28", total: 1000, paid: false, amountPaid: 400, amountDue: 600 },
+      { id: 104, number: 4, deliveryDate: "2026-12-29", total: 300, paid: true, amountPaid: 300, amountDue: 0 },
+    ],
+    delivered: 1300,
+    paid: 700,
+    unpaid: 600,
+    payments: [
+      { paidOn: "2026-12-30", method: "bank_transfer", reference: "BT-9", amount: 700 },
+      { paidOn: "2026-12-31", method: "cash", reference: "", amount: 50 },
+    ],
+    owed: 900,
+    credit: 50,
+  };
+  const { payments, owed, credit, ...rest } = statement;
+  /** As an API of before payments sends it. */
+  const older: StatementView = { ...rest, orders: statement.orders.map(({ id, number, deliveryDate, total, paid }) => ({ id, number, deliveryDate, total, paid })) };
+
+  it("is what is paid and left of each order", () => {
+    expect(statementRows(statement)).toEqual([
+      { id: 103, number: 3, deliveryDate: "Mon, 28 Dec 2026", total: "₱1,000.00", paid: "₱400.00", left: "₱600.00" },
+      { id: 104, number: 4, deliveryDate: "Tue, 29 Dec 2026", total: "₱300.00", paid: "₱300.00", left: "₱0.00" },
+    ]);
+  });
+
+  it("goes by the mark of an API of before payments: all of an order or nothing", () => {
+    expect(statementRows(older).map(({ paid, left }) => [paid, left])).toEqual([
+      ["₱0.00", "₱1,000.00"],
+      ["₱300.00", "₱0.00"],
+    ]);
+  });
+
+  it("is the payments of the period, and what is owed and left over now", () => {
+    expect(payments).toHaveLength(2);
+    expect(statementPayments(statement)).toEqual([
+      { day: "Wed, 30 Dec 2026", method: "Bank transfer", reference: "BT-9", amount: "₱700.00" },
+      { day: "Thu, 31 Dec 2026", method: "Cash", reference: "", amount: "₱50.00" },
+    ]);
+    expect([owed, credit]).toEqual([900, 50]);
+    expect(statementNow(statement)).toEqual([
+      { term: "Owed now, for all deliveries", text: "₱900.00" },
+      { term: "Credit now", text: "₱50.00" },
+    ]);
+  });
+
+  it("says nothing of payments when the API is of before them", () => {
+    expect(statementPayments(older)).toBeNull();
+    expect(statementNow(older)).toEqual([]);
   });
 });

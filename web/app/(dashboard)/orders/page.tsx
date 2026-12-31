@@ -185,7 +185,7 @@ export default function OrdersPage() {
                           <StatusBadge status={o.status} />
                         </td>
                         <td>
-                          <PaidBadge status={o.status} paid={o.paid} />
+                          <PaidBadge order={o} />
                         </td>
                         <td>{buttons(o)}</td>
                       </tr>
@@ -208,7 +208,7 @@ export default function OrdersPage() {
                     <div className={ui.cardLine}>
                       <span className={ui.badges}>
                         <StatusBadge status={o.status} />
-                        <PaidBadge status={o.status} paid={o.paid} />
+                        <PaidBadge order={o} />
                       </span>
                       {buttons(o)}
                     </div>

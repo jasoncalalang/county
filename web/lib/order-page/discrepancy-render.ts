@@ -1,6 +1,6 @@
 // The reseller's short-delivery pages: the form, the report and the confirmation that comes
 // before approving or declining. Every value from the API or the form goes through `html`.
-import type { DiscrepancyView, OrderView } from "../api-types";
+import type { DiscrepancyView, LinkOrderView } from "../api-types";
 import { canResolve, partyLabel, receivedCount, reportTimeline, shortfallText, type FormErrors } from "../discrepancy";
 import { itemKey, itemName, lineName } from "../items";
 import { quantityAttrs, takesFractions } from "../quantity";
@@ -18,7 +18,7 @@ const reportPath = (token: string, orderId: number) => `${orderPath(token, order
 const sentence = (message: string) => (message.endsWith(".") ? message : `${message}.`);
 
 /** The form: one received box per line, each starting at what was ordered. */
-export function reportFormPage(token: string, order: OrderView, idempotencyKey: string, state: ReportFormState): string {
+export function reportFormPage(token: string, order: LinkOrderView, idempotencyKey: string, state: ReportFormState): string {
   const { errors } = state;
   const problems: { message: string; key?: string }[] = [
     ...order.lines.flatMap((l) => {

@@ -457,7 +457,8 @@ button:disabled {
   border-radius: var(--radius-control);
   white-space: nowrap;
 }
-.placed {
+.placed,
+.part_paid {
   color: var(--placed-ink);
   background: var(--placed-ground);
 }

@@ -8,7 +8,7 @@ import { useApi } from "@/lib/dashboard/api";
 import { branchLabel } from "@/lib/dashboard/branches";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { lineKey } from "@/lib/dashboard/lines";
-import { orderHistory } from "@/lib/dashboard/orders";
+import { orderHistory, orderMoney, pageActions } from "@/lib/dashboard/orders";
 import { findReseller } from "@/lib/dashboard/resellers";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatDayTime, formatLongDate, formatMobile, formatMoney } from "@/lib/format";
@@ -17,6 +17,7 @@ import { PaidBadge, StatusBadge } from "../../_components/badges";
 import { DiscrepancySection } from "../../_components/discrepancy-section";
 import { LotsDelivered } from "../../_components/lots-delivered";
 import { useOrderActions } from "../../_components/order-actions";
+import { OrderPayments } from "../../_components/payment-rows";
 import { Placeholder, useShell } from "../../_components/shell";
 import ui from "../../../ui.module.css";
 
@@ -39,7 +40,7 @@ export default function OrderDetailPage() {
   );
   const { data: reseller } = useLoad(fetchReseller, { enabled: api.ready && order !== null });
 
-  const { buttons, dialogs } = useOrderActions(setOrder);
+  const { buttons, dialogs } = useOrderActions(setOrder, pageActions);
 
   if (missing) {
     return (
@@ -65,7 +66,7 @@ export default function OrderDetailPage() {
         <div className={ui.badges}>
           <h1 className={ui.title}>Order #{order.number}</h1>
           <StatusBadge status={order.status} />
-          <PaidBadge status={order.status} paid={order.paid} />
+          <PaidBadge order={order} />
         </div>
         {buttons(order)}
       </div>
@@ -111,6 +112,7 @@ export default function OrderDetailPage() {
           {order.note && <blockquote className={ui.quote}>{order.note}</blockquote>}
           <LotsDelivered order={order} />
           <DiscrepancySection order={order} />
+          <OrderPayments order={order} />
         </section>
 
         <aside className={ui.card}>
@@ -139,6 +141,12 @@ export default function OrderDetailPage() {
               <dt>Delivery date</dt>
               <dd>{formatLongDate(order.deliveryDate)}</dd>
             </div>
+            {orderMoney(order).map(({ term, text }) => (
+              <div key={term}>
+                <dt>{term}</dt>
+                <dd className={ui.num}>{text}</dd>
+              </div>
+            ))}
             <div>
               <dt>History</dt>
               <dd>

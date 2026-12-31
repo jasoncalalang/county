@@ -95,8 +95,8 @@ test("the statement shows the order and the line", async ({ browser }) => {
   const rows = main.getByRole("table").locator("tbody tr");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(`#${orderNumber}`);
-  await expect(rows.first()).toContainText("₱1,200.00");
-  await expect(rows.first()).toContainText("Unpaid");
+  // Its total, nothing paid of it, and all of it left.
+  await expect(rows.first().getByRole("cell").filter({ hasText: "₱" })).toHaveText(["₱1,200.00", "₱0.00", "₱1,200.00"]);
   await expect(main.getByText(NOT_FOR_INPUT_TAX)).toBeVisible();
   await owner.context().close();
 });

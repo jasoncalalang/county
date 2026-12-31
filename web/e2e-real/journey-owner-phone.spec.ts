@@ -1,5 +1,5 @@
 // The owner at the market, on a phone: below 900 px the dashboard's tables become cards. She
-// confirms an order, checks what to make, delivers it unpaid and marks it paid from the card, then
+// confirms an order, checks what to make, delivers it unpaid and records its payment from the card, then
 // looks through the other screens and none of them scrolls sideways. The business, product,
 // reseller and the order itself are set up without pictures; the pictures are in
 // web/journey-screens/owner-phone/.
@@ -17,6 +17,7 @@ let phone: Page;
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Dashboard" });
 const card = (page: Page) => page.getByRole("listitem").filter({ hasText: "#1 · Aling Rosa" });
+const paymentForm = (page: Page) => page.getByRole("dialog", { name: "Record payment for order #1" });
 
 /** True when the page does not scroll sideways. */
 const fitsWidth = (page: Page) =>
@@ -48,7 +49,7 @@ test("J3.1 sees the order as a card", async ({ browser }) => {
   });
 });
 
-test("J3.2 confirms, delivers and marks paid", async () => {
+test("J3.2 confirms, delivers and records the payment", async () => {
   await journey.step("Order 1 confirmed from its card", phone, async () => {
     await card(phone).getByRole("button", { name: "Confirm" }).click();
     await expect(card(phone).getByText("Confirmed")).toBeVisible();
@@ -61,21 +62,27 @@ test("J3.2 confirms, delivers and marks paid", async () => {
     expect(await fitsWidth(phone)).toBe(true);
   });
 
-  await journey.step("Was order 1 paid? No", phone, async () => {
+  await journey.step("Deliver order 1", phone, async () => {
     await nav(phone).getByRole("link", { name: "Orders" }).click();
     await card(phone).getByRole("button", { name: "Deliver" }).click();
-    await expect(phone.getByRole("dialog", { name: "Was order #1 paid?" })).toBeVisible();
+    await expect(phone.getByRole("dialog", { name: "Deliver order #1?" })).toBeVisible();
     expect(await fitsWidth(phone)).toBe(true);
   });
 
   await journey.step("Order 1 delivered, unpaid", phone, async () => {
-    await phone.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+    await phone.getByRole("dialog", { name: "Deliver order #1?" }).getByRole("button", { name: "Deliver", exact: true }).click();
     await expect(card(phone).getByText("Unpaid")).toBeVisible();
     expect(await fitsWidth(phone)).toBe(true);
   });
 
-  await journey.step("Order 1 marked paid", phone, async () => {
-    await card(phone).getByRole("button", { name: "Mark paid" }).click();
+  await journey.step("The payment of order 1", phone, async () => {
+    await card(phone).getByRole("button", { name: "Record payment" }).click();
+    await paymentForm(phone).getByLabel("Paid by").selectOption("Cash");
+    expect(await fitsWidth(phone)).toBe(true);
+  });
+
+  await journey.step("Order 1 paid", phone, async () => {
+    await paymentForm(phone).getByRole("button", { name: "Record payment" }).click();
     await expect(card(phone).getByText("Paid", { exact: true })).toBeVisible();
     expect(await fitsWidth(phone)).toBe(true);
   });

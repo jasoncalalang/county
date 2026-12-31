@@ -1,6 +1,6 @@
 "use client";
 // The actions on a reseller's row of Resellers: the link, block and unblock, a price tier, the
-// delivery days, the branch and the statement. Staff keep what they may do (ADR 0022).
+// delivery days, the branch, the payments and the statement. Staff keep what they may do (ADR 0022).
 import Link from "next/link";
 import type { ResellerView } from "@/lib/api-types";
 import { linkStatus } from "@/lib/dashboard/resellers";
@@ -64,6 +64,11 @@ export function ResellerActions({ reseller: r, now, owner, busy, tiersLoaded, on
         <button type="button" className={ui.textButton} onClick={() => onOpen("branch")}>
           Move to another branch
         </button>
+      )}
+      {typeof r.owed === "number" && (
+        <Link href={`/resellers/${r.id}/payments`} className={ui.textButton} style={{ display: "inline-flex", alignItems: "center" }}>
+          Payments
+        </Link>
       )}
       {owner && (
         <Link href={`/resellers/${r.id}/statement`} className={ui.textButton} style={{ display: "inline-flex", alignItems: "center" }}>

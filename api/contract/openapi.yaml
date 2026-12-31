@@ -6387,6 +6387,14 @@ paths:
       - SecurityScheme: []
   /api/settings:
     put:
+      parameters:
+      - description: Of which branch; left out for the first
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       requestBody:
         content:
           application/json:
@@ -6412,6 +6420,14 @@ paths:
       security:
       - SecurityScheme: []
     get:
+      parameters:
+      - description: Of which branch; left out for the first
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       responses:
         "200":
           description: OK
@@ -6432,6 +6448,14 @@ paths:
     get:
       tags:
       - Owner Resource
+      parameters:
+      - description: Of which branch; left out for the first
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       responses:
         "200":
           description: OK
@@ -6456,6 +6480,13 @@ paths:
         required: true
         schema:
           type: string
+      - description: Of which branch; left out for the first
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       responses:
         "204":
           description: A delivery day again
@@ -6475,6 +6506,13 @@ paths:
         required: true
         schema:
           type: string
+      - description: Of which branch; left out for the first
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       requestBody:
         required: false
         content:
@@ -6501,6 +6539,14 @@ paths:
     put:
       tags:
       - Owner Resource
+      parameters:
+      - description: Of which branch; left out for the first
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       requestBody:
         content:
           application/json:
@@ -6552,6 +6598,13 @@ paths:
   /api/settings/preview:
     get:
       parameters:
+      - description: Of which branch; left out for the first
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - name: cutoff
         in: query
         schema:

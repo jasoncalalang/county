@@ -14,6 +14,16 @@ class Branches {
     return Branch.<Branch>find("tenantId = ?1 order by id", tenantId).firstResult();
   }
 
+  /** The branch a request reads: the one it names, a closed one too, or the first. */
+  Branch read(long tenantId, Requests.NamedBranch named) {
+    return named.id().map(id -> named(tenantId, id)).orElseGet(() -> first(tenantId));
+  }
+
+  /** The branch a save of the calendar changes: the open one it names, or the first. */
+  Branch toChange(long tenantId, Requests.NamedBranch named) {
+    return named.id().map(id -> toChange(tenantId, id)).orElseGet(() -> first(tenantId));
+  }
+
   /** The branch a reseller is at: it dates their orders, which are placed there. */
   Branch of(Reseller reseller) {
     return Branch.<Branch>find(

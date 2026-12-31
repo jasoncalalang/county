@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 import ph.com.ridgewell.county.domain.DeliveryCalendar;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
 @ApplicationScoped
@@ -23,11 +24,12 @@ public class SettingsPreviews {
   /**
    * What the settings page shows for unsaved values: the delivery date of an order placed now and
    * the cut-off that applies today. No business is required; a caller with one, owner or staff,
-   * gets the weekday cut-offs and days without delivery of its first branch applied to the values.
+   * gets the weekday cut-offs and days without delivery of the branch named, or of its first,
+   * applied to the values. A caller without one has no branch to name.
    */
   @Transactional
   public Results.SettingsPreview preview(
-      String subject, String cutoff, List<String> deliveryDays) {
+      String subject, Requests.NamedBranch of, String cutoff, List<String> deliveryDays) {
     LocalTime time = Business.cutoff(cutoff);
     Set<Integer> days = new HashSet<>();
     for (String day : deliveryDays == null ? List.<String>of() : deliveryDays) {
@@ -42,10 +44,11 @@ public class SettingsPreviews {
     if (days.isEmpty()) throw Refusal.field("deliveryDays", "Choose at least one delivery day");
     Integer[] weekdays = days.toArray(Integer[]::new);
     Instant now = Times.now(clock);
+    var member = tenants.member(subject);
+    if (member.isEmpty() && of.id().isPresent()) throw Refusal.notFound();
     DeliveryCalendar calendar =
-        tenants
-            .member(subject)
-            .map(caller -> schedule.of(branches.first(caller.tenantId()), time, weekdays, now))
+        member
+            .map(caller -> schedule.of(branches.read(caller.tenantId(), of), time, weekdays, now))
             .orElseGet(() -> DeliverySchedule.plain(time, weekdays));
     return new Results.SettingsPreview(
         calendar.dateFor(now, Orders.ZONE), calendar.cutoffAt(now, Orders.ZONE), Orders.ZONE.getId());

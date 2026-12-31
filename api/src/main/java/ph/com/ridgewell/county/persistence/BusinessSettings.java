@@ -10,8 +10,9 @@ import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
- * The owner's save of the business's name and of its first branch's cut-off and delivery days,
- * which the business's own columns repeat for the release before. It locks the business row as
+ * The owner's save of the business's name and of the cut-off and delivery days of a branch, the
+ * first where none is named; the business's own columns repeat the first one's for the release
+ * before. It locks the business row as
  * it first reads it (the only row it locks, ADR 0013), so it waits for a placement or quote that
  * holds the row and cannot write back the numbers it read before the wait.
  */
@@ -24,15 +25,17 @@ public class BusinessSettings {
 
   /** Saves the settings and records settings_changed with the fields that differ, if any. */
   @Transactional
-  public Results.Business save(String subject, Requests.Settings input) {
+  public Results.Business save(
+      String subject, Requests.NamedBranch of, Requests.Settings input) {
     var caller = tenants.caller(subject);
     var business = tenants.locked(caller);
-    var first = branches.first(caller.tenantId());
-    var before = BusinessResults.of(business, first);
-    business.applySettings(input);
-    first.applySettings(input);
+    var branch = branches.toChange(caller.tenantId(), of);
+    var before = BusinessResults.of(business, branch);
+    business.name = input.name().trim();
+    branch.applySettings(input);
+    business.follow(branches.first(caller.tenantId()));
     Business.flush();
-    var after = BusinessResults.of(business, first);
+    var after = BusinessResults.of(business, branch);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),

@@ -67,15 +67,12 @@ public class BranchEdits {
     var business = tenants.locked(caller);
     var branch = branches.toChange(caller.tenantId(), id);
     checkName(caller.tenantId(), id, name);
-    long first = branches.first(caller.tenantId()).id;
-    var before = BranchLists.of(branch, first);
+    var first = branches.first(caller.tenantId());
+    var before = BranchLists.of(branch, first.id);
     branch.name = name;
     branch.applySettings(input);
-    if (id == first) {
-      business.cutoff = branch.cutoff;
-      business.deliveryDays = branch.deliveryDays.clone();
-    }
-    var after = BranchLists.of(branch, first);
+    business.follow(first);
+    var after = BranchLists.of(branch, first.id);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),

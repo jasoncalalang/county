@@ -6,7 +6,13 @@ import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.*;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
@@ -25,6 +31,7 @@ import ph.com.ridgewell.county.persistence.DeliveryCalendars;
 public class OwnerDeliveryCalendarResource {
   @Inject SecurityIdentity identity;
   @Inject DeliveryCalendars calendars;
+  @Context UriInfo uri;
 
   private String subject() {
     return Subjects.of(identity);
@@ -33,16 +40,28 @@ public class OwnerDeliveryCalendarResource {
   @Requires(Access.OWNER)
   @GET
   @Path("settings/delivery-calendar")
-  public Views.DeliveryCalendar calendar() {
-    return DeliveryCalendarViews.calendar(calendars.view(subject()));
+  public Views.DeliveryCalendar calendar(
+      @Parameter(
+              description = BranchInputs.OF_THE_FIRST,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
+    return DeliveryCalendarViews.calendar(calendars.view(subject(), PageParams.branch(uri)));
   }
 
   /** Replaces the cut-offs of every weekday; an empty list clears them. */
   @Requires(Access.OWNER)
   @PUT
   @Path("settings/delivery-calendar/cutoffs")
-  public Views.DeliveryCalendar cutoffs(@NotNull @Valid Inputs.DayCutoffs input) {
-    return DeliveryCalendarViews.calendar(calendars.saveCutoffs(subject(), input.toRequest()));
+  public Views.DeliveryCalendar cutoffs(
+      @Parameter(
+              description = BranchInputs.OF_THE_FIRST,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId,
+      @NotNull @Valid Inputs.DayCutoffs input) {
+    return DeliveryCalendarViews.calendar(
+        calendars.saveCutoffs(subject(), PageParams.branch(uri), input.toRequest()));
   }
 
   /**
@@ -54,17 +73,29 @@ public class OwnerDeliveryCalendarResource {
   @Path("settings/delivery-calendar/blackouts/{date}")
   public Views.DeliveryCalendar closeDay(
       @PathParam("date") String date,
+      @Parameter(
+              description = BranchInputs.OF_THE_FIRST,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId,
       @RequestBody(required = false) @Valid Inputs.Blackout input) {
     return DeliveryCalendarViews.calendar(
-        calendars.setBlackout(subject(), date, Inputs.Blackout.labelOf(input)));
+        calendars.setBlackout(
+            subject(), PageParams.branch(uri), date, Inputs.Blackout.labelOf(input)));
   }
 
   @Requires(Access.OWNER)
   @DELETE
   @Path("settings/delivery-calendar/blackouts/{date}")
   @APIResponse(responseCode = "204", description = "A delivery day again")
-  public Response openDay(@PathParam("date") String date) {
-    calendars.removeBlackout(subject(), date);
+  public Response openDay(
+      @PathParam("date") String date,
+      @Parameter(
+              description = BranchInputs.OF_THE_FIRST,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
+    calendars.removeBlackout(subject(), PageParams.branch(uri), date);
     return Response.noContent().build();
   }
 

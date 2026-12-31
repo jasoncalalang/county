@@ -66,6 +66,7 @@ public final class Audit {
     RECIPE_SAVED(Area.CATALOG, Kind.VARIANT),
     RECIPE_REMOVED(Area.CATALOG, Kind.VARIANT),
     RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
+    RESELLER_BRANCH_CHANGED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_UPDATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_BLOCKED(Area.RESELLERS, Kind.RESELLER),
@@ -132,6 +133,8 @@ public final class Audit {
     ACTIVE,
     MIN_ORDER_QUANTITY,
     PRICE_TIER,
+    /** The branch a reseller is at, by its name. */
+    BRANCH,
     CUTOFF,
     DELIVERY_DAYS,
     ORDER_WINDOW_START,

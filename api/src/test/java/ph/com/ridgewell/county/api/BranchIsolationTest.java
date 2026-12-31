@@ -12,6 +12,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -85,6 +86,50 @@ class BranchIsolationTest {
       assertEquals(List.of(), AuditRows.entries(c, other));
       assertEquals(List.of(), AuditRows.entries(c, own));
     }
+  }
+
+  // B-I1 and B-I2
+  @Test
+  @TestSecurity(
+      user = "branch-iso-move",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-move")})
+  void aResellerIsNotMovedToAnotherBusinessesBranchNorAnotherBusinessesReseller()
+      throws SQLException {
+    StockShop own;
+    StockShop other;
+    long mine;
+    long theirs;
+    List<Object> before;
+    try (Connection c = source.getConnection()) {
+      own = StockShop.make(c, "branch-iso-move");
+      other = StockShop.make(c, "branch-iso-move-" + UUID.randomUUID());
+      mine = BranchFixtures.cebu(c, own.tenant());
+      theirs = BranchFixtures.cebu(c, other.tenant());
+      before = resellers(c, own, other);
+    }
+    for (var answer :
+        List.of(
+            BranchApi.move(own.rosa(), theirs),
+            BranchApi.move(own.rosa(), Long.MAX_VALUE),
+            BranchApi.move(other.rosa(), mine),
+            BranchApi.move(other.rosa(), theirs),
+            BranchApi.move(Long.MAX_VALUE, mine)))
+      answer.then().statusCode(404).body("detail", is("Not found"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, resellers(c, own, other));
+    }
+  }
+
+  private static List<Object> resellers(Connection c, StockShop... shops) throws SQLException {
+    List<Object> rows = new ArrayList<>();
+    for (var shop : shops) {
+      rows.addAll(
+          TestSql.rows(
+              c, "SELECT * FROM reseller WHERE tenant_id = ? ORDER BY id", shop.tenant()));
+      rows.addAll(AuditRows.entries(c, shop.tenant()));
+    }
+    return rows;
   }
 
   // A-I1

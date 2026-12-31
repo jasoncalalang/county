@@ -831,6 +831,7 @@ class StaffAccessApiTest {
   private static String ofTheWorld(World w, String operation) {
     return AccessTable.validBody(operation)
         .replace("\"branchId\":1,", "\"branchId\":" + w.branch + ",")
+        .replace("\"branchId\":1}", "\"branchId\":" + w.branch + "}")
         .replace("\"supplierId\":1,", "\"supplierId\":" + w.supplier + ",")
         .replace("\"variantId\":1,", "\"variantId\":" + w.variant + ",")
         .replace("\"ingredientVariantId\":1,", "\"ingredientVariantId\":" + w.ingredient + ",")
@@ -1117,7 +1118,8 @@ class StaffAccessApiTest {
 
   /** What only the owner does to them. */
   private static final List<String> OWNERS_BRANCHES =
-      List.of("POST branches", "PUT branches/{id}", "POST branches/{id}/close");
+      List.of("POST branches", "PUT branches/{id}", "POST branches/{id}/close",
+          "PUT resellers/{id}/branch");
 
   /** Both, for whom neither is. */
   private static final List<String> ALL_BRANCHES =
@@ -1136,10 +1138,11 @@ class StaffAccessApiTest {
 
   private static Response branchWalk(RequestSpecification as, World w, String operation) {
     String[] parts = operation.split(" ");
+    long id = parts[1].startsWith("resellers/") ? w.reseller : w.branch;
     return as.basePath("")
         .contentType("application/json")
         .body(ofTheWorld(w, operation))
-        .request(parts[0], "/api/" + parts[1].replace("{id}", String.valueOf(w.branch)));
+        .request(parts[0], "/api/" + parts[1].replace("{id}", String.valueOf(id)));
   }
 
   // Plan PI15, B-Z1

@@ -107,6 +107,7 @@ class OwnerAuthApiTest {
           "post /api/branches",
           "put /api/branches/{id}",
           "post /api/branches/{id}/close",
+          "put /api/resellers/{id}/branch",
           "get /api/units",
           "post /api/units",
           "put /api/units/{id}",

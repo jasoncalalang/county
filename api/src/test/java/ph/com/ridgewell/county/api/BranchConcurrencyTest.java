@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
@@ -161,6 +162,90 @@ class BranchConcurrencyTest {
             () -> BranchApi.close(cebu));
     assertEquals(
         "409 This branch still has open orders: deliver or cancel them first", said(answer));
+  }
+
+  /** Holds a reseller and their business, as a move does, and puts the reseller at a branch. */
+  private static BlockedRequest.Held moving(StockShop s, long branch) {
+    return holder -> {
+      TestSql.rows(holder, "SELECT id FROM reseller WHERE id = ? FOR UPDATE", s.rosa());
+      TestSql.rows(holder, "SELECT id FROM business WHERE id = ? FOR SHARE", s.tenant());
+      BranchFixtures.move(holder, s.rosa(), branch);
+    };
+  }
+
+  // B-K3
+  @Test
+  @TestSecurity(
+      user = "branch-close-move",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-close-move")})
+  void aMoveIntoABranchThatIsClosingWaitsAndIsRefused() throws Exception {
+    StockShop s;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "branch-close-move");
+      cebu = BranchFixtures.cebu(c, s.tenant());
+    }
+    BlockedRequest.whileHeld(
+            source, closing(s.tenant(), cebu), true, () -> BranchApi.move(s.rosa(), cebu))
+        .then()
+        .statusCode(422)
+        .body("errors.branchId", is("This branch is closed"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          BranchFixtures.first(c, s.tenant()), BranchFixtures.branchOf(c, "reseller", s.rosa()));
+    }
+  }
+
+  // B-K3
+  @Test
+  @TestSecurity(
+      user = "branch-move-close",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-move-close")})
+  void aCloseWaitsForAMoveIntoTheBranchAndThenSeesTheReseller() throws Exception {
+    StockShop s;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "branch-move-close");
+      cebu = BranchFixtures.cebu(c, s.tenant());
+    }
+    assertEquals(
+        "409 This branch still has resellers: move them to another branch first",
+        said(BlockedRequest.whileHeld(source, moving(s, cebu), true, () -> BranchApi.close(cebu))));
+  }
+
+  // B-K5
+  @Test
+  void anOrderPlacedWhileItsResellerMovesIsAtTheNewBranch() throws Exception {
+    StockShop s;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "branch-move-order-" + UUID.randomUUID());
+      cebu = BranchFixtures.cebu(c, s.tenant());
+    }
+    long order =
+        BlockedRequest.whileHeld(
+                source,
+                moving(s, cebu),
+                true,
+                () ->
+                    ClockFixtures.json()
+                        .body(
+                            "{\"lines\":[{\"sellingUnitId\":"
+                                + s.smallPack()
+                                + ",\"quantity\":1}],\"idempotencyKey\":\""
+                                + UUID.randomUUID()
+                                + "\"}")
+                        .post("/api/order/" + s.rosaToken() + "/orders"))
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    try (Connection c = source.getConnection()) {
+      assertEquals(cebu, BranchFixtures.branchOf(c, "sales_order", order));
+    }
   }
 
   /** The status of a refusal and what it says. */

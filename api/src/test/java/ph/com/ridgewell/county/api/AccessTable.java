@@ -133,7 +133,8 @@ final class AccessTable {
           "GET suppliers/{id}/last-lines",
           "POST branches",
           "PUT branches/{id}",
-          "POST branches/{id}/close"
+          "POST branches/{id}/close",
+          "PUT resellers/{id}/branch"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -179,6 +180,7 @@ final class AccessTable {
       case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
       case "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->
           "{\"price\":100}";
+      case "PUT resellers/{id}/branch" -> "{\"branchId\":1}";
       case "PUT resellers/{id}/price-tier" -> "{\"priceTierId\":1}";
       case "POST resellers", "PUT resellers/{id}" -> reseller;
       case "POST staff/invitations" -> "{\"email\":\"walk.invite@gmail.com\"}";

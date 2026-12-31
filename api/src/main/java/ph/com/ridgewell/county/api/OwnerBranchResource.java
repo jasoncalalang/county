@@ -75,4 +75,11 @@ public class OwnerBranchResource {
   public BranchViews.Branch close(@PathParam("id") long id) {
     return BranchViews.branch(closing.close(subject(), id));
   }
+
+  @PUT
+  @Path("resellers/{id}/branch")
+  public Views.Reseller resellerBranch(
+      @PathParam("id") long id, @NotNull @Valid BranchInputs.ResellerBranch input) {
+    throw new UnsupportedOperationException();
+  }
 }

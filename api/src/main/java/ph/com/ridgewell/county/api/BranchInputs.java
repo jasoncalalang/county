@@ -4,11 +4,13 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.util.Optional;
@@ -33,6 +35,10 @@ public final class BranchInputs {
       return new Requests.Settings(name, cutoff, deliveryDays);
     }
   }
+
+  /** Where a reseller moves to. */
+  public record ResellerBranch(
+      @NotNull @Positive @JsonDeserialize(using = Id.class) Long branchId) {}
 
   static final String OR_THE_FIRST = "Where; left out for the first branch of the business";
 

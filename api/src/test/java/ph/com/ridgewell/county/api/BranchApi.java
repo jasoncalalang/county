@@ -33,6 +33,11 @@ final class BranchApi {
     return sent("POST", "branches/" + branch + "/close", "");
   }
 
+  /** Puts a reseller at a branch, given as JSON. */
+  static Response move(long reseller, Object branch) {
+    return sent("PUT", "resellers/" + reseller + "/branch", "{\"branchId\":" + branch + "}");
+  }
+
   static Response list() {
     return given().basePath("").get("/api/branches");
   }

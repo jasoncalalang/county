@@ -87,6 +87,24 @@ record RecipeShop(
             made));
   }
 
+  /** The same at a branch, for the orders of a day such as {@code 2027-02-14}. */
+  static void runFor(Connection c, long branch, String day, long made, long actor, String produced)
+      throws SQLException {
+    TestSql.execute(
+        c,
+        "INSERT INTO production_run(tenant_id,branch_id,for_date,variant_id,product_name,"
+            + "variant_label,unit_name,produced,actor_user_id,at,idempotency_key) SELECT"
+            + " v.tenant_id, ?, ?::date, v.id, p.name, v.label, u.name, ?::numeric, ?, now(), ?"
+            + " FROM product_variant v JOIN product p ON p.id = v.product_id JOIN unit u ON u.id ="
+            + " p.unit_id WHERE v.id = ?",
+        branch,
+        day,
+        produced,
+        actor,
+        UUID.randomUUID(),
+        made);
+  }
+
   /** Has 48 Pack of the 250 g made from 10 Kilo of Pork, 1.5 of Sugar and 50 pc of Casing. */
   long tocino(Connection c) throws SQLException {
     return recipe(

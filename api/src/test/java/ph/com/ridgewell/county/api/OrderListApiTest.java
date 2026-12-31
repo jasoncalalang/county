@@ -227,6 +227,7 @@ class OrderListApiTest {
         Set.of(
             "id",
             "number",
+            "branchId",
             "resellerId",
             "resellerName",
             "placedAt",

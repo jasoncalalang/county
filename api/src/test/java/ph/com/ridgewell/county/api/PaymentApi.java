@@ -84,6 +84,25 @@ final class PaymentApi {
         .toList();
   }
 
+  /** The owner cancels an order. */
+  static Response cancel(long order) {
+    return given().basePath("").post("/api/orders/" + order + "/cancel");
+  }
+
+  /** The reseller cancels an order through their link. */
+  static Response cancelByLink(String token, long order) {
+    return given().basePath("").post("/api/order/" + token + "/orders/" + order + "/cancel");
+  }
+
+  /** The order is delivered, and not marked paid. */
+  static Response deliver(long order) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"paid\":false}")
+        .post("/api/orders/" + order + "/deliver");
+  }
+
   /** The payments of a business with their lines and voids, as stored. */
   static List<Object> stored(Connection c, long tenant) throws SQLException {
     List<Object> stored = new ArrayList<>();

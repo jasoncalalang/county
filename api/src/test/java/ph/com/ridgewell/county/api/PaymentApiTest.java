@@ -253,4 +253,28 @@ class PaymentApiTest {
     clock.pin(manila("2028-01-10T09:00:00"));
     replayed(PaymentApi.record(s.rosa().id(), sent), first);
   }
+
+  // A-P5, T22: what is owed is asked by nothing that moves an order.
+  @Test
+  @TestSecurity(
+      user = "payment-gates-nothing",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-gates-nothing")})
+  void anOrderIsConfirmedDeliveredAndCancelledWhateverIsPaidOfIt() throws SQLException {
+    var s = shop("payment-gates-nothing");
+    long number = 20;
+    for (String paid : List.of("0", "120", "200")) {
+      long delivered = order(s, number++, "placed", "2");
+      long cancelled = order(s, number++, "placed", "2");
+      if (!paid.equals("0"))
+        PaymentApi.recorded(
+            s.rosa().id(),
+            paid + "0",
+            line(delivered, paid),
+            line(cancelled, paid));
+      PaymentApi.confirm(delivered).then().statusCode(200).body("status", is("confirmed"));
+      PaymentApi.deliver(delivered).then().statusCode(200).body("status", is("delivered"));
+      PaymentApi.cancel(cancelled).then().statusCode(200).body("status", is("cancelled"));
+    }
+  }
 }

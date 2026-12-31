@@ -161,4 +161,47 @@ class ReceivableApiTest {
         .body("moreOrders", is(true))
         .body("owed", is(3860.0f));
   }
+
+  // A-P4, PD4
+  @Test
+  @TestSecurity(
+      user = "receivable-cancelled",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receivable-cancelled")})
+  void whatWasPaidForACancelledOrderIsCredit() throws SQLException {
+    var s = shop("receivable-cancelled");
+    long rosa = s.rosa().id();
+    long byOwner = order(s, 11, "placed", "2027-01-02", "5");
+    long byReseller = order(s, 12, "placed", "2027-01-02", "5");
+    var first = payment("500", line(byOwner, "500"));
+    var second = payment("700", line(byReseller, "500"), line(s.rosa().thousand(), "200"));
+    PaymentApi.record(rosa, first).then().statusCode(201);
+    PaymentApi.record(rosa, second).then().statusCode(201);
+    receivable(rosa).then().body("owed", is(1600.0f)).body("credit", is(0.0f));
+
+    PaymentApi.cancel(byOwner).then().statusCode(200).body("status", is("cancelled"));
+    receivable(rosa).then().body("owed", is(1600.0f)).body("credit", is(500.0f));
+    PaymentApi.cancelByLink(s.rosa().token(), byReseller)
+        .then()
+        .statusCode(200)
+        .body("status", is("cancelled"));
+    receivable(rosa)
+        .then()
+        .body("owed", is(1600.0f))
+        .body("credit", is(1000.0f))
+        .body("orders.number", contains(1, 2, 3, 4));
+
+    // The same requests again are answered with the payments as they are now.
+    PaymentApi.record(rosa, first)
+        .then()
+        .statusCode(200)
+        .body("unapplied", is(500.0f))
+        .body("allocations.counted", contains(false))
+        .body("allocations.amount", contains(500.0f));
+    PaymentApi.record(rosa, second)
+        .then()
+        .statusCode(200)
+        .body("unapplied", is(500.0f))
+        .body("allocations.counted", contains(false, true));
+  }
 }

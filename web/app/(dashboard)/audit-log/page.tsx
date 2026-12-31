@@ -22,7 +22,7 @@ export default function AuditLogPage() {
 
 function AuditLog() {
   const api = useApi();
-  const { toast } = useShell();
+  const { branches, toast } = useShell();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -77,7 +77,7 @@ function AuditLog() {
                     <td className={ui.small}>{formatShortMoment(entry.at)}</td>
                     <td>{auditActor(entry)}</td>
                     <td>
-                      {auditSentence(entry)}
+                      {auditSentence(entry, branches)}
                       {auditChangeLines(entry).map((line, index) => (
                         <div key={index} className={ui.small}>
                           {line}

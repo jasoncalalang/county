@@ -1,16 +1,19 @@
 "use client";
 // Records what was made of a variant (plan PI13): its recipe, what else can go in and what is left of it to make are read when it opens.
 import { useCallback, useState } from "react";
-import type { ProductView, RecipeView } from "@/lib/api-types";
+import type { ProductView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { pickBranch, startingBranch } from "@/lib/dashboard/branches";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { loadRows, type Get } from "@/lib/dashboard/paging";
 import { madeChoices, startOf } from "@/lib/dashboard/production";
-import { recipePath } from "@/lib/dashboard/recipes";
+import { recipeAt } from "@/lib/dashboard/recipes";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
+import { BranchField } from "./branch-field";
 import { Dialog, DialogActions, DialogNotice } from "./dialog";
 import { MadeForm } from "./made-form";
+import { useShell } from "./shell";
 import { StockField } from "./stock-dialog";
 
 /** What was made, as the page knows it. */
@@ -32,7 +35,7 @@ interface FormProps {
 export function MadeDialog({ toMake, onClose }: FormProps & { toMake: ToMake | null }) {
   return (
     <Dialog open={toMake !== null} title={`Made: ${toMake?.name}`} onClose={onClose}>
-      {toMake && <Loaded toMake={toMake} onClose={onClose} />}
+      {toMake && <AtBranch onClose={onClose}>{(branchId) => <Loaded key={branchId} toMake={toMake} branchId={branchId} onClose={onClose} />}</AtBranch>}
     </Dialog>
   );
 }
@@ -41,14 +44,37 @@ export function MadeDialog({ toMake, onClose }: FormProps & { toMake: ToMake | n
 export function MadeOtherDialog({ open, onClose }: FormProps & { open: boolean }) {
   return (
     <Dialog open={open} title="Make something else" onClose={onClose}>
-      {open && <Other onClose={onClose} />}
+      {open && <AtBranch onClose={onClose}>{(branchId) => <Other branchId={branchId} onClose={onClose} />}</AtBranch>}
     </Dialog>
+  );
+}
+
+/** Where it is made comes first, once there is a choice: what is left to make and what is on hand are of that branch. */
+function AtBranch({ onClose, children }: FormProps & { children: (branchId?: number) => React.ReactNode }) {
+  const { branches } = useShell();
+  const [picked, setPicked] = useState(() => startingBranch(branches));
+  const at = pickBranch(branches, picked);
+  return (
+    <>
+      <BranchField value={picked} onChange={(event) => setPicked(event.target.value)} />
+      {at ? children(at.branchId) : <Cancel onClose={onClose} />}
+    </>
+  );
+}
+
+function Cancel({ onClose }: FormProps) {
+  return (
+    <DialogActions>
+      <button type="button" className={ui.secondary} onClick={onClose}>
+        Cancel
+      </button>
+    </DialogActions>
   );
 }
 
 const productsOf = async (get: Get): Promise<ProductView[]> => (await loadRows<ProductView>(get, "/products", {}, Infinity)).items;
 
-function Other({ onClose }: FormProps) {
+function Other({ branchId, onClose }: FormProps & { branchId?: number }) {
   const api = useApi();
   const [chosen, setChosen] = useState("");
   const fetchProducts = useCallback(() => productsOf(api.get), [api]);
@@ -71,27 +97,23 @@ function Other({ onClose }: FormProps) {
         )}
       </StockField>
       {choice ? (
-        <Loaded key={choice.variantId} toMake={choice} onClose={onClose} />
+        <Loaded key={`${choice.variantId} ${branchId}`} toMake={choice} branchId={branchId} onClose={onClose} />
       ) : (
-        <DialogActions>
-          <button type="button" className={ui.secondary} onClick={onClose}>
-            Cancel
-          </button>
-        </DialogActions>
+        <Cancel onClose={onClose} />
       )}
     </>
   );
 }
 
-function Loaded({ toMake, onClose }: FormProps & { toMake: ToMake }) {
+function Loaded({ toMake, branchId, onClose }: FormProps & { toMake: ToMake; branchId?: number }) {
   const api = useApi();
   const { productId, variantId, forDate } = toMake;
   const fetchGoods = useCallback(async () => {
-    const [recipe, products, start] = await Promise.all([api.get<RecipeView>(recipePath(productId, variantId)), productsOf(api.get), startOf(api.get, variantId, forDate)]);
+    const [recipe, products, start] = await Promise.all([recipeAt(api.get, productId, variantId, branchId), productsOf(api.get), startOf(api.get, variantId, forDate, branchId)]);
     return { recipe, products, start };
-  }, [api, productId, variantId, forDate]);
+  }, [api, productId, variantId, forDate, branchId]);
   const { data, error } = useLoad(fetchGoods, { enabled: api.ready });
-  if (data) return <MadeForm {...data} forDate={forDate} onClose={onClose} />;
+  if (data) return <MadeForm {...data} forDate={forDate} branchId={branchId} onClose={onClose} />;
   const why = hasStatus(error, 404) ? "This product no longer exists." : "Could not load this, try again";
   return <DialogNotice text={error ? why : "Loading…"} onClose={onClose} />;
 }

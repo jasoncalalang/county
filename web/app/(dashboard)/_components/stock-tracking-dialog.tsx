@@ -3,8 +3,10 @@
 import { useState } from "react";
 import type { ProductView, StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { atBranchText } from "@/lib/dashboard/branches";
 import { openingNote, stockName, stockRowKey } from "@/lib/dashboard/stock";
 import { countedField, openingFigures, readOpeningForm, startTracking, stopTracking } from "@/lib/dashboard/stock-forms";
+import { useShell } from "./shell";
 import { AmountField, StockDialog, StockFormEnd, useStockForm, type StockFormProps } from "./stock-dialog";
 
 interface Props {
@@ -26,12 +28,13 @@ export function StockTrackingDialog({ product, onClose, onDone }: Props) {
 
 function StartForm({ loaded, onClose, onDone }: StockFormProps) {
   const api = useApi();
+  const { branches } = useShell();
   const { stock, message, errors, busy, submit } = useStockForm({ loaded, onDone });
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const read = readOpeningForm(new FormData(event.currentTarget), stock);
-    submit(read, (input) => startTracking(api, stock, input), ({ productName }) => `${productName} is tracked`);
+    submit(read, (input) => startTracking(api, stock, input, branches), ({ productName }) => `${productName} is tracked`);
   }
 
   return (
@@ -46,9 +49,16 @@ function StartForm({ loaded, onClose, onDone }: StockFormProps) {
 }
 
 function OpeningCount({ variant, fractional, error }: { variant: StockRowView; fractional: boolean; error?: string }) {
+  const { branches } = useShell();
   const [typed, setTyped] = useState("");
   return (
-    <AmountField name={countedField(variant)} label={stockName(variant)} hint={openingFigures(variant, typed, fractional)} error={error} onType={setTyped} />
+    <AmountField
+      name={countedField(variant)}
+      label={atBranchText(stockName(variant), branches, variant)}
+      hint={openingFigures(variant, typed, fractional)}
+      error={error}
+      onType={setTyped}
+    />
   );
 }
 

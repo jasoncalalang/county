@@ -34,10 +34,12 @@ interface Props {
   start: StartsWith;
   /** The day it is made for, if any. */
   forDate?: string;
+  /** Where it is made. */
+  branchId?: number;
   onClose: () => void;
 }
 
-export function MadeForm({ recipe: opened, products, start, forDate, onClose }: Props) {
+export function MadeForm({ recipe: opened, products, start, forDate, branchId, onClose }: Props) {
   const api = useApi();
   const { toast } = useShell();
   const [key] = useState(() => saveKey(() => crypto.randomUUID()));
@@ -56,7 +58,7 @@ export function MadeForm({ recipe: opened, products, start, forDate, onClose }: 
     event.preventDefault();
     const form = event.currentTarget;
     const lot = byLot ? readCorrectForm(new FormData(form), new Date(), unfinishedDate(form)) : undefined;
-    const read = readMade(draft, recipe, { forDate, lot });
+    const read = readMade(draft, recipe, { forDate, branchId, lot });
     setErrors(read.ok ? {} : read.errors);
     if (!read.ok) return;
     setBusy(true);

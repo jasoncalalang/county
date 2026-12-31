@@ -6,8 +6,8 @@ import type { Verbs } from "./api";
 import { sendSave } from "./conflicts";
 import { fieldErrors, hasStatus, isUnanswered, unexpectedFailure } from "./errors";
 import { lotName } from "./lots";
-import type { Get } from "./paging";
-import { CHOOSE_INGREDIENT, GOODS_GONE, ingredientOf, needed, quantityMessage, readQuantity, recipePath, type RecipeRow } from "./recipes";
+import { listPath, type Get } from "./paging";
+import { CHOOSE_INGREDIENT, GOODS_GONE, ingredientOf, needed, quantityMessage, readQuantity, recipeAt, type RecipeRow } from "./recipes";
 import { amountMessage, overtaken, readAmount, type Read, type SaveKey } from "./stock-forms";
 
 // What was made (plan PI13): what the day says of it, the form that records it and the list of it.
@@ -32,11 +32,10 @@ export interface StartsWith {
 
 const NOTHING_LEFT: StartsWith = { produced: "", made: null };
 
-/** What is left to make of a variant as the day has it now, whatever the page behind the form still shows. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+/** What is left to make of a variant at the branch it is made at, as the day has it now, whatever the page behind the form still shows. */
 export async function startOf(get: Get, variantId: number, forDate?: string, branchId?: number): Promise<StartsWith> {
   if (!forDate) return NOTHING_LEFT;
-  const { lines } = await get<ProductionRunView>(`/production-run?date=${forDate}`);
+  const { lines } = await get<ProductionRunView>(listPath("/production-run", { date: forDate, branchId }));
   const row = lines.find((line) => line.variantId === variantId && canBeMade(line));
   return row ? { produced: leftToMake(row), made: madeText(row) } : NOTHING_LEFT;
 }
@@ -161,15 +160,16 @@ export function stockChanges(draft: MadeDraft, recipe: RecipeView, products: Pro
   return made && recipe.tracked ? [`+${made} ${recipe.unitName} ${lineName(recipe.productName, recipe.variantLabel)}`, ...taken] : taken;
 }
 
-/** What a run is besides what the form holds: the day it is for, and what names its lot when it has one. */
+/** What a run is besides what the form holds: the day it is for, where it is made, and what names its lot when it has one. */
 export interface MadeOf {
   forDate?: string;
+  /** Where it is made: none for an API release before branches. */
   branchId?: number;
   lot?: Read<LotCorrectionInput>;
 }
 
 /** Reads the form into a request, or the messages for the fields that do not check. */
-export function readMade(draft: MadeDraft, recipe: RecipeView, { forDate, lot }: MadeOf = {}): { ok: true; input: Unkeyed<ProductionRecordInput> } | { ok: false; errors: MadeErrors } {
+export function readMade(draft: MadeDraft, recipe: RecipeView, { forDate, branchId, lot }: MadeOf = {}): { ok: true; input: Unkeyed<ProductionRecordInput> } | { ok: false; errors: MadeErrors } {
   const errors: MadeErrors = lot && !lot.ok ? { ...lot.errors } : {};
   const produced = readQuantity(draft.produced, recipe.fractional);
   if (!produced) errors.produced = quantityMessage(recipe.fractional);
@@ -185,7 +185,7 @@ export function readMade(draft: MadeDraft, recipe: RecipeView, { forDate, lot }:
   });
   if (!produced || Object.keys(errors).length > 0) return { ok: false, errors };
   const { code: lotCode, expiresOn } = lot?.ok ? lot.input : {};
-  return { ok: true, input: { variantId: recipe.variantId, produced, forDate, lotCode, expiresOn, lines } };
+  return { ok: true, input: { variantId: recipe.variantId, branchId, produced, forDate, lotCode, expiresOn, lines } };
 }
 
 /** What a press of Save came to: after a conflict the recipe as it is now, whose figures are then shown. */
@@ -196,7 +196,7 @@ const MAY_BE_KEPT = "An earlier save may have gone through: close this and see w
 /** Records what was made under the dialog's key, which ends once it is known what it saved. */
 export async function saveRun(api: Pick<Verbs, "get" | "post">, key: SaveKey, shown: RecipeView, draft: MadeDraft, input: Unkeyed<ProductionRecordInput>): Promise<RunSave> {
   const outcome = await sendSave(() => sendRun(api, key, input), {
-    again: () => api.get<RecipeView>(recipePath(shown.productId, shown.variantId)),
+    again: () => recipeAt(api.get, shown.productId, shown.variantId, input.branchId),
     over: () => null,
     moved: (now) => movedSince(shown, now),
     rule: (sentence) => (key.mayBeSaved() ? `${sentence}. ${MAY_BE_KEPT}` : sentence),

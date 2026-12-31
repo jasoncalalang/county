@@ -4,8 +4,10 @@
 import { useCallback, useId, useRef, useState } from "react";
 import type { ImportView, UnitView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { CHOOSE_BRANCH, pickBranch, startingBranch } from "@/lib/dashboard/branches";
 import {
   errorLabel,
+  forAnotherBranch,
   importBody,
   importedMessage,
   importPath,
@@ -19,7 +21,9 @@ import {
 } from "@/lib/dashboard/import";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
+import { BranchField } from "./branch-field";
 import { DownloadButton } from "./download-button";
+import { useShell } from "./shell";
 
 export function ImportSection({ kind, children }: { kind: ImportKind; children: React.ReactNode }) {
   const api = useApi();
@@ -30,6 +34,12 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [imported, setImported] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Resellers are put at a branch, products at none.
+  const { branches } = useShell();
+  const placed = kind === "resellers";
+  const [picked, setPicked] = useState<string | null>(null);
+  const [branchError, setBranchError] = useState<string>();
+  const branch = picked ?? startingBranch(branches);
   // A products file names the business's units, so it is read once they are here.
   const named = kind === "products";
   const fetchUnits = useCallback(() => api.get<UnitView[]>("/units"), [api]);
@@ -54,11 +64,20 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
     if (read) setChosen(read);
   }
 
+  function pick(text: string) {
+    setPicked(text);
+    setBranchError(undefined);
+    setChosen(chosen && forAnotherBranch(chosen, () => crypto.randomUUID()));
+  }
+
   async function send() {
     if (!chosen?.draft) return;
+    const at = placed ? pickBranch(branches, branch) : {};
+    setBranchError(at ? undefined : CHOOSE_BRANCH);
+    if (!at) return;
     setBusy(true);
     try {
-      const { created } = await api.post<ImportView>(importPath(kind), importBody(chosen.draft));
+      const { created } = await api.post<ImportView>(importPath(kind), importBody(chosen.draft, at));
       setImported(importedMessage(kind, created));
       clear();
     } catch (error) {
@@ -88,6 +107,7 @@ export function ImportSection({ kind, children }: { kind: ImportKind; children: 
           onChange={(e) => choose(e.target.files?.[0])}
         />
       </div>
+      {placed && <BranchField value={branch} error={branchError} onChange={(e) => pick(e.target.value)} />}
       <div role="status">
         {!units && Boolean(noUnits) && <p className={ui.dangerText}>Could not load units, try again</p>}
         {chosen && chosen.count > 0 && <p>{rowCount(chosen.count)}</p>}

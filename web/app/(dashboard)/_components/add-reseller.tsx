@@ -2,9 +2,12 @@
 import { useState } from "react";
 import type { ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { startingBranch } from "@/lib/dashboard/branches";
 import { addResellerFailure, readResellerForm, type ResellerErrors } from "@/lib/dashboard/reseller-form";
 import ui from "../../ui.module.css";
+import { BranchField } from "./branch-field";
 import { Dialog, DialogActions } from "./dialog";
+import { useShell } from "./shell";
 
 export function AddReseller({
   open,
@@ -16,12 +19,13 @@ export function AddReseller({
   onAdded: (reseller: ResellerView) => void;
 }) {
   const api = useApi();
+  const { branches } = useShell();
   const [errors, setErrors] = useState<ResellerErrors>({});
   const [busy, setBusy] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const read = readResellerForm(new FormData(event.currentTarget));
+    const read = readResellerForm(new FormData(event.currentTarget), branches);
     setErrors(read.ok ? {} : read.errors);
     if (!read.ok) return;
     setBusy(true);
@@ -62,6 +66,7 @@ export function AddReseller({
             {errors.mobile ?? "09XX XXX XXXX"}
           </span>
         </div>
+        <BranchField defaultValue={startingBranch(branches)} error={errors.branchId} />
         {errors.form && <p className={ui.fieldError}>{errors.form}</p>}
         <DialogActions>
           <button type="button" className={ui.secondary} onClick={onClose}>

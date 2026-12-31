@@ -10,6 +10,7 @@ import type {
   StockStartInput,
 } from "../api-types";
 import type { Verbs } from "./api";
+import { atBranchText } from "./branches";
 import { sendSave, type Conflict } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { stockName, stockRowKey } from "./stock";
@@ -213,13 +214,14 @@ export function saveReorderPoint(api: StockApi, stock: ProductStockView, row: St
   return save(stock, () => api.put<StockRowView>(`/stock/${row.id}/reorder-point`, { ...input, ...atBranch(stock, row) }), ofVariant(api, stock, row));
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function startTracking(api: StockApi, stock: ProductStockView, input: StockStartInput, branches: BranchView[] = []): Promise<StockSave<ProductStockView>> {
-  const promised = (now: ProductStockView) => now.variants.map((variant) => `${stockName(variant)} ${variant.committed}`).join(", ");
+  const rows = ({ variants }: ProductStockView) => variants.map(stockRowKey).join();
+  const promised = (now: ProductStockView) => now.variants.map((variant) => `${atBranchText(stockName(variant), branches, variant)} ${variant.committed}`).join(", ");
   return save(stock, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/start`, input), {
     again: () => stockOf(api, stock.productId),
     over: (now) => (now.tracked ? `${now.productName} is already tracked.` : null),
-    moved: (now) => (promised(now) === promised(stock) ? null : `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`),
+    // With other rows to count than before, the refusal's own sentence says what changed.
+    moved: (now) => (rows(now) !== rows(stock) || promised(now) === promised(stock) ? null : `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`),
   });
 }
 

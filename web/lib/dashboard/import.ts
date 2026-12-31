@@ -166,6 +166,14 @@ export async function readImportFile(file: Pick<File, "size" | "arrayBuffer">, k
   return { count: read.count, draft: null, errors: read.errors, ...(read.message ? { message: read.message } : {}) };
 }
 
+/**
+ * The file once another branch is chosen for it, which is another import: its first key may already
+ * have created the rows elsewhere, and would only answer that it did.
+ */
+export function forAnotherBranch(chosen: ChosenFile, newKey: () => string): ChosenFile {
+  return chosen.draft ? { ...chosen, draft: { ...chosen.draft, key: newKey() }, message: undefined } : chosen;
+}
+
 /** One section's reads of the files chosen in it. */
 export interface ImportReader {
   /** The file as read, or null when it was dropped, or another was chosen, before the read ended. */
@@ -203,12 +211,9 @@ export function refusedImport(chosen: ChosenFile, error: unknown): ChosenFile {
 
 export const importPath = (kind: ImportKind): string => `/imports/${kind}`;
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const forAnotherBranch = (chosen: ChosenFile, newKey: () => string): ChosenFile => chosen;
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function importBody<T>(draft: Draft<T>, at: { branchId?: number } = {}): { idempotencyKey: string; rows: T[] } {
-  return { idempotencyKey: draft.key, rows: draft.rows };
+/** `at` is where resellers are put: products are at no branch. */
+export function importBody<T>(draft: Draft<T>, at: { branchId?: number } = {}): { idempotencyKey: string; branchId?: number; rows: T[] } {
+  return { idempotencyKey: draft.key, ...at, rows: draft.rows };
 }
 
 /** The API's field messages as the file's lines and columns; any other is about the whole file. */

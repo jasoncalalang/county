@@ -83,7 +83,7 @@ function purchaseFailure(error: unknown, draft: PurchaseDraft): PurchaseErrors {
     const [, index, of] = LINE_FIELD.exec(name) ?? [];
     const row = draft.rows[Number(index)];
     if (row && Object.hasOwn(ROW_FIELDS, of)) errors.rows = { ...errors.rows, [row.key]: { ...errors.rows?.[row.key], [ROW_FIELDS[of]]: message } };
-    else if (name === "supplierId" || name === "expectedOn" || name === "note" || name === "lines") errors[name] = message;
+    else if (name === "branchId" || name === "supplierId" || name === "expectedOn" || name === "note" || name === "lines") errors[name] = message;
     else errors.form ??= message;
   }
   return errors;

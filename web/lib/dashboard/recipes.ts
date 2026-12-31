@@ -2,6 +2,7 @@ import type { ProductionIngredientView, ProductionRunView, ProductView, RecipeIn
 import { lineName } from "../items";
 import { takesFractions } from "../quantity";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { listPath, type Get } from "./paging";
 import { amountMessage, readAmount } from "./stock-forms";
 
 // What a variant is made of (plan PI13): the recipe form, what a refusal of it says, and what the
@@ -51,6 +52,9 @@ export function recipePath(productId: number, variantId: number): string {
   if (![productId, variantId].every((id) => Number.isSafeInteger(id) && id > 0)) throw new RangeError("Expected positive whole numbers");
   return `/products/${productId}/variants/${variantId}/recipe`;
 }
+
+/** The recipe with what is on hand at a branch; with none named the API gives those figures only while one is open. */
+export const recipeAt = (get: Get, productId: number, variantId: number, branchId?: number): Promise<RecipeView> => get<RecipeView>(listPath(recipePath(productId, variantId), { branchId }));
 
 /** What the variant can be made of: every variant in use but itself. */
 export function ingredientsFor(products: ProductView[], madeVariantId: number): Ingredient[] {

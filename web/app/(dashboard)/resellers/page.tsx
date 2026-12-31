@@ -9,13 +9,14 @@ import { formatMobile, formatShortDate, manilaDate } from "@/lib/format";
 import { resellerActionMessage } from "@/lib/dashboard/reseller-form";
 import { tierAssignedMessage, tierLabel } from "@/lib/dashboard/reseller-tier";
 import { isOwner } from "@/lib/dashboard/roles";
-import { linkStatus } from "@/lib/dashboard/resellers";
+import { afterAction, linkStatus } from "@/lib/dashboard/resellers";
 import { shareMessage } from "@/lib/dashboard/share";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { AddReseller } from "../_components/add-reseller";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { ResellerActions } from "../_components/reseller-actions";
+import { ResellerBalance } from "../_components/reseller-balance";
 import { ResellerBranchDialog, ResellerBranchLine } from "../_components/reseller-branch-dialog";
 import { ResellerDaysDialog, ResellerDaysLine } from "../_components/reseller-days-dialog";
 import { LoadMore } from "../_components/load-more";
@@ -78,7 +79,7 @@ export default function ResellersPage() {
   async function action(reseller: ResellerView, name: "block" | "unblock" | "reissue-link") {
     setBusy(true);
     try {
-      const updated = await api.post<ResellerView>(`/resellers/${reseller.id}/${name}`);
+      const updated = afterAction(reseller, await api.post<ResellerView>(`/resellers/${reseller.id}/${name}`));
       replace(updated);
       if (name === "reissue-link") setModal({ kind: "reveal", reseller: updated });
       else {
@@ -178,6 +179,7 @@ export default function ResellersPage() {
                       <strong>{r.name}</strong>
                       <ResellerBranchLine reseller={r} />
                       <ResellerDaysLine reseller={r} />
+                      <ResellerBalance reseller={r} />
                     </td>
                     <td className={ui.num}>{formatMobile(r.mobile)}</td>
                     <td>{badge(r)}</td>
@@ -202,6 +204,7 @@ export default function ResellersPage() {
                 </div>
                 <ResellerBranchLine reseller={r} />
                 <ResellerDaysLine reseller={r} />
+                <ResellerBalance reseller={r} />
                 <div className={ui.small}>{tierLabel(r, tiers)}</div>
                 <div className={ui.small}>{expiry(r)}</div>
                 {rowActions(r)}

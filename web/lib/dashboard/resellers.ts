@@ -45,7 +45,7 @@ export async function resellerById(get: Get, id: string): Promise<ResellerView |
   }
 }
 
-/** The row of a reseller after its link or status changed. */
-export function afterAction(_row: ResellerView, _answer: ResellerView): ResellerView {
-  throw new Error("Not built");
+/** The row of a reseller after its link or status changed: only the list says when they last ordered and what they owe. */
+export function afterAction({ lastOrderAt, owed, credit }: ResellerView, answer: ResellerView): ResellerView {
+  return { ...answer, lastOrderAt, owed, credit };
 }

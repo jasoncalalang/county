@@ -235,8 +235,6 @@ final class Cursors {
       new Codec<>(
           "pay",
           1,
-          key -> {
-            throw new UnsupportedOperationException("the cursor is not written");
-          },
-          parts -> Optional.empty());
+          key -> List.of(key.id()),
+          parts -> id(parts.get(0)).map(Paging.PaymentKey::new));
 }

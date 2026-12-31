@@ -10,13 +10,19 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.PaymentLists;
 import ph.com.ridgewell.county.persistence.Payments;
 import ph.com.ridgewell.county.persistence.Receivables;
 
@@ -27,8 +33,10 @@ import ph.com.ridgewell.county.persistence.Receivables;
 @Tag(name = "Owner Resource")
 public class OwnerPaymentResource {
   @Inject SecurityIdentity identity;
+  @Inject PaymentLists lists;
   @Inject Payments payments;
   @Inject Receivables receivables;
+  @Context UriInfo uri;
 
   private String subject() {
     return Subjects.of(identity);
@@ -56,6 +64,29 @@ public class OwnerPaymentResource {
     return Response.status(outcome.replay() ? 200 : 201)
         .entity(PaymentViews.payment(outcome.payment()))
         .build();
+  }
+
+  @Requires(Access.MEMBER)
+  @GET
+  @Path("resellers/{id}/payments")
+  @Operation(description = "What a reseller paid, newest first, voided payments too")
+  public Views.Page<PaymentViews.Payment> page(
+      @PathParam("id") long id,
+      @Parameter(
+              description = "Rows in the page, 1 to 200",
+              schema =
+                  @Schema(
+                      type = SchemaType.INTEGER,
+                      minimum = "1",
+                      maximum = "200",
+                      defaultValue = "50"))
+          @QueryParam("limit")
+          String limit,
+      @Parameter(description = "The nextCursor of the previous page") @QueryParam("after")
+          String after) {
+    return Cursors.PAYMENTS.view(
+        lists.page(subject(), id, PageParams.position(uri, Cursors.PAYMENTS)),
+        PaymentViews::payment);
   }
 
   @Requires(Access.MEMBER)

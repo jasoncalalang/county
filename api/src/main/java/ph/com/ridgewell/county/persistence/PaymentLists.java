@@ -1,11 +1,21 @@
 package ph.com.ridgewell.county.persistence;
 
+import static jakarta.persistence.LockModeType.NONE;
+
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.TypedQuery;
+import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.PaymentRecords;
 import ph.com.ridgewell.county.domain.PaymentRules;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Wire;
 
 /** What was paid (ADR 0026), with who recorded it and what of it is for which order. */
@@ -22,26 +32,63 @@ public class PaymentLists {
   private static final String LINES =
       "select l, o.number, o.status from PaymentAllocation l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
-          + " where l.tenantId = :tenant and l.paymentId = :payment"
+          + " where l.tenantId = :tenant and l.paymentId in :payments"
           + " order by l.id";
+
+  @Inject Tenants tenants;
+
+  /** A page of what a reseller of the business paid, newest first, voided payments too. */
+  @Transactional
+  public Results.Page<PaymentRecords.Payment, Paging.PaymentKey> page(
+      String subject, long resellerId, Paging.Request<Paging.PaymentKey> request) {
+    long tenant = tenants.caller(subject).tenantId();
+    Reseller.inTenant(tenant, resellerId, NONE).orElseThrow(Refusal::notFound);
+    var after = request.after();
+    var query =
+        query(
+                tenant,
+                " and p.resellerId = :resellerId"
+                    + (after.isPresent() ? " and p.id < :keyId" : "")
+                    + " order by p.id desc")
+            .setParameter("resellerId", resellerId)
+            .setMaxResults(request.limit() + 1);
+    after.ifPresent(key -> query.setParameter("keyId", key.id()));
+    return Paging.page(
+        query.getResultList(),
+        request.limit(),
+        page -> payments(tenant, page),
+        last -> new Paging.PaymentKey(((Payment) last[0]).id));
+  }
 
   /** A payment of the business. */
   PaymentRecords.Payment of(long tenantId, long paymentId) {
-    var row =
-        Payment.getEntityManager()
-            .createQuery(PAYMENTS + " and p.id = :payment", Object[].class)
-            .setParameter("tenant", tenantId)
-            .setParameter("payment", paymentId)
-            .getSingleResult();
-    return payment(row, lines(tenantId, paymentId));
+    var read =
+        query(tenantId, " and p.id = :payment").setParameter("payment", paymentId).getResultList();
+    return payments(tenantId, read).getFirst();
   }
 
-  private static List<Object[]> lines(long tenantId, long paymentId) {
+  /** The payments of the business that meet a condition of the code's own. */
+  private static TypedQuery<Object[]> query(long tenantId, String condition) {
+    return Payment.getEntityManager()
+        .createQuery(PAYMENTS + condition, Object[].class)
+        .setParameter("tenant", tenantId);
+  }
+
+  private static List<PaymentRecords.Payment> payments(long tenantId, List<Object[]> read) {
+    var lines = lines(tenantId, read.stream().map(row -> ((Payment) row[0]).id).toList());
+    return read.stream()
+        .map(row -> payment(row, lines.getOrDefault(((Payment) row[0]).id, List.of())))
+        .toList();
+  }
+
+  /** The lines of these payments in the order they were written, by payment: one may have none. */
+  private static Map<Long, List<Object[]>> lines(long tenantId, List<Long> payments) {
     return PaymentAllocation.getEntityManager()
         .createQuery(LINES, Object[].class)
         .setParameter("tenant", tenantId)
-        .setParameter("payment", paymentId)
-        .getResultList();
+        .setParameter("payments", payments)
+        .getResultStream()
+        .collect(Collectors.groupingBy(row -> ((PaymentAllocation) row[0]).paymentId));
   }
 
   /** A line counts while its payment stands and its order is not cancelled. */

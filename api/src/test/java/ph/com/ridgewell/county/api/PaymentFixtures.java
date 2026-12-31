@@ -44,6 +44,23 @@ final class PaymentFixtures {
     TestSql.execute(c, LINE, reseller, payment, order, amount, tenant);
   }
 
+  /** So much of a payment of Rosa's for an order, put there by the use of credit with this key. */
+  static void credited(
+      Connection c, PaymentShop s, long payment, long order, String amount, UUID key)
+      throws SQLException {
+    TestSql.execute(
+        c,
+        "INSERT INTO payment_allocation(tenant_id,reseller_id,payment_id,order_id,amount,"
+            + "actor_user_id,at,credit_key) VALUES (?,?,?,?,?::numeric,?,now(),?)",
+        s.tenant(),
+        s.rosa().id(),
+        payment,
+        order,
+        amount,
+        s.owner(c),
+        key);
+  }
+
   /**
    * What the files of a business read: of Rosa's orders the first is paid, the second in part, the
    * third marked paid with a part paid before, and the placed one paid; of Ben's, the placed one

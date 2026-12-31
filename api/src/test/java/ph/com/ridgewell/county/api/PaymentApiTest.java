@@ -254,6 +254,37 @@ class PaymentApiTest {
     replayed(PaymentApi.record(s.rosa().id(), sent), first);
   }
 
+  // T5: what credit put on an order later is no part of what the request brought it.
+  @Test
+  @TestSecurity(
+      user = "payment-again-credit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-again-credit")})
+  void aPaymentIsFoundAgainOnceWhatWasLeftOfItIsUsed() throws SQLException {
+    var s = shop("payment-again-credit");
+    long rosa = s.rosa().id();
+    var sent = payment("500", line(s.rosa().thousand(), "100"));
+    long payment =
+        PaymentApi.record(rosa, sent).then().statusCode(201).extract().jsonPath().getLong("id");
+    try (Connection c = source.getConnection()) {
+      var key = java.util.UUID.randomUUID();
+      PaymentFixtures.credited(c, s, payment, s.rosa().thousand(), "250", key);
+      PaymentFixtures.credited(c, s, payment, s.rosa().fiveHundred(), "150", key);
+    }
+    var before = stored(s);
+    PaymentApi.record(rosa, sent)
+        .then()
+        .statusCode(200)
+        .body("id", is((int) payment))
+        .body("unapplied", is(0.0f))
+        .body("allocations.amount", contains(100.0f, 250.0f, 150.0f));
+    conflict(
+        PaymentApi.record(
+            rosa, with(sent, "allocations", "[" + line(s.rosa().thousand(), "350") + "]")),
+        "Idempotency key already used");
+    assertEquals(before, stored(s));
+  }
+
   // A-P5, T22: what is owed is asked by nothing that moves an order.
   @Test
   @TestSecurity(

@@ -92,6 +92,9 @@ export function readAdjustForm(data: FormData, stock: Pick<ProductStockView, "fr
 
 const variantIn = ({ variants }: ProductStockView, id: number) => variants.find((variant) => variant.id === id);
 
+/** The branch of the row a dialog shows, which its save names: none from an API release before branches. */
+export const atBranch = (stock: ProductStockView, variantId: number): Pick<StockRowView, "branchId"> => ({ branchId: variantIn(stock, variantId)?.branchId });
+
 /** A count goes with the figure the dialog shows as on hand. */
 export function readCountForm(data: FormData, stock: ProductStockView, variantId: number): Read<Unkeyed<StockCountInput>> {
   return readCounted(data, stock.fractional, variantIn(stock, variantId)?.onHand ?? 0);
@@ -117,7 +120,7 @@ export function readOpeningForm(data: FormData, stock: ProductStockView): Read<S
   const counts = stock.variants.map((variant) => {
     const counted = readAmount(field(data, countedField(variant)), stock.fractional);
     if (counted === null) errors[countedField(variant)] = amountMessage(stock.fractional, "0");
-    return { variantId: variant.id, counted: counted ?? 0, expectedCommitted: variant.committed };
+    return { variantId: variant.id, branchId: variant.branchId, counted: counted ?? 0, expectedCommitted: variant.committed };
   });
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, input: { counts } };
 }
@@ -173,11 +176,11 @@ export function saveKey(newKey: () => string): SaveKey {
 export const stockOf = (api: Pick<Verbs, "get">, productId: number): Promise<ProductStockView> => api.get<ProductStockView>(`/products/${productId}/stock`);
 
 export function saveAdjustment(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockAdjustmentInput>) {
-  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/adjustments`, input, ofVariant(api, stock, variantId));
+  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/adjustments`, { ...input, ...atBranch(stock, variantId) }, ofVariant(api, stock, variantId));
 }
 
 export function saveCount(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<StockCountInput>) {
-  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/counts`, input, ofVariant(api, stock, variantId));
+  return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${variantId}/counts`, { ...input, ...atBranch(stock, variantId) }, ofVariant(api, stock, variantId));
 }
 
 /** Sends a movement under the dialog's key, which ends once it is known what it saved. */
@@ -201,7 +204,7 @@ export async function saveMovement<T extends { level: StockRowView }, S extends 
 }
 
 export function saveReorderPoint(api: StockApi, stock: ProductStockView, variantId: number, input: ReorderPointInput): Promise<StockSave<StockRowView>> {
-  return save(stock, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, input), ofVariant(api, stock, variantId));
+  return save(stock, () => api.put<StockRowView>(`/stock/${variantId}/reorder-point`, { ...input, ...atBranch(stock, variantId) }), ofVariant(api, stock, variantId));
 }
 
 export function startTracking(api: StockApi, stock: ProductStockView, input: StockStartInput): Promise<StockSave<ProductStockView>> {

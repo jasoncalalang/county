@@ -7,7 +7,7 @@ import type { StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { receivePath } from "@/lib/dashboard/lots";
 import { isOwner } from "@/lib/dashboard/roles";
-import { beforeStock, lowMark, stockFigures, stockName, stockPath } from "@/lib/dashboard/stock";
+import { beforeStock, lowMark, stockFigures, stockName, stockPath, stockRowKey } from "@/lib/dashboard/stock";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { Freshness } from "../_components/freshness";
 import { LoadMore } from "../_components/load-more";
@@ -26,6 +26,7 @@ export default function StockPage() {
   const { rows, more, loading, reload, loadMore, loadedAt, failures } = useRows<StockRowView>(api.get, "/stock", { low: lowOnly ? "true" : null }, {
     enabled: api.ready,
     pollMs: POLL_MS,
+    keyOf: stockRowKey,
     onError: (error) => setOlder(beforeStock(error)),
   });
   const { buttons, dialog } = useStockActions(reload);
@@ -63,7 +64,7 @@ export default function StockPage() {
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.id} className={row.active ? undefined : ui.inactiveRow}>
+                  <tr key={stockRowKey(row)} className={row.active ? undefined : ui.inactiveRow}>
                     <td>
                       <Link href={stockPath(row)}>{stockName(row)}</Link>
                     </td>
@@ -79,7 +80,7 @@ export default function StockPage() {
           </div>
           <ul className={ui.cards}>
             {rows.map((row) => (
-              <li key={row.id}>
+              <li key={stockRowKey(row)}>
                 <strong>
                   <Link href={stockPath(row)}>{stockName(row)}</Link>
                 </strong>

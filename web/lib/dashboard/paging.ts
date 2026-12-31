@@ -4,6 +4,9 @@ import type { Page } from "../api-types";
 
 export type Get = <T>(path: string) => Promise<T>;
 
+/** What a list calls one of its rows. */
+export type KeyOf<T> = (row: T) => string | number;
+
 export type QueryValue = string | number | null | undefined;
 
 export interface Rows<T> {
@@ -41,9 +44,16 @@ export function listPath(path: string, query: Record<string, QueryValue>): strin
 
 /**
  * Reads pages from the first row until `want` rows are held, the cursor is null, a page is empty
- * or the API answers a bare array. `want` of `Infinity` reads the whole list.
+ * or the API answers a bare array. `want` of `Infinity` reads the whole list. Two rows with one
+ * `keyOf` are the same row, read twice.
  */
-export async function loadRows<T extends { id: number }>(get: Get, path: string, query: Record<string, QueryValue>, want: number, keyOf?: (row: T) => string | number): Promise<Rows<T>> {
+export async function loadRows<T extends { id: number }>(
+  get: Get,
+  path: string,
+  query: Record<string, QueryValue>,
+  want: number,
+  keyOf: KeyOf<T> = ({ id }) => id,
+): Promise<Rows<T>> {
   let items: T[] = [];
   let after: string | null = null;
   for (;;) {
@@ -54,8 +64,8 @@ export async function loadRows<T extends { id: number }>(get: Get, path: string,
     if (!page.paged) return { items: page.items, more: false, paged: false };
     // A row whose place in the list moved between two requests (an order confirmed meanwhile) comes
     // again, further on: the later read is the fresh one, held once, at its later place.
-    const again = new Set(page.items.map((row) => row.id));
-    items = [...items.filter((row) => !again.has(row.id)), ...page.items];
+    const again = new Set(page.items.map(keyOf));
+    items = [...items.filter((row) => !again.has(keyOf(row))), ...page.items];
     if (page.items.length === 0 || page.nextCursor === null) return { items, more: false, paged: true };
     if (items.length >= want) return { items, more: true, paged: true };
     after = page.nextCursor;

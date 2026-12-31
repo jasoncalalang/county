@@ -16,6 +16,7 @@ import { calendarDay, yearsAfter } from "./dates";
 import { beforeExpiry } from "./lots";
 import {
   amountMessage,
+  atBranch,
   field,
   notTracked,
   onHandNow,
@@ -106,7 +107,7 @@ export const readLotCountForm = (data: FormData, { fractional, lot }: LotStock):
 export const lotsOf = (api: Pick<Verbs, "get">, variantId: number): Promise<LotsView> => api.get<LotsView>(`/stock/${variantId}/lots`);
 
 export function saveReceipt(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<LotReceiptInput>): Promise<StockSave<LotChangeView>> {
-  return saveMovement(api, key, stock, `/stock/${variantId}/lots`, input, {
+  return saveMovement(api, key, stock, `/stock/${variantId}/lots`, { ...input, ...atBranch(stock, variantId) }, {
     again: () => stockOf(api, stock.productId),
     over: notByLot,
     moved: (now) => onHandNow(stock, now, variantId),
@@ -123,7 +124,7 @@ export function saveLotCount(api: StockApi, key: SaveKey, shown: LotStock, input
 
 export function saveSort(api: StockApi, key: SaveKey, stock: ProductStockView, variantId: number, input: Unkeyed<LotSortInput>): Promise<StockSave<LotChangeView>> {
   const left = ({ variants }: ProductStockView) => variants.find(({ id }) => id === variantId)?.withoutLot;
-  return saveMovement(api, key, stock, `/stock/${variantId}/sorts`, input, {
+  return saveMovement(api, key, stock, `/stock/${variantId}/sorts`, { ...input, ...atBranch(stock, variantId) }, {
     again: () => stockOf(api, stock.productId),
     over: notByLot,
     moved: (now) => (left(now) === left(stock) ? null : overtaken(`Without a lot is now ${left(now)}`)),

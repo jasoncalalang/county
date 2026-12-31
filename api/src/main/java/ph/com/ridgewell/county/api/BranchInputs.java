@@ -55,6 +55,8 @@ public final class BranchInputs {
 
   static final String OF_THE_FIRST = "Of which branch; left out for the first";
 
+  static final String OF_THE_OPEN = "Of which branch, a closed one too; left out for every open one";
+
   static final String OR_THE_FIRST = "Where; left out for the first branch of the business";
 
   /** The branch of a body that may leave it out, null then. */

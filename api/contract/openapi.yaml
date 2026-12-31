@@ -5352,6 +5352,13 @@ paths:
         schema:
           type: integer
           format: int64
+      - description: "Of which branch, a closed one too; left out for every open one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       responses:
         "200":
           description: OK
@@ -6733,6 +6740,13 @@ paths:
         in: query
         schema:
           type: string
+      - description: "Of which branch, a closed one too; left out for every open one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "Rows in the page, 1 to 200"
         schema:
           maximum: 200
@@ -6892,6 +6906,13 @@ paths:
         schema:
           type: integer
           format: int64
+      - description: "Of which branch, a closed one too; left out for every open one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       responses:
         "200":
           description: OK
@@ -6922,6 +6943,13 @@ paths:
         in: query
         schema:
           type: string
+      - description: "Of which branch, a closed one too; left out for every open one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "Rows in the page, 1 to 200"
         schema:
           maximum: 200
@@ -6955,6 +6983,13 @@ paths:
         schema:
           type: integer
           format: int64
+      - description: "Of which branch, a closed one too; left out for every open one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       responses:
         "200":
           description: OK

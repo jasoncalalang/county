@@ -19,6 +19,11 @@ class Branches {
     return named.id().map(id -> named(tenantId, id)).orElseGet(() -> first(tenantId));
   }
 
+  /** What keeps a list to the branch a request names, a closed one too, or to the open ones. */
+  OfBranch list(long tenantId, Requests.NamedBranch named) {
+    return named.id().map(id -> OfBranch.one(inTenant(tenantId, id))).orElse(OfBranch.OPEN);
+  }
+
   /** The branch a save of the calendar changes: the open one it names, or the first. */
   Branch toChange(long tenantId, Requests.NamedBranch named) {
     return named.id().map(id -> toChange(tenantId, id)).orElseGet(() -> first(tenantId));

@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.List;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.StockRules;
 
@@ -20,8 +21,10 @@ public class LotLists {
   private static final String WITH_STOCK =
       "select t, s.branchId from StockLot t"
           + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
-          + " where t.tenantId = :tenant and s.variantId = :variant and t.onHand > 0"
-          + " order by t.expiresOn asc nulls last, t.id";
+          + " where t.tenantId = :tenant and s.variantId = :variant and t.onHand > 0";
+
+  private static final String FIRST_EXPIRING =
+      " order by t.expiresOn asc nulls last, t.id";
 
   private static final int MAX_EXPIRING = 100;
   private static final int MAX_WITHOUT_LOT = 50;
@@ -55,21 +58,27 @@ public class LotLists {
           + " where m.tenantId = :tenant and m.orderId = :order and m.reason = :reason"
           + " order by m.id";
 
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject StockLists levels;
   @Inject Tenants tenants;
 
-  /** The lots of a variant that hold stock, the first to expire first and the undated last. */
+  /**
+   * The lots of a variant that hold stock, at the branch named or at every open one, the first to
+   * expire first and the undated last.
+   */
   @Transactional
-  public List<Results.Lot> ofVariant(String subject, long variantId) {
+  public List<Results.Lot> ofVariant(
+      String subject, long variantId, Requests.NamedBranch named) {
     long tenant = tenants.caller(subject).tenantId();
+    var of = branches.list(tenant, named);
     ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
     var today = Quotes.today(Times.now(clock));
-    return StockLot.getEntityManager()
-        .createQuery(WITH_STOCK, Object[].class)
-        .setParameter("tenant", tenant)
-        .setParameter("variant", variantId)
-        .getResultList()
+    var lots =
+        read(WITH_STOCK + of.on("s.branchId") + FIRST_EXPIRING, Object[].class, tenant)
+            .setParameter("variant", variantId);
+    of.bind(lots);
+    return lots.getResultList()
         .stream()
         .map(row -> row((StockLot) row[0], variantId, (Long) row[1], today))
         .toList();

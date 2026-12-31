@@ -8,9 +8,10 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
-import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.StockRules;
 import ph.com.ridgewell.county.domain.Wire;
@@ -18,6 +19,7 @@ import ph.com.ridgewell.county.domain.Wire;
 /** What the business reads of its stock (ADR 0023). The tenant comes from the verified subject. */
 @ApplicationScoped
 public class StockLists {
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject StockLots lots;
@@ -32,11 +34,14 @@ public class StockLists {
           + " where v.tenantId = :tenant";
 
   private static final int MAX_OPEN = 50;
-  private static final String OPEN_ORDERS =
+  private static final String COUNT_OPEN = "select count(distinct o.id)" + StockLevels.HOLDING;
+  private static final String OPEN_ORDER =
       "select o.id, o.number, o.branchId, (select r.name from Reseller r where r.tenantId = :tenant"
           + " and r.id = o.resellerId), o.deliveryDate, o.status, sum(l.baseQuantity)"
-          + StockLevels.HOLDING
-          + " group by o.id, o.number, o.branchId, o.resellerId, o.deliveryDate, o.status"
+          + StockLevels.HOLDING;
+  // What an order holds is added up by the order and its branch.
+  private static final String OPEN_ORDERS =
+      " group by o.id, o.number, o.branchId, o.resellerId, o.deliveryDate, o.status"
           + " order by o.deliveryDate, o.number";
 
   private static final String TRACKED = " and p.stockTracked = true";
@@ -57,12 +62,16 @@ public class StockLists {
 
   /**
    * A page of the variants of tracked products, by product, then variant, then branch: retired ones
-   * too, or only the ones to order again.
+   * too, or only the ones to order again. It is of the branch named, or of every open one.
    */
   @Transactional
   public Results.Page<Results.StockRow, Paging.StockKey> page(
-      String subject, boolean onlyLow, Paging.Request<Paging.StockKey> request) {
+      String subject,
+      Requests.NamedBranch named,
+      boolean onlyLow,
+      Paging.Request<Paging.StockKey> request) {
     long tenant = tenants.caller(subject).tenantId();
+    var of = branches.list(tenant, named);
     var today = today();
     var after = request.after();
     var query =
@@ -70,12 +79,14 @@ public class StockLists {
             .createQuery(
                 ROWS
                     + TRACKED
+                    + of.on("s.branchId")
                     + (onlyLow ? LOW : "")
                     + (after.isPresent() ? AFTER : "")
                     + ORDER,
                 Object[].class)
             .setParameter("tenant", tenant)
             .setMaxResults(request.limit() + 1);
+    of.bind(query);
     if (onlyLow) query.setParameter("holding", SalesOrder.OPEN).setParameter("today", today);
     after.ifPresent(
         key ->
@@ -94,19 +105,35 @@ public class StockLists {
                 ((StockLevel) last[3]).branchId));
   }
 
-  /** The stock of a product's variants, retired ones too, whether it is tracked or not. */
+  /**
+   * The stock of a product's variants, retired ones too, whether it is tracked or not: at the
+   * branch named, or at every open one.
+   */
   @Transactional
-  public Results.ProductStock product(String subject, long productId) {
+  public Results.ProductStock product(
+      String subject, long productId, Requests.NamedBranch named) {
+    long tenant = tenants.caller(subject).tenantId();
     return of(
-        Product.<Product>find(
-                "tenantId = ?1 and id = ?2", tenants.caller(subject).tenantId(), productId)
+        Product.<Product>find("tenantId = ?1 and id = ?2", tenant, productId)
             .firstResultOptional()
-            .orElseThrow(Refusal::notFound));
+            .orElseThrow(Refusal::notFound),
+        branches.list(tenant, named));
   }
 
-  /** The same of a product already read, in the transaction of its service. */
+  /** The same of a product already read, in the transaction of its service, at the open branches. */
   Results.ProductStock of(Product product) {
+    return of(product, OfBranch.OPEN);
+  }
+
+  private Results.ProductStock of(Product product, OfBranch of) {
     var unit = Unit.<Unit>findById(product.unitId);
+    var variants =
+        ProductVariant.getEntityManager()
+            .createQuery(
+                ROWS + " and p.id = :product" + of.on("s.branchId") + ORDER, Object[].class)
+            .setParameter("tenant", product.tenantId)
+            .setParameter("product", product.id);
+    of.bind(variants);
     return new Results.ProductStock(
         product.id,
         product.name,
@@ -114,36 +141,35 @@ public class StockLists {
         product.lotsTracked,
         unit.name,
         unit.fractional,
-        rows(
-            product.tenantId,
-            ProductVariant.getEntityManager()
-                .createQuery(ROWS + " and p.id = :product" + ORDER, Object[].class)
-                .setParameter("tenant", product.tenantId)
-                .setParameter("product", product.id)
-                .getResultList(),
-            today()));
+        rows(product.tenantId, variants.getResultList(), today()));
   }
 
   /** The placed and confirmed orders that hold a variant: how many, and the first to deliver. */
   @Transactional
-  public Results.OpenOrders openOrders(String subject, long variantId) {
+  public Results.OpenOrders openOrders(
+      String subject, long variantId, Requests.NamedBranch named) {
     long tenant = tenants.caller(subject).tenantId();
+    var of = branches.list(tenant, named);
     ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
     long count =
-        holding("select count(distinct o.id)" + StockLevels.HOLDING, Long.class, tenant, variantId)
-            .getSingleResult();
-    var first = holding(OPEN_ORDERS, Object[].class, tenant, variantId).setMaxResults(MAX_OPEN);
+        holding(COUNT_OPEN, "", Long.class, tenant, variantId, of).getSingleResult();
+    var first =
+        holding(OPEN_ORDER, OPEN_ORDERS, Object[].class, tenant, variantId, of)
+            .setMaxResults(MAX_OPEN);
     return new Results.OpenOrders(
         count, first.getResultList().stream().map(StockLists::openOrder).toList());
   }
 
   private static <T> TypedQuery<T> holding(
-      String query, Class<T> result, long tenant, long variantId) {
-    return OrderLine.getEntityManager()
-        .createQuery(query, result)
-        .setParameter("tenant", tenant)
-        .setParameter("variants", List.of(variantId))
-        .setParameter("holding", SalesOrder.OPEN);
+      String query, String end, Class<T> result, long tenant, long variantId, OfBranch of) {
+    var holding =
+        OrderLine.getEntityManager()
+            .createQuery(query + of.on("o.branchId") + end, result)
+            .setParameter("tenant", tenant)
+            .setParameter("variants", List.of(variantId))
+            .setParameter("holding", SalesOrder.OPEN);
+    of.bind(holding);
+    return holding;
   }
 
   private static Results.OpenOrder openOrder(Object[] row) {

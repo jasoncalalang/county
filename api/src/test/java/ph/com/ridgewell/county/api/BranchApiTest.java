@@ -462,11 +462,12 @@ class BranchApiTest {
   }
 
   private static Occupied ordered(String status) {
-    return (c, s, branch) -> {
-      BranchFixtures.move(c, s.ben(), branch);
-      s.order(c, s.ben(), 1, status, StockShop.line(s.smallPack(), "1"));
-      BranchFixtures.move(c, s.ben(), BranchFixtures.first(c, s.tenant()));
-    };
+    return (c, s, branch) ->
+        BranchFixtures.at(
+            c,
+            "sales_order",
+            s.order(c, status, StockShop.line(s.smallPack(), "1")),
+            branch);
   }
 
   private static Occupied purchased(String status) {

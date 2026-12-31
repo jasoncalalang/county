@@ -5,6 +5,7 @@ import static java.util.stream.Collectors.toMap;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.RecipeRules;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
@@ -23,6 +25,7 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class ProductionDay {
+  @Inject Branches branches;
   @Inject ProductionLists runs;
   @Inject Recipes recipes;
   @Inject StockNow stock;
@@ -31,6 +34,9 @@ public class ProductionDay {
   /** Whether the base unit of an order line's product took fractions when it was ordered. */
   private static final String IN_FRACTIONS =
       "case when l.contains = 1 then l.fractional else u.fractional end";
+
+  private static final String DUE =
+      " where o.tenantId = :tenant and o.deliveryDate = :date and o.status = :status";
 
   private static final String TO_MAKE =
       "select l.productId, p.name, v.id, v.label,"
@@ -46,8 +52,10 @@ public class ProductionDay {
           + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
           + ProductVariant.OF_ORDER_LINE
           + Unit.OF_PRODUCT
-          + " where o.tenantId = ?1 and o.deliveryDate = ?2 and o.status = ?3"
-          + " group by l.productId, p.name, v.id, v.label, u.name, u.fractional, o.branchId, "
+          + DUE;
+
+  private static final String BY_VARIANT =
+      " group by l.productId, p.name, v.id, v.label, u.name, u.fractional, o.branchId, "
           + IN_FRACTIONS
           + " order by l.productId, v.id, "
           + IN_FRACTIONS
@@ -94,14 +102,16 @@ public class ProductionDay {
    * What to make for a date: one row per variant, under its label of today and in its product's base
    * unit under that unit's name of today. Lines whose base unit took fractions where the product's
    * does not, or the other way round, are a row of their own under the name they kept, so kg is
-   * never added to packs. Below them, once each, what goes into everything that has a recipe and is
+   * never added to packs. It is the day of the branch named, with its own goods, or of every one
+   * together. Below them, once each, what goes into everything that has a recipe and is
    * not made yet.
    */
   @Transactional
-  public Results.ProductionRun of(String subject, String date) {
+  public Results.ProductionRun of(String subject, Requests.NamedBranch named, String date) {
     LocalDate delivery = Orders.date(date);
     long tenant = tenants.of(subject).id;
-    var toMake = toMake(tenant, delivery);
+    var at = branches.every(tenant, named);
+    var toMake = toMake(tenant, at, delivery);
     var batches =
         recipes.batches(
             tenant,
@@ -110,14 +120,19 @@ public class ProductionDay {
     var onHand =
         stock.of(
             tenant,
+            at.one(),
             Stream.concat(toMake.stream().map(ToMake::variantId), taken.keySet().stream())
                 .toList());
     long unconfirmed =
-        SalesOrder.count(
-            "tenantId = ?1 and deliveryDate = ?2 and status = ?3",
-            tenant,
-            delivery,
-            OrderRules.Status.PLACED.wire());
+        due(
+                tenant,
+                at,
+                delivery,
+                OrderRules.Status.PLACED,
+                "select count(*) from SalesOrder o" + DUE,
+                "",
+                Long.class)
+            .getSingleResult();
     return new Results.ProductionRun(
         delivery,
         toMake.stream()
@@ -133,19 +148,41 @@ public class ProductionDay {
         unconfirmed);
   }
 
-  /** The rows of every branch, added up by variant and by whether they are in its unit of today. */
-  private List<ToMake> toMake(long tenant, LocalDate delivery) {
-    var atBranch = runs.madeFor(tenant, delivery);
+  /** A query of the orders {@code o} of a date in this status, at these branches. */
+  private static <T> TypedQuery<T> due(
+      long tenant,
+      OfBranch at,
+      LocalDate delivery,
+      OrderRules.Status status,
+      String select,
+      String grouped,
+      Class<T> type) {
+    var query =
+        SalesOrder.getEntityManager()
+            .createQuery(select + at.on("o.branchId") + grouped, type)
+            .setParameter("tenant", tenant)
+            .setParameter("date", delivery)
+            .setParameter("status", status.wire());
+    at.bind(query);
+    return query;
+  }
+
+  /** The rows of these branches, added up by variant and by whether they are in its unit of today. */
+  private List<ToMake> toMake(long tenant, OfBranch at, LocalDate delivery) {
+    var atBranch = runs.madeFor(tenant, at, delivery);
     var inAll =
         atBranch.entrySet().stream()
             .collect(
                 toMap(made -> made.getKey().variantId(), Map.Entry::getValue, BigDecimal::add));
     var rows =
-        OrderLine.getEntityManager()
-            .createQuery(TO_MAKE, Object[].class)
-            .setParameter(1, tenant)
-            .setParameter(2, delivery)
-            .setParameter(3, OrderRules.Status.CONFIRMED.wire())
+        due(
+                tenant,
+                at,
+                delivery,
+                OrderRules.Status.CONFIRMED,
+                TO_MAKE,
+                BY_VARIANT,
+                Object[].class)
             .getResultList();
     return List.copyOf(
         rows.stream()

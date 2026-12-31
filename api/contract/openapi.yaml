@@ -4891,6 +4891,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - name: date
         in: query
         schema:
@@ -4920,6 +4927,13 @@ paths:
         in: query
         schema:
           type: string
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "Rows in the page, 1 to 200"
         schema:
           maximum: 200
@@ -5575,6 +5589,14 @@ paths:
         schema:
           type: integer
           format: int64
+      - description: "Where the stock is told of; left out for the only open branch,\
+          \ and null with two or more"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       responses:
         "200":
           description: OK

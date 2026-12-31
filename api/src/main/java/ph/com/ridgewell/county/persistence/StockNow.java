@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 
 /** What there is of variants today, for a screen that says what goes in or what to make. */
 @ApplicationScoped
@@ -20,16 +21,18 @@ class StockNow {
   @Inject StockLots lots;
 
   /**
-   * What is on hand of a tracked variant, and how much of that is expired: both null while the
-   * business has two open branches, since goods at one are not on the other's shelf.
+   * What is on hand of a tracked variant, and how much of that is expired: both null of no branch
+   * while the business has two open ones, since goods at one are not on the other's shelf.
    */
   record OnHand(BigDecimal onHand, BigDecimal expired) {}
 
-  /** The stock of those of these variants that are tracked, on the day it is in Manila. */
-  Map<Long, OnHand> of(long tenant, Collection<Long> variants) {
+  /**
+   * The stock of those of these variants that are tracked, on the day it is in Manila, at one branch
+   * of the business, or at the only open one when none is named.
+   */
+  Map<Long, OnHand> of(long tenant, Optional<Long> at, Collection<Long> variants) {
     var tracked = levels.tracked(tenant, variants);
-    return branches
-        .onlyOpen(tenant)
+    return at.or(() -> branches.onlyOpen(tenant))
         .map(branch -> at(tenant, branch, tracked))
         .orElseGet(() -> tracked.stream().collect(toMap(id -> id, id -> OF_NO_BRANCH)));
   }

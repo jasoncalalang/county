@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.LongFunction;
 import org.junit.jupiter.api.Test;
 
 /** What is done to the stock of one branch and leaves the others (plan PI15, B-ST2 to B-ST7). */
@@ -113,6 +114,65 @@ class BranchStockApiTest {
               c,
               "SELECT branch_id FROM stock_level WHERE tenant_id = ? AND reorder_point IS NOT NULL",
               s.tenant()));
+    }
+  }
+
+  // B-ST7
+  @Test
+  @TestSecurity(
+      user = "stock-one-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-one-key")})
+  void aKeyIsOfTheBranchItMovedAndOfNoOther() throws SQLException {
+    StockShop s;
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "stock-one-key");
+      main = BranchFixtures.first(c, s.tenant());
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      for (long branch : new long[] {main, cebu}) {
+        BranchFixtures.stock(c, branch, s.loose(), "7");
+        BranchFixtures.stock(c, branch, s.small(), "40");
+      }
+      StockShop.lots(c, s.tocino());
+    }
+    Map<String, LongFunction<Response>> sent = new LinkedHashMap<>();
+    var adjusted = StockApi.adjustment("received", "2", null, UUID.randomUUID());
+    sent.put("adjust", at -> StockApi.adjust(s.loose(), StockApi.at(at, adjusted)));
+    var counted = StockApi.counted("5", "9", null, UUID.randomUUID());
+    sent.put("count", at -> StockApi.count(s.loose(), StockApi.at(at, counted)));
+    var received = LotApi.receipt("received", "2", "A1", null, null, UUID.randomUUID());
+    sent.put("receive into a lot", at -> LotApi.receive(s.small(), StockApi.at(at, received)));
+    var sorted = LotApi.sorting("3", "A1", null, null, UUID.randomUUID());
+    sent.put("sort", at -> LotApi.sort(s.small(), StockApi.at(at, sorted)));
+    var made = ProductionApi.made(s.loose(), "2");
+    sent.put("made", at -> ProductionApi.record(StockApi.at(at, made)));
+    Map<String, String> expected = new LinkedHashMap<>();
+    Map<String, String> answered = new LinkedHashMap<>();
+    for (var write : sent.entrySet()) {
+      expected.put(write.getKey(), "201, 409 Idempotency key already used, 200");
+      int first = write.getValue().apply(main).statusCode();
+      List<Object> before = stored(s);
+      var other = write.getValue().apply(cebu);
+      String title = other.statusCode() == 409 ? other.path("title") : "";
+      answered.put(
+          write.getKey(),
+          first
+              + ", "
+              + other.statusCode()
+              + " "
+              + title
+              + ", "
+              + write.getValue().apply(main).statusCode());
+      assertEquals(before, stored(s), write.getKey());
+    }
+    assertEquals(expected, answered);
+  }
+
+  private List<Object> stored(StockShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return ProductionApi.stored(c, s);
     }
   }
 }

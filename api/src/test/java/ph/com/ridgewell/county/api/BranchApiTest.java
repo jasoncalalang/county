@@ -40,7 +40,7 @@ class BranchApiTest {
         .body("cutoff", contains("15:30:00"))
         .body("deliveryDays[0]", contains(2, 4))
         .body("active", contains(true))
-        .body("first", contains(true));
+        .body("collect { it.first }", contains(true));
   }
 
   // B-BR1
@@ -69,6 +69,6 @@ class BranchApiTest {
         .body("cutoff", contains("16:00:00", "14:00:00"))
         .body("deliveryDays[1]", contains(6, 7))
         .body("active", contains(true, false))
-        .body("first", contains(true, false));
+        .body("collect { it.first }", contains(true, false));
   }
 }

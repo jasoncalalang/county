@@ -56,12 +56,14 @@ public class Receivables {
           + ")";
 
   /** What is for an order that was not cancelled: what a cancelled one was paid is credit. */
-  private static final String APPLIED =
+  private static final String ON_ORDERS =
       "(select coalesce(sum(l.amount), 0) from PaymentAllocation l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
-          + " where l.tenantId = r.tenantId and l.resellerId = r.id"
-          + " and o.status <> :cancelledStatus"
-          + " and "
+          + " where o.status <> :cancelledStatus and ";
+
+  private static final String APPLIED =
+      ON_ORDERS
+          + "l.tenantId = r.tenantId and l.resellerId = r.id and "
           + STANDS
           + ")";
 
@@ -87,12 +89,9 @@ public class Receivables {
           + PAID_OF
           + " order by o.deliveryDate, o.number";
 
-  /** What of a payment {@code p} is for an order that was not cancelled. */
+  /** The same of one payment {@code p}. */
   private static final String APPLIED_OF =
-      "(select coalesce(sum(l.amount), 0) from PaymentAllocation l"
-          + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
-          + " where l.tenantId = p.tenantId and l.paymentId = p.id"
-          + " and o.status <> :cancelledStatus)";
+      ON_ORDERS + "l.tenantId = p.tenantId and l.paymentId = p.id)";
 
   private static final String UNAPPLIED =
       "select p.id, p.amount - "

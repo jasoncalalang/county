@@ -11,7 +11,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.Caller;
-import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.OwnerOrder;
 import ph.com.ridgewell.county.domain.PaymentRecords;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -24,6 +23,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 public class PaymentCredit {
   @Inject Clock clock;
   @Inject Orders orders;
+  @Inject PaymentSplits splits;
   @Inject Receivables receivables;
   @Inject Tenants tenants;
 
@@ -41,9 +41,7 @@ public class PaymentCredit {
 
   /** What an order still owes, or why it takes nothing. */
   private BigDecimal due(SalesOrder order) {
-    if (order.currentStatus() == OrderRules.Status.CANCELLED)
-      throw Refusal.conflict("Order " + order.number + " is cancelled");
-    if (order.paid) throw Refusal.conflict("Order " + order.number + " is marked paid");
+    splits.takesMoney(order);
     BigDecimal due = receivables.of(order).due();
     if (due.signum() == 0)
       throw Refusal.conflict("Order " + order.number + " has nothing left to pay");

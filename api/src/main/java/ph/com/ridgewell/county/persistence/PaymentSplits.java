@@ -13,7 +13,10 @@ import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.PaymentRecords;
 import ph.com.ridgewell.county.domain.Refusal;
 
-/** Whether the orders a payment names can take what it brings them (ADR 0026). */
+/**
+ * Whether an order takes money, and whether those a payment names take what it brings them (ADR
+ * 0026).
+ */
 @ApplicationScoped
 class PaymentSplits {
   @Inject Receivables receivables;
@@ -46,14 +49,19 @@ class PaymentSplits {
         .toArray();
   }
 
+  /** Refuses an order that takes no money, whatever is paid of it. */
+  void takesMoney(SalesOrder order) {
+    if (order.currentStatus() == OrderRules.Status.CANCELLED)
+      throw Refusal.conflict("Order " + order.number + " is cancelled");
+    if (order.paid) throw Refusal.conflict("Order " + order.number + " is marked paid");
+  }
+
   /** Refuses a line for an order cancelled or marked paid, and one for more than is owed. */
   void check(Reseller reseller, Map<Long, SalesOrder> orders, List<PaymentRecords.Line> split) {
     var money = receivables.ofOrders(reseller.tenantId, orders.keySet());
     for (var line : split) {
       var order = orders.get(line.orderId());
-      if (order.currentStatus() == OrderRules.Status.CANCELLED)
-        throw Refusal.conflict("Order " + order.number + " is cancelled");
-      if (order.paid) throw Refusal.conflict("Order " + order.number + " is marked paid");
+      takesMoney(order);
       var due = money.get(order.id).due();
       if (line.amount().compareTo(due) > 0)
         throw Refusal.conflict(

@@ -589,7 +589,9 @@ These are of the build of PR B, also Claude's under the same delegation:
 
 - The form asks how it was paid and starts with no answer, because cash as a start would be recorded unread. Overrule by starting it with cash.
 - The share of the money follows the amount until a person changes a line, and then stays as typed. Overrule by sharing it again at every change of the amount.
+- When a save is refused because an order has moved, the share also follows what is owed now, again until a person changes a line, so that money for an order a colleague has paid goes to the next one that owes and only the rest is credit. Overrule by leaving all of it as credit until a person shares it.
 - An order that is paid in full before it goes out is offered "Deliver" alone, because there is nothing to record. Overrule by offering both always.
+- "Deliver and record payment" opens no form when the order turns out to be paid by then, for the same reason, and none over a dialog that was opened while the delivery was saved, because what is typed there would be lost: the order's row then offers "Record payment". Overrule by opening it always.
 - A payment is voided on the reseller's payments page only, not from an order, because it can be for several. Overrule by a button on the order's page.
 - What is behind the form is read again whenever it closes, saved or not, because a save without an answer may have been kept. Overrule by reading only after a save.
 - The balance is what is owed less the credit, with both figures under it on the payments page; the list of resellers has the balance alone. Overrule by listing both.

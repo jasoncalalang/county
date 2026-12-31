@@ -349,7 +349,9 @@ after rolling forward, and nothing is lost: the payments stay, and count again o
 - Money that comes meanwhile cannot be recorded: write it down, and record it afterwards with the day it came.
 - What that release marks paid, or delivers as paid, stays paid. An order it cancels leaves what was paid for it as the reseller's credit.
 
-V30 takes `sales_order` for itself while it builds the key, so requests about orders wait for it; that is short, and nothing is filled. It takes no other table by hand, and a test holds it against a
+V30 takes `sales_order` for itself while it builds the key, so requests about orders wait for it. The work itself is short, and nothing is filled, but V30 first waits,
+with no time limit, for every open transaction that has read or written an order, such as a long export or a stuck request, and all requests about orders queue behind it for as long:
+roll it out when nobody is working on orders. It takes no other table by hand, and a test holds it against a
 placement, a reseller's first order, a confirm and a first sign-in. A dashboard left open from before needs no reload: it goes on marking orders paid.
 Keep `V30__payments.sql` unchanged on `main` after a rollback.
 

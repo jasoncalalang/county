@@ -680,7 +680,7 @@ order, and the void of a payment recorded by mistake, in `OwnerPaymentResource`.
 `Receivables` works out every figure when it is read. Nothing asks what is owed before an order is placed, confirmed, delivered or cancelled.
 
 - `POST /resellers/{id}/payments`, for the owner and staff: `{amount, method, reference, note, paidOn, idempotencyKey, allocations: [{orderId, amount}]}`.
-  `amount` is above 0, with at most two decimals and under the money ceiling; `method` is exactly `cash`, `gcash`, `maya`, `bank_transfer`,
+  `amount` is above 0 and at most the money ceiling, with at most two decimals; `method` is exactly `cash`, `gcash`, `maya`, `bank_transfer`,
   `cheque` or `other`; `reference` takes 60 characters and `note` 200, and both may be empty; `paidOn` is a day in Manila from 365 days back to today.
   `allocations` is required and may be empty, takes 50 orders at most, each once, and comes to no more than the payment. What it leaves over is the
   reseller's credit. An order may be placed, confirmed or delivered. A line for an order of another reseller is a 422 on that line and for an order
@@ -697,7 +697,8 @@ order, and the void of a payment recorded by mistake, in `OwnerPaymentResource`.
   counts for nothing. Voided again, it answers 200 with its first reason. There is no way to edit, delete or refund a payment.
 
 What `paid` means on the wire: an order owes nothing. `amountPaid`, `amountDue` and `paymentStatus` (`unpaid`, `part_paid` or `paid`) stand beside it
-in the order list and on an opened order, which also lists its `payments`, voided ones too. A cancelled order owes nothing and reads `unpaid`: what was paid
+in the order list and on an opened order, which also lists its newest 50 `payments`, voided ones too, with `morePayments` true when it has older ones
+(the reseller's list has them all); every action on an order answers the same. `amountPaid` counts the older ones too. A cancelled order owes nothing and reads `unpaid`: what was paid
 for it is the reseller's credit from then on. `GET /resellers` gives each row's `owed` and `credit`; every other answer of a reseller has null there. A reseller's link
 gets `paid` and none of the rest. **The mark of before stands:** `POST /orders/{id}/mark-paid` and `paid: true` on a delivery still set
 `sales_order.paid`, and an order marked so reads as paid in full, owes nothing and takes no payment. If a part was paid before, the mark wins and the part

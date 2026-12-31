@@ -575,7 +575,7 @@ decision. The 30 decisions in section 6 of the plan (`docs/superpowers/plans/202
 - The tab Transfers is there with a closed second branch too, for its history, and "Move stock" only while two are open. Overrule by hiding both.
 
 Payments (PI16) are worked out by ADR 0026, proposed in `county-architecture`. PD4 above is their
-decision. The 26 decisions in section 6 of the plan (`docs/superpowers/plans/2026-12-31-payments.md`) are Claude's, under Jason's delegation of 2026-12-30, and so are these of the build of PR A. He can overrule any of them:
+decision. The 27 decisions in section 6 of the plan (`docs/superpowers/plans/2026-12-31-payments.md`) are Claude's, under Jason's delegation of 2026-12-30, and so are these of the build of PR A. He can overrule any of them:
 
 - A payment has no key of its own to the business, only its reseller's, which names the business. With one, V30 and a first sign-in that sets up a business deadlock. Overrule by a later migration that adds it alone.
 - A cancelled order reads `unpaid`, and `paid` false, though it owes nothing, because nothing counts as paid for it. Overrule by a fourth state.

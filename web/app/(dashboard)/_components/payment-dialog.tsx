@@ -49,7 +49,7 @@ function Form({ target, onClose }: { target: PaymentTarget; onClose: () => void 
         return setErrors(save.errors);
       case "changed":
         setErrors({ form: save.message });
-        return setForm(withTarget(form, save.target));
+        return setForm((now) => withTarget(now, save.target));
       case "over":
         toast(save.message, "error");
         return onClose();

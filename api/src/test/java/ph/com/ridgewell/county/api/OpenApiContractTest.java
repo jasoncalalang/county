@@ -395,6 +395,7 @@ class OpenApiContractTest {
                 "amountDue",
                 "paymentStatus",
                 "payments",
+                "morePayments",
                 "owed",
                 "credit",
                 "reference",

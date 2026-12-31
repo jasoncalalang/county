@@ -20,6 +20,8 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -137,6 +139,55 @@ class PaymentOrderApiTest {
         .body("amountDue", is(120.0f))
         .body("paymentStatus", is("part_paid"))
         .body("payments.amount", contains(80.0f));
+  }
+
+  /** So many payments of 1.00 for an order; their ids, the newest first. */
+  private List<Integer> paidInOnes(PaymentShop s, long order, int count) throws SQLException {
+    var ids = new ArrayList<Integer>();
+    long rosa = s.rosa().id();
+    try (Connection c = source.getConnection()) {
+      for (int i = 0; i < count; i++) {
+        long payment = PaymentFixtures.payment(c, s.tenant(), rosa, "1", PaymentShop.TODAY);
+        PaymentFixtures.line(c, s.tenant(), rosa, payment, order, "1");
+        ids.add((int) payment);
+      }
+    }
+    return ids.reversed();
+  }
+
+  // T17: all of them are in the reseller's own list.
+  @Test
+  @TestSecurity(
+      user = "order-many-payments",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-many-payments")})
+  void anOpenedOrderListsItsNewest50PaymentsAndSaysThatThereAreMore() throws SQLException {
+    var s = shop("order-many-payments");
+    long placed = s.rosa().placed();
+    var newest = paidInOnes(s, placed, 51).subList(0, 50);
+    open(placed)
+        .then()
+        .statusCode(200)
+        .body("payments.id", is(newest))
+        .body("morePayments", is(true))
+        .body("amountPaid", is(51.0f))
+        .body("amountDue", is(149.0f));
+    PaymentApi.confirm(placed)
+        .then()
+        .statusCode(200)
+        .body("payments.id", is(newest))
+        .body("morePayments", is(true))
+        .body("amountPaid", is(51.0f));
+
+    var all = paidInOnes(s, s.rosa().thousand(), 50);
+    open(s.rosa().thousand())
+        .then()
+        .body("payments.id", is(all))
+        .body("morePayments", is(false));
+    open(s.rosa().threeHundred())
+        .then()
+        .body("payments", empty())
+        .body("morePayments", is(false));
   }
 
   // A-X1, T12: the link says that an order is paid, as it did, and nothing of how.

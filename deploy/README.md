@@ -287,6 +287,9 @@ that give a row a branch, and a key that allows a variant one stock level. V28, 
 cannot add a product or a reseller or take an order. On an empty database, as for the first install, there is no older pod and one deploy
 carries everything.
 
+- Before V27, `SELECT id FROM business WHERE NOT delivery_days <@ ARRAY[1,2,3,4,5,6,7];` must return no row. The API refuses
+  such a day; a row changed by hand could have one. V27's check on a branch's days then refuses it, the migration fails
+  having changed nothing, and the new API does not start until the row is put right.
 - **Once V28 has run, never roll back past the first release.** The first one itself is built to start on V28.
 - V27 takes the tables it changes for itself while it fills them, so requests wait for it. That is short on a small
   database; roll it out when nobody orders if the history of stock is long.
@@ -321,7 +324,7 @@ No statement is needed, before the rollback or after rolling forward. With one b
 
 - Stock lists each product once for each branch and does not say which is which; a form opened on a row acts on that row. The page of one variant has the figures of the first branch and the history of them all. The day and a recipe show no stock.
 - A closed branch is not marked and not refused: its rows stand in Stock at 0 like any other. Adjust, count or receive nothing on a row at 0 unless the goods are at an open branch, and answer 0 for it where a tracking start asks a count.
-  The rows of one product are in the order the branches were added. If stock did go on a closed branch's row, count it, or its lot, back to 0 **before rolling forward**: the second release leaves the row out of the list and refuses to change it ("This branch is closed").
+  The rows of one variant are in the order the branches were added. If stock did go on a closed branch's row, count it, or its lot, back to 0 **before rolling forward**: the second release leaves the row out of the list and refuses to change it ("This branch is closed").
 - Settings and the delivery calendar are of the first branch. No branch can be added, changed or closed, and no reseller moved.
 - A new reseller, an import, a run and a purchase order go to the first branch. After rolling forward move such a reseller; what a run added is put right by a count at each branch.
 - What was received by a form is safe, but the same save sent again for another branch is taken for the first one and not refused.

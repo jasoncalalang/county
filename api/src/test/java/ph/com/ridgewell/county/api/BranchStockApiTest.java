@@ -1,7 +1,12 @@
 package ph.com.ridgewell.county.api;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.by;
+import static ph.com.ridgewell.county.api.SellingUnitOrderingApiTest.place;
+import static ph.com.ridgewell.county.api.StockPlacementApiTest.refused;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -18,12 +23,20 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.LongFunction;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** What is done to the stock of one branch and leaves the others (plan PI15, B-ST2 to B-ST7). */
 @QuarkusTest
 class BranchStockApiTest {
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   private static Map<String, String> errors(Response answer) {
     return answer.statusCode() == 422 ? answer.jsonPath().getMap("errors") : Map.of();
@@ -173,6 +186,116 @@ class BranchStockApiTest {
   private List<Object> stored(StockShop s) throws SQLException {
     try (Connection c = source.getConnection()) {
       return ProductionApi.stored(c, s);
+    }
+  }
+
+  /** A shop where Rosa buys from Main and Ben from Cebu. */
+  private record Two(StockShop shop, long main, long cebu) {}
+
+  /** The same with this much of the 250 g at each. */
+  private Two two(String subject, String atMain, String atCebu) throws SQLException {
+    clock.pin(manila("2026-11-16T10:00:00"));
+    try (Connection c = source.getConnection()) {
+      var s = StockShop.make(c, subject);
+      long main = BranchFixtures.first(c, s.tenant());
+      long cebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.move(c, s.ben(), cebu);
+      BranchFixtures.stock(c, main, s.small(), atMain);
+      BranchFixtures.stock(c, cebu, s.small(), atCebu);
+      return new Two(s, main, cebu);
+    }
+  }
+
+  private static long placed(String token, StockShop s, String packs) {
+    return place(token, by(s.smallPack(), packs))
+        .then()
+        .statusCode(201)
+        .extract()
+        .jsonPath()
+        .getLong("id");
+  }
+
+  // B-ST3
+  @Test
+  @TestSecurity(
+      user = "stock-gate-two",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-gate-two")})
+  void anOrderIsForTheGoodsOfItsOwnBranch() throws SQLException {
+    var s = two("stock-gate-two", "50", "2").shop();
+    refused(
+        place(s.benToken(), by(s.smallPack(), "3")),
+        Map.of("lines[0].quantity", "Only 2 Pack of Tocino 250 g left"));
+    placed(s.rosaToken(), s, "3");
+    placed(s.benToken(), s, "2");
+  }
+
+  // B-ST3
+  @Test
+  @TestSecurity(
+      user = "stock-gate-expired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-gate-expired")})
+  void whatExpiredAtOneBranchIsNotLessAtTheOther() throws SQLException {
+    var at = two("stock-gate-expired", "10", "0");
+    var s = at.shop();
+    try (Connection c = source.getConnection()) {
+      StockShop.lots(c, s.tocino());
+      StockShop.lotAt(
+          c, BranchFixtures.level(c, at.cebu(), s.small()), "B7", "2026-11-15", "5");
+      TestSql.execute(
+          c, "UPDATE stock_level SET reorder_point = 9 WHERE variant_id = ?", s.small());
+    }
+    StockApi.list("?branchId=" + at.main())
+        .then()
+        .statusCode(200)
+        .body("items.findAll { it.id == " + s.small() + " }.expired", contains(0))
+        .body("items.findAll { it.id == " + s.small() + " }.available", contains(10))
+        .body("items.findAll { it.id == " + s.small() + " }.low", contains(false));
+    StockApi.list("?low=true").then().statusCode(200).body("items.branchId", contains((int) at.cebu()));
+    refused(
+        place(s.benToken(), by(s.smallPack(), "1")),
+        Map.of("lines[0].quantity", "Tocino 250 g is out of stock"));
+    placed(s.rosaToken(), s, "10");
+  }
+
+  // B-ST4
+  @Test
+  @TestSecurity(
+      user = "stock-promised-two",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-promised-two")})
+  void whatIsPromisedIsOfTheBranchOfTheOrder() throws SQLException {
+    var at = two("stock-promised-two", "50", "20");
+    var s = at.shop();
+    long rosas = placed(s.rosaToken(), s, "3");
+    long bens = placed(s.benToken(), s, "4");
+    assertEquals(
+        List.of("250 g 50 3 47", "250 g 20 4 16", "500 g 0 0 0", "500 g 0 0 0"),
+        StockApi.figures(StockApi.ofProduct(s.tocino())));
+    for (var of : Map.of(at.main(), rosas, at.cebu(), bens).entrySet())
+      StockApi.openOrders(s.small(), "?branchId=" + of.getKey())
+          .then()
+          .statusCode(200)
+          .body("items.orderId", contains(of.getValue().intValue()));
+  }
+
+  // B-ST5
+  @Test
+  @TestSecurity(
+      user = "stock-delivers-from",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-delivers-from")})
+  void anOrderIsDeliveredFromWhereItWasPlaced() throws SQLException {
+    var at = two("stock-delivers-from", "50", "20");
+    var s = at.shop();
+    long order = placed(s.rosaToken(), s, "3");
+    BranchApi.move(s.rosa(), at.cebu()).then().statusCode(200);
+    StockApi.onOrder(order, "confirm").then().statusCode(200);
+    StockApi.onOrder(order, "deliver").then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      assertEquals("47", BranchFixtures.onHand(c, at.main(), s.small()));
+      assertEquals("20", BranchFixtures.onHand(c, at.cebu(), s.small()));
     }
   }
 }

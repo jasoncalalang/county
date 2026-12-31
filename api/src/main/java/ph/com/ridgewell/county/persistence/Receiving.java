@@ -31,7 +31,9 @@ public class Receiving {
   @Inject StockLevels levels;
   @Inject ReceivingLists lists;
   @Inject StockLots lots;
+  @Inject OrderedLines ordered;
   @Inject PurchaseOrders orders;
+  @Inject ReceivingReplays replays;
   @Inject Tenants tenants;
 
   /**
@@ -43,14 +45,16 @@ public class Receiving {
   @Transactional
   public Outcome receive(String subject, long id, Purchases.Arrival input) {
     var caller = tenants.caller(subject);
-    OrderedGoods.hold(
+    ordered.hold(
         caller.tenantId(), id, input.lines().stream().map(line -> line.lineId()).toList());
     var order = orders.held(caller, id);
-    if (ReceivingReplays.received(order, input)) return new Outcome(true, lists.shown(order));
+    if (replays.received(order, input)) return new Outcome(true, lists.shown(order));
     orders.moved(order, status -> PurchaseRules.received(status, false));
     var came =
         ReceivedGoods.of(
-            order, lists.received(order.tenantId, List.of(order.id)), input.lines());
+            ordered.of(order),
+            lists.received(order.tenantId, List.of(order.id)),
+            input.lines());
     var held = tracked(order.tenantId, came);
     // Read after the last lock: a request that waited acts when it got it.
     Instant at = Times.now(clock);

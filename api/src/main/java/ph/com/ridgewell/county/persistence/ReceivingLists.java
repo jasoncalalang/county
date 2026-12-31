@@ -53,6 +53,7 @@ public class ReceivingLists {
           + " join PurchaseOrder o on o.tenantId = l.tenantId and o.id = l.poId"
           + " where l.tenantId = :tenant and l.variantId in :variants and o.status = :status";
 
+  @Inject OrderedLines ordered;
   @Inject Tenants tenants;
 
   /** A page of what is ordered and not closed, by the day it is expected, those with none last. */
@@ -153,7 +154,7 @@ public class ReceivingLists {
   /** A purchase order with what came of it by now. */
   Purchases.Receiving shown(PurchaseOrder order) {
     var received = received(order.tenantId, List.of(order.id));
-    var goods = OrderedGoods.of(order);
+    var goods = ordered.of(order);
     return new Purchases.Receiving(
         order.id,
         order.number,

@@ -24,22 +24,23 @@ record ReceivedGoods(
     String at, OrderedGoods goods, BigDecimal quantity, LotRules.Identity typed) {
 
   /**
-   * What a request says came, in the order sent, or the first of it that is refused; {@code
-   * received} is what came of each line before.
+   * What a request says came, in the order sent, or the first of it that is refused; {@code goods}
+   * are the lines of the purchase order and {@code received} is what came of each before.
    */
   static List<ReceivedGoods> of(
-      PurchaseOrder order, Map<Long, BigDecimal> received, List<Purchases.ArrivedLine> lines) {
-    var ordered = ordered(order, lines);
+      List<OrderedGoods> goods,
+      Map<Long, BigDecimal> received,
+      List<Purchases.ArrivedLine> lines) {
+    var ordered = ordered(goods, lines);
     checkShown(received, lines);
     return came(ordered, lines);
   }
 
   /** The lines of a purchase order by id; one of these that is not of it is not found. */
   private static Map<Long, OrderedGoods> ordered(
-      PurchaseOrder order, List<Purchases.ArrivedLine> lines) {
+      List<OrderedGoods> goods, List<Purchases.ArrivedLine> lines) {
     Map<Long, OrderedGoods> ordered =
-        OrderedGoods.of(order).stream()
-            .collect(Collectors.toMap(goods -> goods.line().id, Function.identity()));
+        goods.stream().collect(Collectors.toMap(each -> each.line().id, Function.identity()));
     if (!lines.stream().allMatch(line -> ordered.containsKey(line.lineId())))
       throw Refusal.notFound();
     return ordered;

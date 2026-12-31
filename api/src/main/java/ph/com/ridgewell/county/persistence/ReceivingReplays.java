@@ -1,20 +1,20 @@
 package ph.com.ridgewell.county.persistence;
 
+import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
 
 /** What the key of a receipt already received (plan PI14). Whoever asks holds the purchase order. */
-final class ReceivingReplays {
-  private ReceivingReplays() {}
-
+@ApplicationScoped
+public class ReceivingReplays {
   /**
    * Whether this was received before for this purchase order. A key that received something else is
    * refused, with nothing said of what. What the screen showed as received is not compared: it was
    * true when the receipt was first sent.
    */
-  static boolean received(PurchaseOrder order, Purchases.Arrival input) {
+  boolean received(PurchaseOrder order, Purchases.Arrival input) {
     var spent =
         PurchaseReceipt.<PurchaseReceipt>find(
                 "tenantId = ?1 and idempotencyKey = ?2", order.tenantId, input.idempotencyKey())

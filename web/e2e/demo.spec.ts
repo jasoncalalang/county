@@ -9195,6 +9195,22 @@ async function pay(request: APIRequestContext, resellerId: number, amount: numbe
   return (await recorded.json()).id;
 }
 
+test("payments: Deliver and record payment opens no form when a colleague recorded all of it meanwhile", async ({ browser, baseURL, request }) => {
+  const { orderId } = await confirmedOrder(request);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  await page.goto(`/orders?date=${SUNDAY}`);
+  const row = page.getByRole("row", { name: /#1/ });
+  await row.getByRole("button", { name: "Deliver" }).click();
+  await pay(request, await resellerIdOf(request, "Aling Rosa"), 1200, [[orderId, 1200]]);
+  const delivered = page.waitForResponse(/\/deliver$/);
+  await deliverDialog(page, 1).getByRole("button", { name: "Deliver and record payment" }).click();
+  await onScreen(page, delivered);
+  await expect(page.getByRole("status").getByText("Order #1 delivered")).toBeVisible();
+  await expect(row.getByText("Paid", { exact: true })).toBeVisible();
+  await expect(paymentDialog(page, 1)).toHaveCount(0);
+});
+
 /** Aling Rosa with ₱1,200.00 and ₱640.00 delivered, and ₱320.00 confirmed, all for Sunday. */
 async function owingReseller(request: APIRequestContext): Promise<{ resellerId: number; orders: [number, number, number] }> {
   const { link, orderId } = await confirmedOrder(request);

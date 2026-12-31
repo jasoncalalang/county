@@ -65,7 +65,7 @@ export function useOrderActions(onUpdated: (order: OrderView) => void, offers: (
 
   async function deliverAndPay(order: Order) {
     const delivered = await deliver(order);
-    if (delivered) setAsk({ kind: "pay", order: delivered });
+    if (delivered && paymentState(delivered) !== "paid") setAsk({ kind: "pay", order: delivered });
   }
 
   function endPayment({ order }: NonNullable<Ask>) {

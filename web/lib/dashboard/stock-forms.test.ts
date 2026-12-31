@@ -400,9 +400,11 @@ describe("the branch of a row", () => {
 
   it("goes with each count that starts tracking", async () => {
     const { api, sent } = fakeApi([stock()]);
-    const read = readOpeningForm(form({ [countedField({ id: 11 })]: "40", [countedField({ id: 12 })]: "0" }), at(3));
+    const shown = at(3);
+    const [large, small] = shown.variants;
+    const read = readOpeningForm(form({ [countedField(small)]: "40", [countedField(large)]: "0" }), shown);
     if (!read.ok) throw new Error("not read");
-    await startTracking(api, at(3), read.input);
+    await startTracking(api, shown, read.input);
     expect(sent[0].body).toEqual({
       counts: [
         { variantId: 12, branchId: 8, counted: 0, expectedCommitted: 5 },
@@ -455,5 +457,42 @@ describe("a form opened on one of two rows of a variant", () => {
   it("finds the one row of a variant when either was read from an API release before branches", () => {
     expect(rowIn(stock(), cebu)).toEqual(row11);
     expect(rowIn(stock({ variants: [row12, main] }), row11)).toBe(main);
+  });
+});
+
+// Plan PI15, A-W1: this form shows every row of the product, so a variant at two branches has two counts in it.
+describe("the form that starts tracking a variant with two rows", () => {
+  const main = row(11, "250 g", { branchId: 3 });
+  const cebu = row(11, "250 g", { branchId: 4, committed: 2 });
+  const both = stock({ tracked: false, variants: [main, cebu] });
+  const typed = (atMain: string, atCebu: string) => {
+    // As a browser sends inputs of one name: both values, the first of them read.
+    const data = new FormData();
+    data.append(countedField(main), atMain);
+    data.append(countedField(cebu), atCebu);
+    return data;
+  };
+
+  it("sends each row the count typed for it", () => {
+    expect(readOpeningForm(typed("40", "5"), both)).toEqual({
+      ok: true,
+      input: {
+        counts: [
+          { variantId: 11, branchId: 3, counted: 40, expectedCommitted: 5 },
+          { variantId: 11, branchId: 4, counted: 5, expectedCommitted: 2 },
+        ],
+      },
+    });
+  });
+
+  it("asks for the count of the row that has none", () => {
+    expect(readOpeningForm(typed("40", ""), both)).toEqual({ ok: false, errors: { [countedField(cebu)]: WHOLE } });
+  });
+
+  it("shows a refused count under its row alone", async () => {
+    const { api } = fakeApi([refusal(422, "x", { "counts[1].counted": "Use a whole number" })]);
+    const save = await startTracking(api, both, { counts: [] });
+    if (save.kind !== "refused") throw new Error("not refused");
+    expect([main, cebu].map((each) => save.errors[countedField(each)])).toEqual([undefined, "Use a whole number"]);
   });
 });

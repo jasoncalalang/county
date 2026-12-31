@@ -395,7 +395,9 @@ class BranchConcurrencyTest {
                 true,
                 of::start)));
     try (Connection c = source.getConnection()) {
-      assertEquals(of.before().size() + 1, s.stored(c).size());
+      assertEquals(
+          false,
+          TestSql.one(c, "SELECT stock_tracked AS t FROM product WHERE id = ?", s.puto()).get("t"));
       assertEquals(List.of(), StockShop.movements(c, s.plain()));
     }
   }

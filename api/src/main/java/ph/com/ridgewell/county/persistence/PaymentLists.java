@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.math.BigDecimal;
 import java.util.List;
+import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.PaymentRecords;
 import ph.com.ridgewell.county.domain.PaymentRules;
 import ph.com.ridgewell.county.domain.Wire;
@@ -17,7 +18,7 @@ public class PaymentLists {
           + " where p.tenantId = :tenant";
 
   private static final String LINES =
-      "select l, o.number from PaymentAllocation l"
+      "select l, o.number, o.status from PaymentAllocation l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " where l.tenantId = :tenant and l.paymentId = :payment"
           + " order by l.id";
@@ -45,7 +46,9 @@ public class PaymentLists {
 
   private static PaymentRecords.Allocation line(Object[] row) {
     var line = (PaymentAllocation) row[0];
-    return new PaymentRecords.Allocation(line.orderId, (Long) row[1], line.amount, true, line.at);
+    boolean counted = !OrderRules.Status.CANCELLED.wire().equals(row[2]);
+    return new PaymentRecords.Allocation(
+        line.orderId, (Long) row[1], line.amount, counted, line.at);
   }
 
   private static PaymentRecords.Payment payment(
@@ -63,6 +66,7 @@ public class PaymentLists {
         (String) row[1],
         OrderHistory.roleOf(payment.actorUserId, (Long) row[2]),
         lines.stream()
+            .filter(PaymentRecords.Allocation::counted)
             .map(PaymentRecords.Allocation::amount)
             .reduce(payment.amount, BigDecimal::subtract),
         lines,

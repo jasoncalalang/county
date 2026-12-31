@@ -44,9 +44,13 @@ public class Receivables {
       "select p.resellerId, sum(p.amount) from Payment p"
           + " where p.tenantId = :tenant and p.resellerId in :resellers group by p.resellerId";
 
+  /** What is for an order that was not cancelled: what a cancelled one was paid is credit. */
   private static final String APPLIED =
       "select l.resellerId, sum(l.amount) from PaymentAllocation l"
-          + " where l.tenantId = :tenant and l.resellerId in :resellers group by l.resellerId";
+          + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
+          + " where l.tenantId = :tenant and l.resellerId in :resellers"
+          + " and o.status <> :cancelledStatus"
+          + " group by l.resellerId";
 
   private static final String OPEN =
       MONEY
@@ -92,7 +96,11 @@ public class Receivables {
                 .setParameter("resellers", resellers)
                 .setParameter("status", OrderRules.Status.DELIVERED.wire()));
     var came = sums(query(CAME, tenantId).setParameter("resellers", resellers));
-    var applied = sums(query(APPLIED, tenantId).setParameter("resellers", resellers));
+    var applied =
+        sums(
+            query(APPLIED, tenantId)
+                .setParameter("resellers", resellers)
+                .setParameter("cancelledStatus", OrderRules.Status.CANCELLED.wire()));
     return resellers.stream()
         .collect(
             Collectors.toMap(

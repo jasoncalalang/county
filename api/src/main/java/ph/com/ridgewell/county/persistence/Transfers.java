@@ -9,13 +9,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Caller;
-import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.StockTransfers;
 import ph.com.ridgewell.county.domain.TransferRules;
 import ph.com.ridgewell.county.persistence.StockLevels.Change;
@@ -45,7 +43,9 @@ public class Transfers {
     long tenant = caller.tenantId();
     long from = branches.inTenant(tenant, input.fromBranchId());
     long to = branches.inTenant(tenant, input.toBranchId());
-    var products = products(tenant, input.lines());
+    var products =
+        Product.sharedOf(
+            tenant, input.lines().stream().map(StockTransfers.Line::variantId).toList());
     var held =
         levels.held(tenant, List.of(from, to), products.keySet()).stream()
             .collect(Collectors.toMap(Place::of, Function.identity()));
@@ -59,18 +59,6 @@ public class Transfers {
       levels.move(each.to(), Change.arrived(each.quantity(), transfer.id), caller, at);
     }
     return lists.of(transfer);
-  }
-
-  /** The products of what goes, by variant, held for sharing. */
-  private static Map<Long, Product> products(long tenant, List<StockTransfers.Line> lines) {
-    Map<Long, Long> ids = new HashMap<>();
-    for (var line : lines)
-      ids.put(
-          line.variantId(),
-          ProductVariant.productOf(tenant, line.variantId()).orElseThrow(Refusal::notFound));
-    var products = Product.shared(tenant, ids.values());
-    return ids.entrySet().stream()
-        .collect(Collectors.toMap(Map.Entry::getKey, each -> products.get(each.getValue())));
   }
 
   private List<Going> going(

@@ -78,13 +78,7 @@ public class StockLevels {
    * loaded before it.
    */
   List<StockLevel> held(long tenantId, long branchId, Collection<Long> variants) {
-    return StockLevel.<StockLevel>find(
-            "tenantId = ?1 and branchId = ?2 and variantId in ?3 order by id",
-            tenantId,
-            branchId,
-            variants)
-        .withLock(PESSIMISTIC_WRITE)
-        .list();
+    return held(tenantId, List.of(branchId), variants);
   }
 
   /** The levels of these variants at these branches, held alike. */

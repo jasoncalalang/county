@@ -15,12 +15,9 @@ record ProductionGoods(Product product, Named named, boolean fractional) {
 
   /** What was made and what went in, by variant, their products locked by ascending id. */
   static Map<Long, ProductionGoods> held(long tenant, Requests.ProductionRecord input) {
-    Map<Long, Long> ids = new HashMap<>();
-    for (long variant : variants(input))
-      ids.put(variant, ProductVariant.productOf(tenant, variant).orElseThrow(Refusal::notFound));
-    var products = Product.shared(tenant, ids.values());
     Map<Long, ProductionGoods> goods = new HashMap<>();
-    ids.forEach((variant, product) -> goods.put(variant, of(products.get(product), variant)));
+    Product.sharedOf(tenant, variants(input))
+        .forEach((variant, product) -> goods.put(variant, of(product, variant)));
     return goods;
   }
 

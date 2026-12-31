@@ -117,4 +117,25 @@ class PaymentIsolationTest {
     notFound(PaymentApi.receivable(Long.MAX_VALUE));
     PaymentApi.receivable(b.rosa().id()).then().statusCode(200);
   }
+
+  // A-I1
+  @Test
+  @TestSecurity(
+      user = "payment-iso-void",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-iso-void")})
+  void aPaymentOfAnotherBusinessIsNotVoided() throws SQLException {
+    var a = shop("payment-iso-void-" + UUID.randomUUID());
+    var b = shop("payment-iso-void");
+    long theirs;
+    try (Connection c = source.getConnection()) {
+      theirs = PaymentFixtures.payment(c, a.tenant(), a.rosa().id(), "100", PaymentShop.TODAY);
+    }
+    var before = stored(a);
+    notFound(PaymentApi.voided(theirs, "\"Not mine\""));
+    assertEquals(before, stored(a, b));
+    long mine = PaymentApi.recorded(b.rosa().id(), "100");
+    PaymentApi.voided(mine, "\"Mine\"").then().statusCode(200);
+    assertEquals(before, stored(a));
+  }
 }

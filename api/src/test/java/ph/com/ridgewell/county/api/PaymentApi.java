@@ -66,6 +66,15 @@ final class PaymentApi {
         .getLong("id");
   }
 
+  /** A payment voided for this reason, as JSON. */
+  static Response voided(long payment, String reason) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"reason\":" + reason + "}")
+        .post("/api/payments/" + payment + "/void");
+  }
+
   /** What a reseller owes and has left over, and for which orders. */
   static Response receivable(long reseller) {
     return given().basePath("").get("/api/resellers/" + reseller + "/receivable");

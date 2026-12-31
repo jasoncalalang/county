@@ -140,7 +140,8 @@ final class AccessTable {
           "POST branches",
           "PUT branches/{id}",
           "POST branches/{id}/close",
-          "PUT resellers/{id}/branch"
+          "PUT resellers/{id}/branch",
+          "POST payments/{id}/void"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -229,6 +230,7 @@ final class AccessTable {
           StockApi.at(1, StockApi.counted("5", "0", "Walk", UUID.randomUUID()));
       case "POST stock/transfers" ->
           TransferApi.body(1, 2, UUID.randomUUID(), TransferApi.line(1, "5"));
+      case "POST payments/{id}/void" -> "{\"reason\":\"Walk\"}";
       // Of today: a payment is of no later day, and not of long ago.
       case "POST resellers/{id}/payments" ->
           PaymentApi.body(

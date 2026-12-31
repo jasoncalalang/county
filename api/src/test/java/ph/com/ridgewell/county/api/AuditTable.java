@@ -125,6 +125,7 @@ final class AuditTable {
     rows.put("POST production-runs", PRODUCTION_RUN);
     rows.put("POST receiving/{purchaseOrderId}/receipts", PURCHASE_RECEIPT);
     rows.put("POST resellers/{id}/payments", PAYMENT_LEDGER);
+    rows.put("POST payments/{id}/void", PAYMENT_LEDGER);
     rows.put(
         "POST tenants",
         "creates the business: business.owner_user_id records who, and there is no log before it");

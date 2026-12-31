@@ -275,6 +275,7 @@ class ResourceStructureTest {
     areas.put("resellers/{id}/receivable", "OwnerPaymentResource");
     areas.put("resellers/{id}/branch", "OwnerBranchResource");
     areas.put("branches", "OwnerBranchResource");
+    areas.put("payments", "OwnerPaymentResource");
     areas.put("price-tiers", "OwnerPriceTierResource");
     areas.put("products/not-for-sale", "OwnerCatalogResource");
     areas.put("products", "OwnerCatalogResource");
@@ -548,12 +549,15 @@ class ResourceStructureTest {
 
   /** Plan PI16, A-Z1 and A-X2. */
   @Test
-  void thePaymentsAreOnlyInTheirOwnResource() {
-    only(
-        Access.MEMBER,
-        "OwnerPaymentResource",
-        "POST resellers/{id}/payments",
-        "GET resellers/{id}/receivable");
+  void thePaymentsAreOnlyInTheirOwnResourceAndOnlyAVoidIsForTheOwnerAlone() {
+    assertEquals(
+        Set.of(
+            "POST resellers/{id}/payments",
+            "GET resellers/{id}/receivable",
+            "POST payments/{id}/void"),
+        operations("OwnerPaymentResource"));
+    Class<?> resource = load(API + "OwnerPaymentResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

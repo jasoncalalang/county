@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
@@ -17,6 +18,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -196,5 +198,59 @@ class PaymentConcurrencyTest {
     answer.then().statusCode(200).body("status", is("cancelled"));
     assertEquals("cancelled", status(order));
     assertEquals(1, payments(s));
+  }
+
+  private static void creditIs(PaymentShop.Buyer buyer, float credit) {
+    PaymentApi.receivable(buyer.id()).then().statusCode(200).body("credit", is(credit));
+  }
+
+  // A-K4, T6: a void and the reseller's own cancel take the reseller in turn, in either order.
+  @Test
+  @TestSecurity(
+      user = "payment-void-cancel",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-void-cancel")})
+  void aVoidAndTheResellersCancelStandInEitherOrderAndLeaveNoCredit() throws Exception {
+    var s = shop("payment-void-cancel");
+    for (var buyer : List.of(s.rosa(), s.ben())) {
+      long order = buyer.placed();
+      long payment = PaymentApi.recorded(buyer.id(), "200", line(order, "200"));
+      Supplier<Response> theVoid = () -> PaymentApi.voided(payment, "\"Typed twice\"");
+      Supplier<Response> theCancel = () -> PaymentApi.cancelByLink(buyer.token(), order);
+      boolean voidFirst = buyer == s.rosa();
+      var answers =
+          BlockedRequest.whileChained(
+              source,
+              writing("reseller", buyer.id()),
+              voidFirst ? theVoid : theCancel,
+              voidFirst ? theCancel : theVoid);
+      assertEquals(List.of(200, 200), statuses(answers));
+      assertEquals("cancelled", status(order));
+      creditIs(buyer, 0);
+    }
+  }
+
+  // A-K4: the owner's cancel takes the order alone, so it does not wait for a void.
+  @Test
+  @TestSecurity(
+      user = "payment-void-owner-cancel",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-void-owner-cancel")})
+  void theOwnersCancelPassesAVoidThatHoldsTheReseller() throws Exception {
+    var s = shop("payment-void-owner-cancel");
+    long order = s.rosa().placed();
+    long payment = PaymentApi.recorded(s.rosa().id(), "200", line(order, "200"));
+    var answer =
+        BlockedRequest.whileHeld(
+            source,
+            writing("reseller", s.rosa().id()),
+            holder -> {
+              PaymentApi.cancel(order).then().statusCode(200);
+              creditIs(s.rosa(), 200);
+            },
+            true,
+            () -> PaymentApi.voided(payment, "\"Typed twice\""));
+    answer.then().statusCode(200).body("allocations.counted", contains(false));
+    creditIs(s.rosa(), 0);
   }
 }

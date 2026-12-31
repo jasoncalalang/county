@@ -273,7 +273,10 @@ class StaffAccessApiTest {
               "purchase_order",
               "purchase_order_line",
               "purchase_receipt",
-              "purchase_receipt_line"))
+              "purchase_receipt_line",
+              "payment",
+              "payment_allocation",
+              "payment_void"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -284,7 +287,7 @@ class StaffAccessApiTest {
       throws SQLException {
     return TestSql.rows(
             c,
-            "SELECT coalesce(json_agg(t ORDER BY t.id)::text, '[]') AS rows FROM "
+            "SELECT coalesce(json_agg(t ORDER BY t::text)::text, '[]') AS rows FROM "
                 + table
                 + " t WHERE "
                 + where,
@@ -1661,5 +1664,43 @@ class StaffAccessApiTest {
     for (String operation : SELLING_UNITS)
       sellingUnitWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
+  }
+
+  /** A payment for the world's reseller, recorded by its owner; its id. */
+  private long payment(World w) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return PaymentFixtures.payment(c, w.tenant, w.reseller, "100", PaymentShop.TODAY);
+    }
+  }
+
+  // Plan PI16, A-Z1, T9: refused before the body is read, and the same for any id.
+  @Test
+  @TestSecurity(
+      user = "access-staff-void",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-void")})
+  void staffCannotVoidAPayment() throws SQLException {
+    World w = world("access-staff-void-owner", "access-staff-void");
+    long payment = payment(w);
+    String before = everythingOf(w);
+    for (long id : List.of(payment, Long.MAX_VALUE))
+      for (String body : List.of("{\"reason\":\"Typed twice\"}", "{}", "not JSON"))
+        refusedAsOwnerOnly(
+            given()
+                .basePath("")
+                .contentType("application/json")
+                .body(body)
+                .post("/api/payments/" + id + "/void"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-void",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-void")})
+  void theOwnerVoidsWhatStaffCannot() throws SQLException {
+    World w = world("access-owner-void", "access-owner-void-staff");
+    PaymentApi.voided(payment(w), "\"Typed twice\"").then().statusCode(200);
   }
 }

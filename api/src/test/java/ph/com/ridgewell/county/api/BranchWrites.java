@@ -156,6 +156,11 @@ record BranchWrites(StockShop shop, long supplier, long pack) {
     return all().stream().filter(write -> CREATES.containsKey(write.name())).toList();
   }
 
+  /** Those of the stock, which always say where. */
+  List<Write> ofStock() {
+    return all().stream().filter(write -> !CREATES.containsKey(write.name())).toList();
+  }
+
   List<Object> stored(Connection c) throws SQLException {
     List<Object> stored = ProductionApi.stored(c, shop);
     for (String table : List.of("purchase_order", "purchase_order_line"))

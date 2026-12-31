@@ -141,6 +141,9 @@ class BranchCreatesApiTest {
     try (Connection c = source.getConnection()) {
       BranchFixtures.close(c, cebu);
     }
+    // One that is null is one left out.
+    for (var write : writes.creates())
+      assertEquals("422 {branchId=Choose a branch}", said(write.send("null")), write.name());
     var before = stored(writes);
     assertEquals(all(writes, "422 {branchId=Choose a branch}"), withoutBranch(writes));
     assertEquals(before, stored(writes));

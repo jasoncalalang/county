@@ -209,4 +209,101 @@ class TransferApiTest {
           List.of("A1 2027-03-20 1", "a1 2027-02-20 10", "A1 none 1"), lots(c, there));
     }
   }
+
+  // C-TR5
+  @Test
+  @TestSecurity(
+      user = "transfer-replay",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-replay")})
+  void theSameTransferAgainIsAnsweredWithTheFirstWhateverBecameOfTheStock() throws SQLException {
+    var two = two("transfer-replay");
+    var s = two.shop();
+    long lot;
+    try (Connection c = source.getConnection()) {
+      BranchFixtures.stock(c, two.main(), s.loose(), "7");
+      StockShop.lots(c, s.tocino());
+      lot = StockShop.lotAt(c, BranchFixtures.level(c, two.main(), s.small()), "A1", null, "4");
+    }
+    UUID key = UUID.randomUUID();
+    String body =
+        TransferApi.withLots(
+                TransferApi.body(
+                    two.main(),
+                    two.cebu(),
+                    key,
+                    TransferApi.line(s.small(), "12"),
+                    TransferApi.line(s.loose(), "1.5")),
+                TransferApi.lotLine(lot, "4"))
+            .replaceFirst("\\{", "{\"note\":\"By van\",");
+    String first = TransferApi.send(body).then().statusCode(201).extract().asString();
+    // The goods are gone, the branch they went to is closed, and one product is not tracked.
+    List<Object> before;
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE product SET stock_tracked = false WHERE id = ?", s.longganisa());
+      BranchFixtures.close(c, two.cebu());
+      before = TransferApi.stored(c, s);
+    }
+    String reworded =
+        TransferApi.withLots(
+                TransferApi.body(
+                    two.main(),
+                    two.cebu(),
+                    key,
+                    TransferApi.line(s.loose(), "1.50"),
+                    TransferApi.line(s.small(), "12.0")),
+                TransferApi.lotLine(lot, "4"))
+            .replaceFirst("\\{", "{\"note\":\" By van \",");
+    for (String again : List.of(body, reworded))
+      assertEquals(first, TransferApi.send(again).then().statusCode(200).extract().asString());
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, TransferApi.stored(c, s));
+    }
+  }
+
+  // C-TR5
+  @Test
+  @TestSecurity(
+      user = "transfer-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-key")})
+  void aKeyThatMadeAnotherTransferIsRefusedAndTellsNothingOfIt() throws SQLException {
+    var two = two("transfer-key");
+    var s = two.shop();
+    long davao;
+    long lot;
+    try (Connection c = source.getConnection()) {
+      davao = BranchFixtures.open(c, s.tenant(), List.of("Davao")).getFirst();
+      BranchFixtures.stock(c, two.main(), s.large(), "12");
+      StockShop.lots(c, s.tocino());
+      lot = StockShop.lotAt(c, BranchFixtures.level(c, two.main(), s.small()), "A1", null, "5");
+    }
+    UUID key = UUID.randomUUID();
+    String line = TransferApi.line(s.small(), "2");
+    TransferApi.send(TransferApi.body(two.main(), two.cebu(), key, line)).then().statusCode(201);
+    List<Object> before;
+    try (Connection c = source.getConnection()) {
+      before = TransferApi.stored(c, s);
+    }
+    for (String other :
+        List.of(
+            TransferApi.body(two.main(), two.cebu(), key, TransferApi.line(s.small(), "3")),
+            TransferApi.body(two.main(), two.cebu(), key, TransferApi.line(s.large(), "2")),
+            TransferApi.body(
+                two.main(), two.cebu(), key, line, TransferApi.line(s.large(), "2")),
+            TransferApi.withLots(
+                TransferApi.body(two.main(), two.cebu(), key), TransferApi.lotLine(lot, "2")),
+            TransferApi.body(two.main(), davao, key, line),
+            TransferApi.body(two.cebu(), two.main(), key, line),
+            TransferApi.body(two.main(), two.cebu(), key, line)
+                .replaceFirst("\\{", "{\"note\":\"By van\",")))
+      TransferApi.send(other)
+          .then()
+          .statusCode(409)
+          .body("detail", is("Idempotency key already used"))
+          .body("lines", nullValue());
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, TransferApi.stored(c, s));
+    }
+  }
 }

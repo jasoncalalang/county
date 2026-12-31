@@ -13,6 +13,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** A transfer beside whatever else moves the same stock, on real locks (plan PI15, C-K1 to C-K5). */
@@ -209,5 +210,63 @@ class TransferConcurrencyTest {
     assertEquals(
         "409 This branch still has stock: bring every count and every lot to 0 first",
         BranchConcurrencyTest.said(answers.get(1)));
+  }
+
+  // C-TR5
+  @Test
+  @TestSecurity(
+      user = "transfer-twice",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-twice")})
+  void oneTransferSentTwiceAtOnceIsMadeOnce() throws Exception {
+    var two = two("transfer-twice");
+    long small = two.shop().small();
+    String body = TransferApi.body(two.main(), two.cebu(), UUID.randomUUID(), line(small, "12"));
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            holding(two.main(), small),
+            true,
+            List.of(() -> TransferApi.send(body), () -> TransferApi.send(body)));
+    assertEquals(
+        List.of(200, 201), answers.stream().map(Response::statusCode).sorted().toList());
+    assertEquals(answers.get(0).asString(), answers.get(1).asString());
+    try (Connection c = source.getConnection()) {
+      assertEquals("0 24, 12 12", two.onHand(c));
+    }
+  }
+
+  // C-K4. The key is read under the levels of its own goods: used for others at that moment, it is
+  // not seen, and its constraint refuses it.
+  @Test
+  @TestSecurity(
+      user = "transfer-one-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-one-key")})
+  void oneKeySentForTwoVariantsAtOnceIsOfOneTransfer() throws Exception {
+    var two = two("transfer-one-key");
+    var s = two.shop();
+    UUID key = UUID.randomUUID();
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            holder -> {
+              holding(two.main(), s.small()).work(holder);
+              holding(two.main(), s.large()).work(holder);
+            },
+            true,
+            List.of(
+                () ->
+                    TransferApi.send(
+                        TransferApi.body(two.main(), two.cebu(), key, line(s.small(), "5"))),
+                () ->
+                    TransferApi.send(
+                        TransferApi.body(two.main(), two.cebu(), key, line(s.large(), "5")))));
+    assertEquals(
+        List.of(201, 409), answers.stream().map(Response::statusCode).sorted().toList());
+    boolean first = answers.getFirst().statusCode() == 201;
+    try (Connection c = source.getConnection()) {
+      assertEquals(first ? "7 17, 12 12" : "12 12, 7 17", two.onHand(c));
+    }
   }
 }

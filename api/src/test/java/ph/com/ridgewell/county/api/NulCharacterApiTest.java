@@ -418,4 +418,27 @@ class NulCharacterApiTest {
     refused(json("POST", path, good + BAD + "\"}"), "reference");
     json("POST", path, good + "x\"}").then().statusCode(201);
   }
+
+  @Test
+  @TestSecurity(
+      user = "nul-transfer",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-transfer")})
+  void theNoteOfATransferWithANulCharacterIsRefusedOnTheNote() throws SQLException {
+    long main;
+    long cebu;
+    long variant;
+    try (Connection c = source.getConnection()) {
+      var s = StockShop.make(c, "nul-transfer");
+      main = BranchFixtures.first(c, s.tenant());
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      variant = s.small();
+      BranchFixtures.stock(c, main, variant, "5");
+    }
+    refused(
+        TransferApi.send(
+            TransferApi.body(main, cebu, UUID.randomUUID(), TransferApi.line(variant, "1"))
+                .replaceFirst("\\{", "{\"note\":\"x\\" + NUL + "y\",")),
+        "note");
+  }
 }

@@ -255,6 +255,7 @@ class ResourceStructureTest {
     areas.put("products/{id}/lot-tracking", "OwnerLotResource");
     areas.put("stock/{variantId}/lots", "OwnerLotResource");
     areas.put("stock/{variantId}/sorts", "OwnerLotResource");
+    areas.put("stock/transfers", "OwnerTransferResource");
     areas.put("stock", "OwnerStockResource");
     areas.put("lots/expiring", "OwnerLotTraceResource");
     areas.put("orders/{id}/lots", "OwnerLotTraceResource");
@@ -527,6 +528,13 @@ class ResourceStructureTest {
         operations("OwnerBranchResource"));
     Class<?> resource = load(API + "OwnerBranchResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  /** Plan PI15, C-Z1. */
+  @Test
+  void theTransfersAreOnlyInTheirOwnResourceAndForEveryMember() {
+    only(
+        Access.MEMBER, "OwnerTransferResource", "POST stock/transfers", "GET stock/transfers");
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

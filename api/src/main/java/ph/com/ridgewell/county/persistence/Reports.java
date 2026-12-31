@@ -2,16 +2,17 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Period;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.ReportRows;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Wire;
 
 /**
@@ -21,74 +22,87 @@ import ph.com.ridgewell.county.domain.Wire;
  */
 @ApplicationScoped
 public class Reports {
+  @Inject Branches branches;
   @Inject Tenants tenants;
 
-  private static final String ORDER_LINES =
-      "select o.number, o.placedAt, o.deliveryDate, o.status, o.paid, r.name, r.mobile,"
-          + " l.productName, l.unitName, l.quantity, l.price, l.total, o.note,"
-          + " l.contains, l.baseQuantity, l.baseUnitName, l.variantLabel"
-          + " from OrderLine l"
-          + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
-          + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
-          + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
-          + " order by o.deliveryDate, o.number, l.id";
+  /** What a file reads of orders {@code o}, and the order or the groups it reads them in. */
+  private record Reading(String of, String by) {}
 
-  private static final String SALES_BY_RESELLER =
-      "select r.name, r.mobile, count(o.id), sum(o.total),"
-          + " sum(case when o.paid = true then o.total else 0 end)"
-          + " from SalesOrder o"
-          + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
-          + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
-          + " and o.status = :status"
-          + " group by r.id, r.name, r.mobile order by lower(r.name), r.id";
+  private static final String IN_PERIOD =
+      " where o.tenantId = :tenant and o.deliveryDate between :from and :to";
 
-  private static final String SALES_BY_PRODUCT =
-      "select p.name, u.name, sum(l.baseQuantity), sum(l.total), v.label"
-          + " from OrderLine l"
-          + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
-          + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
-          + ProductVariant.OF_ORDER_LINE
-          + Unit.OF_PRODUCT
-          + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
-          + " and o.status = :status"
-          + " group by p.id, p.name, u.name, v.id, v.label order by p.id, v.id";
+  /** Sales are what was delivered. */
+  private static final String DELIVERED = " and o.status = :status";
 
-  private static final String SALES_BY_DATE =
-      "select o.deliveryDate, count(o.id), sum(o.total),"
-          + " sum(case when o.paid = true then o.total else 0 end)"
-          + " from SalesOrder o"
-          + " where o.tenantId = :tenant and o.deliveryDate between :from and :to"
-          + " and o.status = :status"
-          + " group by o.deliveryDate order by o.deliveryDate";
+  private static final Reading ORDER_LINES =
+      new Reading(
+          "select o.number, o.placedAt, o.deliveryDate, o.status, o.paid, r.name, r.mobile,"
+              + " l.productName, l.unitName, l.quantity, l.price, l.total, o.note,"
+              + " l.contains, l.baseQuantity, l.baseUnitName, l.variantLabel, b.name"
+              + " from OrderLine l"
+              + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
+              + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
+              + " join Branch b on b.tenantId = o.tenantId and b.id = o.branchId",
+          " order by o.deliveryDate, o.number, l.id");
+
+  private static final Reading SALES_BY_RESELLER =
+      new Reading(
+          "select r.name, r.mobile, count(o.id), sum(o.total),"
+              + " sum(case when o.paid = true then o.total else 0 end)"
+              + " from SalesOrder o"
+              + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId",
+          " group by r.id, r.name, r.mobile order by lower(r.name), r.id");
+
+  private static final Reading SALES_BY_PRODUCT =
+      new Reading(
+          "select p.name, u.name, sum(l.baseQuantity), sum(l.total), v.label"
+              + " from OrderLine l"
+              + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
+              + " join Product p on p.tenantId = l.tenantId and p.id = l.productId"
+              + ProductVariant.OF_ORDER_LINE
+              + Unit.OF_PRODUCT,
+          " group by p.id, p.name, u.name, v.id, v.label order by p.id, v.id");
+
+  private static final Reading SALES_BY_DATE =
+      new Reading(
+          "select o.deliveryDate, count(o.id), sum(o.total),"
+              + " sum(case when o.paid = true then o.total else 0 end)"
+              + " from SalesOrder o",
+          " group by o.deliveryDate order by o.deliveryDate");
 
   /**
    * Every line of every order whose delivery date is in the period, whatever its status. More than
    * {@link ReportRows#MAX_ROWS} is refused on {@code to}, never cut short.
    */
   @Transactional
-  public List<ReportRows.OrderLine> orderLines(String subject, Period period) {
-    return rows(query(ORDER_LINES), subject, period).stream()
-        .map(
-            r ->
-                new ReportRows.OrderLine(
-                    (Long) r[0],
-                    (Instant) r[1],
-                    (LocalDate) r[2],
-                    Wire.parse(OrderRules.Status.class, (String) r[3]),
-                    (Boolean) r[4],
-                    (String) r[5],
-                    (String) r[6],
-                    (String) r[7],
-                    (String) r[8],
-                    (BigDecimal) r[9],
-                    (BigDecimal) r[10],
-                    (BigDecimal) r[11],
-                    (String) r[12],
-                    (Integer) r[13],
-                    (BigDecimal) r[14],
-                    (String) r[15],
-                    (String) r[16]))
-        .toList();
+  public ReportRows.OrderFile orderLines(
+      String subject, Requests.NamedBranch named, Period period) {
+    long tenant = tenants.caller(subject).tenantId();
+    var lines = rows(tenant, ORDER_LINES, "", Map.of(), named, period);
+    return new ReportRows.OrderFile(
+        branches.several(tenant), lines.stream().map(Reports::orderLine).toList());
+  }
+
+  private static ReportRows.OrderLine orderLine(Object[] r) {
+    return new ReportRows.OrderLine(
+        (Long) r[0],
+        (Instant) r[1],
+        (LocalDate) r[2],
+        Wire.parse(OrderRules.Status.class, (String) r[3]),
+        (Boolean) r[4],
+        (String) r[5],
+        (String) r[6],
+        (String) r[7],
+        (String) r[8],
+        (BigDecimal) r[9],
+        (BigDecimal) r[10],
+        (BigDecimal) r[11],
+        (String) r[12],
+        (Integer) r[13],
+        (BigDecimal) r[14],
+        (String) r[15],
+        (String) r[16],
+        (String) r[17]);
   }
 
   /**
@@ -96,8 +110,9 @@ public class Reports {
    * id. More than {@link ReportRows#MAX_ROWS} is refused on {@code to}.
    */
   @Transactional
-  public List<ReportRows.ResellerSales> salesByReseller(String subject, Period period) {
-    return rows(delivered(SALES_BY_RESELLER), subject, period).stream()
+  public List<ReportRows.ResellerSales> salesByReseller(
+      String subject, Requests.NamedBranch named, Period period) {
+    return delivered(SALES_BY_RESELLER, subject, named, period).stream()
         .map(
             r -> {
               var sales = (BigDecimal) r[3];
@@ -119,8 +134,9 @@ public class Reports {
    * ReportRows#MAX_ROWS} is refused on {@code to}.
    */
   @Transactional
-  public List<ReportRows.ProductSales> salesByProduct(String subject, Period period) {
-    return rows(delivered(SALES_BY_PRODUCT), subject, period).stream()
+  public List<ReportRows.ProductSales> salesByProduct(
+      String subject, Requests.NamedBranch named, Period period) {
+    return delivered(SALES_BY_PRODUCT, subject, named, period).stream()
         .map(
             r ->
                 new ReportRows.ProductSales(
@@ -137,8 +153,9 @@ public class Reports {
    * ReportRows#MAX_ROWS} is refused on {@code to}.
    */
   @Transactional
-  public List<ReportRows.DateSales> salesByDate(String subject, Period period) {
-    return rows(delivered(SALES_BY_DATE), subject, period).stream()
+  public List<ReportRows.DateSales> salesByDate(
+      String subject, Requests.NamedBranch named, Period period) {
+    return delivered(SALES_BY_DATE, subject, named, period).stream()
         .map(
             r -> {
               var sales = (BigDecimal) r[2];
@@ -149,27 +166,43 @@ public class Reports {
         .toList();
   }
 
-  private static TypedQuery<Object[]> query(String jpql) {
-    return SalesOrder.getEntityManager().createQuery(jpql, Object[].class);
-  }
-
-  /** A query of delivered orders only: sales are what was delivered. */
-  private static TypedQuery<Object[]> delivered(String jpql) {
-    return query(jpql).setParameter("status", OrderRules.Status.DELIVERED.wire());
+  /** The rows of a file of sales, which are what was delivered. */
+  private List<Object[]> delivered(
+      Reading reading, String subject, Requests.NamedBranch named, Period period) {
+    return rows(
+        tenants.caller(subject).tenantId(),
+        reading,
+        DELIVERED,
+        Map.of("status", OrderRules.Status.DELIVERED.wire()),
+        named,
+        period);
   }
 
   /**
-   * The rows of a file in the caller's tenant and the period, read with one row more than a file
-   * holds so that a period with too many is refused on {@code to}, never cut short.
+   * The rows of a file of the business and the period, at the branch named or at every one, read
+   * with one row more than a file holds so that a period with too many is refused on {@code to},
+   * never cut short.
    */
-  private List<Object[]> rows(TypedQuery<Object[]> query, String subject, Period period) {
-    var rows =
-        query
-            .setParameter("tenant", tenants.caller(subject).tenantId())
+  private List<Object[]> rows(
+      long tenant,
+      Reading reading,
+      String condition,
+      Map<String, String> bound,
+      Requests.NamedBranch named,
+      Period period) {
+    var at = branches.every(tenant, named);
+    var query =
+        SalesOrder.getEntityManager()
+            .createQuery(
+                reading.of() + IN_PERIOD + condition + at.on("o.branchId") + reading.by(),
+                Object[].class)
+            .setParameter("tenant", tenant)
             .setParameter("from", period.from())
             .setParameter("to", period.to())
-            .setMaxResults(ReportRows.MAX_ROWS + 1)
-            .getResultList();
+            .setMaxResults(ReportRows.MAX_ROWS + 1);
+    bound.forEach(query::setParameter);
+    at.bind(query);
+    var rows = query.getResultList();
     if (rows.size() > ReportRows.MAX_ROWS)
       throw Refusal.field("to", "Too many rows for one file: use a shorter period");
     return rows;

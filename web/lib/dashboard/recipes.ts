@@ -3,6 +3,7 @@ import { lineName } from "../items";
 import { takesFractions } from "../quantity";
 import { branchChoices } from "./branches";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { addRow, changeRow, dropRow, underRow } from "./form-rows";
 import { listPath, type Get } from "./paging";
 import { amountMessage, readAmount } from "./stock-forms";
 
@@ -88,17 +89,15 @@ export function recipeDraft(recipe: RecipeView): RecipeDraft {
 
 /** The form with one more line; the same when it has as many as one may. */
 export function withRow<D extends WithRows>(draft: D): D {
-  if (draft.rows.length >= MAX_ROWS) return draft;
-  const key = Math.max(-1, ...draft.rows.map((row) => row.key)) + 1;
-  return { ...draft, rows: [...draft.rows, { key, ingredient: null, quantity: "" }] };
+  return addRow<RecipeRow, D>(draft, { ingredient: null, quantity: "" }, MAX_ROWS);
 }
 
 export function withoutRow<D extends WithRows>(draft: D, key: number): D {
-  return { ...draft, rows: draft.rows.filter((row) => row.key !== key) };
+  return dropRow(draft, key);
 }
 
 export function withChange<D extends WithRows>(draft: D, key: number, change: Partial<Omit<RecipeRow, "key">>): D {
-  return { ...draft, rows: draft.rows.map((row) => (row.key === key ? { ...row, ...change } : row)) };
+  return changeRow<RecipeRow, D>(draft, key, () => change);
 }
 
 /** What a line offers: what no other line has taken, and its own although that is no longer in use. */
@@ -149,7 +148,7 @@ export function recipeFailure(error: unknown, draft: RecipeDraft): RecipeErrors 
   for (const [field, message] of Object.entries(fields)) {
     const [, index, of] = LINE_FIELD.exec(field) ?? [];
     const row = draft.rows[Number(index)];
-    if (row) errors.rows = { ...errors.rows, [row.key]: { ...errors.rows?.[row.key], [of === "quantity" ? "quantity" : "ingredient"]: message } };
+    if (row) errors.rows = underRow(errors.rows, row.key, of === "quantity" ? "quantity" : "ingredient", message);
     else if (field === "yield" || field === "lines") errors[field] = message;
     else errors.form ??= message;
   }

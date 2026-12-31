@@ -59,12 +59,20 @@ final class BlockedRequest {
    */
   static <T> T whileHeld(DataSource source, Held work, boolean commit, Supplier<T> request)
       throws Exception {
+    return whileHeld(source, work, holder -> {}, commit, request);
+  }
+
+  /** The same, with more work in the holder's transaction once the request waits for it. */
+  static <T> T whileHeld(
+      DataSource source, Held work, Held onceItWaits, boolean commit, Supplier<T> request)
+      throws Exception {
     ExecutorService pool = Executors.newSingleThreadExecutor();
     try (Connection holder = source.getConnection()) {
       holder.setAutoCommit(false);
       work.work(holder);
       Future<T> response = pool.submit(request::get);
       awaitBlockedBy(source, holderPid(holder));
+      onceItWaits.work(holder);
       if (commit) holder.commit();
       else holder.rollback();
       return response.get(30, TimeUnit.SECONDS);

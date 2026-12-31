@@ -116,6 +116,7 @@ final class AuditTable {
     rows.put("POST stock/{variantId}/counts", STOCK_MOVEMENT);
     rows.put("POST stock/{variantId}/lots", STOCK_MOVEMENT);
     rows.put("POST stock/{variantId}/sorts", STOCK_MOVEMENT);
+    rows.put("POST stock/transfers", STOCK_MOVEMENT);
     rows.put("POST lots/{lotId}/removals", STOCK_MOVEMENT);
     rows.put("POST lots/{lotId}/counts", STOCK_MOVEMENT);
     rows.put("POST production-runs", PRODUCTION_RUN);

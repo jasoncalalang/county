@@ -70,7 +70,9 @@ final class AccessTable {
           "GET receiving",
           "GET receiving/{purchaseOrderId}",
           "POST receiving/{purchaseOrderId}/receipts",
-          "GET branches"
+          "GET branches",
+          "POST stock/transfers",
+          "GET stock/transfers"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {
@@ -221,6 +223,8 @@ final class AccessTable {
           StockApi.at(1, "{\"reorderPoint\":10}");
       case "POST stock/{variantId}/counts" ->
           StockApi.at(1, StockApi.counted("5", "0", "Walk", UUID.randomUUID()));
+      case "POST stock/transfers" ->
+          TransferApi.body(1, 2, UUID.randomUUID(), TransferApi.line(1, "5"));
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
       case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";

@@ -1,8 +1,9 @@
 import type { BranchView, PurchaseOrderInput, PurchaseOrderView } from "../api-types";
 import type { Verbs } from "./api";
-import { branchLabel } from "./branches";
+import { branchLabel, OTHER_BRANCH } from "./branches";
 import { sendSave } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { underRow } from "./form-rows";
 import { otherBranch, sameDraft, type PurchaseDraft, type PurchaseErrors, type RowErrors } from "./purchase-form";
 import { purchaseTitle } from "./purchase-orders";
 import type { SaveKey } from "./stock-forms";
@@ -45,7 +46,7 @@ export async function createPurchase(api: PurchaseApi, key: SaveKey, draft: Purc
     key.settled();
     if (sameDraft(input, order)) return { kind: "saved", order };
     const message = otherBranch(input, order)
-      ? `This purchase order was already saved for ${branchLabel(branches, order) ?? "another branch"}. Its branch cannot be changed: cancel it and write another.`
+      ? `This purchase order was already saved for ${branchLabel(branches, order) ?? OTHER_BRANCH}. Its branch cannot be changed: cancel it and write another.`
       : `An earlier press was saved as PO ${order.number}. Your later changes are not in it: check them and press Save`;
     return { kind: "earlier", order, message };
   } catch (error) {
@@ -86,7 +87,7 @@ function purchaseFailure(error: unknown, draft: PurchaseDraft): PurchaseErrors {
   for (const [name, message] of Object.entries(fields)) {
     const [, index, of] = LINE_FIELD.exec(name) ?? [];
     const row = draft.rows[Number(index)];
-    if (row && Object.hasOwn(ROW_FIELDS, of)) errors.rows = { ...errors.rows, [row.key]: { ...errors.rows?.[row.key], [ROW_FIELDS[of]]: message } };
+    if (row && Object.hasOwn(ROW_FIELDS, of)) errors.rows = underRow(errors.rows, row.key, ROW_FIELDS[of], message);
     else if (name === "branchId" || name === "supplierId" || name === "expectedOn" || name === "note" || name === "lines") errors[name] = message;
     else errors.form ??= message;
   }

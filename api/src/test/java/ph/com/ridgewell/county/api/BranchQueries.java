@@ -81,8 +81,28 @@ final class BranchQueries {
         new Query("expiring", "GET", "/api/lots/expiring?days=7", null));
   }
 
+  /** Those of the orders. */
+  static List<Query> ofOrders() {
+    return List.of(
+        new Query("orders", "GET", "/api/orders", null),
+        new Query("order counts", "GET", "/api/orders/counts", null));
+  }
+
+  /** The four files, of a month. */
+  static List<Query> ofFiles() {
+    return Stream.of("orders", "sales-by-reseller", "sales-by-product", "sales-by-date")
+        .map(
+            name ->
+                new Query(
+                    "file of " + name,
+                    "GET",
+                    "/api/exports/" + name + "?from=2026-12-01&to=2026-12-31",
+                    null))
+        .toList();
+  }
+
   static List<Query> all(StockShop s, String day) {
-    return Stream.of(ofCalendar(day), ofStock(s), ofProduction(s, day), ofGoods())
+    return Stream.of(ofCalendar(day), ofStock(s), ofProduction(s, day), ofGoods(), ofOrders(), ofFiles())
         .flatMap(List::stream)
         .toList();
   }

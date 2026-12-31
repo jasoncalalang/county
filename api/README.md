@@ -80,7 +80,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 48 operations are `MEMBER` (the owner or a staff member of the business); 61 are `OWNER` only (the 11 before staff,
+verified token; 50 operations are `MEMBER` (the owner or a staff member of the business); 61 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -418,7 +418,7 @@ the key with anything else is 409, for another branch too. A quantity is at most
 `GET /stock/{variantId}/movements` pages through what changed one, newest first, with who did it, and `GET /stock/{variantId}/open-orders` has the number of orders
 that hold it and the first 50 by delivery date. On an untracked product, an adjustment, a count, a reorder point and a stop are 409; an unknown id and
 another business's are 404. Movements are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`, and `StockLevels` is the only writer of one
-and of `on_hand`. Every variant has a level at every branch, which a trigger writes with it: the application never inserts one, and the release before
+and of `on_hand`, also for a transfer (Branches, below). Every variant has a level at every branch, which a trigger writes with it: the application never inserts one, and the release before
 V21 does not know the table. No log and no answer repeats a note that was refused.
 Deploy note: V21 is expand-first. The release before it starts on this schema and ignores the new tables: its deliveries lower nothing, it refuses no order for stock and it lets a counted product change its unit. So count every
 tracked variant after a roll forward; what else to do and to avoid is in `deploy/README.md`, "Rolling back from the stock release". After a rollback, keep
@@ -445,7 +445,7 @@ counts from today. While lots are on:
   the lot, and what is on hand stays;
 - expired goods are on hand and not `available`, so no order and no quote is taken that only they could fill, a variant can be `low` for them, and the
   refusal says what is left without saying why. Nothing is written when a lot expires, and it stays on the books until a member writes it off;
-- a variant has at most 50 lots with stock at a branch, which bounds a delivery: filling a 51st is 409, by a receipt, a sort or a count.
+- a variant has at most 50 lots with stock at a branch, which bounds a delivery: filling a 51st is 409, by a receipt, a sort, a count or a transfer.
 The five keyed answers and the key itself work as an adjustment's do; each holds the lot as it is now beside the level and the movement.
 A receipt or a sort sent again after its lot was corrected is a 409 ("Idempotency key already used") and not a replay, and nothing is written: its key is compared with
 the code and date the lot has now.
@@ -542,7 +542,7 @@ Deploy note: V26 is expand-only, and the purchase orders release starts on it, s
 Branches (PI15, ADR 0024; V27 `branch`, and `branch_id` on `reseller`, `sales_order`, `purchase_order`, `stock_level`, `stock_movement`, `production_run`, `cutoff_override` and `delivery_blackout`; V28 `audit_entry.branch_id`):
 a place the business delivers from, with a cut-off, delivery days, a calendar and stock of its own. Every business starts with one, named `Main`, which a trigger writes with it. The first branch of a business is the one with the lowest id, for good.
 A reseller is at one branch, an order is at its reseller's when it is placed and stays there, a run and a purchase order are at one, and a receipt follows its purchase order. Products, prices, tiers, minimums, recipes, suppliers and ordering hours are the business's.
-The five operations are in `OwnerBranchResource`; what they do is in `Branches`, `BranchLists`, `BranchEdits`, `BranchClosing` and `ResellerBranches`, and the rules in `BranchRules`:
+The five operations on a branch are in `OwnerBranchResource`; what they do is in `Branches`, `BranchLists`, `BranchEdits`, `BranchClosing` and `ResellerBranches`, and the rules in `BranchRules`:
 - `GET /branches`, for every member: `[{id, name, cutoff, deliveryDays, active, first}]`, closed ones too, the first branch first;
 - `POST /branches` (`{name}`, 201): starts with the first branch's cut-off, days, weekday cut-offs and days without delivery, and with a level of 0 for every variant. A name has at most 40 characters and is one open branch's only, whatever its case (409).
   At most 10 branches are open and 20 are there in all (409);
@@ -556,14 +556,23 @@ Every figure of stock is of a variant at a branch, so of one level: what open or
 No query of `persistence` reads a level or a calendar without its branch or the level's own id (`BranchStructureTest`, which fails for a class that reads one and is not in its table).
 **A write of stock names its `branchId`**: each count of a start, an adjustment, a count, a reorder point, a receipt into a lot and a sort; without it the write is a 422 on `branchId` (`counts[i].branchId` in a start). An operation on a lot by its id is at the lot's branch.
 **What makes something new may leave it out while the business has one branch in all**: a reseller, an import, a run and a purchase order. With two or more, closed ones counted, it is a 422 on `branchId` ("Choose a branch") (PI15-F1 makes it required).
-`?branchId=` narrows a list to one branch, a closed one too: the stock, a product's variants, a variant's movements, lots and open orders, what expires, what is to come, the runs, a day and a recipe. Without it the runs and a day are of every branch, and the other lists of every open one.
+`?branchId=` narrows a list to one branch, a closed one too: the stock, a product's variants, a variant's movements, lots and open orders, what expires, what is to come, the runs, a day, a recipe, the orders, their counts and the four files. Without it the runs, a day, the orders, their counts and the files are of every branch, and the other lists of every open one.
+An order the owner or staff read says where it is (`branchId` of `OwnerOrderView`). The orders file ends in a `Branch` column once the business has two branches in all, a closed one counted, whichever is asked for; the other files have none, and no file's name says a branch.
 A day and a recipe that name none give no figure of stock while two or more are open: `onHand`, `expired` and
 `shortBy` of an ingredient are null, with `tracked` as it is. What is left to make of a day is each branch's own, added up.
+**Transfers** (V29 `stock_transfer`, `stock_movement.transfer_id`): goods go from one branch to another in one step, for every member. Both operations are in `OwnerTransferResource`; what they do is in `Transfers`, `TransferGoods`, `TransferLists` and `TransferReplays`, and the rules in `TransferRules`:
+- `POST /stock/transfers` takes `{fromBranchId, toBranchId, note, lines: [{variantId, quantity}], lotLines: [{lotId, quantity}], idempotencyKey}`: `lines` is what goes that is in no lot, `lotLines` what goes of a lot, together 1 to 50, each variant and each lot once (`lotLines` may be left out).
+  It answers 201 with the transfer, and 200 with the same one when the key is sent again with the same branches, note and lines in any order, whatever became of the stock since; the key with anything else is 409. All of the lines go or none;
+- a quantity follows the rule of an adjustment, and more than is there is a 422 on its line: "Only 12 on hand: count the stock instead", "Only 12 without a lot: move its lots, or count" of a variant tracked by lot, "Only 3 in this lot: count it instead". What open orders hold may go too: they are promised, not set apart, and the branch is then short;
+- a lot arrives as a lot of the same code and date, made when that branch has none, and an expired one may go. A 51st lot with stock there is 409. A lot of another branch than the one the goods leave is a 422 on `lotLines[i].lotId`, one branch twice a 422 on `toBranchId`, a closed one, an untracked product and a product without lots 409, and an unknown branch, variant or lot 404;
+- `GET /stock/transfers?limit=&after=` lists them newest first, `{items, nextCursor}`, each with who moved it, its note and its lines, under the names of now.
+A transfer is its movements: one `transfer_out` and one `transfer_in` for each line, with `transferId` and `otherBranchId` in the history of the variant and of the lot, and no entry in the audit log. It has no price and no state: nothing is ever on the way.
+`GET /lots/{lotId}` has `alsoAt`, `[{branchId, lotId, onHand}]`: the lots of the same variant, code and date at the other branches, emptied ones and closed branches too, so that a recall goes on there.
 A key of a write of stock is of one level: sent again for another branch it is 409 ("Idempotency key already used"). A purchase order's create keeps its replay, 200 with what is stored, so the client compares the branch.
 An entry of the audit log names its branch (`branchId`, `BranchAuditApiTest`) when it is about a branch, a reseller moved to one (the new one), a reorder point, a corrected lot, the creation of a purchase order, or a branch's weekday cut-offs or days without delivery, the first branch's too.
 `settings_changed` names it only when it is not the first. Every other entry names none, the later ones of a purchase order included. Nothing a reseller's link answers names a branch (`ResellerLinkApiTest.nothingALinkAnswersNamesABranch`, which pins the fields of what a link answers, and `BranchOrderingApiTest`).
 Deploy note: V27 is expand-only, and the receiving release starts on it. **V28 is not**: it drops the triggers that gave what an older release writes a branch, and the keys that allowed a variant one level, so only a release from V27 on works on it. The two never go out in one deploy, see `deploy/README.md`,
-"The branches release goes out as two releases". `business.cutoff` and `business.delivery_days` are written and no longer read (PI15-F1 drops them). Keep `V27__branches.sql` and `V28__branch_keys.sql` unchanged on `main`.
+"The branches release goes out as two releases". `business.cutoff` and `business.delivery_days` are written and no longer read (PI15-F1 drops them). V29 is expand-only, and the release of V28 starts on it: it leaves the movements of a transfer out of a history, and every figure stays right. Keep `V27__branches.sql`, `V28__branch_keys.sql` and `V29__stock_transfers.sql` unchanged on `main`.
 Tests that write rows by SQL take a business's branch from `TestSql.firstBranch`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
@@ -642,7 +651,7 @@ Reports (PI8 PR A; no migration): four CSV files and a reseller's statement of a
 malformed one is a 422 on its name ("Enter a date such as 2026-11-05"), a `to` before `from` or a period of more than 366 days a
 422 on `to` (`domain/Period`, read by `api/Periods`). `GET /exports/orders` is one row per order line of every order due for delivery in
 the period, whatever its status (order, placed at in Manila, delivery date, status, paid, reseller, mobile, product, unit,
-quantity, unit price, line total, note, contains, base quantity, base unit, variant), by delivery date, order number and line. `GET /exports/sales-by-reseller`,
+quantity, unit price, line total, note, contains, base quantity, base unit, variant, and its branch once there are two), by delivery date, order number and line. `GET /exports/sales-by-reseller`,
 `/sales-by-product` and `/sales-by-date` count delivered orders only: by reseller (orders, sales, paid, unpaid; by name, case
 ignored, then id), by product (a row for each variant: the product's current name and base unit, quantity in that unit, sales and the variant's current label; by product id, then variant id) and by delivery date. A file is
 `text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="county-<name>-<from>-to-<to>.csv"` and `nosniff`, written by
@@ -794,7 +803,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
 
   5. `stock_level` (PI11, ADR 0023): always the last locks of a transaction, several by ascending id. Every variant has a row at every branch, which
      a trigger writes, so there is always one to lock and the application never inserts one. Every workflow takes the levels of one branch (PI15): of the order's, of the
-     reseller's who accepts, of the one a write names or of the lot's. Only turning stock or lots on or off takes the levels of its variants at every branch, by ascending id.
+     reseller's who accepts, of the one a write names or of the lot's. Only turning stock or lots on or off takes the levels of its variants at every branch, by ascending id,
+     and a transfer those at its two: it holds the products of its lines for sharing, by ascending id, then the levels of their variants at both branches, by ascending id whichever way the goods go,
+     so two transfers the other way round do not deadlock. Its key, whether both branches are open and what there is to take are read after them. `stock_transfer` is not a lock target: it is written once, and never changed.
      `branch` is not a lock target: what is written of one is written under the business, which adding and saving a branch and every save of the settings and of the calendar take
      for writing. Whether a branch is open is read by a query of its own after the levels, by whatever moves stock at it; the correction of a lot moves none and does not ask. Closing a branch takes the business for
      writing and then every level of the branch, by ascending id, and reads what is at it after both: an order, a purchase order or a reseller cannot come to it meanwhile, since each takes the business, and no

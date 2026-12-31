@@ -30,7 +30,7 @@ class StockRulesTest {
     assertEquals(
         List.of(
             "opening", "count", "received", "returned", "damaged", "spoiled", "lost", "own_use",
-            "delivered", "lotted", "produced", "used"),
+            "delivered", "lotted", "produced", "used", "transfer_out", "transfer_in"),
         Arrays.stream(Reason.values()).map(Reason::wire).toList());
     assertEquals(
         List.of(
@@ -55,6 +55,19 @@ class StockRulesTest {
             .filter(reason -> List.of("produced", "used").contains(reason.wire()))
             .map(reason -> reason.wire() + " " + reason.change(d("5")) + " " + reason.byHand())
             .toList());
+  }
+
+  // Plan PI15, C-R1
+  @Test
+  void whatLeavesABranchIsRemovedAndWhatArrivesIsAddedAndOnlyTheSystemSaysSo() {
+    assertEquals(
+        List.of("transfer_out -5 false", "transfer_in 5 false"),
+        Arrays.stream(Reason.values())
+            .filter(reason -> reason.wire().startsWith("transfer_"))
+            .map(reason -> reason.wire() + " " + reason.change(d("5")) + " " + reason.byHand())
+            .toList());
+    for (String text : List.of("transfer_out", "transfer_in"))
+      assertEquals(Optional.empty(), Reason.byHand(text));
   }
 
   // R1

@@ -52,6 +52,17 @@ public class Product extends PanacheEntityBase {
     return products;
   }
 
+  /** The products of these variants of the business, by variant, share-locked in the same order. */
+  static Map<Long, Product> sharedOf(long tenant, Collection<Long> variants) {
+    Map<Long, Long> ids = new HashMap<>();
+    for (long variant : variants)
+      ids.put(variant, ProductVariant.productOf(tenant, variant).orElseThrow(Refusal::notFound));
+    var products = shared(tenant, ids.values());
+    Map<Long, Product> byVariant = new HashMap<>();
+    ids.forEach((variant, product) -> byVariant.put(variant, products.get(product)));
+    return byVariant;
+  }
+
   /** Whether an active product of the tenant has this name in any case, as its index compares. */
   public static boolean activeNamed(long tenant, String name) {
     return count("tenantId = ?1 and active = true and lower(name) = lower(?2)", tenant, name) > 0;

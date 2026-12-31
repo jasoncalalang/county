@@ -1,6 +1,7 @@
 // Two branches through the real stack (plan PI15 B, B-E2): the owner adds Cebu on Settings, with a cut-off
 // that is still to come while Main's has gone by, and puts one reseller at each. Two orders placed in the
-// same minute are for different days, and a reseller is refused goods that only the other branch has.
+// same minute are for different days, and a reseller is refused goods that only the other branch has, until
+// they are moved there (C-E2).
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { formatShortDate } from "../lib/format";
 import { API_URL } from "./env";
@@ -11,6 +12,7 @@ test.describe.configure({ mode: "serial" });
 const OWNER = "branches-story-owner";
 const PRODUCT = "Longganisa Hamonado";
 const DAY = 86_400_000;
+const MARKUP = "<img src=x onerror=alert(1)>";
 let rosa = "";
 let ben = "";
 
@@ -110,5 +112,39 @@ test("a reseller is refused goods that only the other branch has, and has them o
   await refused.context().close();
   await page.reload();
   await expect(levelRow(page, "Cebu")).toContainText("12 on hand, 12 promised, 0 available");
+  await page.context().close();
+});
+
+test("a transfer makes an order possible that was refused, and its note is text", async ({ browser }) => {
+  const refused = await order(browser, ben, "6");
+  await expect(refused.getByRole("alert").getByRole("link", { name: `${PRODUCT} is out of stock.` })).toBeVisible();
+
+  const page = await signedIn(browser, OWNER);
+  await page.goto("/stock/transfers");
+  await page.getByRole("button", { name: "Move stock" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move stock" });
+  await dialog.getByLabel("From").selectOption("Main");
+  await dialog.getByLabel("Item", { exact: true }).selectOption(`${PRODUCT} (40 pack)`);
+  await dialog.getByLabel("Quantity in pack").fill("41");
+  await dialog.getByLabel("Note (optional)").fill(MARKUP);
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog.getByText("Only 40 on hand: count the stock instead")).toBeVisible();
+  await dialog.getByLabel("Quantity in pack").fill("10");
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const moved = page.getByRole("list", { name: "What was moved" }).getByRole("listitem");
+  await expect(moved).toContainText("From Main to Cebu");
+  await expect(moved).toContainText(`10 pack ${PRODUCT}`);
+  await expect(moved).toContainText(MARKUP);
+  await expect(page.locator("img[src='x']")).toHaveCount(0);
+  await page.goto("/stock");
+  await expect(levelRow(page, "Main")).toContainText("30 on hand, 12 promised, 18 available");
+  await expect(levelRow(page, "Cebu")).toContainText("22 on hand, 12 promised, 10 available");
+  await levelRow(page, "Cebu").getByRole("link", { name: PRODUCT }).click();
+  await expect(page.getByRole("table", { name: "History" }).getByRole("row", { name: /^Moved from Main \+10 22 / })).toBeVisible();
+
+  await refused.getByRole("button", { name: "Place order" }).click();
+  await expect(refused.getByRole("heading", { name: "Order #5 placed" })).toBeVisible();
+  await refused.context().close();
   await page.context().close();
 });

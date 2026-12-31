@@ -1,7 +1,9 @@
 // The owner's Reports (plan PI8): the four files of a period of delivery dates. The rules and
 // messages are the API's, so the owner hears them before anything is asked.
+import type { BranchView } from "../api-types";
 import { manilaDate } from "../format";
 import { hasStatus, unexpectedFailure } from "./errors";
+import { listPath } from "./paging";
 
 export type ReportName = "orders" | "sales-by-reseller" | "sales-by-product" | "sales-by-date";
 
@@ -59,9 +61,9 @@ export function defaultPeriod(now: Date): Period {
   return { from: `${today.slice(0, 8)}01`, to: today };
 }
 
-/** The file's address: its name and the two dates, nothing else. */
-export function exportPath(name: ReportName, period: Period): string {
-  return `/exports/${name}?from=${period.from}&to=${period.to}`;
+/** The file's address: its name, the two dates and the branch when it is of one, nothing else. */
+export function exportPath(name: ReportName, period: Period, chosen: BranchView | null = null): string {
+  return listPath(`/exports/${name}`, { from: period.from, to: period.to, branchId: chosen?.id });
 }
 
 /** The name the API gives the file, for the saved copy. */

@@ -6,10 +6,12 @@ import { movedLot } from "@/lib/dashboard/lots";
 import { historyLine } from "@/lib/dashboard/stock";
 import { formatShortMoment } from "@/lib/format";
 import ui from "../../ui.module.css";
+import { useShell } from "./shell";
 
-/** What moved, with the order when it was a delivery and the run when it was made or used to make something. */
+/** What moved, with the other branch when it was a transfer, the order when it was a delivery and the run when it was made or used to make something. */
 function What({ movement }: { movement: StockMovementView }) {
-  const { what, to, run } = historyLine(movement);
+  const { branches } = useShell();
+  const { what, to, run } = historyLine(movement, branches);
   if (run) {
     return (
       <>

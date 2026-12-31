@@ -66,7 +66,8 @@ Each file is a story on its own owner, so tenants never share data.
 - `receiving.spec.ts`: receiving against a purchase order (PI14 B). Of 12 Sack of 25 kg, 4 come into a lot with the supplier's receipt number, after which the purchase order is not cancelled; then 8.5, which is more than was ordered
   and closes it. The stock, the history of the variant and of the lot, and the owner's page say what came, of whom and who closed it. Another business is 404 to reading and receiving it and lists nothing.
 - `branches.spec.ts`: a second branch (PI15 B). The owner adds Cebu on Settings, sets Main's cut-off to 00:00 and Cebu's to 23:59, and adds a reseller at each: their orders of the same minute are a day apart,
-  and their pages say nothing of a branch. The product is counted at both, 40 and 5; the reseller at Cebu is refused 10 with "Only 3 pack left" while the one at Main has 10, and is served once 7 more are received at Cebu. A run in the last minute before midnight in Manila may fail.
+  and their pages say nothing of a branch. The product is counted at both, 40 and 5; the reseller at Cebu is refused 10 with "Only 3 pack left" while the one at Main has 10, and is served once 7 more are received at Cebu.
+  Then the one at Cebu is refused 6 of what is all promised there, the owner moves 10 from Main, and the same order is placed (PI15 C); the note of the transfer shows as text. A run in the last minute before midnight in Manila may fail.
 - `minimum-order.spec.ts`: the minimum order per product. The owner sets minimums from the Add product dialog and from a row
   on Products, the reseller's price list (JavaScript off) shows them, an order under one is refused with the reasons and makes
   no order, an order at it is placed, and a small top-up for the same delivery date is placed too. It places orders in real

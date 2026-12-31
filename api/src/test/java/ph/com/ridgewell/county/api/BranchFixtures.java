@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /** Branches as stored, in plain SQL. A second one has a level at nothing for every variant. */
 final class BranchFixtures {
@@ -37,6 +38,20 @@ final class BranchFixtures {
                   tenant,
                   name)));
     return ids;
+  }
+
+  /** A transfer the owner made between two branches, with this key and note and no movements. */
+  static void transfer(Connection c, long from, long to, UUID key, String note)
+      throws SQLException {
+    TestSql.execute(
+        c,
+        "INSERT INTO stock_transfer(tenant_id,from_branch_id,to_branch_id,note,actor_user_id,at,"
+            + "idempotency_key) SELECT b.id, f.id, ?, ?, b.owner_user_id, now(), ? FROM branch f"
+            + " JOIN business b ON b.id = f.tenant_id WHERE f.id = ?",
+        to,
+        note,
+        key,
+        from);
   }
 
   /** The branches of a business as text the database writes, to compare before and after. */

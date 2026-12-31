@@ -98,7 +98,7 @@ public class Orders {
   }
 
   @Transactional
-  public Results.Order get(String subject, long id) {
+  public OwnerOrder get(String subject, long id) {
     return ownerView(order(tenants.of(subject).id, id, null, NONE));
   }
 
@@ -120,8 +120,8 @@ public class Orders {
   }
 
   /** An order as the owner sees it, with its history. */
-  Results.Order ownerView(SalesOrder o) {
-    return view(o, lines(o), history.forOwner(o));
+  OwnerOrder ownerView(SalesOrder o) {
+    return new OwnerOrder(view(o, lines(o), history.forOwner(o)), o.branchId);
   }
 
   /** An order as its reseller sees it: the history names the business, never the owner. */

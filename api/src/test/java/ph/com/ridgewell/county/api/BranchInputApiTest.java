@@ -11,6 +11,7 @@ import io.restassured.path.json.JsonPath;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -27,7 +28,7 @@ class BranchInputApiTest {
     }
   }
 
-  // A-K2
+  // A-K2 and C-V1
   @Test
   @TestSecurity(
       user = "branch-input",
@@ -35,13 +36,16 @@ class BranchInputApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-input")})
   void aBranchThatIsNoIdIsRefusedOnItsFieldAndNotRepeated() throws SQLException {
     BranchWrites writes;
+    List<BranchWrites.Write> all;
     try (Connection c = source.getConnection()) {
       writes = BranchWrites.make(c, "branch-input");
+      all = new ArrayList<>(writes.all());
+      all.addAll(writes.ofTransfer(BranchFixtures.cebu(c, writes.shop().tenant())));
     }
     var before = stored(writes);
     Map<String, String> expected = new TreeMap<>();
     Map<String, String> answered = new TreeMap<>();
-    for (var write : writes.all())
+    for (var write : all)
       for (String branch : List.of("0", "-1", "-7340034", "\"x\"", "\"Cebuana\"", "\"\"")) {
         var answer = write.send(branch);
         String body = answer.asString();

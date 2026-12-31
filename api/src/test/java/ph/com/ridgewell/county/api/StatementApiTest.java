@@ -170,4 +170,38 @@ class StatementApiTest {
         .body("errors.to", is("Too many orders for one statement: use a shorter period"))
         .body("errors.size()", is(1));
   }
+
+  // Plan PI15, C-F2: a statement is of the reseller, wherever their orders were.
+  @Test
+  @TestSecurity(
+      user = "statement-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "statement-branches")})
+  void aStatementHasTheOrdersOfEveryBranchTheResellerWasAt() throws SQLException {
+    long rosa;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, "statement-branches");
+      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "100");
+      rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
+      Instant placed = Instant.parse("2026-11-20T01:00:00Z");
+      Line line = new Line(ham, "Hamonado", "pack", "1", "100");
+      ReportFixtures.order(
+          c, tenant, rosa, 1, "delivered", LocalDate.parse("2026-12-03"), placed, true, "", line);
+      long moved =
+          ReportFixtures.order(
+              c, tenant, rosa, 2, "delivered", LocalDate.parse("2026-12-05"), placed, false, "",
+              line);
+      cebu = BranchFixtures.cebu(c, tenant);
+      BranchFixtures.move(c, rosa, cebu);
+      BranchFixtures.at(c, "sales_order", moved, cebu);
+    }
+    clock.pin(Instant.parse("2026-12-24T02:00:00Z"));
+    statement(rosa, "2026-12-01", "2026-12-31")
+        .then()
+        .statusCode(200)
+        .body("orders.number", contains(1, 2))
+        .body("delivered", is(200.0f))
+        .body("size()", is(10));
+  }
 }

@@ -4,6 +4,7 @@ import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -46,11 +47,7 @@ public class OwnerProductionResource {
   @Path("production-run")
   public Views.ProductionRun production(
       @QueryParam("date") String date,
-      @Parameter(
-              description = BranchInputs.OF_EVERY,
-              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
-          @QueryParam("branchId")
-          String branchId) {
+      @BeanParam BranchInputs.OfEvery at) {
     return ProductionViews.run(day.of(subject(), PageParams.branch(uri), date));
   }
 
@@ -71,11 +68,7 @@ public class OwnerProductionResource {
           String limit,
       @Parameter(description = "The nextCursor of the previous page") @QueryParam("after")
           String after,
-      @Parameter(
-              description = BranchInputs.OF_EVERY,
-              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
-          @QueryParam("branchId")
-          String branchId) {
+      @BeanParam BranchInputs.OfEvery at) {
     return Cursors.RUNS.view(
         runs.page(subject(), PageParams.branch(uri), PageParams.position(uri, Cursors.RUNS)),
         ProductionViews::row);

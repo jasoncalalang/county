@@ -6,6 +6,7 @@ import type { Verbs } from "./api";
 import { atBranchText } from "./branches";
 import { sendSave } from "./conflicts";
 import { fieldErrors, hasStatus, isUnanswered, unexpectedFailure } from "./errors";
+import { underRow } from "./form-rows";
 import { lotName } from "./lots";
 import { listPath, type Get } from "./paging";
 import { CHOOSE_INGREDIENT, GOODS_GONE, ingredientOf, needed, quantityMessage, readQuantity, recipeAt, type RecipeRow } from "./recipes";
@@ -244,7 +245,7 @@ function runFailure(error: unknown, shown: RecipeView, { rows }: MadeDraft): Mad
   for (const [name, message] of Object.entries(fields)) {
     const [, index, of] = LINE_FIELD.exec(name) ?? [];
     const row = rows[Number(index)];
-    if (row) errors.rows = { ...errors.rows, [row.key]: { ...errors.rows?.[row.key], [of === "used" ? "used" : "ingredient"]: message } };
+    if (row) errors.rows = underRow(errors.rows, row.key, of === "used" ? "used" : "ingredient", message);
     else if (name === "produced") errors.produced = message;
     else if (name === "lotCode" && namesALot(shown)) errors.code = message;
     else if (name === "expiresOn" && namesALot(shown)) errors.expiresOn = message;

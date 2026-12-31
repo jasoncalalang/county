@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { LotDetailView, OrderLotView, StockMovementView, StockRowView } from "../api-types";
 import { ApiError } from "./api";
-import { CEBU, MAIN } from "./branches.fixtures";
+import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
 import {
+  alsoAt,
   beforeExpiry,
   expiringDays,
   expiringFailure,
@@ -225,5 +226,24 @@ describe("the lots of an order", () => {
   it("are none when nothing of it was of a lot: the goods of a product with lots off are not said to lack one", () => {
     expect(orderLots([of({ lotId: null, code: null, expiresOn: null })])).toEqual([]);
     expect(orderLots([])).toEqual([]);
+  });
+});
+
+// Plan PI15, C-W1: a recall asks where the rest of the goods went.
+describe("where else a lot is", () => {
+  const lot = { unitName: "Pack", alsoAt: [{ branchId: 4, lotId: 21, onHand: 4 }, { branchId: 5, lotId: 22, onHand: 0 }] };
+
+  it("is said of each other branch, with what is there, a closed one and one with nothing left too", () => {
+    expect(alsoAt(lot, [MAIN, CEBU, CLOSED])).toEqual([
+      { lotId: 21, text: "Cebu, 4 Pack" },
+      { lotId: 22, text: "Davao, none left" },
+    ]);
+    // A branch that was added since the branches were read.
+    expect(alsoAt(lot, [MAIN, CEBU])[1]).toEqual({ lotId: 22, text: "Another branch, none left" });
+  });
+
+  it("is nowhere for a lot of one place, and with an API release before transfers", () => {
+    expect(alsoAt({ ...lot, alsoAt: [] }, [MAIN, CEBU])).toEqual([]);
+    expect(alsoAt({ unitName: "Pack" }, [MAIN, CEBU])).toEqual([]);
   });
 });

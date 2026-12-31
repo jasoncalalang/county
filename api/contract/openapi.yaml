@@ -9,6 +9,18 @@ components:
       properties:
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
+    AlsoAtView:
+      type: object
+      properties:
+        branchId:
+          type: integer
+          format: int64
+        lotId:
+          type: integer
+          format: int64
+        onHand:
+          type: number
+          description: 0 for none left
     AuditChangeView:
       description: "A field the change set: what it was and what it became, null for\
         \ nothing; a reseller's name and mobile number, what goes into a recipe, and\
@@ -1177,6 +1189,10 @@ components:
         number:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: "Where it was placed, and is delivered from"
         resellerId:
           type: integer
           format: int64
@@ -1292,6 +1308,73 @@ components:
           maxItems: 6
       required:
       - restrictedDays
+    OwnerOrderView:
+      description: "An order, with where it is"
+      type: object
+      properties:
+        note:
+          type: string
+        resellerName:
+          type: string
+        cancelledAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        deliveredAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        resellerId:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        total:
+          type: number
+        paid:
+          type: boolean
+        paidAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        deliveryDate:
+          type: string
+          format: date
+        confirmedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLineView"
+        placedAt:
+          type: string
+          format: date-time
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderEventView"
+          description: "What was done to the order, oldest first"
+        status:
+          type: string
+          enum:
+          - placed
+          - confirmed
+          - delivered
+          - cancelled
+        branchId:
+          type: integer
+          format: int64
+          description: "Where it was placed, and is delivered from"
     PageAuditEntry:
       type: object
       properties:
@@ -1407,6 +1490,18 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StockRowView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
+    PageTransfer:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferView"
         nextCursor:
           type:
           - string
@@ -3063,6 +3158,8 @@ components:
           - lotted
           - produced
           - used
+          - transfer_out
+          - transfer_in
         change:
           type: number
           description: Below 0 for stock that left
@@ -3127,6 +3224,18 @@ components:
           - string
           - "null"
           description: "Its supplier, as they were called when it was ordered"
+        transferId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The transfer it was part of; null for any other reason
+        otherBranchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: "Where that transfer went, or came from"
         actorName:
           type:
           - string
@@ -3366,6 +3475,185 @@ components:
           type:
           - number
           - "null"
+    TracedLotView:
+      description: "A lot, with where else its goods are or were"
+      type: object
+      properties:
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is
+        code:
+          type: string
+          description: "As typed off the pack, empty for none"
+        productId:
+          type: integer
+          format: int64
+        unitName:
+          type: string
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        createdAt:
+          type: string
+          format: date-time
+        expired:
+          type: boolean
+          description: "Whether its last day was before today, in Manila"
+        onHand:
+          type: number
+          description: In the product's base unit
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: The last day it is good; null for none
+          format: date
+        id:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        daysLeft:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Days it is good after today; below 0 once expired, null for\
+            \ no date"
+        alsoAt:
+          type: array
+          items:
+            $ref: "#/components/schemas/AlsoAtView"
+          description: "The other branches with this code and expiry date, by id"
+    Transfer:
+      type: object
+      required:
+      - fromBranchId
+      - toBranchId
+      - lines
+      - idempotencyKey
+      properties:
+        fromBranchId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        toBranchId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        note:
+          type:
+          - string
+          - "null"
+          maxLength: 200
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferLine"
+          maxItems: 50
+        lotLines:
+          type:
+          - array
+          - "null"
+          items:
+            $ref: "#/components/schemas/TransferLotLine"
+          description: What goes of lots; left out for none
+          maxItems: 50
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+    TransferLine:
+      type: object
+      required:
+      - variantId
+      - quantity
+      properties:
+        variantId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        quantity:
+          type: number
+    TransferLineView:
+      type: object
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for none
+        unitName:
+          type: string
+        quantity:
+          type: number
+          description: In unitName
+        lotId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The lot it was taken from; null for goods in none
+        lotCode:
+          type: string
+          description: Empty for none
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "The last day it is good, if any"
+          format: date
+    TransferLotLine:
+      type: object
+      required:
+      - lotId
+      - quantity
+      properties:
+        lotId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        quantity:
+          type: number
+    TransferView:
+      description: "Goods that went from one branch to another, under the names of\
+        \ now"
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        fromBranchId:
+          type: integer
+          format: int64
+        toBranchId:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        note:
+          type: string
+          description: Empty for none
+        actorName:
+          type:
+          - string
+          - "null"
+          description: The name now of who moved them
+        actorRole:
+          type: string
+          enum:
+          - owner
+          - staff
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferLineView"
     UUID:
       type: string
       format: uuid
@@ -3648,6 +3936,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "The first delivery date, included"
         required: true
         schema:
@@ -3683,6 +3978,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "The first delivery date, included"
         required: true
         schema:
@@ -3718,6 +4020,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "The first delivery date, included"
         required: true
         schema:
@@ -3752,6 +4061,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "The first delivery date, included"
         required: true
         schema:
@@ -3940,7 +4256,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LotDetailView"
+                $ref: "#/components/schemas/TracedLotView"
         "401":
           description: Not Authorized
         "403":
@@ -4467,6 +4783,13 @@ paths:
         in: query
         schema:
           type: string
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - name: date
         in: query
         schema:
@@ -4508,6 +4831,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - name: date
         in: query
         schema:
@@ -4543,7 +4873,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":
@@ -4568,7 +4898,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":
@@ -4593,7 +4923,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":
@@ -4624,7 +4954,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":
@@ -4805,7 +5135,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":
@@ -6821,6 +7151,75 @@ paths:
         "403":
           description: Not Allowed
       summary: Stock
+      security:
+      - SecurityScheme: []
+  /api/stock/transfers:
+    get:
+      description: "What went from one branch to another, newest first"
+      tags:
+      - Owner Resource
+      parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTransfer"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Page
+      security:
+      - SecurityScheme: []
+    post:
+      description: "Takes goods from one open branch and adds them to another, in\
+        \ one step"
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Transfer"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferView"
+        "409":
+          description: "The key was used for another transfer, a branch is closed,\
+            \ stock or lots are not tracked for a product, or the branch has as many\
+            \ lots of it with stock as may be"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Make
       security:
       - SecurityScheme: []
   /api/stock/{variantId}/adjustments:

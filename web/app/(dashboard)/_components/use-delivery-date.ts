@@ -27,7 +27,7 @@ export function useDeliveryDate({ cutoff, deliveryDays }: Calendar, branchId?: n
             .then((p) => p.deliveryDate)
             .catch(() => undefined);
     // An older API has no counts: null, and the settings preview's date stands in.
-    Promise.all([loadCounts<OrderCountsView>(api.get, "/orders/counts"), next])
+    Promise.all([loadCounts<OrderCountsView>(api.get, "/orders/counts", { branchId }), next])
       .then(([counts, nextDate]) =>
         setFallback(defaultDeliveryDate(counts?.earliestOpenDeliveryDate ?? null, deliveryDays, nextDate)),
       )

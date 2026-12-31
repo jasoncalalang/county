@@ -264,6 +264,7 @@ class StaffAccessApiTest {
               "stock_level",
               "stock_lot",
               "stock_movement",
+              "stock_transfer",
               "recipe",
               "recipe_line",
               "production_run",
@@ -1223,6 +1224,92 @@ class StaffAccessApiTest {
     for (String operation : ALL_BRANCHES) {
       branchWalk(w, operation).then().statusCode(401);
       branchWalk(given().header("Authorization", "Bearer " + token), w, operation)
+          .then()
+          .statusCode(401);
+    }
+    assertEquals(before, everythingOf(w));
+  }
+
+  /** Plan PI15, C-Z1: the transfers, which every member makes and reads. */
+  private static final List<String> TRANSFERS = 
+      List.of("POST stock/transfers", "GET stock/transfers");
+
+  @Test
+  void everyOperationOfTransfersIsInTheirWalk() {
+    var ofTransfers = new TreeSet<>(AccessTable.LEVELS.keySet());
+    ofTransfers.removeIf(operation -> !operation.contains("transfer"));
+    assertEquals(ofTransfers, new TreeSet<>(TRANSFERS));
+  }
+
+  /** The operation from the world's branch to another of its business. */
+  private static Response transferWalk(
+      RequestSpecification as, World w, long to, String operation) {
+    String[] parts = operation.split(" ");
+    return as.basePath("")
+        .contentType("application/json")
+        .body(
+            ofTheWorld(w, operation)
+                .replace("\"fromBranchId\":1,", "\"fromBranchId\":" + w.branch + ",")
+                .replace("\"toBranchId\":2,", "\"toBranchId\":" + to + ","))
+        .request(parts[0], "/api/" + parts[1]);
+  }
+
+  /** Tracks the world's variant with 15 of it, and opens another branch for it to go to. */
+  private long somewhereToGo(World w) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, w.variant, "15");
+      return BranchFixtures.cebu(c, w.tenant);
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-member-transfers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-transfers")})
+  void aStaffMemberMakesEveryTransferCall() throws SQLException {
+    World w = world("access-member-transfers-owner", "access-member-transfers");
+    long cebu = somewhereToGo(w);
+    for (String operation : TRANSFERS)
+      transferWalk(given(), w, cebu, operation)
+          .then()
+          .statusCode(operation.startsWith("GET") ? 200 : 201);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-transfers",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-transfers")})
+  void aRemovedStaffMemberIsNotFoundOnTheTransfers() throws SQLException {
+    World w = world("access-removed-transfers-owner", "access-removed-transfers");
+    long cebu = somewhereToGo(w);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (String operation : TRANSFERS)
+      transferWalk(given(), w, cebu, operation)
+          .then()
+          .statusCode(404)
+          .body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  @Test
+  void neitherNoCredentialNorAResellersLinkReachesTheTransfers() throws SQLException {
+    World w = world("access-link-transfers-owner", "access-link-transfers");
+    long cebu = somewhereToGo(w);
+    String token;
+    try (Connection c = source.getConnection()) {
+      token =
+          (String)
+              TestSql.one(c, "SELECT token FROM reseller WHERE id = ?", w.reseller).get("token");
+    }
+    String before = everythingOf(w);
+    for (String operation : TRANSFERS) {
+      transferWalk(given(), w, cebu, operation).then().statusCode(401);
+      transferWalk(given().header("Authorization", "Bearer " + token), w, cebu, operation)
           .then()
           .statusCode(401);
     }

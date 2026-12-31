@@ -1,7 +1,7 @@
 import type { BranchView, ProductStockView, ProductView, StockMovementView, StockRowView } from "../api-types";
 import { lineName } from "../items";
 import { auditActor, DIRECTION_CONTROLS } from "./audit";
-import { atBranchText, branchLabel } from "./branches";
+import { atBranchText, branchLabel, OTHER_BRANCH, showBranches } from "./branches";
 import { hasStatus } from "./errors";
 import { listPath } from "./paging";
 
@@ -15,16 +15,18 @@ export interface StockTab {
   current: boolean;
 }
 
-const TABS: { href: string; label: string; ownerOnly?: boolean; under: RegExp }[] = [
+const TABS: { href: string; label: string; ownerOnly?: boolean; betweenBranches?: boolean; under: RegExp }[] = [
   { href: "/stock", label: "On hand", under: /^\/stock$/ },
   { href: "/stock/expiring", label: "Expiring", under: /^\/stock\/expiring(\/|$)/ },
   { href: "/stock/receiving", label: "Receiving", under: /^\/stock\/receiving$/ },
+  { href: "/stock/transfers", label: "Transfers", betweenBranches: true, under: /^\/stock\/transfers$/ },
   { href: "/stock/purchase-orders", label: "Purchase orders", ownerOnly: true, under: /^\/stock\/(purchase-orders|suppliers)(\/|$)/ },
 ];
 
-/** The screens a member has, and which of them the page at this address is under. */
-export function stockTabs(owner: boolean, pathname: string): StockTab[] {
-  return TABS.filter(({ ownerOnly }) => owner || !ownerOnly).map(({ href, label, under }) => ({ href, label, current: under.test(pathname) }));
+/** The screens a member has, and which of them the page at this address is under: none of transfers while there is one branch. */
+export function stockTabs(owner: boolean, pathname: string, branches: BranchView[] = []): StockTab[] {
+  const shown = TABS.filter(({ ownerOnly, betweenBranches }) => (owner || !ownerOnly) && (showBranches(branches) || !betweenBranches));
+  return shown.map(({ href, label, under }) => ({ href, label, current: under.test(pathname) }));
 }
 
 export const stockName = ({ productName, variantLabel }: Pick<StockRowView, "productName" | "variantLabel">): string => lineName(productName, variantLabel);
@@ -94,11 +96,15 @@ const MOVED: Record<string, string> = {
   used: "Used to make",
 };
 
+/** Which way a transfer went, before the name of the other branch. */
+const WAYS: Record<string, string> = { transfer_out: "Moved to", transfer_in: "Moved from" };
+
 /**
  * What moved the stock. Goods between a lot and none are two movements: the one that names the lot
  * says which way they went, and the other is the same goods from the other side.
  */
-function moved({ reason, change, lotId, supplierName, purchaseOrderNumber }: Pick<StockMovementView, "reason" | "change" | "lotId" | "supplierName" | "purchaseOrderNumber">): string {
+function moved({ reason, change, lotId, supplierName, purchaseOrderNumber, otherBranchId }: Pick<StockMovementView, "reason" | "change" | "lotId" | "supplierName" | "purchaseOrderNumber" | "otherBranchId">, branches: BranchView[]): string {
+  if (Object.hasOwn(WAYS, reason)) return `${WAYS[reason]} ${branchLabel(branches, { branchId: otherBranchId }) ?? OTHER_BRANCH}`;
   if (supplierName && purchaseOrderNumber) return `Received from ${supplierName.replace(DIRECTION_CONTROLS, "")}, purchase order ${purchaseOrderNumber}`;
   if (reason === "lotted") {
     if (!lotId) return "Moved between lots and no lot";
@@ -123,10 +129,10 @@ export interface HistoryLine {
 }
 
 /** Who made it is the audit log's rule: the role always, and no name that can pass for the other. */
-export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "lotId" | "resellerName" | "productionRunId" | "purchaseOrderNumber" | "supplierName" | "actorName" | "actorRole">): HistoryLine {
+export function historyLine(movement: Pick<StockMovementView, "reason" | "change" | "lotId" | "resellerName" | "productionRunId" | "purchaseOrderNumber" | "supplierName" | "actorName" | "actorRole" | "otherBranchId">, branches: BranchView[] = []): HistoryLine {
   const { change, resellerName, productionRunId } = movement;
   return {
-    what: moved(movement),
+    what: moved(movement, branches),
     to: resellerName ? `to ${resellerName}` : null,
     change: change > 0 ? `+${change}` : String(change),
     who: auditActor(movement),

@@ -210,6 +210,8 @@ public final class Results {
       Long purchaseOrderId,
       Long purchaseOrderNumber,
       String supplierName,
+      Long transferId,
+      Long otherBranchId,
       String actorName,
       Role actorRole) {}
 
@@ -482,6 +484,7 @@ public final class Results {
   public record OrderSummary(
       long id,
       long number,
+      long branchId,
       long resellerId,
       String resellerName,
       Instant placedAt,

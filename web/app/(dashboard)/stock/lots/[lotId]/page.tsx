@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback } from "react";
-import type { LotDetailView, StockMovementView } from "@/lib/api-types";
+import type { StockMovementView, TracedLotView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
-import { lotName } from "@/lib/dashboard/lots";
+import { alsoAt, lotName, lotPage } from "@/lib/dashboard/lots";
 import { isOwner } from "@/lib/dashboard/roles";
 import { idIn, stockPath, stockTitle } from "@/lib/dashboard/stock";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -41,7 +41,7 @@ function NotFound() {
 function Lot({ lotId }: { lotId: number }) {
   const api = useApi();
   const options = { enabled: api.ready, pollMs: POLL_MS };
-  const fetchLot = useCallback(() => api.get<LotDetailView>(`/lots/${lotId}`), [api, lotId]);
+  const fetchLot = useCallback(() => api.get<TracedLotView>(`/lots/${lotId}`), [api, lotId]);
   const { role, branches } = useShell();
   const { data: lot, error, reload, loadedAt, failures } = useLoad(fetchLot, options);
   const history = useRows<StockMovementView>(api.get, `/lots/${lotId}/movements`, {}, options);
@@ -73,6 +73,7 @@ function Lot({ lotId }: { lotId: number }) {
       </p>
       <LotMark lot={lot} />
       <p className={ui.small}>First recorded {formatDate(manilaDate(new Date(lot.createdAt)))}</p>
+      <AlsoAt lot={lot} />
       <section aria-labelledby="lot-history">
         <h2 id="lot-history" className={ui.heading}>
           History
@@ -83,5 +84,26 @@ function Lot({ lotId }: { lotId: number }) {
       <Freshness updatedAt={loadedAt} failures={failures} />
       {dialog}
     </>
+  );
+}
+
+/** Where a transfer took the rest of the goods, or brought these from: a recall goes on there. */
+function AlsoAt({ lot }: { lot: TracedLotView }) {
+  const { branches } = useShell();
+  const places = alsoAt(lot, branches);
+  if (places.length === 0) return null;
+  return (
+    <section aria-labelledby="also-at">
+      <h2 id="also-at" className={ui.heading}>
+        Also at
+      </h2>
+      <ul className={ui.sellingUnits}>
+        {places.map(({ lotId, text }) => (
+          <li key={lotId}>
+            <Link href={lotPage(lotId)}>{text}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -1,12 +1,18 @@
 package ph.com.ridgewell.county.api;
 
 import java.util.List;
+import ph.com.ridgewell.county.domain.OwnerOrder;
 import ph.com.ridgewell.county.domain.Quantity;
 import ph.com.ridgewell.county.domain.Results;
 
 /** The wire form of an order, its history, the order list and the reseller's catalog page. */
 final class OrderViews {
   private OrderViews() {}
+
+  /** An order as its business sees it: a link is never told of a branch. */
+  static BranchViews.OwnerOrder ownerOrder(OwnerOrder o) {
+    return new BranchViews.OwnerOrder(order(o.order()), o.branchId());
+  }
 
   static Views.Order order(Results.Order o) {
     return new Views.Order(
@@ -56,6 +62,7 @@ final class OrderViews {
     return new Views.OrderSummary(
         o.id(),
         o.number(),
+        o.branchId(),
         o.resellerId(),
         o.resellerName(),
         WireTimes.instant(o.placedAt()),

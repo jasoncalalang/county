@@ -222,4 +222,11 @@ final class Cursors {
           1,
           key -> List.of(key.id()),
           parts -> id(parts.get(0)).map(Paging.RunKey::new));
+
+  static final Codec<Paging.TransferKey> TRANSFERS =
+      new Codec<>(
+          "t",
+          1,
+          key -> List.of(key.id()),
+          parts -> id(parts.get(0)).map(Paging.TransferKey::new));
 }

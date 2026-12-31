@@ -3,7 +3,6 @@ package ph.com.ridgewell.county.persistence;
 import static ph.com.ridgewell.county.domain.Refusal.within;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,14 +21,8 @@ record PurchaseGoods(long tenantId, List<Purchases.Line> lines, Map<Long, Produc
 
   /** The goods of these lines, their products share-locked by ascending id. */
   static PurchaseGoods held(long tenant, List<Purchases.Line> lines) {
-    Map<Long, Long> ids = new HashMap<>();
-    for (var line : lines)
-      ids.put(
-          line.variantId(),
-          ProductVariant.productOf(tenant, line.variantId()).orElseThrow(Refusal::notFound));
-    var products = Product.shared(tenant, ids.values());
-    Map<Long, Product> byVariant = new HashMap<>();
-    ids.forEach((variant, product) -> byVariant.put(variant, products.get(product)));
+    var byVariant =
+        Product.sharedOf(tenant, lines.stream().map(Purchases.Line::variantId).toList());
     return new PurchaseGoods(tenant, lines, byVariant);
   }
 

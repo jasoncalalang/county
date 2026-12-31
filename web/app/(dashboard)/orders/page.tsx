@@ -5,8 +5,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import type { OrderCountsView, OrderSummaryView, OrderView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { branchLabel, showBranches } from "@/lib/dashboard/branches";
 import { loadCounts } from "@/lib/dashboard/counts";
-import { emptyDateNote, itemsSummary, orderChips, orderFilter, summarize } from "@/lib/dashboard/orders";
+import { emptyDateNote, itemsSummary, orderChips, orderFilter, ordersQuery, summarize } from "@/lib/dashboard/orders";
 import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
@@ -17,8 +18,9 @@ import { Freshness } from "../_components/freshness";
 import { LoadMore } from "../_components/load-more";
 import { useOrderActions } from "../_components/order-actions";
 import { SearchBox } from "../_components/search-box";
-import { Placeholder } from "../_components/shell";
+import { Placeholder, useShell } from "../_components/shell";
 import { useBranchCalendar } from "../_components/use-branch-calendar";
+import { useBranchFilter } from "../_components/use-branch-filter";
 import { useCutoffToday } from "../_components/use-cutoff-today";
 import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
@@ -27,12 +29,14 @@ const POLL_MS = 30_000;
 
 export default function OrdersPage() {
   const api = useApi();
-  const calendar = useBranchCalendar();
+  const { branches } = useShell();
+  const { chosen, select } = useBranchFilter();
+  const calendar = useBranchCalendar(chosen);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [date, setDate] = useDeliveryDate(calendar);
-  const cutoff = useCutoffToday(calendar);
+  const [date, setDate] = useDeliveryDate(calendar, chosen?.id);
+  const cutoff = useCutoffToday(calendar, chosen?.id);
   const filter = orderFilter(params.get("status"));
   const ready = Boolean(date) && api.ready;
 
@@ -51,15 +55,15 @@ export default function OrdersPage() {
     loadMore,
     loadedAt: updatedAt,
     failures,
-  } = useRows<OrderSummaryView>(api.get, "/orders", { date, status: filter === "all" ? null : filter }, { enabled: ready, pollMs: POLL_MS });
+  } = useRows<OrderSummaryView>(api.get, "/orders", ordersQuery(date, chosen, filter), { enabled: ready, pollMs: POLL_MS });
 
-  // The chips and the summary line come from the counts of the date, whatever the rows show.
+  // The chips and the summary line come from the counts of the date and the branch, whatever the rows show.
   const fetchCounts = useCallback(
-    async () => ({ date, counts: await loadCounts<OrderCountsView>(api.get, "/orders/counts", { date }) }),
-    [api, date],
+    async () => ({ date, branchId: chosen?.id, counts: await loadCounts<OrderCountsView>(api.get, "/orders/counts", ordersQuery(date, chosen)) }),
+    [api, date, chosen],
   );
   const { data: loadedCounts, reload: reloadCounts } = useLoad(fetchCounts, { enabled: ready, pollMs: POLL_MS });
-  const counts = loadedCounts && loadedCounts.date === date ? loadedCounts.counts : null;
+  const counts = loadedCounts?.date === date && loadedCounts.branchId === chosen?.id ? loadedCounts.counts : null;
   const chips = useMemo(() => orderChips(counts), [counts]);
   const summary = useMemo(() => summarize(counts), [counts]);
   const ordersOnDate = chips[0].count;
@@ -96,6 +100,7 @@ export default function OrdersPage() {
     <>
       <h1 className={ui.title}>Orders</h1>
       <div className={ui.controls}>
+        {select}
         {date && <DatePicker date={date} deliveryDays={calendar.deliveryDays} onChange={setDate} />}
       </div>
       {showSearch && <SearchBox label="Search orders" hint="Reseller or order number" onSearch={search} />}
@@ -137,7 +142,7 @@ export default function OrdersPage() {
         ) : (
           <div className={ui.empty}>
             <h2 className={ui.heading}>No orders for {date && formatShortDate(date)}</h2>
-            <p>{emptyDateNote(cutoff)}</p>
+            <p>{emptyDateNote(cutoff, chosen)}</p>
           </div>
         )
       ) : (
@@ -150,6 +155,7 @@ export default function OrdersPage() {
                     <tr>
                       <th scope="col">#</th>
                       <th scope="col">Reseller</th>
+                      {showBranches(branches) && <th scope="col">Branch</th>}
                       <th scope="col">Placed</th>
                       <th scope="col">Items</th>
                       <th scope="col" className={ui.right}>
@@ -169,6 +175,7 @@ export default function OrdersPage() {
                           <Link href={`/orders/${o.id}`}>#{o.number}</Link>
                         </td>
                         <td>{o.resellerName}</td>
+                        {showBranches(branches) && <td className={ui.note}>{branchLabel(branches, o)}</td>}
                         <td className={ui.small}>{formatPlaced(o.placedAt)}</td>
                         <td className={`${ui.small} ${ui.items}`} title={itemsSummary(o.items)}>
                           {itemsSummary(o.items)}
@@ -196,6 +203,7 @@ export default function OrdersPage() {
                       </strong>
                       <strong className={ui.num}>{formatMoney(o.total)}</strong>
                     </div>
+                    {showBranches(branches) && <div className={`${ui.small} ${ui.note}`}>{branchLabel(branches, o)}</div>}
                     <div className={`${ui.small} ${ui.items}`}>{itemsSummary(o.items)}</div>
                     <div className={ui.cardLine}>
                       <span className={ui.badges}>

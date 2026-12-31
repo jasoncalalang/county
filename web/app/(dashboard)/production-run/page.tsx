@@ -6,7 +6,7 @@ import { useCallback } from "react";
 import type { OrderCountsView, ProductionRecordRowView, ProductionRunView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
-import { confirmedFooter, runRowKey } from "@/lib/dashboard/orders";
+import { confirmedFooter, ordersPath, ordersQuery, runRowKey } from "@/lib/dashboard/orders";
 import { listPath } from "@/lib/dashboard/paging";
 import { beforeRuns, canBeMade, madeText, printedDay } from "@/lib/dashboard/production";
 import { chooseFirst, stockText } from "@/lib/dashboard/recipes";
@@ -71,11 +71,10 @@ function Day() {
   const fetchRun = useCallback(async () => {
     const [run, counts] = await Promise.all([
       api.get<ProductionRunView>(listPath("/production-run", { date, branchId })),
-      // The counts are of every branch's orders: under one branch's day they would say too much.
-      branchId === undefined ? loadCounts<OrderCountsView>(api.get, "/orders/counts", { date }) : null,
+      loadCounts<OrderCountsView>(api.get, "/orders/counts", ordersQuery(date, chosen)),
     ]);
     return { run, counts, branchId };
-  }, [api, date, branchId]);
+  }, [api, date, branchId, chosen]);
   const { data: loaded, reload } = useLoad(fetchRun, {
     enabled: Boolean(date) && api.ready,
     onError: () => toast("Could not load the production run, try again", "error"),
@@ -118,7 +117,7 @@ function Day() {
         <>
           {unconfirmed > 0 && (
             <p className={`${ui.notice} ${ui.noPrint}`}>
-              <Link href={`/orders?date=${date}&status=placed`}>
+              <Link href={ordersPath(run.date, chosen, "placed")}>
                 {unconfirmed} {unconfirmed === 1 ? "order is" : "orders are"} not yet confirmed and{" "}
                 {unconfirmed === 1 ? "is" : "are"} not included.
               </Link>
@@ -129,7 +128,7 @@ function Day() {
             <div className={ui.empty}>
               <h2 className={ui.heading}>Nothing to make for {formatShortDate(run.date)}</h2>
               <p>Confirm orders to see them here.</p>
-              <Link href={`/orders?date=${run.date}`} className={`${ui.primary} ${ui.noPrint}`}>
+              <Link href={ordersPath(run.date, chosen)} className={`${ui.primary} ${ui.noPrint}`}>
                 Go to orders
               </Link>
             </div>

@@ -53,7 +53,7 @@ class BranchConcurrencyTest {
   }
 
   /** Holds the level of a variant at a branch and leaves it with this much. */
-  private static BlockedRequest.Held level(long branch, long variant, String onHand) {
+  static BlockedRequest.Held level(long branch, long variant, String onHand) {
     return holder -> {
       long level = BranchFixtures.level(holder, branch, variant);
       TestSql.rows(holder, "SELECT id FROM stock_level WHERE id = ? FOR UPDATE", level);
@@ -85,7 +85,7 @@ class BranchConcurrencyTest {
   }
 
   /** Holds a branch and all that is at it and closes it, as a close does. */
-  private static BlockedRequest.Held closing(long tenant, long branch) {
+  static BlockedRequest.Held closing(long tenant, long branch) {
     return holder -> {
       business(tenant).work(holder);
       TestSql.rows(
@@ -436,7 +436,7 @@ class BranchConcurrencyTest {
   }
 
   /** The status of a refusal and what it says. */
-  private static String said(Response answer) {
+  static String said(Response answer) {
     return answer.statusCode() + " " + answer.path("detail");
   }
 }

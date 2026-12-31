@@ -4,6 +4,7 @@ import jakarta.ws.rs.core.Response;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import ph.com.ridgewell.county.domain.Csv;
 import ph.com.ridgewell.county.domain.Period;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
@@ -35,6 +36,9 @@ final class ReportCsv {
           "Base unit",
           "Variant");
 
+  /** Last, so that a sheet made of an earlier file still finds its columns. */
+  private static final String BRANCH = "Branch";
+
   static final List<String> SALES_BY_RESELLER =
       List.of("Reseller", "Mobile", "Orders", "Sales", "Paid", "Unpaid");
 
@@ -44,29 +48,35 @@ final class ReportCsv {
   static final List<String> SALES_BY_DATE =
       List.of("Delivery date", "Orders", "Sales", "Paid", "Unpaid");
 
-  static byte[] orders(List<ReportRows.OrderLine> lines) {
-    return file(
-        ORDERS,
-        lines,
-        l ->
-            List.of(
-                Long.toString(l.orderNumber()),
-                Csv.timestamp(l.placedAt(), MANILA),
-                Csv.date(l.deliveryDate()),
-                l.status().wire(),
-                l.paid() ? "yes" : "no",
-                Csv.text(l.resellerName()),
-                mobile(l.resellerMobile()),
-                Csv.text(l.productName()),
-                Csv.text(l.unit()),
-                Csv.quantity(l.quantity()),
-                Csv.money(l.unitPrice()),
-                Csv.money(l.lineTotal()),
-                Csv.text(l.note()),
-                Integer.toString(l.contains()),
-                Csv.quantity(l.baseQuantity()),
-                Csv.text(l.baseUnit()),
-                Csv.text(l.variantLabel())));
+  /** With where each order is while the business has two branches: with one, all are there. */
+  static byte[] orders(ReportRows.OrderFile file) {
+    if (!file.ofBranches()) return file(ORDERS, file.lines(), ReportCsv::order);
+    return file(and(ORDERS, BRANCH), file.lines(), l -> and(order(l), Csv.text(l.branch())));
+  }
+
+  private static List<String> and(List<String> cells, String last) {
+    return Stream.concat(cells.stream(), Stream.of(last)).toList();
+  }
+
+  private static List<String> order(ReportRows.OrderLine l) {
+    return List.of(
+        Long.toString(l.orderNumber()),
+        Csv.timestamp(l.placedAt(), MANILA),
+        Csv.date(l.deliveryDate()),
+        l.status().wire(),
+        l.paid() ? "yes" : "no",
+        Csv.text(l.resellerName()),
+        mobile(l.resellerMobile()),
+        Csv.text(l.productName()),
+        Csv.text(l.unit()),
+        Csv.quantity(l.quantity()),
+        Csv.money(l.unitPrice()),
+        Csv.money(l.lineTotal()),
+        Csv.text(l.note()),
+        Integer.toString(l.contains()),
+        Csv.quantity(l.baseQuantity()),
+        Csv.text(l.baseUnit()),
+        Csv.text(l.variantLabel()));
   }
 
   static byte[] salesByReseller(List<ReportRows.ResellerSales> rows) {

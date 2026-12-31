@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import type { OrderView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { branchLabel } from "@/lib/dashboard/branches";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { lineKey } from "@/lib/dashboard/lines";
 import { orderHistory } from "@/lib/dashboard/orders";
@@ -16,12 +17,13 @@ import { PaidBadge, StatusBadge } from "../../_components/badges";
 import { DiscrepancySection } from "../../_components/discrepancy-section";
 import { LotsDelivered } from "../../_components/lots-delivered";
 import { useOrderActions } from "../../_components/order-actions";
-import { Placeholder } from "../../_components/shell";
+import { Placeholder, useShell } from "../../_components/shell";
 import ui from "../../../ui.module.css";
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const api = useApi();
+  const { branches } = useShell();
   const [missing, setMissing] = useState(false);
   const onError = (error: unknown) => {
     if (hasStatus(error, 404, 422)) setMissing(true);
@@ -52,6 +54,7 @@ export default function OrderDetailPage() {
   if (!order) return <Placeholder />;
 
   const history = orderHistory(order);
+  const branch = branchLabel(branches, order);
 
   return (
     <>
@@ -126,6 +129,12 @@ export default function OrderDetailPage() {
                 )}
               </dd>
             </div>
+            {branch && (
+              <div>
+                <dt>Branch</dt>
+                <dd className={ui.note}>{branch}</dd>
+              </div>
+            )}
             <div>
               <dt>Delivery date</dt>
               <dd>{formatLongDate(order.deliveryDate)}</dd>

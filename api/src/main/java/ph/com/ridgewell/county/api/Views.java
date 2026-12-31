@@ -207,7 +207,9 @@ public final class Views {
                 "delivered",
                 "lotted",
                 "produced",
-                "used"
+                "used",
+                "transfer_out",
+                "transfer_in"
               })
           String reason,
       @Schema(description = "Below 0 for stock that left") BigDecimal change,
@@ -234,6 +236,10 @@ public final class Views {
       @Schema(nullable = true) Long purchaseOrderNumber,
       @Schema(nullable = true, description = "Its supplier, as they were called when it was ordered")
           String supplierName,
+      @Schema(nullable = true, description = "The transfer it was part of; null for any other reason")
+          Long transferId,
+      @Schema(nullable = true, description = "Where that transfer went, or came from")
+          Long otherBranchId,
       @Schema(nullable = true, description = "The name now of who made it") String actorName,
       @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
 
@@ -453,6 +459,7 @@ public final class Views {
   public record OrderSummary(
       long id,
       long number,
+      @Schema(description = "Where it was placed, and is delivered from") long branchId,
       long resellerId,
       String resellerName,
       @Schema(format = "date-time") String placedAt,

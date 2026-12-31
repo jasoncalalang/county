@@ -121,8 +121,8 @@ public class OwnerLotResource {
   @Requires(Access.MEMBER)
   @GET
   @Path("lots/{lotId}")
-  public Views.LotDetail lot(@PathParam("lotId") long lotId) {
-    return LotViews.detail(lists.lot(subject(), lotId));
+  public BranchViews.TracedLot lot(@PathParam("lotId") long lotId) {
+    return BranchViews.traced(lists.lot(subject(), lotId));
   }
 
   @Requires(Access.OWNER)

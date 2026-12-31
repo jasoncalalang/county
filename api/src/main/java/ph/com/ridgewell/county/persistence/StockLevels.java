@@ -78,10 +78,15 @@ public class StockLevels {
    * loaded before it.
    */
   List<StockLevel> held(long tenantId, long branchId, Collection<Long> variants) {
+    return held(tenantId, List.of(branchId), variants);
+  }
+
+  /** The levels of these variants at these branches, held alike. */
+  List<StockLevel> held(long tenantId, List<Long> branches, Collection<Long> variants) {
     return StockLevel.<StockLevel>find(
-            "tenantId = ?1 and branchId = ?2 and variantId in ?3 order by id",
+            "tenantId = ?1 and branchId in ?2 and variantId in ?3 order by id",
             tenantId,
-            branchId,
+            branches,
             variants)
         .withLock(PESSIMISTIC_WRITE)
         .list();
@@ -122,8 +127,8 @@ public class StockLevels {
 
   /**
    * How much more there is, below 0 for less, and why: with the note and the key of a request by
-   * hand, or the order a delivery is of, the run that made it or used it, or the receipt it came
-   * with.
+   * hand, or the order a delivery is of, the run that made it or used it, the receipt it came with,
+   * or the transfer it went or came by.
    */
   record Change(
       StockRules.Reason reason,
@@ -132,22 +137,24 @@ public class StockLevels {
       UUID idempotencyKey,
       Long orderId,
       Long productionRunId,
-      Long purchaseReceiptId) {
+      Long purchaseReceiptId,
+      Long transferId) {
     static Change opening(BigDecimal by) {
-      return new Change(StockRules.Reason.OPENING, by, "", null, null, null, null);
+      return new Change(StockRules.Reason.OPENING, by, "", null, null, null, null, null);
     }
 
     static Change byHand(
         StockRules.Reason reason, BigDecimal by, String note, UUID idempotencyKey) {
-      return new Change(reason, by, note, idempotencyKey, null, null, null);
+      return new Change(reason, by, note, idempotencyKey, null, null, null, null);
     }
 
     static Change delivered(BigDecimal quantity, long orderId) {
-      return new Change(StockRules.Reason.DELIVERED, quantity.negate(), "", null, orderId, null, null);
+      return new Change(
+          StockRules.Reason.DELIVERED, quantity.negate(), "", null, orderId, null, null, null);
     }
 
     static Change lotted(BigDecimal by) {
-      return new Change(StockRules.Reason.LOTTED, by, "", null, null, null, null);
+      return new Change(StockRules.Reason.LOTTED, by, "", null, null, null, null, null);
     }
 
     /** What a run made; the key is the run's. */
@@ -161,13 +168,29 @@ public class StockLevels {
     }
 
     private static Change ofRun(StockRules.Reason reason, BigDecimal quantity, long runId) {
-      return new Change(reason, reason.change(quantity), "", null, null, runId, null);
+      return new Change(reason, reason.change(quantity), "", null, null, runId, null, null);
     }
 
     /** What came for a purchase order; the key is the receipt's. */
     static Change received(BigDecimal quantity, long receiptId) {
       return new Change(
-          StockRules.Reason.RECEIVED, quantity, "", null, null, null, receiptId);
+          StockRules.Reason.RECEIVED, quantity, "", null, null, null, receiptId, null);
+    }
+
+    /** What went to another branch; the key is the transfer's, and so is the note. */
+    static Change sent(BigDecimal quantity, long transferId) {
+      return ofTransfer(StockRules.Reason.TRANSFER_OUT, quantity, transferId);
+    }
+
+    /** What came from another branch. */
+    static Change arrived(BigDecimal quantity, long transferId) {
+      return ofTransfer(StockRules.Reason.TRANSFER_IN, quantity, transferId);
+    }
+
+    private static Change ofTransfer(
+        StockRules.Reason reason, BigDecimal quantity, long transferId) {
+      return new Change(
+          reason, reason.change(quantity), "", null, null, null, null, transferId);
     }
 
     /** Less of this much, for the same reason. */
@@ -179,7 +202,8 @@ public class StockLevels {
           idempotencyKey,
           orderId,
           productionRunId,
-          purchaseReceiptId);
+          purchaseReceiptId,
+          transferId);
     }
   }
 
@@ -255,6 +279,7 @@ public class StockLevels {
     movement.lotId = lot;
     movement.productionRunId = change.productionRunId();
     movement.purchaseReceiptId = change.purchaseReceiptId();
+    movement.transferId = change.transferId();
     movement.actorUserId = caller.userId();
     movement.at = at;
     movement.idempotencyKey = change.idempotencyKey();

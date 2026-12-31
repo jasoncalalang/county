@@ -2196,6 +2196,58 @@ class IsolationApiTest {
     }
   }
 
+  // Plan PI15, C-I1 and C-TR5
+  @Test
+  @TestSecurity(
+      user = "iso-transfer-key-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "iso-transfer-key-b")})
+  void anotherBusinessesTransferKeyIsMyOwnFirstTransferAndShowsNothingOfTheirs()
+      throws SQLException {
+    UUID key = UUID.randomUUID();
+    StockShop a;
+    StockShop b;
+    long aMain;
+    long aCebu;
+    long bMain;
+    long bCebu;
+    java.util.List<Object> before;
+    try (Connection c = dataSource.getConnection()) {
+      a = StockShop.make(c, "iso-transfer-key-a-" + UUID.randomUUID());
+      aMain = BranchFixtures.first(c, a.tenant());
+      aCebu = BranchFixtures.cebu(c, a.tenant());
+      BranchFixtures.stock(c, aMain, a.small(), "12");
+      BranchFixtures.transfer(c, aMain, aCebu, key, "Theirs");
+      before = TransferApi.stored(c, a);
+      b = StockShop.make(c, "iso-transfer-key-b");
+      bMain = BranchFixtures.first(c, b.tenant());
+      bCebu = BranchFixtures.cebu(c, b.tenant());
+      BranchFixtures.stock(c, bMain, b.small(), "12");
+    }
+    TransferApi.send(TransferApi.body(aMain, aCebu, key, TransferApi.line(a.small(), "5")))
+        .then()
+        .statusCode(404)
+        .body("detail", is("Not found"));
+    String mine = TransferApi.body(bMain, bCebu, key, TransferApi.line(b.small(), "5"));
+    String made =
+        TransferApi.send(mine)
+            .then()
+            .statusCode(201)
+            .body("fromBranchId", is((int) bMain))
+            .body("note", is(""))
+            .extract()
+            .asString();
+    assertEquals(made, TransferApi.send(mine).then().statusCode(200).extract().asString());
+    TransferApi.page("")
+        .then()
+        .statusCode(200)
+        .body("items.fromBranchId", contains((int) bMain));
+    try (Connection c = dataSource.getConnection()) {
+      assertEquals("7", BranchFixtures.onHand(c, bMain, b.small()));
+      assertEquals(before, TransferApi.stored(c, a));
+    }
+  }
+
   @Test
   @TestSecurity(
       user = "iso-import-resellers-b",

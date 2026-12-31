@@ -1,7 +1,8 @@
 // Pure helpers for the dashboard's order screens, kept apart so they can be tested.
-import type { OrderCountsView, OrderEventView, OrderItemView, OrderView, ProductionRunView } from "../api-types";
+import type { BranchView, OrderCountsView, OrderEventView, OrderItemView, OrderView, ProductionRunView } from "../api-types";
 import { formatClock, formatMoney, manilaDate, type Status } from "../format";
 import { lineName } from "../items";
+import { listPath, type QueryValue } from "./paging";
 
 const ORDER_STATUSES: Status[] = ["placed", "confirmed", "delivered", "cancelled"];
 
@@ -95,8 +96,19 @@ export function defaultDeliveryDate(
   return earliest ?? next ?? stepDeliveryDay(manilaDate(now), deliveryDays, 1);
 }
 
-/** What a date with no orders says: until when they are placed, unless each branch has a cut-off of its own. */
-export function emptyDateNote(cutoff: string | null): string {
+/** The orders of a day at the branch that is chosen, or at every one, as the API is asked for them. */
+export function ordersQuery(date: string | null, chosen: BranchView | null, filter: Status | "all" = "all"): Record<string, QueryValue> {
+  return { date, status: filter === "all" ? null : filter, branchId: chosen?.id };
+}
+
+/** The Orders screen of that day and that branch. */
+export function ordersPath(date: string, chosen: BranchView | null, status?: Status): string {
+  return listPath("/orders", { date, status, branch: chosen?.id });
+}
+
+/** What a date with no orders says: until when they are placed, unless each branch has a cut-off of its own, or that a closed one gets none. */
+export function emptyDateNote(cutoff: string | null, chosen: BranchView | null = null): string {
+  if (chosen && !chosen.active) return `${chosen.name} is closed: it gets no more orders.`;
   return `Orders placed ${cutoff === null ? "" : `before ${formatClock(cutoff)} `}today will show here.`;
 }
 

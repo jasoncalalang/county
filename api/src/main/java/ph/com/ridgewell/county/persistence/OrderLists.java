@@ -15,6 +15,7 @@ import java.util.OptionalLong;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Wire;
 
@@ -24,6 +25,7 @@ import ph.com.ridgewell.county.domain.Wire;
  */
 @ApplicationScoped
 public class OrderLists {
+  @Inject Branches branches;
   @Inject Orders orders;
   @Inject Tenants tenants;
 
@@ -54,13 +56,18 @@ public class OrderLists {
 
   /**
    * Placed orders first, then confirmed, delivered and cancelled, the highest number first within
-   * a status: a page of those of one delivery date and one status, if given, and of the resellers
-   * whose name has the search text or the order whose number it is, if there is a search.
+   * a status: a page of those of one delivery date, one status and one branch, if given, and of the
+   * resellers whose name has the search text or the order whose number it is, if there is a search.
    */
   @Transactional
   public Results.Page<Results.OrderSummary, Paging.OrderKey> page(
-      String subject, String date, String status, Paging.Request<Paging.OrderKey> request) {
+      String subject,
+      String date,
+      String status,
+      Requests.NamedBranch named,
+      Paging.Request<Paging.OrderKey> request) {
     long tenant = tenants.of(subject).id;
+    var at = branches.every(tenant, named);
     var after = request.after();
     var search = request.search();
     // Written as the screen writes it: 12 or #12.
@@ -71,6 +78,7 @@ public class OrderLists {
                 ORDERS
                     + (date != null ? ON_DATE : "")
                     + (status != null ? WITH_STATUS : "")
+                    + at.on("o.branchId")
                     + (search.isPresent() ? SEARCH + (number.isPresent() ? OR_NUMBER : "") + ")" : "")
                     + (after.isPresent() ? AFTER : "")
                     + ORDER,
@@ -81,6 +89,7 @@ public class OrderLists {
       query.setParameter("rank" + each.ordinal(), each.wire());
     if (date != null) query.setParameter("date", Orders.date(date));
     if (status != null) query.setParameter("status", statusValue(status).wire());
+    at.bind(query);
     Search.bind(query, search);
     number.ifPresent(n -> query.setParameter("number", n));
     after.ifPresent(
@@ -96,20 +105,25 @@ public class OrderLists {
   }
 
   /**
-   * How many orders each status has, and what they come to, for one delivery date or for all, in
-   * one grouped query; and the earliest delivery date among the placed and confirmed ones.
+   * How many orders each status has, and what they come to, for one delivery date or for all and at
+   * one branch or at every one, in one grouped query; and the earliest delivery date among the
+   * placed and confirmed ones.
    */
   @Transactional
-  public Results.OrderCounts counts(String subject, String date) {
+  public Results.OrderCounts counts(String subject, String date, Requests.NamedBranch named) {
+    long tenant = tenants.of(subject).id;
+    var at = branches.every(tenant, named);
     var query =
         SalesOrder.getEntityManager()
             .createQuery(
                 "select o.status, count(o), sum(o.total), min(o.deliveryDate) from SalesOrder o"
                     + " where o.tenantId = :tenant"
                     + (date != null ? ON_DATE : "")
+                    + at.on("o.branchId")
                     + " group by o.status",
                 Object[].class)
-            .setParameter("tenant", tenants.of(subject).id);
+            .setParameter("tenant", tenant);
+    at.bind(query);
     if (date != null) query.setParameter("date", Orders.date(date));
     Map<OrderRules.Status, Results.StatusCount> counts = new EnumMap<>(OrderRules.Status.class);
     LocalDate earliest = null;
@@ -146,6 +160,7 @@ public class OrderLists {
                 new Results.OrderSummary(
                     o.id,
                     o.number,
+                    o.branchId,
                     o.resellerId,
                     names.get(o.resellerId),
                     o.placedAt,

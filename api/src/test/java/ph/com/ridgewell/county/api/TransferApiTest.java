@@ -398,15 +398,7 @@ class TransferApiTest {
               c, BranchFixtures.level(c, two.main(), s.small()), "A1", "2027-02-20", "4");
       // Another business's, which no page has.
       var other = Two.make(c, "transfer-pages-" + UUID.randomUUID());
-      TestSql.execute(
-          c,
-          "INSERT INTO stock_transfer(tenant_id,from_branch_id,to_branch_id,actor_user_id,at,"
-              + "idempotency_key) SELECT id, ?, ?, owner_user_id, now(), ? FROM business WHERE id"
-              + " = ?",
-          other.main(),
-          other.cebu(),
-          UUID.randomUUID(),
-          other.shop().tenant());
+      BranchFixtures.transfer(c, other.main(), other.cebu(), UUID.randomUUID(), "");
     }
     List<String> made = new ArrayList<>();
     for (String body :

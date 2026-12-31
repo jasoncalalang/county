@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -80,6 +81,51 @@ class TransferSchemaTest {
 
       assertEquals(before, ledger(c));
       assertEquals(1, TestSql.execute(c, received, cebu, s.small(), s.tenant()));
+    }
+  }
+
+  private static MigrationScratch migrated(MigrationScratch scratch) {
+    try {
+      scratch.migrate();
+      return scratch;
+    } catch (SQLException | IOException e) {
+      throw new AssertionError("the migration failed", e);
+    }
+  }
+
+  // ADR 0009: the previous release serves while this file runs. A change of a product's unit looks
+  // for a movement of it and then records who made it, which names a user and no branch before.
+  @Test
+  void aRequestThatReadTheMovementsBeforeItRanIsStillRecordedWhileItWaits() throws Exception {
+    try (var scratch = MigrationScratch.before(source, "stock_transfers")) {
+      Connection c = scratch.connection();
+      var s = StockShop.make(c, "transfer-migration-serving");
+      scratch.commit();
+
+      BlockedRequest.whileHeld(
+          source,
+          previous -> {
+            scratch.join(previous);
+            TestSql.rows(
+                previous,
+                "SELECT count(*) FROM stock_movement m JOIN product_variant v ON v.id ="
+                    + " m.variant_id WHERE v.product_id = ?",
+                s.puto());
+          },
+          previous ->
+              TestSql.execute(
+                  previous,
+                  "INSERT INTO audit_entry(tenant_id,at,actor_user_id,action,product_id)"
+                      + " SELECT id, now(), owner_user_id, 'product_updated', ? FROM business"
+                      + " WHERE id = ?",
+                  s.puto(),
+                  s.tenant()),
+          true,
+          () -> migrated(scratch));
+
+      assertEquals(
+          1, TestSql.rows(c, "SELECT id FROM audit_entry WHERE product_id = ?", s.puto()).size());
+      TestSql.requireTable(c, "stock_transfer");
     }
   }
 

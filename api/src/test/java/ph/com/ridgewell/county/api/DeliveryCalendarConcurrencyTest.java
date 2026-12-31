@@ -13,6 +13,8 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -72,6 +74,71 @@ class DeliveryCalendarConcurrencyTest {
         BlockedRequest.whileHeld(source, closingTuesday(rolledBack), false, placement(rolledBack));
     assertEquals(201, undone.statusCode());
     assertEquals("2026-11-17", undone.jsonPath().getString("deliveryDate"));
+  }
+
+  /**
+   * What answers a request that starts on Monday at 10:00 and waits for the business row, while its
+   * holder moves the first branch from every day to Thursdays with a cut-off of 09:00.
+   */
+  private Response whileThursdaysAreSaved(Shop s, Supplier<Response> request) throws Exception {
+    clock.pin(manila(MONDAY));
+    BlockedRequest.Held savingThursdays =
+        holder -> {
+          TestSql.rows(holder, "SELECT id FROM business WHERE id = ? FOR NO KEY UPDATE", s.tenant());
+          BranchFixtures.calendar(
+              holder, BranchFixtures.first(holder, s.tenant()), "09:00", "{4}");
+        };
+    return BlockedRequest.whileHeld(source, savingThursdays, true, request);
+  }
+
+  // Plan PI15, 3.4: the row of the branch is read under the lock of the business, as K1's days are.
+  @Test
+  void aPlacementThatWaitedForTheBusinessIsDatedByTheBranchAsSaved() throws Exception {
+    var s = shop("calendar-branch-place");
+    var response = whileThursdaysAreSaved(s, placement(s));
+    assertEquals(201, response.statusCode());
+    assertEquals("2026-11-19", response.jsonPath().getString("deliveryDate"));
+  }
+
+  @Test
+  void anAcceptanceThatWaitedForTheBusinessIsDatedByTheBranchAsSaved() throws Exception {
+    var s = shop("calendar-branch-accept");
+    long quote;
+    try (Connection c = source.getConnection()) {
+      quote = ClockFixtures.quote(c, s, 1, "sent", "2026-11-30");
+    }
+    var response =
+        whileThursdaysAreSaved(
+            s,
+            () ->
+                ClockFixtures.json()
+                    .body(Map.of("idempotencyKey", UUID.randomUUID().toString()))
+                    .post("/api/order/" + s.rosaToken() + "/quotes/" + quote + "/accept"));
+    assertEquals(201, response.statusCode());
+    assertEquals("2026-11-19", response.jsonPath().getString("deliveryDate"));
+  }
+
+  @Test
+  @TestSecurity(
+      user = "calendar-branch-quote",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "calendar-branch-quote")})
+  void aQuoteThatWaitedForTheBusinessIsDatedByTheBranchAsSaved() throws Exception {
+    var s = shop("calendar-branch-quote");
+    var response =
+        whileThursdaysAreSaved(
+            s,
+            () ->
+                ClockFixtures.json()
+                    .body(
+                        "{\"resellerId\":"
+                            + s.rosa()
+                            + ",\"lines\":[{"
+                            + CatalogFixtures.baseOf(s.ham())
+                            + ",\"quantity\":10}],\"expiresOn\":\"2026-11-30\"}")
+                    .post("/api/quotes"));
+    assertEquals(201, response.statusCode());
+    assertEquals("2026-11-19", response.jsonPath().getString("deliveryDate"));
   }
 
   // K4

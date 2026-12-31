@@ -15,6 +15,7 @@ import { OwnerOnly } from "../../../_components/owner-only";
 import { PurchaseActions, PurchaseEndDialog, type PurchaseEnding } from "../../../_components/purchase-actions";
 import { PurchaseOrderForm } from "../../../_components/purchase-order-form";
 import { PurchasePaper } from "../../../_components/purchase-paper";
+import { PurchaseReceived } from "../../../_components/purchase-received";
 import { StockTabs } from "../../../_components/section-tabs";
 import { Placeholder, useShell } from "../../../_components/shell";
 import ui from "../../../../ui.module.css";
@@ -93,6 +94,7 @@ function PurchaseOrder() {
         <PurchaseEndDialog order={order} ending={ending} onClose={() => setEnding(null)} onEnd={(end) => move(ENDS[end](api, order))} />
       </div>
       <PurchasePaper order={order} business={business.name} printed={draft} />
+      <PurchaseReceived order={order} />
     </>
   );
 }

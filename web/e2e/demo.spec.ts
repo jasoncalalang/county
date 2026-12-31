@@ -8986,7 +8986,7 @@ async function paymentsOf(request: APIRequestContext, resellerName = "Aling Rosa
 /** The path and the body of every request that changes something. */
 function changesSent(page: Page) {
   const sent: { path: string; body: unknown }[] = [];
-  page.on("request", (r) => r.method() === "POST" && r.url().startsWith(API) && sent.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() }));
+  page.on("request", (r) => r.method() === "POST" && new URL(r.url()).pathname.startsWith("/api/") && sent.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() }));
   return sent;
 }
 
@@ -9130,7 +9130,7 @@ test("payments: a colleague's payment that comes first is told in the form, whic
   await form.getByLabel("Order #1").fill("700");
   await form.getByRole("button", { name: "Record payment" }).click();
   await expect(form).toHaveCount(0);
-  await expect(page.getByRole("alert").filter({ hasText: "Order 1 has 0.00 left to pay" })).toBeVisible();
+  await expect(page.getByRole("status").getByText("Order 1 has 0.00 left to pay")).toBeVisible();
   await expect(row.getByText("Paid", { exact: true })).toBeVisible();
   expect(await paymentsOf(request)).toHaveLength(2);
 });

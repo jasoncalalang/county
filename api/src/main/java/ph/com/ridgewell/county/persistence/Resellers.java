@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.persistence;
 
+import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
 import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -18,6 +19,7 @@ import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.ResellerStatus;
 import ph.com.ridgewell.county.domain.Results;
 
@@ -92,10 +94,13 @@ public class Resellers {
     return lastOrders;
   }
 
+  /** Creates a reseller at a branch, read with the business held: a close waits for this. */
   @Transactional
-  public Results.Reseller create(String subject, String name, String mobileNumber) {
+  public Results.Reseller create(
+      String subject, Requests.NamedBranch at, String name, String mobileNumber) {
     var caller = tenants.caller(subject);
-    var branch = branches.first(caller.tenantId());
+    Business.findById(caller.tenantId(), PESSIMISTIC_READ);
+    var branch = branches.joined(caller.tenantId(), at);
     return add(caller, branch, Times.now(clock), name, mobile(mobileNumber));
   }
 
@@ -211,6 +216,6 @@ public class Resellers {
         lastOrderAt,
         r.priceTierId,
         Arrays.stream(r.deliveryDays).sorted().toList(),
-        0);
+        r.branchId);
   }
 }

@@ -54,6 +54,21 @@ class Branches {
     return branch;
   }
 
+  /** The branch something new is put at: the open one it names, or the only one there is. */
+  Branch joined(long tenantId, Requests.NamedBranch named) {
+    return named.id().map(id -> toJoin(tenantId, id)).orElseGet(() -> only(tenantId));
+  }
+
+  /**
+   * The branch of a business that has one in all, closed ones counted: with two, what names none is
+   * refused, or the first would be guessed of a business that means another.
+   */
+  Branch only(long tenantId) {
+    var all = Branch.<Branch>find("tenantId = ?1 order by id", tenantId).page(0, 2).list();
+    if (all.size() > 1) throw Refusal.field("branchId", "Choose a branch");
+    return all.getFirst();
+  }
+
   private static Branch named(long tenantId, long id) {
     return Branch.<Branch>find("tenantId = ?1 and id = ?2", tenantId, id)
         .firstResultOptional()

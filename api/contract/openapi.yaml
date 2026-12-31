@@ -900,6 +900,27 @@ components:
           type: string
           pattern: \S
           maxLength: 40
+    NewReseller:
+      type: object
+      properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: "Where; may be left out while the business has one branch in\
+            \ all, closed ones counted"
+          exclusiveMinimum: 0
+        name:
+          type: string
+          pattern: \S
+          maxLength: 80
+        mobile:
+          type: string
+          pattern: \S
+      required:
+      - name
+      - mobile
     NewVariant:
       type: object
       required:
@@ -1653,7 +1674,8 @@ components:
           - integer
           - "null"
           format: int64
-          description: Where; left out for the first branch of the business
+          description: "Where; may be left out while the business has one branch in\
+            \ all, closed ones counted"
           exclusiveMinimum: 0
         variantId:
           type: integer
@@ -1894,7 +1916,8 @@ components:
           - integer
           - "null"
           format: int64
-          description: Where; left out for the first branch of the business
+          description: "Where; may be left out while the business has one branch in\
+            \ all, closed ones counted"
           exclusiveMinimum: 0
         supplierId:
           type: integer
@@ -2672,10 +2695,15 @@ components:
             minimum: 1
     ResellerImport:
       type: object
-      required:
-      - idempotencyKey
-      - rows
       properties:
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: "Where; may be left out while the business has one branch in\
+            \ all, closed ones counted"
+          exclusiveMinimum: 0
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
         rows:
@@ -2684,6 +2712,9 @@ components:
             $ref: "#/components/schemas/Reseller"
           minItems: 1
           maxItems: 500
+      required:
+      - idempotencyKey
+      - rows
     ResellerTier:
       type: object
       properties:
@@ -2731,6 +2762,10 @@ components:
             format: int32
           description: "The days this reseller takes deliveries, ascending; none follows\
             \ the business's"
+        branchId:
+          type: integer
+          format: int64
+          description: The branch the reseller orders from
     Resolve:
       type: object
       properties:
@@ -6085,7 +6120,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Reseller"
+              $ref: "#/components/schemas/NewReseller"
         required: true
       responses:
         "201":

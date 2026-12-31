@@ -46,7 +46,9 @@ public class Production {
    * Adds what was made to the stock of its variant and takes what went in from that of each
    * ingredient, where they are tracked, and keeps the run beside what the recipe of now asked for.
    * The key is read under the levels and before every refusal but the 404 of a variant that is not
-   * there, so a replay is answered with the run it made whatever became of the stock since.
+   * there, so a replay is answered with the run it made whatever became of the stock since. A run
+   * that names no branch holds the levels of the first and is then refused if there is another: an
+   * add writes levels no run waits for.
    */
   @Transactional
   public Outcome record(String subject, Requests.ProductionRecord input) {
@@ -57,6 +59,7 @@ public class Production {
     var tracked = ProductionGoods.tracked(levels.held(tenant, branch, goods.keySet()), goods);
     var spent = replays.of(tenant, input);
     if (spent.isPresent()) return new Outcome(true, lists.of(spent.get()));
+    if (input.branch().id().isEmpty()) branches.only(tenant);
     branches.checkOpen(tenant, branch);
     Instant at = Times.now(clock);
     var batch = recipes.batches(tenant, List.of(input.variantId())).get(input.variantId());

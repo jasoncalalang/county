@@ -53,9 +53,16 @@ public class OwnerResellerResource {
   @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = Views.Reseller.class)))
-  public Response reseller(@jakarta.validation.constraints.NotNull @Valid Inputs.Reseller input) {
+  public Response reseller(
+      @jakarta.validation.constraints.NotNull @Valid BranchInputs.NewReseller input) {
     return Response.status(201)
-        .entity(ResellerViews.reseller(resellers.create(subject(), input.name(), input.mobile())))
+        .entity(
+            ResellerViews.reseller(
+                resellers.create(
+                    subject(),
+                    BranchInputs.named(input.branchId()),
+                    input.name(),
+                    input.mobile())))
         .build();
   }
 

@@ -3,8 +3,8 @@ package ph.com.ridgewell.county.api;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -15,6 +15,7 @@ import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.util.Optional;
 import java.util.Set;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.Requests;
 
@@ -39,6 +40,18 @@ public final class BranchInputs {
   /** Where a reseller moves to. */
   public record ResellerBranch(
       @NotNull @Positive @JsonDeserialize(using = Id.class) Long branchId) {}
+
+  /** A new reseller, at a branch. */
+  public record NewReseller(
+      @Schema(nullable = true, description = OR_THE_ONLY)
+          @JsonDeserialize(using = Id.class)
+          @Positive
+          Long branchId,
+      @NotBlank @Size(max = 80) @Storable String name,
+      @NotBlank String mobile) {}
+
+  static final String OR_THE_ONLY =
+      "Where; may be left out while the business has one branch in all, closed ones counted";
 
   static final String OR_THE_FIRST = "Where; left out for the first branch of the business";
 

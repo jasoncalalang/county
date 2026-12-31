@@ -390,6 +390,10 @@ public final class Inputs {
 
   /** A file of resellers: each row is the body of a single create, checked the same way. */
   public record ResellerImport(
+      @Schema(nullable = true, description = BranchInputs.OR_THE_ONLY)
+          @JsonDeserialize(using = BranchInputs.Id.class)
+          @Positive
+          Long branchId,
       @NotNull UUID idempotencyKey,
       @NotNull(message = IMPORT_ROWS) @Size(min = 1, max = 500, message = IMPORT_ROWS)
           List<@NotNull @Valid Reseller> rows) {
@@ -426,7 +430,7 @@ public final class Inputs {
    * are the server's to say. {@code StockRules} has the bounds of both amounts.
    */
   public record ProductionRecord(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
+      @Schema(nullable = true, description = BranchInputs.OR_THE_ONLY)
           @JsonDeserialize(using = BranchInputs.Id.class)
           @Positive
           Long branchId,

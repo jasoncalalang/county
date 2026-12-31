@@ -392,7 +392,7 @@ public final class Views {
       @Schema(nullable = true) Long priceTierId,
       @Schema(description = "The days this reseller takes deliveries, ascending; none follows the business's")
           List<Integer> deliveryDays,
-      long branchId) {}
+      @Schema(description = "The branch the reseller orders from") long branchId) {}
 
   @Schema(name = "PriceTierView")
   public record PriceTier(long id, String name, boolean active) {}

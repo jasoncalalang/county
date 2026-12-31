@@ -56,15 +56,15 @@ public class PurchaseOrders {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
     var business = tenants.locked(caller);
-    long at = branches.at(tenant, branch);
     var spent = byKey(tenant, idempotencyKey);
     if (spent.isPresent()) return new Outcome(true, lists.stored(spent.get()));
+    var at = branches.joined(tenant, branch);
     var goods = PurchaseGoods.held(tenant, draft.lines());
     // Read after the locks: a request that waited acts when it got them.
     Instant now = Times.now(clock);
     var order = new PurchaseOrder();
     order.tenantId = tenant;
-    order.branchId = at;
+    order.branchId = at.id;
     order.createdByUserId = caller.userId();
     order.createdAt = now;
     order.idempotencyKey = idempotencyKey;

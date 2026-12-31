@@ -81,6 +81,29 @@ final class BlockedRequest {
     }
   }
 
+  /** Lets go of what a holder holds: a commit of its open transaction. */
+  interface Release {
+    void letGo() throws SQLException;
+  }
+
+  /**
+   * As {@link #whileHeld}, behind a transaction the test has open already, on a connection of its
+   * own: starts the work, waits until that transaction blocks it, lets go and returns its result.
+   */
+  static <T> T whileHeldBy(
+      DataSource source, Connection holder, Release release, Supplier<T> request)
+      throws Exception {
+    ExecutorService pool = Executors.newSingleThreadExecutor();
+    try {
+      Future<T> response = pool.submit(request::get);
+      awaitBlockedBy(source, holderPid(holder));
+      release.letGo();
+      return response.get(30, TimeUnit.SECONDS);
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
   /**
    * As {@link #whileHeld}, for several requests at once: starts them all, waits until PostgreSQL
    * shows every one of them blocked by that transaction, then commits it or rolls it back and

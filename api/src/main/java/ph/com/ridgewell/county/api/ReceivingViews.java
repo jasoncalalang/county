@@ -18,13 +18,19 @@ public final class ReceivingViews {
   public record Row(
       long id,
       long number,
+      @Schema(description = "Where it is delivered") long branchId,
       String supplierName,
       @Schema(nullable = true) LocalDate expectedOn,
       @Schema(enumeration = {"none", "partly", "fully"}) String progress) {}
 
   static Row row(Purchases.ReceivingRow r) {
     return new Row(
-        r.id(), r.number(), r.supplierName(), r.expectedOn(), r.progress().wire());
+        r.id(),
+        r.number(),
+        r.branchId(),
+        r.supplierName(),
+        r.expectedOn(),
+        r.progress().wire());
   }
 
   @Schema(
@@ -33,6 +39,7 @@ public final class ReceivingViews {
   public record Receiving(
       long id,
       long number,
+      @Schema(description = "Where it is delivered") long branchId,
       @Schema(enumeration = {"ordered", "closed"}) String status,
       String supplierName,
       @Schema(nullable = true) LocalDate expectedOn,
@@ -80,6 +87,7 @@ public final class ReceivingViews {
     return new Receiving(
         r.id(),
         r.number(),
+        r.branchId(),
         r.status().wire(),
         r.supplierName(),
         r.expectedOn(),

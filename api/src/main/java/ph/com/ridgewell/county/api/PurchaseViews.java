@@ -40,6 +40,7 @@ public final class PurchaseViews {
   public record PurchaseOrder(
       long id,
       @Schema(description = "Runs from 1 in each business") long number,
+      @Schema(description = "Where it is delivered") long branchId,
       @Schema(enumeration = {"draft", "ordered", "closed", "cancelled"}) String status,
       @Schema(description = "One more at each save of the draft; ordering names it") int revision,
       long supplierId,
@@ -86,6 +87,7 @@ public final class PurchaseViews {
     return new PurchaseOrder(
         o.id(),
         o.number(),
+        o.branchId(),
         o.status().wire(),
         o.revision(),
         o.supplierId(),
@@ -126,6 +128,7 @@ public final class PurchaseViews {
   public record PurchaseOrderRow(
       long id,
       long number,
+      @Schema(description = "Where it is delivered") long branchId,
       @Schema(enumeration = {"draft", "ordered", "closed", "cancelled"}) String status,
       String supplierName,
       @Schema(nullable = true) LocalDate expectedOn,
@@ -136,6 +139,7 @@ public final class PurchaseViews {
     return new PurchaseOrderRow(
         o.id(),
         o.number(),
+        o.branchId(),
         o.status().wire(),
         o.supplierName(),
         o.expectedOn(),

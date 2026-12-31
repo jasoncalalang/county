@@ -114,6 +114,7 @@ public class PurchaseLists {
     return new Purchases.OrderRow(
         o.id,
         o.number,
+        o.branchId,
         Wire.parse(PurchaseRules.Status.class, o.status),
         supplierName(o, (String) row[1]),
         o.expectedOn,
@@ -150,6 +151,7 @@ public class PurchaseLists {
     return new Purchases.Order(
         o.id,
         o.number,
+        o.branchId,
         Wire.parse(PurchaseRules.Status.class, o.status),
         o.revision,
         o.supplierId,

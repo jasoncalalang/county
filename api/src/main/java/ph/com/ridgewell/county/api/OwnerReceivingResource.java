@@ -55,9 +55,15 @@ public class OwnerReceivingResource {
           @QueryParam("limit")
           String limit,
       @Parameter(description = "The nextCursor of the previous page") @QueryParam("after")
-          String after) {
+          String after,
+      @Parameter(
+              description = BranchInputs.OF_THE_OPEN,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
+    var position = PageParams.position(uri, Cursors.RECEIVING);
     return Cursors.RECEIVING.view(
-        lists.page(subject(), PageParams.position(uri, Cursors.RECEIVING)), ReceivingViews::row);
+        lists.page(subject(), PageParams.branch(uri), position), ReceivingViews::row);
   }
 
   @Requires(Access.MEMBER)

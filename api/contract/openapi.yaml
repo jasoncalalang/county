@@ -604,8 +604,7 @@ components:
         withoutLotCount:
           type: integer
           format: int64
-          description: "How many variants there are with goods in no lot, shown here\
-            \ or not"
+          description: "How many there are with goods in no lot, shown here or not"
         withoutLot:
           type: array
           items:
@@ -2033,6 +2032,10 @@ components:
         number:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is delivered
         status:
           type: string
           enum:
@@ -2064,6 +2067,10 @@ components:
           type: integer
           format: int64
           description: Runs from 1 in each business
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is delivered
         status:
           type: string
           enum:
@@ -2457,6 +2464,10 @@ components:
         number:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is delivered
         supplierName:
           type: string
         expectedOn:
@@ -2483,6 +2494,10 @@ components:
         number:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is delivered
         status:
           type: string
           enum:
@@ -3869,6 +3884,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every open one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: How many days ahead to look
         schema:
           type: integer
@@ -6000,6 +6022,13 @@ paths:
         in: query
         schema:
           type: string
+      - description: "Of which branch, a closed one too; left out for every open one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "Rows in the page, 1 to 200"
         schema:
           maximum: 200

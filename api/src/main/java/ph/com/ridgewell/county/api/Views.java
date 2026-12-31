@@ -305,7 +305,7 @@ public final class Views {
                   "The lots with stock that are expired or will be within the days, the first to"
                       + " expire first: at most 100")
           List<LotDetail> items,
-      @Schema(description = "How many variants there are with goods in no lot, shown here or not")
+      @Schema(description = "How many there are with goods in no lot, shown here or not")
           long withoutLotCount,
       @Schema(
               description =

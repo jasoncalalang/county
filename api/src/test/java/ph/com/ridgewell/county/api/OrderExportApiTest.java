@@ -332,4 +332,57 @@ class OrderExportApiTest {
     }
     assertEquals(before, records(orders(day, day)));
   }
+
+  /** The orders file of December 2026 at a branch. */
+  private static List<String> atBranch(long branch) {
+    return records(
+        given()
+            .basePath("")
+            .accept("text/csv")
+            .get("/api/exports/orders?from=2026-12-01&to=2026-12-31&branchId=" + branch));
+  }
+
+  // Plan PI15, C-F1 and C-F2
+  @Test
+  @TestSecurity(
+      user = "export-orders-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "export-orders-branches")})
+  void withTwoBranchesALineEndsWithWhereItsOrderIsAndTheFileIsOfTheOneNamed() throws SQLException {
+    long tenant;
+    long main;
+    long order;
+    try (Connection c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "export-orders-branches");
+      main = BranchFixtures.first(c, tenant);
+      long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "120");
+      long rosa = ReportFixtures.reseller(c, tenant, "Rosa", "+639171234567");
+      Instant placed = Instant.parse("2026-12-01T00:00:00Z");
+      LocalDate day = LocalDate.parse("2026-12-05");
+      Line line = new Line(ham, "Hamonado", "pack", "1", "120");
+      ReportFixtures.order(c, tenant, rosa, 1, "placed", day, placed, false, "", line);
+      order = ReportFixtures.order(c, tenant, rosa, 2, "placed", day, placed, false, "", line);
+    }
+    String rest =
+        ",2026-12-01 08:00:00,2026-12-05,placed,no,\"Rosa\",\"0917 123 4567\",\"Hamonado\","
+            + "\"pack\",1,120.00,120.00,\"\",1,1,\"pack\",\"\"";
+    // With one branch there is nothing to tell apart: the file has the columns it had.
+    assertEquals(List.of(HEADER, "1" + rest, "2" + rest), atBranch(main));
+    long evil;
+    try (Connection c = source.getConnection()) {
+      evil = BranchFixtures.open(c, tenant, List.of("=cmd")).getFirst();
+      BranchFixtures.at(c, "sales_order", order, evil);
+    }
+    String header = HEADER + ",\"Branch\"";
+    String first = "1" + rest + ",\"Main\"";
+    String second = "2" + rest + ",\"'=cmd\"";
+    assertEquals(List.of(header, first, second), records(orders("2026-12-01", "2026-12-31")));
+    assertEquals(List.of(header, first), atBranch(main));
+    try (Connection c = source.getConnection()) {
+      BranchFixtures.close(c, evil);
+    }
+    // A closed branch is still where they were, and a period of no order has the column too.
+    assertEquals(List.of(header, second), atBranch(evil));
+    assertEquals(List.of(header), records(orders("2026-10-01", "2026-10-31")));
+  }
 }

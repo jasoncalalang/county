@@ -33,7 +33,7 @@ class SalesExportApiTest {
    * and one delivered on 30 November; Cora only a placed and a cancelled one. Hamonado was sold as
    * "Ham" before it was renamed; Longganisa is sold by the kilogram.
    */
-  private void world(String subject) throws SQLException {
+  private long world(String subject) throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, subject);
       long ham = ReportFixtures.product(c, tenant, "Hamonado", "pack", "100");
@@ -71,17 +71,21 @@ class SalesExportApiTest {
       ReportFixtures.order(
           c, tenant, cora, 8, "cancelled", dec6, placed, false, "",
           new Line(ham, "Hamonado", "pack", "1", "100"));
+      return tenant;
     }
   }
 
   static List<String> file(String name) {
+    return file(name, "");
+  }
+
+  /** The same with more of a query: {@code "&branchId=1"}. */
+  private static List<String> file(String name, String more) {
     var response =
         given()
             .basePath("")
             .accept("text/csv")
-            .queryParam("from", "2026-12-01")
-            .queryParam("to", "2026-12-31")
-            .get("/api/exports/" + name);
+            .get("/api/exports/" + name + "?from=2026-12-01&to=2026-12-31" + more);
     response
         .then()
         .statusCode(200)
@@ -333,5 +337,53 @@ class SalesExportApiTest {
             .extract()
             .asString();
     assertFalse(statement.contains("Flour"), statement);
+  }
+
+  // Plan PI15, C-F1
+  @Test
+  @TestSecurity(
+      user = "sales-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-branch")})
+  void theSalesFilesAreOfTheOrdersOfTheBranchNamedUnderTheColumnsTheyHad() throws SQLException {
+    long tenant = world("sales-branch");
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, tenant);
+      cebu = BranchFixtures.cebu(c, tenant);
+      // Ana's of the 6th and Ben's of the 7th.
+      TestSql.execute(
+          c,
+          "UPDATE sales_order SET branch_id = ? WHERE tenant_id = ? AND number IN (2, 5)",
+          cebu,
+          tenant);
+      BranchFixtures.close(c, cebu);
+    }
+    String atCebu = "&branchId=" + cebu;
+    assertEquals(
+        List.of(
+            "\"Reseller\",\"Mobile\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "\"Ana\",\"0917 000 0001\",1,133.30,0.00,133.30",
+            "\"Ben\",\"0917 000 0003\",1,90.00,90.00,0.00"),
+        file("sales-by-reseller", atCebu));
+    assertEquals(
+        List.of(
+            "\"Product\",\"Unit\",\"Quantity\",\"Sales\",\"Variant\"",
+            "\"Hamonado\",\"pack\",2,190.00,\"\"",
+            "\"Longganisa\",\"kg\",0.333,33.30,\"\""),
+        file("sales-by-product", atCebu));
+    assertEquals(
+        List.of(
+            "\"Delivery date\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "2026-12-06,1,133.30,0.00,133.30",
+            "2026-12-07,1,90.00,90.00,0.00"),
+        file("sales-by-date", atCebu));
+    assertEquals(
+        List.of(
+            "\"Delivery date\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "2026-12-05,2,349.99,200.00,149.99"),
+        file("sales-by-date", "&branchId=" + main));
+    assertEquals(4, file("sales-by-date").size());
   }
 }

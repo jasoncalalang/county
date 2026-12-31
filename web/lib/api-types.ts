@@ -384,6 +384,9 @@ export interface OrderView extends Omit<OrderSummaryView, "items"> {
   events: OrderEventView[];
 }
 
+/** An order as a reseller's link gets it. The API sends it no figure of what is paid or owed: a page of the link that read one would not compile. */
+export type LinkOrderView = Omit<OrderView, "amountPaid" | "amountDue" | "paymentStatus" | "payments" | "morePayments">;
+
 export interface CatalogProductView {
   id: number;
   name: string;

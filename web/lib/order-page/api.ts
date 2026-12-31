@@ -1,5 +1,5 @@
 // Server-side calls from the web pod to the API with the reseller's token (ADR 0010).
-import type { CatalogView, DiscrepancyInput, DiscrepancyView, LineItem, OrderView, Problem, QuoteSummaryView, QuoteView } from "../api-types";
+import type { CatalogView, DiscrepancyInput, DiscrepancyView, LineItem, LinkOrderView, Problem, QuoteSummaryView, QuoteView } from "../api-types";
 
 export type Fetch = typeof fetch;
 
@@ -24,17 +24,17 @@ const tokenPath = (token: string) => `/order/${encodeURIComponent(token)}`;
 
 export const resellerApi = (fetchImpl: Fetch = fetch) => ({
   catalog: (token: string) => call<CatalogView>(fetchImpl, tokenPath(token)),
-  order: (token: string, id: number) => call<OrderView>(fetchImpl, `${tokenPath(token)}/orders/${id}`),
+  order: (token: string, id: number) => call<LinkOrderView>(fetchImpl, `${tokenPath(token)}/orders/${id}`),
   place: (token: string, body: { lines: (LineItem & { quantity: number })[]; note?: string; idempotencyKey: string }) =>
-    call<OrderView>(fetchImpl, `${tokenPath(token)}/orders`, { method: "POST", body: JSON.stringify(body) }),
+    call<LinkOrderView>(fetchImpl, `${tokenPath(token)}/orders`, { method: "POST", body: JSON.stringify(body) }),
   cancel: (token: string, id: number) =>
-    call<OrderView>(fetchImpl, `${tokenPath(token)}/orders/${id}/cancel`, { method: "POST" }),
+    call<LinkOrderView>(fetchImpl, `${tokenPath(token)}/orders/${id}/cancel`, { method: "POST" }),
   /** Sent quotes the reseller can still accept, newest first. */
   quotes: (token: string) => call<QuoteSummaryView[]>(fetchImpl, `${tokenPath(token)}/quotes`),
   quote: (token: string, id: number) => call<QuoteView>(fetchImpl, `${tokenPath(token)}/quotes/${id}`),
   /** 201 with the new order, or 200 with the order the quote already placed. */
   accept: (token: string, id: number, idempotencyKey: string) =>
-    call<OrderView>(fetchImpl, `${tokenPath(token)}/quotes/${id}/accept`, {
+    call<LinkOrderView>(fetchImpl, `${tokenPath(token)}/quotes/${id}/accept`, {
       method: "POST",
       body: JSON.stringify({ idempotencyKey }),
     }),

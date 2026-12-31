@@ -1,6 +1,6 @@
 // The reseller's pages (interface design, section 7). Every page is a full HTML document with
 // the stylesheet and the optional script inlined; every action is a link or a form post.
-import type { CatalogView, DiscrepancyView, OrderView, QuoteStatus, QuoteSummaryView, QuoteView } from "../api-types";
+import type { CatalogView, DiscrepancyView, LinkOrderView, QuoteStatus, QuoteSummaryView, QuoteView } from "../api-types";
 import { ICON_PATH } from "../brand";
 import { DISCREPANCY_STATUS_LABEL } from "../discrepancy";
 import { formatClock, formatMoney, formatShortDate, manilaClock, manilaDate, QUOTE_STATUS_LABEL, quoteNumber, STATUS_LABEL, type Status } from "../format";
@@ -126,7 +126,7 @@ export function reportBadge(status: DiscrepancyView["status"]): Html {
 }
 
 /** What a delivered order's page says about its report: an offer to file one, or its status. */
-function reportSection(token: string, order: OrderView, report: DiscrepancyView | null): Html {
+function reportSection(token: string, order: LinkOrderView, report: DiscrepancyView | null): Html {
   return report
     ? html`<p>Delivery report ${reportBadge(report.status)} <a href="${reportPath(token, order.id)}">View report</a></p>`
     : html`<p><a href="${reportPath(token, order.id)}">Report a problem with this delivery</a></p>`;
@@ -137,7 +137,7 @@ function reportSection(token: string, order: OrderView, report: DiscrepancyView 
  * `report` is the order's short-delivery report: null when there is none, undefined when it
  * could not be read, which leaves the section out.
  */
-export function confirmationPage(token: string, order: OrderView, notice?: string, report?: DiscrepancyView | null): string {
+export function confirmationPage(token: string, order: LinkOrderView, notice?: string, report?: DiscrepancyView | null): string {
   const heading =
     order.status === "cancelled" ? `Order #${order.number} cancelled` : `Order #${order.number} placed`;
   const placed = order.status === "placed";

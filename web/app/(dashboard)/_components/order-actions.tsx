@@ -10,7 +10,7 @@ import { hasStatus } from "@/lib/dashboard/errors";
 import { deliverOrder, rowActions, type OrderAction } from "@/lib/dashboard/orders";
 import { forOrder } from "@/lib/dashboard/payment-form";
 import { paymentState } from "@/lib/dashboard/payments";
-import { Dialog, DialogActions } from "./dialog";
+import { closing, Dialog, DialogActions } from "./dialog";
 import { PaymentDialog } from "./payment-dialog";
 import { useShell } from "./shell";
 import ui from "../../ui.module.css";
@@ -69,9 +69,8 @@ export function useOrderActions(onUpdated: (order: OrderView) => void, offers: (
     if (delivered && paymentState(delivered) !== "paid") setAsk((now) => now ?? { kind: "pay", order: delivered });
   }
 
-  /** A save can answer after its form was closed, and another dialog may be open by then: that one stays. */
   function endPayment(ended: NonNullable<Ask>) {
-    setAsk((now) => (now === ended ? null : now));
+    setAsk(closing<Ask>(ended));
     void readAgain(ended.order, "Could not load the order, reload the page");
   }
 

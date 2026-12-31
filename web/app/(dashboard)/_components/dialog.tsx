@@ -2,6 +2,15 @@
 import { useEffect, useId, useRef } from "react";
 import ui from "../../ui.module.css";
 
+/**
+ * What is open once this one ends. A save can answer after its form was closed, and another dialog
+ * may be open by then: that one stays.
+ */
+export const closing =
+  <T,>(ended: T) =>
+  (now: T): T | null =>
+    now === ended ? null : now;
+
 /** A centred modal on the native <dialog>: it traps focus and closes on Escape. */
 export function Dialog({
   open,

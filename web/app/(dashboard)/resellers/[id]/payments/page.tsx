@@ -12,6 +12,7 @@ import { resellerById } from "@/lib/dashboard/resellers";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { formatLongDate, formatMoney } from "@/lib/format";
+import { closing } from "../../../_components/dialog";
 import { LoadMore } from "../../../_components/load-more";
 import { PaymentDialog } from "../../../_components/payment-dialog";
 import { PaymentRows } from "../../../_components/payment-rows";
@@ -41,11 +42,10 @@ export default function PaymentsPage() {
     reloadReceivable();
     payments.reload();
   }
-  /** Saved or not, all of it is read again: a save whose answer was lost may be kept. An answer can come
-   * after its dialog was closed, and another may be open by then: that one stays. */
+  /** Saved or not, all of it is read again: a save whose answer was lost may be kept. */
   function close() {
-    setTarget((now) => (now === target ? null : now));
-    setVoiding((now) => (now === voiding ? null : now));
+    setTarget(closing(target));
+    setVoiding(closing(voiding));
     reload();
   }
 

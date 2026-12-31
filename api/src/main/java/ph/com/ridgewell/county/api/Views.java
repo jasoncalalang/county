@@ -455,6 +455,7 @@ public final class Views {
   public record OrderSummary(
       long id,
       long number,
+      @Schema(description = "Where it was placed, and is delivered from") long branchId,
       long resellerId,
       String resellerName,
       @Schema(format = "date-time") String placedAt,

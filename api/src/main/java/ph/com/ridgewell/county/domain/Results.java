@@ -482,6 +482,7 @@ public final class Results {
   public record OrderSummary(
       long id,
       long number,
+      long branchId,
       long resellerId,
       String resellerName,
       Instant placedAt,

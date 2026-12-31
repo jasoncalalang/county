@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Instant;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.OwnerOrder;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
 
@@ -35,7 +36,7 @@ public class OrderActions {
   @Inject Tenants tenants;
 
   @Transactional
-  public Results.Order confirm(String subject, long orderId) {
+  public OwnerOrder confirm(String subject, long orderId) {
     var caller = tenants.caller(subject);
     var order = orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
@@ -45,7 +46,7 @@ public class OrderActions {
   }
 
   @Transactional
-  public Results.Order cancelByOwner(String subject, long orderId) {
+  public OwnerOrder cancelByOwner(String subject, long orderId) {
     var caller = tenants.caller(subject);
     var order = orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
@@ -67,7 +68,7 @@ public class OrderActions {
   }
 
   @Transactional
-  public Results.Order deliver(String subject, long orderId, boolean paid) {
+  public OwnerOrder deliver(String subject, long orderId, boolean paid) {
     var caller = tenants.caller(subject);
     var order = orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
     var levels = stock.held(order);
@@ -81,7 +82,7 @@ public class OrderActions {
   }
 
   @Transactional
-  public Results.Order markPaid(String subject, long orderId) {
+  public OwnerOrder markPaid(String subject, long orderId) {
     var caller = tenants.caller(subject);
     var order = orders.order(caller.tenantId(), orderId, null, PESSIMISTIC_WRITE);
     Instant at = Times.now(clock);
@@ -109,7 +110,7 @@ public class OrderActions {
     return Refusal.conflict("Order is now " + status.wire());
   }
 
-  private Results.Order recordedBy(
+  private OwnerOrder recordedBy(
       Caller caller,
       SalesOrder order,
       OrderRules.Status from,

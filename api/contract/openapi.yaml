@@ -1177,6 +1177,10 @@ components:
         number:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: "Where it was placed, and is delivered from"
         resellerId:
           type: integer
           format: int64
@@ -1292,6 +1296,73 @@ components:
           maxItems: 6
       required:
       - restrictedDays
+    OwnerOrderView:
+      description: "An order, with where it is"
+      type: object
+      properties:
+        note:
+          type: string
+        resellerName:
+          type: string
+        cancelledAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        deliveredAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        resellerId:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        total:
+          type: number
+        paid:
+          type: boolean
+        paidAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        deliveryDate:
+          type: string
+          format: date
+        confirmedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLineView"
+        placedAt:
+          type: string
+          format: date-time
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderEventView"
+          description: "What was done to the order, oldest first"
+        status:
+          type: string
+          enum:
+          - placed
+          - confirmed
+          - delivered
+          - cancelled
+        branchId:
+          type: integer
+          format: int64
+          description: "Where it was placed, and is delivered from"
     PageAuditEntry:
       type: object
       properties:
@@ -4606,6 +4677,13 @@ paths:
         in: query
         schema:
           type: string
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - name: date
         in: query
         schema:
@@ -4647,6 +4725,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - name: date
         in: query
         schema:
@@ -4682,7 +4767,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":
@@ -4707,7 +4792,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":
@@ -4732,7 +4817,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":
@@ -4763,7 +4848,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":
@@ -4944,7 +5029,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrderView"
+                $ref: "#/components/schemas/OwnerOrderView"
         "401":
           description: Not Authorized
         "403":

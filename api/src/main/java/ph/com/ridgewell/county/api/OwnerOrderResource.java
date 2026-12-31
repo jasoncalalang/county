@@ -46,59 +46,75 @@ public class OwnerOrderResource {
           @QueryParam("q")
           String q,
       @QueryParam("date") String date,
-      @QueryParam("status") String status) {
+      @QueryParam("status") String status,
+      @Parameter(
+              description = BranchInputs.OF_EVERY,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
     if (date == null && uri.getQueryParameters().containsKey("date"))
       throw Problem.field("date", "Enter a date such as 2026-11-05");
     // An empty `status=` arrives as null: hand the service the empty text so it refuses it.
     if (status == null && uri.getQueryParameters().containsKey("status")) status = "";
     return Cursors.ORDERS.view(
-        lists.page(subject(), date, status, PageParams.read(uri, Cursors.ORDERS)),
+        lists.page(
+            subject(),
+            date,
+            status,
+            PageParams.branch(uri),
+            PageParams.read(uri, Cursors.ORDERS)),
         OrderViews::summary);
   }
 
   @Requires(Access.MEMBER)
   @GET
   @Path("orders/counts")
-  public Views.OrderCounts counts(@QueryParam("date") String date) {
+  public Views.OrderCounts counts(
+      @QueryParam("date") String date,
+      @Parameter(
+              description = BranchInputs.OF_EVERY,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
     if (date == null && uri.getQueryParameters().containsKey("date"))
       throw Problem.field("date", "Enter a date such as 2026-11-05");
-    return OrderViews.counts(lists.counts(subject(), date));
+    return OrderViews.counts(lists.counts(subject(), date, PageParams.branch(uri)));
   }
 
   @Requires(Access.MEMBER)
   @GET
   @Path("orders/{id}")
-  public Views.Order order(@PathParam("id") long id) {
-    return OrderViews.order(orders.get(subject(), id));
+  public BranchViews.OwnerOrder order(@PathParam("id") long id) {
+    return OrderViews.ownerOrder(orders.get(subject(), id));
   }
 
   @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/confirm")
-  public Views.Order confirm(@PathParam("id") long id) {
-    return OrderViews.order(actions.confirm(subject(), id));
+  public BranchViews.OwnerOrder confirm(@PathParam("id") long id) {
+    return OrderViews.ownerOrder(actions.confirm(subject(), id));
   }
 
   @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/cancel")
-  public Views.Order cancel(@PathParam("id") long id) {
-    return OrderViews.order(actions.cancelByOwner(subject(), id));
+  public BranchViews.OwnerOrder cancel(@PathParam("id") long id) {
+    return OrderViews.ownerOrder(actions.cancelByOwner(subject(), id));
   }
 
   @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/deliver")
-  public Views.Order deliver(
+  public BranchViews.OwnerOrder deliver(
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.Deliver input) {
-    return OrderViews.order(actions.deliver(subject(), id, input.paid()));
+    return OrderViews.ownerOrder(actions.deliver(subject(), id, input.paid()));
   }
 
   @Requires(Access.MEMBER)
   @POST
   @Path("orders/{id}/mark-paid")
-  public Views.Order paid(@PathParam("id") long id) {
-    return OrderViews.order(actions.markPaid(subject(), id));
+  public BranchViews.OwnerOrder paid(@PathParam("id") long id) {
+    return OrderViews.ownerOrder(actions.markPaid(subject(), id));
   }
 }

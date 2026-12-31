@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.math.BigDecimal;
 import java.util.List;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
@@ -26,6 +27,11 @@ public final class BranchViews {
     return new Branch(
         b.id(), b.name(), WireTimes.clock(b.cutoff()), b.deliveryDays(), b.active(), b.first());
   }
+
+  @Schema(name = "OwnerOrderView", description = "An order, with where it is")
+  public record OwnerOrder(
+      @JsonUnwrapped Views.Order order,
+      @Schema(description = "Where it was placed, and is delivered from") long branchId) {}
 
   @Schema(
       name = "TransferView",

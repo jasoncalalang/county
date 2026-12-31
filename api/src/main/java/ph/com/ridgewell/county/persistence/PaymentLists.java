@@ -74,16 +74,22 @@ public class PaymentLists {
     return payments(tenantId, read).getFirst();
   }
 
-  /** What was paid for an order, newest first, voided payments too. */
-  List<PaymentRecords.Payment> ofOrder(SalesOrder order) {
+  /**
+   * What was paid for an order, newest first, voided payments too: at most {@link
+   * PaymentRules#ORDER_PAYMENTS_MAX}, because every action on the order answers with them.
+   */
+  PaymentRecords.OrderPayments ofOrder(SalesOrder order) {
     var read =
         query(
                 order.tenantId,
                 " and exists (select l.id from PaymentAllocation l where l.tenantId = p.tenantId"
                     + " and l.paymentId = p.id and l.orderId = :order) order by p.id desc")
             .setParameter("order", order.id)
+            .setMaxResults(PaymentRules.ORDER_PAYMENTS_MAX + 1)
             .getResultList();
-    return payments(order.tenantId, read);
+    int sent = Math.min(read.size(), PaymentRules.ORDER_PAYMENTS_MAX);
+    return new PaymentRecords.OrderPayments(
+        payments(order.tenantId, read.subList(0, sent)), read.size() > sent);
   }
 
   /**

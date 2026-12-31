@@ -35,8 +35,10 @@ public final class BranchViews {
       BigDecimal amountPaid,
       BigDecimal amountDue,
       @Schema(enumeration = {"unpaid", "part_paid", "paid"}) String paymentStatus,
-      @Schema(description = "What was paid for it, newest first, voided payments too")
-          List<PaymentViews.Payment> payments) {}
+      @Schema(description = "The newest 50 payments for it, newest first, voided ones too")
+          List<PaymentViews.Payment> payments,
+      @Schema(description = "Whether it has older payments: its reseller's list has them all")
+          boolean morePayments) {}
 
   @Schema(name = "TracedLotView", description = "A lot, with where else its goods are or were")
   public record TracedLot(

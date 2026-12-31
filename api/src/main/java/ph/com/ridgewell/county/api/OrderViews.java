@@ -17,7 +17,8 @@ final class OrderViews {
         o.money().paid(),
         o.money().due(),
         o.money().state().wire(),
-        o.payments().stream().map(PaymentViews::payment).toList());
+        o.payments().newest().stream().map(PaymentViews::payment).toList(),
+        o.payments().more());
   }
 
   static Views.Order order(Results.Order o) {

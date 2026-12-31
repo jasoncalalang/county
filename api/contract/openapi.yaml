@@ -1427,7 +1427,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PaymentView"
-          description: "What was paid for it, newest first, voided payments too"
+          description: "The newest 50 payments for it, newest first, voided ones too"
+        morePayments:
+          type: boolean
+          description: "Whether it has older payments: its reseller's list has them\
+            \ all"
     PageAuditEntry:
       type: object
       properties:

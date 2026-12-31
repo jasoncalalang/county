@@ -43,6 +43,9 @@ public final class PaymentRecords {
   public record Allocation(
       long orderId, long orderNumber, BigDecimal amount, boolean counted, Instant at) {}
 
+  /** The newest payments for an order, voided ones too, and whether there are older ones. */
+  public record OrderPayments(List<Payment> newest, boolean more) {}
+
   /** What is paid of an order, what is still to be paid of it, and how much of it that is. */
   public record OrderMoney(BigDecimal paid, BigDecimal due, PaymentRules.State state) {
     /** Of an order that comes to this, once so much is paid of it; nothing is of a cancelled one. */

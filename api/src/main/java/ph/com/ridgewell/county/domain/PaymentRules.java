@@ -40,6 +40,9 @@ public final class PaymentRules {
   /** The most orders that owe one answer names. */
   public static final int OPEN_ORDERS_MAX = 200;
 
+  /** The most of its payments an opened order lists: its reseller's list has them all. */
+  public static final int ORDER_PAYMENTS_MAX = 50;
+
   /** How many days back a payment may be dated. */
   public static final int BACK_DAYS = 365;
 

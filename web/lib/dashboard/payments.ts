@@ -1,8 +1,8 @@
-import type { OpenReceivableView, OrderSummaryView, PaymentAllocationView, PaymentMethod, PaymentStatus, PaymentView, ReceivableView } from "../api-types";
+import type { OpenReceivableView, OrderSummaryView, OrderView, PaymentAllocationView, PaymentMethod, PaymentStatus, PaymentView, ReceivableView } from "../api-types";
 import { formatLongDate, formatLongDateTime, formatMoney } from "../format";
 import type { Verbs } from "./api";
 import { auditActor } from "./audit";
-import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import type { Get } from "./paging";
 import { isOwner, type Role } from "./roles";
 import type { Read, SaveKey } from "./stock-forms";
@@ -88,14 +88,23 @@ export async function voidPayment(api: Pick<Verbs, "post">, { id }: Pick<Payment
 /** What a press of "Use credit" came to, and what to say of it: null on the way to sign-in. Either way the figures are read again. */
 export type CreditUse = { kind: "used"; message: string } | { kind: "refused"; message: string | null };
 
-const notBuilt = (): never => {
-  throw new Error("Not built");
-};
+/** Whether credit is offered beside an order: it owes, and its reseller has some. */
+export const offersCredit = ({ credit }: Pick<ReceivableView, "credit">, { amountDue }: Pick<OpenReceivableView, "amountDue">): boolean => credit > 0 && amountDue > 0;
 
-/* eslint-disable @typescript-eslint/no-unused-vars */
-export const offersCredit = (receivable: Pick<ReceivableView, "credit">, order: Pick<OpenReceivableView, "amountDue">): boolean => notBuilt();
-export const applyCredit = async (api: Pick<Verbs, "post">, key: SaveKey, order: Pick<OpenReceivableView, "id" | "number">): Promise<CreditUse> => notBuilt();
-/* eslint-enable @typescript-eslint/no-unused-vars */
+/** Puts the credit of its reseller on an order. The API says how much, by what is owed and left when it comes. */
+export async function applyCredit(api: Pick<Verbs, "post">, key: SaveKey, { id, number }: Pick<OpenReceivableView, "id" | "number">): Promise<CreditUse> {
+  try {
+    const order = await api.post<OrderView>(`/orders/${id}/credit`, { idempotencyKey: key.current() });
+    // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
+    if (!order.id) throw new Error("The answer does not hold the order");
+    key.settled();
+    return { kind: "used", message: `Credit used on order #${number}` };
+  } catch (error) {
+    if (hasStatus(error, 404)) return { kind: "refused", message: NOT_THERE };
+    if (hasStatus(error, 409)) return { kind: "refused", message: error.problem.detail ?? TRY_AGAIN };
+    return { kind: "refused", message: unexpectedFailure(error) };
+  }
+}
 
 /** A payment as a screen lists it. Its reference, its note and the reason of its void are the text a person typed. */
 export interface PaymentSaid {

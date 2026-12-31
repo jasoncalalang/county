@@ -120,7 +120,7 @@ public class Quotes {
     q.createdAt = now;
     q.expiresOn = expiresOn;
     q.deliveryDate =
-        schedule.of(branches.first(tenant), reseller, now).dateFor(now, Orders.ZONE);
+        schedule.of(branches.of(reseller), reseller, now).dateFor(now, Orders.ZONE);
     q.total = priced.total();
     q.note = note == null ? "" : note;
     q.persist();
@@ -249,6 +249,7 @@ public class Quotes {
     stock.check(held, today);
     var order = new SalesOrder();
     order.tenantId = reseller.tenantId;
+    order.branchId = reseller.branchId;
     order.resellerId = reseller.id;
     order.number = business.nextOrderNumber++;
     order.placedAt = now;
@@ -256,7 +257,7 @@ public class Quotes {
     // never promises a date the kitchen can no longer meet. The quote's own delivery date stays as
     // the estimate it showed (build plan §3.6).
     order.deliveryDate =
-        schedule.of(branches.first(business.id), reseller, now).dateFor(now, Orders.ZONE);
+        schedule.of(branches.of(reseller), reseller, now).dateFor(now, Orders.ZONE);
     order.total = q.total;
     order.note = "";
     order.idempotencyKey = idempotencyKey;

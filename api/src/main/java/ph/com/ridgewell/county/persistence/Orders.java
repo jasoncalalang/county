@@ -71,13 +71,14 @@ public class Orders {
     Instant now = Times.now(clock);
     windows.check(business, now);
     LocalDate deliveryDate =
-        schedule.of(branches.first(business.id), reseller, now).dateFor(now, ZONE);
+        schedule.of(branches.of(reseller), reseller, now).dateFor(now, ZONE);
     minimums.check(reseller, deliveryDate, priced);
     stock.check(held, Quotes.today(now));
     var lines =
         priced.lines().stream().map(p -> LineCapture.placed(reseller.tenantId, p)).toList();
     var order = new SalesOrder();
     order.tenantId = reseller.tenantId;
+    order.branchId = reseller.branchId;
     order.resellerId = reseller.id;
     order.number = business.nextOrderNumber++;
     order.placedAt = now;

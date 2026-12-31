@@ -148,7 +148,7 @@ public class DeliveryCalendars {
   }
 
   /**
-   * Limits a reseller to these of the branch's delivery days, stored ascending; none clears
+   * Limits a reseller to these of their branch's delivery days, stored ascending; none clears
    * them. Locks only the reseller (the first lock, ADR 0013): the branch is read without one,
    * so a save never waits for a placement. A reseller of another business is 404.
    */
@@ -158,8 +158,7 @@ public class DeliveryCalendars {
     var reseller =
         Reseller.inTenant(caller.tenantId(), resellerId, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
-    var branch = branches.first(caller.tenantId());
-    if (!Arrays.asList(branch.deliveryDays).containsAll(days))
+    if (!Arrays.asList(branches.of(reseller).deliveryDays).containsAll(days))
       throw Refusal.field("deliveryDays", "Choose from the days you deliver");
     var before = resellers.view(reseller, null);
     reseller.deliveryDays = days.stream().sorted().toArray(Integer[]::new);

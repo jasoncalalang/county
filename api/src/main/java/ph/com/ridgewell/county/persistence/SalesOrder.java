@@ -28,6 +28,10 @@ public class SalesOrder extends PanacheEntityBase {
   @Column(name = "tenant_id")
   public long tenantId;
 
+  /** The branch its reseller was at when it was placed, which dates it and delivers it. */
+  @Column(name = "branch_id")
+  public long branchId;
+
   @Column(name = "reseller_id")
   public long resellerId;
 

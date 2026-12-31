@@ -9,4 +9,11 @@ class Branches {
   Branch first(long tenantId) {
     return Branch.<Branch>find("tenantId = ?1 order by id", tenantId).firstResult();
   }
+
+  /** The branch a reseller is at: it dates their orders, which are placed there. */
+  Branch of(Reseller reseller) {
+    return Branch.<Branch>find(
+            "tenantId = ?1 and id = ?2", reseller.tenantId, reseller.branchId)
+        .singleResult();
+  }
 }

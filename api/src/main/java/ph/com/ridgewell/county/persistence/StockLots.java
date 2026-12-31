@@ -44,18 +44,15 @@ class StockLots {
         .orElseGet(() -> made(level, identity, at));
   }
 
-  /** The variant a lot is of, and the branch it is at: neither ever changes. */
-  record Place(long variantId, long branchId) {}
-
-  /** Where a lot of the business is. Only ids are read: the lot is loaded once held. */
-  Optional<Place> placeOf(long tenantId, long lotId) {
+  /** Which level a lot of the business is of, which never changes. Only ids are read: the lot is loaded once held. */
+  Optional<StockLevels.Place> placeOf(long tenantId, long lotId) {
     return StockLot.getEntityManager()
         .createQuery(PLACE, Object[].class)
         .setParameter("tenant", tenantId)
         .setParameter("lot", lotId)
         .getResultStream()
         .findFirst()
-        .map(row -> new Place((Long) row[0], (Long) row[1]));
+        .map(row -> new StockLevels.Place((Long) row[0], (Long) row[1]));
   }
 
   /**

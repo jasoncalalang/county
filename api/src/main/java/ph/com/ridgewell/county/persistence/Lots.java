@@ -190,7 +190,7 @@ public class Lots {
   }
 
   /** A lot of the business by its id, not loaded, with where it is and the product, held. */
-  private record OfLot(long lotId, StockLots.Place place, Product product) {}
+  private record OfLot(long lotId, StockLevels.Place place, Product product) {}
 
   private OfLot of(Caller caller, long lotId) {
     var place = lots.placeOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);

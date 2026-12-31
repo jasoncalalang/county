@@ -917,6 +917,12 @@ components:
           type: integer
           format: int64
           exclusiveMinimum: 0
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Where; left out for the first branch of the business
         counted:
           type: number
         expectedCommitted:

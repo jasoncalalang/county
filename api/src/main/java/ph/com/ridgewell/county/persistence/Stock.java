@@ -25,6 +25,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.StockRules;
+import ph.com.ridgewell.county.persistence.StockLevels.Place;
 
 /**
  * What the business does to its stock (ADR 0023), one method for each action. Lock order: the
@@ -45,7 +46,7 @@ public class Stock {
   @Inject Tenants tenants;
 
   /**
-   * Starts to track a product, from a count of each of its variants, retired ones too. What open
+   * Starts to track a product, from a count of each of its variants at each branch, retired ones too. What open
    * orders hold is part of a count and never refuses one, unless it changed since it was shown: a
    * delivery made meanwhile, of a product not tracked yet, took goods the count still has.
    */
@@ -58,14 +59,16 @@ public class Stock {
             .orElseThrow(Refusal::notFound);
     var counted = counted(product, counts);
     if (product.stockTracked) throw Refusal.conflict("Stock is already tracked");
-    var held = levels.heldEverywhere(product.tenantId, counted.keySet());
-    checkPromised(product.tenantId, held, counts);
+    var held = levels.heldEverywhere(product.tenantId, ProductVariant.idsOf(product));
+    if (!counted.keySet().equals(held.stream().map(Place::of).collect(Collectors.toSet())))
+      throw Refusal.field("counts", StockRules.EVERY_VARIANT);
+    checkPromised(product.tenantId, held, counted);
     Instant at = Times.now(clock);
     product.stockTracked = true;
     for (var level : held)
       levels.move(
           level,
-          StockLevels.Change.opening(counted.get(level.variantId).subtract(level.onHand)),
+          StockLevels.Change.opening(counted.get(Place.of(level)).onHand().subtract(level.onHand)),
           caller,
           at);
     auditLog.record(
@@ -189,35 +192,38 @@ public class Stock {
     return lists.of(level);
   }
 
-  /** What was counted, by variant: each of the product's once, within the bounds of its unit. */
-  private Map<Long, BigDecimal> counted(Product product, List<Requests.OpeningCount> counts) {
+  /** What was counted, and what the person was shown as promised of it. */
+  private record Counted(BigDecimal onHand, BigDecimal expectedCommitted) {}
+
+  /** What was counted of each variant at a branch, once, within the bounds of the product's unit. */
+  private Map<Place, Counted> counted(Product product, List<Requests.OpeningCount> counts) {
     checkVariants(ProductVariant.idsOf(product), counts);
     boolean fractional = moves.fractional(product);
-    Map<Long, BigDecimal> counted = new HashMap<>();
+    Map<Place, Counted> counted = new HashMap<>();
     Map<String, String> errors = new LinkedHashMap<>();
-    for (int i = 0; i < counts.size(); i++)
+    for (int i = 0; i < counts.size(); i++) {
+      var count = counts.get(i);
+      var place =
+          new Place(count.variantId(), branches.at(product.tenantId, count.branch()));
       try {
-        counted.put(counts.get(i).variantId(), StockRules.total(counts.get(i).counted(), fractional));
+        var total = StockRules.total(count.counted(), fractional);
+        if (counted.put(place, new Counted(total, count.expectedCommitted())) != null)
+          throw Refusal.field("counts", StockRules.EVERY_VARIANT);
       } catch (IllegalArgumentException e) {
         errors.put("counts[" + i + "].counted", e.getMessage());
       }
+    }
     if (!errors.isEmpty()) throw Refusal.fields(errors);
     return counted;
   }
 
   /** Under the levels a delivery needs too, so what is promised cannot fall before the commit. */
-  private void checkPromised(
-      long tenantId, List<StockLevel> held, List<Requests.OpeningCount> counts) {
-    var expected =
-        counts.stream()
-            .collect(
-                Collectors.toMap(
-                    Requests.OpeningCount::variantId, Requests.OpeningCount::expectedCommitted));
+  private void checkPromised(long tenantId, List<StockLevel> held, Map<Place, Counted> counted) {
     var promised = levels.committed(tenantId, held);
     for (var level : held)
       if (promised
               .getOrDefault(level.id, BigDecimal.ZERO)
-              .compareTo(expected.get(level.variantId))
+              .compareTo(counted.get(Place.of(level)).expectedCommitted())
           != 0) throw Refusal.conflict("Orders changed while you were counting");
   }
 
@@ -230,7 +236,7 @@ public class Stock {
         errors.put("counts[" + i + "].variantId", "This is not a variant of this product");
     }
     if (!errors.isEmpty()) throw Refusal.fields(errors);
-    if (counts.size() != variants.size() || named.size() != variants.size())
+    if (named.size() != variants.size())
       throw Refusal.field("counts", StockRules.EVERY_VARIANT);
   }
 }

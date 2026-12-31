@@ -204,15 +204,17 @@ public final class Inputs {
   }
 
   /**
-   * What was counted of a variant, and what was shown as promised of it. The bounds of a count
+   * What was counted of a variant at a branch, and what was shown as promised of it. The bounds of a count
    * depend on the product's unit: {@code StockRules} has them.
    */
   public record OpeningCount(
       @NotNull @Positive Long variantId,
+      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST) Long branchId,
       @NotNull BigDecimal counted,
       @NotNull @DecimalMin("0") @Digits(integer = 11, fraction = 3) BigDecimal expectedCommitted) {
     Requests.OpeningCount toRequest() {
-      return new Requests.OpeningCount(variantId, counted, expectedCommitted);
+      return new Requests.OpeningCount(
+          variantId, BranchInputs.named(branchId), counted, expectedCommitted);
     }
   }
 

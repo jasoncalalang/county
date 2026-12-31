@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.domain;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -71,7 +72,14 @@ public final class Requests {
    * What was counted of a variant when its product's stock starts to be tracked, and what the
    * person was shown as promised of it.
    */
-  public record OpeningCount(long variantId, BigDecimal counted, BigDecimal expectedCommitted) {}
+  public record OpeningCount(
+      long variantId, NamedBranch branch, BigDecimal counted, BigDecimal expectedCommitted) {}
+
+  /**
+   * The branch a request names, or none for the business's first. For one release: the dashboard
+   * of the release before names none, and once a business can have two every stock write has to.
+   */
+  public record NamedBranch(Optional<Long> id) {}
 
   /** Stock moved by hand: the reason as it was sent, a quantity above 0 and a note, null for none. */
   public record Adjustment(String reason, BigDecimal quantity, String note, UUID idempotencyKey) {}

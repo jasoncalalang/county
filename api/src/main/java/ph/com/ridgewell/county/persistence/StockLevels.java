@@ -57,6 +57,13 @@ public class StockLevels {
 
   @Inject StockLots lots;
 
+  /** What names a level: a variant at a branch. */
+  record Place(long variantId, long branchId) {
+    static Place of(StockLevel level) {
+      return new Place(level.variantId, level.branchId);
+    }
+  }
+
   /**
    * The levels of these variants at a branch of the business, held for writing by ascending id: the
    * last lock of a transaction. What is on hand is read here as it is locked, so a level is never

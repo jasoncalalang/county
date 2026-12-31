@@ -15,6 +15,7 @@ import ph.com.ridgewell.county.domain.Results;
 
 @ApplicationScoped
 public class SettingsPreviews {
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject DeliverySchedule schedule;
   @Inject Tenants tenants;
@@ -22,7 +23,7 @@ public class SettingsPreviews {
   /**
    * What the settings page shows for unsaved values: the delivery date of an order placed now and
    * the cut-off that applies today. No business is required; a caller with one, owner or staff,
-   * gets its weekday cut-offs and days without delivery applied to the values.
+   * gets the weekday cut-offs and days without delivery of its first branch applied to the values.
    */
   @Transactional
   public Results.SettingsPreview preview(
@@ -44,7 +45,7 @@ public class SettingsPreviews {
     DeliveryCalendar calendar =
         tenants
             .member(subject)
-            .map(caller -> schedule.of(caller.tenantId(), time, weekdays, now))
+            .map(caller -> schedule.of(branches.first(caller.tenantId()), time, weekdays, now))
             .orElseGet(() -> DeliverySchedule.plain(time, weekdays));
     return new Results.SettingsPreview(
         calendar.dateFor(now, Orders.ZONE), calendar.cutoffAt(now, Orders.ZONE), Orders.ZONE.getId());

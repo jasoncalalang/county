@@ -13,7 +13,7 @@ import java.util.Set;
 import ph.com.ridgewell.county.domain.DeliveryCalendar;
 
 /**
- * The one place a business's delivery calendar is read for dating an order (plan PI7): placing,
+ * The one place a branch's delivery calendar is read for dating an order (plan PI7): placing,
  * a quote's estimate, accepting a quote and the price list all ask it.
  */
 @ApplicationScoped
@@ -27,7 +27,7 @@ class DeliverySchedule {
    */
   DeliveryCalendar of(Branch branch, Reseller reseller, Instant now) {
     return calendar(
-        branch.tenantId,
+        branch,
         branch.cutoff,
         DeliveryCalendar.effectiveDays(
             weekdays(branch.deliveryDays), weekdays(reseller.deliveryDays)),
@@ -35,35 +35,38 @@ class DeliverySchedule {
   }
 
   /**
-   * The calendar of a business with another cut-off and other delivery days, such as the unsaved
+   * The calendar of a branch with another cut-off and other delivery days, such as the unsaved
    * values of the settings form: its weekday cut-offs and days without delivery still apply.
    */
-  DeliveryCalendar of(long tenantId, LocalTime cutoff, Integer[] deliveryDays, Instant now) {
-    return calendar(tenantId, cutoff, weekdays(deliveryDays), now);
+  DeliveryCalendar of(Branch branch, LocalTime cutoff, Integer[] deliveryDays, Instant now) {
+    return calendar(branch, cutoff, weekdays(deliveryDays), now);
   }
 
   private static DeliveryCalendar calendar(
-      long tenant, LocalTime cutoff, Set<DayOfWeek> days, Instant now) {
+      Branch branch, LocalTime cutoff, Set<DayOfWeek> days, Instant now) {
     return new DeliveryCalendar(
-        cutoff, cutoffsOf(tenant), days, blackoutsAfter(tenant, Quotes.today(now)));
+        cutoff, cutoffsOf(branch), days, blackoutsAfter(branch, Quotes.today(now)));
   }
 
-  private static Map<DayOfWeek, LocalTime> cutoffsOf(long tenant) {
+  private static Map<DayOfWeek, LocalTime> cutoffsOf(Branch branch) {
     Map<DayOfWeek, LocalTime> cutoffs = new EnumMap<>(DayOfWeek.class);
-    for (CutoffOverride row : CutoffOverride.<CutoffOverride>list("tenantId = ?1", tenant))
+    for (CutoffOverride row :
+        CutoffOverride.<CutoffOverride>list(
+            "tenantId = ?1 and branchId = ?2", branch.tenantId, branch.id))
       cutoffs.put(DayOfWeek.of(row.dayOfWeek), row.cutoff);
     return cutoffs;
   }
 
-  private static Set<LocalDate> blackoutsAfter(long tenant, LocalDate today) {
+  private static Set<LocalDate> blackoutsAfter(Branch branch, LocalDate today) {
     return new HashSet<>(
         DeliveryBlackout.getEntityManager()
             .createQuery(
                 "select b.blackoutDate from DeliveryBlackout b"
-                    + " where b.tenantId = ?1 and b.blackoutDate > ?2",
+                    + " where b.tenantId = ?1 and b.branchId = ?2 and b.blackoutDate > ?3",
                 LocalDate.class)
-            .setParameter(1, tenant)
-            .setParameter(2, today)
+            .setParameter(1, branch.tenantId)
+            .setParameter(2, branch.id)
+            .setParameter(3, today)
             .getResultList());
   }
 

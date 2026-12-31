@@ -24,9 +24,9 @@ import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
- * The owner's delivery calendar (plan PI7): the cut-offs of weekdays that have their own, the
- * days without delivery and a reseller's own delivery days. The tenant comes from the verified
- * subject. A save of the cut-offs or of a day takes the business row for writing before it reads
+ * The delivery calendar of the business's first branch (plan PI7, ADR 0024): the cut-offs of
+ * weekdays that have their own, the days without delivery and a reseller's own delivery days. The
+ * tenant comes from the verified subject. A save of the cut-offs or of a day takes the business row for writing before it reads
  * anything (the only row it locks, ADR 0013), so it waits for a placement or quote that holds the
  * row, and the next one reads what it committed; a save of a reseller's days locks only that
  * reseller. Each reads the clock once, after its lock, and records the change in the audit log.
@@ -34,6 +34,7 @@ import ph.com.ridgewell.county.domain.Results;
 @ApplicationScoped
 public class DeliveryCalendars {
   @Inject AuditLog auditLog;
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject Resellers resellers;
   @Inject Tenants tenants;
@@ -41,7 +42,8 @@ public class DeliveryCalendars {
   /** The calendar as the owner's Settings screen reads it. */
   @Transactional
   public Results.DeliveryCalendar view(String subject) {
-    return calendar(tenants.of(subject).id, Quotes.today(Times.now(clock)));
+    return calendar(
+        branches.first(tenants.caller(subject).tenantId()), Quotes.today(Times.now(clock)));
   }
 
   /** Replaces every weekday cut-off; a weekday given twice is refused on {@code cutoffs}. */
@@ -54,20 +56,21 @@ public class DeliveryCalendars {
     for (var cutoff : cutoffs)
       if (byDay.put(cutoff.day(), LocalTime.parse(cutoff.cutoff())) != null)
         throw Refusal.field("cutoffs", "Give each day one cut-off");
-    long tenant = caller.tenantId();
+    var branch = branches.first(caller.tenantId());
     LocalDate today = Quotes.today(now);
-    var before = calendar(tenant, today);
-    CutoffOverride.delete("tenantId = ?1", tenant);
+    var before = calendar(branch, today);
+    CutoffOverride.delete("tenantId = ?1 and branchId = ?2", branch.tenantId, branch.id);
     byDay.forEach(
         (day, time) -> {
           var row = new CutoffOverride();
-          row.tenantId = tenant;
+          row.tenantId = branch.tenantId;
+          row.branchId = branch.id;
           row.dayOfWeek = day;
           row.cutoff = time;
           row.persist();
         });
     CutoffOverride.flush();
-    var after = calendar(tenant, today);
+    var after = calendar(branch, today);
     auditLog.recordIfChanged(
         caller,
         now,
@@ -94,13 +97,17 @@ public class DeliveryCalendars {
       case TOO_FAR -> throw Refusal.field("date", "Choose a day within the next two years");
       case ALLOWED -> {}
     }
-    long tenant = caller.tenantId();
+    var branch = branches.first(caller.tenantId());
     var existing =
         DeliveryBlackout.<DeliveryBlackout>find(
-                "tenantId = ?1 and blackoutDate = ?2", tenant, day)
+                "tenantId = ?1 and branchId = ?2 and blackoutDate = ?3",
+                branch.tenantId,
+                branch.id,
+                day)
             .firstResultOptional();
     var row = existing.orElseGet(DeliveryBlackout::new);
-    row.tenantId = tenant;
+    row.tenantId = branch.tenantId;
+    row.branchId = branch.id;
     row.blackoutDate = day;
     row.label = label == null ? "" : label.trim();
     if (existing.isEmpty()) row.persist();
@@ -111,7 +118,7 @@ public class DeliveryCalendars {
         Audit.Action.DELIVERY_BLACKOUT_SET,
         Audit.Target.business(),
         existing.isEmpty() ? AuditChanges.blackoutSet(day) : List.of());
-    return calendar(tenant, today);
+    return calendar(branch, today);
   }
 
   /**
@@ -124,8 +131,13 @@ public class DeliveryCalendars {
     tenants.locked(caller);
     Instant now = Times.now(clock);
     LocalDate day = Orders.date(date);
+    var branch = branches.first(caller.tenantId());
     if (day.isBefore(Quotes.today(now))
-        || DeliveryBlackout.delete("tenantId = ?1 and blackoutDate = ?2", caller.tenantId(), day)
+        || DeliveryBlackout.delete(
+                "tenantId = ?1 and branchId = ?2 and blackoutDate = ?3",
+                branch.tenantId,
+                branch.id,
+                day)
             == 0) throw Refusal.notFound();
     auditLog.recordIfChanged(
         caller,
@@ -136,18 +148,18 @@ public class DeliveryCalendars {
   }
 
   /**
-   * Limits a reseller to these of the business's delivery days, stored ascending; none clears
-   * them. Locks only the reseller (the first lock, ADR 0013): the business is read without one,
+   * Limits a reseller to these of the branch's delivery days, stored ascending; none clears
+   * them. Locks only the reseller (the first lock, ADR 0013): the branch is read without one,
    * so a save never waits for a placement. A reseller of another business is 404.
    */
   @Transactional
   public Results.Reseller saveResellerDays(String subject, long resellerId, Set<Integer> days) {
     var caller = tenants.caller(subject);
-    Business business = Business.findById(caller.tenantId());
     var reseller =
         Reseller.inTenant(caller.tenantId(), resellerId, PESSIMISTIC_WRITE)
             .orElseThrow(Refusal::notFound);
-    if (!Arrays.asList(business.deliveryDays).containsAll(days))
+    var branch = branches.first(caller.tenantId());
+    if (!Arrays.asList(branch.deliveryDays).containsAll(days))
       throw Refusal.field("deliveryDays", "Choose from the days you deliver");
     var before = resellers.view(reseller, null);
     reseller.deliveryDays = days.stream().sorted().toArray(Integer[]::new);
@@ -166,13 +178,23 @@ public class DeliveryCalendars {
    * The cut-offs by weekday, and the days without delivery from today on by date, each with the
    * count of the business's placed and confirmed orders due on it.
    */
-  private static Results.DeliveryCalendar calendar(long tenant, LocalDate today) {
+  private static Results.DeliveryCalendar calendar(Branch branch, LocalDate today) {
     List<DeliveryBlackout> days =
         DeliveryBlackout.list(
-            "tenantId = ?1 and blackoutDate >= ?2", Sort.by("blackoutDate"), tenant, today);
-    Map<LocalDate, Long> open = openOrders(tenant, days.stream().map(d -> d.blackoutDate).toList());
+            "tenantId = ?1 and branchId = ?2 and blackoutDate >= ?3",
+            Sort.by("blackoutDate"),
+            branch.tenantId,
+            branch.id,
+            today);
+    Map<LocalDate, Long> open =
+        openOrders(branch.tenantId, days.stream().map(d -> d.blackoutDate).toList());
     return new Results.DeliveryCalendar(
-        CutoffOverride.<CutoffOverride>list("tenantId = ?1", Sort.by("dayOfWeek"), tenant).stream()
+        CutoffOverride.<CutoffOverride>list(
+                "tenantId = ?1 and branchId = ?2",
+                Sort.by("dayOfWeek"),
+                branch.tenantId,
+                branch.id)
+            .stream()
             .map(row -> new Results.DayCutoff(row.dayOfWeek, row.cutoff))
             .toList(),
         days.stream()

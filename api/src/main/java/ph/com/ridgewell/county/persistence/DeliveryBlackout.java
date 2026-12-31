@@ -5,8 +5,8 @@ import jakarta.persistence.*;
 import java.time.LocalDate;
 
 /**
- * A date on which a business delivers nothing (plan PI7), with the owner's optional note. One row
- * per date in a business; the note is the owner's and never reaches a reseller.
+ * A date on which a branch delivers nothing (plan PI7), with the owner's optional note. One row per
+ * date in a branch; the note is the owner's and never reaches a reseller.
  */
 @Entity
 @Table(name = "delivery_blackout")
@@ -17,6 +17,9 @@ public class DeliveryBlackout extends PanacheEntityBase {
 
   @Column(name = "tenant_id")
   public long tenantId;
+
+  @Column(name = "branch_id")
+  public long branchId;
 
   @Column(name = "blackout_date")
   public LocalDate blackoutDate;

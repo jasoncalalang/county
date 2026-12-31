@@ -24,6 +24,7 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.domain.Requests;
 
 /**
  * Keeps the owner resources and services split by area, and every owner resource behind
@@ -717,7 +718,8 @@ class ResourceStructureTest {
   void theOwnersServiceDoesNotReadSettingsThroughTheSaveOverload() {
     List<String> overloads =
         publicMethods(load(PERSISTENCE + "Owners")).stream()
-            .filter(m -> m.getName().equals("settings") && m.getParameterCount() == 2)
+            .filter(m -> m.getName().equals("settings"))
+            .filter(m -> List.of(m.getParameterTypes()).contains(Requests.Settings.class))
             .map(Method::toGenericString)
             .toList();
     assertEquals(List.of(), overloads);

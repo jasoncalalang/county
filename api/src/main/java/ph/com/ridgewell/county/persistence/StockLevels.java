@@ -27,15 +27,23 @@ import ph.com.ridgewell.county.domain.StockRules;
  */
 @ApplicationScoped
 public class StockLevels {
-  /** The lines {@code l} of open orders {@code o} of the business that hold these variants. */
-  static final String HOLDING =
+  private static final String ORDERED =
       " from OrderLine l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
-          + ProductVariant.OF_ORDER_LINE
-          + " where l.tenantId = :tenant and v.id in :variants and o.status in :holding";
+          + ProductVariant.OF_ORDER_LINE;
 
+  /** The lines {@code l} of open orders {@code o} of the business that hold these variants. */
+  static final String HOLDING =
+      ORDERED + " where l.tenantId = :tenant and v.id in :variants and o.status in :holding";
+
+  /** An order holds the goods of the branch it is at. */
   private static final String COMMITTED =
-      "select v.id, sum(l.baseQuantity)" + HOLDING + " group by v.id";
+      "select h.id, sum(l.baseQuantity)"
+          + ORDERED
+          + " join StockLevel h on h.tenantId = v.tenantId and h.variantId = v.id"
+          + " and h.branchId = o.branchId"
+          + " where l.tenantId = :tenant and h.id in :levels and o.status in :holding"
+          + " group by h.id";
 
   private static final String OF_ORDER =
       "select v.id, sum(l.baseQuantity) from OrderLine l"
@@ -259,19 +267,19 @@ public class StockLevels {
   }
 
   /**
-   * What the placed and confirmed orders of the business hold of each of these variants, in the
-   * base unit; a variant none of them holds is not in it.
+   * What the placed and confirmed orders of the business hold of each of these levels, by its id
+   * and in the base unit; a level none of them holds is not in it.
    */
-  Map<Long, BigDecimal> committed(long tenantId, Collection<Long> variants) {
+  Map<Long, BigDecimal> committed(long tenantId, Collection<StockLevel> levels) {
     return sums(
         OrderLine.getEntityManager()
             .createQuery(COMMITTED, Object[].class)
             .setParameter("tenant", tenantId)
-            .setParameter("variants", variants)
+            .setParameter("levels", levels.stream().map(level -> level.id).toList())
             .setParameter("holding", SalesOrder.OPEN));
   }
 
-  /** The rows of a query for a variant's id and a sum, by that id. */
+  /** The rows of a query for an id and a sum, by that id. */
   static Map<Long, BigDecimal> sums(TypedQuery<Object[]> query) {
     Map<Long, BigDecimal> sums = new HashMap<>();
     for (Object[] row : query.getResultList()) sums.put((Long) row[0], (BigDecimal) row[1]);

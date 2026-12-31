@@ -22,6 +22,10 @@ public class StockLevel extends PanacheEntityBase {
   @Column(name = "variant_id")
   public long variantId;
 
+  /** Where these goods are (ADR 0024). */
+  @Column(name = "branch_id")
+  public long branchId;
+
   /** Less than nothing after a delivery of more than was counted. */
   @Column(name = "on_hand")
   public BigDecimal onHand;

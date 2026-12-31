@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
@@ -57,7 +58,7 @@ public class Stock {
     var counted = counted(product, counts);
     if (product.stockTracked) throw Refusal.conflict("Stock is already tracked");
     var held = levels.held(product.tenantId, counted.keySet());
-    checkPromised(product.tenantId, counts);
+    checkPromised(product.tenantId, held, counts);
     Instant at = Times.now(clock);
     product.stockTracked = true;
     for (var level : held)
@@ -201,13 +202,18 @@ public class Stock {
   }
 
   /** Under the levels a delivery needs too, so what is promised cannot fall before the commit. */
-  private void checkPromised(long tenantId, List<Requests.OpeningCount> counts) {
-    var promised =
-        levels.committed(tenantId, counts.stream().map(Requests.OpeningCount::variantId).toList());
-    for (var count : counts)
+  private void checkPromised(
+      long tenantId, List<StockLevel> held, List<Requests.OpeningCount> counts) {
+    var expected =
+        counts.stream()
+            .collect(
+                Collectors.toMap(
+                    Requests.OpeningCount::variantId, Requests.OpeningCount::expectedCommitted));
+    var promised = levels.committed(tenantId, held);
+    for (var level : held)
       if (promised
-              .getOrDefault(count.variantId(), BigDecimal.ZERO)
-              .compareTo(count.expectedCommitted())
+              .getOrDefault(level.id, BigDecimal.ZERO)
+              .compareTo(expected.get(level.variantId))
           != 0) throw Refusal.conflict("Orders changed while you were counting");
   }
 

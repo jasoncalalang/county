@@ -175,7 +175,7 @@ public class DeliveryCalendars {
 
   /**
    * The cut-offs by weekday, and the days without delivery from today on by date, each with the
-   * count of the business's placed and confirmed orders due on it.
+   * count of the branch's placed and confirmed orders due on it.
    */
   private static Results.DeliveryCalendar calendar(Branch branch, LocalDate today) {
     List<DeliveryBlackout> days =
@@ -186,7 +186,7 @@ public class DeliveryCalendars {
             branch.id,
             today);
     Map<LocalDate, Long> open =
-        openOrders(branch.tenantId, days.stream().map(d -> d.blackoutDate).toList());
+        openOrders(branch, days.stream().map(d -> d.blackoutDate).toList());
     return new Results.DeliveryCalendar(
         CutoffOverride.<CutoffOverride>list(
                 "tenantId = ?1 and branchId = ?2",
@@ -201,19 +201,20 @@ public class DeliveryCalendars {
             .toList());
   }
 
-  /** How many placed and confirmed orders of the business are due on each of these dates. */
-  private static Map<LocalDate, Long> openOrders(long tenant, List<LocalDate> dates) {
+  /** How many placed and confirmed orders of the branch are due on each of these dates. */
+  private static Map<LocalDate, Long> openOrders(Branch branch, List<LocalDate> dates) {
     Map<LocalDate, Long> counts = new HashMap<>();
     if (dates.isEmpty()) return counts;
     for (Object[] row :
         SalesOrder.getEntityManager()
             .createQuery(
                 "select o.deliveryDate, count(o) from SalesOrder o where o.tenantId = ?1"
-                    + " and o.deliveryDate in ?2 and o.status in ?3 group by o.deliveryDate",
+                    + " and o.branchId = ?2 and o.deliveryDate in ?3 and o.status in ?4 group by o.deliveryDate",
                 Object[].class)
-            .setParameter(1, tenant)
-            .setParameter(2, dates)
-            .setParameter(3, SalesOrder.OPEN)
+            .setParameter(1, branch.tenantId)
+            .setParameter(2, branch.id)
+            .setParameter(3, dates)
+            .setParameter(4, SalesOrder.OPEN)
             .getResultList()) counts.put((LocalDate) row[0], (Long) row[1]);
     return counts;
   }

@@ -48,7 +48,7 @@ public class StockLists {
           + "), 0) - coalesce((select sum(line.baseQuantity) from OrderLine line join SalesOrder o on o.tenantId ="
           + " line.tenantId and o.id = line.orderId join SellingUnit sold on sold.tenantId ="
           + " line.tenantId and sold.id = line.sellingUnitId where line.tenantId = v.tenantId and"
-          + " sold.variantId = v.id and o.status in :holding), 0) <= s.reorderPoint";
+          + " sold.variantId = v.id and o.branchId = s.branchId and o.status in :holding), 0) <= s.reorderPoint";
   private static final String AFTER =
       " and (p.id > :keyProduct or p.id = :keyProduct and v.id > :keyVariant)";
   private static final String ORDER = " order by p.id, v.id";
@@ -177,7 +177,8 @@ public class StockLists {
 
   private List<Results.StockRow> rows(long tenant, List<Object[]> read, LocalDate today) {
     var variants = read.stream().map(row -> ((ProductVariant) row[0]).id).toList();
-    var committed = levels.committed(tenant, variants);
+    var committed =
+        levels.committed(tenant, read.stream().map(row -> (StockLevel) row[3]).toList());
     var inLots = lots.inLots(tenant, variants);
     var expired = lots.expired(tenant, variants, today);
     var onOrder = receiving.onOrder(tenant, variants);
@@ -185,12 +186,13 @@ public class StockLists {
         .map(
             row -> {
               var variant = (ProductVariant) row[0];
+              var level = (StockLevel) row[3];
               return row(
                   variant,
                   (Product) row[1],
                   (String) row[2],
-                  (StockLevel) row[3],
-                  committed.getOrDefault(variant.id, BigDecimal.ZERO),
+                  level,
+                  committed.getOrDefault(level.id, BigDecimal.ZERO),
                   inLots.getOrDefault(variant.id, BigDecimal.ZERO),
                   expired.getOrDefault(variant.id, BigDecimal.ZERO),
                   onOrder.getOrDefault(variant.id, BigDecimal.ZERO));

@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { PurchaseOrderRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { beforePurchasing, PURCHASE_FILTERS, PURCHASE_STATUS_LABEL, purchaseFilter, purchaseTitle } from "@/lib/dashboard/purchase-orders";
+import { beforePurchasing, PURCHASE_FILTERS, PURCHASE_STATUS_LABEL, purchaseAt, purchaseFilter } from "@/lib/dashboard/purchase-orders";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { formatMoney, formatShortDate, manilaDate } from "@/lib/format";
 import { PurchaseBadge } from "../../_components/badges";
@@ -98,7 +98,8 @@ function PurchaseOrders() {
 }
 
 function Rows({ rows }: { rows: PurchaseOrderRowView[] }) {
-  const link = ({ id, number }: PurchaseOrderRowView) => <Link href={`/stock/purchase-orders/${id}`}>{purchaseTitle(number)}</Link>;
+  const { branches } = useShell();
+  const link = (row: PurchaseOrderRowView) => <Link href={`/stock/purchase-orders/${row.id}`}>{purchaseAt(row, branches)}</Link>;
   return (
     <>
       <div className={ui.tableWrap}>
@@ -118,7 +119,7 @@ function Rows({ rows }: { rows: PurchaseOrderRowView[] }) {
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
-                <td>{link(row)}</td>
+                <td className={ui.note}>{link(row)}</td>
                 <td className={ui.note}>{row.supplierName}</td>
                 <td>{written(row)}</td>
                 <td>{expected(row)}</td>

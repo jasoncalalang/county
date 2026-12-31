@@ -13,6 +13,7 @@ import type { Verbs } from "./api";
 import { atBranchText } from "./branches";
 import { sendSave, type Conflict } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { listPath } from "./paging";
 import { stockName, stockRowKey } from "./stock";
 
 // The forms that change stock on hand (plan PI11): what each reads and sends, the key a save keeps
@@ -180,10 +181,9 @@ export function saveKey(newKey: () => string): SaveKey {
   };
 }
 
-export function stockOf(api: Pick<Verbs, "get">, productId: number, branchId?: number): Promise<ProductStockView> {
-  void branchId;
-  return api.get<ProductStockView>(`/products/${productId}/stock`);
-}
+/** The stock of a product at a branch, a closed one too, or at every open one. */
+export const stockOf = (api: Pick<Verbs, "get">, productId: number, branchId?: number): Promise<ProductStockView> =>
+  api.get<ProductStockView>(listPath(`/products/${productId}/stock`, { branchId }));
 
 export function saveAdjustment(api: StockApi, key: SaveKey, stock: ProductStockView, row: StockRowView, input: Unkeyed<StockAdjustmentInput>) {
   return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${row.id}/adjustments`, { ...input, ...atBranch(stock, row) }, ofVariant(api, stock, row));

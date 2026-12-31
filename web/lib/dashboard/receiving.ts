@@ -2,6 +2,7 @@ import type { BranchView, LotCorrectionInput, PurchaseOrderView, PurchaseProgres
 import { lineName } from "../items";
 import type { Verbs } from "./api";
 import { auditActor } from "./audit";
+import { atBranchText } from "./branches";
 import { sendSave } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { lotName } from "./lots";
@@ -192,10 +193,8 @@ const MOVED = "Received so far changed since you opened this, or an earlier save
 const movedSince = (shown: ReceivingView, now: ReceivingView | null): boolean => Boolean(now?.lines.some(({ id, received }) => shown.lines.find((line) => line.id === id)?.received !== received));
 
 /** What the button and the dialog of a purchase order say: where the goods are booked, too. */
-export function receiveTitle(order: Pick<ReceivingRowView, "number" | "branchId">, branches: BranchView[]): string {
-  void [order, branches];
-  throw new Error("Not built");
-}
+export const receiveTitle = (order: Pick<ReceivingRowView, "number" | "branchId">, branches: BranchView[]): string =>
+  atBranchText(`Receive ${purchaseTitle(order.number).toLowerCase()}`, branches, order);
 
 export const receivingPath = (id: number): string => `/receiving/${id}`;
 

@@ -111,12 +111,8 @@ export function calendarAt(branches: BranchView[], { branchId }: AtBranch, busin
 
 /** The branch a page of one place is of: the chosen one, else the first. Null while there is one, and nothing to say which. */
 export function branchShown(branches: BranchView[], text: string | null): BranchView | null {
-  void [branches, text];
-  throw new Error("Not built");
+  return chosenBranch(branches, text) ?? (showBranches(branches) ? branches[0] : null);
 }
 
 /** Whether it is known to be closed: nothing moves there any more. */
-export function isClosed(branches: BranchView[], of: AtBranch): boolean {
-  void [branches, of];
-  throw new Error("Not built");
-}
+export const isClosed = (branches: BranchView[], { branchId }: AtBranch): boolean => branches.some(({ id, active }) => id === branchId && !active);

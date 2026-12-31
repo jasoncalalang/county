@@ -44,10 +44,8 @@ export function rowActions({ lotsTracked }: Pick<StockRowView, "lotsTracked">, o
 }
 
 /** Where a variant tracked by lot receives: on its own page, beside its lots. Null for any other. */
-export function receivePath(row: Pick<StockRowView, "id" | "productId" | "branchId" | "lotsTracked">, branches: BranchView[] = []): string | null {
-  void branches;
-  return row.lotsTracked ? stockPath(row) : null;
-}
+export const receivePath = (row: Pick<StockRowView, "id" | "productId" | "branchId" | "lotsTracked">, branches: BranchView[] = []): string | null =>
+  row.lotsTracked ? stockPath(row, branches) : null;
 
 /** The days ahead that the expiring list may look. */
 export const EXPIRING_DAYS = [7, 30, 60, 90];

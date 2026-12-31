@@ -4,12 +4,12 @@ import { useCallback, useState } from "react";
 import type { ReceivingRowView, ReceivingView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
-import { purchaseTitle } from "@/lib/dashboard/purchase-orders";
-import { overText, receivingPath } from "@/lib/dashboard/receiving";
+import { overText, receiveTitle, receivingPath } from "@/lib/dashboard/receiving";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { Dialog, DialogNotice } from "./dialog";
 import { PurchaseReceipts } from "./purchase-receipts";
 import { ReceiveForm } from "./receive-form";
+import { useShell } from "./shell";
 
 interface Props {
   /** The purchase order, or null while the dialog is closed. */
@@ -19,8 +19,9 @@ interface Props {
 }
 
 export function ReceiveDialog({ order, onClose }: Props) {
+  const { branches } = useShell();
   return (
-    <Dialog open={order !== null} title={order ? `Receive ${purchaseTitle(order.number).toLowerCase()}` : ""} onClose={onClose}>
+    <Dialog open={order !== null} title={order ? receiveTitle(order, branches) : ""} onClose={onClose}>
       {order && <Loaded id={order.id} onClose={onClose} />}
     </Dialog>
   );

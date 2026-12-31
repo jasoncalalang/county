@@ -8,9 +8,11 @@ import type { useRows } from "@/lib/dashboard/use-rows";
 import { formatShortMoment } from "@/lib/format";
 import ui from "../../ui.module.css";
 import { LoadMore } from "./load-more";
+import { useShell } from "./shell";
 
 /** Nothing until the runs are read: an API release before them has no list, and takes none. */
 export function MadeList({ runs, onOther }: { runs: ReturnType<typeof useRows<ProductionRecordRowView>>; onOther: () => void }) {
+  const { branches } = useShell();
   if (runs.rows === null) return null;
   return (
     <section className={`${ui.report} ${ui.noPrint}`} aria-labelledby="made-list">
@@ -25,7 +27,7 @@ export function MadeList({ runs, onOther }: { runs: ReturnType<typeof useRows<Pr
       {runs.rows.length === 0 && <p>Nothing was recorded yet.</p>}
       <ul className={ui.sellingUnits}>
         {runs.rows.map((run) => {
-          const { what, forDay, who } = madeLine(run);
+          const { what, forDay, who } = madeLine(run, branches);
           return (
             <li key={run.id}>
               <Link href={runPath(run.id)}>{what}</Link>

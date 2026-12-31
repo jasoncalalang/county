@@ -41,7 +41,7 @@ interface Props {
 
 export function MadeForm({ recipe: opened, products, start, forDate, branchId, onClose }: Props) {
   const api = useApi();
-  const { toast } = useShell();
+  const { branches, toast } = useShell();
   const [key] = useState(() => saveKey(() => crypto.randomUUID()));
   const [recipe, setRecipe] = useState(opened);
   const [draft, setDraft] = useState(() => madeDraft(opened, start.produced));
@@ -71,7 +71,7 @@ export function MadeForm({ recipe: opened, products, start, forDate, branchId, o
       case "changed":
         return setRecipe(save.recipe);
       case "saved":
-        toast(`Recorded ${madeLine(save.run).what}`);
+        toast(`Recorded ${madeLine(save.run, branches).what}`);
         return onClose();
     }
   }

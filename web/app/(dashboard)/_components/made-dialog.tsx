@@ -1,7 +1,7 @@
 "use client";
 // Records what was made of a variant (plan PI13): its recipe, what else can go in and what is left of it to make are read when it opens.
 import { useCallback, useState } from "react";
-import type { ProductView } from "@/lib/api-types";
+import type { BranchView, ProductView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { pickBranch, startingBranch } from "@/lib/dashboard/branches";
 import { hasStatus } from "@/lib/dashboard/errors";
@@ -27,32 +27,34 @@ export interface ToMake {
 }
 
 interface FormProps {
+  /** The branch the page is of, which the form starts on. */
+  on?: BranchView | null;
   /** Saved or not: the dialog goes and what is behind it is read again, for a run may be kept whose answer was lost. */
   onClose: () => void;
 }
 
 /** Records a row of the day, or is closed for null. */
-export function MadeDialog({ toMake, onClose }: FormProps & { toMake: ToMake | null }) {
+export function MadeDialog({ toMake, on, onClose }: FormProps & { toMake: ToMake | null }) {
   return (
     <Dialog open={toMake !== null} title={`Made: ${toMake?.name}`} onClose={onClose}>
-      {toMake && <AtBranch onClose={onClose}>{(branchId) => <Loaded key={branchId} toMake={toMake} branchId={branchId} onClose={onClose} />}</AtBranch>}
+      {toMake && <AtBranch on={on} onClose={onClose}>{(branchId) => <Loaded key={branchId} toMake={toMake} branchId={branchId} onClose={onClose} />}</AtBranch>}
     </Dialog>
   );
 }
 
 /** Records what the day does not list, a sauce or stock for later: it is for no day. */
-export function MadeOtherDialog({ open, onClose }: FormProps & { open: boolean }) {
+export function MadeOtherDialog({ open, on, onClose }: FormProps & { open: boolean }) {
   return (
     <Dialog open={open} title="Make something else" onClose={onClose}>
-      {open && <AtBranch onClose={onClose}>{(branchId) => <Other branchId={branchId} onClose={onClose} />}</AtBranch>}
+      {open && <AtBranch on={on} onClose={onClose}>{(branchId) => <Other branchId={branchId} onClose={onClose} />}</AtBranch>}
     </Dialog>
   );
 }
 
 /** Where it is made comes first, once there is a choice: what is left to make and what is on hand are of that branch. */
-function AtBranch({ onClose, children }: FormProps & { children: (branchId?: number) => React.ReactNode }) {
+function AtBranch({ on, onClose, children }: FormProps & { children: (branchId?: number) => React.ReactNode }) {
   const { branches } = useShell();
-  const [picked, setPicked] = useState(() => startingBranch(branches));
+  const [picked, setPicked] = useState(() => startingBranch(branches, on));
   const at = pickBranch(branches, picked);
   return (
     <>

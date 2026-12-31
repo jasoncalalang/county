@@ -1,6 +1,7 @@
 import type { BranchView, ProductionIngredientView, ProductionRunView, ProductView, RecipeInput, RecipeLineView, RecipeView } from "../api-types";
 import { lineName } from "../items";
 import { takesFractions } from "../quantity";
+import { branchChoices } from "./branches";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { listPath, type Get } from "./paging";
 import { amountMessage, readAmount } from "./stock-forms";
@@ -181,11 +182,11 @@ export function stockText({ onHand, expired }: { onHand?: number | null; expired
   return expired ? `${onHand} on hand, ${expired} expired` : `${onHand} on hand`;
 }
 
-/** "needs 20 kg, 15 on hand, short by 5" */
+/** "needs 20 kg, 15 on hand, short by 5"; only what is needed when the day is of every branch, and so of no stock. */
 export function ingredientText(ingredient: ProductionIngredientView, everyBranch = false): string {
-  void everyBranch;
   const { unit, needed, shortBy } = ingredient;
-  return [`needs ${needed} ${unit}`, stockText(ingredient) ?? "not tracked", ...(shortBy ? [`short by ${shortBy}`] : [])].join(", ");
+  const stock = stockText(ingredient) ?? (everyBranch ? null : "not tracked");
+  return [`needs ${needed} ${unit}`, stock, shortBy ? `short by ${shortBy}` : null].filter(Boolean).join(", ");
 }
 
 /** What the day takes, with the rows still to make that it leaves out for want of a recipe; null when there is nothing to show. */
@@ -197,6 +198,5 @@ export function ingredientsOfDay({ ingredients, lines }: ProductionRunView): { n
 
 /** What the day says in place of its stock while it is of every branch; null when its figures are of one. */
 export function chooseFirst(branches: BranchView[], at: BranchView | null): string | null {
-  void [branches, at];
-  throw new Error("Not built");
+  return at === null && branchChoices(branches).length > 1 ? "Choose a branch to see what is on hand and what is short." : null;
 }

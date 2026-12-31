@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { PurchaseOrderView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
-import { purchaseTitle } from "@/lib/dashboard/purchase-orders";
+import { purchaseAt } from "@/lib/dashboard/purchase-orders";
 import { cancelPurchase, closePurchase, orderPurchase, type PurchaseMove } from "@/lib/dashboard/purchase-saves";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { PurchaseBadge } from "../../../_components/badges";
@@ -33,7 +33,7 @@ export default function PurchaseOrderPage() {
 function PurchaseOrder() {
   const { id } = useParams<{ id: string }>();
   const api = useApi();
-  const { business, toast } = useShell();
+  const { branches, business, toast } = useShell();
   const [ending, setEnding] = useState<PurchaseEnding | null>(null);
   const [busy, setBusy] = useState(false);
   /** Why the last thing asked was not done. */
@@ -74,7 +74,7 @@ function PurchaseOrder() {
         </Link>
         <div className={ui.pageHeader}>
           <div className={ui.badges}>
-            <h1 className={ui.title}>{purchaseTitle(order.number)}</h1>
+            <h1 className={ui.title}>{purchaseAt(order, branches)}</h1>
             <PurchaseBadge status={order.status} />
           </div>
           {!draft && <PurchaseActions order={order} busy={busy} onAsk={setEnding} />}

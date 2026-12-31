@@ -7,8 +7,9 @@ import type { OrderCountsView, ProductionRecordRowView, ProductionRunView } from
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
 import { confirmedFooter, runRowKey } from "@/lib/dashboard/orders";
-import { beforeRuns, canBeMade, madeText } from "@/lib/dashboard/production";
-import { stockText } from "@/lib/dashboard/recipes";
+import { listPath } from "@/lib/dashboard/paging";
+import { beforeRuns, canBeMade, madeText, printedDay } from "@/lib/dashboard/production";
+import { chooseFirst, stockText } from "@/lib/dashboard/recipes";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { formatLongDate, formatShortDate } from "@/lib/format";
@@ -21,6 +22,7 @@ import { MadeRun } from "../_components/made-run";
 import { Placeholder, useShell } from "../_components/shell";
 import { useAsked } from "../_components/use-asked";
 import { useBranchCalendar } from "../_components/use-branch-calendar";
+import { useBranchFilter } from "../_components/use-branch-filter";
 import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
 
@@ -60,22 +62,25 @@ export default function ProductionRunPage() {
 
 function Day() {
   const api = useApi();
-  const { business, toast } = useShell();
-  const calendar = useBranchCalendar();
-  const [date, setDate] = useDeliveryDate(calendar);
+  const { branches, business, toast } = useShell();
+  const { chosen, select } = useBranchFilter();
+  const branchId = chosen?.id;
+  const calendar = useBranchCalendar(chosen);
+  const [date, setDate] = useDeliveryDate(calendar, branchId);
 
   const fetchRun = useCallback(async () => {
     const [run, counts] = await Promise.all([
-      api.get<ProductionRunView>(`/production-run?date=${date}`),
-      loadCounts<OrderCountsView>(api.get, "/orders/counts", { date }),
+      api.get<ProductionRunView>(listPath("/production-run", { date, branchId })),
+      // The counts are of every branch's orders: under one branch's day they would say too much.
+      branchId === undefined ? loadCounts<OrderCountsView>(api.get, "/orders/counts", { date }) : null,
     ]);
-    return { run, counts };
-  }, [api, date]);
+    return { run, counts, branchId };
+  }, [api, date, branchId]);
   const { data: loaded, reload } = useLoad(fetchRun, {
     enabled: Boolean(date) && api.ready,
     onError: () => toast("Could not load the production run, try again", "error"),
   });
-  const runs = useRows<ProductionRecordRowView>(api.get, "/production-runs", {}, {
+  const runs = useRows<ProductionRecordRowView>(api.get, "/production-runs", { branchId }, {
     enabled: api.ready,
     onError: (error) => !beforeRuns(error) && toast("Could not load what was made, try again", "error"),
   });
@@ -85,14 +90,16 @@ function Day() {
   };
   const row = useAsked<ToMake>(readAgain);
   const other = useAsked<true>(readAgain);
-  const run = loaded?.run ?? null;
+  // The day read before another branch was chosen is not that branch's.
+  const run = loaded && loaded.branchId === branchId ? loaded.run : null;
+  const askBranch = chooseFirst(branches, chosen);
   const footer = confirmedFooter(loaded?.counts ?? null);
   const unconfirmed = run?.unconfirmedCount ?? 0;
 
   return (
     <>
       <p className={ui.printHeader}>
-        {business.name} · Production run · {date && formatLongDate(date)}
+        {printedDay(business.name, date && formatLongDate(date), chosen)}
       </p>
       <div className={`${ui.pageHeader} ${ui.noPrint}`}>
         <h1 className={ui.title}>Production run</h1>
@@ -101,6 +108,7 @@ function Day() {
         </button>
       </div>
       <div className={`${ui.controls} ${ui.noPrint}`}>
+        {select}
         {date && <DatePicker date={date} deliveryDays={calendar.deliveryDays} onChange={setDate} />}
       </div>
 
@@ -116,6 +124,7 @@ function Day() {
               </Link>
             </p>
           )}
+          {askBranch && run.lines.length > 0 && <p className={`${ui.small} ${ui.noPrint}`}>{askBranch}</p>}
           {run.lines.length === 0 ? (
             <div className={ui.empty}>
               <h2 className={ui.heading}>Nothing to make for {formatShortDate(run.date)}</h2>
@@ -145,7 +154,7 @@ function Day() {
                       <tr key={runRowKey(line, position)}>
                         <td>
                           {lineName(line.productName, line.variantLabel)}
-                          <RecordMade line={line} date={run.date} onAsk={row.ask} />
+                          {chosen?.active !== false && <RecordMade line={line} date={run.date} onAsk={row.ask} />}
                         </td>
                         <td>{line.unit}</td>
                         <td className={ui.right}>
@@ -158,15 +167,15 @@ function Day() {
                   </tbody>
                 </table>
               </div>
-              <IngredientsNeeded run={run} />
+              <IngredientsNeeded run={run} everyBranch={askBranch !== null} />
               {footer && <p className={`${ui.small} ${ui.freshness}`}>{footer}</p>}
             </>
           )}
           <MadeList runs={runs} onOther={() => other.ask(true)} />
         </>
       )}
-      <MadeDialog toMake={row.asked} onClose={row.done} />
-      <MadeOtherDialog open={other.asked !== null} onClose={other.done} />
+      <MadeDialog on={chosen} toMake={row.asked} onClose={row.done} />
+      <MadeOtherDialog on={chosen} open={other.asked !== null} onClose={other.done} />
     </>
   );
 }

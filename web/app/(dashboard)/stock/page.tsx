@@ -5,25 +5,28 @@ import Link from "next/link";
 import { useState } from "react";
 import type { StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { branchLabel, showBranches } from "@/lib/dashboard/branches";
 import { receivePath } from "@/lib/dashboard/lots";
 import { isOwner } from "@/lib/dashboard/roles";
-import { beforeStock, lowMark, stockFigures, stockName, stockPath, stockRowKey } from "@/lib/dashboard/stock";
+import { beforeStock, lowMark, stockFigures, stockName, stockPath, stockRowKey, stockTitle } from "@/lib/dashboard/stock";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { Freshness } from "../_components/freshness";
 import { LoadMore } from "../_components/load-more";
 import { StockTabs } from "../_components/section-tabs";
 import { Placeholder, useShell } from "../_components/shell";
 import { useStockActions } from "../_components/stock-actions";
+import { useBranchFilter } from "../_components/use-branch-filter";
 import ui from "../../ui.module.css";
 
 const POLL_MS = 30_000;
 
 export default function StockPage() {
   const api = useApi();
-  const { role } = useShell();
+  const { role, branches } = useShell();
+  const { chosen, select } = useBranchFilter();
   const [lowOnly, setLowOnly] = useState(false);
   const [older, setOlder] = useState(false);
-  const { rows, more, loading, reload, loadMore, loadedAt, failures } = useRows<StockRowView>(api.get, "/stock", { low: lowOnly ? "true" : null }, {
+  const { rows, more, loading, reload, loadMore, loadedAt, failures } = useRows<StockRowView>(api.get, "/stock", { low: lowOnly ? "true" : null, branchId: chosen?.id }, {
     enabled: api.ready,
     pollMs: POLL_MS,
     keyOf: stockRowKey,
@@ -41,6 +44,7 @@ export default function StockPage() {
         </label>
       </div>
       <StockTabs owner={isOwner(role)} />
+      {select}
 
       {rows === null ? (
         older ? (
@@ -55,6 +59,7 @@ export default function StockPage() {
               <thead>
                 <tr>
                   <th scope="col">Product</th>
+                  {showBranches(branches) && <th scope="col">Branch</th>}
                   <th scope="col">Unit</th>
                   <th scope="col">Stock</th>
                   <th scope="col">
@@ -66,8 +71,9 @@ export default function StockPage() {
                 {rows.map((row) => (
                   <tr key={stockRowKey(row)} className={row.active ? undefined : ui.inactiveRow}>
                     <td>
-                      <Link href={stockPath(row)}>{stockName(row)}</Link>
+                      <Link href={stockPath(row, branches)}>{stockName(row)}</Link>
                     </td>
+                    {showBranches(branches) && <td className={ui.note}>{branchLabel(branches, row)}</td>}
                     <td>{row.unitName}</td>
                     <td>
                       <Level row={row} />
@@ -82,7 +88,7 @@ export default function StockPage() {
             {rows.map((row) => (
               <li key={stockRowKey(row)}>
                 <strong>
-                  <Link href={stockPath(row)}>{stockName(row)}</Link>
+                  <Link href={stockPath(row, branches)}>{stockTitle(row, branches)}</Link>
                 </strong>
                 <div>
                   <Level row={row} />
@@ -113,7 +119,8 @@ export default function StockPage() {
 
 /** A variant tracked by lot receives on its own page, where its lots are. */
 function Receive({ row }: { row: StockRowView }) {
-  const path = receivePath(row);
+  const { branches } = useShell();
+  const path = receivePath(row, branches);
   return (
     path && (
       <Link href={path} className={ui.textButton}>

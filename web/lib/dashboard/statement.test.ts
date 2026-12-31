@@ -25,6 +25,10 @@ describe("the statement's words", () => {
       ["lib", "dashboard", "payments.ts"],
       ["lib", "dashboard", "payment-form.ts"],
       ["lib", "dashboard", "orders.ts"],
+      ["app", "(dashboard)", "_components", "badges.tsx"],
+      ["app", "(dashboard)", "_components", "order-actions.tsx"],
+      ["app", "(dashboard)", "_components", "payment-dialog.tsx"],
+      ["app", "(dashboard)", "orders", "[id]", "page.tsx"],
       ["app", "(dashboard)", "reports", "page.tsx"],
       ["app", "(dashboard)", "resellers", "[id]", "statement", "page.tsx"],
     ].map((parts) => join(WEB, ...parts));

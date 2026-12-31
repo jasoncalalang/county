@@ -26,6 +26,7 @@ let quoteUrl = "";
 const nav = (page: Page) => page.getByRole("navigation", { name: "Dashboard" });
 const chip = (page: Page, name: RegExp) =>
   page.getByRole("group", { name: "Filter by status" }).getByRole("button", { name });
+const paymentForm = (page: Page) => page.getByRole("dialog", { name: "Record payment for order #1" });
 
 test("J1.1 signs in and sets up", async ({ browser }) => {
   const visitor = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
@@ -244,14 +245,20 @@ test("J1.7 cancels one order and delivers the other", async () => {
     await expect(owner.getByText("not yet confirmed")).toHaveCount(0);
   });
 
-  await journey.step("Was order 1 paid? Yes", owner, async () => {
+  await journey.step("Deliver order 1", owner, async () => {
     await nav(owner).getByRole("link", { name: "Orders" }).click();
     await row(1).getByRole("button", { name: "Deliver" }).click();
-    await expect(owner.getByRole("dialog", { name: "Was order #1 paid?" })).toBeVisible();
+    await expect(owner.getByRole("dialog", { name: "Deliver order #1?" })).toBeVisible();
   });
 
-  await journey.step("Order 1 delivered and paid", owner, async () => {
-    await owner.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "Yes" }).click();
+  await journey.step("Order 1 delivered, and the form of its payment", owner, async () => {
+    await owner.getByRole("dialog", { name: "Deliver order #1?" }).getByRole("button", { name: "Deliver and record payment" }).click();
+    await expect(paymentForm(owner).getByLabel("Amount")).toHaveValue("1880.00");
+    await paymentForm(owner).getByLabel("Paid by").selectOption("Cash");
+  });
+
+  await journey.step("Order 1 paid", owner, async () => {
+    await paymentForm(owner).getByRole("button", { name: "Record payment" }).click();
     await expect(row(1).getByText("Paid", { exact: true })).toBeVisible();
   });
 

@@ -91,7 +91,7 @@ test("4-6: the reseller orders from the link, and a resubmit is the same order",
   await context.close();
 });
 
-test("7-10: the wholesaler confirms, delivers, marks paid and blocks", async ({ browser }) => {
+test("7-10: the wholesaler confirms, delivers, records the payment and blocks", async ({ browser }) => {
   const page = await signedIn(browser, OWNER);
   await page.goto("/orders");
   const nav = page.getByRole("navigation", { name: "Dashboard" });
@@ -114,9 +114,12 @@ test("7-10: the wholesaler confirms, delivers, marks paid and blocks", async ({ 
 
   await page.getByRole("link", { name: "Orders", exact: true }).click();
   await row.getByRole("button", { name: "Deliver" }).click();
-  await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+  await page.getByRole("dialog", { name: "Deliver order #1?" }).getByRole("button", { name: "Deliver", exact: true }).click();
   await expect(row.getByText("Unpaid")).toBeVisible();
-  await row.getByRole("button", { name: "Mark paid" }).click();
+  await row.getByRole("button", { name: "Record payment" }).click();
+  const payment = page.getByRole("dialog", { name: "Record payment for order #1" });
+  await payment.getByLabel("Paid by").selectOption("Cash");
+  await payment.getByRole("button", { name: "Record payment" }).click();
   await expect(row.getByText("Paid", { exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "#1" }).first().click();
@@ -125,7 +128,6 @@ test("7-10: the wholesaler confirms, delivers, marks paid and blocks", async ({ 
   await expect(page.getByText(/^Placed \w{3} .+ by Aling Rosa$/)).toBeVisible();
   await expect(page.getByText(/^Confirmed \w{3} .+ by E2E Owner$/)).toBeVisible();
   await expect(page.getByText(/^Delivered \w{3} .+ by E2E Owner$/)).toBeVisible();
-  await expect(page.getByText(/^Marked paid \w{3} .+ by E2E Owner$/)).toBeVisible();
 
   await page.getByRole("link", { name: "Resellers" }).click();
   const rosa = page.getByRole("row", { name: /Aling Rosa/ });

@@ -29,6 +29,9 @@ async function shot(page: Page, name: string) {
   if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
 }
 
+const deliverDialog = (page: Page, number: number) => page.getByRole("dialog", { name: `Deliver order #${number}?` });
+const paymentDialog = (page: Page, number: number) => page.getByRole("dialog", { name: `Record payment for order #${number}` });
+
 let link = "";
 
 test.beforeAll(async ({ request }) => {
@@ -129,7 +132,7 @@ test("4-6: the reseller orders from the link, and a resubmit is the same order",
   await context.close();
 });
 
-test("7-10: the wholesaler confirms, delivers, marks paid and blocks", async ({ browser, baseURL }) => {
+test("7-10: the wholesaler confirms, delivers, records the payment and blocks", async ({ browser, baseURL }) => {
   const page = await signedIn(browser, baseURL!);
   await page.goto("/orders");
   const nav = page.getByRole("navigation", { name: "Dashboard" });
@@ -154,9 +157,11 @@ test("7-10: the wholesaler confirms, delivers, marks paid and blocks", async ({ 
 
   await page.getByRole("link", { name: "Orders", exact: true }).click();
   await row.getByRole("button", { name: "Deliver" }).click();
-  await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+  await deliverDialog(page, 1).getByRole("button", { name: "Deliver", exact: true }).click();
   await expect(row.getByText("Unpaid")).toBeVisible();
-  await row.getByRole("button", { name: "Mark paid" }).click();
+  await row.getByRole("button", { name: "Record payment" }).click();
+  await paymentDialog(page, 1).getByLabel("Paid by").selectOption("Cash");
+  await paymentDialog(page, 1).getByRole("button", { name: "Record payment" }).click();
   await expect(row.getByText("Paid", { exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "#1" }).first().click();
@@ -165,7 +170,6 @@ test("7-10: the wholesaler confirms, delivers, marks paid and blocks", async ({ 
   await expect(page.getByText(/^Placed \w{3} .+ by Aling Rosa$/)).toBeVisible();
   await expect(page.getByText(/^Confirmed \w{3} .+ by E2E$/)).toBeVisible();
   await expect(page.getByText(/^Delivered \w{3} .+ by E2E$/)).toBeVisible();
-  await expect(page.getByText(/^Marked paid \w{3} .+ by E2E$/)).toBeVisible();
   await shot(page, "09-order-detail");
 
   await page.getByRole("link", { name: "Resellers" }).click();
@@ -1211,7 +1215,7 @@ test("phone: a reseller's notes without a space do not widen Order detail or Del
   await expect(page.getByText(orderNote)).toBeVisible();
   await expect(page.getByText(reportNote)).toBeVisible();
   await expectFits(page, "Order detail with a 500-character order note and report note");
-  await expectInView(page.getByRole("button", { name: "Mark paid" }), "Order detail: Mark paid");
+  await expectInView(page.getByRole("button", { name: "Record payment" }), "Order detail: Record payment");
 
   await page.goto("/discrepancies");
   await expect(page.getByRole("heading", { name: "Delivery reports", level: 1 })).toBeVisible();
@@ -5430,7 +5434,7 @@ for (const width of [1280, PHONE]) {
     await expect(page.getByRole("button", { name: "Deliver" })).toBeVisible();
     await expect(lots).toHaveCount(0);
     await page.getByRole("button", { name: "Deliver" }).click();
-    await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+    await deliverDialog(page, 1).getByRole("button", { name: "Deliver", exact: true }).click();
     const ofA1 = lineOf(lots, /Tocino.*3 kg/);
     await expect(ofA1.getByRole("link", { name: "A1, expires 20 Feb 2027" })).toHaveAttribute("href", `/stock/lots/${a1}`);
     await expect(lineOf(lots, /Tocino.*2 kg/)).toContainText("Without a lot");
@@ -8956,3 +8960,227 @@ for (const [what, name] of [["an ordinary name", "Cebu"], ["a name without a spa
     }
   });
 }
+
+// Payments (plan PI16, B-E1): what is paid of an order is recorded as a payment, with its amount and how it was paid.
+// The day is Saturday 13 June 2099 in Manila. An order of ORDINARY_LINES is due on Sunday 14 June.
+const SUNDAY = "2099-06-14";
+const TEN_PACKS: Lines = [["Longganisa Hamonado", 10]];
+
+/** A business with one reseller and one order of ₱1,200.00 for Sunday, confirmed. */
+async function confirmedOrder(request: APIRequestContext): Promise<{ link: string; orderId: number }> {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  await pinDay(request, SATURDAY_13_JUNE_2099);
+  const orderId = await placeOrder(request, link, TEN_PACKS);
+  await confirmOrder(request, orderId);
+  return { link, orderId };
+}
+
+type Paid = { amount: number; method: string; allocations: { orderId: number; amount: number }[]; voided: { reason: string } | null; reference: string; note: string };
+
+/** What the API holds of a reseller's payments, the newest first. */
+async function paymentsOf(request: APIRequestContext, resellerName = "Aling Rosa"): Promise<Paid[]> {
+  const id = await resellerIdOf(request, resellerName);
+  return (await (await request.get(`${API}/resellers/${id}/payments`, { headers: OWNER })).json()).items;
+}
+
+/** The path and the body of every request that changes something. */
+function changesSent(page: Page) {
+  const sent: { path: string; body: unknown }[] = [];
+  page.on("request", (r) => r.method() === "POST" && r.url().startsWith(API) && sent.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() }));
+  return sent;
+}
+
+test("payments: Deliver delivers and asks nothing of money, and the row then offers Record payment", async ({ browser, baseURL, request }) => {
+  const { orderId } = await confirmedOrder(request);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  const errors = failures(page);
+  const sent = changesSent(page);
+  await page.goto(`/orders?date=${SUNDAY}`);
+  const row = page.getByRole("row", { name: /#1/ });
+  await expect(row.getByRole("button")).toHaveText(["Cancel", "Deliver"]);
+  await row.getByRole("button", { name: "Deliver" }).click();
+  const dialog = deliverDialog(page, 1);
+  await expect(dialog.getByRole("button")).toHaveText(["Deliver and record payment", "Deliver"]);
+  await shot(page, "payments-deliver");
+  await dialog.getByRole("button", { name: "Deliver", exact: true }).click();
+  await expect(page.getByRole("status").getByText("Order #1 delivered")).toBeVisible();
+  await expect(row.getByText("Unpaid", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button")).toHaveText(["Record payment"]);
+  await expect(paymentDialog(page, 1)).toHaveCount(0);
+  expect(sent).toEqual([{ path: expect.stringMatching(new RegExp(`/orders/${orderId}/deliver$`)), body: { paid: false } }]);
+  expect(await paymentsOf(request)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("payments: Deliver and record payment opens the form with what the order owes; a part of it shows Part paid, the rest Paid", async ({ browser, baseURL, request }) => {
+  const { orderId } = await confirmedOrder(request);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  const errors = failures(page);
+  const sent = changesSent(page);
+  await page.goto(`/orders?date=${SUNDAY}`);
+  const row = page.getByRole("row", { name: /#1/ });
+  await row.getByRole("button", { name: "Deliver" }).click();
+  await deliverDialog(page, 1).getByRole("button", { name: "Deliver and record payment" }).click();
+  const form = paymentDialog(page, 1);
+  await expect(form.getByLabel("Amount")).toHaveValue("1200.00");
+  await expect(form.getByLabel("Paid on")).toHaveValue("2099-06-13");
+  await expect(form.getByLabel("Order #1")).toHaveValue("1200.00");
+  await expect(form.getByText("₱1,200.00 left to pay")).toBeVisible();
+  // It is delivered whatever becomes of the form.
+  await expect(row.getByText("Delivered")).toBeVisible();
+
+  // Nothing is sent until it says how it was paid.
+  await form.getByLabel("Amount").fill("400");
+  await expect(form.getByLabel("Order #1")).toHaveValue("400.00");
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(form.getByText("Choose how it was paid")).toBeVisible();
+  await expect(form.getByLabel("Paid by")).toHaveAttribute("aria-invalid", "true");
+  await shot(page, "payments-form");
+  await form.getByLabel("Paid by").selectOption("GCash");
+  await form.getByLabel("Reference (optional)").fill("GC-1");
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(page.getByRole("status").getByText("Payment of ₱400.00 recorded")).toBeVisible();
+  await expect(form).toHaveCount(0);
+  await expect(row.getByText("Part paid", { exact: true })).toBeVisible();
+  await shot(page, "payments-part-paid");
+
+  await row.getByRole("button", { name: "Record payment" }).click();
+  await expect(form.getByLabel("Amount")).toHaveValue("800.00");
+  await expect(form.getByText("₱800.00 left to pay")).toBeVisible();
+  await form.getByLabel("Paid by").selectOption("Cash");
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(row.getByText("Paid", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(0);
+
+  const held = await paymentsOf(request);
+  expect(held.map(({ amount, method, reference, allocations }) => [amount, method, reference, allocations.map((line) => [line.orderId, line.amount])])).toEqual([
+    [800, "cash", "", [[orderId, 800]]],
+    [400, "gcash", "GC-1", [[orderId, 400]]],
+  ]);
+  expect(sent.map(({ path }) => path.replace(/^\/api/, "").replace(/\d+/, "N"))).toEqual(["/orders/N/deliver", "/resellers/N/payments", "/resellers/N/payments"]);
+  expect(errors).toEqual([]);
+});
+
+test("payments: an order can be paid before it is delivered, on its own page, which says what is paid and left", async ({ browser, baseURL, request }) => {
+  const { orderId } = await confirmedOrder(request);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  await page.goto(`/orders/${orderId}`);
+  const facts = page.getByRole("complementary");
+  const fact = (term: string) => facts.locator("div").filter({ has: page.locator("dt", { hasText: new RegExp(`^${term}$`) }) }).getByRole("definition");
+  await expect(fact("Paid")).toHaveText("₱0.00");
+  await expect(fact("Left to pay")).toHaveText("₱1,200.00");
+  await expect(page.getByRole("main").getByText("Unpaid")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Record payment" }).click();
+  const form = paymentDialog(page, 1);
+  await expect(form.getByText("not delivered yet")).toBeVisible();
+  await form.getByLabel("Paid by").selectOption("Maya");
+  // More than the order's is left as credit, and the form says so before it is saved.
+  await form.getByLabel("Amount").fill("1500");
+  await expect(form.getByLabel("Order #1")).toHaveValue("1200.00");
+  await expect(form.getByText("₱300.00 is left as credit")).toBeVisible();
+  await form.getByLabel("Order #1").fill("200");
+  await expect(form.getByText("₱1,300.00 is left as credit")).toBeVisible();
+  await form.getByLabel("Amount").fill("200");
+  await expect(form.getByText("is left as credit")).toHaveCount(0);
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(fact("Paid")).toHaveText("₱200.00");
+  await expect(fact("Left to pay")).toHaveText("₱1,000.00");
+  await expect(page.getByRole("main").getByText("Part paid", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Deliver" })).toBeVisible();
+  await shot(page, "payments-order");
+
+  // Paid in full before it goes out, its delivery has no money left to ask for.
+  await page.getByRole("button", { name: "Record payment" }).click();
+  await form.getByLabel("Paid by").selectOption("Cash");
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(page.getByRole("button", { name: "Record payment" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Deliver" }).click();
+  await expect(deliverDialog(page, 1).getByRole("button")).toHaveText(["Deliver"]);
+});
+
+test("payments: a colleague's payment that comes first is told in the form, which goes by what is left, and leaves nothing to save once it is all paid", async ({ browser, baseURL, request }) => {
+  const { orderId } = await confirmedOrder(request);
+  await deliverOrder(request, orderId);
+  const resellerId = await resellerIdOf(request, "Aling Rosa");
+  const colleague = async (amount: number) => {
+    const data = { amount, method: "cash", paidOn: "2099-06-13", allocations: [{ orderId, amount }], idempotencyKey: randomUUID() };
+    expect((await request.post(`${API}/resellers/${resellerId}/payments`, { headers: OWNER, data })).status()).toBe(201);
+  };
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  await page.goto(`/orders?date=${SUNDAY}`);
+  const row = page.getByRole("row", { name: /#1/ });
+  await row.getByRole("button", { name: "Record payment" }).click();
+  const form = paymentDialog(page, 1);
+  await form.getByLabel("Paid by").selectOption("Cash");
+  await colleague(500);
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(form.getByRole("alert")).toContainText("Order 1 has 700.00 left to pay");
+  await expect(form.getByText("₱700.00 left to pay")).toBeVisible();
+  // What was typed stays: the money that came is a fact.
+  await expect(form.getByLabel("Amount")).toHaveValue("1200.00");
+  expect(await paymentsOf(request)).toHaveLength(1);
+
+  await colleague(700);
+  await form.getByLabel("Amount").fill("700");
+  await form.getByLabel("Order #1").fill("700");
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: "Order 1 has 0.00 left to pay" })).toBeVisible();
+  await expect(row.getByText("Paid", { exact: true })).toBeVisible();
+  expect(await paymentsOf(request)).toHaveLength(2);
+});
+
+test("payments: against an API of before them an order is delivered as it was, and its payment says to reload", async ({ browser, baseURL, request }) => {
+  const { orderId } = await confirmedOrder(request);
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  const errors = failures(page);
+  await page.goto(`/orders/${orderId}`);
+  await page.getByRole("button", { name: "Deliver" }).click();
+  await deliverDialog(page, 1).getByRole("button", { name: "Deliver", exact: true }).click();
+  await expect(page.getByRole("main").getByText("Unpaid", { exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary").getByText("Left to pay")).toHaveCount(0);
+  await page.getByRole("button", { name: "Record payment" }).click();
+  const form = paymentDialog(page, 1);
+  await form.getByLabel("Paid by").selectOption("Cash");
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Payments are not available yet, or this record no longer exists. Reload and try again.");
+  expect(errors).toEqual([]);
+});
+
+test("phone: the delivery, the payment form of an order and its money fit 390 px", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, { products: [["Tocino", "kg", 99_999_999.99]], resellers: [[unbroken("R", 80), "0917 123 4567"]] });
+  await pinDay(request, SATURDAY_13_JUNE_2099);
+  const orderId = await placeOrder(request, link, [["Tocino", 100]]);
+  await confirmOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  await page.goto(`/orders?date=${SUNDAY}`);
+  const card = page.getByRole("listitem").filter({ hasText: "#1" });
+  await card.getByRole("button", { name: "Deliver" }).click();
+  await expectDialogFits(page, deliverDialog(page, 1), "Deliver order #1?");
+  await deliverDialog(page, 1).getByRole("button", { name: "Deliver and record payment" }).click();
+  const form = paymentDialog(page, 1);
+  await form.getByLabel("Amount").fill("9999999999.99");
+  await form.getByLabel("Order #1").fill("1");
+  await form.getByLabel("Paid by").selectOption("Bank transfer");
+  await form.getByLabel("Reference (optional)").fill(unbroken("W", 60));
+  await expect(form.getByText("₱9,999,999,998.99 is left as credit")).toBeVisible();
+  await expectDialogFits(page, form, "Record payment for order #1");
+  await shot(page, "payments-phone-form");
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(card.getByText("Part paid", { exact: true })).toBeVisible();
+  await expectFits(page, "Orders with an order that is part paid");
+  await expectInView(card.getByRole("button", { name: "Record payment" }), "Record payment");
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByRole("complementary").getByText("₱9,999,999,998.00")).toBeVisible();
+  await expectFits(page, "an order that is part paid");
+  await expectInView(page.getByRole("button", { name: "Record payment" }), "Record payment");
+  await shot(page, "payments-phone-order");
+});

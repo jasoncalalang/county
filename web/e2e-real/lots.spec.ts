@@ -82,8 +82,8 @@ test("a delivered order empties the lot that expires first and takes the rest ou
   await page.goto(`/orders/${order.id}`);
   await page.getByRole("button", { name: "Confirm" }).click();
   await page.getByRole("button", { name: "Deliver" }).click();
-  await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
-  await expect(page.getByRole("button", { name: "Mark paid" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Deliver order #1?" }).getByRole("button", { name: "Deliver", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Record payment" })).toBeVisible();
 
   await page.goto(`/stock/${variantId}?product=${productId}`);
   await expect(lotRow(page, LATER_LOT)).toContainText("7");
@@ -193,7 +193,7 @@ test("the owner writes the expired goods off, sorts the rest, and finds who rece
   await page.goto(`/orders/${placed.id}`);
   await page.getByRole("button", { name: "Confirm" }).click();
   await page.getByRole("button", { name: "Deliver" }).click();
-  await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+  await page.getByRole("dialog", { name: "Deliver order #1?" }).getByRole("button", { name: "Deliver", exact: true }).click();
   await page.getByRole("region", { name: "Lots delivered" }).getByRole("link", { name: SORTED_LOT }).click();
   await expect(page.getByRole("heading", { name: SORTED_LOT, level: 1 })).toBeVisible();
   await expect(page.getByText("1 pack in this lot")).toBeVisible();

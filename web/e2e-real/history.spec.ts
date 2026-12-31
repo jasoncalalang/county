@@ -1,4 +1,4 @@
-// Order history through the real stack: who placed, confirmed, delivered, marked paid or
+// Order history through the real stack: who placed, confirmed, delivered or
 // cancelled an order, as the owner's order page shows it from the API's events.
 import { expect, test, type Page } from "@playwright/test";
 import { addProduct, addReseller, createBusiness, resellerPage, signedIn } from "./support";
@@ -12,7 +12,7 @@ let link = "";
 
 /** The history lines of the owner's order page, in the order shown. */
 function historyLines(page: Page) {
-  return page.getByRole("listitem").filter({ hasText: /^(Placed|Confirmed|Delivered|Marked paid|Cancelled) / });
+  return page.getByRole("listitem").filter({ hasText: /^(Placed|Confirmed|Delivered|Cancelled) / });
 }
 
 test("set up a business with a product and a reseller", async ({ browser }) => {
@@ -24,7 +24,7 @@ test("set up a business with a product and a reseller", async ({ browser }) => {
   link = await addReseller(page, RESELLER, "0917 123 4567");
 });
 
-test("placed by the reseller, then confirmed, delivered and marked paid by the owner", async ({ browser }) => {
+test("placed by the reseller, then confirmed and delivered by the owner, whose payment is no change of its status", async ({ browser }) => {
   const reseller = await browser.newPage();
   await reseller.goto(link);
   await reseller.getByLabel("Quantity of Longganisa Hamonado").fill("10");
@@ -38,9 +38,12 @@ test("placed by the reseller, then confirmed, delivered and marked paid by the o
   await row.getByRole("button", { name: "Confirm" }).click();
   await expect(row.getByText("Confirmed")).toBeVisible();
   await row.getByRole("button", { name: "Deliver" }).click();
-  await page.getByRole("dialog", { name: "Was order #1 paid?" }).getByRole("button", { name: "No" }).click();
+  await page.getByRole("dialog", { name: "Deliver order #1?" }).getByRole("button", { name: "Deliver", exact: true }).click();
   await expect(row.getByText("Unpaid")).toBeVisible();
-  await row.getByRole("button", { name: "Mark paid" }).click();
+  await row.getByRole("button", { name: "Record payment" }).click();
+  const payment = page.getByRole("dialog", { name: "Record payment for order #1" });
+  await payment.getByLabel("Paid by").selectOption("Cash");
+  await payment.getByRole("button", { name: "Record payment" }).click();
   await expect(row.getByText("Paid", { exact: true })).toBeVisible();
 
   await row.getByRole("link", { name: "#1" }).click();
@@ -49,7 +52,6 @@ test("placed by the reseller, then confirmed, delivered and marked paid by the o
     new RegExp(`^Placed \\w{3} .+ by ${RESELLER}$`),
     new RegExp(`^Confirmed \\w{3} .+ by ${OWNER_NAME}$`),
     new RegExp(`^Delivered \\w{3} .+ by ${OWNER_NAME}$`),
-    new RegExp(`^Marked paid \\w{3} .+ by ${OWNER_NAME}$`),
   ]);
 });
 

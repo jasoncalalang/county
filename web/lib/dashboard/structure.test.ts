@@ -122,6 +122,13 @@ describe("the rows of an order, a quote and a report", () => {
   });
 });
 
+// Plan PI16: what is paid is recorded as a payment. The mark of before has no amount and no day, so nothing asks for one.
+describe("the money of an order", () => {
+  it.each(files.map((file) => [file.name, file] as const))("%s marks none paid", (_name, file) => {
+    expect(file.text).not.toMatch(/mark-paid|paid: true/);
+  });
+});
+
 // A removed staff member must lose access at the next request, so nothing about membership may be
 // kept in the sign-in session: the Auth.js files know a Google token and nothing of a role or a
 // business (ADR 0022, decision 3).

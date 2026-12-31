@@ -116,8 +116,17 @@ export function InLot({ stock: { lot, unitName } }: { stock: LotStock }) {
   );
 }
 
+interface FormEndProps {
+  message: string | null;
+  busy: boolean;
+  action: string;
+  onClose: () => void;
+  /** What stands under the message. */
+  children?: React.ReactNode;
+}
+
 /** What a refusal says of the whole form, and its buttons. */
-export function StockFormEnd({ message, busy, action, onClose }: { message: string | null; busy: boolean; action: string; onClose: () => void }) {
+export function StockFormEnd({ message, busy, action, onClose, children }: FormEndProps) {
   return (
     <>
       {message && (
@@ -125,6 +134,7 @@ export function StockFormEnd({ message, busy, action, onClose }: { message: stri
           {message}
         </p>
       )}
+      {children}
       <DialogActions>
         <button type="button" className={ui.secondary} onClick={onClose}>
           Cancel

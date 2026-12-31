@@ -16,6 +16,7 @@ export interface StockTab {
 const TABS: { href: string; label: string; ownerOnly?: boolean; under: RegExp }[] = [
   { href: "/stock", label: "On hand", under: /^\/stock$/ },
   { href: "/stock/expiring", label: "Expiring", under: /^\/stock\/expiring(\/|$)/ },
+  { href: "/stock/receiving", label: "Receiving", under: /^\/stock\/receiving$/ },
   { href: "/stock/purchase-orders", label: "Purchase orders", ownerOnly: true, under: /^\/stock\/(purchase-orders|suppliers)(\/|$)/ },
 ];
 

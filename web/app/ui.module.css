@@ -407,11 +407,11 @@ button:disabled {
   background: var(--surface);
   color: var(--ink);
 }
-/* The pages of one section, under its title. */
+/* The pages of one section, under its title. They wrap: one that scrolled out of a phone would not be found. */
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
   margin-bottom: 16px;
   border-bottom: 1px solid var(--border);
 }
@@ -970,6 +970,19 @@ button:disabled {
 .purchaseRowEnd > span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* What came of a line: its name and its lot each over the whole width, the quantity beside its unit. */
+.arrival > div:first-child,
+.arrival > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.arrival .field {
+  flex: 1 1 128px;
+}
+.arrival input {
+  width: 100%;
+  min-width: 0;
 }
 .recipeAmount {
   display: flex;

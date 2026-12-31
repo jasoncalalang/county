@@ -149,4 +149,22 @@ class PaymentSchemaTest {
       }
     }
   }
+
+  // What a reseller's row adds up (Receivables) would else read the lines of every business.
+  @Test
+  void theLinesOfAResellersPaymentsHaveAnIndex() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var definitions =
+          TestSql.rows(
+                  c,
+                  "SELECT indexdef AS definition FROM pg_indexes WHERE schemaname ="
+                      + " current_schema() AND tablename = 'payment_allocation'")
+              .stream()
+              .map(row -> (String) row.get("definition"))
+              .toList();
+      assertTrue(
+          definitions.stream().anyMatch(d -> d.endsWith("(tenant_id, reseller_id)")),
+          definitions.toString());
+    }
+  }
 }

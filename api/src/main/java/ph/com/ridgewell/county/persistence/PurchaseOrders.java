@@ -39,6 +39,8 @@ public class PurchaseOrders {
 
   @Inject AuditLog auditLog;
   @Inject Clock clock;
+  @Inject PurchaseLists lists;
+  @Inject ReceivingLists receiving;
   @Inject Tenants tenants;
 
   /**
@@ -52,7 +54,7 @@ public class PurchaseOrders {
     long tenant = caller.tenantId();
     var business = tenants.locked(caller);
     var spent = byKey(tenant, idempotencyKey);
-    if (spent.isPresent()) return new Outcome(true, PurchaseLists.stored(spent.get()));
+    if (spent.isPresent()) return new Outcome(true, lists.stored(spent.get()));
     var goods = PurchaseGoods.held(tenant, draft.lines());
     // Read after the locks: a request that waited acts when it got them.
     Instant now = Times.now(clock);
@@ -146,21 +148,19 @@ public class PurchaseOrders {
   public Purchases.Order cancel(String subject, long id) {
     var caller = tenants.caller(subject);
     var order = held(caller, id);
-    boolean anyReceived =
-        !ReceivingLists.received(order.tenantId, List.of(order.id)).isEmpty();
+    boolean anyReceived = !receiving.received(order.tenantId, List.of(order.id)).isEmpty();
     var status = moved(order, current -> PurchaseRules.cancelled(current, anyReceived));
     return ended(caller, status, Audit.Action.PURCHASE_ORDER_CANCELLED, order);
   }
 
   /** The purchase order, locked for writing: whatever is done to one waits for the last. */
-  static PurchaseOrder held(Caller caller, long id) {
+  PurchaseOrder held(Caller caller, long id) {
     return PurchaseOrder.inTenant(caller.tenantId(), id, LockModeType.PESSIMISTIC_WRITE)
         .orElseThrow(Refusal::notFound);
   }
 
   /** What an action makes of a purchase order, or its refusal. */
-  static PurchaseRules.Status moved(
-      PurchaseOrder order, UnaryOperator<PurchaseRules.Status> action) {
+  PurchaseRules.Status moved(PurchaseOrder order, UnaryOperator<PurchaseRules.Status> action) {
     try {
       return action.apply(Wire.parse(PurchaseRules.Status.class, order.status));
     } catch (IllegalArgumentException e) {
@@ -177,7 +177,7 @@ public class PurchaseOrders {
   }
 
   /** Writes to a held purchase order that this caller is done with it, whatever it was done by. */
-  static void end(PurchaseOrder order, PurchaseRules.Status status, Caller caller, Instant now) {
+  void end(PurchaseOrder order, PurchaseRules.Status status, Caller caller, Instant now) {
     order.status = status.wire();
     order.closedByUserId = caller.userId();
     order.closedAt = now;
@@ -188,7 +188,7 @@ public class PurchaseOrders {
       Caller caller, Instant at, Audit.Action action, PurchaseOrder order) {
     PurchaseOrder.flush();
     auditLog.record(caller, at, action, Audit.Target.purchaseOrder(order.id), List.of());
-    return PurchaseLists.stored(order);
+    return lists.stored(order);
   }
 
   /** The purchase order a key was used for, read under the business that every new one holds. */

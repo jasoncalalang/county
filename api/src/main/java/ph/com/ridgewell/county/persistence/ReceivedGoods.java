@@ -23,10 +23,14 @@ import ph.com.ridgewell.county.domain.StockRules;
 record ReceivedGoods(
     String at, OrderedGoods goods, BigDecimal quantity, LotRules.Identity typed) {
 
-  /** What a request says came, in the order sent, or the first of it that is refused. */
-  static List<ReceivedGoods> of(PurchaseOrder order, List<Purchases.ArrivedLine> lines) {
+  /**
+   * What a request says came, in the order sent, or the first of it that is refused; {@code
+   * received} is what came of each line before.
+   */
+  static List<ReceivedGoods> of(
+      PurchaseOrder order, Map<Long, BigDecimal> received, List<Purchases.ArrivedLine> lines) {
     var ordered = ordered(order, lines);
-    checkShown(order, lines);
+    checkShown(received, lines);
     return came(ordered, lines);
   }
 
@@ -45,8 +49,8 @@ record ReceivedGoods(
    * Refuses a receipt made on figures that moved: goods that two people received at once would be
    * counted twice.
    */
-  private static void checkShown(PurchaseOrder order, List<Purchases.ArrivedLine> lines) {
-    var received = ReceivingLists.received(order.tenantId, List.of(order.id));
+  private static void checkShown(
+      Map<Long, BigDecimal> received, List<Purchases.ArrivedLine> lines) {
     for (var line : lines)
       if (received
               .getOrDefault(line.lineId(), BigDecimal.ZERO)

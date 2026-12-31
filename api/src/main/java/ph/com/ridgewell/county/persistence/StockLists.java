@@ -21,6 +21,7 @@ public class StockLists {
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject StockLots lots;
+  @Inject ReceivingLists receiving;
   @Inject Tenants tenants;
 
   private static final String ROWS =
@@ -179,7 +180,7 @@ public class StockLists {
     var committed = levels.committed(tenant, variants);
     var inLots = lots.inLots(tenant, variants);
     var expired = lots.expired(tenant, variants, today);
-    var onOrder = ReceivingLists.onOrder(tenant, variants);
+    var onOrder = receiving.onOrder(tenant, variants);
     return read.stream()
         .map(
             row -> {

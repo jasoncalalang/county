@@ -29,7 +29,9 @@ public class Receiving {
 
   @Inject Clock clock;
   @Inject StockLevels levels;
+  @Inject ReceivingLists lists;
   @Inject StockLots lots;
+  @Inject PurchaseOrders orders;
   @Inject Tenants tenants;
 
   /**
@@ -43,11 +45,12 @@ public class Receiving {
     var caller = tenants.caller(subject);
     OrderedGoods.hold(
         caller.tenantId(), id, input.lines().stream().map(line -> line.lineId()).toList());
-    var order = PurchaseOrders.held(caller, id);
-    if (ReceivingReplays.received(order, input))
-      return new Outcome(true, ReceivingLists.shown(order));
-    PurchaseOrders.moved(order, status -> PurchaseRules.received(status, false));
-    var came = ReceivedGoods.of(order, input.lines());
+    var order = orders.held(caller, id);
+    if (ReceivingReplays.received(order, input)) return new Outcome(true, lists.shown(order));
+    orders.moved(order, status -> PurchaseRules.received(status, false));
+    var came =
+        ReceivedGoods.of(
+            order, lists.received(order.tenantId, List.of(order.id)), input.lines());
     var held = tracked(order.tenantId, came);
     // Read after the last lock: a request that waited acts when it got it.
     Instant at = Times.now(clock);
@@ -59,11 +62,10 @@ public class Receiving {
       if (level != null) move(level, each, lot, receipt, caller);
     }
     var status =
-        PurchaseOrders.moved(
-            order, now -> PurchaseRules.received(now, ReceivingLists.complete(order)));
-    if (status == PurchaseRules.Status.CLOSED) PurchaseOrders.end(order, status, caller, at);
+        orders.moved(order, now -> PurchaseRules.received(now, lists.complete(order)));
+    if (status == PurchaseRules.Status.CLOSED) orders.end(order, status, caller, at);
     PurchaseReceipt.flush();
-    return new Outcome(false, ReceivingLists.shown(order));
+    return new Outcome(false, lists.shown(order));
   }
 
   /**

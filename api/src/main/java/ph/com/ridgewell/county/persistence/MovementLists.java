@@ -20,6 +20,7 @@ import ph.com.ridgewell.county.domain.Wire;
 public class MovementLists {
   @Inject StockLists levels;
   @Inject StockLots lots;
+  @Inject ReceivingLists receiving;
   @Inject Tenants tenants;
 
   // The order, its reseller, the people and the lot are joined for what they are called now.
@@ -55,7 +56,7 @@ public class MovementLists {
   }
 
   /** A page of the movements that meet a condition of the code's own on one id. */
-  private static Results.Page<Results.StockMovement, Paging.MovementKey> page(
+  private Results.Page<Results.StockMovement, Paging.MovementKey> page(
       long tenant, String condition, long of, Paging.Request<Paging.MovementKey> request) {
     var after = request.after();
     var query =
@@ -80,13 +81,13 @@ public class MovementLists {
   }
 
   /** The movements read, those of a receipt with the purchase order they came with. */
-  private static List<Results.StockMovement> movements(long tenant, List<Object[]> read) {
+  private List<Results.StockMovement> movements(long tenant, List<Object[]> read) {
     var receipts =
         read.stream()
             .map(row -> ((StockMovement) row[0]).purchaseReceiptId)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
-    var sources = ReceivingLists.sources(tenant, receipts);
+    var sources = receiving.sources(tenant, receipts);
     return read.stream()
         .map(row -> movement(row, sources.get(((StockMovement) row[0]).purchaseReceiptId)))
         .toList();

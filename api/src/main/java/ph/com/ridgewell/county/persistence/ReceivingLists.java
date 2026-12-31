@@ -85,7 +85,7 @@ public class ReceivingLists {
         last -> new Paging.ReceivingKey(last.expectedOn, last.number));
   }
 
-  private static List<Purchases.ReceivingRow> rows(long tenant, List<PurchaseOrder> orders) {
+  private List<Purchases.ReceivingRow> rows(long tenant, List<PurchaseOrder> orders) {
     var ids = orders.stream().map(order -> order.id).toList();
     var received = received(tenant, ids);
     var lines =
@@ -105,7 +105,7 @@ public class ReceivingLists {
   }
 
   /** Whether nothing more is to come of a purchase order, with what this transaction received. */
-  static boolean complete(PurchaseOrder order) {
+  boolean complete(PurchaseOrder order) {
     List<PurchaseOrderLine> lines =
         PurchaseOrderLine.list("tenantId = ?1 and poId = ?2", order.tenantId, order.id);
     return progress(lines, received(order.tenantId, List.of(order.id)))
@@ -125,7 +125,7 @@ public class ReceivingLists {
   }
 
   /** What was received of each line of these purchase orders; one nothing came of is not in it. */
-  static Map<Long, BigDecimal> received(long tenant, Collection<Long> orders) {
+  Map<Long, BigDecimal> received(long tenant, Collection<Long> orders) {
     return StockLevels.sums(
         PurchaseReceiptLine.getEntityManager()
             .createQuery(RECEIVED, Object[].class)
@@ -146,12 +146,12 @@ public class ReceivingLists {
                   case ORDERED, CLOSED -> true;
                   case DRAFT, CANCELLED -> false;
                 })
-        .map(ReceivingLists::shown)
+        .map(this::shown)
         .orElseThrow(Refusal::notFound);
   }
 
   /** A purchase order with what came of it by now. */
-  static Purchases.Receiving shown(PurchaseOrder order) {
+  Purchases.Receiving shown(PurchaseOrder order) {
     var received = received(order.tenantId, List.of(order.id));
     var goods = OrderedGoods.of(order);
     return new Purchases.Receiving(
@@ -188,7 +188,7 @@ public class ReceivingLists {
   }
 
   /** What came for a purchase order, the first first, with who received it. */
-  static List<Purchases.Receipt> receipts(PurchaseOrder order) {
+  List<Purchases.Receipt> receipts(PurchaseOrder order) {
     var receipts =
         PurchaseReceipt.getEntityManager()
             .createQuery(RECEIPTS, Object[].class)
@@ -226,7 +226,7 @@ public class ReceivingLists {
   }
 
   /** Which purchase order each of these receipts of the business is of, by the receipt's id. */
-  static Map<Long, Purchases.Source> sources(long tenant, Collection<Long> receipts) {
+  Map<Long, Purchases.Source> sources(long tenant, Collection<Long> receipts) {
     return PurchaseReceipt.getEntityManager()
         .createQuery(SOURCES, Object[].class)
         .setParameter("tenant", tenant)
@@ -244,7 +244,7 @@ public class ReceivingLists {
    * in the base unit; one nothing is to come of is not in it. More than was ordered of one line
    * takes nothing off another.
    */
-  static Map<Long, BigDecimal> onOrder(long tenant, Collection<Long> variants) {
+  Map<Long, BigDecimal> onOrder(long tenant, Collection<Long> variants) {
     return PurchaseOrderLine.getEntityManager()
         .createQuery(TO_COME, Object[].class)
         .setParameter("tenant", tenant)

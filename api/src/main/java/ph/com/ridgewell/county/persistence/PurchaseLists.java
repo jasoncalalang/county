@@ -36,6 +36,7 @@ public class PurchaseLists {
 
   private static final int MAX_LAST_LINES = 200;
 
+  @Inject ReceivingLists receiving;
   @Inject Tenants tenants;
 
   /** Every supplier of the business, retired ones too, by name; there are few enough for one list. */
@@ -134,7 +135,7 @@ public class PurchaseLists {
   }
 
   /** A purchase order as it is stored, with its lines in the order they were sent. */
-  static Purchases.Order stored(PurchaseOrder order) {
+  Purchases.Order stored(PurchaseOrder order) {
     return order(
         order,
         Supplier.<Supplier>findById(order.supplierId).name,
@@ -143,8 +144,9 @@ public class PurchaseLists {
   }
 
   /** A purchase order with its lines; the supplier's name of now stands until one is captured. */
-  static Purchases.Order order(PurchaseOrder o, String supplierName, List<PurchaseOrderLine> lines) {
-    var received = ReceivingLists.received(o.tenantId, List.of(o.id));
+  private Purchases.Order order(
+      PurchaseOrder o, String supplierName, List<PurchaseOrderLine> lines) {
+    var received = receiving.received(o.tenantId, List.of(o.id));
     return new Purchases.Order(
         o.id,
         o.number,
@@ -160,7 +162,7 @@ public class PurchaseLists {
         closed(o),
         ReceivingLists.progress(lines, received),
         lines.stream().map(line -> line(line, ReceivingLists.of(line, received))).toList(),
-        ReceivingLists.receipts(o));
+        receiving.receipts(o));
   }
 
   private static Purchases.Closed closed(PurchaseOrder order) {

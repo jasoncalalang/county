@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.TestClock.manila;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -21,12 +22,20 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 
 /** Goods moved from one branch to another in one step (plan PI15, C-TR1 to C-TR6). */
 @QuarkusTest
 class TransferApiTest {
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   /** A shop with 12 of the small tocino at its first branch and 3 at Cebu. */
   private record Two(StockShop shop, long main, long cebu) {
@@ -214,6 +223,64 @@ class TransferApiTest {
       assertEquals(
           List.of("A1 2027-03-20 1", "a1 2027-02-20 10", "A1 none 1"), lots(c, there));
     }
+  }
+
+  // C-TR2: goods are also gathered in one place to be written off.
+  @Test
+  @TestSecurity(
+      user = "transfer-expired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-expired")})
+  void anExpiredLotGoesToo() throws SQLException {
+    clock.pin(manila("2027-02-14T10:00:00"));
+    var two = two("transfer-expired");
+    var s = two.shop();
+    long lot;
+    try (Connection c = source.getConnection()) {
+      StockShop.lots(c, s.tocino());
+      lot =
+          StockShop.lotAt(
+              c, BranchFixtures.level(c, two.main(), s.small()), "B7", "2027-02-13", "6");
+    }
+    LotApi.lot(lot).then().statusCode(200).body("expired", is(true));
+    TransferApi.sendLots(two.main(), two.cebu(), TransferApi.lotLine(lot, "6"))
+        .then()
+        .statusCode(201)
+        .body("lines[0].lotCode", is("B7"))
+        .body("lines[0].expiresOn", is("2027-02-13"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("B7 2027-02-13 6"), lots(c, BranchFixtures.level(c, two.cebu(), s.small())));
+      assertEquals(
+          List.of("B7 2027-02-13 0"), lots(c, BranchFixtures.level(c, two.main(), s.small())));
+    }
+  }
+
+  // C-TR1: what is promised is not set apart.
+  @Test
+  @TestSecurity(
+      user = "transfer-promised",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-promised")})
+  void whatAConfirmedOrderHoldsGoesTooAndTheBranchIsThenShort() throws SQLException {
+    var two = two("transfer-promised");
+    var s = two.shop();
+    try (Connection c = source.getConnection()) {
+      s.order(c, "confirmed", StockShop.line(s.smallPack(), "12"));
+    }
+    String main = "?branchId=" + two.main();
+    assertEquals(
+        List.of("250 g 12 12 0", "500 g 0 0 0"),
+        StockApi.figures(StockApi.ofProduct(s.tocino(), main)));
+    TransferApi.send(two.main(), two.cebu(), TransferApi.line(s.small(), "12"))
+        .then()
+        .statusCode(201);
+    assertEquals(
+        List.of("250 g 0 12 -12", "500 g 0 0 0"),
+        StockApi.figures(StockApi.ofProduct(s.tocino(), main)));
+    assertEquals(
+        List.of("250 g 15 0 15", "500 g 0 0 0"),
+        StockApi.figures(StockApi.ofProduct(s.tocino(), "?branchId=" + two.cebu())));
   }
 
   // C-TR5

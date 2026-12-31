@@ -111,12 +111,19 @@ class TransferRefusalApiTest {
         two.from(LongStream.rangeClosed(1, 51).mapToObj(i -> line(i, "1")).toArray(String[]::new)));
     expected.put("51 lines", "422 {lines=Use at most 50 lines}");
     bodies.put(
+        "51 lots",
+        two.lots(
+            LongStream.rangeClosed(1, 51).mapToObj(i -> lotLine(i, "1")).toArray(String[]::new)));
+    expected.put("51 lots", "422 {lotLines=Use at most 50 lines}");
+    bodies.put(
         "26 of each",
         TransferApi.withLots(
             two.from(
                 LongStream.rangeClosed(1, 26).mapToObj(i -> line(i, "1")).toArray(String[]::new)),
             LongStream.rangeClosed(1, 26).mapToObj(i -> lotLine(i, "1")).toArray(String[]::new)));
     expected.put("26 of each", "422 {lines=Use at most 50 lines}");
+    bodies.put("variantId 0", two.from(line(0, "1")));
+    expected.put("variantId 0", "422 {lines[0].variantId=must be greater than 0}");
     bodies.put("a variant twice", two.from(line(s.small(), "1"), line(s.small(), "2")));
     expected.put(
         "a variant twice", "422 {lines[1].variantId=This item is already on another line}");

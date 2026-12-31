@@ -26,6 +26,17 @@ class Branches {
     return named.id().map(id -> inTenant(tenantId, id)).orElseGet(() -> first(tenantId).id);
   }
 
+  /**
+   * Refuses what would move the stock of a closed branch. It is asked once the levels are held,
+   * which a close holds too, and in a query of its own: a branch loaded before the wait would still
+   * say what it was.
+   */
+  void checkOpen(long tenantId, long id) {
+    boolean open =
+        Branch.count("tenantId = ?1 and id = ?2 and active = true", tenantId, id) > 0;
+    if (!open) throw Refusal.conflict(BranchRules.CLOSED);
+  }
+
   /** An open branch to change, read once its business is locked for writing; 409 when closed. */
   Branch toChange(long tenantId, long id) {
     var branch =

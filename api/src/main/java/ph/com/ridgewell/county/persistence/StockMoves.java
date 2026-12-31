@@ -20,6 +20,7 @@ import ph.com.ridgewell.county.persistence.StockLevels.Place;
  */
 @ApplicationScoped
 class StockMoves {
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject StockLevels levels;
 
@@ -67,6 +68,7 @@ class StockMoves {
         throw Refusal.conflict("Idempotency key already used");
       return new Moved(true, spent, Times.now(clock));
     }
+    branches.checkOpen(product.tenantId, place.branchId());
     checkTracked(product);
     Instant at = Times.now(clock);
     return new Moved(false, making.apply(level, at), at);

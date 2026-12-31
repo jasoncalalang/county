@@ -57,6 +57,7 @@ public class Production {
     var tracked = ProductionGoods.tracked(levels.held(tenant, branch, goods.keySet()), goods);
     var spent = replays.of(tenant, input);
     if (spent.isPresent()) return new Outcome(true, lists.of(spent.get()));
+    branches.checkOpen(tenant, branch);
     Instant at = Times.now(clock);
     var batch = recipes.batches(tenant, List.of(input.variantId())).get(input.variantId());
     var made = goods.get(input.variantId());

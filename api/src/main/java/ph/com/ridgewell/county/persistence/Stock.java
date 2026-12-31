@@ -115,6 +115,7 @@ public class Stock {
     var wanted =
         point == null ? null : within("reorderPoint", () -> StockRules.total(point, fractional));
     var level = levels.held(product.tenantId, place);
+    branches.checkOpen(product.tenantId, place.branchId());
     StockMoves.checkTracked(product);
     var changes = AuditChanges.reorderPoint(level.reorderPoint, wanted);
     level.reorderPoint = wanted;

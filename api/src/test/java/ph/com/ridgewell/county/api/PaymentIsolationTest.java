@@ -86,6 +86,31 @@ class PaymentIsolationTest {
     PaymentApi.recorded(b.rosa().id(), "100", line(b.rosa().thousand(), "100"));
   }
 
+  // A-I1, T5: a key is a business's own, so one spent elsewhere is neither refused nor told of.
+  @Test
+  @TestSecurity(
+      user = "payment-iso-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-iso-key")})
+  void aKeyThatAnotherBusinessUsedRecordsAPaymentHere() throws SQLException {
+    var a = shop("payment-iso-key-" + UUID.randomUUID());
+    var b = shop("payment-iso-key");
+    var key = UUID.randomUUID();
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c, PaymentFixtures.PAYMENT, a.rosa().id(), "100", "cash", PaymentShop.TODAY, key,
+          a.tenant());
+    }
+    var before = stored(a);
+    PaymentApi.record(
+            b.rosa().id(),
+            PaymentApi.with(payment("100"), "idempotencyKey", "\"" + key + "\""))
+        .then()
+        .statusCode(201);
+    assertEquals(before, stored(a));
+    assertEquals(1, stored(b).size());
+  }
+
   // A-Z2
   @Test
   void aLinkIsNoCredentialOnAnyOperationOfPayments() throws SQLException {

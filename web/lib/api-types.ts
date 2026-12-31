@@ -681,6 +681,8 @@ export interface StockRowView {
   committed: number;
   /** On hand less expired and committed. */
   available: number;
+  /** What is still to come on the purchase orders that are ordered. Absent from an API release before receiving. */
+  onOrder?: number;
   reorderPoint: number | null;
   low: boolean;
 }
@@ -721,6 +723,10 @@ export interface StockMovementView {
   lotExpiresOn?: string | null;
   /** The run that made it or used it, null for any other reason. Absent from an API release before runs. */
   productionRunId?: number | null;
+  /** The purchase order it was received for and who sold it, null for any other. All three are absent from an API release before receiving. */
+  purchaseOrderId?: number | null;
+  purchaseOrderNumber?: number | null;
+  supplierName?: string | null;
   actorName: string | null;
   actorRole: "owner" | "staff";
 }

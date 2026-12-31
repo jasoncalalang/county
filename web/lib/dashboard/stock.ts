@@ -27,7 +27,7 @@ export function stockTabs(owner: boolean, pathname: string): StockTab[] {
 export const stockName = ({ productName, variantLabel }: Pick<StockRowView, "productName" | "variantLabel">): string => lineName(productName, variantLabel);
 
 /** "12 on hand, 5 promised, 7 available", or how much short of what is promised; with what is expired, if any is. */
-export function stockFigures({ onHand, expired, committed, available }: Pick<StockRowView, "onHand" | "expired" | "committed" | "available">): string {
+export function stockFigures({ onHand, expired, committed, available }: Pick<StockRowView, "onHand" | "expired" | "committed" | "available" | "onOrder">): string {
   return `${onHand} on hand, ${expired ? `${expired} expired, ` : ""}${committed} promised, ${available < 0 ? `short by ${-available}` : `${available} available`}`;
 }
 

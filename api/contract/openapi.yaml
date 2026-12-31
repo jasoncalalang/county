@@ -3269,9 +3269,35 @@ components:
           type: number
         paid:
           type: boolean
+          description: That nothing is owed for it
+        amountPaid:
+          type: number
+        amountDue:
+          type: number
+    StatementPaymentView:
+      type: object
+      description: A payment on a statement
+      properties:
+        paidOn:
+          type: string
+          format: date
+        method:
+          type: string
+          enum:
+          - cash
+          - gcash
+          - maya
+          - bank_transfer
+          - cheque
+          - other
+        reference:
+          type: string
+          description: Empty for none
+        amount:
+          type: number
     StatementView:
-      description: "A reseller's statement of account: their delivered orders of a\
-        \ period"
+      description: "A reseller's statement of account: their delivered orders and\
+        \ their payments of a period"
       type: object
       properties:
         resellerId:
@@ -3301,10 +3327,21 @@ components:
           description: What the delivered orders come to
         paid:
           type: number
-          description: The part whose orders are marked paid
+          description: What is paid of them
         unpaid:
           type: number
           description: The rest
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementPaymentView"
+          description: "What was paid on a day of the period, by day; no voided payment"
+        owed:
+          type: number
+          description: "What is owed now for every delivered order, of any period"
+        credit:
+          type: number
+          description: What was paid that is for no order now
     StatusCountView:
       type: object
       description: The orders that have one status

@@ -19,6 +19,9 @@ public final class ReportRows {
   /** The most orders a statement lists; more is refused, never cut short. */
   public static final int MAX_STATEMENT_ORDERS = 1_000;
 
+  /** The most payments a statement lists; more is refused, never cut short. */
+  public static final int MAX_STATEMENT_PAYMENTS = 500;
+
   /** The lines of the orders file, and whether it says where each order is: with two branches. */
   public record OrderFile(boolean ofBranches, List<OrderLine> lines) {}
 

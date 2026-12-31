@@ -78,9 +78,24 @@ public final class PaymentRecords {
 
   /** A delivered order as a statement of account lists it. */
   public record StatementOrder(
-      long id, long number, LocalDate deliveryDate, BigDecimal total, boolean paid) {}
+      long id,
+      long number,
+      LocalDate deliveryDate,
+      BigDecimal total,
+      boolean paid,
+      BigDecimal amountPaid,
+      BigDecimal amountDue) {}
 
-  /** A reseller's statement of account for a period: their delivered orders and what they come to. */
+  /** A payment as a statement of account lists it. */
+  public record StatementPayment(
+      LocalDate paidOn, PaymentRules.Method method, String reference, BigDecimal amount) {}
+
+  /**
+   * A reseller's statement of account for a period (plans PI8 and PI16): their delivered orders by
+   * delivery date then number, what they come to and what is paid of them, what the reseller paid
+   * in the period, and what they owe and have left over when the statement is made. It has no
+   * number.
+   */
   public record Statement(
       long resellerId,
       String resellerName,
@@ -91,7 +106,10 @@ public final class PaymentRecords {
       List<StatementOrder> orders,
       BigDecimal delivered,
       BigDecimal paid,
-      BigDecimal unpaid) {}
+      BigDecimal unpaid,
+      List<StatementPayment> payments,
+      BigDecimal owed,
+      BigDecimal credit) {}
 
   /** That a payment was recorded by mistake, why, and who said so. */
   public record Void(String reason, Instant at, String byName) {}

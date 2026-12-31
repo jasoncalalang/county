@@ -65,22 +65,46 @@ public final class PaymentViews {
       BigDecimal amountPaid,
       BigDecimal amountDue) {}
 
-  /** A delivered order on a statement. */
+  @Schema(name = "StatementOrderView", description = "A delivered order on a statement")
   public record StatementOrder(
-      long id, long number, String deliveryDate, BigDecimal total, boolean paid) {}
+      long id,
+      long number,
+      @Schema(format = "date") String deliveryDate,
+      BigDecimal total,
+      @Schema(description = "That nothing is owed for it") boolean paid,
+      BigDecimal amountPaid,
+      BigDecimal amountDue) {}
 
-  /** A reseller's statement of account: their delivered orders of a period. */
+  @Schema(name = "StatementPaymentView", description = "A payment on a statement")
+  public record StatementPayment(
+      @Schema(format = "date") String paidOn,
+      @Schema(enumeration = {"cash", "gcash", "maya", "bank_transfer", "cheque", "other"})
+          String method,
+      @Schema(description = "Empty for none") String reference,
+      BigDecimal amount) {}
+
+  @Schema(
+      name = "StatementView",
+      description =
+          "A reseller's statement of account: their delivered orders and their payments of a period")
   public record Statement(
       long resellerId,
       String resellerName,
       String resellerMobile,
-      String from,
-      String to,
-      String generatedAt,
-      List<StatementOrder> orders,
-      BigDecimal delivered,
-      BigDecimal paid,
-      BigDecimal unpaid) {}
+      @Schema(format = "date") String from,
+      @Schema(format = "date") String to,
+      @Schema(format = "date-time", description = "When the statement was made")
+          String generatedAt,
+      @Schema(description = "Delivered orders by delivery date, then number")
+          List<StatementOrder> orders,
+      @Schema(description = "What the delivered orders come to") BigDecimal delivered,
+      @Schema(description = "What is paid of them") BigDecimal paid,
+      @Schema(description = "The rest") BigDecimal unpaid,
+      @Schema(description = "What was paid on a day of the period, by day; no voided payment")
+          List<StatementPayment> payments,
+      @Schema(description = "What is owed now for every delivered order, of any period")
+          BigDecimal owed,
+      @Schema(description = "What was paid that is for no order now") BigDecimal credit) {}
 
   static Receivable receivable(PaymentRecords.Receivable r) {
     return new Receivable(

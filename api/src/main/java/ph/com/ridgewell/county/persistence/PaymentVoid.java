@@ -13,6 +13,11 @@ import org.hibernate.annotations.Immutable;
 @Immutable
 @Table(name = "payment_void")
 public class PaymentVoid extends PanacheEntityBase {
+  /** That a payment {@code p} stands, for a query over payments. */
+  static final String NONE_OF =
+      " and not exists (select v.paymentId from PaymentVoid v"
+          + " where v.tenantId = p.tenantId and v.paymentId = p.id)";
+
   @Id
   @Column(name = "payment_id")
   public Long paymentId;

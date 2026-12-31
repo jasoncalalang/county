@@ -92,7 +92,8 @@ public class OwnerReportResource {
   @GET
   @Path("resellers/{id}/statement")
   @Produces("application/json")
-  public Views.Statement statement(@PathParam("id") long id, @BeanParam Periods.Query period) {
+  public PaymentViews.Statement statement(
+      @PathParam("id") long id, @BeanParam Periods.Query period) {
     return ReportViews.statement(
         statements.statement(Subjects.of(identity), id, Periods.read(uri)));
   }

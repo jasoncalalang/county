@@ -34,7 +34,7 @@ public class Receivables {
    * What is paid of an order {@code o}, for a query over orders: all of it once it is marked paid,
    * whatever was recorded for it.
    */
-  private static final String PAID_OF =
+  static final String PAID_OF =
       "(case when o.paid = true then o.total else"
           + " (select coalesce(sum(l.amount), 0) from PaymentAllocation l"
           + " where l.tenantId = o.tenantId and l.orderId = o.id and "
@@ -54,8 +54,7 @@ public class Receivables {
   private static final String CAME =
       "select p.resellerId, sum(p.amount) from Payment p"
           + " where p.tenantId = :tenant and p.resellerId in :resellers"
-          + " and not exists (select v.paymentId from PaymentVoid v"
-          + " where v.tenantId = p.tenantId and v.paymentId = p.id)"
+          + PaymentVoid.NONE_OF
           + " group by p.resellerId";
 
   /** What is for an order that was not cancelled: what a cancelled one was paid is credit. */

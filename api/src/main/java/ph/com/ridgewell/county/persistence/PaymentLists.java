@@ -14,7 +14,9 @@ import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.PaymentRecords;
 import ph.com.ridgewell.county.domain.PaymentRules;
+import ph.com.ridgewell.county.domain.Period;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.ReportRows;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Wire;
 
@@ -34,6 +36,11 @@ public class PaymentLists {
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
           + " where l.tenantId = :tenant and l.paymentId in :payments"
           + " order by l.id";
+
+  private static final String IN_PERIOD =
+      "from Payment p where p.tenantId = ?1 and p.resellerId = ?2 and p.paidOn between ?3 and ?4"
+          + PaymentVoid.NONE_OF
+          + " order by p.paidOn, p.id";
 
   @Inject Tenants tenants;
 
@@ -77,6 +84,29 @@ public class PaymentLists {
             .setParameter("order", order.id)
             .getResultList();
     return payments(order.tenantId, read);
+  }
+
+  /**
+   * What a reseller of the business paid on a day of the period, by day then as it was recorded,
+   * without voided payments. More than {@link ReportRows#MAX_STATEMENT_PAYMENTS} is refused on
+   * {@code to}, never cut short.
+   */
+  List<PaymentRecords.StatementPayment> inPeriod(long tenantId, long resellerId, Period period) {
+    var read =
+        Payment.<Payment>find(IN_PERIOD, tenantId, resellerId, period.from(), period.to())
+            .range(0, ReportRows.MAX_STATEMENT_PAYMENTS)
+            .list();
+    if (read.size() > ReportRows.MAX_STATEMENT_PAYMENTS)
+      throw Refusal.field("to", "Too many payments for one statement: use a shorter period");
+    return read.stream()
+        .map(
+            p ->
+                new PaymentRecords.StatementPayment(
+                    p.paidOn,
+                    Wire.parse(PaymentRules.Method.class, p.method),
+                    p.reference,
+                    p.amount))
+        .toList();
   }
 
   /** The payments of the business that meet a condition of the code's own. */

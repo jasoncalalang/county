@@ -9211,6 +9211,48 @@ test("payments: Deliver and record payment opens no form when a colleague record
   await expect(paymentDialog(page, 1)).toHaveCount(0);
 });
 
+/** One reseller with order #1 delivered and #2 confirmed, ₱1,200.00 each, on the orders of Sunday. */
+async function twoOrders(page: Page, request: APIRequestContext) {
+  const { link, orderId } = await confirmedOrder(request);
+  await confirmOrder(request, await placeOrder(request, link, TEN_PACKS));
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  const row = (number: number) => page.getByRole("row", { name: new RegExp(`#${number}`) });
+  return { orderId, row };
+}
+
+test("payments: an answer that comes after its form was closed leaves the dialog that is open then", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { orderId, row } = await twoOrders(page, request);
+  await deliverOrder(request, orderId);
+  await page.goto(`/orders?date=${SUNDAY}`);
+  await row(1).getByRole("button", { name: "Record payment" }).click();
+  await paymentDialog(page, 1).getByLabel("Paid by").selectOption("Cash");
+  const answer = await holdAnswer(page, "POST", /\/payments$/, { times: 1 });
+  await save(paymentDialog(page, 1));
+  await page.keyboard.press("Escape");
+  await expect(paymentDialog(page, 1)).toHaveCount(0);
+  await row(2).getByRole("button", { name: "Deliver" }).click();
+  await expect(deliverDialog(page, 2)).toBeVisible();
+  await letIn(page, /\/payments$/, answer);
+  await expect(page.getByRole("status").getByText("Payment of ₱1,200.00 recorded")).toBeAttached();
+  await expect(row(1).getByText("Paid", { exact: true })).toBeAttached();
+  await expect(deliverDialog(page, 2)).toBeVisible();
+});
+
+test("payments: a delivery that is answered late opens its form over no other dialog", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { row } = await twoOrders(page, request);
+  await page.goto(`/orders?date=${SUNDAY}`);
+  await row(1).getByRole("button", { name: "Deliver" }).click();
+  const answer = await holdAnswer(page, "POST", /\/deliver$/, { times: 1 });
+  await deliverDialog(page, 1).getByRole("button", { name: "Deliver and record payment" }).click();
+  await row(2).getByRole("button", { name: "Deliver" }).click();
+  await letIn(page, /\/deliver$/, answer);
+  await expect(row(1).getByText("Delivered")).toBeAttached();
+  await expect(deliverDialog(page, 2)).toBeVisible();
+  await expect(paymentDialog(page, 1)).toHaveCount(0);
+});
+
 /** Aling Rosa with ₱1,200.00 and ₱640.00 delivered, and ₱320.00 confirmed, all for Sunday. */
 async function owingReseller(request: APIRequestContext): Promise<{ resellerId: number; orders: [number, number, number] }> {
   const { link, orderId } = await confirmedOrder(request);
@@ -9339,6 +9381,41 @@ test("payments page: what is typed while a payment is saved stays when an order 
   await expect(form.getByLabel("Reference (optional)")).toHaveValue("GC-9");
   await expect(form.getByLabel("Amount")).toHaveValue("2000");
   await expect(form.getByText("₱1,360.00 is left as credit")).toBeVisible();
+});
+
+test("payments page: an answer that comes after its dialog was closed leaves the one that is open then", async ({ browser, baseURL, request }) => {
+  const { resellerId, orders } = await owingReseller(request);
+  await pay(request, resellerId, 100, [[orders[0], 100]]);
+  const page = await signedIn(browser, baseURL!);
+  const { rows, record, form } = await paymentsPage(page, request, resellerId);
+  const toVoid = page.getByRole("dialog", { name: "Void the payment of ₱100.00?" });
+
+  // A payment is on its way, and the next one is half typed.
+  await record.click();
+  await form.getByLabel("Amount").fill("50");
+  await form.getByLabel("Paid by").selectOption("Cash");
+  const paid = await holdAnswer(page, "POST", /\/payments$/, { times: 1 });
+  await save(form);
+  await page.keyboard.press("Escape");
+  await record.click();
+  await form.getByLabel("Amount").fill("70");
+  await letIn(page, /\/payments$/, paid);
+  await expect(rows).toHaveCount(2);
+  await expect(form.getByLabel("Amount")).toHaveValue("70");
+  await page.keyboard.press("Escape");
+
+  // The same with a void.
+  await rows.filter({ hasText: "₱100.00 for" }).getByRole("button", { name: "Void" }).click();
+  await toVoid.getByLabel("Reason").fill("Typed twice");
+  const voided = await holdAnswer(page, "POST", /\/void$/, { times: 1 });
+  await save(toVoid, "Void payment");
+  await page.keyboard.press("Escape");
+  await expect(toVoid).toHaveCount(0);
+  await record.click();
+  await form.getByLabel("Amount").fill("80");
+  await letIn(page, /\/void$/, voided);
+  await expect(page.getByRole("status").getByText("Payment voided")).toBeAttached();
+  await expect(form.getByLabel("Amount")).toHaveValue("80");
 });
 
 test("payments page: a payment whose answer is lost is saved once, and money that is for no order is credit", async ({ browser, baseURL, request }) => {

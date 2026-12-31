@@ -57,7 +57,7 @@ public class Production {
     long branch = branches.at(tenant, input.branch());
     var goods = ProductionGoods.held(tenant, input);
     var tracked = ProductionGoods.tracked(levels.held(tenant, branch, goods.keySet()), goods);
-    var spent = replays.of(tenant, input);
+    var spent = replays.of(tenant, branch, input);
     if (spent.isPresent()) return new Outcome(true, lists.of(spent.get()));
     if (input.branch().id().isEmpty()) branches.only(tenant);
     branches.checkOpen(tenant, branch);

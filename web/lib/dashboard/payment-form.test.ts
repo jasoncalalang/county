@@ -111,6 +111,12 @@ describe("what is left as credit", () => {
     expect(leftAsCredit(typed("abc", { 103: "100" }))).toBe(0);
     expect(leftAsCredit(typed("100", { 103: "x", 104: "" }))).toBe(100);
   });
+
+  it("is what is for no order that is listed: the line of one that is gone is not sent", () => {
+    const form = { ...typed("1300", { 103: "1000", 104: "300" }), target: forReseller(receivable([third])) };
+    expect(validate({ ...form, method: "cash" }, NOW)).toMatchObject({ ok: true, input: { amount: 1300, allocations: [{ orderId: 104, amount: 300 }] } });
+    expect(leftAsCredit(form)).toBe(1000);
+  });
 });
 
 // B-W2

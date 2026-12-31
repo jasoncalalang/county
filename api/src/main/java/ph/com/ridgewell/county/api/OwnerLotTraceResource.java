@@ -44,8 +44,14 @@ public class OwnerLotTraceResource {
                       enumeration = {"7", "30", "60", "90"},
                       defaultValue = "30"))
           @QueryParam("days")
-          String days) {
-    return LotViews.expiring(lists.expiring(subject(), PageParams.days(uri)));
+          String days,
+      @Parameter(
+              description = BranchInputs.OF_THE_OPEN,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
+    return LotViews.expiring(
+        lists.expiring(subject(), PageParams.branch(uri), PageParams.days(uri)));
   }
 
   @Requires(Access.MEMBER)

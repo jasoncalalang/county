@@ -19,6 +19,31 @@ public class AuditLog {
   @Transactional(Transactional.TxType.MANDATORY)
   public void record(
       Caller caller, Instant at, Audit.Action action, Audit.Target target, List<Audit.Change> changes) {
+    write(target.branchId(), caller, at, action, target, changes);
+  }
+
+  /**
+   * Writes one entry of what was done at a branch to something that is not a branch: the entry names
+   * both.
+   */
+  @Transactional(Transactional.TxType.MANDATORY)
+  public void recordAt(
+      long branchId,
+      Caller caller,
+      Instant at,
+      Audit.Action action,
+      Audit.Target target,
+      List<Audit.Change> changes) {
+    write(branchId, caller, at, action, target, changes);
+  }
+
+  private static void write(
+      Long branchId,
+      Caller caller,
+      Instant at,
+      Audit.Action action,
+      Audit.Target target,
+      List<Audit.Change> changes) {
     action.check(target);
     var entry = new AuditEntry();
     entry.tenantId = caller.tenantId();
@@ -36,6 +61,7 @@ public class AuditLog {
     entry.variantId = target.variantId();
     entry.supplierId = target.supplierId();
     entry.purchaseOrderId = target.purchaseOrderId();
+    entry.branchId = branchId;
     entry.persist();
     for (Audit.Change change : changes) {
       var row = new AuditChange();
@@ -54,5 +80,17 @@ public class AuditLog {
   public void recordIfChanged(
       Caller caller, Instant at, Audit.Action action, Audit.Target target, List<Audit.Change> changes) {
     if (!changes.isEmpty()) record(caller, at, action, target, changes);
+  }
+
+  /** {@link #recordAt}, only when the save changed a recorded value. */
+  @Transactional(Transactional.TxType.MANDATORY)
+  public void recordAtIfChanged(
+      long branchId,
+      Caller caller,
+      Instant at,
+      Audit.Action action,
+      Audit.Target target,
+      List<Audit.Change> changes) {
+    if (!changes.isEmpty()) recordAt(branchId, caller, at, action, target, changes);
   }
 }

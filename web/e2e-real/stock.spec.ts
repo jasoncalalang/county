@@ -4,7 +4,7 @@
 // an order and a quote for more than is available, and has both once it is received. Another business
 // sees none of it.
 import { expect, test, type Page } from "@playwright/test";
-import { addProductApi, addResellerApi, baseSellingUnitApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
+import { addProductApi, addResellerApi, baseSellingUnitApi, createBusinessApi, firstBranchApi, ownerApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -99,7 +99,7 @@ test("the owner receives with a note, sets a reorder point, and a count that was
   const count = page.getByRole("dialog", { name: `Count ${PRODUCT}` });
   await expect(count.getByText("15 on hand, 0 promised, 15 available")).toBeVisible();
   await count.getByLabel("Counted in pack").fill("12");
-  await set(`/stock/${variantId}/adjustments`, "POST", { reason: "damaged", quantity: 2, idempotencyKey: crypto.randomUUID() });
+  await set(`/stock/${variantId}/adjustments`, "POST", { branchId: await firstBranchApi(OWNER), reason: "damaged", quantity: 2, idempotencyKey: crypto.randomUUID() });
   await count.getByRole("button", { name: "Save" }).click();
   await expect(count.getByRole("alert")).toContainText("On hand is now 13.");
   await count.getByRole("button", { name: "Save" }).click();
@@ -182,7 +182,7 @@ test("a counted product keeps its unit, also once it is no longer tracked", asyn
   const page = await signedIn(browser, OWNER);
   const plain = await addProductApi(OWNER, "Tocino", "pack", 90);
   const { variants } = await set(`/products/${plain}/stock`, "GET");
-  await set(`/products/${plain}/stock-tracking/start`, "POST", { counts: [{ variantId: variants[0].id, counted: 7, expectedCommitted: 0 }] });
+  await set(`/products/${plain}/stock-tracking/start`, "POST", { counts: [{ variantId: variants[0].id, branchId: variants[0].branchId, counted: 7, expectedCommitted: 0 }] });
   await page.goto("/products");
   const table = page.getByRole("table");
   await table.getByRole("button", { name: "Stop tracking, Tocino" }).click();
@@ -198,15 +198,17 @@ test("another business finds none of it, on the screens and through the API", as
   await createBusinessApi(OTHER, "Other Stock Foods");
   await addProductApi(OTHER, "Tocino", "pack", 100);
   const before = await set(`/products/${productId}/stock`, "GET");
+  // Their own branch, which is all that their request can get right.
+  const branchId = await firstBranchApi(OTHER);
   const idempotencyKey = crypto.randomUUID();
   const calls: [path: string, method: string, body?: unknown][] = [
     [`/products/${productId}/stock`, "GET"],
     [`/stock/${variantId}/movements`, "GET"],
     [`/stock/${variantId}/open-orders`, "GET"],
-    [`/stock/${variantId}/adjustments`, "POST", { reason: "lost", quantity: 1, idempotencyKey }],
-    [`/stock/${variantId}/counts`, "POST", { counted: 0, expectedOnHand: 12, idempotencyKey }],
-    [`/stock/${variantId}/reorder-point`, "PUT", { reorderPoint: 1 }],
-    [`/products/${productId}/stock-tracking/start`, "POST", { counts: [{ variantId, counted: 1, expectedCommitted: 0 }] }],
+    [`/stock/${variantId}/adjustments`, "POST", { branchId, reason: "lost", quantity: 1, idempotencyKey }],
+    [`/stock/${variantId}/counts`, "POST", { branchId, counted: 0, expectedOnHand: 12, idempotencyKey }],
+    [`/stock/${variantId}/reorder-point`, "PUT", { branchId, reorderPoint: 1 }],
+    [`/products/${productId}/stock-tracking/start`, "POST", { counts: [{ variantId, branchId, counted: 1, expectedCommitted: 0 }] }],
     [`/products/${productId}/stock-tracking/stop`, "POST"],
   ];
   for (const [path, method, body] of calls) expect((await ownerApi(OTHER, path, { method, body })).status, `${method} ${path}`).toBe(404);

@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
@@ -10,6 +12,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -25,6 +28,156 @@ class BranchIsolationTest {
     try (Connection c = source.getConnection()) {
       return List.of(shops[0].stored(c), shops[1].stored(c));
     }
+  }
+
+  // B-I1
+  @Test
+  @TestSecurity(
+      user = "branch-iso-add",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-add")})
+  void aBranchIsAddedToTheCallersBusinessWhateverTheBodyNames() throws SQLException {
+    long own;
+    long other;
+    List<String> theirs;
+    try (Connection c = source.getConnection()) {
+      own = TestOwners.createBusiness(c, "branch-iso-add");
+      other = TestOwners.createBusiness(c, "branch-iso-add-" + UUID.randomUUID());
+      BranchFixtures.cebu(c, other);
+      theirs = BranchFixtures.all(c, other);
+    }
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Cebu\",\"tenantId\":" + other + "}")
+        .post("/api/branches")
+        .then()
+        .statusCode(201);
+    try (Connection c = source.getConnection()) {
+      assertEquals(2, BranchFixtures.all(c, own).size());
+      assertEquals(theirs, BranchFixtures.all(c, other));
+    }
+  }
+
+  // B-I1
+  @Test
+  @TestSecurity(
+      user = "branch-iso-own",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-own")})
+  void anotherBusinessesBranchIsNotFoundByAnyOperationAsAnUnknownOneIsNot() throws SQLException {
+    long own;
+    long other;
+    long theirs;
+    List<String> before;
+    try (Connection c = source.getConnection()) {
+      own = TestOwners.createBusiness(c, "branch-iso-own");
+      other = TestOwners.createBusiness(c, "branch-iso-own-" + UUID.randomUUID());
+      theirs = BranchFixtures.cebu(c, other);
+      before = BranchFixtures.all(c, other);
+    }
+    for (long id : new long[] {theirs, Long.MAX_VALUE, 0})
+      for (var answer :
+          List.of(
+              BranchApi.edit(id, BranchApi.edited("Mine", "15:00", "[1]")), BranchApi.close(id)))
+        answer.then().statusCode(404).body("detail", is("Not found"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, BranchFixtures.all(c, other));
+      assertEquals(List.of(), AuditRows.entries(c, other));
+      assertEquals(List.of(), AuditRows.entries(c, own));
+    }
+  }
+
+  // B-I1 and B-I2
+  @Test
+  @TestSecurity(
+      user = "branch-iso-move",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-move")})
+  void aResellerIsNotMovedToAnotherBusinessesBranchNorAnotherBusinessesReseller()
+      throws SQLException {
+    StockShop own;
+    StockShop other;
+    long mine;
+    long theirs;
+    List<Object> before;
+    try (Connection c = source.getConnection()) {
+      own = StockShop.make(c, "branch-iso-move");
+      other = StockShop.make(c, "branch-iso-move-" + UUID.randomUUID());
+      mine = BranchFixtures.cebu(c, own.tenant());
+      theirs = BranchFixtures.cebu(c, other.tenant());
+      before = resellers(c, own, other);
+    }
+    for (var answer :
+        List.of(
+            BranchApi.move(own.rosa(), theirs),
+            BranchApi.move(own.rosa(), Long.MAX_VALUE),
+            BranchApi.move(other.rosa(), mine),
+            BranchApi.move(other.rosa(), theirs),
+            BranchApi.move(Long.MAX_VALUE, mine)))
+      answer.then().statusCode(404).body("detail", is("Not found"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, resellers(c, own, other));
+    }
+  }
+
+  private static List<Object> resellers(Connection c, StockShop... shops) throws SQLException {
+    List<Object> rows = new ArrayList<>();
+    for (var shop : shops) {
+      rows.addAll(
+          TestSql.rows(
+              c,
+              "SELECT r::text AS r FROM reseller r WHERE tenant_id = ? ORDER BY id",
+              shop.tenant()));
+      rows.addAll(AuditRows.entries(c, shop.tenant()));
+    }
+    return rows;
+  }
+
+  // B-I2
+  @Test
+  @TestSecurity(
+      user = "branch-iso-query",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-query")})
+  void aBranchOfAnotherBusinessInTheAddressIsNotFoundAsAnUnknownOneIsNot() throws SQLException {
+    BranchWrites own;
+    BranchWrites other;
+    long theirs;
+    long mine;
+    try (Connection c = source.getConnection()) {
+      other = BranchWrites.make(c, "branch-iso-query-" + UUID.randomUUID());
+      own = BranchWrites.make(c, "branch-iso-query");
+      theirs = BranchFixtures.cebu(c, other.shop().tenant());
+      mine = BranchFixtures.cebu(c, own.shop().tenant());
+    }
+    var before = calendars(own, other);
+    var queries = BranchQueries.all(own.shop(), BranchCalendarApiTest.inAMonth());
+    Map<String, String> expected = new TreeMap<>();
+    Map<String, String> answered = new TreeMap<>();
+    for (var query : queries)
+      for (long branch : new long[] {theirs, Long.MAX_VALUE}) {
+        var answer = query.send(branch);
+        String which = query.name() + (branch == theirs ? ", theirs" : ", unknown");
+        expected.put(which, "404 Not found");
+        answered.put(
+            which,
+            answer.statusCode() + (answer.statusCode() == 404 ? " " + answer.path("detail") : ""));
+      }
+    assertEquals(expected, answered);
+    assertEquals(before, calendars(own, other));
+    // Each is good but for the branch.
+    for (var query : queries)
+      assertEquals(2, query.send(mine).statusCode() / 100, query.name());
+  }
+
+  private List<String> calendars(BranchWrites... shops) throws SQLException {
+    List<String> stored = new ArrayList<>();
+    try (Connection c = source.getConnection()) {
+      for (var each : shops)
+        stored.addAll(BranchCalendarApiTest.stored(c, each.shop().tenant()));
+    }
+    return stored;
   }
 
   // A-I1

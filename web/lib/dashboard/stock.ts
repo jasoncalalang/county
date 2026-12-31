@@ -1,7 +1,9 @@
-import type { ProductStockView, ProductView, StockMovementView, StockRowView } from "../api-types";
+import type { BranchView, ProductStockView, ProductView, StockMovementView, StockRowView } from "../api-types";
 import { lineName } from "../items";
 import { auditActor, DIRECTION_CONTROLS } from "./audit";
+import { atBranchText, branchLabel } from "./branches";
 import { hasStatus } from "./errors";
+import { listPath } from "./paging";
 
 // What the Stock screens and the Products screen say of stock on hand (plan PI11). The forms
 // that change it are in stock-forms.ts.
@@ -133,7 +135,17 @@ export function historyLine(movement: Pick<StockMovementView, "reason" | "change
 }
 
 /** The history of a variant. The product is in the address because only its stock has the variant's figures. */
-export const stockPath = ({ id, productId }: Pick<StockRowView, "id" | "productId">): string => `/stock/${id}?product=${productId}`;
+export function stockPath({ id, productId, branchId }: Pick<StockRowView, "id" | "productId" | "branchId">, branches: BranchView[] = []): string {
+  return listPath(`/stock/${id}`, { product: productId, branch: branchLabel(branches, { branchId }) && branchId });
+}
+
+/** "Tocino · 250 g at Cebu", or the name alone while there is one branch. */
+export const stockTitle = (of: Pick<StockRowView, "productName" | "variantLabel" | "branchId">, branches: BranchView[]): string => atBranchText(stockName(of), branches, of);
+
+/** The row of a variant at the branch its page is of; the only one it has while there is one branch. */
+export function variantRow({ variants }: Pick<ProductStockView, "variants">, variantId: number, at: BranchView | null): StockRowView | undefined {
+  return variants.find(({ id, branchId }) => id === variantId && (at === null || branchId === at.id));
+}
 
 /** An id from the address, or null for anything else there. */
 export const idIn = (text: string | null | undefined): number | null => (/^[1-9]\d{0,14}$/.test(text ?? "") ? Number(text) : null);

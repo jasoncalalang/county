@@ -63,17 +63,28 @@ public class OwnerStockResource {
               description = "true for only the variants to order again",
               schema = @Schema(type = SchemaType.BOOLEAN, enumeration = "true"))
           @QueryParam("low")
-          String low) {
+          String low,
+      @Parameter(
+              description = BranchInputs.OF_THE_OPEN,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
     var position = PageParams.position(uri, Cursors.STOCK);
     return Cursors.STOCK.view(
-        lists.page(subject(), PageParams.low(uri), position), StockViews::row);
+        lists.page(subject(), PageParams.branch(uri), PageParams.low(uri), position), StockViews::row);
   }
 
   @Requires(Access.MEMBER)
   @GET
   @Path("products/{id}/stock")
-  public Views.ProductStock product(@PathParam("id") long id) {
-    return StockViews.product(lists.product(subject(), id));
+  public Views.ProductStock product(
+      @PathParam("id") long id,
+      @Parameter(
+              description = BranchInputs.OF_THE_OPEN,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
+    return StockViews.product(lists.product(subject(), id, PageParams.branch(uri)));
   }
 
   @Requires(Access.MEMBER)
@@ -92,17 +103,29 @@ public class OwnerStockResource {
           @QueryParam("limit")
           String limit,
       @Parameter(description = "The nextCursor of the previous page") @QueryParam("after")
-          String after) {
+          String after,
+      @Parameter(
+              description = BranchInputs.OF_THE_OPEN,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
     var position = PageParams.position(uri, Cursors.MOVEMENTS);
     return Cursors.MOVEMENTS.view(
-        movements.page(subject(), variantId, position), StockViews::movement);
+        movements.page(subject(), variantId, PageParams.branch(uri), position), StockViews::movement);
   }
 
   @Requires(Access.MEMBER)
   @GET
   @Path("stock/{variantId}/open-orders")
-  public Views.OpenOrders openOrders(@PathParam("variantId") long variantId) {
-    return StockViews.openOrders(lists.openOrders(subject(), variantId));
+  public Views.OpenOrders openOrders(
+      @PathParam("variantId") long variantId,
+      @Parameter(
+              description = BranchInputs.OF_THE_OPEN,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
+    return StockViews.openOrders(
+        lists.openOrders(subject(), variantId, PageParams.branch(uri)));
   }
 
   @Requires(Access.OWNER)
@@ -143,7 +166,7 @@ public class OwnerStockResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockAdjustment input) {
     return moved(
         stock.adjust(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
+            subject(), variantId, input.branchId(), input.toRequest()));
   }
 
   @Requires(Access.MEMBER)
@@ -160,7 +183,7 @@ public class OwnerStockResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.StockCount input) {
     return moved(
         stock.count(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
+            subject(), variantId, input.branchId(), input.toRequest()));
   }
 
   @Requires(Access.OWNER)
@@ -170,7 +193,7 @@ public class OwnerStockResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.ReorderPoint input) {
     return StockViews.row(
         stock.reorderPoint(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.reorderPoint()));
+            subject(), variantId, input.branchId(), input.reorderPoint()));
   }
 
   private static Response moved(Stock.Outcome outcome) {

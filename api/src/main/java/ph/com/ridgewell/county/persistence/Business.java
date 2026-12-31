@@ -71,6 +71,12 @@ public class Business extends PanacheEntityBase {
     deliveryDays = input.deliveryDays().toArray(Integer[]::new);
   }
 
+  /** Repeats its first branch's cut-off and delivery days, which the release before reads here. */
+  void follow(Branch first) {
+    cutoff = first.cutoff;
+    deliveryDays = first.deliveryDays.clone();
+  }
+
   /** A cut-off time such as {@code 16:00}, or a field error. */
   public static LocalTime cutoff(String value) {
     try {

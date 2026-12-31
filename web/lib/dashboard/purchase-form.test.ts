@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ProductView, PurchaseOrderLineView, PurchaseOrderView, SupplierView, UnitView } from "../api-types";
+import type { BranchView, ProductView, PurchaseOrderLineView, PurchaseOrderView, SupplierView, UnitView } from "../api-types";
+import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
 import {
   byOwnUnit,
   draftTotal,
@@ -249,6 +250,18 @@ describe("what is read of the form", () => {
     expect(errorsOf({ ...tenSacks(), expectedOn })?.expectedOn ?? null).toBe(message);
   });
 
+  // Plan PI15, B-W3
+  it("names the branch the goods go to: the one there is, or the one chosen once there are two", () => {
+    const at = (branches: BranchView[], branchId?: string) => {
+      const read = readPurchase({ ...tenSacks(), branchId: branchId ?? purchaseDraft(null, GOODS, branches).branchId }, UNITS, NOW, false, branches);
+      return read.ok ? read.input.branchId : read.errors;
+    };
+    expect(at([])).toBeUndefined();
+    expect(at([MAIN])).toBe(3);
+    expect(at([MAIN, CEBU, CLOSED], "4")).toBe(4);
+    for (const none of [undefined, "", "5"]) expect(at([MAIN, CEBU, CLOSED], none)).toEqual({ branchId: "Choose a branch." });
+  });
+
   it("does not take a date typed in part for none", () => {
     expect(errorsOf(tenSacks(), true)).toEqual({ expectedOn: "Enter the whole date, or clear it." });
   });
@@ -350,5 +363,13 @@ describe("a form and what is stored", () => {
     expect(sameDraft({ ...sent, lines: [{ ...sent.lines[0], quantity: 11 }] }, stored())).toBe(false);
     expect(sameDraft(sent, stored({ note: "Before noon" }))).toBe(false);
     expect(sameDraft(sent, stored({ lines: [line, { ...line, variantId: 20 }] }))).toBe(false);
+  });
+
+  // Plan PI15, B-W8.
+  it("knows the branch that was sent, and asks for none when none was", () => {
+    const sent = { supplierId: 3, lines: [{ variantId: 10, unitId: 3, contains: 25, quantity: 10, cost: 1250 }] };
+    expect(sameDraft({ ...sent, branchId: 4 }, stored({ branchId: 3 }))).toBe(false);
+    expect(sameDraft({ ...sent, branchId: 4 }, stored({ branchId: 4 }))).toBe(true);
+    expect(sameDraft(sent, stored({ branchId: 3 }))).toBe(true);
   });
 });

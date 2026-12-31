@@ -3,7 +3,7 @@
 // The reseller's page never names an ingredient until one is put on sale, and another business reaches
 // neither the recipe nor what is in it.
 import { expect, test, type Page } from "@playwright/test";
-import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
+import { addProductApi, addResellerApi, createBusinessApi, firstBranchApi, ownerApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -71,7 +71,7 @@ test("a reseller sees no ingredient, and her order of 96 says what the kitchen n
   await reseller.context().close();
 
   const pork = await productNamed("Pork");
-  const counts = [{ variantId: pork.variantId, counted: 15, expectedCommitted: 0 }];
+  const counts = [{ variantId: pork.variantId, branchId: await firstBranchApi(OWNER), counted: 15, expectedCommitted: 0 }];
   expect((await ownerApi(OWNER, `/products/${pork.id}/stock-tracking/start`, { method: "POST", body: { counts } })).status).toBe(200);
   const [order] = (await ownerApi(OWNER, "/orders")).body.items;
   expect((await ownerApi(OWNER, `/orders/${order.id}/confirm`, { method: "POST" })).status).toBe(200);

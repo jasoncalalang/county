@@ -8,7 +8,8 @@ import { ingredientsOfDay, ingredientText } from "@/lib/dashboard/recipes";
 import { lineName } from "@/lib/items";
 import ui from "../../ui.module.css";
 
-export function IngredientsNeeded({ run }: { run: ProductionRunView }) {
+/** `everyBranch`: the day is of all of them, and no one stock is its own. */
+export function IngredientsNeeded({ run, everyBranch }: { run: ProductionRunView; everyBranch: boolean }) {
   const heading = useId();
   const day = ingredientsOfDay(run);
   if (!day) return null;
@@ -21,7 +22,7 @@ export function IngredientsNeeded({ run }: { run: ProductionRunView }) {
         {day.needs.map((needed) => (
           <li key={needed.variantId}>
             <strong>{lineName(needed.productName, needed.variantLabel)}</strong>
-            <span className={needed.shortBy ? ui.warnText : undefined}>{ingredientText(needed)}</span>
+            <span className={needed.shortBy ? ui.warnText : undefined}>{ingredientText(needed, everyBranch)}</span>
           </li>
         ))}
       </ul>

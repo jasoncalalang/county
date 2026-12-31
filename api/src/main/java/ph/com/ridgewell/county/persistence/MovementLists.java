@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Role;
 import ph.com.ridgewell.county.domain.StockRules;
@@ -18,6 +19,7 @@ import ph.com.ridgewell.county.domain.Wire;
 /** What the business reads of what moved its stock (ADR 0023), with who made it and of what. */
 @ApplicationScoped
 public class MovementLists {
+  @Inject Branches branches;
   @Inject StockLists levels;
   @Inject StockLots lots;
   @Inject ReceivingLists receiving;
@@ -37,13 +39,20 @@ public class MovementLists {
   private static final List<String> KNOWN =
       Arrays.stream(StockRules.Reason.values()).map(StockRules.Reason::wire).toList();
 
-  /** A page of what changed the stock of a variant, newest first, whether it is tracked now or not. */
+  /**
+   * A page of what changed the stock of a variant, at the branch named or at every open one, newest
+   * first, whether it is tracked now or not.
+   */
   @Transactional
   public Results.Page<Results.StockMovement, Paging.MovementKey> page(
-      String subject, long variantId, Paging.Request<Paging.MovementKey> request) {
+      String subject,
+      long variantId,
+      Requests.NamedBranch named,
+      Paging.Request<Paging.MovementKey> request) {
     long tenant = tenants.caller(subject).tenantId();
     ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
-    return page(tenant, " and m.variantId = :of", variantId, request);
+    var at = branches.list(tenant, named);
+    return page(tenant, " and m.variantId = :of" + at.on("m.branchId"), variantId, at, request);
   }
 
   /** The same of one lot: how it came, and who received of it. A lot with nothing left too. */
@@ -52,12 +61,16 @@ public class MovementLists {
       String subject, long lotId, Paging.Request<Paging.MovementKey> request) {
     long tenant = tenants.caller(subject).tenantId();
     lots.placeOf(tenant, lotId).orElseThrow(Refusal::notFound);
-    return page(tenant, " and t.id = :of", lotId, request);
+    return page(tenant, " and t.id = :of", lotId, OfBranch.EVERY, request);
   }
 
   /** A page of the movements that meet a condition of the code's own on one id. */
   private Results.Page<Results.StockMovement, Paging.MovementKey> page(
-      long tenant, String condition, long of, Paging.Request<Paging.MovementKey> request) {
+      long tenant,
+      String condition,
+      long of,
+      OfBranch at,
+      Paging.Request<Paging.MovementKey> request) {
     var after = request.after();
     var query =
         StockMovement.getEntityManager()
@@ -72,6 +85,7 @@ public class MovementLists {
             .setParameter("of", of)
             .setParameter("known", KNOWN)
             .setMaxResults(request.limit() + 1);
+    at.bind(query);
     after.ifPresent(key -> query.setParameter("keyId", key.id()));
     return Paging.page(
         query.getResultList(),

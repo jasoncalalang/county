@@ -169,7 +169,7 @@ class BranchOrderingApiTest {
       user = "branch-reseller-days",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-reseller-days")})
-  void aResellersDaysAreAmongThoseOfTheirBranchAndANewOneIsAtTheFirst() throws SQLException {
+  void aResellersDaysAreAmongThoseOfTheirBranch() throws SQLException {
     var s = two("branch-reseller-days");
     try (Connection c = source.getConnection()) {
       BranchFixtures.calendar(c, s.main(), "16:00", "{1,2}");
@@ -180,33 +180,6 @@ class BranchOrderingApiTest {
         .body("deliveryDays", contains(6));
     ResellerDeliveryDaysApiTest.saveDays(s.shop().rosa(), "[1]").then().statusCode(422);
     ResellerDeliveryDaysApiTest.saveDays(s.shop().ben(), "[6]").then().statusCode(422);
-    long lito =
-        ClockFixtures.json()
-            .body("{\"name\":\"Lito\",\"mobile\":\"+639171234569\"}")
-            .post("/api/resellers")
-            .then()
-            .statusCode(201)
-            .extract()
-            .jsonPath()
-            .getLong("id");
-    ClockFixtures.json()
-        .body(
-            "{\"rows\":[{\"name\":\"Mila\",\"mobile\":\"+639171234570\"}],\"idempotencyKey\":\""
-                + UUID.randomUUID()
-                + "\"}")
-        .post("/api/imports/resellers")
-        .then()
-        .statusCode(201);
-    try (Connection c = source.getConnection()) {
-      assertEquals(s.main(), BranchFixtures.branchOf(c, "reseller", lito));
-      long mila =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "SELECT id FROM reseller WHERE tenant_id = ? AND name = 'Mila'",
-                  s.shop().tenant()));
-      assertEquals(s.main(), BranchFixtures.branchOf(c, "reseller", mila));
-    }
   }
 
   // A-T1: Rosa's order at Cebu holds nothing at Main, where Ben buys.
@@ -217,16 +190,28 @@ class BranchOrderingApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-committed")})
   void whatAnOrderHoldsIsOfItsBranchAlone() throws SQLException {
     StockShop s;
+    long main;
+    long cebu;
     try (Connection c = source.getConnection()) {
       s = StockShop.make(c, "branch-committed");
-      BranchFixtures.move(c, s.rosa(), BranchFixtures.cebu(c, s.tenant()));
+      main = BranchFixtures.first(c, s.tenant());
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.move(c, s.rosa(), cebu);
       s.order(c, s.rosa(), 1, "placed", StockShop.line(s.putoPack(), "3"));
       s.order(c, s.ben(), 1, "confirmed", StockShop.line(s.putoPack(), "1"));
       TestSql.execute(c, "UPDATE business SET next_order_number = 3 WHERE id = ?", s.tenant());
     }
-    assertEquals(List.of(" 0 1 -1"), StockApi.figures(StockApi.ofProduct(s.puto())));
-    StockApi.start(s.puto(), StockApi.opening(s.plain(), "5", "1")).then().statusCode(200);
-    StockApi.reorderAt(s.plain(), "3").then().statusCode(200);
+    assertEquals(
+        List.of(" 0 1 -1", " 0 3 -3"), StockApi.figures(StockApi.ofProduct(s.puto())));
+    StockApi.start(
+            s.puto(),
+            StockApi.at(main, StockApi.opening(s.plain(), "5", "1")),
+            StockApi.at(cebu, StockApi.opening(s.plain(), "5", "3")))
+        .then()
+        .statusCode(200);
+    StockApi.reorder(s.plain(), StockApi.at(main, "{\"reorderPoint\":3}"))
+        .then()
+        .statusCode(200);
     assertEquals(List.of(), StockApi.page(StockApi.list("?low=true")));
     placed(s.benToken(), "{\"sellingUnitId\":" + s.putoPack() + ",\"quantity\":4}", "");
     assertEquals(List.of(" 5 5 0"), StockApi.page(StockApi.list("?low=true")));

@@ -15,6 +15,7 @@ import type { Verbs } from "./api";
 import type { Conflict } from "./conflicts";
 import { calendarDay, yearsAfter } from "./dates";
 import { beforeExpiry } from "./lots";
+import { listPath } from "./paging";
 import {
   amountMessage,
   atBranch,
@@ -106,7 +107,7 @@ export const readRemovalForm = (data: FormData, shown: LotStock): Read<Unkeyed<S
 
 export const readLotCountForm = (data: FormData, { fractional, lot }: LotStock): Read<Unkeyed<LotCountInput>> => readCounted(data, fractional, lot.onHand);
 
-export const lotsOf = (api: Pick<Verbs, "get">, variantId: number): Promise<LotsView> => api.get<LotsView>(`/stock/${variantId}/lots`);
+export const lotsOf = (api: Pick<Verbs, "get">, variantId: number, branchId?: number): Promise<LotsView> => api.get<LotsView>(listPath(`/stock/${variantId}/lots`, { branchId }));
 
 export function saveReceipt(api: StockApi, key: SaveKey, stock: ProductStockView, row: StockRowView, input: Unkeyed<LotReceiptInput>): Promise<StockSave<LotChangeView>> {
   return saveMovement(api, key, stock, `/stock/${row.id}/lots`, { ...input, ...atBranch(stock, row) }, {
@@ -177,7 +178,7 @@ const notByLot = (now: ProductStockView): string | null => notTracked(now) ?? lo
 /** A dialog on one lot goes by what the lot holds. The list has only lots with stock: one that left it holds 0. */
 const ofLot = (api: StockApi, shown: LotStock): Conflict<LotStock> => ({
   again: async () => {
-    const [stock, { items }] = await Promise.all([stockOf(api, shown.productId), lotsOf(api, shown.lot.variantId)]);
+    const [stock, { items }] = await Promise.all([stockOf(api, shown.productId), lotsOf(api, shown.lot.variantId, shown.lot.branchId)]);
     return { ...stock, lot: items.find(({ id }) => id === shown.lot.id) ?? { ...shown.lot, onHand: 0 } };
   },
   over: notByLot,

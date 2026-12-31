@@ -28,7 +28,7 @@ async function orderFlour(): Promise<{ productId: number; variantId: number }> {
   const productId = await addProductApi(OWNER, "Flour", "kg", 60);
   const { variants } = await call(OWNER, "GET", `/products/${productId}/stock`);
   const variantId = variants[0].id as number;
-  await call(OWNER, "POST", `/products/${productId}/stock-tracking/start`, { counts: [{ variantId, counted: 0, expectedCommitted: 0 }] });
+  await call(OWNER, "POST", `/products/${productId}/stock-tracking/start`, { counts: [{ variantId, branchId: variants[0].branchId, counted: 0, expectedCommitted: 0 }] });
   await call(OWNER, "POST", `/products/${productId}/lot-tracking/start`);
   const sack = await call(OWNER, "POST", "/units", { name: "Sack", fractional: false }, 201);
   const supplier = await call(OWNER, "POST", "/suppliers", { name: "Acme Flour Mills" }, 201);

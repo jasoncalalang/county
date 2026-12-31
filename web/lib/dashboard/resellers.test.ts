@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { ResellerView } from "../api-types";
+import { branchLabel } from "./branches";
+import { CEBU, MAIN } from "./branches.fixtures";
 import type { Get } from "./paging";
 import { findReseller, linkStatus } from "./resellers";
 
@@ -32,6 +34,13 @@ describe("linkStatus", () => {
     const late = { linkExpiresAt: "2027-02-26T15:30:00Z" };
     expect(linkStatus(late, new Date("2027-02-01T00:00:00Z")).label).toBe("Link expires 26 Feb 2027");
   });
+});
+
+// Plan PI15, B-W7.
+test("a reseller's row names their branch, and none while there is one", () => {
+  const rosa = { id: 4, name: "Rosa", branchId: 4 } as ResellerView;
+  expect(branchLabel([MAIN, CEBU], rosa)).toBe("Cebu");
+  expect(branchLabel([CEBU], rosa)).toBeNull();
 });
 
 describe("findReseller", () => {

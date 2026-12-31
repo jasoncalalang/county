@@ -1,6 +1,7 @@
-import type { ProductView, PurchaseLastLineView, PurchaseOrderInput, PurchaseOrderView, SupplierView, UnitView } from "../api-types";
+import type { BranchView, ProductView, PurchaseLastLineView, PurchaseOrderInput, PurchaseOrderView, SupplierView, UnitView } from "../api-types";
 import { formatMoney, manilaDate } from "../format";
 import { lineName } from "../items";
+import { CHOOSE_BRANCH, pickBranch, startingBranch } from "./branches";
 import { calendarDay, yearsAfter } from "./dates";
 import { readPrice } from "./price";
 import { amountText, lineTotal, orderTotal } from "./purchase-orders";
@@ -45,6 +46,8 @@ export interface PurchaseRow {
 }
 
 export interface PurchaseDraft {
+  /** Where the goods go, of a new one alone: it never changes. */
+  branchId?: string;
   supplierId: string;
   expectedOn: string;
   note: string;
@@ -55,6 +58,7 @@ export type RowErrors = Partial<Record<"goods" | "unit" | "contains" | "quantity
 
 /** Messages by the field they are under: those of a row by its key, and `form` for the rest. */
 export interface PurchaseErrors {
+  branchId?: string;
   supplierId?: string;
   expectedOn?: string;
   note?: string;
@@ -88,8 +92,8 @@ const NOT_CHOSEN = { goods: null, unitId: "", contains: "", cost: "" };
 const money = (value: number) => value.toFixed(2);
 
 /** The form of a purchase order as it is stored, or of a new one with a first line to fill in. */
-export function purchaseDraft(stored: PurchaseOrderView | null, goods: Goods[]): PurchaseDraft {
-  if (!stored) return withLine({ supplierId: "", expectedOn: "", note: "", rows: [] });
+export function purchaseDraft(stored: PurchaseOrderView | null, goods: Goods[], branches: BranchView[] = []): PurchaseDraft {
+  if (!stored) return withLine({ branchId: startingBranch(branches) || undefined, supplierId: "", expectedOn: "", note: "", rows: [] });
   return {
     supplierId: String(stored.supplierId),
     expectedOn: stored.expectedOn ?? "",
@@ -235,15 +239,19 @@ function dateError(typed: string, unfinished: boolean, now: Date): string | unde
 
 /**
  * Reads the form into a request, or the messages for the fields that do not check. A browser reads
- * a date typed in part as no date: `unfinishedDate` says that it is one.
+ * a date typed in part as no date: `unfinishedDate` says that it is one. `branches` are those a new
+ * one can be for, and none for a draft that is stored.
  */
 export function readPurchase(
   draft: PurchaseDraft,
   units: UnitView[],
   now: Date,
   unfinishedDate = false,
+  branches: BranchView[] = [],
 ): { ok: true; input: PurchaseOrderInput } | { ok: false; errors: PurchaseErrors } {
   const errors: PurchaseErrors = {};
+  const at = pickBranch(branches, draft.branchId);
+  if (!at) errors.branchId = CHOOSE_BRANCH;
   const supplierId = Number(draft.supplierId);
   if (!supplierId) errors.supplierId = "Choose a supplier.";
   const wrongDate = dateError(draft.expectedOn, unfinishedDate, now);
@@ -259,14 +267,18 @@ export function readPurchase(
     return [];
   });
   if (Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, input: { supplierId, ...(draft.expectedOn ? { expectedOn: draft.expectedOn } : {}), ...(note ? { note } : {}), lines } };
+  return { ok: true, input: { ...at, supplierId, ...(draft.expectedOn ? { expectedOn: draft.expectedOn } : {}), ...(note ? { note } : {}), lines } };
 }
+
+/** Whether it is stored for another branch than the one it was sent for. */
+export const otherBranch = (sent: PurchaseOrderInput, stored: PurchaseOrderView): boolean => sent.branchId !== undefined && sent.branchId !== stored.branchId;
 
 const LINE: (keyof Line)[] = ["variantId", "unitId", "contains", "quantity", "cost"];
 
-/** Whether what was sent is what is stored, whatever way the figures were typed. */
+/** Whether what was sent is what is stored, whatever way the figures were typed. A save of a stored draft sends no branch. */
 export function sameDraft(sent: PurchaseOrderInput, stored: PurchaseOrderView): boolean {
   return (
+    !otherBranch(sent, stored) &&
     sent.supplierId === stored.supplierId &&
     (sent.expectedOn ?? null) === stored.expectedOn &&
     (sent.note ?? "") === stored.note &&

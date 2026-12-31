@@ -24,7 +24,7 @@ import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
- * The delivery calendar of the business's first branch (plan PI7, ADR 0024): the cut-offs of
+ * The delivery calendar of a branch of the business (plan PI7, ADR 0024): the cut-offs of
  * weekdays that have their own, the days without delivery and a reseller's own delivery days. The
  * tenant comes from the verified subject. A save of the cut-offs or of a day takes the business row
  * for writing before it reads anything (the only row it locks, ADR 0013), so it waits for a
@@ -40,16 +40,17 @@ public class DeliveryCalendars {
   @Inject Resellers resellers;
   @Inject Tenants tenants;
 
-  /** The calendar as the owner's Settings screen reads it. */
+  /** A branch's calendar as the owner's Settings screen reads it. */
   @Transactional
-  public Results.DeliveryCalendar view(String subject) {
+  public Results.DeliveryCalendar view(String subject, Requests.NamedBranch of) {
     return calendar(
-        branches.first(tenants.caller(subject).tenantId()), Quotes.today(Times.now(clock)));
+        branches.read(tenants.caller(subject).tenantId(), of), Quotes.today(Times.now(clock)));
   }
 
   /** Replaces every weekday cut-off; a weekday given twice is refused on {@code cutoffs}. */
   @Transactional
-  public Results.DeliveryCalendar saveCutoffs(String subject, List<Requests.DayCutoff> cutoffs) {
+  public Results.DeliveryCalendar saveCutoffs(
+      String subject, Requests.NamedBranch of, List<Requests.DayCutoff> cutoffs) {
     var caller = tenants.caller(subject);
     tenants.locked(caller);
     Instant now = Times.now(clock);
@@ -57,22 +58,15 @@ public class DeliveryCalendars {
     for (var cutoff : cutoffs)
       if (byDay.put(cutoff.day(), LocalTime.parse(cutoff.cutoff())) != null)
         throw Refusal.field("cutoffs", "Give each day one cut-off");
-    var branch = branches.first(caller.tenantId());
+    var branch = branches.toChange(caller.tenantId(), of);
     LocalDate today = Quotes.today(now);
     var before = calendar(branch, today);
     CutoffOverride.delete("tenantId = ?1 and branchId = ?2", branch.tenantId, branch.id);
-    byDay.forEach(
-        (day, time) -> {
-          var row = new CutoffOverride();
-          row.tenantId = branch.tenantId;
-          row.branchId = branch.id;
-          row.dayOfWeek = day;
-          row.cutoff = time;
-          row.persist();
-        });
+    byDay.forEach((day, time) -> add(branch, day, time));
     CutoffOverride.flush();
     var after = calendar(branch, today);
-    auditLog.recordIfChanged(
+    auditLog.recordAtIfChanged(
+        branch.id,
         caller,
         now,
         Audit.Action.DAY_CUTOFFS_CHANGED,
@@ -87,7 +81,8 @@ public class DeliveryCalendars {
    * note is never recorded, so a renamed day changes nothing the log holds.
    */
   @Transactional
-  public Results.DeliveryCalendar setBlackout(String subject, String date, String label) {
+  public Results.DeliveryCalendar setBlackout(
+      String subject, Requests.NamedBranch of, String date, String label) {
     var caller = tenants.caller(subject);
     tenants.locked(caller);
     Instant now = Times.now(clock);
@@ -98,7 +93,7 @@ public class DeliveryCalendars {
       case TOO_FAR -> throw Refusal.field("date", "Choose a day within the next two years");
       case ALLOWED -> {}
     }
-    var branch = branches.first(caller.tenantId());
+    var branch = branches.toChange(caller.tenantId(), of);
     var existing =
         DeliveryBlackout.<DeliveryBlackout>find(
                 "tenantId = ?1 and branchId = ?2 and blackoutDate = ?3",
@@ -113,7 +108,8 @@ public class DeliveryCalendars {
     row.label = label == null ? "" : label.trim();
     if (existing.isEmpty()) row.persist();
     DeliveryBlackout.flush();
-    auditLog.recordIfChanged(
+    auditLog.recordAtIfChanged(
+        branch.id,
         caller,
         now,
         Audit.Action.DELIVERY_BLACKOUT_SET,
@@ -127,12 +123,12 @@ public class DeliveryCalendars {
    * day without delivery, or one before today in Manila, which stays as it is.
    */
   @Transactional
-  public void removeBlackout(String subject, String date) {
+  public void removeBlackout(String subject, Requests.NamedBranch of, String date) {
     var caller = tenants.caller(subject);
     tenants.locked(caller);
     Instant now = Times.now(clock);
     LocalDate day = Orders.date(date);
-    var branch = branches.first(caller.tenantId());
+    var branch = branches.toChange(caller.tenantId(), of);
     if (day.isBefore(Quotes.today(now))
         || DeliveryBlackout.delete(
                 "tenantId = ?1 and branchId = ?2 and blackoutDate = ?3",
@@ -140,12 +136,37 @@ public class DeliveryCalendars {
                 branch.id,
                 day)
             == 0) throw Refusal.notFound();
-    auditLog.recordIfChanged(
+    auditLog.recordAtIfChanged(
+        branch.id,
         caller,
         now,
         Audit.Action.DELIVERY_BLACKOUT_REMOVED,
         Audit.Target.business(),
         AuditChanges.blackoutRemoved(day));
+  }
+
+  /** Gives a new branch the weekday cut-offs of another and its days without delivery to come. */
+  void copy(Branch from, Branch to, LocalDate today) {
+    var calendar = calendar(from, today);
+    calendar.cutoffs().forEach(cutoff -> add(to, cutoff.day(), cutoff.cutoff()));
+    for (var day : calendar.blackouts()) {
+      var row = new DeliveryBlackout();
+      row.tenantId = to.tenantId;
+      row.branchId = to.id;
+      row.blackoutDate = day.date();
+      row.label = day.label();
+      row.persist();
+    }
+    DeliveryBlackout.flush();
+  }
+
+  private static void add(Branch branch, int day, LocalTime cutoff) {
+    var row = new CutoffOverride();
+    row.tenantId = branch.tenantId;
+    row.branchId = branch.id;
+    row.dayOfWeek = day;
+    row.cutoff = cutoff;
+    row.persist();
   }
 
   /**

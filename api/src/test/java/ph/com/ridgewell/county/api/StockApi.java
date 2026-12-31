@@ -12,7 +12,11 @@ final class StockApi {
   private StockApi() {}
 
   static Response ofProduct(long product) {
-    return given().basePath("").get("/api/products/" + product + "/stock");
+    return ofProduct(product, "");
+  }
+
+  static Response ofProduct(long product, String query) {
+    return given().basePath("").get("/api/products/" + product + "/stock" + query);
   }
 
   private static Response post(String path, String body) {
@@ -121,7 +125,11 @@ final class StockApi {
   }
 
   static Response openOrders(long variant) {
-    return given().basePath("").get("/api/stock/" + variant + "/open-orders");
+    return openOrders(variant, "");
+  }
+
+  static Response openOrders(long variant, String query) {
+    return given().basePath("").get("/api/stock/" + variant + "/open-orders" + query);
   }
 
   /** An action of the business on an order: confirm, cancel, deliver or mark-paid. */

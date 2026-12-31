@@ -2,12 +2,13 @@
 // What a member does to the lots of one variant, on its own page.
 import type { LotView, StockRowView } from "@/lib/api-types";
 import { lotName, maySort } from "@/lib/dashboard/lots";
-import { stockName } from "@/lib/dashboard/stock";
+import { stockTitle } from "@/lib/dashboard/stock";
 import ui from "../../ui.module.css";
 import { LotCountForm } from "./lot-count-dialog";
 import { LotReceiveForm } from "./lot-receive-dialog";
 import { LotRemoveForm } from "./lot-remove-dialog";
 import { LotSortForm } from "./lot-sort-dialog";
+import { useShell } from "./shell";
 import { StockDialog } from "./stock-dialog";
 import { useAsked } from "./use-asked";
 
@@ -23,6 +24,7 @@ type Open = { row: StockRowView } & ({ into: typeof RECEIVE; on?: undefined } | 
 
 /** `onDone` reads again what is behind the dialog. */
 export function useLotActions(onDone: () => void) {
+  const { branches } = useShell();
   const { asked: open, ask, close, done } = useAsked<Open>(onDone);
 
   const intoLot = (row: StockRowView) => (
@@ -44,7 +46,7 @@ export function useLotActions(onDone: () => void) {
     </div>
   );
 
-  const title = open && (open.on ? `${open.on.title}: ${lotName(open.lot)}` : `${open.into.label}: ${stockName(open.row)}`);
+  const title = open && (open.on ? `${open.on.title}: ${lotName(open.lot)}` : `${open.into.label}: ${stockTitle(open.row, branches)}`);
   const dialog = (
     <StockDialog title={title ?? ""} productId={open?.row.productId ?? null} onClose={close}>
       {(loaded) => {

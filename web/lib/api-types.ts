@@ -35,6 +35,24 @@ export interface BusinessInput {
   deliveryDays: number[];
 }
 
+/** A place the business delivers from (plan PI15). */
+export interface BranchView {
+  id: number;
+  name: string;
+  cutoff: string;
+  deliveryDays: number[];
+  /** A closed one is kept for what names it, and takes nothing new. */
+  active: boolean;
+  /** The one the business has from the start, which is never closed. */
+  first: boolean;
+}
+
+export interface BranchInput {
+  name: string;
+  cutoff: string;
+  deliveryDays: number[];
+}
+
 export interface MeView {
   subject: string;
   user: { id: number; displayName: string | null; email: string | null };
@@ -221,6 +239,8 @@ export interface ResellerView {
    * Absent from an API release before the delivery calendar: read as empty.
    */
   deliveryDays?: number[];
+  /** The branch that delivers to them (plan PI15). Absent from an API release before a second branch. */
+  branchId?: number;
 }
 
 export interface PriceTierView {
@@ -436,6 +456,8 @@ export interface ProductionRecordRowView {
   at: string;
   /** The delivery date it was made for, or null. */
   forDate: string | null;
+  /** Where it was made (plan PI15). Absent from an API release before branches. */
+  branchId?: number;
   variantId: number;
   productName: string;
   variantLabel: string;
@@ -456,6 +478,8 @@ export interface ProductionRecordView extends ProductionRecordRowView {
 }
 
 export interface ProductionRecordInput {
+  /** Where it was made (plan PI15): none for an API release before branches. */
+  branchId?: number;
   variantId: number;
   produced: number;
   forDate?: string;
@@ -717,6 +741,8 @@ export interface StockMovementView {
   /** The order a delivery was of; null for any other reason. */
   orderId: number | null;
   orderNumber: number | null;
+  /** Where it moved (plan PI15). Absent from an API release before branches. */
+  branchId?: number;
   /** Who that order was of. Absent from an API release before the expiring list. */
   resellerName?: string | null;
   /** The lot it was of, null for the goods in none. All three are absent from an API release before lots. */
@@ -736,6 +762,8 @@ export interface StockMovementView {
 /** Goods of a variant with one code and one expiry date (plan PI12). */
 export interface LotView {
   id: number;
+  /** The branch that holds it (plan PI15). Absent from an API release before branches. */
+  branchId?: number;
   variantId: number;
   /** As typed off the pack, empty for none. */
   code: string;
@@ -908,6 +936,8 @@ export interface PurchaseOrderRowView {
   /** Runs from 1 in each business. */
   number: number;
   status: PurchaseOrderStatus;
+  /** Where the goods go (plan PI15). Absent from an API release before a second branch. */
+  branchId?: number;
   supplierName: string;
   /** `yyyy-MM-dd`, or null for none. */
   expectedOn: string | null;
@@ -965,6 +995,8 @@ export type PurchaseProgress = "none" | "partly" | "fully";
 export interface ReceivingRowView {
   id: number;
   number: number;
+  /** Where the goods go (plan PI15). Absent from an API release before a second branch. */
+  branchId?: number;
   supplierName: string;
   /** `yyyy-MM-dd`, or null for none. */
   expectedOn: string | null;
@@ -1030,6 +1062,8 @@ export interface PurchaseLastLineView {
 
 /** The whole of a draft: what is left out is none, and the lines are all of them. */
 export interface PurchaseOrderInput {
+  /** Where the goods go (plan PI15), for a new one alone: it never changes. */
+  branchId?: number;
   supplierId: number;
   /** `yyyy-MM-dd`. */
   expectedOn?: string;
@@ -1072,6 +1106,8 @@ export interface AuditEntryView {
   /** What it names of a purchase. Both absent from an API release before purchase orders. */
   supplierName?: string | null;
   purchaseOrderNumber?: number | null;
+  /** The branch it is about, null for the whole business. Absent from an API release before a second branch. */
+  branchId?: number | null;
   invitationId: number | null;
   changes: AuditChangeView[];
 }

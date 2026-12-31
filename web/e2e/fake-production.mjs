@@ -1,12 +1,12 @@
 // What was made (plan PI13 B) of the in-memory API in fake-api.mjs: a run adds what it made to the
 // stock and takes what went in, and what the API refuses of one.
-import { amountProblem, BRANCH } from "./fake-stock.mjs";
+import { amountProblem } from "./fake-stock.mjs";
 
 const RUNS = /^\/production-runs(?:\/(\d+))?$/;
 const MAX_LINES = 30;
 
 /** Runs over the fake's records. `db` reads them now; `recipes` and `stock` are what those know and do. */
-export function fakeProduction(db, { send, problem, field, pageOf, now, actor, recipes, stock }) {
+export function fakeProduction(db, { send, problem, field, pageOf, now, actor, branches, recipes, stock }) {
   const productOf = (variantId) => db().products.find((p) => p.variants.some((v) => v.id === variantId));
   const labelOf = (variantId) => productOf(variantId).variants.find((v) => v.id === variantId).label;
   const goods = (variantId) => ({ productName: productOf(variantId).name, variantLabel: labelOf(variantId), unitName: productOf(variantId).unit });
@@ -42,14 +42,16 @@ export function fakeProduction(db, { send, problem, field, pageOf, now, actor, r
     return null;
   }
 
-  function record(res, { variantId, produced, forDate = null, lotCode: typed, expiresOn = null, lines = [], idempotencyKey }) {
+  function record(res, { branchId, variantId, produced, forDate = null, lotCode: typed, expiresOn = null, lines = [], idempotencyKey }) {
     if (![variantId, ...lines.map((l) => l.ingredientVariantId)].every(productOf)) return problem(res, 404, "Not found");
     const asked = { variantId, produced, forDate, lotCode: (typed ?? "").trim(), expiresOn, lines };
     const spent = db().runs.find((run) => run.key === idempotencyKey);
     if (spent) return same(spent, asked) ? send(res, 200, view(spent)) : problem(res, 409, "Idempotency key already used");
     const wrong = figureProblem(asked);
     if (wrong) return field(res, ...wrong);
-    const add = stock.made(res, variantId, asked);
+    const branch = branches.joined(res, { branchId });
+    if (!branch) return undefined;
+    const add = stock.made(res, variantId, branch.id, asked);
     if (!add) return undefined;
     // Every ingredient of the recipe is on the run, sent or not.
     const { yield: makes, planned } = recipes.of(variantId, produced);
@@ -57,7 +59,7 @@ export function fakeProduction(db, { send, problem, field, pageOf, now, actor, r
     const run = {
       key: idempotencyKey,
       id: db().runs.length + 1,
-      branchId: BRANCH,
+      branchId: branch.id,
       at: now(),
       forDate,
       variantId,
@@ -71,7 +73,7 @@ export function fakeProduction(db, { send, problem, field, pageOf, now, actor, r
     };
     db().runs.push(run);
     add(run);
-    for (const [id, quantity] of used) stock.used(id, quantity, run);
+    for (const [id, quantity] of used) stock.used(id, branch.id, quantity, run);
     return send(res, 201, view(run));
   }
 
@@ -82,7 +84,10 @@ export function fakeProduction(db, { send, problem, field, pageOf, now, actor, r
       if (db().legacy) return problem(res, 404, "Not found");
       const [, id] = RUNS.exec(path);
       if (method === "POST") return record(res, input ?? {});
-      if (!id) return pageOf(res, url, db().runs, RUN_LIST);
+      if (!id) {
+        const branch = branches.named(res, url);
+        return branch === null ? undefined : pageOf(res, url, db().runs.filter((run) => !branch || run.branchId === branch.id), RUN_LIST);
+      }
       const run = db().runs.find((each) => each.id === Number(id));
       return run ? send(res, 200, view(run)) : problem(res, 404, "Not found");
     },

@@ -172,7 +172,6 @@ class VariantSchemaTest {
                   + NAMED));
       assertEquals(
           List.of(
-              "business business_calendar_to_branch O",
               "business business_first_branch O",
               "discrepancy_line discrepancy_line_append_only O"),
           values(

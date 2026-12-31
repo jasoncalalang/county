@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LotCorrectionInput, PurchaseOrderLineView, PurchaseOrderView, PurchaseReceiptInput, PurchaseReceiptView, ReceivingLineView, ReceivingView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
+import { CEBU, MAIN } from "./branches.fixtures";
 import {
   arrivalNotes,
   arrivalRows,
@@ -14,6 +15,7 @@ import {
   receiptGoods,
   receivedLines,
   receivedText,
+  receiveTitle,
   savePurchaseReceipt,
   unitsOf,
   withUnit,
@@ -379,5 +381,14 @@ describe("a receipt", () => {
       { lineId: 4, baseQuantity: 40, lotCode: "", expiresOn: null },
     );
     expect(receiptGoods(made, [flour(), casing()])).toEqual(["150 kg Flour: A1, expires 14 Feb 2027", "25 kg Flour: Expires 20 Feb 2027", "40 pc Casing"]);
+  });
+});
+
+// Plan PI15, B-W7.
+describe("what is received at a branch", () => {
+  it("says which once there are two", () => {
+    expect(receiveTitle({ number: 12, branchId: 4 }, [MAIN, CEBU])).toBe("Receive purchase order 12 at Cebu");
+    expect(receiveTitle({ number: 12, branchId: 3 }, [MAIN])).toBe("Receive purchase order 12");
+    expect(receiveTitle({ number: 12 }, [])).toBe("Receive purchase order 12");
   });
 });

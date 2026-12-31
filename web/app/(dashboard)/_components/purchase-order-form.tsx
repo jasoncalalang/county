@@ -12,6 +12,7 @@ import { saveKey } from "@/lib/dashboard/stock-forms";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { formatMoney } from "@/lib/format";
 import ui from "../../ui.module.css";
+import { BranchField } from "./branch-field";
 import { DialogActions } from "./dialog";
 import { PurchaseRows } from "./purchase-rows";
 import { Placeholder, useShell } from "./shell";
@@ -74,7 +75,8 @@ function Missing({ what, href }: { what: string; href: string }) {
 
 function Form({ order, onStored, moves, goods, suppliers, units }: Props & Choices) {
   const api = useApi();
-  const [draft, setDraft] = useState(() => purchaseDraft(order, goods));
+  const { branches } = useShell();
+  const [draft, setDraft] = useState(() => purchaseDraft(order, goods, branches));
   // The draft was saved, here or in another window: the form is of what is stored now.
   const [revision, setRevision] = useState(order?.revision);
   if (order && order.revision !== revision) {
@@ -98,7 +100,7 @@ function Form({ order, onStored, moves, goods, suppliers, units }: Props & Choic
   /** Reads the form, and shows what does not check. */
   function checked() {
     const day = form.current!.elements.namedItem("expectedOn") as HTMLInputElement;
-    const read = readPurchase(draft, units, new Date(), day.validity.badInput);
+    const read = readPurchase(draft, units, new Date(), day.validity.badInput, stored ? [] : branches);
     setErrors(read.ok ? {} : read.errors);
     return read;
   }
@@ -108,7 +110,7 @@ function Form({ order, onStored, moves, goods, suppliers, units }: Props & Choic
     const read = checked();
     if (!read.ok) return;
     setBusy(true);
-    const save = await (stored ? editPurchase(api, stored.id, draft, read.input) : createPurchase(api, key, draft, read.input));
+    const save = await (stored ? editPurchase(api, stored.id, draft, read.input) : createPurchase(api, key, draft, read.input, branches));
     setBusy(false);
     switch (save.kind) {
       case "refused":
@@ -124,6 +126,7 @@ function Form({ order, onStored, moves, goods, suppliers, units }: Props & Choic
 
   return (
     <form ref={form} onSubmit={submit} noValidate className={ui.purchaseForm}>
+      {!stored && <BranchField value={draft.branchId ?? ""} error={errors.branchId} onChange={(e) => setDraft({ ...draft, branchId: e.target.value })} />}
       <div className={ui.field}>
         <label htmlFor="purchase-supplier" className={ui.label}>
           Supplier

@@ -39,9 +39,9 @@ public class Stock {
   /** Adds or removes stock by hand: which of the two, the reason says. */
   @Transactional
   public Outcome adjust(
-      String subject, long variantId, Requests.NamedBranch branch, Requests.Adjustment input) {
+      String subject, long variantId, long branchId, Requests.Adjustment input) {
     var caller = tenants.caller(subject);
-    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
+    var place = new Place(variantId, branches.inTenant(caller.tenantId(), branchId));
     var product = moves.productOf(caller.tenantId(), variantId);
     var reason =
         StockRules.Reason.byHand(input.reason())
@@ -78,9 +78,9 @@ public class Stock {
    */
   @Transactional
   public Outcome count(
-      String subject, long variantId, Requests.NamedBranch branch, Requests.StockCount input) {
+      String subject, long variantId, long branchId, Requests.StockCount input) {
     var caller = tenants.caller(subject);
-    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
+    var place = new Place(variantId, branches.inTenant(caller.tenantId(), branchId));
     var product = moves.productOf(caller.tenantId(), variantId);
     boolean fractional = moves.fractional(product);
     var counted = within("counted", () -> StockRules.total(input.counted(), fractional));
@@ -107,18 +107,20 @@ public class Stock {
   /** Sets how little available is a reason to order a variant again, or clears it with null. */
   @Transactional
   public Results.StockRow reorderPoint(
-      String subject, long variantId, Requests.NamedBranch branch, BigDecimal point) {
+      String subject, long variantId, long branchId, BigDecimal point) {
     var caller = tenants.caller(subject);
-    var place = new Place(variantId, branches.at(caller.tenantId(), branch));
+    var place = new Place(variantId, branches.inTenant(caller.tenantId(), branchId));
     var product = moves.productOf(caller.tenantId(), variantId);
     boolean fractional = moves.fractional(product);
     var wanted =
         point == null ? null : within("reorderPoint", () -> StockRules.total(point, fractional));
     var level = levels.held(product.tenantId, place);
+    branches.checkOpen(product.tenantId, place.branchId());
     StockMoves.checkTracked(product);
     var changes = AuditChanges.reorderPoint(level.reorderPoint, wanted);
     level.reorderPoint = wanted;
-    auditLog.recordIfChanged(
+    auditLog.recordAtIfChanged(
+        level.branchId,
         caller,
         Times.now(clock),
         Audit.Action.REORDER_POINT_CHANGED,

@@ -10,9 +10,14 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
@@ -30,6 +35,7 @@ public class OwnerLotResource {
   @Inject LotLists lists;
   @Inject Lots lots;
   @Inject LotTracking tracking;
+  @Context UriInfo uri;
 
   private String subject() {
     return Subjects.of(identity);
@@ -60,8 +66,14 @@ public class OwnerLotResource {
   @Requires(Access.MEMBER)
   @GET
   @Path("stock/{variantId}/lots")
-  public Views.Lots lots(@PathParam("variantId") long variantId) {
-    return LotViews.lots(lists.ofVariant(subject(), variantId));
+  public Views.Lots lots(
+      @PathParam("variantId") long variantId,
+      @Parameter(
+              description = BranchInputs.OF_THE_OPEN,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
+    return LotViews.lots(lists.ofVariant(subject(), variantId, PageParams.branch(uri)));
   }
 
   @Requires(Access.MEMBER)
@@ -81,7 +93,7 @@ public class OwnerLotResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotReceipt input) {
     return moved(
         lots.receive(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
+            subject(), variantId, input.branchId(), input.toRequest()));
   }
 
   @Requires(Access.MEMBER)
@@ -103,7 +115,7 @@ public class OwnerLotResource {
       @PathParam("variantId") long variantId, @NotNull @Valid Inputs.LotSort input) {
     return moved(
         lots.sort(
-            subject(), variantId, BranchInputs.named(input.branchId()), input.toRequest()));
+            subject(), variantId, input.branchId(), input.toRequest()));
   }
 
   @Requires(Access.MEMBER)

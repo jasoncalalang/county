@@ -44,8 +44,14 @@ public class OwnerProductionResource {
   @Requires(Access.MEMBER)
   @GET
   @Path("production-run")
-  public Views.ProductionRun production(@QueryParam("date") String date) {
-    return ProductionViews.run(day.of(subject(), date));
+  public Views.ProductionRun production(
+      @QueryParam("date") String date,
+      @Parameter(
+              description = BranchInputs.OF_EVERY,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
+    return ProductionViews.run(day.of(subject(), PageParams.branch(uri), date));
   }
 
   @Requires(Access.MEMBER)
@@ -64,9 +70,15 @@ public class OwnerProductionResource {
           @QueryParam("limit")
           String limit,
       @Parameter(description = "The nextCursor of the previous page") @QueryParam("after")
-          String after) {
+          String after,
+      @Parameter(
+              description = BranchInputs.OF_EVERY,
+              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+          @QueryParam("branchId")
+          String branchId) {
     return Cursors.RUNS.view(
-        runs.page(subject(), PageParams.position(uri, Cursors.RUNS)), ProductionViews::row);
+        runs.page(subject(), PageParams.branch(uri), PageParams.position(uri, Cursors.RUNS)),
+        ProductionViews::row);
   }
 
   @Requires(Access.MEMBER)

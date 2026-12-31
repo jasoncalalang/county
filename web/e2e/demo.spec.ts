@@ -7311,7 +7311,7 @@ interface PurchaseLineSeed {
 }
 
 /** A purchase order of these lines, taken as far as `then` says. */
-async function buy(request: APIRequestContext, supplierId: number, lines: PurchaseLineSeed[], { then = [], ...more }: { note?: string; expectedOn?: string; then?: ("order" | "close" | "cancel")[] } = {}): Promise<number> {
+async function buy(request: APIRequestContext, supplierId: number, lines: PurchaseLineSeed[], { then = [], ...more }: { branchId?: number; note?: string; expectedOn?: string; then?: ("order" | "close" | "cancel")[] } = {}): Promise<number> {
   const made = await request.post(`${API}/purchase-orders`, { headers: OWNER, data: { supplierId, lines, idempotencyKey: randomUUID(), ...more } });
   expect(made.status()).toBe(201);
   const { id, revision } = await made.json();
@@ -7393,7 +7393,7 @@ test("purchase orders: the owner writes a draft, finds it in the list and change
     { variantId: flour.variantId, unitId: sack, contains: 25, quantity: 10, cost: 1250 },
     { variantId: casing.variantId, unitId: pc, contains: 1, quantity: 100, cost: 2 },
   ];
-  expect(sent).toEqual([{ method: "POST", path: "/api/purchase-orders", body: { supplierId: acme, expectedOn, note: "Deliver to the back gate", lines, idempotencyKey: expect.any(String) } }]);
+  expect(sent).toEqual([{ method: "POST", path: "/api/purchase-orders", body: { branchId: BRANCH, supplierId: acme, expectedOn, note: "Deliver to the back gate", lines, idempotencyKey: expect.any(String) } }]);
 
   await page.reload();
   await expect(itemRow(page, 1).getByLabel("Quantity")).toHaveValue("10");
@@ -8312,5 +8312,448 @@ for (const [what, wide] of [["ordinary names", false], ["names, a label, a unit 
     await expectInView(cameOf(page).getByText(/^9998999 of 9999000 /), "how much came");
     await expectFits(page, "what came");
     await shot(page, `purchase-order-received-phone-${wide}`);
+  });
+}
+
+// Branches (plan PI15 B, B-E1). The fake keeps a calendar, a stock and the resellers of each, as the API does.
+const WEEK = [1, 2, 3, 4, 5];
+/** The Saturday after the day the tests of lots read as today, a Sunday. */
+const SATURDAY = "2027-02-20";
+
+/** Adds a branch that delivers on these days up to a cut-off of 10:00, beside the first one's Monday to Friday and 16:00. */
+async function openBranch(request: APIRequestContext, name = "Cebu", deliveryDays = [6, 7]): Promise<number> {
+  expect((await request.put(`${API}/settings`, { headers: OWNER, data: { name: "Nena's Longganisa", cutoff: "16:00", deliveryDays: WEEK } })).status()).toBe(200);
+  const added = await request.post(`${API}/branches`, { headers: OWNER, data: { name } });
+  expect(added.status()).toBe(201);
+  const { id } = await added.json();
+  expect((await request.put(`${API}/branches/${id}`, { headers: OWNER, data: { name, cutoff: "10:00", deliveryDays } })).status()).toBe(200);
+  return id;
+}
+
+/** Tocino, 12 kg at Main and 4 kg at Cebu, of 2 kg of Pork for each 10, 1 kg of it at Main and 9 kg at Cebu; and Aling Rosa, who is at Main. */
+async function twoBranches(request: APIRequestContext) {
+  const [link] = await freshBusiness(request, STAFF_SEED);
+  const cebu = await openBranch(request);
+  const pork = await addNotForSale(request, "Pork", "kg");
+  const { productId, variantIds } = await trackStock(request, "Tocino", (index) => [12, 4][index]);
+  await trackStock(request, "Pork", (index) => [1, 9][index]);
+  await saveRecipe(request, productId, variantIds[0], 10, [[pork.variantId, 2]]);
+  return { link, cebu, productId, variantId: variantIds[0], pork: pork.variantId };
+}
+
+const branchSelect = (scope: Page | Locator) => scope.getByLabel("Branch", { exact: true });
+const branchCard = (page: Page, name: string) => page.getByRole("list", { name: "Branches" }).getByRole("listitem").filter({ hasText: name });
+/** The row of a product at a branch on Stock. */
+const levelRow = (page: Page, name: string, branch: string) => stockRow(page, name).filter({ has: page.getByRole("cell", { name: branch, exact: true }) });
+
+test("branches: with one, no page says the word but the button that adds another", async ({ browser, baseURL, request }) => {
+  const page = await signedIn(browser, baseURL!);
+  const { small, tocino } = await dayToMake(request, page);
+  await recordRun(request, small, 5);
+  const supplier = await addSupplier(request, { name: "Acme" });
+  const { pc } = await unitIds(request);
+  const casing = (await (await request.get(`${API}/products`, { headers: OWNER })).json()).items.find((p: { name: string }) => p.name === "Casing").variants[0].id;
+  await buy(request, supplier, [{ variantId: casing, unitId: pc, contains: 1, quantity: 10, cost: 1 }], { then: ["order"] });
+  const lots = (await (await request.get(`${API}/lots/expiring`, { headers: OWNER })).json()).items as { id: number }[];
+  for (const [path, heading] of [
+    ["/orders", "Orders"],
+    ["/production-run", "Production run"],
+    ["/production-run?made=1", "5 pack Tocino · 250 g"],
+    ["/products", "Products"],
+    [`/products/${tocino}/recipe`, "Recipe of Tocino"],
+    ["/resellers", "Resellers"],
+    ["/import", "Import"],
+    ["/stock", "Stock"],
+    [`/stock/${small}?product=${tocino}`, "Tocino · 250 g"],
+    ["/stock/expiring", "Expiring"],
+    [`/stock/lots/${lots[0].id}`, /^OLD, expires/],
+    ["/stock/receiving", "Receiving"],
+    ["/stock/purchase-orders", "Purchase orders"],
+    ["/stock/purchase-orders/1", "Purchase order 1"],
+    ["/stock/purchase-orders/new", "New purchase order"],
+    ["/audit-log", "Audit log"],
+    ["/settings", "Settings"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+    await expect(page.getByText("Loading")).toHaveCount(0);
+    const said = (await page.getByRole("main").innerText()).split("\n").filter((line) => /branch/i.test(line));
+    expect(said, path).toEqual(path === "/settings" ? ["Add a branch"] : []);
+  }
+  // Nor does a dialog that has a select of them once there are two.
+  await page.goto("/resellers");
+  await page.getByRole("button", { name: "Add reseller" }).first().click();
+  await expect(page.getByRole("dialog").getByLabel("Name")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText(/branch/i)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Move to another branch" })).toHaveCount(0);
+});
+
+test("branches: the owner adds one, each keeps its own cut-off, and a new name of the business leaves them", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  await page.goto("/settings");
+  await expect(page.getByLabel("Cut-off time")).toBeVisible();
+  await page.getByRole("button", { name: "Add a branch" }).click();
+  const adding = page.getByRole("dialog", { name: "Add a branch" });
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(adding.getByText("Enter a name.")).toBeVisible();
+  await adding.getByLabel("Branch name").fill("main");
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(adding.getByText("An open branch already has this name")).toBeVisible();
+  await adding.getByLabel("Branch name").fill("<b>Cebu</b>");
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(adding).toBeHidden();
+  await expect(branchCard(page, "<b>Cebu</b>")).toContainText("Cut-off 4:00 PM");
+  await expectText();
+
+  // The business form keeps its name alone, and each card has the rest.
+  await expect(page.getByLabel("Cut-off time")).toHaveCount(0);
+  await page.getByRole("button", { name: "Change Main" }).click();
+  const main = page.getByRole("dialog", { name: "Change Main" });
+  await main.getByLabel("Cut-off time").fill("14:00");
+  await main.getByRole("button", { name: "Save" }).click();
+  await expect(main).toBeHidden();
+  await expect(branchCard(page, "Main")).toContainText("Cut-off 2:00 PM");
+  await page.getByLabel("Business name").fill("Nena's Kitchen");
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Business name")).toHaveValue("Nena's Kitchen");
+  await expect(branchCard(page, "Main")).toContainText("Cut-off 2:00 PM");
+  await expect(branchCard(page, "<b>Cebu</b>")).toContainText("Cut-off 4:00 PM");
+  await shot(page, "branches-settings");
+});
+
+test("branches: each has cut-offs by day of its own", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const cebu = await openBranch(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const calendar = page.getByRole("region", { name: "Delivery calendar" });
+  await branchSelect(calendar).selectOption("Cebu");
+  await calendar.getByLabel("Sat", { exact: true }).fill("08:00");
+  await calendar.getByRole("button", { name: "Save cut-offs" }).click();
+  await expect.poll(async () => (await (await request.get(`${API}/settings/delivery-calendar?branchId=${cebu}`, { headers: OWNER })).json()).cutoffs).toEqual([{ day: 6, cutoff: "08:00:00" }]);
+  expect((await (await request.get(`${API}/settings/delivery-calendar`, { headers: OWNER })).json()).cutoffs).toEqual([]);
+});
+
+/** The page cannot read the branches: it opens, and names none to choose from. */
+const branchesUnread = (page: Page) => page.route(/\/api\/branches$/, (route) => route.fulfill({ status: 503, json: {} }));
+
+test("branches: a new reseller is refused for want of one while the page could not read them, and says so", async ({ browser, baseURL, request }) => {
+  const { cebu } = await twoBranches(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  await branchesUnread(page);
+  await page.goto("/resellers");
+  await page.getByRole("button", { name: "Add reseller" }).first().click();
+  const add = page.getByRole("dialog", { name: "Add reseller" });
+  await add.getByLabel("Name").fill("Mila");
+  await add.getByLabel("Mobile number").fill("0917 123 4570");
+  await expect(branchSelect(add)).toHaveCount(0);
+  await expect(add.getByText(/branch/i)).toHaveCount(0);
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(add.getByText("Choose a branch", { exact: true })).toBeVisible();
+  await expect(branchSelect(add)).toHaveCount(0);
+
+  // The next poll reads them, and what was typed is still there.
+  await page.unroute(/\/api\/branches$/);
+  await page.clock.runFor(31_000);
+  await branchSelect(add).selectOption("Cebu");
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Send this link to Mila" })).toBeVisible();
+  const { items } = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  expect(items.find((reseller: { name: string }) => reseller.name === "Mila")).toMatchObject({ branchId: cebu });
+});
+
+test("branches: a new purchase order is refused for want of one while the page could not read them, and says so", async ({ browser, baseURL, request }) => {
+  await buyingBusiness(request);
+  await openBranch(request);
+  const page = await signedIn(browser, baseURL!);
+  await branchesUnread(page);
+  await openNewPurchase(page);
+  await page.getByLabel("Supplier", { exact: true }).selectOption("Acme");
+  await itemRow(page, 1).getByLabel("Item").selectOption("Flour");
+  await itemRow(page, 1).getByLabel("Quantity").fill("10");
+  await itemRow(page, 1).getByLabel(/^Cost of one/).fill("50");
+  await expect(page.getByRole("main").getByText(/branch/i)).toHaveCount(0);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("main").getByText("Choose a branch", { exact: true })).toBeVisible();
+  await expect(branchSelect(page)).toHaveCount(0);
+});
+
+test("branches: the owner moves a reseller, who then has the days of the other branch", async ({ browser, baseURL, request }) => {
+  const { cebu } = await twoBranches(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const rosa = page.getByRole("row", { name: /Aling Rosa/ });
+  await expect(rosa.getByText("Main", { exact: true })).toBeVisible();
+  await rosa.getByRole("button", { name: "Move to another branch" }).click();
+  const moving = page.getByRole("dialog", { name: "Move Aling Rosa to another branch" });
+  await moving.getByRole("button", { name: "Move" }).click();
+  await expect(moving.getByText("Choose a branch.")).toBeVisible();
+  expect(await optionsOf(branchSelect(moving))).toEqual(["Cebu", "Choose a branch"]);
+  await branchSelect(moving).selectOption("Cebu");
+  await moving.getByRole("button", { name: "Move" }).click();
+  await expect(moving).toBeHidden();
+  await expect(page.getByText("Aling Rosa is now at Cebu")).toBeVisible();
+  await expect(rosa.getByText("Cebu", { exact: true })).toBeVisible();
+
+  await rosa.getByRole("button", { name: "Delivery days" }).click();
+  const days = page.getByRole("dialog", { name: "Delivery days for Aling Rosa" });
+  await expect(days.getByRole("checkbox")).toHaveCount(2);
+  await days.getByLabel("Sat").check();
+  await days.getByRole("button", { name: "Save" }).click();
+  await expect(rosa.getByText("Delivered Sat")).toBeVisible();
+  await shot(page, "branches-resellers");
+  const [stored] = (await (await request.get(`${API}/resellers`, { headers: OWNER })).json()).items;
+  expect(stored).toMatchObject({ name: "Aling Rosa", branchId: cebu, deliveryDays: [6] });
+});
+
+test("branches: the production day has the stock of the branch that is chosen, and what is made is made there", async ({ browser, baseURL, request }) => {
+  const { link, cebu, variantId, pork } = await twoBranches(request);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, LOTS_DAY, page);
+  const { items } = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  expect((await request.put(`${API}/resellers/${items[0].id}/branch`, { headers: OWNER, data: { branchId: cebu } })).status()).toBe(200);
+  await confirmOrder(request, await placeOrder(request, link, [["Tocino", 10]]));
+
+  // Every open branch's days are stepped through until one is chosen: Main delivers on no Saturday.
+  await page.goto("/production-run?date=2027-02-19");
+  await page.getByRole("button", { name: "Next delivery day" }).click();
+  await expect(page).toHaveURL(new RegExp(`date=${SATURDAY}`));
+  const asks = page.getByText("Choose a branch to see what is on hand and what is short.");
+  await expect(dayRow(page, "Tocino")).toBeVisible();
+  await expect(asks).toBeVisible();
+  await expect(dayRow(page, "Tocino")).not.toContainText("on hand");
+  await expect(neededRow(page, "Pork")).toContainText(/needs 2 kg$/);
+
+  await branchSelect(page).selectOption("Cebu");
+  await expect(dayRow(page, "Tocino")).toContainText("4 on hand");
+  await expect(neededRow(page, "Pork")).toContainText("needs 2 kg, 9 on hand");
+  await expect(asks).toHaveCount(0);
+
+  await madeButton(page, "Tocino").click();
+  const dialog = madeDialog(page, "Tocino");
+  await expect(branchSelect(dialog).locator("option:checked")).toHaveText("Cebu");
+  await expect(dialog.getByLabel("Made in kg")).toHaveValue("10");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(madeList(page).getByRole("link", { name: "10 kg Tocino at Cebu" })).toBeVisible();
+  await expect(dayRow(page, "Tocino")).toContainText("14 on hand");
+  for (const [id, onHand] of [[variantId, [12, 14]], [pork, [1, 7]]] as const) {
+    const { items: levels } = await (await request.get(`${API}/stock`, { headers: OWNER })).json();
+    expect((levels as { id: number; onHand: number }[]).filter((level) => level.id === id).map((level) => level.onHand)).toEqual(onHand);
+  }
+  await shot(page, "branches-production");
+
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByText("Nena's Longganisa · Cebu · Production run · Sat, 20 Feb 2027")).toBeVisible();
+  await expect(branchSelect(page)).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  await madeList(page).getByRole("link", { name: "10 kg Tocino at Cebu" }).click();
+  await expect(runTitle(page, "10 kg Tocino at Cebu")).toBeVisible();
+
+  // The other branch made nothing of it.
+  await page.goto(`/production-run?date=${SATURDAY}&branch=1`);
+  await expect(page.getByRole("heading", { name: /^Nothing to make/ })).toBeVisible();
+  await expect(madeList(page).getByText("Nothing was recorded yet.")).toBeVisible();
+});
+
+test("branches: Stock has a row for each, and what is done to one leaves the other", async ({ browser, baseURL, request }) => {
+  const { cebu } = await twoBranches(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock");
+  await expect(stockRow(page, "Tocino")).toHaveCount(2);
+  await expect(levelRow(page, "Tocino", "Main")).toContainText("12 on hand");
+  await levelRow(page, "Tocino", "Cebu").getByRole("button", { name: "Received or removed" }).click();
+  const adjust = page.getByRole("dialog", { name: "Received or removed: Tocino at Cebu" });
+  await expect(adjust.getByText("4 on hand, 0 promised, 4 available")).toBeVisible();
+  await adjust.getByLabel("Reason").selectOption("Received");
+  await adjust.getByLabel("Quantity in kg").fill("3");
+  await adjust.getByRole("button", { name: "Save" }).click();
+  await expect(adjust).toBeHidden();
+  await expect(levelRow(page, "Tocino", "Cebu")).toContainText("7 on hand");
+  await expect(levelRow(page, "Tocino", "Main")).toContainText("12 on hand");
+  await shot(page, "branches-stock");
+
+  await levelRow(page, "Tocino", "Cebu").getByRole("link", { name: "Tocino" }).click();
+  await expect(page).toHaveURL(new RegExp(`&branch=${cebu}$`));
+  await expect(page.getByRole("heading", { name: "Tocino at Cebu", level: 1 })).toBeVisible();
+  await expect(visibleText(page, "7 on hand, 0 promised, 7 available")).toBeVisible();
+  await expect(historyRow(page, /^Received \+3 7 /)).toBeVisible();
+  await expect(historyRow(page, /^First count/)).toHaveCount(1);
+  await expect(historyRow(page, /^First count \+4 4 /)).toBeVisible();
+  await page.getByRole("button", { name: "Count", exact: true }).click();
+  const count = page.getByRole("dialog", { name: "Count Tocino at Cebu" });
+  await count.getByLabel("Counted in kg").fill("6");
+  await count.getByRole("button", { name: "Save" }).click();
+  await expect(visibleText(page, "6 on hand, 0 promised, 6 available")).toBeVisible();
+
+  await page.goto("/stock");
+  await branchSelect(page).selectOption("Main");
+  await expect(stockRow(page, "Tocino")).toHaveCount(1);
+  await expect(levelRow(page, "Tocino", "Main")).toContainText("12 on hand");
+});
+
+test("branches: goods come into a lot at one, and Expiring and the lot's page say which", async ({ browser, baseURL, request }) => {
+  const { productId } = await twoBranches(request);
+  await switchLots(request, productId, "start");
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, LOTS_DAY, page);
+  await page.goto("/stock");
+  await levelRow(page, "Tocino", "Cebu").getByRole("link", { name: "Receive into a lot" }).click();
+  await page.getByRole("button", { name: "Receive into a lot" }).click();
+  const receive = page.getByRole("dialog", { name: "Receive into a lot: Tocino at Cebu" });
+  await receive.getByLabel("Reason").selectOption("Received");
+  await receive.getByLabel("Quantity in kg").fill("5");
+  await receive.getByLabel("Lot code").fill("A1");
+  await receive.getByLabel("Expiry date").fill(SATURDAY);
+  await receive.getByRole("button", { name: "Save" }).click();
+  await expect(receive).toBeHidden();
+  await lotLine(page, "A1").getByRole("link", { name: /^A1/ }).click();
+  await expect(page.getByRole("heading", { name: /^A1/, level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Tocino at Cebu" })).toBeVisible();
+
+  await page.goto("/stock/expiring");
+  await expect(lineOf(page.getByRole("region", { name: "Expires soon" }), "A1").getByRole("link", { name: "Tocino at Cebu" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Without a lot" }).getByRole("link")).toHaveText(["Tocino at Main", "Tocino at Cebu"]);
+});
+
+test("branches: a purchase order is for one, and Receiving books its goods there", async ({ browser, baseURL, request }) => {
+  const { flour, sack, acme } = await buyingBusiness(request);
+  const cebu = await openBranch(request);
+  await trackStock(request, "Flour", () => 5);
+  const page = await signedIn(browser, baseURL!);
+  await openNewPurchase(page);
+  await page.getByLabel("Supplier", { exact: true }).selectOption("Acme");
+  await itemRow(page, 1).getByLabel("Item").selectOption("Flour");
+  await itemRow(page, 1).getByLabel("Quantity").fill("10");
+  await itemRow(page, 1).getByLabel(/^Cost of one/).fill("50");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Choose a branch.")).toBeVisible();
+  await branchSelect(page).selectOption("Cebu");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("heading", { name: "Purchase order 1 at Cebu", level: 1 })).toBeVisible();
+  // The router keeps the page that was left, out of sight.
+  await expect(branchSelect(page).filter({ visible: true })).toHaveCount(0);
+  await buy(request, acme, [{ variantId: flour.variantId, unitId: sack, contains: 25, quantity: 1, cost: 1250 }], { branchId: cebu, then: ["order"] });
+  await page.goto("/stock/purchase-orders");
+  await expect(purchaseRow(page, 1).getByRole("link", { name: "Purchase order 1 at Cebu" })).toBeVisible();
+
+  await page.goto("/stock/receiving");
+  await expect(receivingRow(page, 2)).toContainText("Purchase order 2 at Cebu");
+  await receivingRow(page, 2).getByRole("button", { name: "Receive" }).click();
+  const dialog = page.getByRole("dialog", { name: "Receive purchase order 2 at Cebu" });
+  await arrivalLine(dialog, "Flour").getByLabel("Quantity").fill("1");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/stock");
+  await expect(levelRow(page, "Flour", "Cebu")).toContainText("30 on hand");
+  await expect(levelRow(page, "Flour", "Main")).toContainText("5 on hand");
+});
+
+test("branches: the owner closes an empty one, and its history is read from Stock", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, STAFF_SEED);
+  const cebu = await openBranch(request);
+  const { variantIds } = await trackStock(request, "Tocino", () => 4);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  await expect(page.getByRole("button", { name: "Close Main" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Close Cebu" }).click();
+  const closing = page.getByRole("dialog", { name: "Close Cebu?" });
+  await closing.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(closing.getByText("This branch still has stock: bring every count and every lot to 0 first")).toBeVisible();
+  expect((await request.post(`${API}/stock/${variantIds[0]}/counts`, { headers: OWNER, data: { branchId: cebu, counted: 0, expectedOnHand: 4, idempotencyKey: randomUUID() } })).status()).toBe(201);
+  await closing.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(closing).toBeHidden();
+  await expect(branchCard(page, "Cebu")).toContainText("Closed");
+
+  await page.goto("/stock");
+  await expect(stockRow(page, "Tocino")).toHaveCount(1);
+  await branchSelect(page).selectOption("Cebu (closed)");
+  const closed = levelRow(page, "Tocino", "Cebu");
+  await expect(closed).toContainText("0 on hand");
+  await expect(closed.getByRole("button")).toHaveCount(0);
+  await closed.getByRole("link", { name: "Tocino" }).click();
+  await expect(page.getByRole("heading", { name: "Tocino at Cebu", level: 1 })).toBeVisible();
+  await expect(historyRow(page, /^Counted -4 0 /)).toBeVisible();
+  await expect(historyRow(page, /^First count \+4 4 /)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Count", exact: true })).toHaveCount(0);
+});
+
+test("branches: staff choose one on Stock and move no reseller", async ({ browser, baseURL, request }) => {
+  await twoBranches(request);
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const rosa = page.getByRole("row", { name: /Aling Rosa/ });
+  await expect(rosa.getByText("Main", { exact: true })).toBeVisible();
+  await expect(rosa.getByRole("button", { name: "Move to another branch" })).toHaveCount(0);
+  await page.goto("/stock");
+  await branchSelect(page).selectOption("Cebu");
+  await expect(stockRow(page, "Tocino")).toHaveCount(1);
+  await expect(levelRow(page, "Tocino", "Cebu")).toContainText("4 on hand");
+});
+
+for (const [what, name] of [["an ordinary name", "Cebu"], ["a name without a space", unbroken("W", 40)]] as const) {
+  test(`phone: every screen that names a branch fits 390 px with ${what}`, async ({ browser, baseURL, request }) => {
+    const wide = name !== "Cebu";
+    const link = wide ? await wideBusiness(request) : (await freshBusiness(request, STAFF_SEED))[0];
+    const product = wide ? WIDE_NAME : "Tocino";
+    const page = await signedIn(browser, baseURL!, PHONE);
+    await pinDay(request, LOTS_DAY, page);
+    const branchId = await openBranch(request, name);
+    const { productId, variantIds } = await trackStock(request, product, () => 9999999);
+    await switchLots(request, productId, "start");
+    const lot = await request.post(`${API}/stock/${variantIds[0]}/lots`, { headers: OWNER, data: { branchId, reason: "received", quantity: 1, code: "A1", expiresOn: SATURDAY, idempotencyKey: randomUUID() } });
+    expect(lot.status()).toBe(201);
+    const supplier = await addSupplier(request, { name: "Acme" });
+    const [unitId] = await addUnits(request, "Sack");
+    await buy(request, supplier, [{ variantId: variantIds[0], unitId, contains: 25, quantity: 1, cost: 1 }], { branchId, then: ["order"] });
+    const made = await recordRun(request, variantIds[0], 5, { branchId, lotCode: "B2" });
+    const { items } = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+    expect((await request.put(`${API}/resellers/${items[0].id}/branch`, { headers: OWNER, data: { branchId } })).status()).toBe(200);
+    await confirmOrder(request, await placeOrder(request, link, [[product, 5]]));
+
+    for (const [path, shown] of [
+      ["/settings", branchCard(page, name)],
+      ["/resellers", page.getByRole("listitem").getByText(name, { exact: true })],
+      ["/orders", page.getByRole("heading", { name: "Orders", level: 1 })],
+      ["/production-run", branchSelect(page)],
+      [`/production-run?date=${SATURDAY}&branch=${branchId}`, dayRow(page, product).getByRole("button", { name: /^Made, / })],
+      [`/production-run?made=${made}`, page.getByRole("heading", { name: new RegExp(` at ${name}$`), level: 1 })],
+      ["/stock", page.getByRole("listitem").getByRole("link", { name: new RegExp(` at ${name}$`) }).first()],
+      [`/stock/${variantIds[0]}?product=${productId}&branch=${branchId}`, page.getByRole("heading", { name: new RegExp(` at ${name}$`), level: 1 })],
+      [`/stock/lots/${(await lot.json()).lot.id}`, page.getByRole("link", { name: new RegExp(` at ${name}$`) })],
+      ["/stock/expiring", page.getByRole("listitem").getByRole("link", { name: new RegExp(` at ${name}$`) }).first()],
+      ["/stock/purchase-orders", page.getByRole("link", { name: `Purchase order 1 at ${name}` }).filter({ visible: true })],
+      ["/stock/purchase-orders/1", page.getByRole("heading", { name: `Purchase order 1 at ${name}`, level: 1 })],
+      ["/stock/purchase-orders/new", branchSelect(page)],
+      ["/stock/receiving", page.getByText(`Purchase order 1 at ${name}`)],
+    ] as const) {
+      await page.goto(path);
+      await expect(shown).toBeVisible();
+      await expectInView(shown, path);
+      await expectFits(page, path);
+      await shot(page, `branches-phone-${wide}-${path.replace(/\W+/g, "-")}`);
+    }
+    for (const [path, button, title] of [
+      ["/settings", "Add a branch", "Add a branch"],
+      ["/settings", `Change ${name}`, `Change ${name}`],
+      ["/settings", `Close ${name}`, `Close ${name}?`],
+      ["/resellers", "Move to another branch", /^Move .* to another branch$/],
+      ["/stock/receiving", `Receive purchase order 1 at ${name}`, `Receive purchase order 1 at ${name}`],
+      [`/production-run?date=${SATURDAY}&branch=${branchId}`, /^Made, /, /^Made: /],
+      ["/production-run", "Make something else", "Make something else"],
+    ] as const) {
+      await page.goto(path);
+      await page.getByRole("button", { name: button, exact: typeof button === "string" }).filter({ visible: true }).first().click();
+      const dialog = page.getByRole("dialog", { name: title });
+      await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+      await expectDialogFits(page, dialog, `${title}`);
+      await shot(page, `branches-phone-${wide}-dialog-${String(button).replace(/\W+/g, "-").slice(0, 30)}`);
+    }
   });
 }

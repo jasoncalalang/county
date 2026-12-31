@@ -1,8 +1,9 @@
-import type { PurchaseOrderInput, PurchaseOrderView } from "../api-types";
+import type { BranchView, PurchaseOrderInput, PurchaseOrderView } from "../api-types";
 import type { Verbs } from "./api";
+import { branchLabel } from "./branches";
 import { sendSave } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
-import { sameDraft, type PurchaseDraft, type PurchaseErrors, type RowErrors } from "./purchase-form";
+import { otherBranch, sameDraft, type PurchaseDraft, type PurchaseErrors, type RowErrors } from "./purchase-form";
 import { purchaseTitle } from "./purchase-orders";
 import type { SaveKey } from "./stock-forms";
 
@@ -38,12 +39,15 @@ async function answered(answer: Promise<PurchaseOrderView>): Promise<PurchaseOrd
 const readAgain = (api: PurchaseApi, id: number) => answered(api.get<PurchaseOrderView>(pathOf(id)));
 
 /** Saves a new purchase order under the form's one key, which ends once an answer says what was saved. */
-export async function createPurchase(api: PurchaseApi, key: SaveKey, draft: PurchaseDraft, input: PurchaseOrderInput): Promise<PurchaseSave> {
+export async function createPurchase(api: PurchaseApi, key: SaveKey, draft: PurchaseDraft, input: PurchaseOrderInput, branches: BranchView[] = []): Promise<PurchaseSave> {
   try {
     const order = await answered(api.post<PurchaseOrderView>("/purchase-orders", { ...input, idempotencyKey: key.current() }));
     key.settled();
     if (sameDraft(input, order)) return { kind: "saved", order };
-    return { kind: "earlier", order, message: `An earlier press was saved as PO ${order.number}. Your later changes are not in it: check them and press Save` };
+    const message = otherBranch(input, order)
+      ? `This purchase order was already saved for ${branchLabel(branches, order) ?? "another branch"}. Its branch cannot be changed: cancel it and write another.`
+      : `An earlier press was saved as PO ${order.number}. Your later changes are not in it: check them and press Save`;
+    return { kind: "earlier", order, message };
   } catch (error) {
     return { kind: "refused", errors: purchaseFailure(error, draft) };
   }
@@ -83,7 +87,7 @@ function purchaseFailure(error: unknown, draft: PurchaseDraft): PurchaseErrors {
     const [, index, of] = LINE_FIELD.exec(name) ?? [];
     const row = draft.rows[Number(index)];
     if (row && Object.hasOwn(ROW_FIELDS, of)) errors.rows = { ...errors.rows, [row.key]: { ...errors.rows?.[row.key], [ROW_FIELDS[of]]: message } };
-    else if (name === "supplierId" || name === "expectedOn" || name === "note" || name === "lines") errors[name] = message;
+    else if (name === "branchId" || name === "supplierId" || name === "expectedOn" || name === "note" || name === "lines") errors[name] = message;
     else errors.form ??= message;
   }
   return errors;

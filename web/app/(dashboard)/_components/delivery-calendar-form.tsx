@@ -1,12 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { DeliveryCalendarView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { pickBranch, showBranches } from "@/lib/dashboard/branches";
 import { WEEKDAYS } from "@/lib/dashboard/business-form";
 import {
+  blackoutPath,
   blackoutWarning,
   cutoffMessages,
+  cutoffsPath,
   loadCalendar,
   readBlackoutForm,
   readCutoffsForm,
@@ -14,36 +17,42 @@ import {
 } from "@/lib/dashboard/delivery-calendar";
 import { fieldErrors, hasStatus, TRY_AGAIN } from "@/lib/dashboard/errors";
 import { formatClock, formatLongDate } from "@/lib/format";
+import { BranchField } from "./branch-field";
 import { useShell } from "./shell";
 import ui from "../../ui.module.css";
 
-const CUTOFFS = "/settings/delivery-calendar/cutoffs";
-const blackoutPath = (date: string) => `/settings/delivery-calendar/blackouts/${encodeURIComponent(date)}`;
-
 /**
  * The delivery calendar on Settings (plan PI7): a cut-off per weekday and days without delivery.
- * Not shown when the API has no calendar (an older release answers 404). `onChanged` runs after
+ * Each branch has its own, once there are two. Not shown when the API has no calendar (an older release answers 404). `onChanged` runs after
  * each save, so the page can ask again for the date an order placed now gets.
  */
 export function DeliveryCalendarForm({ onChanged }: { onChanged: () => void }) {
   const api = useApi();
-  const { toast } = useShell();
-  const [calendar, setCalendar] = useState<DeliveryCalendarView | null>(null);
+  const { branches, business, toast } = useShell();
+  const [picked, setPicked] = useState<string | null>(null);
+  const several = showBranches(branches);
+  // The first one's until another is chosen, and again when that one is closed.
+  const at = several ? pickBranch(branches, picked) : null;
+  const branch = several ? branches.find(({ id, first }) => (at ? id === at.branchId : first)) : undefined;
+  const branchId = branch?.id;
+  const [loaded, setLoaded] = useState<{ branchId?: number; calendar: DeliveryCalendarView | null } | null>(null);
 
   useEffect(() => {
     if (!api.ready) return;
     let live = true;
-    loadCalendar(api.get)
-      .then((loaded) => live && setCalendar(loaded))
+    loadCalendar(api.get, branchId)
+      .then((calendar) => live && setLoaded({ branchId, calendar }))
       .catch((error) => live && !hasStatus(error, 401) && toast("Could not load the delivery calendar", "error"));
     return () => {
       live = false;
     };
-  }, [api, toast]);
+  }, [api, branchId, toast]);
 
-  if (!calendar) return null;
+  // Of another branch, until this one's is read.
+  const calendar = loaded?.branchId === branchId ? loaded?.calendar : null;
+  if (!calendar && !several) return null;
   const saved = (next: DeliveryCalendarView) => {
-    setCalendar(next);
+    setLoaded({ branchId, calendar: next });
     onChanged();
   };
   return (
@@ -51,17 +60,27 @@ export function DeliveryCalendarForm({ onChanged }: { onChanged: () => void }) {
       <h2 id="delivery-calendar-heading" className={ui.heading}>
         Delivery calendar
       </h2>
-      <CutoffsForm calendar={calendar} onSaved={saved} />
-      <BlackoutsForm calendar={calendar} onSaved={saved} />
+      <BranchField value={String(branchId)} none={null} onChange={(event) => setPicked(event.target.value)} />
+      {calendar && (
+        <Fragment key={branchId}>
+          <CutoffsForm calendar={calendar} branchId={branchId} usual={(branch ?? business).cutoff} onSaved={saved} />
+          <BlackoutsForm calendar={calendar} branchId={branchId} onSaved={saved} />
+        </Fragment>
+      )}
     </section>
   );
 }
 
-type Saved = (calendar: DeliveryCalendarView) => void;
+interface FormProps {
+  calendar: DeliveryCalendarView;
+  /** Whose calendar it is, once there are two branches. */
+  branchId?: number;
+  onSaved: (calendar: DeliveryCalendarView) => void;
+}
 
-function CutoffsForm({ calendar, onSaved }: { calendar: DeliveryCalendarView; onSaved: Saved }) {
+function CutoffsForm({ calendar, branchId, usual, onSaved }: FormProps & { usual: string }) {
   const api = useApi();
-  const { business, toast } = useShell();
+  const { toast } = useShell();
   const [messages, setMessages] = useState<Partial<Record<number, string>>>({});
   const [form, setForm] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -76,7 +95,7 @@ function CutoffsForm({ calendar, onSaved }: { calendar: DeliveryCalendarView; on
     if (Object.keys(errors).length) return;
     setBusy(true);
     try {
-      onSaved(await api.put<DeliveryCalendarView>(CUTOFFS, input));
+      onSaved(await api.put<DeliveryCalendarView>(cutoffsPath(branchId), input));
       setSaved(true);
       setTimeout(() => setSaved(false), 4000);
     } catch (error) {
@@ -117,7 +136,7 @@ function CutoffsForm({ calendar, onSaved }: { calendar: DeliveryCalendarView; on
         ))}
       </fieldset>
       <p className={form ? ui.fieldError : ui.small}>
-        {form ?? `A day left empty uses your cut-off of ${formatClock(business.cutoff)}.`}
+        {form ?? `A day left empty uses your cut-off of ${formatClock(usual)}.`}
       </p>
       <div className={ui.controls} style={{ marginTop: 16 }}>
         <button type="submit" className={ui.primary} disabled={busy}>
@@ -133,7 +152,7 @@ function CutoffsForm({ calendar, onSaved }: { calendar: DeliveryCalendarView; on
   );
 }
 
-function BlackoutsForm({ calendar, onSaved }: { calendar: DeliveryCalendarView; onSaved: Saved }) {
+function BlackoutsForm({ calendar, branchId, onSaved }: FormProps) {
   const api = useApi();
   const { toast } = useShell();
   const [errors, setErrors] = useState<BlackoutErrors>({});
@@ -147,7 +166,7 @@ function BlackoutsForm({ calendar, onSaved }: { calendar: DeliveryCalendarView; 
     if (Object.keys(found).length) return;
     setBusy(true);
     try {
-      onSaved(await api.put<DeliveryCalendarView>(blackoutPath(date), input));
+      onSaved(await api.put<DeliveryCalendarView>(blackoutPath(date, branchId), input));
       target.reset();
     } catch (error) {
       const fields = fieldErrors(error);
@@ -160,7 +179,7 @@ function BlackoutsForm({ calendar, onSaved }: { calendar: DeliveryCalendarView; 
 
   async function remove(date: string) {
     try {
-      await api.delete(blackoutPath(date));
+      await api.delete(blackoutPath(date, branchId));
       onSaved({ ...calendar, blackouts: calendar.blackouts.filter((b) => b.date !== date) });
     } catch (error) {
       if (hasStatus(error, 404)) onSaved({ ...calendar, blackouts: calendar.blackouts.filter((b) => b.date !== date) });

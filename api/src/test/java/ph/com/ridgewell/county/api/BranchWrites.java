@@ -7,6 +7,7 @@ import io.restassured.response.Response;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -121,7 +122,43 @@ record BranchWrites(StockShop shop, long supplier, long pack) {
                         + pack
                         + ",\"contains\":1,\"quantity\":2,\"cost\":5}],\"idempotencyKey\":\""
                         + UUID.randomUUID()
-                        + "\"}")));
+                        + "\"}")),
+        new Write(
+            "reseller",
+            "branchId",
+            "POST",
+            "/api/resellers",
+            named -> named.apply(ImportFixtures.reseller("Lito", "+639171234569"))),
+        new Write(
+            "import of resellers",
+            "branchId",
+            "POST",
+            "/api/imports/resellers",
+            named ->
+                named.apply(
+                    ImportFixtures.body(
+                        UUID.randomUUID(), ImportFixtures.reseller("Mila", "+639171234570")))));
+  }
+
+  /** Those that may leave the branch out while there is one: what they write, by their name. */
+  static final Map<String, String> CREATES =
+      Map.of(
+          "made",
+          "production_run",
+          "purchase order",
+          "purchase_order",
+          "reseller",
+          "reseller",
+          "import of resellers",
+          "reseller");
+
+  List<Write> creates() {
+    return all().stream().filter(write -> CREATES.containsKey(write.name())).toList();
+  }
+
+  /** Those of the stock, which always say where. */
+  List<Write> ofStock() {
+    return all().stream().filter(write -> !CREATES.containsKey(write.name())).toList();
   }
 
   List<Object> stored(Connection c) throws SQLException {
@@ -130,6 +167,14 @@ record BranchWrites(StockShop shop, long supplier, long pack) {
       stored.addAll(
           TestSql.rows(
               c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", shop.tenant()));
+    stored.addAll(
+        TestSql.rows(
+            c,
+            "SELECT r::text AS r FROM reseller r WHERE tenant_id = ? ORDER BY id",
+            shop.tenant()));
+    stored.addAll(
+        TestSql.rows(
+            c, "SELECT * FROM import_batch WHERE tenant_id = ? ORDER BY id", shop.tenant()));
     stored.add(
         TestSql.one(
             c, "SELECT next_purchase_number AS n FROM business WHERE id = ?", shop.tenant()));

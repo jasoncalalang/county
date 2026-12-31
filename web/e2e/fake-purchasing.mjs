@@ -13,19 +13,19 @@ const DETAILS = ["contactName", "address", "note"];
 const MOVES = { order: [["draft"], "ordered"], close: [["ordered"], "closed"], cancel: [["draft", "ordered"], "cancelled"] };
 
 /** What the business buys, over the fake's records. `db` reads them now. */
-export function fakePurchasing(db, { send, problem, field, pageOf, now, actor, audit, stock, lineTotal, sumTotals }) {
+export function fakePurchasing(db, { send, problem, field, pageOf, now, actor, audit, branches, stock, lineTotal, sumTotals }) {
   const supplierOf = (id) => db().suppliers.find((s) => s.id === id);
   /** Until it is ordered, a purchase order names its supplier as that is called now. */
   const supplierName = (order) => order.supplierName ?? supplierOf(order.supplierId).name;
   const without = (order, ...names) => Object.fromEntries(Object.entries(order).filter(([name]) => !names.includes(name)));
   const view = (order) => ({ ...without(order, "key"), supplierName: supplierName(order), ...receiving.ofOrder(order) });
-  const rowView = ({ id, number, status, supplierId, supplierName: then, expectedOn, total, createdAt }) => ({ id, number, status, supplierName: supplierName({ supplierId, supplierName: then }), expectedOn, total, createdAt });
+  const rowView = ({ id, number, branchId, status, supplierId, supplierName: then, expectedOn, total, createdAt }) => ({ id, number, branchId, status, supplierName: supplierName({ supplierId, supplierName: then }), expectedOn, total, createdAt });
   /** Takes a purchase order to its end, by whoever does it. */
   function end(order, status) {
     const { actorName, actorRole } = actor();
     Object.assign(order, { status, closedAt: now(), closedByName: actorName, closedByRole: actorRole });
   }
-  const receiving = fakeReceiving(db, { send, problem, field, pageOf, now, actor, of: { supplierName, end }, stock });
+  const receiving = fakeReceiving(db, { send, problem, field, pageOf, now, actor, branches, of: { supplierName, end }, stock });
   const text = (typed) => (typeof typed === "string" ? typed.trim() : "");
 
   /** The purchase orders, newest first. */
@@ -115,10 +115,11 @@ export function fakePurchasing(db, { send, problem, field, pageOf, now, actor, a
   function create(res, input) {
     const spent = db().purchases.find((order) => order.key === input.idempotencyKey);
     if (spent) return send(res, 200, view(spent));
-    const draft = drafted(res, input);
+    const branch = branches.joined(res, input);
+    const draft = branch && drafted(res, input);
     if (!draft) return undefined;
     const number = db().purchases.length + 1;
-    const order = { id: number, number, key: input.idempotencyKey, status: "draft", revision: 1, createdAt: now(), orderedAt: null, closedAt: null, closedByName: null, closedByRole: null, receipts: [], ...draft };
+    const order = { id: number, number, branchId: branch.id, key: input.idempotencyKey, status: "draft", revision: 1, createdAt: now(), orderedAt: null, closedAt: null, closedByName: null, closedByRole: null, receipts: [], ...draft };
     db().purchases.push(order);
     return recorded(res, 201, "created", order);
   }

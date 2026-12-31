@@ -103,22 +103,28 @@ record StockShop(
    */
   static long lot(Connection c, long variant, String code, String expiresOn, String onHand)
       throws SQLException {
+    long level =
+        TestSql.id(
+            TestSql.one(c, "SELECT id FROM stock_level WHERE variant_id = ?", variant));
+    return lotAt(c, level, code, expiresOn, onHand);
+  }
+
+  /** The same of one level. */
+  static long lotAt(Connection c, long level, String code, String expiresOn, String onHand)
+      throws SQLException {
     TestSql.execute(
-        c,
-        "UPDATE stock_level SET on_hand = on_hand + ?::numeric WHERE variant_id = ?",
-        onHand,
-        variant);
+        c, "UPDATE stock_level SET on_hand = on_hand + ?::numeric WHERE id = ?", onHand, level);
     long lot =
         TestSql.id(
             TestSql.one(
                 c,
                 "INSERT INTO stock_lot(tenant_id,level_id,code,expires_on,on_hand,created_at)"
                     + " SELECT tenant_id, id, ?, ?::date, ?::numeric, now() FROM stock_level"
-                    + " WHERE variant_id = ? RETURNING id",
+                    + " WHERE id = ? RETURNING id",
                 code,
                 expiresOn,
                 onHand,
-                variant));
+                level));
     var at = TestSql.atBranch(c, "l.branch_id");
     TestSql.execute(
         c,
@@ -167,8 +173,8 @@ record StockShop(
   }
 
   /**
-   * How far the figures of a variant are from its movements, as {@code "level 0"} and then one
-   * {@code "code 0"} for each lot, by id. All are 0 when every change was written down; what is in
+   * How far the figures of a variant are from its movements, as one {@code "level 0"} for each
+   * branch and then one {@code "code 0"} for each lot, by id. All are 0 when every change was written down; what is in
    * no lot is what is left of the level, so it needs no figure of its own.
    */
   static List<String> outOfStep(Connection c, long variant) throws SQLException {
@@ -176,7 +182,8 @@ record StockShop(
             c,
             "SELECT w.name || ' ' || trim_scale(w.on_hand - coalesce(w.moved, 0)) AS m FROM ("
                 + "SELECT 0 AS id, 'level' AS name, l.on_hand, (SELECT sum(change) FROM"
-                + " stock_movement m WHERE m.variant_id = l.variant_id) AS moved FROM stock_level l"
+                + " stock_movement m WHERE m.variant_id = l.variant_id AND m.branch_id ="
+                + " l.branch_id) AS moved FROM stock_level l"
                 + " WHERE l.variant_id = ? UNION ALL SELECT t.id, t.code, t.on_hand, (SELECT"
                 + " sum(change) FROM stock_movement m WHERE m.lot_id = t.id) FROM stock_lot t JOIN"
                 + " stock_level l ON l.id = t.level_id WHERE l.variant_id = ?) w ORDER BY w.id",

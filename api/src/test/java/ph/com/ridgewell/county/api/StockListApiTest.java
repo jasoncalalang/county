@@ -697,23 +697,24 @@ class StockListApiTest {
   void stockItsMovementsAndTheOrdersThatHoldItSayTheirBranch() throws SQLException {
     var s = shop("stock-read-branch");
     int main = (int) first(s);
+    int cebu;
     track(s.tocino());
     try (Connection c = source.getConnection()) {
       s.order(c, "placed", line(s.smallPack(), "1"));
-      long cebu = BranchFixtures.cebu(c, s.tenant());
+      cebu = (int) BranchFixtures.cebu(c, s.tenant());
       BranchFixtures.move(c, s.ben(), cebu);
       s.order(c, s.ben(), 2, "placed", line(s.smallPack(), "2"));
       StockApi.openOrders(s.small())
           .then()
           .statusCode(200)
           .body("count", is(2))
-          .body("items.branchId", contains(main, (int) cebu));
+          .body("items.branchId", contains(main, cebu));
     }
-    StockApi.list("").then().statusCode(200).body("items.branchId", contains(main, main));
+    StockApi.list("").then().statusCode(200).body("items.branchId", contains(main, cebu, main, cebu));
     StockApi.ofProduct(s.tocino())
         .then()
         .statusCode(200)
-        .body("variants.branchId", contains(main, main));
+        .body("variants.branchId", contains(main, cebu, main, cebu));
     StockApi.adjust(s.small(), "received", "7").then().statusCode(201);
     StockApi.movements(s.small(), "")
         .then()

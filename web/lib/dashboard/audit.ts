@@ -1,6 +1,7 @@
-import type { AuditArea, AuditEntryView } from "../api-types";
+import type { AuditArea, AuditEntryView, BranchView } from "../api-types";
 import { formatClock, formatDate, formatLongDate, formatMoney, quoteNumber } from "../format";
 import { lineName } from "../items";
+import { atBranchText, branchLabel } from "./branches";
 import { WEEKDAYS } from "./business-form";
 
 // The Audit log screen's words (plan PI6): what each entry did, the fields it changed, who made
@@ -98,10 +99,16 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   purchase_order_cancelled: (e) => `Cancelled ${purchaseOrder(e)}`,
 };
 
-/** What the entry did, in one sentence with the names it refers to. */
-export function auditSentence(entry: AuditEntryView): string {
+/** What was done to a branch itself: its name is the record's, and not where that is. */
+const OF_BRANCH: Record<string, string> = { branch_created: "Added", branch_updated: "Changed", branch_closed: "Closed" };
+
+/** What the entry did, in one sentence with the names it refers to, and at which branch once there are two. */
+export function auditSentence(entry: AuditEntryView, branches: BranchView[] = []): string {
+  if (Object.hasOwn(OF_BRANCH, entry.action)) return `${OF_BRANCH[entry.action]} ${called("branch", branchLabel(branches, entry))}`;
+  // Where a reseller went is the change itself.
+  if (entry.action === "reseller_branch_changed") return `Moved ${reseller(entry)} to another branch`;
   const sentence = Object.hasOwn(SENTENCES, entry.action) ? SENTENCES[entry.action] : null;
-  return sentence ? sentence(entry) : "Made a change";
+  return sentence ? atBranchText(sentence(entry), branches, entry) : "Made a change";
 }
 
 const text = (value: string) => value;
@@ -141,6 +148,7 @@ const FIELDS: Record<string, { label: string; value: (stored: string) => string 
   recipe_ingredients: { label: "Ingredients", value: text },
   lot_code: { label: "Lot code", value: (stored) => stored || "no code" },
   lot_expiry: { label: "Expiry", value: (stored) => (stored ? formatDate(stored) : "no date") },
+  branch: { label: "Branch", value: text },
   reseller_name: { label: "Name", value: text },
   reseller_mobile: { label: "Mobile number", value: text },
   supplier_name: { label: "Name", value: text },

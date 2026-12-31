@@ -1,7 +1,9 @@
-import type { ProductionIngredientView, ProductionRunView, ProductView, RecipeInput, RecipeLineView, RecipeView } from "../api-types";
+import type { BranchView, ProductionIngredientView, ProductionRunView, ProductView, RecipeInput, RecipeLineView, RecipeView } from "../api-types";
 import { lineName } from "../items";
 import { takesFractions } from "../quantity";
+import { branchChoices } from "./branches";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { listPath, type Get } from "./paging";
 import { amountMessage, readAmount } from "./stock-forms";
 
 // What a variant is made of (plan PI13): the recipe form, what a refusal of it says, and what the
@@ -51,6 +53,9 @@ export function recipePath(productId: number, variantId: number): string {
   if (![productId, variantId].every((id) => Number.isSafeInteger(id) && id > 0)) throw new RangeError("Expected positive whole numbers");
   return `/products/${productId}/variants/${variantId}/recipe`;
 }
+
+/** The recipe with what is on hand at a branch; with none named the API gives those figures only while one is open. */
+export const recipeAt = (get: Get, productId: number, variantId: number, branchId?: number): Promise<RecipeView> => get<RecipeView>(listPath(recipePath(productId, variantId), { branchId }));
 
 /** What the variant can be made of: every variant in use but itself. */
 export function ingredientsFor(products: ProductView[], madeVariantId: number): Ingredient[] {
@@ -177,10 +182,11 @@ export function stockText({ onHand, expired }: { onHand?: number | null; expired
   return expired ? `${onHand} on hand, ${expired} expired` : `${onHand} on hand`;
 }
 
-/** "needs 20 kg, 15 on hand, short by 5" */
-export function ingredientText(ingredient: ProductionIngredientView): string {
+/** "needs 20 kg, 15 on hand, short by 5"; only what is needed when the day is of every branch, and so of no stock. */
+export function ingredientText(ingredient: ProductionIngredientView, everyBranch = false): string {
   const { unit, needed, shortBy } = ingredient;
-  return [`needs ${needed} ${unit}`, stockText(ingredient) ?? "not tracked", ...(shortBy ? [`short by ${shortBy}`] : [])].join(", ");
+  const stock = stockText(ingredient) ?? (everyBranch ? null : "not tracked");
+  return [`needs ${needed} ${unit}`, stock, shortBy ? `short by ${shortBy}` : null].filter(Boolean).join(", ");
 }
 
 /** What the day takes, with the rows still to make that it leaves out for want of a recipe; null when there is nothing to show. */
@@ -188,4 +194,9 @@ export function ingredientsOfDay({ ingredients, lines }: ProductionRunView): { n
   if (!ingredients?.length) return null;
   const uncounted = lines.filter(({ recipe, left }) => !recipe && left !== 0);
   return { needs: ingredients, without: uncounted.map(({ productName, variantLabel }) => lineName(productName, variantLabel)) };
+}
+
+/** What the day says in place of its stock while it is of every branch; null when its figures are of one. */
+export function chooseFirst(branches: BranchView[], at: BranchView | null): string | null {
+  return at === null && branchChoices(branches).length > 1 ? "Choose a branch to see what is on hand and what is short." : null;
 }

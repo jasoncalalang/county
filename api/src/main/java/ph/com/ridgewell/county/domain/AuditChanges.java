@@ -128,6 +128,11 @@ public final class AuditChanges {
     return List.of(new Audit.Change(Audit.Field.PRICE_TIER, before, after));
   }
 
+  /** The branch a reseller was at and the one they are at now, by name. */
+  public static List<Audit.Change> resellerBranch(String before, String after) {
+    return List.of(new Audit.Change(Audit.Field.BRANCH, before, after));
+  }
+
   /** A reseller's name and mobile are personal data: recorded as changed, never with a value. */
   public static List<Audit.Change> reseller(Results.Reseller before, Results.Reseller after) {
     List<Audit.Change> changes = new ArrayList<>();
@@ -168,6 +173,15 @@ public final class AuditChanges {
 
   public static List<Audit.Change> settings(Results.Business before, Results.Business after) {
     return diff(settingsValues(before), settingsValues(after));
+  }
+
+  /** A new branch, with the calendar it starts with. */
+  public static List<Audit.Change> created(BranchResult branch) {
+    return diff(nothing(), values(branch));
+  }
+
+  public static List<Audit.Change> branch(BranchResult before, BranchResult after) {
+    return diff(values(before), values(after));
   }
 
   public static List<Audit.Change> orderWindow(Results.Business before, Results.Business after) {
@@ -243,10 +257,19 @@ public final class AuditChanges {
   }
 
   private static Map<Audit.Field, String> settingsValues(Results.Business b) {
+    return calendarValues(b.name(), b.cutoff(), b.deliveryDays());
+  }
+
+  private static Map<Audit.Field, String> values(BranchResult b) {
+    return calendarValues(b.name(), b.cutoff(), b.deliveryDays());
+  }
+
+  private static Map<Audit.Field, String> calendarValues(
+      String name, LocalTime cutoff, List<Integer> deliveryDays) {
     var values = nothing();
-    values.put(Audit.Field.NAME, b.name());
-    values.put(Audit.Field.CUTOFF, time(b.cutoff()));
-    values.put(Audit.Field.DELIVERY_DAYS, days(b.deliveryDays()));
+    values.put(Audit.Field.NAME, name);
+    values.put(Audit.Field.CUTOFF, time(cutoff));
+    values.put(Audit.Field.DELIVERY_DAYS, days(deliveryDays));
     return values;
   }
 

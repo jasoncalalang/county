@@ -19,6 +19,7 @@ import {
   stopLots,
   stopLotsNotes,
   type LotStock,
+  lotsOf,
 } from "./lot-forms";
 import { saveKey } from "./stock-forms";
 
@@ -412,5 +413,20 @@ describe("a form opened on one of two rows of a variant", () => {
     const now = stock({ variants: [main, { ...cebu, withoutLot: 2 }] });
     const answer = await saveSort(fakeApi([refusal(409, "A rule")], { stock: now }).api, keys(), both, cebu, sorted);
     expect(answer).toMatchObject({ kind: "changed", message: expect.stringContaining("Without a lot is now 2.") });
+  });
+});
+
+// Plan PI15, B-W7: the lots on a variant's page, and of a dialog on one, are those of one branch.
+describe("the lots of a variant at a branch", () => {
+  const asks = async (branchId?: number) => {
+    const { api, reads } = fakeApi([refusal(409)]);
+    await lotsOf(api, 11, branchId);
+    await saveLotCount(api, keys(), shown({ lot: lot({ branchId }) }), counted);
+    return reads.filter((path) => path.startsWith("/stock/11/lots"));
+  };
+
+  it("are asked for with it, and again when a save was overtaken", async () => {
+    expect(await asks(4)).toEqual(["/stock/11/lots?branchId=4", "/stock/11/lots?branchId=4"]);
+    expect(await asks()).toEqual(["/stock/11/lots", "/stock/11/lots"]);
   });
 });

@@ -67,6 +67,12 @@ export async function createBusinessApi(sub: string, name: string): Promise<void
   expect(created.status).toBe(201);
 }
 
+/** The id of the branch a business started with: what every write of the stock names (plan PI15). */
+export async function firstBranchApi(sub: string): Promise<number> {
+  const branches = (await ownerApi(sub, "/branches")).body as { id: number; first: boolean }[];
+  return branches.find(({ first }) => first)!.id;
+}
+
 /** Adds a product, by the name of one of the business's units, through the API and returns its id. */
 export async function addProductApi(sub: string, name: string, unit: string, price: number): Promise<number> {
   const units = (await ownerApi(sub, "/units")).body as { id: number; name: string }[];
@@ -119,19 +125,20 @@ export async function readLink(dialog: Locator): Promise<string> {
   return (await dialog.locator("div", { hasText: "/order/" }).last().textContent())!.trim();
 }
 
-/** Adds a reseller through the dialog and returns the dialog that reveals the link, still open. */
-export async function addResellerDialog(page: Page, name: string, mobile: string): Promise<Locator> {
+/** Adds a reseller through the dialog, at a branch once there are two, and returns the dialog that reveals the link, still open. */
+export async function addResellerDialog(page: Page, name: string, mobile: string, branch?: string): Promise<Locator> {
   await page.getByRole("button", { name: "Add reseller" }).first().click();
   const add = page.getByRole("dialog", { name: "Add reseller" });
   await add.getByLabel("Name").fill(name);
   await add.getByLabel("Mobile number").fill(mobile);
+  if (branch !== undefined) await add.getByLabel("Branch", { exact: true }).selectOption(branch);
   await add.getByRole("button", { name: "Add", exact: true }).click();
   return linkDialog(page, name);
 }
 
 /** Adds a reseller through the dialog and returns the order link it reveals. */
-export async function addReseller(page: Page, name: string, mobile: string): Promise<string> {
-  const reveal = await addResellerDialog(page, name, mobile);
+export async function addReseller(page: Page, name: string, mobile: string, branch?: string): Promise<string> {
+  const reveal = await addResellerDialog(page, name, mobile, branch);
   const link = await readLink(reveal);
   await reveal.getByRole("button", { name: "Done" }).click();
   return link;

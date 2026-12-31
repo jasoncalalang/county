@@ -27,12 +27,12 @@ class AuditTest {
       assertNotNull(action.kind(), action.name());
       perArea.merge(action.area(), 1, Integer::sum);
     }
-    assertEquals(46, Action.values().length);
+    assertEquals(50, Action.values().length);
     assertEquals(
         Map.of(
             Area.CATALOG, 20,
-            Area.RESELLERS, 7,
-            Area.SETTINGS, 5,
+            Area.RESELLERS, 8,
+            Area.SETTINGS, 8,
             Area.STAFF, 4,
             Area.QUOTES, 3,
             Area.PURCHASING, 7),
@@ -74,6 +74,8 @@ class AuditTest {
     assertEquals(Kind.VARIANT, Action.RECIPE_REMOVED.kind());
     assertEquals(Area.RESELLERS, Action.RESELLER_TIER_CHANGED.area());
     assertEquals(Kind.RESELLER, Action.RESELLER_TIER_CHANGED.kind());
+    assertEquals(Area.RESELLERS, Action.RESELLER_BRANCH_CHANGED.area());
+    assertEquals(Kind.RESELLER, Action.RESELLER_BRANCH_CHANGED.kind());
     assertEquals(Kind.RESELLER, Action.RESELLER_LINK_REISSUED.kind());
     assertEquals(Area.RESELLERS, Action.RESELLER_DELIVERY_DAYS_CHANGED.area());
     assertEquals(Kind.RESELLER, Action.RESELLER_DELIVERY_DAYS_CHANGED.kind());
@@ -85,6 +87,12 @@ class AuditTest {
     assertEquals(Kind.BUSINESS, Action.DELIVERY_BLACKOUT_SET.kind());
     assertEquals(Area.SETTINGS, Action.DELIVERY_BLACKOUT_REMOVED.area());
     assertEquals(Kind.BUSINESS, Action.DELIVERY_BLACKOUT_REMOVED.kind());
+    assertEquals(Area.SETTINGS, Action.BRANCH_CREATED.area());
+    assertEquals(Kind.BRANCH, Action.BRANCH_CREATED.kind());
+    assertEquals(Area.SETTINGS, Action.BRANCH_UPDATED.area());
+    assertEquals(Kind.BRANCH, Action.BRANCH_UPDATED.kind());
+    assertEquals(Area.SETTINGS, Action.BRANCH_CLOSED.area());
+    assertEquals(Kind.BRANCH, Action.BRANCH_CLOSED.kind());
     assertEquals(Kind.INVITATION, Action.STAFF_INVITED.kind());
     assertEquals(Kind.INVITATION, Action.STAFF_INVITATION_CANCELLED.kind());
     assertEquals(Kind.INVITATION, Action.STAFF_JOINED.kind());
@@ -145,7 +153,7 @@ class AuditTest {
     assertNull(unit.sellingUnitId());
     var variant = Target.variant(12, 15);
     assertEquals(
-        new Target(Kind.VARIANT, 12L, null, null, null, null, null, null, null, 15L, null, null),
+        new Target(Kind.VARIANT, 12L, null, null, null, null, null, null, null, 15L, null, null, null),
         variant);
     assertNull(sellingUnit.variantId());
     assertNull(tierPrice.variantId());
@@ -166,6 +174,19 @@ class AuditTest {
     assertNull(business.quoteId());
     assertNull(business.staffUserId());
     assertNull(business.invitationId());
+  }
+
+  // Plan PI15
+  @Test
+  void aBranchIsATargetOfItsOwn() {
+    var branch = assertDoesNotThrow(() -> Target.branch(18));
+    assertEquals(Kind.BRANCH, branch.kind());
+    assertEquals(18L, branch.branchId());
+    assertNull(branch.productId());
+    assertNull(Target.business().branchId());
+    assertDoesNotThrow(() -> Action.BRANCH_CREATED.check(branch));
+    assertThrows(
+        IllegalArgumentException.class, () -> Action.BRANCH_CREATED.check(Target.business()));
   }
 
   @Test

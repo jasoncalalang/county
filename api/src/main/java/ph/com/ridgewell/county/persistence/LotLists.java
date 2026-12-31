@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.List;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.StockRules;
 
@@ -20,8 +21,10 @@ public class LotLists {
   private static final String WITH_STOCK =
       "select t, s.branchId from StockLot t"
           + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
-          + " where t.tenantId = :tenant and s.variantId = :variant and t.onHand > 0"
-          + " order by t.expiresOn asc nulls last, t.id";
+          + " where t.tenantId = :tenant and s.variantId = :variant and t.onHand > 0";
+
+  private static final String FIRST_EXPIRING =
+      " order by t.expiresOn asc nulls last, t.id";
 
   private static final int MAX_EXPIRING = 100;
   private static final int MAX_WITHOUT_LOT = 50;
@@ -55,56 +58,75 @@ public class LotLists {
           + " where m.tenantId = :tenant and m.orderId = :order and m.reason = :reason"
           + " order by m.id";
 
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject StockLists levels;
   @Inject Tenants tenants;
 
-  /** The lots of a variant that hold stock, the first to expire first and the undated last. */
+  /**
+   * The lots of a variant that hold stock, at the branch named or at every open one, the first to
+   * expire first and the undated last.
+   */
   @Transactional
-  public List<Results.Lot> ofVariant(String subject, long variantId) {
+  public List<Results.Lot> ofVariant(
+      String subject, long variantId, Requests.NamedBranch named) {
     long tenant = tenants.caller(subject).tenantId();
+    var of = branches.list(tenant, named);
     ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
     var today = Quotes.today(Times.now(clock));
-    return StockLot.getEntityManager()
-        .createQuery(WITH_STOCK, Object[].class)
-        .setParameter("tenant", tenant)
-        .setParameter("variant", variantId)
-        .getResultList()
-        .stream()
+    var lots =
+        read(WITH_STOCK + of.on("s.branchId") + FIRST_EXPIRING, Object[].class, tenant, of)
+            .setParameter("variant", variantId);
+    return lots.getResultStream()
         .map(row -> row((StockLot) row[0], variantId, (Long) row[1], today))
         .toList();
   }
 
   /**
    * The lots with stock that are expired or will be within so many days, the first to expire first,
-   * and the levels of variants tracked by lot with goods in no lot, by product, variant and branch.
+   * and the levels of variants tracked by lot with goods in no lot, by product, variant and branch:
+   * at the branch named or at every open one.
    */
   @Transactional
-  public Results.ExpiringLots expiring(String subject, int days) {
+  public Results.ExpiringLots expiring(String subject, Requests.NamedBranch named, int days) {
     long tenant = tenants.caller(subject).tenantId();
+    var of = branches.list(tenant, named);
+    String expiring = EXPIRING + of.on("s.branchId");
+    String withoutALot = WITHOUT_LOT + of.on("s.branchId");
     var today = Quotes.today(Times.now(clock));
     var until = today.plusDays(days);
     var lots =
-        read(LOTS + EXPIRING + " order by t.expiresOn, t.id", Object[].class, tenant)
+        read(LOTS + expiring + " order by t.expiresOn, t.id", Object[].class, tenant, of)
             .setParameter("until", until)
             .setMaxResults(MAX_EXPIRING)
             .getResultList();
     var withoutLot =
-        read("select s.id" + WITHOUT_LOT + " order by p.id, v.id, s.branchId", Long.class, tenant)
+        read(
+                "select s.id" + withoutALot + " order by p.id, v.id, s.branchId",
+                Long.class,
+                tenant,
+                of)
             .setMaxResults(MAX_WITHOUT_LOT)
             .getResultList();
     return new Results.ExpiringLots(
         days,
-        read("select count(t)" + OF_LOTS + EXPIRING, Long.class, tenant)
+        read("select count(t)" + OF_LOTS + expiring, Long.class, tenant, of)
             .setParameter("until", until)
             .getSingleResult(),
         lots.stream().map(row -> detail(row, today)).toList(),
-        read("select count(s)" + WITHOUT_LOT, Long.class, tenant).getSingleResult(),
+        read("select count(s)" + withoutALot, Long.class, tenant, of).getSingleResult(),
         levels.levels(tenant, withoutLot));
   }
 
   private static <T> TypedQuery<T> read(String query, Class<T> result, long tenant) {
     return StockLot.getEntityManager().createQuery(query, result).setParameter("tenant", tenant);
+  }
+
+  /** The same of a query that says of which branches it is. */
+  private static <T> TypedQuery<T> read(String query, Class<T> result, long tenant, OfBranch of) {
+    var read = read(query, result, tenant);
+    of.bind(read);
+    return read;
   }
 
   private static Results.LotDetail detail(Object[] row, LocalDate today) {

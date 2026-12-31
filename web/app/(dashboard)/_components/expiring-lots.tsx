@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useId } from "react";
 import type { LotDetailView } from "@/lib/api-types";
 import { lotName, lotPage } from "@/lib/dashboard/lots";
-import { stockName, stockPath } from "@/lib/dashboard/stock";
+import { stockPath, stockTitle } from "@/lib/dashboard/stock";
 import ui from "../../ui.module.css";
 import { LotMark } from "./lots-table";
+import { useShell } from "./shell";
 
-/** The variant a lot is of, where its stock is. */
+/** The variant a lot is of and the branch that holds it, where its stock is. */
 function Of({ lot }: { lot: LotDetailView }) {
-  return <Link href={stockPath({ id: lot.variantId, productId: lot.productId })}>{stockName(lot)}</Link>;
+  const { branches } = useShell();
+  return <Link href={stockPath({ ...lot, id: lot.variantId }, branches)}>{stockTitle(lot, branches)}</Link>;
 }
 
 export function ExpiringLots({ title, lots }: { title: string; lots: LotDetailView[] }) {

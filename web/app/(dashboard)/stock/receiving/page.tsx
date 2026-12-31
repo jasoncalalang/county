@@ -4,8 +4,8 @@
 import { useState } from "react";
 import type { ReceivingRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { beforePurchasing, purchaseTitle } from "@/lib/dashboard/purchase-orders";
-import { PROGRESS_LABEL } from "@/lib/dashboard/receiving";
+import { beforePurchasing, purchaseAt } from "@/lib/dashboard/purchase-orders";
+import { PROGRESS_LABEL, receiveTitle } from "@/lib/dashboard/receiving";
 import { isOwner } from "@/lib/dashboard/roles";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { formatShortDate } from "@/lib/format";
@@ -62,11 +62,13 @@ export default function ReceivingPage() {
   );
 }
 
-function Row({ row: { number, supplierName, expectedOn, progress }, onReceive }: { row: ReceivingRowView; onReceive: () => void }) {
+function Row({ row, onReceive }: { row: ReceivingRowView; onReceive: () => void }) {
+  const { branches } = useShell();
+  const { supplierName, expectedOn, progress } = row;
   return (
     <li>
       <span>
-        <strong>{purchaseTitle(number)}</strong>
+        <strong>{purchaseAt(row, branches)}</strong>
         <br />
         {supplierName}
         <br />
@@ -75,7 +77,7 @@ function Row({ row: { number, supplierName, expectedOn, progress }, onReceive }:
           {expectedOn && `, expected ${formatShortDate(expectedOn)}`}
         </span>
       </span>
-      <button type="button" className={ui.secondary} aria-label={`Receive ${purchaseTitle(number).toLowerCase()}`} onClick={onReceive}>
+      <button type="button" className={ui.secondary} aria-label={receiveTitle(row, branches)} onClick={onReceive}>
         Receive
       </button>
     </li>

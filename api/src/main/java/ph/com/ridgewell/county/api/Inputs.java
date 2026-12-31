@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.RecipeRules;
@@ -193,10 +194,13 @@ public final class Inputs {
     }
   }
 
-  /** The count a product's stock starts from: one row for each of its variants. */
+  /** The count a product's stock starts from: one row for each variant at each open branch. */
   public record StockStart(
       @NotNull(message = StockRules.EVERY_VARIANT)
-          @Size(min = 1, max = VariantRules.MAX_PER_PRODUCT, message = StockRules.EVERY_VARIANT)
+          @Size(
+              min = 1,
+              max = VariantRules.MAX_PER_PRODUCT * BranchRules.MAX_OPEN,
+              message = StockRules.EVERY_VARIANT)
           List<@NotNull @Valid OpeningCount> counts) {
     List<Requests.OpeningCount> toRequests() {
       return counts.stream().map(OpeningCount::toRequest).toList();
@@ -209,15 +213,11 @@ public final class Inputs {
    */
   public record OpeningCount(
       @NotNull @Positive Long variantId,
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull BigDecimal counted,
       @NotNull @DecimalMin("0") @Digits(integer = 11, fraction = 3) BigDecimal expectedCommitted) {
     Requests.OpeningCount toRequest() {
-      return new Requests.OpeningCount(
-          variantId, BranchInputs.named(branchId), counted, expectedCommitted);
+      return new Requests.OpeningCount(variantId, branchId, counted, expectedCommitted);
     }
   }
 
@@ -226,10 +226,7 @@ public final class Inputs {
    * the product's unit and on what is on hand: {@code StockRules} has them.
    */
   public record StockAdjustment(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull
           @Schema(
               enumeration = {"received", "returned", "damaged", "spoiled", "lost", "own_use"})
@@ -247,10 +244,7 @@ public final class Inputs {
    * says that one of them is there and which dates are taken.
    */
   public record LotReceipt(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull @Schema(enumeration = {"received", "returned"}) String reason,
       @NotNull BigDecimal quantity,
       @Size(max = LotRules.MAX_CODE) @Storable String code,
@@ -270,10 +264,7 @@ public final class Inputs {
 
   /** Goods on hand put into a lot, named as {@link LotReceipt} names it. */
   public record LotSort(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull BigDecimal quantity,
       @Size(max = LotRules.MAX_CODE) @Storable String code,
       @Schema(
@@ -321,10 +312,7 @@ public final class Inputs {
    * counted. {@code StockRules} has the bounds of the count.
    */
   public record StockCount(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @NotNull BigDecimal counted,
       @NotNull @Digits(integer = 11, fraction = 3) BigDecimal expectedOnHand,
       @Size(max = StockRules.MAX_NOTE) @Storable String note,
@@ -347,10 +335,7 @@ public final class Inputs {
 
   /** How little available is a reason to order again, or null for no reorder point. */
   public record ReorderPoint(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
-          @JsonDeserialize(using = BranchInputs.Id.class)
-          @Positive
-          Long branchId,
+      @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long branchId,
       @Schema(nullable = true) BigDecimal reorderPoint) {}
 
   /** The message of an import with too few or too many rows. */
@@ -390,6 +375,10 @@ public final class Inputs {
 
   /** A file of resellers: each row is the body of a single create, checked the same way. */
   public record ResellerImport(
+      @Schema(nullable = true, description = BranchInputs.OR_THE_ONLY)
+          @JsonDeserialize(using = BranchInputs.Id.class)
+          @Positive
+          Long branchId,
       @NotNull UUID idempotencyKey,
       @NotNull(message = IMPORT_ROWS) @Size(min = 1, max = 500, message = IMPORT_ROWS)
           List<@NotNull @Valid Reseller> rows) {
@@ -426,7 +415,7 @@ public final class Inputs {
    * are the server's to say. {@code StockRules} has the bounds of both amounts.
    */
   public record ProductionRecord(
-      @Schema(nullable = true, description = BranchInputs.OR_THE_FIRST)
+      @Schema(nullable = true, description = BranchInputs.OR_THE_ONLY)
           @JsonDeserialize(using = BranchInputs.Id.class)
           @Positive
           Long branchId,

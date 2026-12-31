@@ -293,11 +293,16 @@ carries everything.
   A request that has read the business and then needs its resellers can meet V27 the other way round, and PostgreSQL ends one of the two
   with "deadlock detected": a V27 that fails so has changed nothing (it is one transaction) and runs again when the pod restarts, and a request that does is an error once.
 
-The owner and staff see nothing new in the first release.
+The owner and staff see nothing new in the first release. In the second the owner has "Add a branch" on Settings, and nobody sees more until it is used.
+
+- Before the second is deployed, look that the first is the one that serves and that no older pod is left:
+  `kubectl -n county-demo get pods -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.containers[*].image}{"\n"}{end}'`.
+- V28 takes the same tables for itself as V27, and the audit log, but fills nothing, so it is short.
+- A dashboard left open from before the first release sends no branch with a write of stock, which the second refuses (422): reload it. One of the first release needs no reload until there are two branches.
 
 ### Rolling back from the branches release
 
-This is of the first release. `V27__branches.sql` adds a table, columns that a trigger fills and keys beside the old ones, so the receiving
+**From the first release to the receiving release.** `V27__branches.sql` adds a table, columns that a trigger fills and keys beside the old ones, so the receiving
 release starts on its schema and every order, delivery date, stock and total stays right. No statement is needed before the rollback, and
 nothing has to be counted or mended after rolling forward:
 
@@ -308,6 +313,19 @@ nothing has to be counted or mended after rolling forward:
 but a dashboard keeps none: every poll and every "Load more" reads the list from its first row. While pods of both releases answer, one load
 of more than a page can be refused; the rows stay on the screen, and the next poll, within 30 seconds, or the next press reads them.
 Keep `V27__branches.sql` unchanged on `main` after a rollback.
+
+**From the second release to the first, and no further.** The first names the branch of every row it writes, so it starts on V28 and every order, date, stock and total stays right, with one branch or with several.
+No statement is needed, before the rollback or after rolling forward. With one branch nothing looks different but that "Add a branch" is gone. With two or more, tell the owner and staff:
+
+- Stock lists each product once for each branch and does not say which is which; a form opened on a row acts on that row. The page of one variant has the figures of the first branch and the history of them all. The day and a recipe show no stock.
+- A closed branch is not marked and not refused: its rows stand in Stock at 0 like any other. Adjust, count or receive nothing on a row at 0 unless the goods are at an open branch, and answer 0 for it where a tracking start asks a count.
+  The rows of one product are in the order the branches were added. If stock did go on a closed branch's row, count it, or its lot, back to 0 **before rolling forward**: the second release leaves the row out of the list and refuses to change it ("This branch is closed").
+- Settings and the delivery calendar are of the first branch. No branch can be added, changed or closed, and no reseller moved.
+- A new reseller, an import, a run and a purchase order go to the first branch. After rolling forward move such a reseller; what a run added is put right by a count at each branch.
+- What was received by a form is safe, but the same save sent again for another branch is taken for the first one and not refused.
+
+If a dashboard of the second release is still open with the first one's API, its branch screens find nothing and it shows one branch: reload it.
+Keep `V28__branch_keys.sql` unchanged on `main` after a rollback.
 
 ### Backups and restore
 

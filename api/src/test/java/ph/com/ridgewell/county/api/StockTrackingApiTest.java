@@ -17,6 +17,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -345,13 +346,13 @@ class StockTrackingApiTest {
     StockApi.start(s.longganisa(), opening(s.loose(), "9", "1.250")).then().statusCode(200);
   }
 
-  // Plan PI15, A-K1. Cebu is written by SQL and has no level yet, so nothing is counted there.
+  // Plan PI15, A-K1 and B-ST6
   @Test
   @TestSecurity(
       user = "stock-start-branch",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-start-branch")})
-  void eachVariantIsCountedAtItsBranchAndAtTheFirstWhenNoneIsNamed() throws SQLException {
+  void eachVariantIsCountedOnceAtEachBranch() throws SQLException {
     var s = shop("stock-start-branch");
     long main;
     long cebu;
@@ -360,35 +361,90 @@ class StockTrackingApiTest {
       cebu = BranchFixtures.cebu(c, s.tenant());
     }
     var before = stored(s);
+    String smallAtMain = StockApi.at(main, opening(s.small(), "40", "0"));
+    String largeAtMain = StockApi.at(main, opening(s.large(), "4", "0"));
+    String smallAtCebu = StockApi.at(cebu, opening(s.small(), "7", "0"));
+    String largeAtCebu = StockApi.at(cebu, opening(s.large(), "0", "0"));
+    refused(StockApi.start(s.tocino(), smallAtMain, largeAtMain), "counts", EVERY);
     refused(
-        StockApi.start(
-            s.tocino(),
-            StockApi.at(cebu, opening(s.small(), "40", "0")),
-            opening(s.large(), "4", "0")),
-        "counts",
-        EVERY);
-    refused(
-        StockApi.start(
-            s.tocino(),
-            StockApi.at(main, opening(s.small(), "40", "0")),
-            opening(s.small(), "40", "0"),
-            opening(s.large(), "4", "0")),
+        StockApi.start(s.tocino(), smallAtMain, largeAtMain, smallAtCebu, smallAtCebu),
         "counts",
         EVERY);
     assertEquals(before, stored(s));
 
-    StockApi.start(
-            s.tocino(),
-            StockApi.at(main, opening(s.small(), "40", "0")),
-            opening(s.large(), "4", "0"))
+    StockApi.start(s.tocino(), largeAtCebu, smallAtMain, smallAtCebu, largeAtMain)
         .then()
         .statusCode(200)
-        .body("variants.branchId", contains((int) main, (int) main))
-        .body("variants.onHand", contains(40, 4));
+        .body("variants.branchId", contains((int) main, (int) cebu, (int) main, (int) cebu))
+        .body("variants.onHand", contains(40, 7, 4, 0));
     StockApi.movements(s.small(), "")
         .then()
         .statusCode(200)
-        .body("items.reason", contains("opening"))
-        .body("items.branchId", contains((int) main));
+        .body("items.reason", contains("opening", "opening"))
+        .body("items.branchId", containsInAnyOrder((int) main, (int) cebu));
+  }
+
+  // Plan PI15, B-ST6 and the start's row of B-BR7
+  @Test
+  @TestSecurity(
+      user = "stock-start-closed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-start-closed")})
+  void aClosedBranchIsNotCountedAndStartsFromNothing() throws SQLException {
+    var s = shop("stock-start-closed");
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+      cebu = BranchFixtures.cebu(c, s.tenant());
+    }
+    String atMain = StockApi.at(main, opening(s.plain(), "40", "0"));
+    String atCebu = StockApi.at(cebu, opening(s.plain(), "7", "0"));
+    StockApi.start(s.puto(), atMain, atCebu).then().statusCode(200);
+    StockApi.stop(s.puto()).then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      BranchFixtures.close(c, cebu);
+    }
+    var before = stored(s);
+    refused(StockApi.start(s.puto(), atMain, atCebu), "counts", EVERY);
+    refused(StockApi.start(s.puto(), atCebu), "counts", EVERY);
+    assertEquals(before, stored(s));
+
+    StockApi.start(s.puto(), atMain)
+        .then()
+        .statusCode(200)
+        .body("variants.branchId", contains((int) main))
+        .body("variants.onHand", contains(40));
+    try (Connection c = source.getConnection()) {
+      assertEquals("0", BranchFixtures.onHand(c, cebu, s.plain()));
+      assertEquals(
+          List.of("opening 40 40", "opening 7 7", "opening 0 40", "opening -7 0"),
+          StockShop.movements(c, s.plain()));
+      assertEquals(List.of("level 0", "level 0"), StockShop.outOfStep(c, s.plain()));
+    }
+  }
+
+  // Plan PI15, B-ST6
+  @Test
+  @TestSecurity(
+      user = "stock-start-many",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-start-many")})
+  void aProductOfManyVariantsIsCountedAtEveryBranch() throws SQLException {
+    var s = shop("stock-start-many");
+    List<String> counts = new ArrayList<>();
+    try (Connection c = source.getConnection()) {
+      List<Long> variants = new ArrayList<>(List.of(s.plain()));
+      for (int i = 2; i <= 11; i++)
+        variants.add(CatalogFixtures.variant(c, s.puto(), "Size " + i, "50"));
+      for (long branch :
+          new long[] {BranchFixtures.first(c, s.tenant()), BranchFixtures.cebu(c, s.tenant())})
+        for (long variant : variants)
+          counts.add(StockApi.at(branch, opening(variant, "1", "0")));
+    }
+    StockApi.start(s.puto(), counts.toArray(String[]::new))
+        .then()
+        .statusCode(200)
+        .body("variants", hasSize(22));
   }
 }

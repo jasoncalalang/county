@@ -51,6 +51,7 @@ class AuditLogApiTest {
           "variantLabel",
           "supplierName",
           "purchaseOrderNumber",
+          "branchId",
           "changes");
 
   private DiscrepancyFixtures.Shop shop(String subject) throws SQLException {

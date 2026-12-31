@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PurchaseOrderInput, PurchaseOrderView } from "../api-types";
+import { CEBU, MAIN } from "./branches.fixtures";
 import { ApiError, type Verbs } from "./api";
 import type { PurchaseDraft } from "./purchase-form";
 import { cancelPurchase, closePurchase, createPurchase, editPurchase, orderPurchase } from "./purchase-saves";
@@ -79,6 +80,18 @@ describe("a new purchase order", () => {
       message: "An earlier press was saved as PO 12. Your later changes are not in it: check them and press Save",
     });
   });
+
+  // Plan PI15, B-W8: a save of the stored draft names no branch, so another press of Save cannot put it right.
+  it("says at which branch an earlier press was saved, and keeps the form", async () => {
+    const { api } = answering(refusal(502), stored({ branchId: 3 }));
+    const key = keys();
+    await createPurchase(api, key, draft, { ...input, branchId: 3 }, [MAIN, CEBU]);
+    expect(await createPurchase(api, key, draft, { ...input, branchId: 4 }, [MAIN, CEBU])).toEqual({
+      kind: "earlier",
+      order: stored({ branchId: 3 }),
+      message: "This purchase order was already saved for Main. Its branch cannot be changed: cancel it and write another.",
+    });
+  });
 });
 
 describe("a draft that is stored", () => {
@@ -136,6 +149,12 @@ describe("what a refused save says", () => {
       },
       form: "of no row",
     });
+  });
+
+  // Plan PI15, B-W3
+  it("is under the branch when that takes no more", async () => {
+    const { api } = answering(refusal(422, "Check", { branchId: "This branch is closed" }));
+    expect(await createPurchase(api, keys(), draft, input)).toEqual({ kind: "refused", errors: { branchId: "This branch is closed" } });
   });
 
   it("is what is gone, or why else; nothing for a sign-in", async () => {

@@ -25,7 +25,7 @@ class BranchMigrationTest {
           "delivery_blackout", "production_run", "purchase_order");
 
   /** A business with a row in each of those tables, open orders and a receipt among them. */
-  private static StockShop busy(Connection c, String subject, String cutoff, String days)
+  static StockShop busy(Connection c, String subject, String cutoff, String days)
       throws SQLException {
     var s = StockShop.make(c, subject);
     TestSql.execute(

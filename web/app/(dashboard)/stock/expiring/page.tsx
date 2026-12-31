@@ -7,7 +7,7 @@ import type { ExpiringLotsView, StockRowView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { EXPIRING_DAYS, expiringDays, expiringFailure, expiringGroups, expiringPath, shownOf, withoutLot } from "@/lib/dashboard/lots";
 import { isOwner } from "@/lib/dashboard/roles";
-import { stockName, stockPath, stockRowKey } from "@/lib/dashboard/stock";
+import { stockPath, stockRowKey, stockTitle } from "@/lib/dashboard/stock";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { ExpiringLots } from "../../_components/expiring-lots";
 import { Freshness } from "../../_components/freshness";
@@ -61,6 +61,7 @@ function Lists({ expiring: { days, count, items, withoutLotCount, withoutLot: lo
 
 /** The goods that no lot gives a date. */
 function Loose({ rows, count }: { rows: StockRowView[]; count: number }) {
+  const { branches } = useShell();
   const more = shownOf(rows.length, count, "products");
   return (
     <section aria-labelledby="without-a-lot" className={ui.card}>
@@ -72,7 +73,7 @@ function Loose({ rows, count }: { rows: StockRowView[]; count: number }) {
         {rows.map((row) => (
           <li key={stockRowKey(row)}>
             <span>
-              <Link href={stockPath(row)}>{stockName(row)}</Link>
+              <Link href={stockPath(row, branches)}>{stockTitle(row, branches)}</Link>
               <br />
               <span className={ui.small}>{withoutLot(row)}</span>
             </span>

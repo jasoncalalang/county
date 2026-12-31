@@ -15,7 +15,7 @@ import org.junit.jupiter.api.function.Executable;
 
 /**
  * The delivery calendar in the schema (plan PI7, M1): days without delivery and cut-offs by weekday,
- * one of each per business, and a reseller's delivery days, which are never null.
+ * one of each per branch, and a reseller's delivery days, which are never null.
  */
 @QuarkusTest
 class DeliveryCalendarSchemaTest {
@@ -100,6 +100,23 @@ class DeliveryCalendarSchemaTest {
       assertEquals(1, cutoff(c, tenant, 1, "00:00"));
       long other = business(c);
       assertEquals(1, cutoff(c, other, 5, "15:00"));
+    }
+  }
+
+  // Plan PI15, B-M5
+  @Test
+  void twoBranchesOfABusinessCloseTheSameDateAndGiveTheSameWeekdayACutoff() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long tenant = business(c);
+      assertEquals(1, blackout(c, tenant, "2026-12-25", "Christmas Day"));
+      assertEquals(1, cutoff(c, tenant, 5, "12:00"));
+      long cebu = BranchFixtures.cebu(c, tenant);
+      assertDoesNotThrow(() -> BranchFixtures.closeDay(c, cebu, "2026-12-25"));
+      assertDoesNotThrow(() -> BranchFixtures.cutoff(c, cebu, 5, "11:00"));
+      assertEquals(List.of("2026-12-25", "5=11:00:00"), BranchFixtures.rowsOf(c, cebu));
+      refused(
+          UNIQUE_VIOLATION, () -> BranchFixtures.closeDay(c, cebu, "2026-12-25"), "the same date");
+      refused(UNIQUE_VIOLATION, () -> BranchFixtures.cutoff(c, cebu, 5, "10:00"), "weekday 5");
     }
   }
 

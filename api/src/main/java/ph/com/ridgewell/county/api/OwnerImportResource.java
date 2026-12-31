@@ -56,7 +56,11 @@ public class OwnerImportResource {
       content = @Content(schema = @Schema(implementation = Views.ImportSummary.class)))
   public Response resellers(@NotNull @Valid Inputs.ResellerImport input) {
     return answer(
-        imports.resellers(Subjects.of(identity), input.toRequests(), input.idempotencyKey()));
+        imports.resellers(
+            Subjects.of(identity),
+            BranchInputs.named(input.branchId()),
+            input.toRequests(),
+            input.idempotencyKey()));
   }
 
   private static Response answer(Imports.Import outcome) {

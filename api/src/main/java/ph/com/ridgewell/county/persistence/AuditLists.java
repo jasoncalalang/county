@@ -98,6 +98,7 @@ public class AuditLists {
                   (String) row[9],
                   (String) row[10],
                   (Long) row[11],
+                  e.branchId,
                   changes.getOrDefault(e.id, List.of()));
             })
         .toList();

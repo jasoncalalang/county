@@ -181,7 +181,7 @@ class ProductionListApiTest {
     assertEquals(answered, run(id).asString());
   }
 
-  // Plan PI15, A-N1. Cebu is written by SQL and has no level yet, so nothing is tracked there.
+  // Plan PI15, A-N1
   @Test
   @TestSecurity(
       user = "runs-branch",
@@ -213,13 +213,27 @@ class ProductionListApiTest {
             .extract()
             .jsonPath()
             .getLong("id");
-    ProductionApi.record(made(s.small(), "2")).then().statusCode(201).body("branchId", is(i(main)));
+    ProductionApi.record(StockApi.at(main, made(s.small(), "2")))
+        .then()
+        .statusCode(201)
+        .body("branchId", is(i(main)));
     page("").then().statusCode(200).body("items.branchId", contains(i(main), i(main), i(cebu)));
+    // B-PR2
+    page("?branchId=" + main).then().statusCode(200).body("items.branchId", contains(i(main), i(main)));
+    var first = page("?limit=1&branchId=" + main);
+    page("?limit=1&branchId=" + main + "&after=" + first.path("nextCursor"))
+        .then()
+        .statusCode(200)
+        .body("items.id", contains(i(atMain)))
+        .body("nextCursor", nullValue());
+    page("?branchId=" + cebu).then().statusCode(200).body("items.id", contains(i(atCebu)));
     ProductionApi.run(atCebu).then().statusCode(200).body("branchId", is(i(cebu)));
     try (Connection c = source.getConnection()) {
       assertEquals(cebu, BranchFixtures.branchOf(c, "production_run", atCebu));
       assertEquals(main, BranchFixtures.branchOf(c, "production_run", atMain));
-      assertEquals(List.of("produced 3 11", "produced 2 13"), StockShop.movements(c, s.small()));
+      assertEquals(
+          List.of("produced 5 13", "produced 3 11", "produced 2 13"),
+          StockShop.movements(c, s.small()));
     }
   }
 }

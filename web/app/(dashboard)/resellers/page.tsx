@@ -16,6 +16,7 @@ import { useRows } from "@/lib/dashboard/use-rows";
 import { AddReseller } from "../_components/add-reseller";
 import { Dialog, DialogActions } from "../_components/dialog";
 import { ResellerActions } from "../_components/reseller-actions";
+import { ResellerBranchDialog, ResellerBranchLine } from "../_components/reseller-branch-dialog";
 import { ResellerDaysDialog, ResellerDaysLine } from "../_components/reseller-days-dialog";
 import { LoadMore } from "../_components/load-more";
 import { ResellerTierDialog } from "../_components/reseller-tier-dialog";
@@ -32,6 +33,7 @@ type Modal =
   | { kind: "reissue"; reseller: ResellerView }
   | { kind: "tier"; reseller: ResellerView }
   | { kind: "days"; reseller: ResellerView }
+  | { kind: "branch"; reseller: ResellerView }
   | null;
 
 export default function ResellersPage() {
@@ -174,6 +176,7 @@ export default function ResellersPage() {
                   <tr key={r.id}>
                     <td>
                       <strong>{r.name}</strong>
+                      <ResellerBranchLine reseller={r} />
                       <ResellerDaysLine reseller={r} />
                     </td>
                     <td className={ui.num}>{formatMobile(r.mobile)}</td>
@@ -197,6 +200,7 @@ export default function ResellersPage() {
                 <div className={ui.small}>
                   {formatMobile(r.mobile)} · {lastOrder(r)}
                 </div>
+                <ResellerBranchLine reseller={r} />
                 <ResellerDaysLine reseller={r} />
                 <div className={ui.small}>{tierLabel(r, tiers)}</div>
                 <div className={ui.small}>{expiry(r)}</div>
@@ -231,6 +235,12 @@ export default function ResellersPage() {
 
       <ResellerDaysDialog
         reseller={modal?.kind === "days" ? modal.reseller : null}
+        onClose={close}
+        onSaved={(updated) => (replace(updated), setModal(null))}
+      />
+
+      <ResellerBranchDialog
+        reseller={modal?.kind === "branch" ? modal.reseller : null}
         onClose={close}
         onSaved={(updated) => (replace(updated), setModal(null))}
       />

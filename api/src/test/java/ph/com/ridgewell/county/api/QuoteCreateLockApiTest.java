@@ -118,7 +118,16 @@ class QuoteCreateLockApiTest {
 
     var response =
         BlockedRequest.whileHeld(
-            source, changingElsewhere(s, "delivery_days = '{6}'"), true, create(s));
+            source,
+            holder -> {
+              changingElsewhere(s, "name = 'Weekends only'").work(holder);
+              TestSql.execute(
+                  holder,
+                  "UPDATE branch SET delivery_days = '{6}' WHERE tenant_id = ?",
+                  s.tenant());
+            },
+            true,
+            create(s));
 
     response.then().statusCode(201);
     assertEquals("2026-11-21", response.jsonPath().getString("deliveryDate"));

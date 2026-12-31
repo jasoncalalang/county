@@ -48,6 +48,7 @@ public final class Purchases {
   public record Order(
       long id,
       long number,
+      long branchId,
       PurchaseRules.Status status,
       int revision,
       long supplierId,
@@ -90,6 +91,7 @@ public final class Purchases {
   public record OrderRow(
       long id,
       long number,
+      long branchId,
       PurchaseRules.Status status,
       String supplierName,
       LocalDate expectedOn,
@@ -104,6 +106,7 @@ public final class Purchases {
   public record ReceivingRow(
       long id,
       long number,
+      long branchId,
       String supplierName,
       LocalDate expectedOn,
       PurchaseRules.Progress progress) {}
@@ -112,6 +115,7 @@ public final class Purchases {
   public record Receiving(
       long id,
       long number,
+      long branchId,
       PurchaseRules.Status status,
       String supplierName,
       LocalDate expectedOn,

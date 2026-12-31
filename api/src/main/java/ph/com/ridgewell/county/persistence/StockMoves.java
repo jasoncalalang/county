@@ -20,6 +20,7 @@ import ph.com.ridgewell.county.persistence.StockLevels.Place;
  */
 @ApplicationScoped
 class StockMoves {
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject StockLevels levels;
 
@@ -63,10 +64,13 @@ class StockMoves {
     var level = levels.held(product.tenantId, place);
     var spent = levels.spent(product.tenantId, key.id()).orElse(null);
     if (spent != null) {
-      if (spent.variantId != place.variantId() || !key.wrote(spent) || !same.test(spent))
+      if (!place.equals(new Place(spent.variantId, spent.branchId))
+          || !key.wrote(spent)
+          || !same.test(spent))
         throw Refusal.conflict("Idempotency key already used");
       return new Moved(true, spent, Times.now(clock));
     }
+    branches.checkOpen(product.tenantId, place.branchId());
     checkTracked(product);
     Instant at = Times.now(clock);
     return new Moved(false, making.apply(level, at), at);

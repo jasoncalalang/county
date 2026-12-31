@@ -44,6 +44,7 @@ final class AuditTable {
     rows.put("POST price-tiers", List.of(Action.PRICE_TIER_CREATED));
     rows.put("PUT price-tiers/{id}", List.of(Action.PRICE_TIER_UPDATED));
     rows.put("PUT resellers/{id}/price-tier", List.of(Action.RESELLER_TIER_CHANGED));
+    rows.put("PUT resellers/{id}/branch", List.of(Action.RESELLER_BRANCH_CHANGED));
     rows.put("POST units", List.of(Action.UNIT_CREATED));
     rows.put("PUT units/{id}", List.of(Action.UNIT_UPDATED));
     rows.put("POST products/{id}/variants", List.of(Action.VARIANT_CREATED));
@@ -72,6 +73,9 @@ final class AuditTable {
     rows.put("POST resellers/{id}/reissue-link", List.of(Action.RESELLER_LINK_REISSUED));
     rows.put("PUT resellers/{id}/delivery-days", List.of(Action.RESELLER_DELIVERY_DAYS_CHANGED));
     rows.put("PUT settings", List.of(Action.SETTINGS_CHANGED));
+    rows.put("POST branches", List.of(Action.BRANCH_CREATED));
+    rows.put("PUT branches/{id}", List.of(Action.BRANCH_UPDATED));
+    rows.put("POST branches/{id}/close", List.of(Action.BRANCH_CLOSED));
     rows.put("PUT settings/order-window", List.of(Action.ORDER_WINDOW_CHANGED));
     rows.put("PUT settings/delivery-calendar/cutoffs", List.of(Action.DAY_CUTOFFS_CHANGED));
     rows.put(

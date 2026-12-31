@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
-import type { OpenOrdersView, StockMovementView } from "@/lib/api-types";
+import type { BranchView, OpenOrdersView, StockMovementView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { branchShown, isClosed } from "@/lib/dashboard/branches";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { lotsOf } from "@/lib/dashboard/lot-forms";
 import { lotPath, withoutLot } from "@/lib/dashboard/lots";
-import { idIn, lowMark, stockFigures, stockName } from "@/lib/dashboard/stock";
+import { listPath } from "@/lib/dashboard/paging";
+import { idIn, lowMark, stockFigures, stockTitle, variantRow } from "@/lib/dashboard/stock";
 import { stockOf } from "@/lib/dashboard/stock-forms";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
@@ -17,7 +19,7 @@ import { Freshness } from "../../_components/freshness";
 import { LoadMore } from "../../_components/load-more";
 import { useLotActions } from "../../_components/lot-actions";
 import { LotsTable } from "../../_components/lots-table";
-import { Placeholder } from "../../_components/shell";
+import { Placeholder, useShell } from "../../_components/shell";
 import { useStockActions } from "../../_components/stock-actions";
 import { StockHistory } from "../../_components/stock-history";
 import ui from "../../../ui.module.css";
@@ -26,8 +28,11 @@ const POLL_MS = 30_000;
 
 export default function StockHistoryPage() {
   const variantId = idIn(useParams<{ variantId: string }>().variantId);
-  const productId = idIn(useSearchParams().get("product"));
-  return variantId === null || productId === null ? <NotFound /> : <VariantStock key={variantId} variantId={variantId} productId={productId} />;
+  const params = useSearchParams();
+  const productId = idIn(params.get("product"));
+  const { branches } = useShell();
+  const at = branchShown(branches, params.get("branch"));
+  return variantId === null || productId === null ? <NotFound /> : <VariantStock key={`${variantId} ${at?.id}`} variantId={variantId} productId={productId} at={at} />;
 }
 
 function NotFound() {
@@ -41,16 +46,19 @@ function NotFound() {
   );
 }
 
-function VariantStock({ variantId, productId }: { variantId: number; productId: number }) {
+/** `at` is the branch it is of, or null while the business has one. */
+function VariantStock({ variantId, productId, at }: { variantId: number; productId: number; at: BranchView | null }) {
   const api = useApi();
+  const { branches } = useShell();
+  const branchId = at?.id;
   const options = { enabled: api.ready, pollMs: POLL_MS };
-  const fetchStock = useCallback(() => stockOf(api, productId), [api, productId]);
+  const fetchStock = useCallback(() => stockOf(api, productId, branchId), [api, productId, branchId]);
   const { data: stock, error, reload: reloadStock, loadedAt, failures } = useLoad(fetchStock, options);
-  const history = useRows<StockMovementView>(api.get, `/stock/${variantId}/movements`, {}, options);
-  const fetchOrders = useCallback(() => api.get<OpenOrdersView>(`/stock/${variantId}/open-orders`), [api, variantId]);
+  const history = useRows<StockMovementView>(api.get, `/stock/${variantId}/movements`, { branchId }, options);
+  const fetchOrders = useCallback(() => api.get<OpenOrdersView>(listPath(`/stock/${variantId}/open-orders`, { branchId })), [api, variantId, branchId]);
   const { data: orders, reload: reloadOrders } = useLoad(fetchOrders, options);
-  const row = stock?.variants.find(({ id }) => id === variantId);
-  const fetchLots = useCallback(() => lotsOf(api, variantId), [api, variantId]);
+  const row = stock && variantRow(stock, variantId, at);
+  const fetchLots = useCallback(() => lotsOf(api, variantId, branchId), [api, variantId, branchId]);
   const { data: lots, reload: reloadLots } = useLoad(fetchLots, { ...options, enabled: api.ready && Boolean(row?.lotsTracked) });
   const reload = () => {
     reloadStock();
@@ -63,6 +71,7 @@ function VariantStock({ variantId, productId }: { variantId: number; productId: 
 
   if (hasStatus(error, 404) || (stock && !row)) return <NotFound />;
   if (!stock || !row) return <Placeholder />;
+  const moves = stock.tracked && !isClosed(branches, row);
   const low = lowMark(row);
   const inNone = withoutLot(row);
 
@@ -72,8 +81,8 @@ function VariantStock({ variantId, productId }: { variantId: number; productId: 
         ← Stock
       </Link>
       <div className={ui.pageHeader}>
-        <h1 className={ui.title}>{stockName(row)}</h1>
-        {stock.tracked && buttons(row)}
+        <h1 className={ui.title}>{stockTitle(row, branches)}</h1>
+        {moves && buttons(row)}
       </div>
       <p>
         <span className={ui.num}>{stockFigures(row)}</span> <span className={ui.small}>in {row.unitName}</span>
@@ -87,10 +96,10 @@ function VariantStock({ variantId, productId }: { variantId: number; productId: 
             <h2 id="stock-lots" className={ui.heading}>
               Lots
             </h2>
-            {stock.tracked && ofLots.intoLot(row)}
+            {moves && ofLots.intoLot(row)}
           </div>
           {inNone && <p className={(row.withoutLot ?? 0) < 0 ? ui.warnText : ui.small}>{inNone}</p>}
-          <LotsTable lots={lots.items} buttons={(lot) => stock.tracked && ofLots.buttons(row, lot)} pageOf={(lot) => lotPath(row, lot)} />
+          <LotsTable lots={lots.items} buttons={(lot) => moves && ofLots.buttons(row, lot)} pageOf={(lot) => lotPath(row, lot)} />
         </section>
       )}
       <div className={ui.detail}>

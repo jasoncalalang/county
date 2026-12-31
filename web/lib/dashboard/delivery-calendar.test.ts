@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { blackoutWarning, cutoffMessages, cutoffToday, loadCalendar, readBlackoutForm, readCutoffsForm } from "./delivery-calendar";
+import { blackoutPath, blackoutWarning, cutoffMessages, cutoffsPath, cutoffToday, loadCalendar, readBlackoutForm, readCutoffsForm } from "./delivery-calendar";
 
 // The Settings screen's delivery calendar (plan PI7, W1 to W5): the cut-off by day form, the
 // add-a-day form, the warning for a day that still has orders, the calendar's load, and the
@@ -123,6 +123,17 @@ describe("loadCalendar", () => {
     expect(get).toHaveBeenCalledWith("/settings/delivery-calendar");
   });
 
+  // Plan PI15 B: each branch has a calendar of its own, and none named is the first one's.
+  it("asks for a branch's, and saves to it", async () => {
+    const get = vi.fn().mockResolvedValue(calendar);
+    await loadCalendar(get, 4);
+    expect(get).toHaveBeenCalledWith("/settings/delivery-calendar?branchId=4");
+    expect(cutoffsPath(4)).toBe("/settings/delivery-calendar/cutoffs?branchId=4");
+    expect(blackoutPath("2026-12-25", 4)).toBe("/settings/delivery-calendar/blackouts/2026-12-25?branchId=4");
+    expect(cutoffsPath()).toBe("/settings/delivery-calendar/cutoffs");
+    expect(blackoutPath("2026-12-25")).toBe("/settings/delivery-calendar/blackouts/2026-12-25");
+  });
+
   it("a 404 is an API before the calendar: null, no section", async () => {
     expect(await loadCalendar(vi.fn().mockRejectedValue(new ApiError({ status: 404 })))).toBeNull();
   });
@@ -141,5 +152,11 @@ describe("cutoffToday", () => {
   it("is the business's when the preview has none or failed", () => {
     expect(cutoffToday({ cutoff: "16:00:00" }, {})).toBe("16:00:00");
     expect(cutoffToday({ cutoff: "16:00:00" }, null)).toBe("16:00:00");
+  });
+
+  // Plan PI15, B-W6
+  it("is none while the branches have each their own and none is chosen", () => {
+    expect(cutoffToday({ cutoff: null }, null)).toBeNull();
+    expect(cutoffToday({ cutoff: null }, { cutoff: "12:00:00" })).toBeNull();
   });
 });

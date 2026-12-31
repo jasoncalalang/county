@@ -1,6 +1,6 @@
 // Pure helpers for the dashboard's order screens, kept apart so they can be tested.
 import type { OrderCountsView, OrderEventView, OrderItemView, OrderView, ProductionRunView } from "../api-types";
-import { formatMoney, manilaDate, type Status } from "../format";
+import { formatClock, formatMoney, manilaDate, type Status } from "../format";
 import { lineName } from "../items";
 
 const ORDER_STATUSES: Status[] = ["placed", "confirmed", "delivered", "cancelled"];
@@ -95,10 +95,16 @@ export function defaultDeliveryDate(
   return earliest ?? next ?? stepDeliveryDay(manilaDate(now), deliveryDays, 1);
 }
 
-/** The settings preview's query string: `cutoff=16:00&deliveryDays=1&deliveryDays=4`. */
-export function previewQuery(cutoff: string, deliveryDays: number[]): string {
+/** What a date with no orders says: until when they are placed, unless each branch has a cut-off of its own. */
+export function emptyDateNote(cutoff: string | null): string {
+  return `Orders placed ${cutoff === null ? "" : `before ${formatClock(cutoff)} `}today will show here.`;
+}
+
+/** The settings preview's query string: `cutoff=16:00&deliveryDays=1&deliveryDays=4`, and the branch whose calendar it goes by. */
+export function previewQuery(cutoff: string, deliveryDays: number[], branchId?: number): string {
   const query = new URLSearchParams({ cutoff: cutoff.slice(0, 5) });
   for (const day of deliveryDays) query.append("deliveryDays", String(day));
+  if (branchId !== undefined) query.set("branchId", String(branchId));
   return query.toString();
 }
 

@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Paging;
+import ph.com.ridgewell.county.domain.Requests;
 
 /**
  * The paging parameters of a list request, read from the raw query so that a parameter that is
@@ -19,10 +20,13 @@ final class PageParams {
   private static final String AFTER = "Use the nextCursor of the previous page";
   private static final String LOW = "Use true, or leave it out";
   private static final String DAYS = "Use 7, 30, 60 or 90";
+  private static final String BRANCH = "Choose a branch";
   private static final String SEARCH = "Use 1 to 80 characters";
 
   /** Digits only and at most three of them, so nothing reaches parseInt that could overflow it. */
   private static final Pattern WHOLE_NUMBER = Pattern.compile("[0-9]{1,3}");
+
+  private static final Pattern ID = Pattern.compile("[0-9]{1,19}");
 
   static <K> Paging.Request<K> read(UriInfo uri, Cursors.Codec<K> codec) {
     var position = position(uri, codec);
@@ -52,6 +56,23 @@ final class PageParams {
         .filter(days -> String.valueOf(days).equals(text))
         .findFirst()
         .orElseThrow(() -> Problem.field("days", DAYS));
+  }
+
+  /**
+   * The branch an address names, or none. It is read as text, since a parameter typed as a number
+   * answers 404 for one that is none.
+   */
+  static Requests.NamedBranch branch(UriInfo uri) {
+    String text = raw(uri.getQueryParameters(), "branchId");
+    if (text == null) return new Requests.NamedBranch(Optional.empty());
+    if (!ID.matcher(text).matches()) throw Problem.field("branchId", BRANCH);
+    try {
+      long id = Long.parseLong(text);
+      if (id > 0) return new Requests.NamedBranch(Optional.of(id));
+    } catch (NumberFormatException tooLong) {
+      // Nineteen digits hold a little more than a long does.
+    }
+    throw Problem.field("branchId", BRANCH);
   }
 
   /** The first value of a parameter, empty text for `name=`, and null when it is absent. */

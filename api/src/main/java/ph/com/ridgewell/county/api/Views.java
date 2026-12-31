@@ -305,7 +305,7 @@ public final class Views {
                   "The lots with stock that are expired or will be within the days, the first to"
                       + " expire first: at most 100")
           List<LotDetail> items,
-      @Schema(description = "How many variants there are with goods in no lot, shown here or not")
+      @Schema(description = "How many there are with goods in no lot, shown here or not")
           long withoutLotCount,
       @Schema(
               description =
@@ -391,7 +391,8 @@ public final class Views {
       @Schema(format = "date-time", nullable = true) String lastOrderAt,
       @Schema(nullable = true) Long priceTierId,
       @Schema(description = "The days this reseller takes deliveries, ascending; none follows the business's")
-          List<Integer> deliveryDays) {}
+          List<Integer> deliveryDays,
+      @Schema(description = "The branch the reseller orders from") long branchId) {}
 
   @Schema(name = "PriceTierView")
   public record PriceTier(long id, String name, boolean active) {}
@@ -828,6 +829,7 @@ public final class Views {
                 "recipe_saved",
                 "recipe_removed",
                 "reseller_tier_changed",
+                "reseller_branch_changed",
                 "reseller_created",
                 "reseller_updated",
                 "reseller_blocked",
@@ -839,6 +841,9 @@ public final class Views {
                 "day_cutoffs_changed",
                 "delivery_blackout_set",
                 "delivery_blackout_removed",
+                "branch_created",
+                "branch_updated",
+                "branch_closed",
                 "staff_invited",
                 "staff_invitation_cancelled",
                 "staff_joined",
@@ -870,6 +875,11 @@ public final class Views {
           String variantLabel,
       @Schema(nullable = true, description = "What the supplier is called now") String supplierName,
       @Schema(nullable = true) Long purchaseOrderNumber,
+      @Schema(
+              nullable = true,
+              description =
+                  "The branch it was done to or at; null for none, and for settings of the first")
+          Long branchId,
       List<AuditChange> changes) {}
 
   @Schema(
@@ -890,6 +900,7 @@ public final class Views {
                 "active",
                 "min_order_quantity",
                 "price_tier",
+                "branch",
                 "cutoff",
                 "delivery_days",
                 "order_window_start",

@@ -17,8 +17,13 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -441,5 +446,186 @@ class ResellerLinkApiTest {
     assertEquals(expired, expiryOf(token));
     assertEquals(expired, Instant.parse(updated.getString("linkExpiresAt")));
     given().basePath("").get("/api/order/" + token).then().statusCode(404);
+  }
+
+  /** The names of what an answer holds, wherever it is, as {@code lines.quantity}. */
+  private static Set<String> keysOf(Response answer) {
+    Set<String> keys = new TreeSet<>();
+    Object body = answer.jsonPath().get("$");
+    collect("", body, keys);
+    return keys;
+  }
+
+  private static void collect(String at, Object value, Set<String> keys) {
+    if (value instanceof List<?> items) items.forEach(item -> collect(at, item, keys));
+    if (value instanceof Map<?, ?> object)
+      object.forEach(
+          (key, inside) -> {
+            String name = at.isEmpty() ? key.toString() : at + "." + key;
+            keys.add(name);
+            if (!at.equals("errors") && !name.equals("errors")) collect(name, inside, keys);
+          });
+  }
+
+  private static Set<String> keys(String... names) {
+    return new TreeSet<>(List.of(names));
+  }
+
+  private static Set<String> and(Set<String> some, String... more) {
+    Set<String> all = new TreeSet<>(some);
+    all.addAll(List.of(more));
+    return all;
+  }
+
+  private static final Set<String> CATALOG =
+      keys(
+          "businessName", "closesAt", "cutoff", "deliveryDate", "opensAt", "orderingOpen",
+          "products", "products.fractional", "products.id", "products.minOrderQuantity",
+          "products.name", "products.orderedQuantity", "products.sellingUnits",
+          "products.sellingUnits.contains", "products.sellingUnits.fractional",
+          "products.sellingUnits.id", "products.sellingUnits.price", "products.sellingUnits.unit",
+          "products.sellingUnits.variantId", "products.sellingUnits.variantLabel",
+          "products.unit", "recentOrders", "resellerName");
+
+  private static final Set<String> ORDER =
+      keys(
+          "cancelledAt", "confirmedAt", "deliveredAt", "deliveryDate", "events", "id", "lines",
+          "lines.fractional", "lines.price", "lines.productId", "lines.productName",
+          "lines.quantity", "lines.sellingUnitId", "lines.total", "lines.unit",
+          "lines.variantLabel", "note", "number", "paid", "paidAt", "placedAt", "resellerId",
+          "resellerName", "status", "total");
+
+  /** The same once something was done to it. */
+  private static final Set<String> ORDER_DONE =
+      and(
+          ORDER,
+          "events.actorName", "events.actorRole", "events.actorType", "events.at",
+          "events.fromStatus", "events.paid", "events.toStatus");
+
+  /** The price list once there is an order. */
+  private static final Set<String> CATALOG_AFTER =
+      and(
+          CATALOG,
+          "recentOrders.deliveryDate", "recentOrders.id", "recentOrders.number",
+          "recentOrders.placedAt", "recentOrders.status", "recentOrders.total");
+
+  private static final Set<String> QUOTE =
+      keys(
+          "acceptedAt", "acceptedOrderId", "cancelledAt", "createdAt", "declinedAt",
+          "deliveryDate", "expiresOn", "id", "lines", "lines.fractional", "lines.price",
+          "lines.productId", "lines.productName", "lines.quantity", "lines.sellingUnitId",
+          "lines.total", "lines.unit", "lines.variantLabel", "note", "number", "resellerId",
+          "resellerName", "sentAt", "status", "total");
+
+  private static final Set<String> QUOTES =
+      keys(
+          "createdAt", "deliveryDate", "expiresOn", "id", "number", "resellerId", "resellerName",
+          "status", "total");
+
+  private static final Set<String> REPORT =
+      keys(
+          "filedAt", "filedBy", "id", "lines", "lines.fractional", "lines.orderedQuantity",
+          "lines.price", "lines.productId", "lines.productName", "lines.receivedQuantity",
+          "lines.sellingUnitId", "lines.shortfallTotal", "lines.unit", "lines.variantLabel",
+          "note", "orderId", "orderNumber", "resolutionNote", "resolvedAt", "resolvedBy",
+          "shortfallTotal", "status");
+
+  private static final Set<String> REFUSAL =
+      keys(
+          "detail", "errors", "status", "title", "type");
+
+  // Plan PI15, B-X1
+  @Test
+  @TestSecurity(
+      user = "link-names-no-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "link-names-no-branch")})
+  void nothingALinkAnswersNamesABranch() throws SQLException {
+    StockShop s;
+    List<Long> quotes = new ArrayList<>();
+    try (Connection c = source.getConnection()) {
+      s = StockShop.make(c, "link-names-no-branch");
+      long cebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.move(c, s.rosa(), cebu);
+      BranchFixtures.stock(c, cebu, s.small(), "20");
+    }
+    for (int i = 0; i < 2; i++) {
+      long quote =
+          SellingUnitQuoteApiTest.create(
+                  s.rosa(), "{\"sellingUnitId\":" + s.smallPack() + ",\"quantity\":3}")
+              .then()
+              .statusCode(201)
+              .extract()
+              .jsonPath()
+              .getLong("id");
+      given().basePath("").post("/api/quotes/" + quote + "/send").then().statusCode(200);
+      quotes.add(quote);
+    }
+    String link = "/api/order/" + s.rosaToken();
+    Map<String, Set<String>> expected = new LinkedHashMap<>();
+    Map<String, Set<String>> answered = new LinkedHashMap<>();
+    List<String> named = new ArrayList<>();
+    var asked =
+        new Object() {
+          Response of(String name, Set<String> keys, Response answer) {
+            expected.put(name, keys);
+            answered.put(name, keysOf(answer));
+            String body = answer.asString().toLowerCase(Locale.ROOT);
+            if (body.contains("branch") || body.contains("cebu")) named.add(name);
+            return answer;
+          }
+        };
+    asked.of("price list", CATALOG, given().basePath("").get(link));
+    var placed =
+        asked.of(
+            "place",
+            ORDER,
+            SellingUnitOrderingApiTest.place(
+                s.rosaToken(), SellingUnitOrderingApiTest.by(s.smallPack(), "2")));
+    asked.of(
+        "refused",
+        REFUSAL,
+        SellingUnitOrderingApiTest.place(
+            s.rosaToken(), SellingUnitOrderingApiTest.by(s.smallPack(), "99")));
+    long order = placed.jsonPath().getLong("id");
+    asked.of("order", ORDER, given().basePath("").get(link + "/orders/" + order));
+    asked.of("quotes", QUOTES, given().basePath("").get(link + "/quotes"));
+    asked.of("quote", QUOTE, given().basePath("").get(link + "/quotes/" + quotes.get(0)));
+    var accepted =
+        asked.of(
+            "accept",
+            ORDER,
+            ClockFixtures.json()
+                .body("{\"idempotencyKey\":\"" + UUID.randomUUID() + "\"}")
+                .post(link + "/quotes/" + quotes.get(0) + "/accept"));
+    asked.of(
+        "decline",
+        QUOTE,
+        given().basePath("").post(link + "/quotes/" + quotes.get(1) + "/decline"));
+    asked.of(
+        "cancel",
+        ORDER_DONE,
+        given()
+            .basePath("")
+            .post(link + "/orders/" + accepted.jsonPath().getLong("id") + "/cancel"));
+    StockApi.onOrder(order, "confirm").then().statusCode(200);
+    StockApi.onOrder(order, "deliver").then().statusCode(200);
+    asked.of(
+        "report",
+        REPORT,
+        DiscrepancyFixtures.fileAsReseller(
+            s.rosaToken(),
+            order,
+            DiscrepancyFixtures.body(
+                "{\"sellingUnitId\":" + s.smallPack() + ",\"receivedQuantity\":1}")));
+    asked.of("the report", REPORT, DiscrepancyFixtures.readAsReseller(s.rosaToken(), order));
+    DiscrepancyFixtures.resolveAsOwner(order, "approve", "{}").then().statusCode(200);
+    asked.of(
+        "the order it corrected",
+        ORDER_DONE,
+        given().basePath("").get(link + "/orders/" + order));
+    asked.of("price list after", CATALOG_AFTER, given().basePath("").get(link));
+    assertEquals(expected, answered);
+    assertEquals(List.of(), named);
   }
 }

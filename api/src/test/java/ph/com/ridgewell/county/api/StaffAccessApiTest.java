@@ -10,6 +10,7 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.api.ContractOperations.Operation;
 import ph.com.ridgewell.county.domain.Access;
@@ -141,7 +143,26 @@ class StaffAccessApiTest {
       long run,
       long supplier,
       long purchaseOrder,
-      long branch) {}
+      long branch) {
+    /** The same business with another of its branches to act on. */
+    World at(long other) {
+      return new World(
+          tenant,
+          product,
+          tier,
+          reseller,
+          unit,
+          variant,
+          sellingUnit,
+          lot,
+          order,
+          ingredient,
+          run,
+          supplier,
+          purchaseOrder,
+          other);
+    }
+  }
 
   /** Ids no business has, where an operation that was let through would look one up. */
   private static final World NOWHERE =
@@ -232,6 +253,7 @@ class StaffAccessApiTest {
               "price_tier",
               "product_tier_price",
               "reseller",
+              "branch",
               "delivery_blackout",
               "cutoff_override",
               "import_batch",
@@ -697,6 +719,7 @@ class StaffAccessApiTest {
     if (path.startsWith("/api/lots/")) return path.replace("{lotId}", String.valueOf(w.lot));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
     if (path.startsWith("/api/units/")) return path.replace("{id}", String.valueOf(w.unit));
+    if (path.startsWith("/api/branches/")) return path.replace("{id}", String.valueOf(w.branch));
     if (path.startsWith("/api/suppliers/"))
       return path.replace("{id}", String.valueOf(w.supplier));
     if (path.startsWith("/api/purchase-orders/"))
@@ -808,6 +831,7 @@ class StaffAccessApiTest {
   private static String ofTheWorld(World w, String operation) {
     return AccessTable.validBody(operation)
         .replace("\"branchId\":1,", "\"branchId\":" + w.branch + ",")
+        .replace("\"branchId\":1}", "\"branchId\":" + w.branch + "}")
         .replace("\"supplierId\":1,", "\"supplierId\":" + w.supplier + ",")
         .replace("\"variantId\":1,", "\"variantId\":" + w.variant + ",")
         .replace("\"ingredientVariantId\":1,", "\"ingredientVariantId\":" + w.ingredient + ",")
@@ -1086,6 +1110,122 @@ class StaffAccessApiTest {
     for (List<String> operations : List.of(OWNERS_RECIPES, RECIPES))
       for (String operation : operations)
         stockWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  /** Plan PI15, B-Z1: what every member does with the branches. */
+  private static final List<String> BRANCHES = List.of("GET branches");
+
+  /** What only the owner does to them. */
+  private static final List<String> OWNERS_BRANCHES =
+      List.of("POST branches", "PUT branches/{id}", "POST branches/{id}/close",
+          "PUT resellers/{id}/branch");
+
+  /** Both, for whom neither is. */
+  private static final List<String> ALL_BRANCHES =
+      Stream.of(BRANCHES, OWNERS_BRANCHES).flatMap(List::stream).toList();
+
+  @Test
+  void everyOperationOfBranchesIsInOneOfTheirWalks() {
+    var ofBranches = new TreeSet<>(AccessTable.LEVELS.keySet());
+    ofBranches.removeIf(operation -> !operation.contains("branch"));
+    assertEquals(ofBranches, new TreeSet<>(ALL_BRANCHES));
+  }
+
+  private static Response branchWalk(World w, String operation) {
+    return branchWalk(given(), w, operation);
+  }
+
+  private static Response branchWalk(RequestSpecification as, World w, String operation) {
+    String[] parts = operation.split(" ");
+    long id = parts[1].startsWith("resellers/") ? w.reseller : w.branch;
+    return as.basePath("")
+        .contentType("application/json")
+        .body(ofTheWorld(w, operation))
+        .request(parts[0], "/api/" + parts[1].replace("{id}", String.valueOf(id)));
+  }
+
+  // Plan PI15, B-Z1
+  @Test
+  @TestSecurity(
+      user = "access-staff-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-branches")})
+  void staffAreRefusedTheOwnersBranchOperationsWhateverTheIdAndNothingIsWritten()
+      throws SQLException {
+    World w = world("access-staff-branches-owner", "access-staff-branches");
+    World other = world("access-staff-branches-other", "access-staff-branches-other-staff");
+    String before = everythingOf(w);
+    String ofOther = everythingOf(other);
+    for (String operation : OWNERS_BRANCHES)
+      for (World ids : List.of(w, other, NOWHERE)) refusedAsOwnerOnly(branchWalk(ids, operation));
+    assertEquals(before, everythingOf(w));
+    assertEquals(ofOther, everythingOf(other));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-branches")})
+  void theOwnerMakesTheBranchCallsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-branches", "access-owner-branches-staff");
+    for (String operation : OWNERS_BRANCHES) {
+      long empty;
+      try (Connection c = source.getConnection()) {
+        empty = BranchFixtures.open(c, w.tenant, List.of("For " + operation)).getFirst();
+      }
+      branchWalk(w.at(empty), operation).then().statusCode(is(oneOf(200, 201)));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-member-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-branches")})
+  void aStaffMemberReadsTheBranches() throws SQLException {
+    World w = world("access-member-branches-owner", "access-member-branches");
+    for (String operation : BRANCHES) branchWalk(w, operation).then().statusCode(200);
+  }
+
+  // Plan PI15, B-Z2
+  @Test
+  @TestSecurity(
+      user = "access-removed-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-branches")})
+  void aRemovedStaffMemberIsNotFoundOnTheBranches() throws SQLException {
+    World w = world("access-removed-branches-owner", "access-removed-branches");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (String operation : ALL_BRANCHES)
+      branchWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
+  // Plan PI15, B-Z2
+  @Test
+  void neitherNoCredentialNorAResellersLinkReachesTheBranches() throws SQLException {
+    World w = world("access-link-branches-owner", "access-link-branches");
+    String token;
+    try (Connection c = source.getConnection()) {
+      token =
+          (String)
+              TestSql.one(c, "SELECT token FROM reseller WHERE id = ?", w.reseller).get("token");
+    }
+    String before = everythingOf(w);
+    for (String operation : ALL_BRANCHES) {
+      branchWalk(w, operation).then().statusCode(401);
+      branchWalk(given().header("Authorization", "Bearer " + token), w, operation)
+          .then()
+          .statusCode(401);
+    }
     assertEquals(before, everythingOf(w));
   }
 

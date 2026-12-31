@@ -8,7 +8,7 @@ import { useApi } from "@/lib/dashboard/api";
 import { hasStatus } from "@/lib/dashboard/errors";
 import { lotName } from "@/lib/dashboard/lots";
 import { isOwner } from "@/lib/dashboard/roles";
-import { idIn, stockName, stockPath } from "@/lib/dashboard/stock";
+import { idIn, stockPath, stockTitle } from "@/lib/dashboard/stock";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { formatDate, manilaDate } from "@/lib/format";
@@ -42,7 +42,7 @@ function Lot({ lotId }: { lotId: number }) {
   const api = useApi();
   const options = { enabled: api.ready, pollMs: POLL_MS };
   const fetchLot = useCallback(() => api.get<LotDetailView>(`/lots/${lotId}`), [api, lotId]);
-  const { role } = useShell();
+  const { role, branches } = useShell();
   const { data: lot, error, reload, loadedAt, failures } = useLoad(fetchLot, options);
   const history = useRows<StockMovementView>(api.get, `/lots/${lotId}/movements`, {}, options);
   const { ask, dialog } = useLotCorrection(reload);
@@ -64,7 +64,7 @@ function Lot({ lotId }: { lotId: number }) {
         )}
       </div>
       <p className={ui.note}>
-        <Link href={stockPath({ id: lot.variantId, productId: lot.productId })}>{stockName(lot)}</Link>
+        <Link href={stockPath({ ...lot, id: lot.variantId }, branches)}>{stockTitle(lot, branches)}</Link>
       </p>
       <p>
         <span className={ui.num}>

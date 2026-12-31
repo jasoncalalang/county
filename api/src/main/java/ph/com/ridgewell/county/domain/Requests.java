@@ -73,12 +73,9 @@ public final class Requests {
    * person was shown as promised of it.
    */
   public record OpeningCount(
-      long variantId, NamedBranch branch, BigDecimal counted, BigDecimal expectedCommitted) {}
+      long variantId, long branchId, BigDecimal counted, BigDecimal expectedCommitted) {}
 
-  /**
-   * The branch a request names, or none for the business's first. For one release: the dashboard
-   * of the release before names none, and once a business can have two every stock write has to.
-   */
+  /** The branch a request names, or none: what that means, each action says. */
   public record NamedBranch(Optional<Long> id) {}
 
   /** Stock moved by hand: the reason as it was sent, a quantity above 0 and a note, null for none. */

@@ -69,7 +69,8 @@ final class AccessTable {
           "GET settings",
           "GET receiving",
           "GET receiving/{purchaseOrderId}",
-          "POST receiving/{purchaseOrderId}/receipts"
+          "POST receiving/{purchaseOrderId}/receipts",
+          "GET branches"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {
@@ -129,7 +130,11 @@ final class AccessTable {
           "POST purchase-orders/{id}/cancel",
           "GET purchase-orders",
           "PUT purchase-orders/{id}",
-          "GET suppliers/{id}/last-lines"
+          "GET suppliers/{id}/last-lines",
+          "POST branches",
+          "PUT branches/{id}",
+          "POST branches/{id}/close",
+          "PUT resellers/{id}/branch"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -175,6 +180,7 @@ final class AccessTable {
       case "POST price-tiers", "PUT price-tiers/{id}" -> tier;
       case "PUT products/{id}/selling-units/{sellingUnitId}/tier-prices/{tierId}" ->
           "{\"price\":100}";
+      case "PUT resellers/{id}/branch" -> "{\"branchId\":1}";
       case "PUT resellers/{id}/price-tier" -> "{\"priceTierId\":1}";
       case "POST resellers", "PUT resellers/{id}" -> reseller;
       case "POST staff/invitations" -> "{\"email\":\"walk.invite@gmail.com\"}";
@@ -218,6 +224,9 @@ final class AccessTable {
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
       case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";
+      case "POST branches" -> "{\"name\":\"Walk branch\"}";
+      case "PUT branches/{id}" ->
+          "{\"name\":\"Walked branch\",\"cutoff\":\"15:00\",\"deliveryDays\":[1,2]}";
       case "POST suppliers" -> "{\"name\":\"Walk supplier\"}";
       case "PUT suppliers/{id}" -> "{\"name\":\"Walked supplier\",\"active\":true}";
       case "POST purchase-orders" ->

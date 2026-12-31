@@ -29,7 +29,11 @@ final class RecipeApi {
   }
 
   static Response recipe(long product, long variant) {
-    return given().basePath("").get(path(product, variant));
+    return recipe(product, variant, "");
+  }
+
+  static Response recipe(long product, long variant, String query) {
+    return given().basePath("").get(path(product, variant) + query);
   }
 
   /** A recipe that makes this much from these. */

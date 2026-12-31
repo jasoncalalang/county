@@ -13,16 +13,16 @@ import ph.com.ridgewell.county.domain.Requests;
 @ApplicationScoped
 class ProductionReplays {
   /**
-   * The run of the business this request made before, or empty for a key not used yet. A key that
-   * made another run is refused, with nothing said of that run.
+   * The run of the business this request made before at this branch, or empty for a key not used
+   * yet. A key that made another run is refused, with nothing said of that run.
    */
-  Optional<ProductionRun> of(long tenantId, Requests.ProductionRecord input) {
+  Optional<ProductionRun> of(long tenantId, long branchId, Requests.ProductionRecord input) {
     var spent =
         ProductionRun.<ProductionRun>find(
                 "tenantId = ?1 and idempotencyKey = ?2", tenantId, input.idempotencyKey())
             .firstResultOptional();
     spent
-        .filter(run -> !made(run, input))
+        .filter(run -> run.branchId != branchId || !made(run, input))
         .ifPresent(
             run -> {
               throw Refusal.conflict("Idempotency key already used");

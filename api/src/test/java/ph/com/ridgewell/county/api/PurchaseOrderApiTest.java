@@ -554,7 +554,6 @@ class PurchaseOrderApiTest {
       main = BranchFixtures.first(c, s.tenant());
       cebu = BranchFixtures.cebu(c, s.tenant());
     }
-    long none = orderId(order(s.supplier(), s.tenSacks()));
     long atMain = orderId(with(order(s.supplier(), s.tenSacks()), "branchId", main));
     var body = order(s.supplier(), s.tenSacks());
     long atCebu = orderId(with(body, "branchId", cebu));
@@ -563,7 +562,6 @@ class PurchaseOrderApiTest {
         .statusCode(200)
         .body("revision", is(2));
     try (Connection c = source.getConnection()) {
-      assertEquals(main, BranchFixtures.branchOf(c, "purchase_order", none));
       assertEquals(main, BranchFixtures.branchOf(c, "purchase_order", atMain));
       assertEquals(cebu, BranchFixtures.branchOf(c, "purchase_order", atCebu));
     }

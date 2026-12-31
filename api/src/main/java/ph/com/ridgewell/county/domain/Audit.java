@@ -39,7 +39,8 @@ public final class Audit {
     STAFF,
     BUSINESS,
     SUPPLIER,
-    PURCHASE_ORDER
+    PURCHASE_ORDER,
+    BRANCH
   }
 
   /** What was done: one constant per recorded kind of change. */
@@ -65,6 +66,7 @@ public final class Audit {
     RECIPE_SAVED(Area.CATALOG, Kind.VARIANT),
     RECIPE_REMOVED(Area.CATALOG, Kind.VARIANT),
     RESELLER_TIER_CHANGED(Area.RESELLERS, Kind.RESELLER),
+    RESELLER_BRANCH_CHANGED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_CREATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_UPDATED(Area.RESELLERS, Kind.RESELLER),
     RESELLER_BLOCKED(Area.RESELLERS, Kind.RESELLER),
@@ -76,6 +78,9 @@ public final class Audit {
     DAY_CUTOFFS_CHANGED(Area.SETTINGS, Kind.BUSINESS),
     DELIVERY_BLACKOUT_SET(Area.SETTINGS, Kind.BUSINESS),
     DELIVERY_BLACKOUT_REMOVED(Area.SETTINGS, Kind.BUSINESS),
+    BRANCH_CREATED(Area.SETTINGS, Kind.BRANCH),
+    BRANCH_UPDATED(Area.SETTINGS, Kind.BRANCH),
+    BRANCH_CLOSED(Area.SETTINGS, Kind.BRANCH),
     STAFF_INVITED(Area.STAFF, Kind.INVITATION),
     STAFF_INVITATION_CANCELLED(Area.STAFF, Kind.INVITATION),
     STAFF_JOINED(Area.STAFF, Kind.INVITATION),
@@ -128,6 +133,8 @@ public final class Audit {
     ACTIVE,
     MIN_ORDER_QUANTITY,
     PRICE_TIER,
+    /** The branch a reseller is at, by its name. */
+    BRANCH,
     CUTOFF,
     DELIVERY_DAYS,
     ORDER_WINDOW_START,
@@ -205,75 +212,86 @@ public final class Audit {
       Long sellingUnitId,
       Long variantId,
       Long supplierId,
-      Long purchaseOrderId) {
+      Long purchaseOrderId,
+      Long branchId) {
     public static Target product(long id) {
       return new Target(
-          Kind.PRODUCT, id, null, null, null, null, null, null, null, null, null, null);
+          Kind.PRODUCT, id, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /** A selling unit's price under a tier. */
     public static Target tierPrice(long productId, long sellingUnitId, long priceTierId) {
       return new Target(
           Kind.TIER_PRICE, productId, priceTierId, null, null, null, null, null, sellingUnitId,
-          null, null, null);
+          null, null, null, null);
     }
 
     public static Target priceTier(long id) {
       return new Target(
-          Kind.PRICE_TIER, null, id, null, null, null, null, null, null, null, null, null);
+          Kind.PRICE_TIER, null, id, null, null, null, null, null, null, null, null, null, null);
     }
 
     public static Target unit(long id) {
-      return new Target(Kind.UNIT, null, null, null, null, null, null, id, null, null, null, null);
+      return new Target(
+          Kind.UNIT, null, null, null, null, null, null, id, null, null, null, null, null);
     }
 
     /** A unit a product is sold by. */
     public static Target sellingUnit(long productId, long id) {
       return new Target(
-          Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id, null, null, null);
+          Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id, null, null, null,
+          null);
     }
 
     /** One of the sizes or kinds a product comes in. */
     public static Target variant(long productId, long id) {
       return new Target(
-          Kind.VARIANT, productId, null, null, null, null, null, null, null, id, null, null);
+          Kind.VARIANT, productId, null, null, null, null, null, null, null, id, null, null, null);
     }
 
     public static Target reseller(long id) {
       return new Target(
-          Kind.RESELLER, null, null, id, null, null, null, null, null, null, null, null);
+          Kind.RESELLER, null, null, id, null, null, null, null, null, null, null, null, null);
     }
 
     public static Target quote(long id) {
-      return new Target(Kind.QUOTE, null, null, null, id, null, null, null, null, null, null, null);
+      return new Target(
+          Kind.QUOTE, null, null, null, id, null, null, null, null, null, null, null, null);
     }
 
     public static Target invitation(long id) {
       return new Target(
-          Kind.INVITATION, null, null, null, null, null, id, null, null, null, null, null);
+          Kind.INVITATION, null, null, null, null, null, id, null, null, null, null, null, null);
     }
 
     /** A staff member, by their user id. */
     public static Target staff(long userId) {
       return new Target(
-          Kind.STAFF, null, null, null, null, userId, null, null, null, null, null, null);
+          Kind.STAFF, null, null, null, null, userId, null, null, null, null, null, null, null);
     }
 
     public static Target supplier(long id) {
       return new Target(
-          Kind.SUPPLIER, null, null, null, null, null, null, null, null, null, id, null);
+          Kind.SUPPLIER, null, null, null, null, null, null, null, null, null, id, null, null);
     }
 
     /** What the business orders of a supplier. */
     public static Target purchaseOrder(long id) {
       return new Target(
-          Kind.PURCHASE_ORDER, null, null, null, null, null, null, null, null, null, null, id);
+          Kind.PURCHASE_ORDER, null, null, null, null, null, null, null, null, null, null, id,
+          null);
+    }
+
+    /** One of the places the business delivers from. */
+    public static Target branch(long id) {
+      return new Target(
+          Kind.BRANCH, null, null, null, null, null, null, null, null, null, null, null, id);
     }
 
     /** The business itself, whose id every entry already carries. */
     public static Target business() {
       return new Target(
-          Kind.BUSINESS, null, null, null, null, null, null, null, null, null, null, null);
+          Kind.BUSINESS, null, null, null, null, null, null, null, null, null, null, null, null);
     }
   }
 }

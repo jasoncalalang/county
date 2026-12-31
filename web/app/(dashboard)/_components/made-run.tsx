@@ -11,7 +11,7 @@ import { useLoad } from "@/lib/dashboard/use-load";
 import { formatShortMoment } from "@/lib/format";
 import { lineName } from "@/lib/items";
 import ui from "../../ui.module.css";
-import { Placeholder } from "./shell";
+import { Placeholder, useShell } from "./shell";
 
 /** `asked` is what the address says after `made=`. */
 export function MadeRun({ asked }: { asked: string }) {
@@ -51,7 +51,8 @@ function Run({ id }: { id: number }) {
 }
 
 function Made({ run }: { run: ProductionRecordView }) {
-  const { what, forDay, who } = madeLine(run);
+  const { branches } = useShell();
+  const { what, forDay, who } = madeLine(run, branches);
   const lot = madeLot(run);
   return (
     <div className={ui.narrow}>

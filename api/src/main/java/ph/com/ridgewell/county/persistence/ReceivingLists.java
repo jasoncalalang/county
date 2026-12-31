@@ -14,6 +14,7 @@ import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.PurchaseRules.Arrived;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Role;
 import ph.com.ridgewell.county.domain.Wire;
@@ -55,19 +56,25 @@ public class ReceivingLists {
           + " and h.branchId = o.branchId"
           + " where l.tenantId = :tenant and h.id in :levels and o.status = :status";
 
+  @Inject Branches branches;
   @Inject OrderedLines ordered;
   @Inject Tenants tenants;
 
-  /** A page of what is ordered and not closed, by the day it is expected, those with none last. */
+  /**
+   * A page of what is ordered and not closed, for the branch named or for every open one, by the day
+   * it is expected, those with none last.
+   */
   @Transactional
   public Results.Page<Purchases.ReceivingRow, Paging.ReceivingKey> page(
-      String subject, Paging.Request<Paging.ReceivingKey> request) {
+      String subject, Requests.NamedBranch named, Paging.Request<Paging.ReceivingKey> request) {
     long tenant = tenants.caller(subject).tenantId();
+    var at = branches.list(tenant, named);
     var after = request.after();
     var query =
         PurchaseOrder.getEntityManager()
             .createQuery(
                 ORDERED
+                    + at.on("o.branchId")
                     + after
                         .map(key -> key.expectedOn() == null ? AFTER_UNDATED : AFTER_DATED)
                         .orElse("")
@@ -76,6 +83,7 @@ public class ReceivingLists {
             .setParameter("tenant", tenant)
             .setParameter("status", PurchaseRules.Status.ORDERED.wire())
             .setMaxResults(request.limit() + 1);
+    at.bind(query);
     after.ifPresent(
         key -> {
           query.setParameter("keyNumber", key.number());
@@ -101,6 +109,7 @@ public class ReceivingLists {
                 new Purchases.ReceivingRow(
                     order.id,
                     order.number,
+                    order.branchId,
                     order.supplierName,
                     order.expectedOn,
                     progress(lines.get(order.id), received)))
@@ -160,6 +169,7 @@ public class ReceivingLists {
     return new Purchases.Receiving(
         order.id,
         order.number,
+        order.branchId,
         Wire.parse(PurchaseRules.Status.class, order.status),
         order.supplierName,
         order.expectedOn,

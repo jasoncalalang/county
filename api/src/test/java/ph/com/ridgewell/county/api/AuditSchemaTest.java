@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -116,7 +117,8 @@ class AuditSchemaTest {
               "selling_unit_id bigint",
               "variant_id bigint",
               "supplier_id bigint",
-              "purchase_order_id bigint"),
+              "purchase_order_id bigint",
+              "branch_id bigint"),
           columns(c, "audit_entry"));
       assertEquals(
           List.of(
@@ -253,6 +255,23 @@ class AuditSchemaTest {
         refused(c, sql, b.tenant(), b.owner(), reference.getValue());
         assertEquals(1, TestSql.execute(c, sql, a.tenant(), a.owner(), reference.getValue()));
       }
+    }
+  }
+
+  /** Plan PI15, B-M5. */
+  @Test
+  void anEntryCanNameABranchOfItsOwnBusinessOnly() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      Shop a = shop(c);
+      Shop b = shop(c);
+      String insert =
+          "INSERT INTO audit_entry(tenant_id,at,actor_user_id,action,branch_id) VALUES"
+              + " (?,now(),?,'branch_updated',?)";
+      long branch = BranchFixtures.first(c, a.tenant());
+      refused(c, insert, b.tenant(), b.owner(), branch);
+      assertEquals(
+          1,
+          assertDoesNotThrow(() -> TestSql.execute(c, insert, a.tenant(), a.owner(), branch)));
     }
   }
 

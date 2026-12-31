@@ -6,19 +6,19 @@ const RECIPE = /^\/products\/(\d+)\/variants\/(\d+)\/recipe$/;
 const MAX_LINES = 30;
 
 /** Recipes over the fake's records, by the variant each makes. `db` reads them now. */
-export function fakeRecipes(db, { send, problem, field, there }) {
+export function fakeRecipes(db, { send, problem, field, branches, there }) {
   const productOf = (variantId) => db().products.find((p) => p.variants.some((v) => v.id === variantId));
   const variantIn = (product, variantId) => product.variants.find((v) => v.id === variantId);
 
-  function lineView({ ingredientVariantId, quantity }) {
+  function lineView({ ingredientVariantId, quantity }, branchId) {
     const product = productOf(ingredientVariantId);
     const { label, active } = variantIn(product, ingredientVariantId);
-    return { ingredientVariantId, productId: product.id, productName: product.name, variantLabel: label, unitName: product.unit, fractional: product.fractional, quantity, active: product.active && active, tracked: product.stockTracked, ...there(ingredientVariantId) };
+    return { ingredientVariantId, productId: product.id, productName: product.name, variantLabel: label, unitName: product.unit, fractional: product.fractional, quantity, active: product.active && active, tracked: product.stockTracked, ...there(ingredientVariantId, branchId) };
   }
-  function view(product, variantId) {
+  function view(product, variantId, branchId = branches.one()) {
     const recipe = db().recipes.get(variantId) ?? { yield: null, lines: [] };
     const { label } = variantIn(product, variantId);
-    return { productId: product.id, variantId, productName: product.name, variantLabel: label, unitName: product.unit, fractional: product.fractional, yield: recipe.yield, tracked: product.stockTracked, lotsTracked: product.lotsTracked, lines: recipe.lines.map(lineView) };
+    return { productId: product.id, variantId, productName: product.name, variantLabel: label, unitName: product.unit, fractional: product.fractional, yield: recipe.yield, tracked: product.stockTracked, lotsTracked: product.lotsTracked, lines: recipe.lines.map((line) => lineView(line, branchId)) };
   }
 
   /** What is wrong with a line, as the field and its message, or null. */
@@ -48,7 +48,7 @@ export function fakeRecipes(db, { send, problem, field, there }) {
   const rounded = (exact, { fractional }) => (fractional ? Math.round(exact * 1000) / 1000 : Math.ceil(exact - 1e-9));
 
   /** What is left to make takes of each ingredient: added up, then rounded once. */
-  function ingredientsOf(lines) {
+  function ingredientsOf(lines, branchId) {
     const taken = new Map();
     for (const { variantId, left } of lines) {
       const recipe = db().recipes.get(variantId);
@@ -58,7 +58,7 @@ export function fakeRecipes(db, { send, problem, field, there }) {
       .map(([variantId, exact]) => {
         const product = productOf(variantId);
         const needed = rounded(exact, product);
-        const { onHand, expired } = there(variantId);
+        const { onHand, expired } = there(variantId, branchId);
         const shortBy = onHand === null ? null : Math.max(0, Math.round((needed - onHand + expired) * 1000) / 1000);
         return { variantId, productId: product.id, productName: product.name, variantLabel: variantIn(product, variantId).label, unit: product.unit, needed, onHand, expired, shortBy };
       })
@@ -67,18 +67,19 @@ export function fakeRecipes(db, { send, problem, field, there }) {
   }
 
   /** What was made of a row for its day, and what is left of it to make. */
-  function progress({ variantId, quantity }, date) {
-    const made = db().runs.filter((run) => run.forDate === date && run.variantId === variantId).reduce((sum, { produced }) => sum + produced, 0);
+  function progress({ variantId, quantity }, date, branch) {
+    const made = db().runs.filter((run) => (!branch || run.branchId === branch.id) && run.forDate === date && run.variantId === variantId).reduce((sum, { produced }) => sum + produced, 0);
     return { made: Math.round(made * 1000) / 1000, left: Math.max(0, Math.round((quantity - made) * 1000) / 1000) };
   }
-  function ofDay(date, rows) {
-    const lines = rows.map((l) => ({ ...l, ...progress(l, date), recipe: db().recipes.has(l.variantId), ...there(l.variantId) }));
-    return { lines, ingredients: ingredientsOf(lines) };
+  function ofDay(date, rows, branch) {
+    const at = branches.one(branch);
+    const lines = rows.map((l) => ({ ...l, ...progress(l, date, branch), recipe: db().recipes.has(l.variantId), ...there(l.variantId, at) }));
+    return { lines, ingredients: ingredientsOf(lines, at) };
   }
 
   return {
     /** What a day's production run says since recipes; an API from before them says none of it. */
-    ofDay: (date, lines) => (db().legacy ? { lines } : ofDay(date, lines)),
+    ofDay: (date, lines, branch) => (db().legacy ? { lines } : ofDay(date, lines, branch)),
     /** The recipe of a variant as a run finds it, with what it takes for so much of it. */
     of(variantId, produced) {
       const { yield: makes, lines } = db().recipes.get(variantId) ?? { yield: null, lines: [] };
@@ -88,12 +89,15 @@ export function fakeRecipes(db, { send, problem, field, there }) {
     /** Whether a recipe makes a variant of the product, or takes one: then its unit stays. */
     use: ({ variants }) =>
       [...db().recipes].some(([made, { lines }]) => variants.some(({ id }) => id === made || lines.some((l) => l.ingredientVariantId === id))),
-    answer(method, res, path, input) {
+    answer(method, res, url, path, input) {
       const [, productId, variantId] = RECIPE.exec(path).map(Number);
       const product = db().products.find((p) => p.id === productId);
       // An API from before recipes has no such path.
       if (db().legacy || !product || !variantIn(product, variantId)) return problem(res, 404, "Not found");
-      if (method === "GET") return send(res, 200, view(product, variantId));
+      if (method === "GET") {
+        const branch = branches.named(res, url);
+        return branch === null ? undefined : send(res, 200, view(product, variantId, branches.one(branch)));
+      }
       if (method === "PUT") return save(res, product, variantId, input ?? {});
       db().recipes.delete(variantId);
       return send(res, 204);

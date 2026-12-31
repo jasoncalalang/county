@@ -7,7 +7,7 @@
 // who received of it.
 import { expect, test, type Page } from "@playwright/test";
 import { formatDate, manilaDate } from "../lib/format";
-import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
+import { addProductApi, addResellerApi, createBusinessApi, firstBranchApi, ownerApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -43,7 +43,7 @@ test("the owner turns lots on and receives two, and the list has the soonest to 
   await createBusinessApi(OWNER, "Shelf Test Foods");
   productId = await addProductApi(OWNER, PRODUCT, "pack", 110);
   variantId = (await ownerApi(OWNER, "/products")).body.items[0].variants[0].id;
-  const counts = [{ variantId, counted: 0, expectedCommitted: 0 }];
+  const counts = [{ variantId, branchId: await firstBranchApi(OWNER), counted: 0, expectedCommitted: 0 }];
   expect((await ownerApi(OWNER, `/products/${productId}/stock-tracking/start`, { method: "POST", body: { counts } })).status).toBe(200);
 
   const page = await signedIn(browser, OWNER);
@@ -99,15 +99,17 @@ test("another business is 404 to every operation on the lots, and nothing change
   const before = (await ownerApi(OWNER, `/stock/${variantId}/lots`)).body;
   const lotId = before.items[0].id;
   const orderId = (await ownerApi(OWNER, "/orders")).body.items[0].id;
+  // Their own branch, which is all that their request can get right.
+  const branchId = await firstBranchApi(OTHER);
   const idempotencyKey = crypto.randomUUID();
   const calls: [path: string, method: string, body?: unknown][] = [
     [`/stock/${variantId}/lots`, "GET"],
-    [`/stock/${variantId}/lots`, "POST", { reason: "received", quantity: 1, code: "C3", idempotencyKey }],
+    [`/stock/${variantId}/lots`, "POST", { branchId, reason: "received", quantity: 1, code: "C3", idempotencyKey }],
     [`/lots/${lotId}/removals`, "POST", { reason: "lost", quantity: 1, idempotencyKey }],
     [`/lots/${lotId}/counts`, "POST", { counted: 0, expectedOnHand: 7, idempotencyKey }],
     [`/products/${productId}/lot-tracking/start`, "POST"],
     [`/products/${productId}/lot-tracking/stop`, "POST"],
-    [`/stock/${variantId}/sorts`, "POST", { quantity: 1, code: "C3", idempotencyKey }],
+    [`/stock/${variantId}/sorts`, "POST", { branchId, quantity: 1, code: "C3", idempotencyKey }],
     [`/lots/${lotId}`, "GET"],
     [`/lots/${lotId}/movements`, "GET"],
     [`/lots/${lotId}`, "PUT", { code: "C3" }],
@@ -139,10 +141,11 @@ test("a reseller is refused what only expired goods could fill, in the words of 
   await createBusinessApi(KEEPER, "Pantry Test Foods");
   keptId = await addProductApi(KEEPER, PRODUCT, "pack", 110);
   keptVariantId = (await ownerApi(KEEPER, "/products")).body.items[0].variants[0].id;
-  const counts = [{ variantId: keptVariantId, counted: 4, expectedCommitted: 0 }];
+  const branchId = await firstBranchApi(KEEPER);
+  const counts = [{ variantId: keptVariantId, branchId, counted: 4, expectedCommitted: 0 }];
   expect((await ownerApi(KEEPER, `/products/${keptId}/stock-tracking/start`, { method: "POST", body: { counts } })).status).toBe(200);
   expect((await ownerApi(KEEPER, `/products/${keptId}/lot-tracking/start`, { method: "POST" })).status).toBe(200);
-  const old = { reason: "received", quantity: 6, code: "OLD", expiresOn: PAST, idempotencyKey: crypto.randomUUID() };
+  const old = { branchId, reason: "received", quantity: 6, code: "OLD", expiresOn: PAST, idempotencyKey: crypto.randomUUID() };
   expect((await ownerApi(KEEPER, `/stock/${keptVariantId}/lots`, { method: "POST", body: old })).status).toBe(201);
   ({ orderLink: keptLink } = await addResellerApi(KEEPER, "Aling Rosa", "0917 123 4567"));
 

@@ -54,18 +54,19 @@ public class Imports {
     return finish(caller, at, ImportKind.PRODUCTS, rows.size(), idempotencyKey);
   }
 
-  /** Creates a reseller for each row, each with its own link, or names every refused row. */
+  /** Creates a reseller for each row at one branch, each with its own link, or names every refused row. */
   @Transactional
-  public Import resellers(String subject, List<Requests.Reseller> rows, UUID idempotencyKey) {
+  public Import resellers(
+      String subject, Requests.NamedBranch at, List<Requests.Reseller> rows, UUID idempotencyKey) {
     var caller = tenants.caller(subject);
     var known = known(caller, ImportKind.RESELLERS, idempotencyKey);
     if (known.isPresent()) return known.get();
+    var branch = branches.joined(caller.tenantId(), at);
     var mobiles = numbers(caller.tenantId(), rows);
-    var branch = branches.first(caller.tenantId());
-    Instant at = Times.now(clock);
+    Instant now = Times.now(clock);
     for (int i = 0; i < rows.size(); i++)
-      resellers.add(caller, branch, at, rows.get(i).name(), mobiles.get(i));
-    return finish(caller, at, ImportKind.RESELLERS, rows.size(), idempotencyKey);
+      resellers.add(caller, branch, now, rows.get(i).name(), mobiles.get(i));
+    return finish(caller, now, ImportKind.RESELLERS, rows.size(), idempotencyKey);
   }
 
   /**

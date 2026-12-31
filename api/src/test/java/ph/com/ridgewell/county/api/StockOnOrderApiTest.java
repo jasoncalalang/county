@@ -84,10 +84,10 @@ class StockOnOrderApiTest {
           BranchFixtures.cebu(c, s.tenant()),
           PurchaseFixtures.order(c, s.tenant(), s.supplier(), small, "ordered"));
     }
-    StockApi.list("").then().statusCode(200).body("items.onOrder", contains(48, 0));
+    StockApi.list("").then().statusCode(200).body("items.onOrder", contains(48, 10, 0, 0));
     StockApi.ofProduct(s.shop().tocino())
         .then()
         .statusCode(200)
-        .body("variants.onOrder", contains(48, 0));
+        .body("variants.onOrder", contains(48, 10, 0, 0));
   }
 }

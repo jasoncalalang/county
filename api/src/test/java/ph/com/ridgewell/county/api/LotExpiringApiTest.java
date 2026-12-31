@@ -218,4 +218,45 @@ class LotExpiringApiTest {
         .body("errors.size()", is(1))
         .body("errors.days", is("Use 7, 30, 60 or 90"));
   }
+
+  // Plan PI15, B-LT1
+  @Test
+  @TestSecurity(
+      user = "lot-expiring-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-expiring-branch")})
+  void whatExpiresIsOfABranchOrOfEveryOpenOne() throws SQLException {
+    int main;
+    int cebu;
+    long davao;
+    try (Connection c = source.getConnection()) {
+      var s = StockShop.make(c, "lot-expiring-branch");
+      main = (int) BranchFixtures.first(c, s.tenant());
+      cebu = (int) BranchFixtures.cebu(c, s.tenant());
+      davao = BranchFixtures.open(c, s.tenant(), List.of("Davao")).getFirst();
+      for (long branch : new long[] {main, cebu, davao})
+        BranchFixtures.stock(c, branch, s.small(), "3");
+      StockShop.lots(c, s.tocino());
+      StockShop.lotAt(c, BranchFixtures.level(c, main, s.small()), "M", "2027-02-20", "1");
+      StockShop.lotAt(c, BranchFixtures.level(c, cebu, s.small()), "C", "2027-02-18", "2");
+      StockShop.lotAt(c, BranchFixtures.level(c, davao, s.small()), "D", "2027-02-16", "4");
+      BranchFixtures.close(c, davao);
+    }
+    LotApi.expiring("")
+        .then()
+        .statusCode(200)
+        .body("count", is(2))
+        .body("items.code", contains("C", "M"))
+        .body("items.branchId", contains(cebu, main))
+        .body("withoutLotCount", is(2))
+        .body("withoutLot.branchId", contains(main, cebu));
+    LotApi.expiring("30&branchId=" + cebu)
+        .then()
+        .statusCode(200)
+        .body("count", is(1))
+        .body("items.code", contains("C"))
+        .body("withoutLotCount", is(1))
+        .body("withoutLot.branchId", contains(cebu))
+        .body("withoutLot.withoutLot", contains(3));
+  }
 }

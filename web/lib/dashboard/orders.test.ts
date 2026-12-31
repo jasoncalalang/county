@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { OrderCountsView, OrderEventView } from "../api-types";
+import { calendarOf } from "./branches";
+import { CEBU, MAIN } from "./branches.fixtures";
 import {
   confirmedFooter,
   defaultDeliveryDate,
+  emptyDateNote,
   itemsSummary,
   orderChips,
   orderHistory,
@@ -70,6 +73,22 @@ describe("orders list", () => {
     const monWedFri = [1, 3, 5];
     expect(stepDeliveryDay("2026-11-27", monWedFri, 1)).toBe("2026-11-30"); // Fri to Mon
     expect(stepDeliveryDay("2026-11-30", monWedFri, -1)).toBe("2026-11-27"); // Mon to Fri
+  });
+
+  // Plan PI15, B-W6
+  test("the arrows reach every day that some branch delivers", () => {
+    const { deliveryDays } = calendarOf([MAIN, CEBU], null, { cutoff: "16:00:00", deliveryDays: MAIN.deliveryDays });
+    expect(stepDeliveryDay("2026-11-27", deliveryDays, 1)).toBe("2026-11-28"); // Fri to Sat
+    expect(stepDeliveryDay("2026-11-27", MAIN.deliveryDays, 1)).toBe("2026-11-30");
+  });
+
+  test("an empty date says until when orders for it are placed, and no time where branches differ", () => {
+    expect(emptyDateNote("16:00:00")).toBe("Orders placed before 4:00 PM today will show here.");
+    expect(emptyDateNote(null)).toBe("Orders placed today will show here.");
+  });
+
+  test("the preview is asked of a branch", () => {
+    expect(previewQuery("10:00:00", [6, 7], 4)).toBe("cutoff=10%3A00&deliveryDays=6&deliveryDays=7&branchId=4");
   });
 
   test("opens on the earliest open delivery date, else the next delivery day", () => {

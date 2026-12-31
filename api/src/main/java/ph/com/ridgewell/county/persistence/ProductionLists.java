@@ -9,12 +9,14 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
 import ph.com.ridgewell.county.domain.Role;
 
 /** What the business reads of what it made (plan PI13), with who made it. */
 @ApplicationScoped
 public class ProductionLists {
+  @Inject Branches branches;
   @Inject Tenants tenants;
 
   // The person is joined for what they are called now; the goods keep what they were called.
@@ -24,23 +26,30 @@ public class ProductionLists {
           + " join AppUser u on u.id = r.actorUserId"
           + " where r.tenantId = :tenant";
 
-  private static final String MADE_FOR =
+  private static final String MADE =
       "select r.variantId, r.branchId, sum(r.produced) from ProductionRun r"
-          + " where r.tenantId = :tenant and r.forDate = :date group by r.variantId, r.branchId";
+          + " where r.tenantId = :tenant and r.forDate = :date";
 
-  /** A page of what was made, newest first. */
+  private static final String MADE_FOR = " group by r.variantId, r.branchId";
+
+  /** A page of what was made, at the branch named or at every one, newest first. */
   @Transactional
   public Results.Page<Results.ProductionRecordRow, Paging.RunKey> page(
-      String subject, Paging.Request<Paging.RunKey> request) {
+      String subject, Requests.NamedBranch named, Paging.Request<Paging.RunKey> request) {
     long tenant = tenants.caller(subject).tenantId();
+    var at = branches.every(tenant, named);
     var after = request.after();
     var query =
         ProductionRun.getEntityManager()
             .createQuery(
-                RUNS + (after.isPresent() ? " and r.id < :keyId" : "") + " order by r.id desc",
+                RUNS
+                    + at.on("r.branchId")
+                    + (after.isPresent() ? " and r.id < :keyId" : "")
+                    + " order by r.id desc",
                 Object[].class)
             .setParameter("tenant", tenant)
             .setMaxResults(request.limit() + 1);
+    at.bind(query);
     after.ifPresent(key -> query.setParameter("keyId", key.id()));
     return Paging.page(
         query.getResultList(),
@@ -55,12 +64,18 @@ public class ProductionLists {
     return record(tenants.caller(subject).tenantId(), id);
   }
 
-  /** How much each branch made of each variant for a day; what nothing was made of is not in it. */
-  Map<StockLevels.Place, BigDecimal> madeFor(long tenant, LocalDate date) {
-    return ProductionRun.getEntityManager()
-        .createQuery(MADE_FOR, Object[].class)
-        .setParameter("tenant", tenant)
-        .setParameter("date", date)
+  /**
+   * How much each of these branches made of each variant for a day; what nothing was made of is not
+   * in it.
+   */
+  Map<StockLevels.Place, BigDecimal> madeFor(long tenant, OfBranch at, LocalDate date) {
+    var query =
+        ProductionRun.getEntityManager()
+            .createQuery(MADE + at.on("r.branchId") + MADE_FOR, Object[].class)
+            .setParameter("tenant", tenant)
+            .setParameter("date", date);
+    at.bind(query);
+    return query
         .getResultStream()
         .collect(
             Collectors.toMap(

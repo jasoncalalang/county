@@ -1,5 +1,6 @@
 import type {
   AdjustmentReason,
+  BranchView,
   ProductStockView,
   ReorderPointInput,
   StockAdjustmentInput,
@@ -9,8 +10,10 @@ import type {
   StockStartInput,
 } from "../api-types";
 import type { Verbs } from "./api";
+import { atBranchText } from "./branches";
 import { sendSave, type Conflict } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { listPath } from "./paging";
 import { stockName, stockRowKey } from "./stock";
 
 // The forms that change stock on hand (plan PI11): what each reads and sends, the key a save keeps
@@ -178,7 +181,9 @@ export function saveKey(newKey: () => string): SaveKey {
   };
 }
 
-export const stockOf = (api: Pick<Verbs, "get">, productId: number): Promise<ProductStockView> => api.get<ProductStockView>(`/products/${productId}/stock`);
+/** The stock of a product at a branch, a closed one too, or at every open one. */
+export const stockOf = (api: Pick<Verbs, "get">, productId: number, branchId?: number): Promise<ProductStockView> =>
+  api.get<ProductStockView>(listPath(`/products/${productId}/stock`, { branchId }));
 
 export function saveAdjustment(api: StockApi, key: SaveKey, stock: ProductStockView, row: StockRowView, input: Unkeyed<StockAdjustmentInput>) {
   return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${row.id}/adjustments`, { ...input, ...atBranch(stock, row) }, ofVariant(api, stock, row));
@@ -212,12 +217,14 @@ export function saveReorderPoint(api: StockApi, stock: ProductStockView, row: St
   return save(stock, () => api.put<StockRowView>(`/stock/${row.id}/reorder-point`, { ...input, ...atBranch(stock, row) }), ofVariant(api, stock, row));
 }
 
-export function startTracking(api: StockApi, stock: ProductStockView, input: StockStartInput): Promise<StockSave<ProductStockView>> {
-  const promised = (now: ProductStockView) => now.variants.map((variant) => `${stockName(variant)} ${variant.committed}`).join(", ");
+export function startTracking(api: StockApi, stock: ProductStockView, input: StockStartInput, branches: BranchView[] = []): Promise<StockSave<ProductStockView>> {
+  const rows = ({ variants }: ProductStockView) => variants.map(stockRowKey).join();
+  const promised = (now: ProductStockView) => now.variants.map((variant) => `${atBranchText(stockName(variant), branches, variant)} ${variant.committed}`).join(", ");
   return save(stock, () => api.post<ProductStockView>(`/products/${stock.productId}/stock-tracking/start`, input), {
     again: () => stockOf(api, stock.productId),
     over: (now) => (now.tracked ? `${now.productName} is already tracked.` : null),
-    moved: (now) => (promised(now) === promised(stock) ? null : `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`),
+    // With other rows to count than before, the refusal's own sentence says what changed.
+    moved: (now) => (rows(now) !== rows(stock) || promised(now) === promised(stock) ? null : `Orders changed while you were counting. Promised now: ${promised(now)}. Check before saving again.`),
   });
 }
 

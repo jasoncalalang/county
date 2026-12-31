@@ -1,8 +1,10 @@
-import type { OrderSummaryView, PaymentMethod, PaymentStatus, PaymentView, ReceivableView } from "../api-types";
+import type { OrderSummaryView, PaymentAllocationView, PaymentMethod, PaymentStatus, PaymentView, ReceivableView } from "../api-types";
+import { formatLongDate, formatLongDateTime, formatMoney } from "../format";
 import type { Verbs } from "./api";
+import { auditActor } from "./audit";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import type { Get } from "./paging";
-import type { Role } from "./roles";
+import { isOwner, type Role } from "./roles";
 import type { Read } from "./stock-forms";
 
 // What resellers paid and owe, as the dashboard says it (plan PI16).
@@ -95,11 +97,22 @@ export interface PaymentSaid {
   voided: string | null;
 }
 
-const notBuilt = (): never => {
-  throw new Error("Not built");
-};
+/** "₱300.00 for order #4, cancelled": the money of an order that was cancelled is credit. */
+function lineSaid({ orderNumber, amount, counted }: PaymentAllocationView, voided: boolean): string {
+  return `${formatMoney(amount)} for order #${orderNumber}${counted || voided ? "" : ", cancelled"}`;
+}
 
-/* eslint-disable @typescript-eslint/no-unused-vars */
-export const paymentSaid = (payment: PaymentView): PaymentSaid => notBuilt();
-export const canVoid = (role: Role | null, payment: Pick<PaymentView, "voided">): boolean => notBuilt();
-/* eslint-enable @typescript-eslint/no-unused-vars */
+export function paymentSaid({ amount, method, paidOn, allocations, unapplied, recordedAt, recordedByName, recordedByRole, voided }: PaymentView): PaymentSaid {
+  return {
+    amount: formatMoney(amount),
+    method: methodLabel(method),
+    day: formatLongDate(paidOn),
+    split: [...allocations.map((line) => lineSaid(line, voided !== null)), ...(unapplied > 0 ? [`${formatMoney(unapplied)} is credit`] : [])],
+    who: `Recorded ${formatLongDateTime(recordedAt)} by ${auditActor({ actorName: recordedByName, actorRole: recordedByRole })}`,
+    // Only the owner voids.
+    voided: voided && `Voided ${formatLongDateTime(voided.at)} by ${auditActor({ actorName: voided.byName, actorRole: "owner" })}`,
+  };
+}
+
+/** Whether this caller is offered to void it: the owner, once. */
+export const canVoid = (role: Role | null, { voided }: Pick<PaymentView, "voided">): boolean => isOwner(role) && voided === null;

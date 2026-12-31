@@ -241,6 +241,12 @@ export interface ResellerView {
   deliveryDays?: number[];
   /** The branch that delivers to them (plan PI15). Absent from an API release before a second branch. */
   branchId?: number;
+  /**
+   * What their delivered orders owe, and what they paid that is for no order (plan PI16). The list has them;
+   * null in every other answer. Absent from an API release before payments.
+   */
+  owed?: number | null;
+  credit?: number | null;
 }
 
 export interface PriceTierView {
@@ -301,7 +307,15 @@ export interface OrderSummaryView {
   deliveryDate: string;
   status: Status;
   total: number;
+  /** That nothing is owed for it: false of a cancelled order. */
   paid: boolean;
+  /**
+   * What is paid of it, what is left, and how it stands (plan PI16). Absent from an API release before
+   * payments, and from a reseller's order.
+   */
+  amountPaid?: number;
+  amountDue?: number;
+  paymentStatus?: PaymentStatus;
   note: string | null;
   /** Where it was placed, and is delivered from (plan PI15). Absent from an API release before branches had orders, and from a reseller's order. */
   branchId?: number;
@@ -360,7 +374,11 @@ export interface OrderView extends Omit<OrderSummaryView, "items"> {
   confirmedAt: string | null;
   deliveredAt: string | null;
   cancelledAt: string | null;
+  /** When it was marked paid; null for an order that payments paid. */
   paidAt: string | null;
+  /** Its newest 50 payments, voided ones too, and whether there are older ones. Absent as `amountPaid` is. */
+  payments?: PaymentView[];
+  morePayments?: boolean;
   lines: OrderLineView[];
   /** What was done to the order, oldest first; empty for orders changed before history began. */
   events: OrderEventView[];
@@ -1175,6 +1193,18 @@ export interface StatementOrderView {
   deliveryDate: string;
   total: number;
   paid: boolean;
+  /** Both absent from an API release before payments. */
+  amountPaid?: number;
+  amountDue?: number;
+}
+
+/** A payment on a statement of account. */
+export interface StatementPaymentView {
+  paidOn: string;
+  method: PaymentMethod;
+  /** Empty for none. */
+  reference: string;
+  amount: number;
 }
 
 /** A reseller's statement of account for a period of delivery dates, made at `generatedAt`. */
@@ -1189,4 +1219,87 @@ export interface StatementView {
   delivered: number;
   paid: number;
   unpaid: number;
+  /** What was paid on a day of the period, and what is owed and left over now. Absent from an API release before payments. */
+  payments?: StatementPaymentView[];
+  owed?: number;
+  credit?: number;
+}
+
+export type PaymentStatus = "unpaid" | "part_paid" | "paid";
+
+export type PaymentMethod = "cash" | "gcash" | "maya" | "bank_transfer" | "cheque" | "other";
+
+/** So much of a payment for an order. */
+export interface PaymentAllocationView {
+  orderId: number;
+  orderNumber: number;
+  amount: number;
+  /** False once the payment is voided or the order cancelled. */
+  counted: boolean;
+  at: string;
+}
+
+/** That a payment was recorded by mistake. */
+export interface PaymentVoidView {
+  reason: string;
+  at: string;
+  byName: string | null;
+}
+
+/** Money that came from a reseller. */
+export interface PaymentView {
+  id: number;
+  resellerId: number;
+  amount: number;
+  method: PaymentMethod;
+  /** Empty for none, as `note`. */
+  reference: string;
+  note: string;
+  paidOn: string;
+  recordedAt: string;
+  recordedByName: string | null;
+  recordedByRole: "owner" | "staff";
+  /** What of it is for no order that counts it: the reseller's credit. */
+  unapplied: number;
+  allocations: PaymentAllocationView[];
+  voided: PaymentVoidView | null;
+}
+
+export interface PaymentLineInput {
+  orderId: number;
+  amount: number;
+}
+
+export interface PaymentInput {
+  amount: number;
+  method: PaymentMethod;
+  reference: string;
+  note: string;
+  paidOn: string;
+  idempotencyKey: string;
+  allocations: PaymentLineInput[];
+}
+
+export interface PaymentVoidInput {
+  reason: string;
+}
+
+/** An order that is not paid in full. */
+export interface OpenReceivableView {
+  id: number;
+  number: number;
+  deliveryDate: string;
+  status: Exclude<Status, "cancelled">;
+  total: number;
+  amountPaid: number;
+  amountDue: number;
+}
+
+/** What a reseller owes and has left over, and the first 200 orders that owe. */
+export interface ReceivableView {
+  resellerId: number;
+  owed: number;
+  credit: number;
+  orders: OpenReceivableView[];
+  moreOrders: boolean;
 }

@@ -222,6 +222,7 @@ class BranchOrderingApiTest {
       BranchFixtures.move(c, s.rosa(), BranchFixtures.cebu(c, s.tenant()));
       s.order(c, s.rosa(), 1, "placed", StockShop.line(s.putoPack(), "3"));
       s.order(c, s.ben(), 1, "confirmed", StockShop.line(s.putoPack(), "1"));
+      TestSql.execute(c, "UPDATE business SET next_order_number = 3 WHERE id = ?", s.tenant());
     }
     assertEquals(List.of(" 0 1 -1"), StockApi.figures(StockApi.ofProduct(s.puto())));
     StockApi.start(s.puto(), StockApi.opening(s.plain(), "5", "1")).then().statusCode(200);

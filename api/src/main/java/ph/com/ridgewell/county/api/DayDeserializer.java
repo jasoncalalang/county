@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
 import java.io.IOException;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -23,13 +24,21 @@ class DayDeserializer extends StdScalarDeserializer<LocalDate> {
   @Override
   public LocalDate deserialize(JsonParser json, DeserializationContext context)
       throws IOException {
-    if (json.hasToken(JsonToken.VALUE_STRING) && DAY.matcher(json.getText()).matches()) {
-      try {
-        return LocalDate.parse(json.getText());
-      } catch (DateTimeException e) {
-        // A month or a day that does not exist: refused below like any other text.
-      }
+    if (json.hasToken(JsonToken.VALUE_STRING)) {
+      var day = day(json.getText());
+      if (day.isPresent()) return day.get();
     }
     return context.reportInputMismatch(this, "Not a day");
+  }
+
+  /** The day this text is, or none for any other text. */
+  static Optional<LocalDate> day(String text) {
+    if (!DAY.matcher(text).matches()) return Optional.empty();
+    try {
+      return Optional.of(LocalDate.parse(text));
+    } catch (DateTimeException e) {
+      // A month or a day that does not exist.
+      return Optional.empty();
+    }
   }
 }

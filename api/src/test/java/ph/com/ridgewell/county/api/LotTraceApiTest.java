@@ -238,4 +238,41 @@ class LotTraceApiTest {
         .body("items.productionRunId", contains(nullValue(), is(using), is(making)))
         .body("items.orderId", contains(is((int) order), nullValue(), nullValue()));
   }
+
+  // Plan PI14, H1
+  @Test
+  @TestSecurity(
+      user = "lot-trace-supplier",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "lot-trace-supplier")})
+  void aLotSaysWhichPurchaseOrderItCameWithAndOfWhom() throws SQLException {
+    PurchaseShop s;
+    long order;
+    long line;
+    try (Connection c = source.getConnection()) {
+      s = PurchaseShop.make(c, "lot-trace-supplier");
+      StockShop.track(c, s.shop().small(), "0");
+      StockShop.lots(c, s.shop().tocino());
+      order =
+          PurchaseFixtures.order(c, s.tenant(), s.supplier(), s.shop().small(), "ordered");
+      line = PurchaseFixtures.lineOf(c, order);
+    }
+    ProductionApi.record(and(made(s.shop().small(), "5"), "lotCode", "\"A1\""))
+        .then()
+        .statusCode(201);
+    PurchaseApi.receive(
+            order,
+            PurchaseApi.receipt(
+                PurchaseApi.inLot(PurchaseApi.came(line, "4", "0"), "a1", null)))
+        .then()
+        .statusCode(201);
+    long lot = StockApi.movements(s.shop().small(), "").jsonPath().getLong("items[0].lotId");
+    LotApi.movements(lot, "")
+        .then()
+        .statusCode(200)
+        .body("items.reason", contains("received", "produced"))
+        .body("items.purchaseOrderId", contains(is((int) order), nullValue()))
+        .body("items.purchaseOrderNumber", contains(is(1), nullValue()))
+        .body("items.supplierName", contains(is("Acme"), nullValue()));
+  }
 }

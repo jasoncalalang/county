@@ -180,7 +180,11 @@ public final class Views {
               description =
                   "Whether what is available is at the reorder point or below it, for a tracked"
                       + " variant in use")
-          boolean low) {}
+          boolean low,
+      @Schema(
+              description =
+                  "What is still to come on ordered purchase orders; it is not available yet")
+          BigDecimal onOrder) {}
 
   @Schema(name = "StockMovementView", description = "One change of a variant's stock")
   public record StockMovement(
@@ -219,6 +223,13 @@ public final class Views {
               nullable = true,
               description = "What was made, or what it was used to make; null for any other reason")
           Long productionRunId,
+      @Schema(
+              nullable = true,
+              description = "The purchase order it was received of; null for any other movement")
+          Long purchaseOrderId,
+      @Schema(nullable = true) Long purchaseOrderNumber,
+      @Schema(nullable = true, description = "Its supplier, as they were called when it was ordered")
+          String supplierName,
       @Schema(nullable = true, description = "The name now of who made it") String actorName,
       @Schema(enumeration = {"owner", "staff"}) String actorRole) {}
 

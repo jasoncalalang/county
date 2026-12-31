@@ -30,6 +30,16 @@ public final class PurchaseRules {
     CANCELLED
   }
 
+  /** How much of what was ordered came: worked out of the receipts, never stored. */
+  public enum Progress implements Wire {
+    NONE,
+    PARTLY,
+    FULLY
+  }
+
+  /** What was ordered of a line and what came of it, both in the product's base unit. */
+  public record Arrived(BigDecimal ordered, BigDecimal received) {}
+
   /** A draft is edited, and stays one: what was ordered is never changed. */
   public static Status edited(Status current) {
     return moved(current, Set.of(Status.DRAFT), Status.DRAFT);
@@ -45,9 +55,31 @@ public final class PurchaseRules {
     return moved(current, Set.of(Status.ORDERED), Status.CLOSED);
   }
 
-  /** A draft or an ordered one is cancelled. */
-  public static Status cancelled(Status current) {
-    return moved(current, Set.of(Status.DRAFT, Status.ORDERED), Status.CANCELLED);
+  /** A draft or an ordered one is cancelled, unless goods came for it: those stay in the books. */
+  public static Status cancelled(Status current, boolean anyReceived) {
+    var status = moved(current, Set.of(Status.DRAFT, Status.ORDERED), Status.CANCELLED);
+    if (current == Status.ORDERED && anyReceived)
+      throw new IllegalArgumentException("Goods were received: close it instead");
+    return status;
+  }
+
+  /** Goods came for an ordered one, which the last of them closes. */
+  public static Status received(Status current, boolean complete) {
+    return moved(current, Set.of(Status.ORDERED), complete ? Status.CLOSED : Status.ORDERED);
+  }
+
+  /** What is still to come of a line. */
+  public static BigDecimal outstanding(BigDecimal ordered, BigDecimal received) {
+    return ordered.subtract(received).max(BigDecimal.ZERO);
+  }
+
+  /** How much of what these lines ordered came. */
+  public static Progress progress(List<Arrived> lines) {
+    if (lines.stream().allMatch(line -> line.received().signum() == 0)) return Progress.NONE;
+    return lines.stream()
+            .allMatch(line -> outstanding(line.ordered(), line.received()).signum() == 0)
+        ? Progress.FULLY
+        : Progress.PARTLY;
   }
 
   private static Status moved(Status current, Set<Status> from, Status to) {

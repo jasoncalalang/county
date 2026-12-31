@@ -1261,6 +1261,18 @@ components:
           - string
           - "null"
           description: The after value that asks for the next page; null at the end
+    PageRow:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReceivingRowView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
     PageStockMovement:
       type: object
       properties:
@@ -1860,6 +1872,12 @@ components:
         baseQuantity:
           type: number
           description: The quantity in the product's own unit
+        received:
+          type: number
+          description: How much of that came
+        outstanding:
+          type: number
+          description: "How much of it did not, never below 0"
     PurchaseOrderRevision:
       type: object
       required:
@@ -1956,10 +1974,127 @@ components:
           anyOf:
           - $ref: "#/components/schemas/Instant"
           - type: "null"
+        closedByName:
+          type:
+          - string
+          - "null"
+          description: "Who closed or cancelled it, or received the last of it"
+        closedByRole:
+          type:
+          - string
+          - "null"
+          enum:
+          - owner
+          - staff
+        progress:
+          type: string
+          description: How much of what was ordered came
+          enum:
+          - none
+          - partly
+          - fully
         lines:
           type: array
           items:
             $ref: "#/components/schemas/PurchaseOrderLineView"
+        receipts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseReceiptView"
+          description: Oldest first
+    PurchaseReceipt:
+      type: object
+      properties:
+        reference:
+          type: string
+          description: The number of the supplier's delivery receipt
+          maxLength: 40
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseReceiptLine"
+          maxItems: 100
+          minItems: 1
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+      required:
+      - lines
+      - idempotencyKey
+    PurchaseReceiptLine:
+      type: object
+      required:
+      - lineId
+      - baseQuantity
+      - expectedReceived
+      properties:
+        lineId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        baseQuantity:
+          type: number
+          multipleOf: 0.001
+        expectedReceived:
+          type: number
+          description: What was shown as received of this line before
+          minimum: 0
+          multipleOf: 0.001
+        lotCode:
+          type:
+          - string
+          - "null"
+          description: "With lots, this or the date; without, neither"
+          maxLength: 40
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "The last day it is good, null for none"
+          format: date
+    PurchaseReceiptLineView:
+      type: object
+      properties:
+        lineId:
+          type: integer
+          format: int64
+        baseQuantity:
+          type: number
+        lotCode:
+          type: string
+          description: "As it was typed, empty for none"
+        expiresOn:
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/LocalDate"
+          - type: "null"
+    PurchaseReceiptView:
+      type: object
+      description: Goods that came for a purchase order
+      properties:
+        id:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        reference:
+          type: string
+          description: "The supplier's delivery receipt, empty for none"
+        actorName:
+          type:
+          - string
+          - "null"
+        actorRole:
+          type: string
+          enum:
+          - owner
+          - staff
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseReceiptLineView"
     Quote:
       type: object
       required:
@@ -2136,6 +2271,112 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuoteLineView"
+    ReceivingLineView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        variantLabel:
+          type: string
+          description: Empty for a product with one variant
+        unitName:
+          type: string
+          description: The unit it is bought in
+        contains:
+          type: integer
+          format: int32
+          description: How much of the product's own unit one of that unit contains
+        baseUnitName:
+          type: string
+          description: The product's own unit
+        baseFractional:
+          type: boolean
+          description: Whether the product's own unit takes fractions
+        ordered:
+          type: number
+        received:
+          type: number
+        outstanding:
+          type: number
+          description: "Never below 0, also when more came than was ordered"
+        tracked:
+          type: boolean
+          description: Whether what is received goes into stock
+        lotsTracked:
+          type: boolean
+    ReceivingRowView:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        supplierName:
+          type: string
+        expectedOn:
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/LocalDate"
+          - type: "null"
+        progress:
+          type: string
+          enum:
+          - none
+          - partly
+          - fully
+    ReceivingView:
+      description: "What is to come of a purchase order and what came, in each product's\
+        \ own unit"
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - ordered
+          - closed
+        supplierName:
+          type: string
+        expectedOn:
+          type:
+          - string
+          - "null"
+          anyOf:
+          - $ref: "#/components/schemas/LocalDate"
+          - type: "null"
+        progress:
+          type: string
+          enum:
+          - none
+          - partly
+          - fully
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReceivingLineView"
+        receipts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseReceiptView"
+          description: Oldest first
     RecentOrderView:
       type: object
       properties:
@@ -2671,6 +2912,22 @@ components:
           format: int64
           description: "What was made, or what it was used to make; null for any other\
             \ reason"
+        purchaseOrderId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The purchase order it was received of; null for any other movement
+        purchaseOrderNumber:
+          type:
+          - integer
+          - "null"
+          format: int64
+        supplierName:
+          type:
+          - string
+          - "null"
+          description: "Its supplier, as they were called when it was ordered"
         actorName:
           type:
           - string
@@ -2731,6 +2988,10 @@ components:
           type: boolean
           description: "Whether what is available is at the reorder point or below\
             \ it, for a tracked variant in use"
+        onOrder:
+          type: number
+          description: What is still to come on ordered purchase orders; it is not
+            available yet
     StockStart:
       type: object
       required:
@@ -5409,6 +5670,111 @@ paths:
         "403":
           description: Not Allowed
       summary: Send Quote
+      security:
+      - SecurityScheme: []
+  /api/receiving:
+    get:
+      description: "What is ordered and not closed, by the day it is expected, those\
+        \ with none last"
+      tags:
+      - Owner Resource
+      parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageRow"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: To Come
+      security:
+      - SecurityScheme: []
+  /api/receiving/{purchaseOrderId}:
+    get:
+      description: An ordered or a closed purchase order; a draft or a cancelled one
+        is a 404
+      tags:
+      - Owner Resource
+      parameters:
+      - name: purchaseOrderId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivingView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: One
+      security:
+      - SecurityScheme: []
+  /api/receiving/{purchaseOrderId}/receipts:
+    post:
+      description: "Goods that came, which are added to the stock of each product"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: purchaseOrderId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseReceipt"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivingView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivingView"
+        "409":
+          description: The purchase order is not ordered; goods were received of a
+            line since it was shown; the key was used for another receipt; or a line
+            would open a 51st lot with stock under its variant (use the code and date
+            of a lot that already holds stock)
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Receive
       security:
       - SecurityScheme: []
   /api/resellers:

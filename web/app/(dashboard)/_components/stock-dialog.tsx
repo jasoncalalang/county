@@ -10,7 +10,7 @@ import { stockFigures } from "@/lib/dashboard/stock";
 import { stockOf, type Read, type REASONS, type StockErrors, type StockSave } from "@/lib/dashboard/stock-forms";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
-import { Dialog, DialogActions } from "./dialog";
+import { Dialog, DialogActions, DialogNotice } from "./dialog";
 import { useShell } from "./shell";
 
 /** What a dialog is given to work with. */
@@ -54,16 +54,7 @@ function Loaded({ productId, onClose, children }: Pick<Props, "onClose" | "child
   const fetchStock = useCallback(() => stockOf(api, productId), [api, productId]);
   const { data, error } = useLoad(fetchStock, { enabled: api.ready });
   if (data) return children(data);
-  return (
-    <>
-      <p role="status">{!error ? "Loading…" : hasStatus(error, 404) ? "This product no longer exists." : "Could not load the stock, try again"}</p>
-      <DialogActions>
-        <button type="button" className={ui.secondary} onClick={onClose}>
-          Close
-        </button>
-      </DialogActions>
-    </>
-  );
+  return <DialogNotice text={!error ? "Loading…" : hasStatus(error, 404) ? "This product no longer exists." : "Could not load the stock, try again"} onClose={onClose} />;
 }
 
 /**
@@ -116,8 +107,17 @@ export function InLot({ stock: { lot, unitName } }: { stock: LotStock }) {
   );
 }
 
+interface FormEndProps {
+  message: string | null;
+  busy: boolean;
+  action: string;
+  onClose: () => void;
+  /** What stands under the message. */
+  children?: React.ReactNode;
+}
+
 /** What a refusal says of the whole form, and its buttons. */
-export function StockFormEnd({ message, busy, action, onClose }: { message: string | null; busy: boolean; action: string; onClose: () => void }) {
+export function StockFormEnd({ message, busy, action, onClose, children }: FormEndProps) {
   return (
     <>
       {message && (
@@ -125,6 +125,7 @@ export function StockFormEnd({ message, busy, action, onClose }: { message: stri
           {message}
         </p>
       )}
+      {children}
       <DialogActions>
         <button type="button" className={ui.secondary} onClick={onClose}>
           Cancel

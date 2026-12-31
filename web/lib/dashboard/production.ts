@@ -3,7 +3,8 @@ import { formatShortDate } from "../format";
 import { lineName } from "../items";
 import { auditActor } from "./audit";
 import type { Verbs } from "./api";
-import { fieldErrors, hasStatus, isUnanswered, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { sendSave } from "./conflicts";
+import { fieldErrors, hasStatus, isUnanswered, unexpectedFailure } from "./errors";
 import { lotName } from "./lots";
 import type { Get } from "./paging";
 import { CHOOSE_INGREDIENT, GOODS_GONE, ingredientOf, needed, quantityMessage, readQuantity, recipePath, type RecipeRow } from "./recipes";
@@ -192,25 +193,26 @@ const MAY_BE_KEPT = "An earlier save may have gone through: close this and see w
 
 /** Records what was made under the dialog's key, which ends once it is known what it saved. */
 export async function saveRun(api: Pick<Verbs, "get" | "post">, key: SaveKey, shown: RecipeView, draft: MadeDraft, input: Unkeyed<ProductionRecordInput>): Promise<RunSave> {
-  let rule: string;
+  const outcome = await sendSave(() => sendRun(api, key, input), {
+    again: () => api.get<RecipeView>(recipePath(shown.productId, shown.variantId)),
+    over: () => null,
+    moved: (now) => movedSince(shown, now),
+    rule: (sentence) => (key.mayBeSaved() ? `${sentence}. ${MAY_BE_KEPT}` : sentence),
+  });
+  if (outcome.kind === "failed") return { kind: "refused", errors: runFailure(outcome.error, shown, draft) };
+  key.settled();
+  return outcome.kind === "saved" ? { kind: "saved", run: outcome.result } : { kind: "changed", recipe: outcome.now, message: outcome.message };
+}
+
+async function sendRun(api: Pick<Verbs, "post">, key: SaveKey, input: Unkeyed<ProductionRecordInput>): Promise<ProductionRecordView> {
   try {
     const run = await api.post<ProductionRecordView>("/production-runs", { ...input, idempotencyKey: key.current() });
     // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
     if (!run.id) throw new Error("The answer does not hold the run");
-    key.settled();
-    return { kind: "saved", run };
+    return run;
   } catch (error) {
     if (isUnanswered(error)) key.unanswered();
-    if (!hasStatus(error, 409)) return { kind: "refused", errors: runFailure(error, shown, draft) };
-    rule = error.problem.detail ?? TRY_AGAIN;
-  }
-  try {
-    const recipe = await api.get<RecipeView>(recipePath(shown.productId, shown.variantId));
-    const refusal = key.mayBeSaved() ? `${rule}. ${MAY_BE_KEPT}` : rule;
-    key.settled();
-    return { kind: "changed", recipe, message: movedSince(shown, recipe) ?? refusal };
-  } catch (error) {
-    return { kind: "refused", errors: runFailure(error, shown, draft) };
+    throw error;
   }
 }
 

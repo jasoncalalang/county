@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.domain;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -47,6 +48,9 @@ public final class Paging {
 
   /** Purchase orders come by number, newest first. */
   public record PurchaseKey(long number) {}
+
+  /** What is to come comes by the day it is expected, null for none, then by number. */
+  public record ReceivingKey(LocalDate expectedOn, long number) {}
 
   /**
    * A page from the rows a query read with {@code limit + 1} as its limit. The extra row only says

@@ -21,6 +21,7 @@ public class StockLists {
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject StockLots lots;
+  @Inject ReceivingLists receiving;
   @Inject Tenants tenants;
 
   private static final String ROWS =
@@ -179,6 +180,7 @@ public class StockLists {
     var committed = levels.committed(tenant, variants);
     var inLots = lots.inLots(tenant, variants);
     var expired = lots.expired(tenant, variants, today);
+    var onOrder = receiving.onOrder(tenant, variants);
     return read.stream()
         .map(
             row -> {
@@ -190,7 +192,8 @@ public class StockLists {
                   (StockLevel) row[3],
                   committed.getOrDefault(variant.id, BigDecimal.ZERO),
                   inLots.getOrDefault(variant.id, BigDecimal.ZERO),
-                  expired.getOrDefault(variant.id, BigDecimal.ZERO));
+                  expired.getOrDefault(variant.id, BigDecimal.ZERO),
+                  onOrder.getOrDefault(variant.id, BigDecimal.ZERO));
             })
         .toList();
   }
@@ -202,7 +205,8 @@ public class StockLists {
       StockLevel level,
       BigDecimal committed,
       BigDecimal inLots,
-      BigDecimal expired) {
+      BigDecimal expired,
+      BigDecimal onOrder) {
     var available = StockRules.available(level.onHand, expired, committed);
     return new Results.StockRow(
         variant.id,
@@ -219,6 +223,7 @@ public class StockLists {
         available,
         level.reorderPoint,
         StockRules.low(
-            product.stockTracked, product.active, variant.active, level.reorderPoint, available));
+            product.stockTracked, product.active, variant.active, level.reorderPoint, available),
+        onOrder);
   }
 }

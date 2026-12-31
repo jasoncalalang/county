@@ -8,7 +8,9 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -115,6 +117,11 @@ final class Cursors {
         : Optional.empty();
   }
 
+  /** A day as the API writes one. */
+  private static Optional<LocalDate> day(JsonNode node) {
+    return node.isTextual() ? DayDeserializer.day(node.textValue()) : Optional.empty();
+  }
+
   static final Codec<Paging.ProductKey> PRODUCTS =
       new Codec<>(
           "p",
@@ -184,6 +191,22 @@ final class Cursors {
           1,
           key -> List.of(key.number()),
           parts -> id(parts.get(0)).map(Paging.PurchaseKey::new));
+
+  static final Codec<Paging.ReceivingKey> RECEIVING =
+      new Codec<>(
+          "rcv",
+          2,
+          key ->
+              Arrays.asList(
+                  key.expectedOn() == null ? null : key.expectedOn().toString(), key.number()),
+          parts ->
+              id(parts.get(1))
+                  .flatMap(
+                      number ->
+                          parts.get(0).isNull()
+                              ? Optional.of(new Paging.ReceivingKey(null, number))
+                              : day(parts.get(0))
+                                  .map(day -> new Paging.ReceivingKey(day, number))));
 
   /** The resellers have this letter too, with one part more: neither is read as the other. */
   static final Codec<Paging.RunKey> RUNS =

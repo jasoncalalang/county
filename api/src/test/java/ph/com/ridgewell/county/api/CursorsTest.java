@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDate;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,7 @@ import ph.com.ridgewell.county.domain.Paging.OrderKey;
 import ph.com.ridgewell.county.domain.Paging.ProductKey;
 import ph.com.ridgewell.county.domain.Paging.PurchaseKey;
 import ph.com.ridgewell.county.domain.Paging.QuoteKey;
+import ph.com.ridgewell.county.domain.Paging.ReceivingKey;
 import ph.com.ridgewell.county.domain.Paging.ResellerKey;
 import ph.com.ridgewell.county.domain.Paging.RunKey;
 
@@ -335,5 +337,41 @@ class CursorsTest {
             b64("[\"po\",51,52]"),
             b64("[\"po\"]")))
       assertEquals(Optional.empty(), Cursors.PURCHASE_ORDERS.decode(text), text);
+  }
+
+  // Plan PI14, V1
+  @Test
+  void theCursorOfWhatIsToComeHasADayOrNoneAndIsOfNoOtherList() {
+    var dated = new ReceivingKey(LocalDate.of(2027, 1, 5), 12);
+    var undated = new ReceivingKey(null, 12);
+    assertEquals("[\"rcv\",\"2027-01-05\",12]", unb64(Cursors.RECEIVING.encode(dated)));
+    assertEquals("[\"rcv\",null,12]", unb64(Cursors.RECEIVING.encode(undated)));
+    for (var key : List.of(dated, undated)) {
+      String text = Cursors.RECEIVING.encode(key);
+      assertEquals(Optional.of(key), Cursors.RECEIVING.decode(text));
+      for (var other :
+          List.of(
+              Cursors.PRODUCTS, Cursors.RESELLERS, Cursors.RUNS, Cursors.PURCHASE_ORDERS,
+              Cursors.ORDERS))
+        assertEquals(Optional.empty(), other.decode(text), text);
+    }
+    for (String text :
+        List.of(
+            Cursors.PRODUCTS.encode(new ProductKey(true, 12)),
+            Cursors.RESELLERS.encode(new ResellerKey("2027-01-05", 12)),
+            Cursors.RUNS.encode(new RunKey(12)),
+            Cursors.PURCHASE_ORDERS.encode(new PurchaseKey(12)),
+            b64("[\"rcv\",\"2027-02-30\",12]"),
+            b64("[\"rcv\",\"2027-1-5\",12]"),
+            b64("[\"rcv\",\"0000-01-05\",12]"),
+            b64("[\"rcv\",\"+12027-01-05\",12]"),
+            b64("[\"rcv\",[2027,1,5],12]"),
+            b64("[\"rcv\",5,12]"),
+            b64("[\"rcv\",\"\",12]"),
+            b64("[\"rcv\",null,0]"),
+            b64("[\"rcv\",null,\"12\"]"),
+            b64("[\"rcv\",null,12,13]"),
+            b64("[\"rcv\",12]")))
+      assertEquals(Optional.empty(), Cursors.RECEIVING.decode(text), text);
   }
 }

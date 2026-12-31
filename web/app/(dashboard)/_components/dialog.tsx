@@ -52,3 +52,18 @@ export function Dialog({
 export function DialogActions({ children }: { children: React.ReactNode }) {
   return <div className={ui.dialogActions}>{children}</div>;
 }
+
+/** A dialog with nothing to fill in: until what its form needs is read, or in the place of the form. */
+export function DialogNotice({ text, onClose, children }: { text: string; onClose: () => void; children?: React.ReactNode }) {
+  return (
+    <>
+      <p role="status">{text}</p>
+      {children}
+      <DialogActions>
+        <button type="button" className={ui.secondary} onClick={onClose}>
+          Close
+        </button>
+      </DialogActions>
+    </>
+  );
+}

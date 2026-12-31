@@ -22,7 +22,7 @@ export function amountProblem(value, { fractional }, least) {
 export const noStock = () => ({ levels: new Map(), movements: [], lots: [] });
 
 /** Stock over the fake's records. `db` reads them now, `about` is what the rest of the fake knows. */
-export function fakeStock(db, { send, problem, field, pageOf, now, today, actor, audit, resellerName, baseQuantity }) {
+export function fakeStock(db, { send, problem, field, pageOf, now, today, actor, audit, resellerName, baseQuantity, onOrder }) {
   const levelOf = (variantId) => {
     const { levels } = db().stock;
     if (!levels.has(variantId)) levels.set(variantId, { onHand: 0, reorderPoint: null });
@@ -43,15 +43,15 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     const available = three(onHand - expired - promised);
     const active = product.active && variant.active;
     const low = product.stockTracked && active && reorderPoint !== null && available <= reorderPoint;
-    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, expired, committed: promised, available, reorderPoint, low, lotsTracked: product.lotsTracked, withoutLot: three(onHand - lots.inLots(variant.id)) };
+    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, expired, committed: promised, available, onOrder: onOrder(variant.id), reorderPoint, low, lotsTracked: product.lotsTracked, withoutLot: three(onHand - lots.inLots(variant.id)) };
   }
   const productView = (p) => ({ productId: p.id, productName: p.name, tracked: p.stockTracked, lotsTracked: p.lotsTracked, unitName: p.unit, fractional: p.fractional, variants: p.variants.map((v) => rowOf(p, v)) });
 
   /** Makes a level hold `after`; a lot that the movement is of changes by the same. */
-  function move(variantId, { reason, after, note = "", order = null, run = null, key = null, lot = null }) {
+  function move(variantId, { reason, after, note = "", order = null, run = null, purchase = null, key = null, lot = null }) {
     const level = levelOf(variantId);
     const { movements } = db().stock;
-    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null, productionRunId: run?.id ?? null };
+    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null, productionRunId: run?.id ?? null, purchaseOrderId: purchase?.id ?? null, purchaseOrderNumber: purchase?.number ?? null, supplierName: purchase?.supplierName ?? null };
     level.onHand = after;
     if (lot) lot.onHand = movement.lotAfter = three(lot.onHand + movement.change);
     movements.push(movement);
@@ -205,6 +205,14 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     if (withoutLot > 0) take(withoutLot, null);
   }
 
+  /** How to add goods that a member did not enter by hand, to their lot when their product has lots; null once it has refused. */
+  function entering(res, variantId, { quantity, lotCode, expiresOn, at = "" }, why) {
+    const { stockTracked, lotsTracked } = productOf(variantId);
+    if (!stockTracked) return () => {};
+    const lot = lotsTracked ? lots.lotFor(res, variantId, lotCode, expiresOn, { code: `${at}lotCode`, expiresOn: `${at}expiresOn` }) : () => null;
+    return lot && ((more) => move(variantId, { ...why, ...more, after: three(levelOf(variantId).onHand + quantity), lot: lot() }));
+  }
+
   return {
     /** Whether the path is one of stock's. */
     owns: (path) => /^\/(stock|lots)(\/|$)/.test(path) || ORDER_LOTS.test(path) || /^\/products\/\d+\/(stock(-tracking\/|$)|lot-tracking\/)/.test(path),
@@ -232,13 +240,13 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     delivered(order) {
       for (const variantId of new Set(order.lines.map((l) => l.variantId))) takeFirst(variantId, holds(order, variantId), { reason: "delivered", order });
     },
-    /** How to add what a run made, to its lot when its product has lots; null once it has refused. */
-    made(res, variantId, { produced, lotCode, expiresOn }) {
-      const { stockTracked, lotsTracked } = productOf(variantId);
-      if (!stockTracked) return () => {};
-      const lot = lotsTracked ? lots.lotFor(res, variantId, lotCode, expiresOn, "lotCode") : () => null;
-      return lot && ((run) => move(variantId, { reason: "produced", after: three(levelOf(variantId).onHand + produced), run, lot: lot() }));
+    /** How to add what a run made, of the run once there is one. */
+    made(res, variantId, { produced: quantity, lotCode, expiresOn }) {
+      const enter = entering(res, variantId, { quantity, lotCode, expiresOn }, { reason: "produced" });
+      return enter && ((run) => enter({ run }));
     },
+    /** How to add what came for a purchase order. */
+    received: (res, variantId, goods, purchase) => entering(res, variantId, goods, { reason: "received", purchase }),
     used: (variantId, quantity, run) => takeFirst(variantId, quantity, { reason: "used", run }),
     /** The lines that want more of a tracked variant than is available, as the API names them; null when none does. */
     short(lines) {

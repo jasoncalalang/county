@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.SellingUnitRules;
 
@@ -25,6 +27,8 @@ public final class PurchaseInputs {
 
   private static final String CONTAINS =
       "Use a whole number from 1 to " + SellingUnitRules.MAX_CONTAINS;
+  private static final String RECEIVED =
+      "Use at most 9999999.999, with up to 3 decimal places";
   private static final String REVISION = "Use the revision that was read";
 
   /** A new supplier. Only its name is needed. */
@@ -136,5 +140,48 @@ public final class PurchaseInputs {
       long supplierId, LocalDate expectedOn, String note, List<PurchaseLine> lines) {
     return new Purchases.Draft(
         supplierId, expectedOn, note, lines.stream().map(PurchaseLine::toRequest).toList());
+  }
+
+  /** Goods that came for a purchase order, by a key that makes a second press of Save harmless. */
+  public record PurchaseReceipt(
+      @Schema(description = "The number of the supplier's delivery receipt")
+          @Size(max = 40)
+          @Storable
+          String reference,
+      @NotEmpty @Size(max = 100) List<@NotNull @Valid PurchaseReceiptLine> lines,
+      @NotNull UUID idempotencyKey) {
+    Purchases.Arrival toRequest() {
+      return new Purchases.Arrival(
+          reference, lines.stream().map(PurchaseReceiptLine::toRequest).toList(), idempotencyKey);
+    }
+  }
+
+  /**
+   * What came of one line into one lot, in the product's own unit, whose bounds {@code StockRules}
+   * has; {@code LotRules} says what names a lot.
+   */
+  public record PurchaseReceiptLine(
+      @NotNull @Positive Long lineId,
+      @NotNull @Digits(integer = 7, fraction = 3, message = RECEIVED) BigDecimal baseQuantity,
+      @Schema(description = "What was shown as received of this line before")
+          @NotNull
+          @DecimalMin("0")
+          @Digits(integer = 7, fraction = 3)
+          BigDecimal expectedReceived,
+      @Schema(nullable = true, description = "With lots, this or the date; without, neither")
+          @Size(max = LotRules.MAX_CODE)
+          @Storable
+          String lotCode,
+      @Schema(
+              implementation = String.class,
+              format = "date",
+              nullable = true,
+              description = "The last day it is good, null for none")
+          @JsonDeserialize(using = DayDeserializer.class)
+          LocalDate expiresOn) {
+    Purchases.ArrivedLine toRequest() {
+      return new Purchases.ArrivedLine(
+          lineId, baseQuantity, expectedReceived, LotRules.Identity.typed(lotCode, expiresOn));
+    }
   }
 }

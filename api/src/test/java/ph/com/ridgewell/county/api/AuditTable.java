@@ -27,6 +27,9 @@ final class AuditTable {
   /** Recorded elsewhere: the run names its user and its time, also when it moves no stock (PI13). */
   static final String PRODUCTION_RUN = "production run";
 
+  /** Recorded elsewhere: the receipt names its user and its time (PI14). */
+  static final String PURCHASE_RECEIPT = "purchase receipt";
+
   /** The operations that write an entry, and the actions each one writes. */
   static final Map<String, List<Action>> RECORDED = recorded();
 
@@ -112,6 +115,7 @@ final class AuditTable {
     rows.put("POST lots/{lotId}/removals", STOCK_MOVEMENT);
     rows.put("POST lots/{lotId}/counts", STOCK_MOVEMENT);
     rows.put("POST production-runs", PRODUCTION_RUN);
+    rows.put("POST receiving/{purchaseOrderId}/receipts", PURCHASE_RECEIPT);
     rows.put(
         "POST tenants",
         "creates the business: business.owner_user_id records who, and there is no log before it");

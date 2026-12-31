@@ -61,6 +61,8 @@ Each file is a story on its own owner, so tenants never share data.
   day with no orders takes of that lot, and the lot's page leads to both runs; another business gets a 404 and an empty list, and the reseller's page says nothing of it.
 - `purchasing.spec.ts`: suppliers and purchase orders (PI14 A). The owner adds a supplier, writes a draft of 10 Sack of 25 kg, saves 12 and orders it, which the product's unit then outlives (409); the next
   form is filled in by what was ordered; the purchase order is cancelled, and the Audit log names the supplier and "purchase order 1" and shows no number, address or cost. Another business is 404 to all of it and lists nothing.
+- `receiving.spec.ts`: receiving against a purchase order (PI14 B). Of 12 Sack of 25 kg, 4 come into a lot with the supplier's receipt number, after which the purchase order is not cancelled; then 8.5, which is more than was ordered
+  and closes it. The stock, the history of the variant and of the lot, and the owner's page say what came, of whom and who closed it. Another business is 404 to reading and receiving it and lists nothing.
 - `minimum-order.spec.ts`: the minimum order per product. The owner sets minimums from the Add product dialog and from a row
   on Products, the reseller's price list (JavaScript off) shows them, an order under one is refused with the reasons and makes
   no order, an order at it is placed, and a small top-up for the same delivery date is placed too. It places orders in real

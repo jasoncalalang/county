@@ -255,10 +255,29 @@ schema and every order, stock and total stays right. No statement is needed befo
 - A business set up meanwhile starts its purchase orders at number 1, as any other.
 - The audit log leaves out what was done to suppliers and purchase orders. It is there again after rolling forward.
 
-A purchase order moves no stock in this release: goods are received by hand on Stock, as before, and the purchase order is then closed.
+A purchase order moves no stock in the purchase orders release: goods are received by hand on Stock, as before, and the purchase order is then closed.
 Nothing has to be counted or mended after rolling forward. **A dashboard opened on the purchase orders release** says that purchase orders and suppliers are not
 available yet while the production runs release runs. One opened on the production runs release has no such tab until it is reloaded.
 Keep `V25__purchasing.sql` unchanged on `main` after a rollback.
+
+### Rolling back from the receiving release
+
+`V26__purchase_receipts.sql` adds two tables, a column that may be empty and a trigger on `purchase_order`, so the purchase orders release
+starts on its schema and every order, stock and total stays right. No statement is needed before the rollback. Until you roll forward again:
+
+- **What came of a purchase order cannot be recorded or read.** What was recorded stays as it is, and what it added to the stock too.
+- **Close, do not cancel, a purchase order of which goods came.** That release offers Cancel, and the database refuses it: the answer is a 500
+  and nothing changes. Close works.
+- **Goods received by hand on Stock do not lower what is still to come.** After rolling forward, close such a purchase order when all of it is in. Do not receive
+  those goods again.
+- The history of a variant says "Received" of what came of a supplier, without the supplier. What is on hand is right.
+
+What was received by hand meanwhile is the only thing to look at after rolling forward, as above; nothing has to be counted. The same holds for goods
+that came by hand before the receiving release was first out. **A dashboard opened on the receiving release** says that receiving is not available
+yet while the purchase orders release runs, and its purchase orders show no received figure, no receipt and nobody who closed them. One opened on the purchase orders
+release has no Receiving tab, and says "Received" of what came, until it is reloaded.
+After a rollback further back, to the production runs release, the section before this one holds as well.
+Keep `V26__purchase_receipts.sql` unchanged on `main` after a rollback.
 
 ### Backups and restore
 

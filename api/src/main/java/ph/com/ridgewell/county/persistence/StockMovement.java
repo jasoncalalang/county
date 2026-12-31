@@ -45,6 +45,10 @@ public class StockMovement extends PanacheEntityBase {
   @Column(name = "production_run_id")
   public Long productionRunId;
 
+  /** The receipt of a purchase order it came by, and null for what was received by hand. */
+  @Column(name = "purchase_receipt_id")
+  public Long purchaseReceiptId;
+
   @Column(name = "actor_user_id")
   public long actorUserId;
 

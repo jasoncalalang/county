@@ -66,7 +66,10 @@ final class AccessTable {
           "GET resellers",
           "POST resellers",
           "POST resellers/{id}/reissue-link",
-          "GET settings"
+          "GET settings",
+          "GET receiving",
+          "GET receiving/{purchaseOrderId}",
+          "POST receiving/{purchaseOrderId}/receipts"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {
@@ -212,6 +215,11 @@ final class AccessTable {
       case "POST purchase-orders" -> 
           "{\"supplierId\":1,\"lines\":[{\"variantId\":1,\"unitId\":1,\"contains\":1,"
               + "\"quantity\":10,\"cost\":5}],\"idempotencyKey\":\""
+              + UUID.randomUUID()
+              + "\"}";
+      case "POST receiving/{purchaseOrderId}/receipts" ->
+          "{\"lines\":[{\"lineId\":1,\"baseQuantity\":4,\"expectedReceived\":0}],"
+              + "\"idempotencyKey\":\""
               + UUID.randomUUID()
               + "\"}";
       case "POST purchase-orders/{id}/order" -> "{\"revision\":1}";

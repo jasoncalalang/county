@@ -9,7 +9,8 @@ import type {
   StockStartInput,
 } from "../api-types";
 import type { Verbs } from "./api";
-import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { sendSave, type Conflict } from "./conflicts";
+import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { stockName } from "./stock";
 
 // The forms that change stock on hand (plan PI11): what each reads and sends, the key a save keeps
@@ -220,15 +221,6 @@ export function stopTracking(api: StockApi, stock: ProductStockView): Promise<St
   });
 }
 
-/** What a conflict does to a dialog, by what it shows read again: never by the sentence of the refusal. */
-export interface Conflict<S> {
-  again: () => Promise<S>;
-  /** Why there is nothing left to save. */
-  over: (now: S) => string | null;
-  /** What moved of the figures the dialog showed. */
-  moved: (now: S) => string | null;
-}
-
 export const notTracked = ({ tracked, productName }: ProductStockView): string | null => (tracked ? null : `${productName} is no longer tracked.`);
 
 /** A dialog on one variant goes by what is on hand of it. */
@@ -248,25 +240,18 @@ export function onHandNow(shown: ProductStockView, now: ProductStockView, varian
 /** A figure that moved, and why a save may have been overtaken by it. */
 export const overtaken = (figure: string): string => `${figure}. It changed since you opened this, or an earlier save went through: check before saving again.`;
 
-/**
- * Sends a save. After a conflict what the dialog shows is read again and that decides: whether there
- * is something left to save, then a figure that moved. When none did the refusal is a rule, and its
- * own sentence is shown.
- */
-export async function save<T, S extends ProductStockView>(shown: S, send: () => Promise<T>, { again, over, moved }: Conflict<S>): Promise<StockSave<T, S>> {
-  let rule: string;
-  try {
-    return { kind: "saved", result: await send() };
-  } catch (error) {
-    if (!hasStatus(error, 409)) return { kind: "refused", errors: refusal(error, shown) };
-    rule = error.problem.detail ?? TRY_AGAIN;
-  }
-  try {
-    const now = await again();
-    const ended = over(now);
-    return ended ? { kind: "over", message: ended } : { kind: "changed", stock: now, message: moved(now) ?? rule };
-  } catch (error) {
-    return { kind: "refused", errors: refusal(error, shown) };
+/** Sends a save of a dialog on stock. */
+export async function save<T, S extends ProductStockView>(shown: S, send: () => Promise<T>, conflict: Conflict<S>): Promise<StockSave<T, S>> {
+  const outcome = await sendSave(send, conflict);
+  switch (outcome.kind) {
+    case "failed":
+      return { kind: "refused", errors: refusal(outcome.error, shown) };
+    case "changed":
+      return { kind: "changed", stock: outcome.now, message: outcome.message };
+    case "over":
+      return { kind: "over", message: outcome.message };
+    case "saved":
+      return outcome;
   }
 }
 

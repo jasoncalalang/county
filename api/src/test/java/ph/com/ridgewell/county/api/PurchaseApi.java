@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 
 import io.restassured.response.Response;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -136,5 +137,46 @@ final class PurchaseApi {
 
   static Response lastLines(long supplier) {
     return given().basePath("").get("/api/suppliers/" + supplier + "/last-lines");
+  }
+
+  /** What is still to come, with this query, such as {@code limit=2}. */
+  static Response receiving(String query) {
+    return given().basePath("").get("/api/receiving" + (query.isEmpty() ? "" : "?" + query));
+  }
+
+  /** This much of a line came, in the base unit, where the screen showed that much came before. */
+  static Map<String, Object> came(long line, String baseQuantity, String expectedReceived) {
+    Map<String, Object> came = new LinkedHashMap<>();
+    came.put("lineId", line);
+    came.put("baseQuantity", new BigDecimal(baseQuantity));
+    came.put("expectedReceived", new BigDecimal(expectedReceived));
+    return came;
+  }
+
+  /** The same into the lot this names, a day as its text; null for a field that is not sent. */
+  static Map<String, Object> inLot(Map<String, Object> came, String code, Object expiresOn) {
+    var coded = code == null ? came : with(came, "lotCode", code);
+    if (expiresOn == null) return coded;
+    return with(
+        coded, "expiresOn", expiresOn instanceof LocalDate day ? day.toString() : expiresOn);
+  }
+
+  /** A receipt of these lines, with a key of its own. */
+  @SafeVarargs
+  static Map<String, Object> receipt(Map<String, Object>... lines) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("reference", "DR 1042");
+    body.put("lines", List.of(lines));
+    body.put("idempotencyKey", UUID.randomUUID());
+    return body;
+  }
+
+  static Response receive(long order, Map<String, Object> body) {
+    return send("POST", "receiving/" + order + "/receipts", body);
+  }
+
+  /** What came and what is still to come of one purchase order. */
+  static Response toReceive(long order) {
+    return given().basePath("").get("/api/receiving/" + order);
   }
 }

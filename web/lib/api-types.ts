@@ -681,6 +681,8 @@ export interface StockRowView {
   committed: number;
   /** On hand less expired and committed. */
   available: number;
+  /** What is still to come on the purchase orders that are ordered. Absent from an API release before receiving. */
+  onOrder?: number;
   reorderPoint: number | null;
   low: boolean;
 }
@@ -721,6 +723,10 @@ export interface StockMovementView {
   lotExpiresOn?: string | null;
   /** The run that made it or used it, null for any other reason. Absent from an API release before runs. */
   productionRunId?: number | null;
+  /** The purchase order it was received for and who sold it, null for any other. All three are absent from an API release before receiving. */
+  purchaseOrderId?: number | null;
+  purchaseOrderNumber?: number | null;
+  supplierName?: string | null;
   actorName: string | null;
   actorRole: "owner" | "staff";
 }
@@ -919,6 +925,9 @@ export interface PurchaseOrderLineView {
   total: number;
   /** The quantity in the product's own unit. */
   baseQuantity: number;
+  /** How much of that came, and how much did not, never below 0. Both are absent from an API release before receiving. */
+  received?: number;
+  outstanding?: number;
 }
 
 /** What is ordered of a supplier. Only the owner reads one. */
@@ -930,7 +939,74 @@ export interface PurchaseOrderView extends PurchaseOrderRowView {
   orderedAt: string | null;
   /** When it was closed or cancelled. */
   closedAt: string | null;
+  /** Who did, or received the last of it. These and what came are absent from an API release before receiving. */
+  closedByName?: string | null;
+  closedByRole?: "owner" | "staff" | null;
+  progress?: PurchaseProgress;
   lines: PurchaseOrderLineView[];
+  /** Oldest first. */
+  receipts?: PurchaseReceiptView[];
+}
+
+/** How much of what was ordered came. */
+export type PurchaseProgress = "none" | "partly" | "fully";
+
+/** What is still to come, as its list says it: no cost and nothing of the supplier but the name. */
+export interface ReceivingRowView {
+  id: number;
+  number: number;
+  supplierName: string;
+  /** `yyyy-MM-dd`, or null for none. */
+  expectedOn: string | null;
+  progress: PurchaseProgress;
+}
+
+/** What was ordered of a variant and came, in the product's own unit. */
+export interface ReceivingLineView {
+  id: number;
+  variantId: number;
+  productId: number;
+  productName: string;
+  /** Empty for a product with one variant. */
+  variantLabel: string;
+  /** The unit it is bought in, and how much of the product's own unit one contains. */
+  unitName: string;
+  contains: number;
+  baseUnitName: string;
+  baseFractional: boolean;
+  ordered: number;
+  received: number;
+  /** Never below 0, also when more came than was ordered. */
+  outstanding: number;
+  /** Whether what is received goes into stock, and whether it names a lot. */
+  tracked: boolean;
+  lotsTracked: boolean;
+}
+
+/** Goods that came at one time, and who received them. */
+export interface PurchaseReceiptView {
+  id: number;
+  at: string;
+  /** The number of the supplier's delivery receipt, empty for none. */
+  reference: string;
+  actorName: string | null;
+  actorRole: "owner" | "staff";
+  lines: { lineId: number; baseQuantity: number; lotCode: string; expiresOn: string | null }[];
+}
+
+/** A purchase order as whoever receives it reads it: ordered, or closed by now. */
+export interface ReceivingView extends ReceivingRowView {
+  status: "ordered" | "closed";
+  lines: ReceivingLineView[];
+  /** Oldest first. */
+  receipts: PurchaseReceiptView[];
+}
+
+export interface PurchaseReceiptInput {
+  reference?: string;
+  /** In the product's own unit, each with what was shown as received of its line before. */
+  lines: { lineId: number; baseQuantity: number; expectedReceived: number; lotCode?: string; expiresOn?: string }[];
+  idempotencyKey: string;
 }
 
 /** How a variant was last bought of a supplier, on what was ordered or closed. */

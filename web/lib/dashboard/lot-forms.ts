@@ -11,6 +11,7 @@ import type {
 } from "../api-types";
 import { manilaDate } from "../format";
 import type { Verbs } from "./api";
+import type { Conflict } from "./conflicts";
 import { calendarDay, yearsAfter } from "./dates";
 import { beforeExpiry } from "./lots";
 import {
@@ -27,7 +28,6 @@ import {
   save,
   saveMovement,
   stockOf,
-  type Conflict,
   type Read,
   type SaveKey,
   type StockErrors,
@@ -57,10 +57,13 @@ function dateError(typed: string, unfinished: boolean, now: Date): string | null
   return typed < EARLIEST || typed > yearsAfter(manilaDate(now), YEARS_AHEAD) ? "Check the year." : null;
 }
 
+/** What a field of a lot is called: with the line it is of, in a form that has several. */
+export const lotField = (name: "code" | "expiresOn", line?: number): string => (line === undefined ? name : `${name}-${line}`);
+
 /** What names a lot: a code, a date or both. A browser reads a date typed in part as no date: `unfinishedDate` says that it is one. */
-export function readCorrectForm(data: FormData, now: Date, unfinishedDate = false): Read<LotCorrectionInput> {
-  const code = field(data, "code");
-  const expiresOn = field(data, "expiresOn");
+export function readCorrectForm(data: FormData, now: Date, unfinishedDate = false, line?: number): Read<LotCorrectionInput> {
+  const code = field(data, lotField("code", line));
+  const expiresOn = field(data, lotField("expiresOn", line));
   const errors: StockErrors = {};
   if (code.length > MAX_CODE) errors.code = `Use ${MAX_CODE} characters or fewer.`;
   const wrong = dateError(expiresOn, unfinishedDate, now);

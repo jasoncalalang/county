@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.Paging;
@@ -11,6 +12,7 @@ import ph.com.ridgewell.county.domain.PurchaseRules;
 import ph.com.ridgewell.county.domain.Purchases;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.Role;
 import ph.com.ridgewell.county.domain.Wire;
 
 /** What is read of the suppliers and of what is ordered of them (plan PI14). It locks nothing. */
@@ -34,6 +36,7 @@ public class PurchaseLists {
 
   private static final int MAX_LAST_LINES = 200;
 
+  @Inject ReceivingLists receiving;
   @Inject Tenants tenants;
 
   /** Every supplier of the business, retired ones too, by name; there are few enough for one list. */
@@ -132,7 +135,7 @@ public class PurchaseLists {
   }
 
   /** A purchase order as it is stored, with its lines in the order they were sent. */
-  static Purchases.Order stored(PurchaseOrder order) {
+  Purchases.Order stored(PurchaseOrder order) {
     return order(
         order,
         Supplier.<Supplier>findById(order.supplierId).name,
@@ -141,7 +144,9 @@ public class PurchaseLists {
   }
 
   /** A purchase order with its lines; the supplier's name of now stands until one is captured. */
-  static Purchases.Order order(PurchaseOrder o, String supplierName, List<PurchaseOrderLine> lines) {
+  private Purchases.Order order(
+      PurchaseOrder o, String supplierName, List<PurchaseOrderLine> lines) {
+    var received = receiving.received(o.tenantId, List.of(o.id));
     return new Purchases.Order(
         o.id,
         o.number,
@@ -154,11 +159,22 @@ public class PurchaseLists {
         o.total,
         o.createdAt,
         o.orderedAt,
-        o.closedAt,
-        lines.stream().map(PurchaseLists::line).toList());
+        closed(o),
+        ReceivingLists.progress(lines, received),
+        lines.stream().map(line -> line(line, ReceivingLists.of(line, received))).toList(),
+        receiving.receipts(o));
   }
 
-  private static Purchases.OrderLine line(PurchaseOrderLine l) {
+  private static Purchases.Closed closed(PurchaseOrder order) {
+    if (order.closedByUserId == null) return null;
+    long owner = Business.<Business>findById(order.tenantId).ownerUserId;
+    return new Purchases.Closed(
+        order.closedAt,
+        AppUser.<AppUser>findById(order.closedByUserId).displayName,
+        order.closedByUserId == owner ? Role.OWNER : Role.STAFF);
+  }
+
+  private static Purchases.OrderLine line(PurchaseOrderLine l, BigDecimal received) {
     return new Purchases.OrderLine(
         l.id,
         l.variantId,
@@ -172,6 +188,8 @@ public class PurchaseLists {
         l.quantity,
         l.cost,
         l.total,
-        l.baseQuantity);
+        l.baseQuantity,
+        received,
+        PurchaseRules.outstanding(l.baseQuantity, received));
   }
 }

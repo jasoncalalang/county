@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.api;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.PurchaseApi.came;
+import static ph.com.ridgewell.county.api.PurchaseApi.receipt;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -18,7 +20,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** Suppliers and purchase orders across tenants (plan PI14, I1). */
+/** Suppliers, purchase orders and what came of them across tenants (plan PI14, I1 and I2). */
 @QuarkusTest
 class PurchaseIsolationTest {
   @Inject AgroalDataSource source;
@@ -59,7 +61,15 @@ class PurchaseIsolationTest {
     try (Connection c = source.getConnection()) {
       List<Object> stored = new ArrayList<>();
       for (String table :
-          List.of("supplier", "purchase_order", "purchase_order_line", "audit_entry"))
+          List.of(
+              "supplier",
+              "purchase_order",
+              "purchase_order_line",
+              "purchase_receipt",
+              "purchase_receipt_line",
+              "stock_level",
+              "stock_movement",
+              "audit_entry"))
         stored.addAll(
             TestSql.rows(
                 c,
@@ -279,5 +289,100 @@ class PurchaseIsolationTest {
         .statusCode(200)
         .body("items.action", contains("purchase_order_ordered"))
         .body("items.purchaseOrderNumber", contains(1));
+  }
+
+  // I2
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-to-come",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-to-come")})
+  void whatIsToComeToAnotherBusinessIsNotRead() throws SQLException {
+    var b = buyer("purchase-iso-to-come", "Acme");
+    long ofA = ordered(another());
+    long ofB = ordered(b);
+    notFound(PurchaseApi.toReceive(ofA));
+    PurchaseApi.toReceive(ofB).then().statusCode(200).body("supplierName", is("Acme"));
+    PurchaseApi.receiving("")
+        .then()
+        .statusCode(200)
+        .body("items.id", contains((int) ofB))
+        .body("items.supplierName", contains("Acme"));
+  }
+
+  // I2 and C11
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-receive",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-receive")})
+  void nothingIsReceivedForAnotherBusinessNorOfALineOfTheirs() throws SQLException {
+    var a = another();
+    var b = buyer("purchase-iso-receive", "Acme");
+    long ofA = ordered(a);
+    long ofB = ordered(b);
+    long lineOfA;
+    long lineOfB;
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, a.shop().small(), "0");
+      StockShop.track(c, b.shop().small(), "0");
+      lineOfA = PurchaseFixtures.lineOf(c, ofA);
+      lineOfB = PurchaseFixtures.lineOf(c, ofB);
+    }
+    var before = List.of(stored(a), stored(b));
+    notFound(PurchaseApi.receive(ofA, receipt(came(lineOfA, "4", "0"))));
+    notFound(PurchaseApi.receive(ofA, receipt(came(lineOfB, "4", "0"))));
+    notFound(PurchaseApi.receive(ofB, receipt(came(lineOfA, "4", "0"))));
+    notFound(PurchaseApi.receive(ofB, receipt(came(lineOfB, "4", "0"), came(lineOfA, "4", "0"))));
+    assertEquals(before, List.of(stored(a), stored(b)));
+    PurchaseApi.receive(ofB, receipt(came(lineOfB, "4", "0"))).then().statusCode(201);
+  }
+
+  // I2, against T7
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-key")})
+  void aKeyThatAnotherBusinessReceivedWithIsNotSpentHere() throws SQLException {
+    var a = another();
+    var b = buyer("purchase-iso-key", "Acme");
+    long ofB = ordered(b);
+    Object keyOfA;
+    long lineOfB;
+    try (Connection c = source.getConnection()) {
+      long lineOfA = PurchaseFixtures.lineOf(c, ordered(a));
+      long receipt =
+          PurchaseFixtures.receipt(c, lineOfA, AuditRows.owner(c, a.shop().tenant()), "4");
+      keyOfA =
+          TestSql.one(c, "SELECT idempotency_key FROM purchase_receipt WHERE id = ?", receipt)
+              .get("idempotency_key");
+      lineOfB = PurchaseFixtures.lineOf(c, ofB);
+    }
+    var before = stored(a);
+    var body = PurchaseApi.with(receipt(came(lineOfB, "4", "0")), "idempotencyKey", keyOfA);
+    PurchaseApi.receive(ofB, body)
+        .then()
+        .statusCode(201)
+        .body("id", is((int) ofB))
+        .body("receipts.lines.lineId", contains(contains((int) lineOfB)));
+    assertEquals(before, stored(a));
+  }
+
+  // O1
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-on-order",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-on-order")})
+  void whatAnotherBusinessOrderedIsNotOnOrder() throws SQLException {
+    var b = buyer("purchase-iso-on-order", "Acme");
+    ordered(another());
+    try (Connection c = source.getConnection()) {
+      StockShop.track(c, b.shop().small(), "0");
+    }
+    StockApi.list("").then().statusCode(200).body("items.onOrder", contains(0, 0));
+    ordered(b);
+    StockApi.list("").then().body("items.onOrder", contains(10, 0));
   }
 }

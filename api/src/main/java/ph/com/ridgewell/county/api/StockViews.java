@@ -33,7 +33,8 @@ final class StockViews {
         Quantity.wire(r.committed()),
         Quantity.wire(r.available()),
         r.reorderPoint() == null ? null : Quantity.wire(r.reorderPoint()),
-        r.low());
+        r.low(),
+        Quantity.wire(r.onOrder()));
   }
 
   static Views.StockChange change(Results.StockChange c) {
@@ -55,6 +56,9 @@ final class StockViews {
         m.lotCode(),
         m.lotExpiresOn() == null ? null : m.lotExpiresOn().toString(),
         m.productionRunId(),
+        m.purchaseOrderId(),
+        m.purchaseOrderNumber(),
+        m.supplierName(),
         m.actorName(),
         m.actorRole().wire());
   }

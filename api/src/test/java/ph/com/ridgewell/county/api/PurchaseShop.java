@@ -41,7 +41,16 @@ record PurchaseShop(
   List<Object> stored(Connection c) throws SQLException {
     List<Object> stored = new ArrayList<>();
     for (String table :
-        List.of("supplier", "purchase_order", "purchase_order_line", "audit_entry"))
+        List.of(
+            "supplier",
+            "purchase_order",
+            "purchase_order_line",
+            "purchase_receipt",
+            "purchase_receipt_line",
+            "stock_level",
+            "stock_lot",
+            "stock_movement",
+            "audit_entry"))
       stored.addAll(
           TestSql.rows(c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", tenant()));
     stored.add(

@@ -18,6 +18,16 @@ describe("a variant's figures", () => {
     expect(stockFigures({ onHand: 20, expired: 0, committed: 6, available: 14 })).toBe("20 on hand, 6 promised, 14 available");
   });
 
+  // Plan PI14, W8 and W9: an API release before receiving says nothing of what is on order.
+  it("say what is on order, and nothing of it when nothing is", () => {
+    const figures = { onHand: 12, committed: 5, available: 7 };
+    expect(stockFigures({ ...figures, onOrder: 8 })).toBe("12 on hand, 5 promised, 7 available, 8 on order");
+    expect(stockFigures({ ...figures, onOrder: 0.125 })).toBe("12 on hand, 5 promised, 7 available, 0.125 on order");
+    expect(stockFigures({ onHand: 3, committed: 7, available: -4, onOrder: 10 })).toBe("3 on hand, 7 promised, short by 4, 10 on order");
+    expect(stockFigures({ ...figures, onOrder: 0 })).toBe("12 on hand, 5 promised, 7 available");
+    expect(stockFigures(figures)).toBe("12 on hand, 5 promised, 7 available");
+  });
+
   it("say how much is short when more is promised or gone than there was", () => {
     expect(stockFigures({ onHand: 3, committed: 7, available: -4 })).toBe("3 on hand, 7 promised, short by 4");
     expect(stockFigures({ onHand: -3, committed: 0, available: -3 })).toBe("-3 on hand, 0 promised, short by 3");
@@ -109,6 +119,16 @@ describe("a line of the history", () => {
     expect(movement({ reason: "delivered" }).run).toBeNull();
   });
 
+  // Plan PI14, W8
+  it("says of whom goods were received and for which purchase order, and nothing more of goods entered by hand", () => {
+    const from = (supplierName: string) => movement({ purchaseOrderId: 7, purchaseOrderNumber: 12, supplierName }).what;
+    expect(from("Acme")).toBe("Received from Acme, purchase order 12");
+    // A direction control in the name would turn round the number after it.
+    expect(from("\u202EemcA\u2066")).toBe("Received from emcA, purchase order 12");
+    expect(movement({ purchaseOrderId: null, purchaseOrderNumber: null, supplierName: null }).what).toBe("Received");
+    expect(movement({}).what).toBe("Received");
+  });
+
   it("says what moved the stock and which way", () => {
     const said = (reason: string, change: number) => {
       const line = movement({ reason, change });
@@ -174,17 +194,18 @@ describe("the tabs of Stock", () => {
   const current = (pathname: string) => stockTabs(true, pathname).filter((tab) => tab.current).map(({ label }) => label);
 
   it("are of the owner and of staff", () => {
-    expect(labels(true)).toEqual(["On hand", "Expiring", "Purchase orders"]);
-    expect(labels(false)).toEqual(["On hand", "Expiring"]);
+    expect(labels(true)).toEqual(["On hand", "Expiring", "Receiving", "Purchase orders"]);
+    expect(labels(false)).toEqual(["On hand", "Expiring", "Receiving"]);
   });
 
   it("lead to the pages", () => {
-    expect(stockTabs(true, "/stock").map(({ href }) => href)).toEqual(["/stock", "/stock/expiring", "/stock/purchase-orders"]);
+    expect(stockTabs(true, "/stock").map(({ href }) => href)).toEqual(["/stock", "/stock/expiring", "/stock/receiving", "/stock/purchase-orders"]);
   });
 
   it("mark the one a page is under", () => {
     expect(current("/stock")).toEqual(["On hand"]);
     expect(current("/stock/expiring")).toEqual(["Expiring"]);
+    expect(current("/stock/receiving")).toEqual(["Receiving"]);
     for (const path of ["/stock/purchase-orders", "/stock/purchase-orders/new", "/stock/purchase-orders/12", "/stock/suppliers"]) {
       expect(current(path)).toEqual(["Purchase orders"]);
     }

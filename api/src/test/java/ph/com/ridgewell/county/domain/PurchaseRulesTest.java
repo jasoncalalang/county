@@ -15,9 +15,11 @@ import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import ph.com.ridgewell.county.domain.PurchaseRules.Arrived;
+import ph.com.ridgewell.county.domain.PurchaseRules.Progress;
 import ph.com.ridgewell.county.domain.PurchaseRules.Status;
 
-/** What the business buys (plan PI14, R1 and R2). */
+/** What the business buys (plan PI14, R1 to R4). */
 class PurchaseRulesTest {
   private static final boolean WHOLE = false;
   private static final boolean FRACTIONAL = true;
@@ -87,7 +89,19 @@ class PurchaseRulesTest {
             Status.ORDERED, "cancelled",
             Status.CLOSED, "This purchase order is now closed",
             Status.CANCELLED, "This purchase order is now cancelled"),
-        moves(PurchaseRules::cancelled));
+        moves(current -> PurchaseRules.cancelled(current, false)));
+  }
+
+  // R4
+  @Test
+  void whatSomethingWasReceivedOfIsClosedAndNotCancelled() {
+    assertEquals(
+        Map.of(
+            Status.DRAFT, "cancelled",
+            Status.ORDERED, "Goods were received: close it instead",
+            Status.CLOSED, "This purchase order is now closed",
+            Status.CANCELLED, "This purchase order is now cancelled"),
+        moves(current -> PurchaseRules.cancelled(current, true)));
   }
 
   // R2
@@ -184,5 +198,53 @@ class PurchaseRulesTest {
           "This purchase order is now " + late.wire(),
           assertThrows(IllegalArgumentException.class, () -> PurchaseRules.edited(late))
               .getMessage());
+  }
+
+  private static Arrived arrived(String ordered, String received) {
+    return new Arrived(d(ordered), d(received));
+  }
+
+  // Plan PI14, R3
+  @Test
+  void whatIsStillToComeIsNeverLessThanNothing() {
+    assertEquals(0, d("250").compareTo(PurchaseRules.outstanding(d("250.000"), d("0"))));
+    assertEquals(0, d("149.5").compareTo(PurchaseRules.outstanding(d("250"), d("100.5"))));
+    for (String enough : new String[] {"250", "250.000", "262"})
+      assertEquals(
+          0, BigDecimal.ZERO.compareTo(PurchaseRules.outstanding(d("250"), d(enough))), enough);
+  }
+
+  // Plan PI14, R3
+  @Test
+  void aPurchaseOrderIsReceivedNotAtAllInPartOrInFull() {
+    assertEquals(
+        List.of("none", "partly", "fully"),
+        Arrays.stream(Progress.values()).map(Progress::wire).toList());
+    assertEquals(
+        Progress.NONE, PurchaseRules.progress(List.of(arrived("250", "0"), arrived("5", "0"))));
+    for (var partly :
+        List.of(
+            List.of(arrived("250", "100")),
+            List.of(arrived("250", "250"), arrived("5", "0")),
+            List.of(arrived("250", "900"), arrived("5", "4.999"))))
+      assertEquals(Progress.PARTLY, PurchaseRules.progress(partly), partly.toString());
+    for (var fully :
+        List.of(
+            List.of(arrived("250.000", "250")),
+            List.of(arrived("250", "262"), arrived("5", "5"))))
+      assertEquals(Progress.FULLY, PurchaseRules.progress(fully), fully.toString());
+  }
+
+  // Plan PI14, R3
+  @Test
+  void onlyAnOrderedOneIsReceivedAndTheLastOfItClosesIt() {
+    for (boolean complete : new boolean[] {false, true})
+      assertEquals(
+          Map.of(
+              Status.DRAFT, "This purchase order is now draft",
+              Status.ORDERED, complete ? "closed" : "ordered",
+              Status.CLOSED, "This purchase order is now closed",
+              Status.CANCELLED, "This purchase order is now cancelled"),
+          moves(current -> PurchaseRules.received(current, complete)));
   }
 }

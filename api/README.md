@@ -80,7 +80,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 44 operations are `MEMBER` (the owner or a staff member of the business); 57 are `OWNER` only (the 11 before staff,
+verified token; 47 operations are `MEMBER` (the owner or a staff member of the business); 57 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -132,7 +132,7 @@ one row per field with its value before and after as text (at most 80 characters
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
 replayed import records nothing.
 Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. Nor is stock received, removed, counted or sorted into a lot: a
-`stock_movement` names its own. The entry is
+`stock_movement` names its own, and so does a receipt of a purchase order, also when it closes the purchase order. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
 action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller, quote, unit, selling
@@ -510,7 +510,7 @@ when 60 were made for a date leaves `made` 96 and `left` 0 there, whatever is co
 Deploy note: V24 is expand-only, and the recipes release starts on it, see `deploy/README.md`, "Rolling back from the production runs release". Keep `V24__production_runs.sql` unchanged on `main`.
 
 Purchasing (PI14 PR A; V25 `supplier`, `purchase_order`, `purchase_order_line`, `business.next_purchase_number`): who the business buys from and what it orders of them. The eleven operations are
-`OWNER` only, in `OwnerSupplierResource` and `OwnerPurchaseOrderResource`; staff are 403. Nothing here moves stock, and county sends nothing to a supplier: the dashboard prints a purchase order or copies it as text.
+`OWNER` only, in `OwnerSupplierResource` and `OwnerPurchaseOrderResource`; staff are 403. None of the eleven moves stock, and county sends nothing to a supplier: the dashboard prints a purchase order or copies it as text.
 A supplier is `{name, contactName, mobile, email, address, note}`, of which only the name is needed: a name of at most 80 characters, which no other active supplier has in any case (409 "An active supplier already has this name"), a Philippine
 mobile number, a plain email address, and an address and a note of at most 200. What is left out or null is none; an empty `mobile` or `email` is a 422. A business has at most 200, retired ones counted (409). `GET /suppliers` answers all of them
 by name, retired ones too; `PUT /suppliers/{id}` takes the whole of one and `active`, which keeps the stored state when it is left out. A retired one takes no new purchase order and keeps those it has. No refusal repeats what was typed, and neither a mobile nor an email is logged.
@@ -519,9 +519,24 @@ for sale or not. A line is bought in an active unit of the business, or in the p
 counted whole. `quantity` is 0.001 to 9999, whole where the unit is, and `cost` is 0 or more, for one of that unit, with up to 2 decimals. A line's total is rounded half up and the order's is their sum, at most 9,999,999,999.99. `expectedOn` is none, or from a year back to two years ahead.
 The names, units and figures of the lines are kept as they were when the draft was last saved. The key sent again is **200, not 201**, with the purchase order as it is now, whatever the body says: the client compares them, since later figures under a used key are not saved.
 `PUT /purchase-orders/{id}` replaces the whole of a draft and raises its `revision`; the last save wins. `POST .../order` takes `{revision}`, the one the owner was shown, and is 409 when the draft was saved since or its supplier is retired. From then on nothing of it changes. `POST .../close` ends an
-ordered one, `POST .../cancel` a draft or an ordered one, and its number is not used again; every other move is 409 "This purchase order is now ..." and changes nothing.
+ordered one, also when only part of it came, `POST .../cancel` a draft or an ordered one of which nothing came (409 "Goods were received: close it instead"), and its number is not used again; every other move is 409 "This purchase order is now ..." and changes nothing.
 `GET /purchase-orders?limit=&after=&status=` has them newest first, without lines. `GET /suppliers/{id}/last-lines` has, for each variant, its unit, content and cost on the newest purchase order of that supplier that is ordered or closed, at most 200, to fill in the next one.
 Deploy note: V25 is expand-only, and the production runs release starts on it, see `deploy/README.md`, "Rolling back from the purchase orders release". Keep `V25__purchasing.sql` unchanged on `main`.
+
+Receiving (PI14 PR B; V26 `purchase_receipt`, `purchase_receipt_line`, `stock_movement.purchase_receipt_id`): what came of what was ordered, in parts and by lot, append-only. Its three operations are in
+`OwnerReceivingResource`, for every member of the business and not in the audit log: a receipt names who wrote it down. None of them answers a cost, a total, the note of a purchase order or how to reach a supplier, whose name is all they say.
+`GET /receiving?limit=&after=` has what is ordered and not closed, by the day it is expected and those with none last, each with its `progress`: `none`, `partly` or `fully`. `GET /receiving/{id}` has one that is ordered or closed, with
+`ordered`, `received` and `outstanding` of each line in the product's own unit, whether the product is `tracked` and `lotsTracked`, and its receipts, the first one first. A draft, a cancelled one and another business's are 404. `outstanding` is never below 0.
+`POST /receiving/{id}/receipts` takes `{reference, lines: [{lineId, baseQuantity, expectedReceived, lotCode, expiresOn}], idempotencyKey}` and answers 201 with the purchase order as `GET /receiving/{id}` has it. `reference` is the number of the supplier's delivery
+receipt, at most 40 characters. `lines` has 1 to 100: a line of the purchase order comes once for each lot, and twice with one lot is a 422 on `lines[i].lineId`; a line of another purchase order is 404. `baseQuantity` is above 0, under the rules of an adjustment, and may be more than was
+ordered: it is received as it came. `expectedReceived` is what was shown as received of the line, and when that is not so any more it is 409 ("Goods were received meanwhile"), so what two people unpack together is not counted twice.
+Of a product whose stock is tracked, what came is added by a `received` movement for each lot, and of any other it is only written down. With lots, a line needs `lotCode` or `expiresOn` (422 on `lines[i].lotCode`), under the rules and the cap of 50 lots of a receipt by hand (409); a product without
+lots refuses either. A refusal of one line refuses all of the receipt, and nothing is written. The receipt after which nothing is outstanding closes the purchase order, and one that is not `ordered` is 409. The key sent again with the same receipt is 200 with the purchase order as it is now, whatever became of it;
+with anything else it is 409 ("Idempotency key already used"), and the key is read before every other refusal but a 422 of the body by itself and the 404 of the purchase order. No receipt is changed or removed: a count mends the stock after a mistake.
+The owner's `GET /purchase-orders/{id}` says the same with `progress`, `receipts` and each line's `received` and `outstanding`, and who closed it (`closedByName`, `closedByRole`): the owner, or whoever received the last of it.
+A movement of a receipt has `purchaseOrderId`, `purchaseOrderNumber` and `supplierName`, in the history of the variant and of the lot, so a recall goes back to the supplier. `onOrder` of a stock row is what is outstanding of the variant on ordered purchase orders, worked out and never stored. It is not `available`, and no order
+is taken for it. What is received by hand on Stock lowers nothing of a purchase order.
+Deploy note: V26 is expand-only, and the purchase orders release starts on it, see `deploy/README.md`, "Rolling back from the receiving release". Keep `V26__purchase_receipts.sql` unchanged on `main`.
 
 Minimum order (PI2 PR A, PD9, V10): a product's `minOrderQuantity` is 0 to 9999 with up to three decimals, and 0, the default,
 means none. It is on `POST`/`PUT /products` and `ProductView`; a fraction where the product's unit takes none is a 422 on
@@ -741,7 +756,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      are held so that neither the unit nor the name of one changes until the line is stored. Ordering, closing and cancelling lock the
      purchase order alone; saving a draft holds the products of its new lines for sharing, by ascending id, and then the purchase order. Of
      two at once the second reads what the first made of it and is refused. Receiving holds the products of what came for sharing, by ascending id,
-     then the purchase order, and then the levels of what is tracked of them, by ascending id: what is tracked and what was received are read under those locks; `purchase_receipt` and its lines are not a lock target: they are inserted under those locks and never changed. `purchase_order_line` is not a lock target:
+     then the purchase order, and then the levels of what is tracked of them, by ascending id: what is tracked and what was received are
+     read under those locks. `purchase_receipt` and its lines are not a lock target: they are inserted under those locks and never
+     changed. `purchase_order_line` is not a lock target:
      it is written under the lock of its purchase order. Nor is `supplier`: adding and saving one take the business for writing and
      nothing else, as its units do, so two at once cannot both take the last of the 200 places or one name twice. A supplier may be
      retired while a purchase order that names it is written: a retired supplier keeps its purchase orders.

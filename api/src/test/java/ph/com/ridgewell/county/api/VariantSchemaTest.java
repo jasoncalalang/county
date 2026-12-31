@@ -171,7 +171,10 @@ class VariantSchemaTest {
                   + " AND proname IN "
                   + NAMED));
       assertEquals(
-          List.of("discrepancy_line discrepancy_line_append_only O"),
+          List.of(
+              "business business_calendar_to_branch O",
+              "business business_first_branch O",
+              "discrepancy_line discrepancy_line_append_only O"),
           values(
               c,
               "SELECT t.tgrelid::regclass || ' ' || t.tgname || ' ' || t.tgenabled::text AS v FROM"

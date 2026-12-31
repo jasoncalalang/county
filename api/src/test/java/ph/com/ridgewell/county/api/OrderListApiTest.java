@@ -521,4 +521,103 @@ class OrderListApiTest {
     // The table is still there.
     assertEquals(9, page(null, null, 50, null).numbers().size());
   }
+
+  // Plan PI15, C-O1
+  @Test
+  @TestSecurity(
+      user = "order-list-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-list-branch")})
+  void theListIsOfOneBranchWhenOneIsNamedAndEachOrderSaysWhereItIs() throws SQLException {
+    LocalDate day = LocalDate.of(2026, 12, 4);
+    long tenant;
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "order-list-branch");
+      main = BranchFixtures.first(c, tenant);
+      cebu = BranchFixtures.cebu(c, tenant);
+      long product = ListFixtures.product(c, tenant, "Hamonado");
+      long rosa = ListFixtures.reseller(c, tenant, "Aling Rosa").id();
+      for (int number = 1; number <= 6; number++) {
+        long order =
+            ListFixtures.order(
+                c,
+                tenant,
+                rosa,
+                product,
+                number,
+                number == 6 ? "confirmed" : "placed",
+                number == 5 ? day.plusDays(1) : day,
+                "10.00");
+        if (number % 2 == 1) BranchFixtures.at(c, "sales_order", order, cebu);
+      }
+      BranchFixtures.close(c, cebu);
+    }
+    assertEquals(
+        List.of("5 cebu", "4 main", "3 cebu", "2 main", "1 cebu", "6 main"),
+        places(orders(""), main, cebu));
+    assertEquals(
+        List.of("5 cebu", "3 cebu", "1 cebu"), places(orders("?branchId=" + cebu), main, cebu));
+    assertEquals(
+        List.of("4 main", "2 main", "6 main"), places(orders("?branchId=" + main), main, cebu));
+    // Beside the other filters, and from page to page.
+    assertEquals(
+        List.of("4 main", "2 main"),
+        places(orders("?status=placed&branchId=" + main), main, cebu));
+    assertEquals(
+        List.of("3 cebu"),
+        places(orders("?q=%233&date=" + day + "&branchId=" + cebu), main, cebu));
+    assertEquals(List.of(), places(orders("?q=%233&branchId=" + main), main, cebu));
+    Response first = orders("?limit=2&branchId=" + cebu);
+    assertEquals(List.of("5 cebu", "3 cebu"), places(first, main, cebu));
+    Response last = orders("?limit=2&branchId=" + cebu + "&after=" + first.path("nextCursor"));
+    assertEquals(List.of("1 cebu"), places(last, main, cebu));
+    assertNull(last.path("nextCursor"));
+  }
+
+  private static Response orders(String query) {
+    return given().basePath("").urlEncodingEnabled(false).get("/api/orders" + query);
+  }
+
+  /** The orders of a page as {@code "number branch"}. */
+  private static List<String> places(Response page, long main, long cebu) {
+    JsonPath json = page.then().statusCode(200).extract().jsonPath();
+    List<String> places = new ArrayList<>();
+    for (int i = 0; i < json.getList("items").size(); i++) {
+      Object at = json.get("items[" + i + "].branchId");
+      String where =
+          at instanceof Number id && id.longValue() == main
+              ? "main"
+              : at instanceof Number other && other.longValue() == cebu ? "cebu" : "" + at;
+      places.add(json.get("items[" + i + "].number") + " " + where);
+    }
+    return places;
+  }
+
+  // Plan PI15, C-O1
+  @Test
+  @TestSecurity(
+      user = "order-says-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-says-branch")})
+  void whateverTheOwnerDoesToAnOrderIsAnsweredWithItsBranch() throws SQLException {
+    long cebu;
+    long placed;
+    long other;
+    try (Connection c = source.getConnection()) {
+      var s = StockShop.make(c, "order-says-branch");
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      placed = s.order(c, "placed", StockShop.line(s.smallPack(), "1"));
+      other = s.order(c, "placed", StockShop.line(s.smallPack(), "1"));
+      for (long order : new long[] {placed, other})
+        BranchFixtures.at(c, "sales_order", order, cebu);
+    }
+    List<Object> branches = new ArrayList<>();
+    branches.add(given().basePath("").get("/api/orders/" + placed).path("branchId"));
+    for (String action : List.of("confirm", "deliver", "mark-paid"))
+      branches.add(StockApi.onOrder(placed, action).then().statusCode(200).extract().path("branchId"));
+    branches.add(StockApi.onOrder(other, "cancel").then().statusCode(200).extract().path("branchId"));
+    assertEquals(java.util.Collections.nCopies(5, (Object) Math.toIntExact(cebu)), branches);
+  }
 }

@@ -284,4 +284,41 @@ class OrderCountsApiTest {
     counts("?date=" + D1).then().body("earliestOpenDeliveryDate", nullValue());
     counts("").then().body("earliestOpenDeliveryDate", is(D2.toString()));
   }
+
+  // Plan PI15, C-O1
+  @Test
+  @TestSecurity(
+      user = "counts-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "counts-branch")})
+  void aBranchsCountsAreOfItsOwnOrdersAClosedOneToo() throws SQLException {
+    Shop s = shop("counts-branch");
+    order(s, 1, "placed", D1, "100.50");
+    long first = order(s, 2, "placed", D2, "200.25");
+    long second = order(s, 3, "confirmed", D3, "300.00");
+    long third = order(s, 4, "delivered", D2, "10.00");
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, s.tenant());
+      cebu = BranchFixtures.cebu(c, s.tenant());
+      for (long order : new long[] {first, second, third})
+        BranchFixtures.at(c, "sales_order", order, cebu);
+      BranchFixtures.close(c, cebu);
+    }
+    Response atCebu = counts("?branchId=" + cebu);
+    status(atCebu, "placed", 1, 200.25f);
+    status(atCebu, "confirmed", 1, 300.0f);
+    status(atCebu, "delivered", 1, 10.0f);
+    status(atCebu, "cancelled", 0, 0.0f);
+    atCebu.then().body("earliestOpenDeliveryDate", is(D2.toString()));
+    Response onDate = counts("?branchId=" + cebu + "&date=" + D3);
+    status(onDate, "placed", 0, 0.0f);
+    status(onDate, "confirmed", 1, 300.0f);
+    Response atMain = counts("?branchId=" + main);
+    status(atMain, "placed", 1, 100.5f);
+    status(atMain, "confirmed", 0, 0.0f);
+    atMain.then().body("earliestOpenDeliveryDate", is(D1.toString()));
+    status(counts(""), "placed", 2, 300.75f);
+  }
 }

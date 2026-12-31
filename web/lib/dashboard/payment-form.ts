@@ -1,9 +1,11 @@
-import type { OpenReceivableView, OrderSummaryView, PaymentLineInput, PaymentMethod, ReceivableView } from "../api-types";
+import type { OpenReceivableView, OrderSummaryView, PaymentInput, PaymentLineInput, PaymentMethod, PaymentView, ReceivableView } from "../api-types";
 import { manilaDate } from "../format";
+import type { Verbs } from "./api";
 import { readPrice } from "./price";
+import type { SaveKey } from "./stock-forms";
 
-// The form that records what a reseller paid (plan PI16): what it holds, and how it proposes what the
-// money is for.
+// The form that records what a reseller paid (plan PI16): what it holds, how it proposes what the
+// money is for, what it reads into a request, and what its save does.
 
 /** What a payment can be for: the orders the form lists, and how it proposes to share the money among them. */
 export interface PaymentTarget {
@@ -12,6 +14,8 @@ export interface PaymentTarget {
   /** What the amount starts as. */
   starts: number | null;
   propose: (amount: number) => PaymentLineInput[];
+  /** The same by what is owed now, or null when nothing of it can be paid any more. */
+  again: (now: ReceivableView) => PaymentTarget | null;
 }
 
 /** The form as typed. */
@@ -28,6 +32,32 @@ export interface PaymentForm {
   /** Whether a person changed the split: it no longer follows the amount. */
   byHand: boolean;
 }
+
+/** Messages by the field they are under: those of a line by the id of its order, and `form` for the rest. */
+export interface PaymentErrors {
+  amount?: string;
+  method?: string;
+  reference?: string;
+  note?: string;
+  paidOn?: string;
+  allocations?: string;
+  lines?: Record<number, string>;
+  form?: string;
+}
+
+type Unkeyed = Omit<PaymentInput, "idempotencyKey">;
+
+export type PaymentSave =
+  | { kind: "saved"; payment: PaymentView }
+  | { kind: "refused"; errors: PaymentErrors }
+  /** An order moved: the form goes by what is owed now, and says why. */
+  | { kind: "changed"; target: PaymentTarget; message: string }
+  /** The order it was opened from takes no payment any more: there is nothing left to save. */
+  | { kind: "over"; message: string };
+
+const notBuilt = (): never => {
+  throw new Error("Not built");
+};
 
 type PayableOrder = Pick<OrderSummaryView, "id" | "number" | "resellerId" | "deliveryDate" | "status" | "total" | "amountPaid" | "amountDue">;
 
@@ -56,13 +86,13 @@ export function proposeSplit(amount: number, orders: OpenReceivableView[]): Paym
 
 /** Money from a reseller, for any of the orders that owe. */
 export function forReseller({ resellerId, orders }: ReceivableView): PaymentTarget {
-  return { resellerId, orders, starts: null, propose: (amount) => proposeSplit(amount, orders) };
+  return { resellerId, orders, starts: null, propose: (amount) => proposeSplit(amount, orders), again: notBuilt };
 }
 
 /** Money for one order, delivered or not. An API of before payments does not say what is left of it. */
 export function forOrder({ id, number, resellerId, deliveryDate, status, total, amountPaid = 0, amountDue = total }: PayableOrder): PaymentTarget {
   const order = { id, number, deliveryDate, status: status as OpenReceivableView["status"], total, amountPaid, amountDue };
-  return { resellerId, orders: [order], starts: amountDue, propose: (amount) => share(amount, [order]) };
+  return { resellerId, orders: [order], starts: amountDue, propose: (amount) => share(amount, [order]), again: notBuilt };
 }
 
 const typed = (pesos: number): string => pesos.toFixed(2);
@@ -88,3 +118,8 @@ export function leftAsCredit({ amount, split }: PaymentForm): number {
   const read = (text: string) => centavos(readPrice(text) ?? 0);
   return Math.max(0, Object.values(split).reduce((left, line) => left - read(line), read(amount))) / 100;
 }
+
+/* eslint-disable @typescript-eslint/no-unused-vars */
+export const validate = (form: PaymentForm, now: Date): { ok: true; input: Unkeyed } | { ok: false; errors: PaymentErrors } => notBuilt();
+export const recordPayment = async (api: Pick<Verbs, "get" | "post">, key: SaveKey, target: PaymentTarget, input: Unkeyed): Promise<PaymentSave> => notBuilt();
+/* eslint-enable @typescript-eslint/no-unused-vars */

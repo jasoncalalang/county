@@ -700,6 +700,7 @@ class StaffAccessApiTest {
     if (path.startsWith("/api/lots/")) return path.replace("{lotId}", String.valueOf(w.lot));
     if (path.startsWith("/api/price-tiers/")) return path.replace("{id}", String.valueOf(w.tier));
     if (path.startsWith("/api/units/")) return path.replace("{id}", String.valueOf(w.unit));
+    if (path.startsWith("/api/branches/")) return path.replace("{id}", String.valueOf(w.branch));
     if (path.startsWith("/api/suppliers/"))
       return path.replace("{id}", String.valueOf(w.supplier));
     if (path.startsWith("/api/purchase-orders/"))
@@ -1096,7 +1097,8 @@ class StaffAccessApiTest {
   private static final List<String> BRANCHES = List.of("GET branches");
 
   /** What only the owner does to them. */
-  private static final List<String> OWNERS_BRANCHES = List.of("POST branches");
+  private static final List<String> OWNERS_BRANCHES =
+      List.of("POST branches", "PUT branches/{id}");
 
   /** Both, for whom neither is. */
   private static final List<String> ALL_BRANCHES =
@@ -1118,7 +1120,7 @@ class StaffAccessApiTest {
     return as.basePath("")
         .contentType("application/json")
         .body(ofTheWorld(w, operation))
-        .request(parts[0], "/api/" + parts[1]);
+        .request(parts[0], "/api/" + parts[1].replace("{id}", String.valueOf(w.branch)));
   }
 
   // Plan PI15, B-Z1

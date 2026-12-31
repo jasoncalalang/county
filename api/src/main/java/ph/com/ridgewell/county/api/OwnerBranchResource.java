@@ -6,7 +6,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
@@ -51,5 +53,12 @@ public class OwnerBranchResource {
     return Response.status(201)
         .entity(BranchViews.branch(edits.create(subject(), input.name())))
         .build();
+  }
+
+  @PUT
+  @Path("branches/{id}")
+  public BranchViews.Branch branch(
+      @PathParam("id") long id, @NotNull @Valid BranchInputs.BranchEdit input) {
+    throw new UnsupportedOperationException();
   }
 }

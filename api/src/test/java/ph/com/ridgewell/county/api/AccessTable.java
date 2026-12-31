@@ -131,7 +131,8 @@ final class AccessTable {
           "GET purchase-orders",
           "PUT purchase-orders/{id}",
           "GET suppliers/{id}/last-lines",
-          "POST branches"
+          "POST branches",
+          "PUT branches/{id}"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -221,6 +222,8 @@ final class AccessTable {
       case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";
       case "POST branches" -> "{\"name\":\"Walk branch\"}";
+      case "PUT branches/{id}" ->
+          "{\"name\":\"Walked branch\",\"cutoff\":\"15:00\",\"deliveryDays\":[1,2]}";
       case "POST suppliers" -> "{\"name\":\"Walk supplier\"}";
       case "PUT suppliers/{id}" -> "{\"name\":\"Walked supplier\",\"active\":true}";
       case "POST purchase-orders" ->

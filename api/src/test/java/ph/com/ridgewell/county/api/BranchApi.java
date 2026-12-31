@@ -20,6 +20,15 @@ final class BranchApi {
     return sent("POST", "branches", "{\"name\":\"" + name + "\"}");
   }
 
+  static Response edit(long branch, String body) {
+    return sent("PUT", "branches/" + branch, body);
+  }
+
+  /** What an edit sends: {@code days} such as {@code [6,7]}. */
+  static String edited(String name, String cutoff, String days) {
+    return "{\"name\":\"" + name + "\",\"cutoff\":\"" + cutoff + "\",\"deliveryDays\":" + days + "}";
+  }
+
   static Response list() {
     return given().basePath("").get("/api/branches");
   }

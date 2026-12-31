@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
@@ -54,6 +55,33 @@ class BranchIsolationTest {
     try (Connection c = source.getConnection()) {
       assertEquals(2, BranchFixtures.all(c, own).size());
       assertEquals(theirs, BranchFixtures.all(c, other));
+    }
+  }
+
+  // B-I1
+  @Test
+  @TestSecurity(
+      user = "branch-iso-own",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-own")})
+  void anotherBusinessesBranchIsNotFoundByAnyOperationAsAnUnknownOneIsNot() throws SQLException {
+    long own;
+    long other;
+    long theirs;
+    List<String> before;
+    try (Connection c = source.getConnection()) {
+      own = TestOwners.createBusiness(c, "branch-iso-own");
+      other = TestOwners.createBusiness(c, "branch-iso-own-" + UUID.randomUUID());
+      theirs = BranchFixtures.cebu(c, other);
+      before = BranchFixtures.all(c, other);
+    }
+    for (long id : new long[] {theirs, Long.MAX_VALUE, 0})
+      for (var answer : List.of(BranchApi.edit(id, BranchApi.edited("Mine", "15:00", "[1]"))))
+        answer.then().statusCode(404).body("detail", is("Not found"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, BranchFixtures.all(c, other));
+      assertEquals(List.of(), AuditRows.entries(c, other));
+      assertEquals(List.of(), AuditRows.entries(c, own));
     }
   }
 

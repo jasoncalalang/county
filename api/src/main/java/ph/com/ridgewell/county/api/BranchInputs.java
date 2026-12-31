@@ -4,10 +4,15 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.util.Optional;
+import java.util.Set;
 import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.Requests;
 
@@ -18,6 +23,16 @@ public final class BranchInputs {
   /** A new branch: its calendar starts as the first one's is. */
   public record NewBranch(
       @NotBlank @Size(max = BranchRules.NAME_MAX) @Storable String name) {}
+
+  /** The whole of a branch the owner sets; its weekday cut-offs and days off are the calendar's. */
+  public record BranchEdit(
+      @NotBlank @Size(max = BranchRules.NAME_MAX) @Storable String name,
+      @NotNull String cutoff,
+      @NotEmpty Set<@NotNull @Min(1) @Max(7) Integer> deliveryDays) {
+    Requests.Settings toSettings() {
+      return new Requests.Settings(name, cutoff, deliveryDays);
+    }
+  }
 
   static final String OR_THE_FIRST = "Where; left out for the first branch of the business";
 

@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static java.util.stream.Collectors.joining;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,6 +16,8 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -236,5 +239,169 @@ class BranchApiTest {
     try (Connection c = source.getConnection()) {
       assertEquals(20, BranchFixtures.all(c, tenant).size());
     }
+  }
+
+  // B-BR4
+  @Test
+  @TestSecurity(
+      user = "branch-edit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-edit")})
+  void anEditSavesTheNameCutoffAndDaysAndRecordsWhatChanged() throws SQLException {
+    clock.pin(AT);
+    long tenant = business("branch-edit");
+    long cebu;
+    String main;
+    try (Connection c = source.getConnection()) {
+      cebu = BranchFixtures.cebu(c, tenant);
+      BranchFixtures.cutoff(c, cebu, 5, "11:00");
+      main = BranchFixtures.all(c, tenant).getFirst();
+    }
+    BranchApi.edit(cebu, BranchApi.edited(" Cebu City ", "14:00", "[7,5]"))
+        .then()
+        .statusCode(200)
+        .body("id", is((int) cebu))
+        .body("name", is("Cebu City"))
+        .body("cutoff", is("14:00:00"))
+        .body("deliveryDays", containsInAnyOrder(5, 7))
+        .body("active", is(true))
+        .body("first", is(false));
+    BranchApi.edit(cebu, BranchApi.edited("Cebu City", "14:00", "[5,7]"))
+        .then()
+        .statusCode(200);
+    // Its own name is not taken.
+    BranchApi.edit(cebu, BranchApi.edited("CEBU CITY", "13:30", "[5,7]"))
+        .then()
+        .statusCode(200)
+        .body("name", is("CEBU CITY"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(main, BranchFixtures.all(c, tenant).getFirst());
+      assertEquals(List.of("5=11:00:00"), BranchFixtures.rowsOf(c, cebu));
+      List<String> changes = new ArrayList<>();
+      for (var entry : AuditRows.entries(c, tenant)) {
+        assertEquals("branch_updated", entry.get("action"));
+        assertEquals(cebu, AuditRows.id(entry, "branch_id"));
+        assertEquals(AT, AuditRows.instant(entry.get("at")));
+        changes.addAll(AuditRows.changes(c, TestSql.id(entry)));
+      }
+      assertEquals(
+          List.of(
+              "name Cebu -> Cebu City", "delivery_days 6,7 -> 5,7",
+              "name Cebu City -> CEBU CITY", "cutoff 14:00 -> 13:30"),
+          changes);
+    }
+  }
+
+  // B-BR4
+  @Test
+  @TestSecurity(
+      user = "branch-edit-first",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-edit-first")})
+  void anEditOfTheFirstBranchIsWhatTheSettingsSay() throws SQLException {
+    long tenant = business("branch-edit-first");
+    long main;
+    String name;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, tenant);
+      BranchFixtures.cebu(c, tenant);
+      name =
+          (String) TestSql.one(c, "SELECT name FROM business WHERE id = ?", tenant).get("name");
+    }
+    BranchApi.edit(main, BranchApi.edited("Warehouse", "13:15", "[2,4]"))
+        .then()
+        .statusCode(200)
+        .body("name", is("Warehouse"))
+        .body("find { it.key == 'first' }.value", is(true));
+    given()
+        .basePath("")
+        .get("/api/settings")
+        .then()
+        .statusCode(200)
+        .body("name", is(name))
+        .body("cutoff", is("13:15:00"))
+        .body("deliveryDays", contains(2, 4));
+    try (Connection c = source.getConnection()) {
+      assertEquals("13:15:00 {2,4}", BranchFixtures.calendarOf(c, "business", tenant));
+      assertEquals(List.of("branch_updated"), AuditRows.actions(c, tenant));
+    }
+  }
+
+  // B-BR4
+  @Test
+  @TestSecurity(
+      user = "branch-edit-bad",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-edit-bad")})
+  void eachBadValueOfAnEditIsRefusedOnItsFieldAndNothingIsSaved() throws SQLException {
+    long tenant = business("branch-edit-bad");
+    long cebu;
+    List<String> before;
+    try (Connection c = source.getConnection()) {
+      cebu = BranchFixtures.cebu(c, tenant);
+      before = BranchFixtures.all(c, tenant);
+    }
+    Map<String, String> bad = new LinkedHashMap<>();
+    bad.put(BranchApi.edited(" ", "14:00", "[6]"), "name");
+    bad.put(BranchApi.edited("\u200b", "14:00", "[6]"), "name");
+    bad.put(BranchApi.edited("Cebuana " + "x".repeat(33), "14:00", "[6]"), "name");
+    bad.put("{\"cutoff\":\"14:00\",\"deliveryDays\":[6]}", "name");
+    bad.put(BranchApi.edited("Cebu", "25:00", "[6]"), "cutoff");
+    bad.put(BranchApi.edited("Cebu", "Cebuana", "[6]"), "cutoff");
+    bad.put("{\"name\":\"Cebu\",\"deliveryDays\":[6]}", "cutoff");
+    bad.put(BranchApi.edited("Cebu", "14:00", "[]"), "deliveryDays");
+    bad.put(BranchApi.edited("Cebu", "14:00", "[0]"), "deliveryDays");
+    bad.put(BranchApi.edited("Cebu", "14:00", "[6,8]"), "deliveryDays");
+    bad.put("{\"name\":\"Cebu\",\"cutoff\":\"14:00\"}", "deliveryDays");
+    Map<String, String> answered = new LinkedHashMap<>();
+    for (String body : bad.keySet()) {
+      var answer = BranchApi.edit(cebu, body);
+      Map<String, String> errors =
+          answer.statusCode() == 422 ? answer.jsonPath().getMap("errors") : Map.of();
+      answered.put(
+          body,
+          errors.keySet().stream().map(key -> key.replaceAll("\\[.*", "")).collect(joining())
+              + (answer.asString().contains("Cebuana") ? " repeated" : ""));
+    }
+    assertEquals(bad, answered);
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, BranchFixtures.all(c, tenant));
+      assertEquals(List.of(), AuditRows.entries(c, tenant));
+    }
+  }
+
+  // B-BR4
+  @Test
+  @TestSecurity(
+      user = "branch-edit-conflict",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-edit-conflict")})
+  void aClosedBranchIsNotEditedAndAnOpenOneTakesNoOthersName() throws SQLException {
+    long tenant = business("branch-edit-conflict");
+    long cebu;
+    long davao;
+    List<String> before;
+    try (Connection c = source.getConnection()) {
+      cebu = BranchFixtures.cebu(c, tenant);
+      BranchFixtures.close(c, cebu);
+      BranchFixtures.open(c, tenant, List.of("Davao"));
+      davao =
+          TestSql.id(TestSql.one(c, "SELECT max(id) AS id FROM branch WHERE tenant_id = ?", tenant));
+      before = BranchFixtures.all(c, tenant);
+    }
+    BranchApi.edit(cebu, BranchApi.edited("Cebu", "15:00", "[6]"))
+        .then()
+        .statusCode(409)
+        .body("detail", is("This branch is closed"));
+    BranchApi.edit(davao, BranchApi.edited("main", "15:00", "[6]"))
+        .then()
+        .statusCode(409)
+        .body("detail", is("An open branch already has this name"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, BranchFixtures.all(c, tenant));
+      assertEquals(List.of(), AuditRows.entries(c, tenant));
+    }
+    // The name of a closed branch is free.
+    BranchApi.edit(davao, BranchApi.edited("Cebu", "15:00", "[6]")).then().statusCode(200);
   }
 }

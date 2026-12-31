@@ -139,6 +139,12 @@ class NulCharacterApiTest {
   void aBranchNameWithANulCharacterIsRefusedOnTheName() {
     business();
     refused(json("POST", "/api/branches", "{\"name\":\"" + BAD + "\"}"), "name");
+    refused(
+        json(
+            "PUT",
+            "/api/branches/" + BranchApi.list().path("[0].id"),
+            "{\"name\":\"" + BAD + "\"," + DAYS + "}"),
+        "name");
   }
 
   private static void business() {

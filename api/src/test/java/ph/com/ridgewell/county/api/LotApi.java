@@ -129,7 +129,11 @@ final class LotApi {
   }
 
   static Response list(long variant) {
-    return given().basePath("").get("/api/stock/" + variant + "/lots");
+    return list(variant, "");
+  }
+
+  static Response list(long variant, String query) {
+    return given().basePath("").get("/api/stock/" + variant + "/lots" + query);
   }
 
   /** The lots with stock of a variant, as {@code "code expiresOn onHand"}. */

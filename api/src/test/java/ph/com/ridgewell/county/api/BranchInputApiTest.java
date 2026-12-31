@@ -120,7 +120,7 @@ class BranchInputApiTest {
     }
     Map<String, String> expected = new TreeMap<>();
     Map<String, String> answered = new TreeMap<>();
-    for (var query : BranchQueries.all(BranchCalendarApiTest.inAMonth()))
+    for (var query : BranchQueries.all(writes.shop(), BranchCalendarApiTest.inAMonth()))
       for (String branch :
           List.of("0", "-1", "-7340034", "x", "Cebuana", "", "1.5", "99999999999999999999")) {
         var answer = query.send(branch);

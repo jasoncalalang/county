@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 
 import io.restassured.response.Response;
 import java.util.List;
+import java.util.stream.Stream;
 
 /** Every operation whose address may name a branch (plan PI15, B-V1 and B-I2), good but for it. */
 final class BranchQueries {
@@ -50,7 +51,18 @@ final class BranchQueries {
         new Query("open a day", "DELETE", CALENDAR + "/blackouts/" + day, null));
   }
 
-  static List<Query> all(String day) {
-    return ofCalendar(day);
+  /** Those of the stock: the lists, and what is read of one variant. */
+  static List<Query> ofStock(StockShop s) {
+    String variant = "/api/stock/" + s.small();
+    return List.of(
+        new Query("stock", "GET", "/api/stock", null),
+        new Query("stock of a product", "GET", "/api/products/" + s.tocino() + "/stock", null),
+        new Query("movements", "GET", variant + "/movements", null),
+        new Query("open orders", "GET", variant + "/open-orders", null),
+        new Query("lots", "GET", variant + "/lots", null));
+  }
+
+  static List<Query> all(StockShop s, String day) {
+    return Stream.of(ofCalendar(day), ofStock(s)).flatMap(List::stream).toList();
   }
 }

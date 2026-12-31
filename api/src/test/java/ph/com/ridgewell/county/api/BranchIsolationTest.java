@@ -152,7 +152,7 @@ class BranchIsolationTest {
       mine = BranchFixtures.cebu(c, own.shop().tenant());
     }
     var before = calendars(own, other);
-    var queries = BranchQueries.all(BranchCalendarApiTest.inAMonth());
+    var queries = BranchQueries.all(own.shop(), BranchCalendarApiTest.inAMonth());
     Map<String, String> expected = new TreeMap<>();
     Map<String, String> answered = new TreeMap<>();
     for (var query : queries)

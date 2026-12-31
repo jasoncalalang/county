@@ -13,13 +13,16 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import jakarta.ws.rs.QueryParam;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.StockRules;
@@ -99,6 +102,15 @@ public final class BranchInputs {
   static final String OF_THE_FIRST = "Of which branch; left out for the first";
 
   static final String OF_EVERY = "Of which branch, a closed one too; left out for every one";
+
+  /** The branch an address may name, for the contract: {@link PageParams#branch} reads it. */
+  public static final class OfEvery {
+    @Parameter(
+        description = OF_EVERY,
+        schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
+    @QueryParam("branchId")
+    public String branchId;
+  }
 
   static final String OF_THE_ONLY_OPEN =
       "Where the stock is told of; left out for the only open branch, and null with two or more";

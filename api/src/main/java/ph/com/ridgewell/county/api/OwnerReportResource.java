@@ -11,8 +11,6 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
-import java.util.List;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -21,6 +19,7 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.domain.Period;
+import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.persistence.Reports;
 import ph.com.ridgewell.county.persistence.Statements;
 
@@ -45,7 +44,8 @@ public class OwnerReportResource {
       responseCode = "200",
       description = "One record per order line of every order whose delivery date is in the period",
       content = @Content(mediaType = "text/csv", schema = @Schema(type = SchemaType.STRING)))
-  public Response orders(@BeanParam Periods.Query period) {
+  public Response orders(
+      @BeanParam Periods.Query period, @BeanParam BranchInputs.OfEvery at) {
     return file("orders", reports::orderLines, ReportCsv::orders);
   }
 
@@ -57,7 +57,8 @@ public class OwnerReportResource {
       responseCode = "200",
       description = "One record per reseller with a delivered order in the period",
       content = @Content(mediaType = "text/csv", schema = @Schema(type = SchemaType.STRING)))
-  public Response salesByReseller(@BeanParam Periods.Query period) {
+  public Response salesByReseller(
+      @BeanParam Periods.Query period, @BeanParam BranchInputs.OfEvery at) {
     return file("sales-by-reseller", reports::salesByReseller, ReportCsv::salesByReseller);
   }
 
@@ -69,7 +70,8 @@ public class OwnerReportResource {
       responseCode = "200",
       description = "One record per product on a delivered order in the period",
       content = @Content(mediaType = "text/csv", schema = @Schema(type = SchemaType.STRING)))
-  public Response salesByProduct(@BeanParam Periods.Query period) {
+  public Response salesByProduct(
+      @BeanParam Periods.Query period, @BeanParam BranchInputs.OfEvery at) {
     return file("sales-by-product", reports::salesByProduct, ReportCsv::salesByProduct);
   }
 
@@ -81,7 +83,8 @@ public class OwnerReportResource {
       responseCode = "200",
       description = "One record per delivery date with a delivered order in the period",
       content = @Content(mediaType = "text/csv", schema = @Schema(type = SchemaType.STRING)))
-  public Response salesByDate(@BeanParam Periods.Query period) {
+  public Response salesByDate(
+      @BeanParam Periods.Query period, @BeanParam BranchInputs.OfEvery at) {
     return file("sales-by-date", reports::salesByDate, ReportCsv::salesByDate);
   }
 
@@ -94,11 +97,15 @@ public class OwnerReportResource {
         statements.statement(Subjects.of(identity), id, Periods.read(uri)));
   }
 
-  /** The period read from the raw query, the caller's rows for it, and those rows as a file. */
-  private <T> Response file(
-      String name, BiFunction<String, Period, List<T>> rows, Function<List<T>, byte[]> write) {
+  /** What a file holds, of the caller's business at a branch or at every one. */
+  private interface Rows<T> {
+    T of(String subject, Requests.NamedBranch at, Period period);
+  }
+
+  /** The period and the branch from the raw query, the caller's rows for them, and the file. */
+  private <T> Response file(String name, Rows<T> rows, Function<T, byte[]> write) {
     var period = Periods.read(uri);
-    var file = write.apply(rows.apply(Subjects.of(identity), period));
+    var file = write.apply(rows.of(Subjects.of(identity), PageParams.branch(uri), period));
     return ReportCsv.attachment(name, period, file);
   }
 }

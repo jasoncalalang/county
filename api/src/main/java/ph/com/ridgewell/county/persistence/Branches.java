@@ -91,6 +91,11 @@ class Branches {
     return all.getFirst();
   }
 
+  /** Whether a business has more than one branch, closed ones counted. */
+  boolean several(long tenantId) {
+    return Branch.count("tenantId", tenantId) > 1;
+  }
+
   private static Branch named(long tenantId, long id) {
     return Branch.<Branch>find("tenantId = ?1 and id = ?2", tenantId, id)
         .firstResultOptional()

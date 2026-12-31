@@ -3858,6 +3858,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "The first delivery date, included"
         required: true
         schema:
@@ -3893,6 +3900,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "The first delivery date, included"
         required: true
         schema:
@@ -3928,6 +3942,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "The first delivery date, included"
         required: true
         schema:
@@ -3962,6 +3983,13 @@ paths:
       tags:
       - Owner Resource
       parameters:
+      - description: "Of which branch, a closed one too; left out for every one"
+        schema:
+          minimum: 1
+          format: int64
+          type: integer
+        name: branchId
+        in: query
       - description: "The first delivery date, included"
         required: true
         schema:

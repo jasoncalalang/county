@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.domain;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * The rows a downloaded file is built from (plan PI8). They are not {@link Results}: a file has no
@@ -18,9 +19,12 @@ public final class ReportRows {
   /** The most orders a statement lists; more is refused, never cut short. */
   public static final int MAX_STATEMENT_ORDERS = 1_000;
 
+  /** The lines of the orders file, and whether it says where each order is: with two branches. */
+  public record OrderFile(boolean ofBranches, List<OrderLine> lines) {}
+
   /**
-   * One line of an order, with the line's captured product, variant, unit and price, and what that
-   * unit contained of which base unit (ADR 0012).
+   * One line of an order, with the line's captured product, variant, unit and price, what that
+   * unit contained of which base unit (ADR 0012), and the branch the order is at.
    */
   public record OrderLine(
       long orderNumber,
@@ -39,7 +43,8 @@ public final class ReportRows {
       int contains,
       BigDecimal baseQuantity,
       String baseUnit,
-      String variantLabel) {}
+      String variantLabel,
+      String branch) {}
 
   /** A reseller's delivered orders in the period: how many, what they come to, and paid or not. */
   public record ResellerSales(

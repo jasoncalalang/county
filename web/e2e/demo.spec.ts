@@ -8438,6 +8438,51 @@ test("branches: each has cut-offs by day of its own", async ({ browser, baseURL,
   expect((await (await request.get(`${API}/settings/delivery-calendar`, { headers: OWNER })).json()).cutoffs).toEqual([]);
 });
 
+/** The page cannot read the branches: it opens, and names none to choose from. */
+const branchesUnread = (page: Page) => page.route(/\/api\/branches$/, (route) => route.fulfill({ status: 503, json: {} }));
+
+test("branches: a new reseller is refused for want of one while the page could not read them, and says so", async ({ browser, baseURL, request }) => {
+  const { cebu } = await twoBranches(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  await branchesUnread(page);
+  await page.goto("/resellers");
+  await page.getByRole("button", { name: "Add reseller" }).first().click();
+  const add = page.getByRole("dialog", { name: "Add reseller" });
+  await add.getByLabel("Name").fill("Mila");
+  await add.getByLabel("Mobile number").fill("0917 123 4570");
+  await expect(branchSelect(add)).toHaveCount(0);
+  await expect(add.getByText(/branch/i)).toHaveCount(0);
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(add.getByText("Choose a branch", { exact: true })).toBeVisible();
+  await expect(branchSelect(add)).toHaveCount(0);
+
+  // The next poll reads them, and what was typed is still there.
+  await page.unroute(/\/api\/branches$/);
+  await page.clock.runFor(31_000);
+  await branchSelect(add).selectOption("Cebu");
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Send this link to Mila" })).toBeVisible();
+  const { items } = await (await request.get(`${API}/resellers`, { headers: OWNER })).json();
+  expect(items.find((reseller: { name: string }) => reseller.name === "Mila")).toMatchObject({ branchId: cebu });
+});
+
+test("branches: a new purchase order is refused for want of one while the page could not read them, and says so", async ({ browser, baseURL, request }) => {
+  await buyingBusiness(request);
+  await openBranch(request);
+  const page = await signedIn(browser, baseURL!);
+  await branchesUnread(page);
+  await openNewPurchase(page);
+  await page.getByLabel("Supplier", { exact: true }).selectOption("Acme");
+  await itemRow(page, 1).getByLabel("Item").selectOption("Flour");
+  await itemRow(page, 1).getByLabel("Quantity").fill("10");
+  await itemRow(page, 1).getByLabel(/^Cost of one/).fill("50");
+  await expect(page.getByRole("main").getByText(/branch/i)).toHaveCount(0);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("main").getByText("Choose a branch", { exact: true })).toBeVisible();
+  await expect(branchSelect(page)).toHaveCount(0);
+});
+
 test("branches: the owner moves a reseller, who then has the days of the other branch", async ({ browser, baseURL, request }) => {
   const { cebu } = await twoBranches(request);
   const page = await signedIn(browser, baseURL!);

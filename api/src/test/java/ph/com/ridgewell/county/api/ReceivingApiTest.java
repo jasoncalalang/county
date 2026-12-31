@@ -829,7 +829,7 @@ class ReceivingApiTest {
     onHand(s.flour().variant(), "28");
   }
 
-  // Plan PI15, A-N1. Cebu is written by SQL and has no level yet, so what comes there is not counted.
+  // Plan PI15, A-N1 and B-PO1
   @Test
   @TestSecurity(
       user = "receive-branch",
@@ -840,23 +840,27 @@ class ReceivingApiTest {
     long atMain = flourToCome(s, "5");
     long atCebu = flourToCome(s, "5");
     long main;
+    long cebu;
     try (Connection c = source.getConnection()) {
       main = BranchFixtures.first(c, s.tenant());
+      cebu = BranchFixtures.cebu(c, s.tenant());
       TestSql.execute(
           c,
           "UPDATE purchase_order SET branch_id = ? WHERE id = (SELECT po_id FROM"
               + " purchase_order_line WHERE id = ?)",
-          BranchFixtures.cebu(c, s.tenant()),
+          cebu,
           atCebu);
     }
     receive(orderOf(atCebu), receipt(came(atCebu, "100", "0"))).then().statusCode(201);
-    onHand(s.flour().variant(), "5");
     receive(orderOf(atMain), receipt(came(atMain, "50", "0"))).then().statusCode(201);
-    onHand(s.flour().variant(), "55");
+    try (Connection c = source.getConnection()) {
+      assertEquals("100", BranchFixtures.onHand(c, cebu, s.flour().variant()));
+      assertEquals("55", BranchFixtures.onHand(c, main, s.flour().variant()));
+    }
     StockApi.movements(s.flour().variant(), "")
         .then()
         .statusCode(200)
-        .body("items.change", contains(50))
-        .body("items.branchId", contains((int) main));
+        .body("items.change", contains(50, 100))
+        .body("items.branchId", contains((int) main, (int) cebu));
   }
 }

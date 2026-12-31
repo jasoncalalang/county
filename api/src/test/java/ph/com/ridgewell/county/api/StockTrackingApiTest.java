@@ -345,13 +345,13 @@ class StockTrackingApiTest {
     StockApi.start(s.longganisa(), opening(s.loose(), "9", "1.250")).then().statusCode(200);
   }
 
-  // Plan PI15, A-K1. Cebu is written by SQL and has no level yet, so nothing is counted there.
+  // Plan PI15, A-K1 and B-ST6
   @Test
   @TestSecurity(
       user = "stock-start-branch",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "stock-start-branch")})
-  void eachVariantIsCountedAtItsBranchAndAtTheFirstWhenNoneIsNamed() throws SQLException {
+  void eachVariantIsCountedOnceAtEachBranch() throws SQLException {
     var s = shop("stock-start-branch");
     long main;
     long cebu;
@@ -360,35 +360,26 @@ class StockTrackingApiTest {
       cebu = BranchFixtures.cebu(c, s.tenant());
     }
     var before = stored(s);
+    String smallAtMain = StockApi.at(main, opening(s.small(), "40", "0"));
+    String largeAtMain = StockApi.at(main, opening(s.large(), "4", "0"));
+    String smallAtCebu = StockApi.at(cebu, opening(s.small(), "7", "0"));
+    String largeAtCebu = StockApi.at(cebu, opening(s.large(), "0", "0"));
+    refused(StockApi.start(s.tocino(), smallAtMain, largeAtMain), "counts", EVERY);
     refused(
-        StockApi.start(
-            s.tocino(),
-            StockApi.at(cebu, opening(s.small(), "40", "0")),
-            opening(s.large(), "4", "0")),
-        "counts",
-        EVERY);
-    refused(
-        StockApi.start(
-            s.tocino(),
-            StockApi.at(main, opening(s.small(), "40", "0")),
-            opening(s.small(), "40", "0"),
-            opening(s.large(), "4", "0")),
+        StockApi.start(s.tocino(), smallAtMain, largeAtMain, smallAtCebu, smallAtCebu),
         "counts",
         EVERY);
     assertEquals(before, stored(s));
 
-    StockApi.start(
-            s.tocino(),
-            StockApi.at(main, opening(s.small(), "40", "0")),
-            opening(s.large(), "4", "0"))
+    StockApi.start(s.tocino(), largeAtCebu, smallAtMain, smallAtCebu, largeAtMain)
         .then()
         .statusCode(200)
-        .body("variants.branchId", contains((int) main, (int) main))
-        .body("variants.onHand", contains(40, 4));
+        .body("variants.branchId", contains((int) main, (int) cebu, (int) main, (int) cebu))
+        .body("variants.onHand", contains(40, 7, 4, 0));
     StockApi.movements(s.small(), "")
         .then()
         .statusCode(200)
-        .body("items.reason", contains("opening"))
-        .body("items.branchId", contains((int) main));
+        .body("items.reason", contains("opening", "opening"))
+        .body("items.branchId", containsInAnyOrder((int) main, (int) cebu));
   }
 }

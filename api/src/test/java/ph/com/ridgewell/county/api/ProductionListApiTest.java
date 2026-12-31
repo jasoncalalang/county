@@ -181,7 +181,7 @@ class ProductionListApiTest {
     assertEquals(answered, run(id).asString());
   }
 
-  // Plan PI15, A-N1. Cebu is written by SQL and has no level yet, so nothing is tracked there.
+  // Plan PI15, A-N1
   @Test
   @TestSecurity(
       user = "runs-branch",
@@ -219,7 +219,9 @@ class ProductionListApiTest {
     try (Connection c = source.getConnection()) {
       assertEquals(cebu, BranchFixtures.branchOf(c, "production_run", atCebu));
       assertEquals(main, BranchFixtures.branchOf(c, "production_run", atMain));
-      assertEquals(List.of("produced 3 11", "produced 2 13"), StockShop.movements(c, s.small()));
+      assertEquals(
+          List.of("produced 5 13", "produced 3 11", "produced 2 13"),
+          StockShop.movements(c, s.small()));
     }
   }
 }

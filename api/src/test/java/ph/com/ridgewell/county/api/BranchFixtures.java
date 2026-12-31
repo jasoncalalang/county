@@ -4,7 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 
-/** Branches as stored, in plain SQL: a second one comes with no level, as no release adds one yet. */
+/** Branches as stored, in plain SQL. A second one has a level at nothing for every variant. */
 final class BranchFixtures {
   private BranchFixtures() {}
 
@@ -81,6 +81,18 @@ final class BranchFixtures {
   /** Puts a reseller at a branch. */
   static void move(Connection c, long reseller, long branch) throws SQLException {
     TestSql.execute(c, "UPDATE reseller SET branch_id = ? WHERE id = ?", branch, reseller);
+  }
+
+  /** What is on hand of a variant at a branch, as {@code "4.5"}. */
+  static String onHand(Connection c, long branch, long variant) throws SQLException {
+    return (String)
+        TestSql.one(
+                c,
+                "SELECT trim_scale(on_hand)::text AS h FROM stock_level WHERE branch_id = ? AND"
+                    + " variant_id = ?",
+                branch,
+                variant)
+            .get("h");
   }
 
   /** The branch a row of a table is at. */

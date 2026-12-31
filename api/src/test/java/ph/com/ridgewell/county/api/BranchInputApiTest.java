@@ -68,7 +68,6 @@ class BranchInputApiTest {
     try (Connection c = source.getConnection()) {
       writes = BranchWrites.make(c, subject);
       first = BranchFixtures.first(c, writes.shop().tenant());
-      BranchFixtures.cebu(c, writes.shop().tenant());
     }
     Map<String, Integer> refused = new TreeMap<>();
     for (var write : writes.all()) {

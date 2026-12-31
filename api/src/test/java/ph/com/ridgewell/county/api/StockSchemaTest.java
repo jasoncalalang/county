@@ -59,7 +59,7 @@ class StockSchemaTest {
 
   // M1
   @Test
-  void aVariantHasOneLevelOfItsOwnBusinessAndAReorderPointIsNotNegative() throws SQLException {
+  void aVariantHasOneLevelAtABranchOfItsOwnBusinessAndAReorderPointIsNotNegative() throws SQLException {
     try (Connection c = source.getConnection()) {
       var s = shop(c);
       long variant = CatalogFixtures.firstVariant(c, s.ham());
@@ -67,7 +67,7 @@ class StockSchemaTest {
           "INSERT INTO stock_level(tenant_id,branch_id,variant_id) SELECT id, "
               + TestSql.firstBranch("business.id")
               + ", ? FROM business WHERE id = ?";
-      refused(c, "stock_level_one_per_variant", insert, variant, s.tenant());
+      refused(c, "stock_level_one_per_variant_and_branch", insert, variant, s.tenant());
       String reorder = "UPDATE stock_level SET reorder_point = ?::numeric WHERE variant_id = ?";
       refused(c, "stock_level_reorder_point_check", reorder, "-0.001", variant);
       assertEquals(1, TestSql.execute(c, reorder, "0", variant));

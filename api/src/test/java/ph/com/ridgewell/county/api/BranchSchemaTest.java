@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.BranchStructureTest;
 
 /**
- * Branches as stored (plan PI15, A-M1 and A-M2): what the release before them leaves out and the
- * database fills in, and what it refuses.
+ * Branches as stored (plan PI15, A-M1, A-M2, B-M5 and B-M6): what the database writes with one, and
+ * what it refuses.
  */
 @QuarkusTest
 class BranchSchemaTest {
@@ -103,43 +103,35 @@ class BranchSchemaTest {
     return rows;
   }
 
-  private static long branchOf(Connection c, String insert) throws SQLException {
-    return ((Number) TestSql.one(c, insert + " RETURNING branch_id AS b").get("b")).longValue();
-  }
-
-  // A-M1
+  // B-M5
   @Test
-  void aRowThatNamesNoBranchIsAtTheFirst() throws SQLException {
+  void aRowThatNamesNoBranchIsRefused() throws SQLException {
     try (Connection c = source.getConnection()) {
-      var s = shop(c);
-      long first = only(c, s.tenant());
-      second(c, s.tenant());
-      TestSql.execute(c, "DELETE FROM stock_level WHERE variant_id = ?", s.plain());
-      var inserts = inserts(s);
+      var inserts = inserts(shop(c));
       assertEquals(BranchMigrationTest.PER_BRANCH.size(), inserts.size());
       for (var row : inserts.entrySet())
-        assertEquals(first, branchOf(c, row.getValue().formatted("", "")), row.getKey());
+        refused(
+            c,
+            "null value in column \"branch_id\" of relation \"" + row.getKey() + "\"",
+            row.getValue().formatted("", ""));
     }
   }
 
-  // A-M1
-  @Test
-  void anOrderThatNamesNoBranchIsAtItsResellersAndAMovementWhereItsVariantIs()
-      throws SQLException {
-    try (Connection c = source.getConnection()) {
-      var s = shop(c);
-      long cebu = second(c, s.tenant());
-      TestSql.execute(c, "UPDATE reseller SET branch_id = ? WHERE id = ?", cebu, s.rosa());
-      TestSql.execute(
-          c, "UPDATE stock_level SET branch_id = ? WHERE variant_id = ?", cebu, s.small());
-      for (String table : List.of("sales_order", "stock_movement"))
-        assertEquals(cebu, branchOf(c, inserts(s).get(table).formatted("", "")), table);
-    }
+  /** The branches a variant has a level at, each with what is on hand there. */
+  private static List<String> levels(Connection c, long variant) throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT branch_id || ' ' || on_hand AS l FROM stock_level WHERE variant_id = ?"
+                + " ORDER BY branch_id",
+            variant)
+        .stream()
+        .map(row -> (String) row.get("l"))
+        .toList();
   }
 
-  // A-M1, and A-M2: a variant made with two branches has its one level at the first (A-T1)
+  // A-M1, and B-M6: closed ones too
   @Test
-  void aBusinessHasABranchFromTheStartAndAVariantOneLevelAtTheFirst() throws SQLException {
+  void aBusinessHasABranchFromTheStartAndAVariantALevelAtEveryBranch() throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = TestOwners.createBusiness(c, "branch-schema-" + UUID.randomUUID());
       var branch = TestSql.one(c, "SELECT * FROM branch WHERE tenant_id = ?", tenant);
@@ -149,17 +141,74 @@ class BranchSchemaTest {
       assertEquals(business.get("cutoff"), branch.get("cutoff"));
       assertEquals(
           business.get("delivery_days").toString(), branch.get("delivery_days").toString());
-      second(c, tenant);
+      long cebu = second(c, tenant);
+      TestSql.execute(c, "UPDATE branch SET active = false WHERE id = ?", cebu);
       long product = CatalogFixtures.product(c, tenant, "Tocino", "pack", "120");
       assertEquals(
-          List.of(branch.get("id")),
-          TestSql.rows(
-                  c,
-                  "SELECT branch_id AS b FROM stock_level WHERE variant_id = ?",
-                  CatalogFixtures.firstVariant(c, product))
-              .stream()
-              .map(row -> row.get("b"))
-              .toList());
+          List.of(branch.get("id") + " 0.000", cebu + " 0.000"),
+          levels(c, CatalogFixtures.firstVariant(c, product)));
+    }
+  }
+
+  // B-M6
+  @Test
+  void aNewBranchHasALevelAtNothingForEveryVariantOfItsBusiness() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      var other = shop(c);
+      StockShop.track(c, s.small(), "40");
+      long first = only(c, s.tenant());
+      long cebu = second(c, s.tenant());
+      assertEquals(List.of(first + " 40.000", cebu + " 0.000"), levels(c, s.small()));
+      assertEquals(
+          TestSql.one(c, "SELECT count(*) AS n FROM product_variant WHERE tenant_id = ?", s.tenant()),
+          TestSql.one(c, "SELECT count(*) AS n FROM stock_level WHERE branch_id = ?", cebu));
+      assertEquals(1, levels(c, other.small()).size());
+    }
+  }
+
+  // B-M6: neither would see the other's row without waiting for it.
+  @Test
+  void aVariantAndABranchAddedAtOnceMissNoLevel() throws Exception {
+    long tenant;
+    long product;
+    try (Connection c = source.getConnection()) {
+      tenant = shop(c).tenant();
+      product = CatalogFixtures.product(c, tenant, "Ube", "pack", "90");
+    }
+    long[] added = new long[2];
+    long cebu =
+        BlockedRequest.whileHeld(
+            source,
+            holder -> added[0] = CatalogFixtures.variant(holder, product, "500 g", "170"),
+            true,
+            () -> onItsOwn(c -> second(c, tenant)));
+    long large =
+        BlockedRequest.whileHeld(
+            source,
+            holder ->
+                added[1] =
+                    TestSql.id(
+                        TestSql.one(holder, BRANCH + " RETURNING id", tenant, "Davao", "{1}")),
+            true,
+            () -> onItsOwn(c -> CatalogFixtures.variant(c, product, "1 kg", "330")));
+    try (Connection c = source.getConnection()) {
+      long first = BranchFixtures.first(c, tenant);
+      var everywhere = List.of(first + " 0.000", cebu + " 0.000", added[1] + " 0.000");
+      assertEquals(everywhere, levels(c, added[0]));
+      assertEquals(everywhere, levels(c, large));
+    }
+  }
+
+  private interface Insert {
+    long into(Connection c) throws SQLException;
+  }
+
+  private long onItsOwn(Insert insert) {
+    try (Connection c = source.getConnection()) {
+      return insert.into(c);
+    } catch (SQLException e) {
+      throw new IllegalStateException(e);
     }
   }
 
@@ -172,39 +221,33 @@ class BranchSchemaTest {
             .get("m");
   }
 
-  // A-M1: Business has no @DynamicUpdate, so a placement writes both columns as they were.
+  // B-M5: a branch's calendar is its own; the business's columns are written for a rollback alone.
   @Test
-  void aChangeOfTheBusinessesCalendarReachesItsFirstBranchAndAnUpdateThatChangesNoneDoesNot()
-      throws SQLException {
+  void aChangeOfTheBusinessesCalendarReachesNoBranch() throws SQLException {
     try (Connection c = source.getConnection()) {
       long tenant = shop(c).tenant();
       long first = only(c, tenant);
-      long cebu = second(c, tenant);
-      String both = "UPDATE business SET cutoff = ?::time, delivery_days = ?::int[] WHERE id = ?";
-      TestSql.execute(c, both, "13:00", "{2,4}", tenant);
-      assertEquals("13:00:00 {2,4}", calendarOf(c, first));
-      TestSql.execute(c, both, "13:00", "{2,5}", tenant);
-      assertEquals("13:00:00 {2,5}", calendarOf(c, first));
-      assertEquals("14:00:00 {6,7}", calendarOf(c, cebu));
-
+      String before = calendarOf(c, first);
       TestSql.execute(
-          c, "UPDATE branch SET cutoff = '10:00', delivery_days = '{3}' WHERE id = ?", first);
-      TestSql.execute(c, both, "13:00", "{2,5}", tenant);
-      TestSql.execute(c, "UPDATE business SET next_order_number = 9 WHERE id = ?", tenant);
-      assertEquals("10:00:00 {3}", calendarOf(c, first));
+          c,
+          "UPDATE business SET cutoff = '13:00', delivery_days = '{2,4}' WHERE id = ?",
+          tenant);
+      assertEquals(before, calendarOf(c, first));
     }
   }
 
-  // A-M2
+  // B-M5
   @Test
-  void aVariantHasOneLevelWhileTheReleaseBeforeBranchesCanRun() throws SQLException {
+  void aVariantHasOneLevelAtABranch() throws SQLException {
     try (Connection c = source.getConnection()) {
       var s = shop(c);
+      String insert = "INSERT INTO stock_level(tenant_id,variant_id,branch_id) VALUES (?,?,?)";
       long cebu = second(c, s.tenant());
-      refused(
-          c, "stock_level_one_per_variant",
-          "INSERT INTO stock_level(tenant_id,variant_id,branch_id) VALUES (?,?,?)",
-          s.tenant(), s.small(), cebu);
+      for (long branch : new long[] {BranchFixtures.first(c, s.tenant()), cebu})
+        refused(
+            c, "stock_level_one_per_variant_and_branch", insert, s.tenant(), s.small(), branch);
+      TestSql.execute(c, "DELETE FROM stock_level WHERE branch_id = ?", cebu);
+      assertEquals(1, TestSql.execute(c, insert, s.tenant(), s.small(), cebu));
     }
   }
 
@@ -228,6 +271,7 @@ class BranchSchemaTest {
     try (Connection c = source.getConnection()) {
       var s = shop(c);
       long cebu = second(c, s.tenant());
+      TestSql.execute(c, "DELETE FROM stock_level WHERE branch_id = ?", cebu);
       refused(
           c, "stock_movement_variant_id_branch_id_fkey",
           inserts(s).get("stock_movement").formatted(",branch_id", "," + cebu));
@@ -250,7 +294,7 @@ class BranchSchemaTest {
     }
   }
 
-  // A-X1
+  // A-X1. An entry of the audit log may name a branch and is at none: its column can be null.
   @Test
   void everyTableWithABranchHasAnEntityThatIsListedAsBeingAtOne() throws SQLException {
     try (Connection c = source.getConnection()) {
@@ -259,7 +303,7 @@ class BranchSchemaTest {
               c,
               "SELECT string_agg(table_name, ',' ORDER BY table_name COLLATE \"C\") FROM"
                   + " information_schema.columns WHERE table_schema = current_schema() AND"
-                  + " column_name = 'branch_id'")
+                  + " column_name = 'branch_id' AND is_nullable = 'NO'")
               .get("string_agg"),
           entities.getMetamodel().getEntities().stream()
               .filter(entity -> BranchStructureTest.MAPPED.contains(entity.getName()))

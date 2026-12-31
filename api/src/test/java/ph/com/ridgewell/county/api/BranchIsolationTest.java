@@ -49,7 +49,7 @@ class BranchIsolationTest {
     Map<String, String> answered = new TreeMap<>();
     for (var write : b.all())
       for (long branch : new long[] {theirs, Long.MAX_VALUE}) {
-        var answer = write.send().apply(String.valueOf(branch));
+        var answer = write.send(String.valueOf(branch));
         String which = write.name() + (branch == theirs ? ", theirs" : ", unknown");
         expected.put(which, "404 Not found");
         answered.put(which, answer.statusCode() + " " + answer.path("detail"));
@@ -59,6 +59,6 @@ class BranchIsolationTest {
     // Each is good but for the branch.
     for (var write : b.all())
       assertEquals(
-          2, write.send().apply(String.valueOf(own)).statusCode() / 100, write.name());
+          2, write.send(String.valueOf(own)).statusCode() / 100, write.name());
   }
 }

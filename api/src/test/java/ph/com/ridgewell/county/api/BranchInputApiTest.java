@@ -1,7 +1,6 @@
 package ph.com.ridgewell.county.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -9,12 +8,14 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /** A branch that is no id is refused where it is written (plan PI15, T16). */
@@ -44,7 +45,7 @@ class BranchInputApiTest {
     Map<String, String> answered = new TreeMap<>();
     for (var write : writes.all())
       for (String branch : List.of("0", "-1", "-7340034", "\"x\"", "\"Cebuana\"", "\"\"")) {
-        var answer = write.send().apply(branch);
+        var answer = write.send(branch);
         String body = answer.asString();
         Map<String, String> errors =
             answer.statusCode() == 422 ? JsonPath.from(body).getMap("errors") : Map.of();
@@ -60,24 +61,21 @@ class BranchInputApiTest {
     assertEquals(before, stored(writes));
   }
 
-  // As the dashboard of the release before branches sends it, and this one's of a row without one.
-  @Test
-  @TestSecurity(
-      user = "branch-unnamed",
-      roles = {"user"})
-  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-unnamed")})
-  void aWriteThatNamesNoBranchIsAtTheFirst() throws SQLException {
+  private void isAtTheFirst(String subject, Function<BranchWrites.Write, Response> sent)
+      throws SQLException {
     BranchWrites writes;
     long first;
     try (Connection c = source.getConnection()) {
-      writes = BranchWrites.make(c, "branch-unnamed");
+      writes = BranchWrites.make(c, subject);
       first = BranchFixtures.first(c, writes.shop().tenant());
       BranchFixtures.cebu(c, writes.shop().tenant());
     }
+    Map<String, Integer> refused = new TreeMap<>();
     for (var write : writes.all()) {
-      int status = write.send().apply("null").statusCode();
-      assertTrue(status == 200 || status == 201, write.name() + " -> " + status);
+      int status = sent.apply(write).statusCode();
+      if (status != 200 && status != 201) refused.put(write.name(), status);
     }
+    assertEquals(Map.of(), refused);
     try (Connection c = source.getConnection()) {
       for (String table : List.of("stock_movement", "production_run", "purchase_order"))
         assertEquals(
@@ -87,5 +85,24 @@ class BranchInputApiTest {
                 writes.shop().tenant()),
             table);
     }
+  }
+
+  // As the dashboard of the release before branches sends it, and this one's of a row without one.
+  @Test
+  @TestSecurity(
+      user = "branch-left-out",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-left-out")})
+  void aWriteThatLeavesTheBranchOutIsAtTheFirst() throws SQLException {
+    isAtTheFirst("branch-left-out", BranchWrites.Write::sendWithoutBranch);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "branch-null",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-null")})
+  void aWriteWhoseBranchIsNullIsAtTheFirst() throws SQLException {
+    isAtTheFirst("branch-null", write -> write.send("null"));
   }
 }

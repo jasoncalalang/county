@@ -74,8 +74,15 @@ final class BranchQueries {
             null));
   }
 
+  /** Those of what is to come and of what expires. */
+  static List<Query> ofGoods() {
+    return List.of(
+        new Query("receiving", "GET", "/api/receiving", null),
+        new Query("expiring", "GET", "/api/lots/expiring?days=7", null));
+  }
+
   static List<Query> all(StockShop s, String day) {
-    return Stream.of(ofCalendar(day), ofStock(s), ofProduction(s, day))
+    return Stream.of(ofCalendar(day), ofStock(s), ofProduction(s, day), ofGoods())
         .flatMap(List::stream)
         .toList();
   }

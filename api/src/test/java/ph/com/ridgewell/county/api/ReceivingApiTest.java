@@ -113,7 +113,7 @@ class ReceivingApiTest {
             .extract()
             .jsonPath();
     assertEquals(
-        Set.of("id", "number", "supplierName", "expectedOn", "progress"),
+        Set.of("id", "number", "branchId", "supplierName", "expectedOn", "progress"),
         all.getMap("items[0]").keySet());
     for (int limit = 1; limit <= 4; limit++)
       assertEquals(List.of(3, 2, 4, 1, 5), walked(limit), "by " + limit);
@@ -268,8 +268,8 @@ class ReceivingApiTest {
             .jsonPath();
     assertEquals(
         Set.of(
-            "id", "number", "status", "supplierName", "expectedOn", "progress", "lines",
-            "receipts"),
+            "id", "number", "branchId", "status", "supplierName", "expectedOn", "progress",
+            "lines", "receipts"),
         shown.getMap("").keySet());
     assertEquals(
         Set.of(
@@ -862,5 +862,40 @@ class ReceivingApiTest {
         .statusCode(200)
         .body("items.change", contains(50, 100))
         .body("items.branchId", contains((int) main, (int) cebu));
+  }
+
+  // Plan PI15, B-PO1
+  @Test
+  @TestSecurity(
+      user = "receiving-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receiving-branch")})
+  void whatIsToComeSaysWhereAndIsListedOfABranch() throws SQLException {
+    var s = shopOf("receiving-branch");
+    int main;
+    int cebu;
+    long order;
+    try (Connection c = source.getConnection()) {
+      main = (int) BranchFixtures.first(c, s.tenant());
+      cebu = (int) BranchFixtures.cebu(c, s.tenant());
+      expected(c, s, "ordered", "2027-01-08");
+      order = expected(c, s, "ordered", "2027-01-09");
+      BranchFixtures.at(c, "purchase_order", order, cebu);
+      expected(c, s, "ordered", null);
+    }
+    receiving("")
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(1, 2, 3))
+        .body("items.branchId", contains(main, cebu, main));
+    receiving("branchId=" + cebu).then().statusCode(200).body("items.number", contains(2));
+    var first = receiving("limit=1&branchId=" + main).then().body("items.number", contains(1));
+    receiving(
+            "limit=1&branchId=" + main + "&after=" + first.extract().path("nextCursor"))
+        .then()
+        .statusCode(200)
+        .body("items.number", contains(3))
+        .body("nextCursor", nullValue());
+    toReceive(order).then().statusCode(200).body("branchId", is(cebu));
   }
 }

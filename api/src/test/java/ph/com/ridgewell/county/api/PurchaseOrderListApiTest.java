@@ -83,7 +83,15 @@ class PurchaseOrderListApiTest {
             .extract()
             .jsonPath();
     assertEquals(
-        Set.of("id", "number", "status", "supplierName", "expectedOn", "total", "createdAt"),
+        Set.of(
+            "id",
+            "number",
+            "branchId",
+            "status",
+            "supplierName",
+            "expectedOn",
+            "total",
+            "createdAt"),
         first.getMap("items[0]").keySet());
     assertEquals(
         0, new BigDecimal("12505").compareTo(first.getObject("items[0].total", BigDecimal.class)));
@@ -249,5 +257,26 @@ class PurchaseOrderListApiTest {
         Set.of(flour + " Sack 25 1250", tocino + " Case 24 2400"), last(s.supplier()));
     assertEquals(Set.of(flour + " Sack 25 1300"), last(other));
     lastLines(Long.MAX_VALUE).then().statusCode(404).body("detail", is("Not found"));
+  }
+
+  // Plan PI15, B-PO1
+  @Test
+  @TestSecurity(
+      user = "po-list-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "po-list-branch")})
+  void aPurchaseOrderSaysWhichBranchItIsFor() throws SQLException {
+    var s = shop("po-list-branch");
+    int main;
+    int cebu;
+    try (Connection c = source.getConnection()) {
+      main = (int) BranchFixtures.first(c, s.tenant());
+      cebu = (int) BranchFixtures.cebu(c, s.tenant());
+    }
+    long atMain = orderId(with(order(s.supplier(), s.tenSacks()), "branchId", main));
+    long atCebu = orderedId(with(order(s.supplier(), s.tenSacks()), "branchId", cebu));
+    orders("").then().statusCode(200).body("items.branchId", contains(cebu, main));
+    PurchaseApi.readOrder(atMain).then().statusCode(200).body("branchId", is(main));
+    closeOrder(atCebu).then().statusCode(200).body("branchId", is(cebu));
   }
 }

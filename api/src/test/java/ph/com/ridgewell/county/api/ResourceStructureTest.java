@@ -533,7 +533,8 @@ class ResourceStructureTest {
   /** Plan PI15, C-Z1. */
   @Test
   void theTransfersAreOnlyInTheirOwnResourceAndForEveryMember() {
-    only(Access.MEMBER, "OwnerTransferResource", "POST stock/transfers");
+    only(
+        Access.MEMBER, "OwnerTransferResource", "POST stock/transfers", "GET stock/transfers");
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

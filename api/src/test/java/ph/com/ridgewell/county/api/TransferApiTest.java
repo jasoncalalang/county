@@ -1,5 +1,8 @@
 package ph.com.ridgewell.county.api;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
@@ -10,9 +13,12 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.path.json.JsonPath;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -305,5 +311,107 @@ class TransferApiTest {
     try (Connection c = source.getConnection()) {
       assertEquals(before, TransferApi.stored(c, s));
     }
+  }
+
+  // C-TR6
+  @Test
+  @TestSecurity(
+      user = "transfer-pages",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-pages")})
+  void theTransfersComeNewestFirstOnceEachWithTheirLines() throws SQLException {
+    var two = two("transfer-pages");
+    var s = two.shop();
+    long lot;
+    try (Connection c = source.getConnection()) {
+      BranchFixtures.stock(c, two.main(), s.loose(), "7");
+      StockShop.lots(c, s.tocino());
+      lot =
+          StockShop.lotAt(
+              c, BranchFixtures.level(c, two.main(), s.small()), "A1", "2027-02-20", "4");
+      // Another business's, which no page has.
+      var other = Two.make(c, "transfer-pages-" + UUID.randomUUID());
+      TestSql.execute(
+          c,
+          "INSERT INTO stock_transfer(tenant_id,from_branch_id,to_branch_id,actor_user_id,at,"
+              + "idempotency_key) SELECT id, ?, ?, owner_user_id, now(), ? FROM business WHERE id"
+              + " = ?",
+          other.main(),
+          other.cebu(),
+          UUID.randomUUID(),
+          other.shop().tenant());
+    }
+    List<String> made = new ArrayList<>();
+    for (String body :
+        List.of(
+            TransferApi.body(
+                two.main(),
+                two.cebu(),
+                UUID.randomUUID(),
+                TransferApi.line(s.small(), "2"),
+                TransferApi.line(s.loose(), "1.5")),
+            TransferApi.body(
+                two.cebu(), two.main(), UUID.randomUUID(), TransferApi.line(s.small(), "1")),
+            TransferApi.withLots(
+                TransferApi.body(two.main(), two.cebu(), UUID.randomUUID()),
+                TransferApi.lotLine(lot, "3"))))
+      made.addFirst(TransferApi.send(body).then().statusCode(201).extract().asString());
+    try (Connection c = source.getConnection()) {
+      // What is closed or not tracked now went all the same.
+      BranchFixtures.close(c, two.cebu());
+      TestSql.execute(c, "UPDATE product SET stock_tracked = false WHERE id = ?", s.longganisa());
+    }
+    var newest = TransferApi.page("?limit=2");
+    String after = newest.then().statusCode(200).extract().path("nextCursor");
+    assertEquals(items(made.subList(0, 2)), newest.jsonPath().getList("items"));
+    assertEquals(
+        "[\"t\"," + newest.jsonPath().getLong("items[1].id") + "]",
+        new String(Base64.getUrlDecoder().decode(after), UTF_8));
+    var last = TransferApi.page("?limit=2&after=" + after);
+    last.then().statusCode(200).body("nextCursor", nullValue());
+    assertEquals(items(made.subList(2, 3)), last.jsonPath().getList("items"));
+  }
+
+  private static List<Object> items(List<String> answers) {
+    return answers.stream().map(answer -> JsonPath.from(answer).<Object>get()).toList();
+  }
+
+  // C-TR6
+  @Test
+  @TestSecurity(
+      user = "transfer-none",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-none")})
+  void aBusinessThatMovedNothingHasNoTransfer() throws SQLException {
+    two("transfer-none");
+    TransferApi.page("")
+        .then()
+        .statusCode(200)
+        .body("items", empty())
+        .body("nextCursor", nullValue());
+  }
+
+  // C-TR6
+  @Test
+  @TestSecurity(
+      user = "transfer-history",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-history")})
+  void aTransferIsInTheHistoryOfBothBranches() throws SQLException {
+    var two = two("transfer-history");
+    long small = two.shop().small();
+    TransferApi.send(two.main(), two.cebu(), TransferApi.line(small, "5"))
+        .then()
+        .statusCode(201);
+    StockApi.movements(small, "?branchId=" + two.main())
+        .then()
+        .body("items.reason", contains("transfer_out"))
+        .body("items.change", contains(-5))
+        .body("items.onHandAfter", contains(7));
+    StockApi.movements(small, "?branchId=" + two.cebu())
+        .then()
+        .body("items.reason", contains("transfer_in"))
+        .body("items.change", contains(5))
+        .body("items.onHandAfter", contains(8));
   }
 }

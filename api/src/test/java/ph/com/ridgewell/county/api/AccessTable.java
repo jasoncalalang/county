@@ -71,7 +71,8 @@ final class AccessTable {
           "GET receiving/{purchaseOrderId}",
           "POST receiving/{purchaseOrderId}/receipts",
           "GET branches",
-          "POST stock/transfers"
+          "POST stock/transfers",
+          "GET stock/transfers"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {

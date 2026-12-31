@@ -59,6 +59,11 @@ final class TransferApi {
     return send(body(from, to, UUID.randomUUID(), lines));
   }
 
+  /** A page of the transfers: the query with its {@code ?}, or nothing. */
+  static Response page(String query) {
+    return given().basePath("").get("/api/stock/transfers" + query);
+  }
+
   /** What a transfer moved, in that order, as {@code "reason branch product lot change after"}. */
   static List<String> moved(Connection c, long transfer) throws SQLException {
     return TestSql.rows(

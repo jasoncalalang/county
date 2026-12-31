@@ -1231,7 +1231,8 @@ class StaffAccessApiTest {
   }
 
   /** Plan PI15, C-Z1: the transfers, which every member makes and reads. */
-  private static final List<String> TRANSFERS = List.of("POST stock/transfers");
+  private static final List<String> TRANSFERS = 
+      List.of("POST stock/transfers", "GET stock/transfers");
 
   @Test
   void everyOperationOfTransfersIsInTheirWalk() {

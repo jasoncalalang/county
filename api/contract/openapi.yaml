@@ -3184,7 +3184,7 @@ components:
           items:
             $ref: "#/components/schemas/OpeningCount"
           minItems: 1
-          maxItems: 20
+          maxItems: 200
     Supplier:
       type: object
       required:

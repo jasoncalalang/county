@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.InvitationRules;
 import ph.com.ridgewell.county.domain.LotRules;
 import ph.com.ridgewell.county.domain.RecipeRules;
@@ -193,10 +194,13 @@ public final class Inputs {
     }
   }
 
-  /** The count a product's stock starts from: one row for each of its variants. */
+  /** The count a product's stock starts from: one row for each variant at each open branch. */
   public record StockStart(
       @NotNull(message = StockRules.EVERY_VARIANT)
-          @Size(min = 1, max = VariantRules.MAX_PER_PRODUCT, message = StockRules.EVERY_VARIANT)
+          @Size(
+              min = 1,
+              max = VariantRules.MAX_PER_PRODUCT * BranchRules.MAX_OPEN,
+              message = StockRules.EVERY_VARIANT)
           List<@NotNull @Valid OpeningCount> counts) {
     List<Requests.OpeningCount> toRequests() {
       return counts.stream().map(OpeningCount::toRequest).toList();

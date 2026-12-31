@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -92,14 +94,18 @@ class Branches {
 
   /** The one open branch of a business, or none while two or more are open. */
   Optional<Long> onlyOpen(long tenantId) {
-    var open =
-        Branch.getEntityManager()
-            .createQuery(
-                "select b.id from Branch b where b.tenantId = ?1 and b.active = true", Long.class)
-            .setParameter(1, tenantId)
-            .setMaxResults(2)
-            .getResultList();
-    return open.size() == 1 ? Optional.of(open.getFirst()) : Optional.empty();
+    var open = open(tenantId);
+    return open.size() == 1 ? open.stream().findFirst() : Optional.empty();
+  }
+
+  /** The open branches of a business as they are now: no row is loaded. */
+  Set<Long> open(long tenantId) {
+    return Branch.getEntityManager()
+        .createQuery(
+            "select b.id from Branch b where b.tenantId = ?1 and b.active = true", Long.class)
+        .setParameter(1, tenantId)
+        .getResultStream()
+        .collect(Collectors.toSet());
   }
 
   /** A branch of the business by its id; 404 for any other. No row is loaded. */

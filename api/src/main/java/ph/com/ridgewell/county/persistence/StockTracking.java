@@ -37,10 +37,11 @@ public class StockTracking {
   @Inject Tenants tenants;
 
   /**
-   * Starts to track a product, from a count of each of its variants at each branch, retired ones
-   * too. What open orders hold is part of a count and never refuses one, unless it changed since it
-   * was shown: a delivery made meanwhile, of a product not tracked yet, took goods the count still
-   * has.
+   * Starts to track a product, from a count of each of its variants at each open branch, retired
+   * variants too; a closed branch starts from nothing. Which branches are open is read again once
+   * the levels are held, which a close holds too. What open orders hold is part of a count and
+   * never refuses one, unless it changed since it was shown: a delivery made meanwhile, of a
+   * product not tracked yet, took goods the count still has.
    */
   @Transactional
   public Results.ProductStock start(
@@ -51,16 +52,21 @@ public class StockTracking {
             .orElseThrow(Refusal::notFound);
     var counted = counted(product, counts);
     if (product.stockTracked) throw Refusal.conflict("Stock is already tracked");
-    var held = levels.heldEverywhere(product.tenantId, ProductVariant.idsOf(product));
-    if (!counted.keySet().equals(held.stream().map(Place::of).collect(Collectors.toSet())))
+    var variants = ProductVariant.idsOf(product);
+    var open = branches.open(product.tenantId);
+    if (!counted.keySet().equals(places(variants, open)))
       throw Refusal.field("counts", StockRules.EVERY_VARIANT);
+    var held = levels.heldEverywhere(product.tenantId, variants);
+    if (!branches.open(product.tenantId).equals(open))
+      throw Refusal.conflict("Branches changed while you were counting");
     checkPromised(product.tenantId, held, counted);
     Instant at = Times.now(clock);
     product.stockTracked = true;
     for (var level : held)
       levels.move(
           level,
-          StockLevels.Change.opening(counted.get(Place.of(level)).onHand().subtract(level.onHand)),
+          StockLevels.Change.opening(
+              counted.getOrDefault(Place.of(level), NOTHING).onHand().subtract(level.onHand)),
           caller,
           at);
     auditLog.record(
@@ -99,6 +105,15 @@ public class StockTracking {
   /** What was counted, and what the person was shown as promised of it. */
   private record Counted(BigDecimal onHand, BigDecimal expectedCommitted) {}
 
+  /** What a closed branch starts from: no count is taken there and no order is open. */
+  private static final Counted NOTHING = new Counted(BigDecimal.ZERO, BigDecimal.ZERO);
+
+  private static Set<Place> places(Set<Long> variants, Set<Long> branches) {
+    return variants.stream()
+        .flatMap(variant -> branches.stream().map(branch -> new Place(variant, branch)))
+        .collect(Collectors.toSet());
+  }
+
   /** What was counted of each variant at a branch, once, within the bounds of the product's unit. */
   private Map<Place, Counted> counted(Product product, List<Requests.OpeningCount> counts) {
     checkVariants(ProductVariant.idsOf(product), counts);
@@ -128,7 +143,7 @@ public class StockTracking {
     for (var level : held)
       if (promised
               .getOrDefault(level.id, BigDecimal.ZERO)
-              .compareTo(counted.get(Place.of(level)).expectedCommitted())
+              .compareTo(counted.getOrDefault(Place.of(level), NOTHING).expectedCommitted())
           != 0) throw Refusal.conflict("Orders changed while you were counting");
   }
 

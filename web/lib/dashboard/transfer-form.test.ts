@@ -86,6 +86,15 @@ describe("what can go from a branch", () => {
     expect(asked).toEqual(["/stock?branchId=4&limit=200", "/products?limit=200"]);
   });
 
+  it("is nothing of goods with lots of which there are none", async () => {
+    const get = (async (path: string) => ({
+      items: path.startsWith("/stock?") ? [stock(14, 7, 0, { lotsTracked: true }), stock(12, 7, -2, { lotsTracked: true }), stock(13, 7, 0, { lotsTracked: true, withoutLot: -4 })] : [],
+      nextCursor: null,
+    })) as Get;
+    // The last has 4 in its lots, and 4 more went out of no lot than there were.
+    expect((await movableAt(get, 4)).map(({ variantId }) => variantId)).toEqual([13]);
+  });
+
   it("is of a lot, or of what is in none when there is any", () => {
     const lot = (id: number, more: Partial<LotView>): LotView => ({ id, variantId: 14, code: "", expiresOn: null, onHand: 4, expired: false, daysLeft: null, ...more });
     const lots = [lot(21, { code: "A1", expiresOn: "2027-02-20" }), lot(22, { code: "OLD", expired: true, onHand: 1 })];

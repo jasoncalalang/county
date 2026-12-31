@@ -207,7 +207,9 @@ public final class Views {
                 "delivered",
                 "lotted",
                 "produced",
-                "used"
+                "used",
+                "transfer_out",
+                "transfer_in"
               })
           String reason,
       @Schema(description = "Below 0 for stock that left") BigDecimal change,

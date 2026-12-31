@@ -52,7 +52,11 @@ public final class StockRules {
     /** Made by a production run, which names it. */
     PRODUCED(Direction.ADDS, false),
     /** Gone into what a production run made. */
-    USED(Direction.REMOVES, false);
+    USED(Direction.REMOVES, false),
+    /** Gone to another branch by a transfer, which names it. */
+    TRANSFER_OUT(Direction.REMOVES, false),
+    /** Come from another branch by one. */
+    TRANSFER_IN(Direction.ADDS, false);
 
     private final Direction direction;
     private final boolean byHand;

@@ -3063,6 +3063,8 @@ components:
           - lotted
           - produced
           - used
+          - transfer_out
+          - transfer_in
         change:
           type: number
           description: Below 0 for stock that left

@@ -19,6 +19,7 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -185,5 +186,71 @@ class PaymentApiTest {
     conflict(
         PaymentApi.record(rosa, payment("1", line(order, "0.01"))),
         "Order 12 has 0.00 left to pay");
+  }
+
+  private static void replayed(Response again, Response first) {
+    again.then().statusCode(200);
+    assertEquals(first.jsonPath().getMap("$"), again.jsonPath().getMap("$"));
+  }
+
+  // A-K1, T5
+  @Test
+  @TestSecurity(
+      user = "payment-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-again")})
+  void aPaymentSentAgainIsTheOneThatWasRecordedAndAKeyIsOfNoOther() throws SQLException {
+    var s = shop("payment-again");
+    long rosa = s.rosa().id();
+    String one = line(s.rosa().thousand(), "300");
+    String two = line(s.rosa().fiveHundred(), "100");
+    var sent = payment("400", one, two);
+    var first = PaymentApi.record(rosa, sent);
+    first.then().statusCode(201);
+    var before = stored(s);
+    replayed(PaymentApi.record(rosa, sent), first);
+    replayed(PaymentApi.record(rosa, with(sent, "amount", "400.00")), first);
+    replayed(PaymentApi.record(rosa, with(sent, "reference", "\"  GC-7781 \"")), first);
+    replayed(PaymentApi.record(rosa, with(sent, "note", "\"Another note\"")), first);
+    replayed(
+        PaymentApi.record(rosa, with(sent, "allocations", "[" + two + "," + one + "]")), first);
+
+    Map<String, String> others = new LinkedHashMap<>();
+    others.put("amount", "401");
+    others.put("method", "\"maya\"");
+    others.put("reference", "\"GC-7782\"");
+    others.put("paidOn", "\"2026-12-30\"");
+    others.put("allocations", "[" + one + "]");
+    for (var other : others.entrySet())
+      conflict(
+          PaymentApi.record(rosa, with(sent, other.getKey(), other.getValue())),
+          "Idempotency key already used");
+    conflict(
+        PaymentApi.record(
+            rosa,
+            with(
+                sent,
+                "allocations",
+                "[" + line(s.rosa().thousand(), "299") + "," + two + "]")),
+        "Idempotency key already used");
+    conflict(
+        PaymentApi.record(s.ben().id(), with(sent, "allocations", "[]")),
+        "Idempotency key already used");
+    assertEquals(before, stored(s));
+  }
+
+  // A-K1: a replay says what was recorded, whatever became of the order since.
+  @Test
+  @TestSecurity(
+      user = "payment-again-later",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-again-later")})
+  void aPaymentIsFoundAgainOnceItsOrderIsPaidAndItsDayIsLongAgo() throws SQLException {
+    var s = shop("payment-again-later");
+    var sent = payment("1000", line(s.rosa().thousand(), "1000"));
+    var first = PaymentApi.record(s.rosa().id(), sent);
+    first.then().statusCode(201);
+    clock.pin(manila("2028-01-10T09:00:00"));
+    replayed(PaymentApi.record(s.rosa().id(), sent), first);
   }
 }

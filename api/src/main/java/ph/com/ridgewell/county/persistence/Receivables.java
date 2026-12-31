@@ -11,7 +11,6 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.OrderRules;
 import ph.com.ridgewell.county.domain.PaymentRecords;
@@ -45,27 +44,39 @@ public class Receivables {
 
   /** What was delivered is owed; an order still to be delivered is not. */
   private static final String OWED =
-      "select o.resellerId, sum(o.total - "
+      "(select coalesce(sum(o.total - "
           + PAID_OF
-          + ") from SalesOrder o"
-          + " where o.tenantId = :tenant and o.resellerId in :resellers and o.status = :status"
-          + " group by o.resellerId";
+          + "), 0) from SalesOrder o"
+          + " where o.tenantId = r.tenantId and o.resellerId = r.id and o.status = :status)";
 
   private static final String CAME =
-      "select p.resellerId, sum(p.amount) from Payment p"
-          + " where p.tenantId = :tenant and p.resellerId in :resellers"
+      "(select coalesce(sum(p.amount), 0) from Payment p"
+          + " where p.tenantId = r.tenantId and p.resellerId = r.id"
           + PaymentVoid.NONE_OF
-          + " group by p.resellerId";
+          + ")";
 
   /** What is for an order that was not cancelled: what a cancelled one was paid is credit. */
   private static final String APPLIED =
-      "select l.resellerId, sum(l.amount) from PaymentAllocation l"
+      "(select coalesce(sum(l.amount), 0) from PaymentAllocation l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
-          + " where l.tenantId = :tenant and l.resellerId in :resellers"
+          + " where l.tenantId = r.tenantId and l.resellerId = r.id"
           + " and o.status <> :cancelledStatus"
           + " and "
           + STANDS
-          + " group by l.resellerId";
+          + ")";
+
+  /**
+   * One statement, so that its sums are of one moment: a payment that commits beside it is in both
+   * what came and what is applied, or in neither.
+   */
+  private static final String ACCOUNTS =
+      "select r.id, "
+          + OWED
+          + ", "
+          + CAME
+          + ", "
+          + APPLIED
+          + " from Reseller r where r.tenantId = :tenant and r.id in :resellers";
 
   private static final String OPEN =
       MONEY
@@ -110,24 +121,12 @@ public class Receivables {
 
   /** The account of each of these resellers of the business, by id. */
   Map<Long, PaymentRecords.Account> ofResellers(long tenantId, Collection<Long> resellers) {
-    var owed =
-        sums(
-            query(OWED, tenantId)
-                .setParameter("resellers", resellers)
-                .setParameter("status", OrderRules.Status.DELIVERED.wire()));
-    var came = sums(query(CAME, tenantId).setParameter("resellers", resellers));
-    var applied =
-        sums(
-            query(APPLIED, tenantId)
-                .setParameter("resellers", resellers)
-                .setParameter("cancelledStatus", OrderRules.Status.CANCELLED.wire()));
-    return resellers.stream()
-        .collect(
-            Collectors.toMap(
-                Function.identity(),
-                id ->
-                    new PaymentRecords.Account(
-                        of(owed, id), of(came, id).subtract(of(applied, id)))));
+    return query(ACCOUNTS, tenantId)
+        .setParameter("resellers", resellers)
+        .setParameter("status", OrderRules.Status.DELIVERED.wire())
+        .setParameter("cancelledStatus", OrderRules.Status.CANCELLED.wire())
+        .getResultStream()
+        .collect(Collectors.toMap(row -> (Long) row[0], Receivables::account));
   }
 
   /** The orders that owe, by delivery date then number: one more than is sent, if there is one. */
@@ -147,14 +146,13 @@ public class Receivables {
         .setParameter("tenant", tenantId);
   }
 
-  private static Map<Long, BigDecimal> sums(TypedQuery<Object[]> query) {
-    return query
-        .getResultStream()
-        .collect(Collectors.toMap(row -> (Long) row[0], row -> (BigDecimal) row[1]));
+  private static PaymentRecords.Account account(Object[] row) {
+    return new PaymentRecords.Account(pesos(row[1]), pesos(row[2]).subtract(pesos(row[3])));
   }
 
-  private static BigDecimal of(Map<Long, BigDecimal> sums, long reseller) {
-    return sums.getOrDefault(reseller, BigDecimal.ZERO).setScale(2);
+  /** A sum of nothing is a zero without centavos. */
+  private static BigDecimal pesos(Object sum) {
+    return ((BigDecimal) sum).setScale(2);
   }
 
   /** Of a row that starts as {@link #MONEY} does. */

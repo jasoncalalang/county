@@ -4,7 +4,7 @@
 // here. The reseller's page says nothing of it, and another business reaches none of it.
 import { expect, test, type Page } from "@playwright/test";
 import { formatDate, manilaDate } from "../lib/format";
-import { addProductApi, addResellerApi, createBusinessApi, ownerApi, resellerPage, signedIn } from "./support";
+import { addProductApi, addResellerApi, createBusinessApi, firstBranchApi, ownerApi, resellerPage, signedIn } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -31,7 +31,7 @@ async function goods(name: string): Promise<Goods> {
 /** Counts what there is of a product, which tracks its stock. */
 async function track({ id, variantId }: Goods, counted: number) {
   const { variants } = (await ownerApi(OWNER, `/products/${id}/stock`)).body;
-  const counts = [{ variantId, counted, expectedCommitted: variants[0].committed }];
+  const counts = [{ variantId, branchId: await firstBranchApi(OWNER), counted, expectedCommitted: variants[0].committed }];
   expect((await ownerApi(OWNER, `/products/${id}/stock-tracking/start`, { method: "POST", body: { counts } })).status).toBe(200);
 }
 

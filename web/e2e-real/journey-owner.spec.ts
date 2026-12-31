@@ -122,12 +122,13 @@ test("J1.3 invites a reseller", async () => {
 test("J1.4 renames the business", async () => {
   await journey.step("Settings show when an order placed now is delivered", owner, async () => {
     await nav(owner).getByRole("link", { name: "Settings" }).click();
-    await expect(owner.getByLabel("Business name")).toHaveValue("Nena's Longganisa");
+    // By role: the router keeps the set-up page, out of sight, with a field of the same name.
+    await expect(owner.getByRole("textbox", { name: "Business name" })).toHaveValue("Nena's Longganisa");
     await expect(owner.getByText(/^An order placed now would be delivered on \w{3}, \d{1,2} \w{3}\.$/)).toBeVisible();
   });
 
   await journey.step("Business renamed and saved", owner, async () => {
-    await owner.getByLabel("Business name").fill("Nena's Longganisa House");
+    await owner.getByRole("textbox", { name: "Business name" }).fill("Nena's Longganisa House");
     // Settings also has a Save hours button.
     await owner.getByRole("button", { name: "Save", exact: true }).click();
     await expect(owner.getByText("Saved", { exact: true })).toBeVisible();

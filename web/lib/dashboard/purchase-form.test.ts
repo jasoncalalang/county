@@ -364,4 +364,12 @@ describe("a form and what is stored", () => {
     expect(sameDraft(sent, stored({ note: "Before noon" }))).toBe(false);
     expect(sameDraft(sent, stored({ lines: [line, { ...line, variantId: 20 }] }))).toBe(false);
   });
+
+  // Plan PI15, B-W8.
+  it("knows the branch that was sent, and asks for none when none was", () => {
+    const sent = { supplierId: 3, lines: [{ variantId: 10, unitId: 3, contains: 25, quantity: 10, cost: 1250 }] };
+    expect(sameDraft({ ...sent, branchId: 4 }, stored({ branchId: 3 }))).toBe(false);
+    expect(sameDraft({ ...sent, branchId: 4 }, stored({ branchId: 4 }))).toBe(true);
+    expect(sameDraft(sent, stored({ branchId: 3 }))).toBe(true);
+  });
 });

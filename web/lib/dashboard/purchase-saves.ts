@@ -1,4 +1,4 @@
-import type { PurchaseOrderInput, PurchaseOrderView } from "../api-types";
+import type { BranchView, PurchaseOrderInput, PurchaseOrderView } from "../api-types";
 import type { Verbs } from "./api";
 import { sendSave } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
@@ -38,7 +38,8 @@ async function answered(answer: Promise<PurchaseOrderView>): Promise<PurchaseOrd
 const readAgain = (api: PurchaseApi, id: number) => answered(api.get<PurchaseOrderView>(pathOf(id)));
 
 /** Saves a new purchase order under the form's one key, which ends once an answer says what was saved. */
-export async function createPurchase(api: PurchaseApi, key: SaveKey, draft: PurchaseDraft, input: PurchaseOrderInput): Promise<PurchaseSave> {
+export async function createPurchase(api: PurchaseApi, key: SaveKey, draft: PurchaseDraft, input: PurchaseOrderInput, branches: BranchView[] = []): Promise<PurchaseSave> {
+  void branches;
   try {
     const order = await answered(api.post<PurchaseOrderView>("/purchase-orders", { ...input, idempotencyKey: key.current() }));
     key.settled();

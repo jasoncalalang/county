@@ -119,6 +119,35 @@ class BranchClosedApiTest {
     assertEquals(before, stored(of));
   }
 
+  // B-BR7
+  @Test
+  @TestSecurity(
+      user = "closed-calendar",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "closed-calendar")})
+  void theCalendarOfAClosedBranchIsReadAndNotChanged() throws SQLException {
+    var of = shop("closed-calendar");
+    close(of);
+    List<String> before;
+    try (Connection c = source.getConnection()) {
+      before = BranchCalendarApiTest.stored(c, of.shop().tenant());
+    }
+    Map<String, String> expected = new LinkedHashMap<>();
+    Map<String, String> answered = new LinkedHashMap<>();
+    for (var query : BranchQueries.ofCalendar(BranchCalendarApiTest.inAMonth())) {
+      var answer = query.send(of.branch());
+      boolean read = query.method().equals("GET");
+      expected.put(query.name(), read ? "200" : "409 This branch is closed");
+      answered.put(
+          query.name(),
+          answer.statusCode() == 409 ? "409 " + answer.path("detail") : "" + answer.statusCode());
+    }
+    assertEquals(expected, answered);
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, BranchCalendarApiTest.stored(c, of.shop().tenant()));
+    }
+  }
+
   // B-BR7: what a key wrote is answered whatever became of the branch since.
   @Test
   @TestSecurity(

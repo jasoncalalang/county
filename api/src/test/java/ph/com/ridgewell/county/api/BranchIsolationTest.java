@@ -134,6 +134,52 @@ class BranchIsolationTest {
     return rows;
   }
 
+  // B-I2
+  @Test
+  @TestSecurity(
+      user = "branch-iso-query",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-query")})
+  void aBranchOfAnotherBusinessInTheAddressIsNotFoundAsAnUnknownOneIsNot() throws SQLException {
+    BranchWrites own;
+    BranchWrites other;
+    long theirs;
+    long mine;
+    try (Connection c = source.getConnection()) {
+      other = BranchWrites.make(c, "branch-iso-query-" + UUID.randomUUID());
+      own = BranchWrites.make(c, "branch-iso-query");
+      theirs = BranchFixtures.cebu(c, other.shop().tenant());
+      mine = BranchFixtures.cebu(c, own.shop().tenant());
+    }
+    var before = calendars(own, other);
+    var queries = BranchQueries.all(BranchCalendarApiTest.inAMonth());
+    Map<String, String> expected = new TreeMap<>();
+    Map<String, String> answered = new TreeMap<>();
+    for (var query : queries)
+      for (long branch : new long[] {theirs, Long.MAX_VALUE}) {
+        var answer = query.send(branch);
+        String which = query.name() + (branch == theirs ? ", theirs" : ", unknown");
+        expected.put(which, "404 Not found");
+        answered.put(
+            which,
+            answer.statusCode() + (answer.statusCode() == 404 ? " " + answer.path("detail") : ""));
+      }
+    assertEquals(expected, answered);
+    assertEquals(before, calendars(own, other));
+    // Each is good but for the branch.
+    for (var query : queries)
+      assertEquals(2, query.send(mine).statusCode() / 100, query.name());
+  }
+
+  private List<String> calendars(BranchWrites... shops) throws SQLException {
+    List<String> stored = new ArrayList<>();
+    try (Connection c = source.getConnection()) {
+      for (var each : shops)
+        stored.addAll(BranchCalendarApiTest.stored(c, each.shop().tenant()));
+    }
+    return stored;
+  }
+
   // A-I1
   @Test
   @TestSecurity(

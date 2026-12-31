@@ -1,0 +1,56 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+
+import io.restassured.response.Response;
+import java.util.List;
+
+/** Every operation whose address may name a branch (plan PI15, B-V1 and B-I2), good but for it. */
+final class BranchQueries {
+  private BranchQueries() {}
+
+  /** The path may have a query of its own, and the body is null for none. */
+  record Query(String name, String method, String path, String body) {
+    /** Sends it with the branch, as it is written in the address. */
+    Response send(Object branch) {
+      return sent(path + (path.contains("?") ? "&" : "?") + "branchId=" + branch);
+    }
+
+    Response sendWithoutBranch() {
+      return sent(path);
+    }
+
+    private Response sent(String address) {
+      var request = given().basePath("").urlEncodingEnabled(false);
+      if (body != null) request.contentType("application/json").body(body);
+      return request.request(method, address);
+    }
+  }
+
+  private static final String CALENDAR = "/api/settings/delivery-calendar";
+
+  /** Those of the settings and the delivery calendar; the last opens the day another closes. */
+  static List<Query> ofCalendar(String day) {
+    return List.of(
+        new Query("settings", "GET", "/api/settings", null),
+        new Query(
+            "save settings",
+            "PUT",
+            "/api/settings",
+            "{\"name\":\"Shop\",\"cutoff\":\"13:00\",\"deliveryDays\":[1,3]}"),
+        new Query(
+            "preview", "GET", "/api/settings/preview?cutoff=16:00&deliveryDays=1", null),
+        new Query("calendar", "GET", CALENDAR, null),
+        new Query(
+            "save cut-offs",
+            "PUT",
+            CALENDAR + "/cutoffs",
+            "{\"cutoffs\":[{\"day\":5,\"cutoff\":\"12:00\"}]}"),
+        new Query("close a day", "PUT", CALENDAR + "/blackouts/" + day, "{\"label\":\"Fiesta\"}"),
+        new Query("open a day", "DELETE", CALENDAR + "/blackouts/" + day, null));
+  }
+
+  static List<Query> all(String day) {
+    return ofCalendar(day);
+  }
+}

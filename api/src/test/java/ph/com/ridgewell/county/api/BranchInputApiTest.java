@@ -104,4 +104,44 @@ class BranchInputApiTest {
   void aWriteWhoseBranchIsNullIsAtTheFirst() throws SQLException {
     isAtTheFirst("branch-null", write -> write.send("null"));
   }
+
+  // B-V1
+  @Test
+  @TestSecurity(
+      user = "branch-query",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-query")})
+  void aBranchInTheAddressThatIsNoIdIsRefusedAndNotRepeated() throws SQLException {
+    BranchWrites writes;
+    List<String> before;
+    try (Connection c = source.getConnection()) {
+      writes = BranchWrites.make(c, "branch-query");
+      before = calendars(c, writes);
+    }
+    Map<String, String> expected = new TreeMap<>();
+    Map<String, String> answered = new TreeMap<>();
+    for (var query : BranchQueries.all(BranchCalendarApiTest.inAMonth()))
+      for (String branch :
+          List.of("0", "-1", "-7340034", "x", "Cebuana", "", "1.5", "99999999999999999999")) {
+        var answer = query.send(branch);
+        String body = answer.asString();
+        Map<String, String> errors =
+            answer.statusCode() == 422 ? JsonPath.from(body).getMap("errors") : Map.of();
+        expected.put(query.name() + " " + branch, "422 {branchId=Choose a branch}");
+        answered.put(
+            query.name() + " " + branch,
+            answer.statusCode()
+                + " "
+                + errors
+                + (body.contains("Cebuana") || body.contains("7340034") ? " repeated" : ""));
+      }
+    assertEquals(expected, answered);
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, calendars(c, writes));
+    }
+  }
+
+  private static List<String> calendars(Connection c, BranchWrites writes) throws SQLException {
+    return BranchCalendarApiTest.stored(c, writes.shop().tenant());
+  }
 }

@@ -11,8 +11,7 @@ verification and subject-to-tenant resolution.
 | `api/build/quarkus-app/quarkus-run.jar` | 3299 | The real API, pointed at the issuer and at a fresh schema. |
 | `npm run start` | 3200 | The production web build, calling the API. |
 
-The set-ups of these tests that write stock through the API name no branch, so they also show that the API takes such a write to be of the first branch
-(PI15). What the pages send names it.
+What these tests write of stock through the API names a branch, as it must since PI15 PR B: `firstBranchApi` in `support.ts` has the one a business starts with.
 
 ## Run it
 
@@ -66,6 +65,8 @@ Each file is a story on its own owner, so tenants never share data.
   form is filled in by what was ordered; the purchase order is cancelled, and the Audit log names the supplier and "purchase order 1" and shows no number, address or cost. Another business is 404 to all of it and lists nothing.
 - `receiving.spec.ts`: receiving against a purchase order (PI14 B). Of 12 Sack of 25 kg, 4 come into a lot with the supplier's receipt number, after which the purchase order is not cancelled; then 8.5, which is more than was ordered
   and closes it. The stock, the history of the variant and of the lot, and the owner's page say what came, of whom and who closed it. Another business is 404 to reading and receiving it and lists nothing.
+- `branches.spec.ts`: a second branch (PI15 B). The owner adds Cebu on Settings, sets Main's cut-off to 00:00 and Cebu's to 23:59, and adds a reseller at each: their orders of the same minute are a day apart,
+  and their pages say nothing of a branch. The product is counted at both, 40 and 5; the reseller at Cebu is refused 10 with "Only 3 pack left" while the one at Main has 10, and is served once 7 more are received at Cebu. A run in the last minute before midnight in Manila may fail.
 - `minimum-order.spec.ts`: the minimum order per product. The owner sets minimums from the Add product dialog and from a row
   on Products, the reseller's price list (JavaScript off) shows them, an order under one is refused with the reasons and makes
   no order, an order at it is placed, and a small top-up for the same delivery date is placed too. It places orders in real

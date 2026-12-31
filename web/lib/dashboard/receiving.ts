@@ -1,5 +1,6 @@
 import type { LotCorrectionInput, PurchaseProgress, PurchaseReceiptInput, ReceivingLineView, ReceivingView } from "../api-types";
-import { amountMessage, readAmount, type Read } from "./stock-forms";
+import type { Verbs } from "./api";
+import { amountMessage, readAmount, type Read, type SaveKey } from "./stock-forms";
 
 // Receiving what a supplier delivers (plan PI14): what is still to come, and the form of what came.
 
@@ -141,3 +142,21 @@ export function readArrival(
   if (came.length === 0 && !errors.lines) errors.form = "Enter how much came of at least one item.";
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, input: { reference: reference || undefined, lines: came } };
 }
+
+const todo = (): never => {
+  throw new Error("Not built");
+};
+
+/** What a press of Save came to. */
+export type ReceiptSave =
+  | { kind: "saved"; order: ReceivingView }
+  /** A conflict: the form stays as typed and goes by the figures now. */
+  | { kind: "changed"; order: ReceivingView; message: string }
+  /** Nothing more can be received: with what was when it is closed, null when it was cancelled. */
+  | { kind: "over"; order: ReceivingView | null; message: string }
+  | { kind: "refused"; errors: ArrivalErrors };
+
+export const arrivalNotes: (rows: ArrivalRow[], order: Pick<ReceivingView, "lines">) => string[] = todo;
+export const receivedText: (order: Pick<ReceivingView, "number" | "status">) => string = todo;
+export const overText: (order: Pick<ReceivingView, "number" | "status"> | null) => string | null = todo;
+export const savePurchaseReceipt: (api: Pick<Verbs, "get" | "post">, key: SaveKey, shown: ReceivingView, input: Unkeyed<PurchaseReceiptInput>) => Promise<ReceiptSave> = todo;

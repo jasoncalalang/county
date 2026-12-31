@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
-import type { LotCorrectionInput, ReceivingLineView } from "../api-types";
-import { arrivalRows, equals, lineProgress, namesALot, PROGRESS_LABEL, readArrival, unitsOf, withUnit, type ArrivalRow } from "./receiving";
-import type { Read } from "./stock-forms";
+import type { LotCorrectionInput, PurchaseReceiptInput, ReceivingLineView, ReceivingView } from "../api-types";
+import { ApiError, type Verbs } from "./api";
+import {
+  arrivalNotes,
+  arrivalRows,
+  equals,
+  lineProgress,
+  namesALot,
+  overText,
+  PROGRESS_LABEL,
+  readArrival,
+  receivedText,
+  savePurchaseReceipt,
+  unitsOf,
+  withUnit,
+  type ArrivalRow,
+} from "./receiving";
+import { saveKey, type Read } from "./stock-forms";
 
 /** Ten sacks of 25 kg of flour, four of which came. */
 const flour = (more: Partial<ReceivingLineView> = {}): ReceivingLineView => ({
@@ -160,5 +175,129 @@ describe("reading what came", () => {
       },
     });
     expect(read([typed(4, "1")], [casing()], { reference: "R".repeat(40) }).ok).toBe(true);
+  });
+});
+
+// Plan PI14, W7: what a save does, and what is said before it.
+describe("what a save will do", () => {
+  it("is what goes into stock, with any of it that is more than was ordered", () => {
+    const lines = [flour(), casing({ received: 60, outstanding: 40 })];
+    expect(arrivalNotes([typed(9, "6", "bought"), typed(4, "40")], { lines })).toEqual(["+150 kg Flour", "+40 pc Casing"]);
+    expect(arrivalNotes([typed(9, "162"), typed(4, "")], { lines })).toEqual(["+162 kg Flour, 12 kg more than ordered"]);
+    expect(arrivalNotes([typed(9, "10")], { lines: [flour({ received: 260, outstanding: 0 })] })).toEqual(["+10 kg Flour, 20 kg more than ordered"]);
+  });
+
+  it("is nothing in stock of what is not tracked", () => {
+    const lines = [flour({ tracked: false, variantLabel: "Bread" })];
+    expect(arrivalNotes([typed(9, "150")], { lines })).toEqual(["150 kg Flour · Bread, not added to stock: it is not tracked"]);
+    expect(arrivalNotes([typed(9, "151")], { lines })).toEqual(["151 kg Flour · Bread, 1 kg more than ordered, not added to stock: it is not tracked"]);
+  });
+
+  it("is not said of what does not read", () => {
+    expect(arrivalNotes([typed(9, "six"), typed(4, "0")], { lines: [flour(), casing()] })).toEqual([]);
+  });
+});
+
+describe("saving what came", () => {
+  const receipt = { id: 3, at: "2026-11-05T02:00:00Z", reference: "", actorName: "Ana", actorRole: "staff" as const, lines: [{ lineId: 9, baseQuantity: 150, lotCode: "", expiresOn: null }] };
+  const order = (more: Partial<ReceivingView> = {}): ReceivingView => ({ id: 7, number: 12, supplierName: "Acme", expectedOn: null, progress: "partly", status: "ordered", lines: [flour(), casing()], receipts: [], ...more });
+  const sends = (lineId: number, expectedReceived: number): Omit<PurchaseReceiptInput, "idempotencyKey"> => ({ lines: [{ lineId, baseQuantity: 150, expectedReceived }] });
+  const input = sends(9, 100);
+  const received = order({ lines: [flour({ received: 250, outstanding: 0 }), casing()], receipts: [receipt] });
+  const closed = order({ status: "closed", receipts: [receipt] });
+  const refusal = (status: number, detail?: string, errors?: Record<string, string>) => new ApiError({ status, detail, errors });
+  const LOTS_FULL = "This variant already has 50 lots with stock";
+  const MOVED = "Received so far changed since you opened this, or an earlier save went through: check the receipts below before saving again";
+
+  /** An API that answers each call in turn, and what was sent to it. */
+  function answering(...answers: unknown[]) {
+    const calls: [string, string, unknown?][] = [];
+    const answer = async (...call: [string, string, unknown?]) => {
+      calls.push(call);
+      const next = answers.shift();
+      if (next instanceof Error) throw next;
+      return next;
+    };
+    const api = { get: (path: string) => answer("GET", path), post: (path: string, body: unknown) => answer("POST", path, body) } as unknown as Pick<Verbs, "get" | "post">;
+    return { api, calls, keys: () => calls.flatMap(([method, , body]) => (method === "POST" ? [(body as PurchaseReceiptInput).idempotencyKey] : [])) };
+  }
+  const keys = () => {
+    let made = 0;
+    return saveKey(() => `key-${(made += 1)}`);
+  };
+
+  it("sends it under the dialog's key, which then ends", async () => {
+    const { api, calls } = answering(received);
+    const key = keys();
+    expect(await savePurchaseReceipt(api, key, order(), input)).toEqual({ kind: "saved", order: received });
+    expect(calls).toEqual([["POST", "/receiving/7/receipts", { ...input, idempotencyKey: "key-1" }]]);
+    expect(key.current()).toBe("key-2");
+  });
+
+  it("says that it was received, and whether that was the rest", () => {
+    expect(receivedText(order())).toBe("Purchase order 12: received");
+    expect(receivedText(closed)).toBe("Purchase order 12: all of it was received");
+  });
+
+  it("goes by the figures now when what came moved, and sends those under a new key", async () => {
+    const { api, calls, keys: sent } = answering(refusal(409, "Goods were received meanwhile"), received, received);
+    const key = keys();
+    expect(await savePurchaseReceipt(api, key, order(), input)).toEqual({ kind: "changed", order: received, message: MOVED });
+    expect(calls[1]).toEqual(["GET", "/receiving/7"]);
+    expect((await savePurchaseReceipt(api, key, received, sends(9, 250))).kind).toBe("saved");
+    expect(calls[2][2]).toEqual({ ...sends(9, 250), idempotencyKey: "key-2" });
+    expect(sent()).toEqual(["key-1", "key-2"]);
+  });
+
+  it("gives the refusal's own words when no figure moved, never that one did", async () => {
+    const { api, keys: sent } = answering(refusal(409, LOTS_FULL), order(), refusal(409), order(), received);
+    const key = keys();
+    expect(await savePurchaseReceipt(api, key, order(), input)).toEqual({ kind: "changed", order: order(), message: LOTS_FULL });
+    expect(await savePurchaseReceipt(api, key, order(), input)).toEqual({ kind: "changed", order: order(), message: "Could not save, try again" });
+    expect((await savePurchaseReceipt(api, key, order(), input)).kind).toBe("saved");
+    expect(sent()).toEqual(["key-1", "key-2", "key-3"]);
+  });
+
+  it("is over once it is closed, with the receipts, and once it is cancelled", async () => {
+    const { api } = answering(refusal(409, "This purchase order is now closed"), closed, refusal(409, "This purchase order is now cancelled"), refusal(404));
+    const over = "Purchase order 12 is now closed: nothing more can be received. If you pressed Save before, that receipt is below";
+    expect(await savePurchaseReceipt(api, keys(), order(), input)).toEqual({ kind: "over", order: closed, message: over });
+    expect(await savePurchaseReceipt(api, keys(), order(), input)).toEqual({ kind: "over", order: null, message: "This purchase order was cancelled." });
+    expect([overText(closed), overText(null), overText(order())]).toEqual([over, "This purchase order was cancelled.", null]);
+  });
+
+  it("keeps its key through a refusal, a failed server, an answer that was cut off and a conflict it could not read again", async () => {
+    const { api, keys: sent } = answering(refusal(422, "Check", { reference: "Too long" }), refusal(502), {}, refusal(409, LOTS_FULL), refusal(502), received);
+    const key = keys();
+    expect(await savePurchaseReceipt(api, key, order(), input)).toEqual({ kind: "refused", errors: { reference: "Too long" } });
+    for (let press = 0; press < 3; press += 1) {
+      expect(await savePurchaseReceipt(api, key, order(), input)).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+    }
+    expect((await savePurchaseReceipt(api, key, order(), input)).kind).toBe("saved");
+    expect(sent()).toEqual(["key-1", "key-1", "key-1", "key-1", "key-1"]);
+  });
+
+  it("puts what the API refuses of a line under the field of that line", async () => {
+    const both = { lines: [...sends(9, 100).lines, ...sends(4, 0).lines] };
+    const refused = async (errors: Record<string, string>) => {
+      const answer = await savePurchaseReceipt(answering(refusal(422, "Check", errors)).api, keys(), order(), both);
+      return answer.kind === "refused" ? answer.errors : answer.kind;
+    };
+    expect(await refused({ "lines[1].lotCode": "Give a lot code or an expiry date" })).toEqual({ lines: { 4: { code: "Give a lot code or an expiry date" } } });
+    expect(await refused({ "lines[0].expiresOn": "Check the year", "lines[0].baseQuantity": "Use a whole number" })).toEqual({
+      lines: { 9: { expiresOn: "Check the year", quantity: "Use a whole number" } },
+    });
+    expect(await refused({ "lines[0].lineId": "This item and lot are already on another line" })).toEqual({ lines: { 9: { quantity: "This item and lot are already on another line" } } });
+    expect(await refused({ "lines[7].lotCode": "Not here" })).toEqual({ form: "Not here" });
+    expect(await refused({ constructor: "Not a field" })).toEqual({ form: "Not a field" });
+  });
+
+  it("says that it is not there, and nothing on the way to sign-in", async () => {
+    const said = async (status: number) => {
+      const answer = await savePurchaseReceipt(answering(refusal(status)).api, keys(), order(), input);
+      return answer.kind === "refused" ? answer.errors : answer.kind;
+    };
+    expect(await said(404)).toEqual({ form: "This purchase order no longer exists." });
+    expect(await said(401)).toEqual({});
   });
 });

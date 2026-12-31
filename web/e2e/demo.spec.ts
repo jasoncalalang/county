@@ -8218,3 +8218,96 @@ test("receiving: names, a label, a unit, a lot code and a reference like markup 
   await expect(movedLine(page, /Received from/)).toContainText("Received from <b>Acme</b>, purchase order 1");
   await expectText();
 });
+
+// What came, on the owner's page of a purchase order (plan PI14, E3).
+const cameOf = (page: Page) => page.getByRole("region", { name: "What came" });
+
+test("purchase orders: the owner reads what came and who closed it, and none of it is on the paper", async ({ browser, baseURL, request }) => {
+  const { flour } = await receivingBusiness(request);
+  await switchLots(request, flour.productId, "start");
+  await pinDay(request, LOTS_DAY);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/purchase-orders/1");
+  await expect(cameOf(page).getByText("0 of 250 kg received, 250 kg outstanding")).toBeVisible();
+  await expect(receiptsOf(cameOf(page))).toHaveCount(0);
+  await expect(page.getByText(/^Closed by/)).toHaveCount(0);
+
+  await receiveFirst(request, 1, 100, { lotCode: "A1", expiresOn: "2027-02-20" });
+  await page.reload();
+  await expect(cameOf(page).getByText("100 of 250 kg received, 150 kg outstanding")).toBeVisible();
+  await expect(receiptsOf(cameOf(page))).toContainText(["100 kg Flour: A1, expires 20 Feb 2027"]);
+  // It can no longer be cancelled, and the API's own words say what to do.
+  await page.getByRole("button", { name: "Cancel purchase order" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel purchase order" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Goods were received: close it instead");
+
+  await request.post(`${API}/__role`, { data: { role: "staff" } });
+  await receiveFirst(request, 1, 162, { lotCode: "A2" });
+  await request.post(`${API}/__role`, { data: { role: "owner" } });
+  await page.reload();
+  await expect(cameOf(page).getByText("262 of 250 kg received, 12 kg more than ordered")).toBeVisible();
+  await expect(cameOf(page).getByText("Closed by Ramon Cruz (staff)")).toBeVisible();
+  await expect(receiptsOf(cameOf(page))).toHaveCount(2);
+  await expect(receiptsOf(cameOf(page)).last()).toContainText("Ramon Cruz (staff)");
+  await shot(page, "purchase-order-received");
+
+  await page.emulateMedia({ media: "print" });
+  await expect(paperOf(page, 1).getByText("10 Sack of 25 kg = 250 kg", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.locator("main").getByText(/received|outstanding|receipt|closed|what came|Ramon|A1/i).filter({ visible: true })).toHaveCount(0);
+  await expectOnlyPaper(page);
+  await shot(page, "purchase-order-received-paper");
+});
+
+test("purchase orders: closed short, it says what did not come; a draft and a cancelled one say nothing of it", async ({ browser, baseURL, request }) => {
+  const { flour, acme, kg } = await receivingBusiness(request);
+  await receiveFirst(request, 1, 100);
+  const line = { variantId: flour.variantId, unitId: kg, contains: 1, quantity: 10, cost: 50 };
+  await buy(request, acme, [line]);
+  await buy(request, acme, [line], { then: ["order", "cancel"] });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/stock/purchase-orders/1");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close purchase order" }).click();
+  await expect(cameOf(page).getByText("Closed by E2E (owner)")).toBeVisible();
+  await expect(cameOf(page).getByText("100 of 250 kg received, 150 kg outstanding")).toBeVisible();
+  for (const [id, shown] of [[2, "Total ₱500.00"], [3, "Cancelled"]] as const) {
+    await page.goto(`/stock/purchase-orders/${id}`);
+    await expect(page.getByText(shown, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(cameOf(page)).toHaveCount(0);
+  }
+});
+
+test("purchase orders: an API from before receiving shows an ordered one without what came", async ({ browser, baseURL, request }) => {
+  await receivingBusiness(request);
+  await receiveFirst(request, 1, 100);
+  const page = await signedIn(browser, baseURL!);
+  await page.route(/\/api\/purchase-orders\/1$/, async (route) => {
+    const order = await (await route.fetch()).json();
+    for (const name of ["progress", "receipts", "closedByName", "closedByRole"]) delete order[name];
+    for (const line of order.lines) for (const name of ["received", "outstanding"]) delete line[name];
+    await route.fulfill({ json: order });
+  });
+  await page.goto("/stock/purchase-orders/1");
+  await expect(paperOf(page, 1).getByText("10 Sack of 25 kg = 250 kg", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
+  await expect(cameOf(page)).toHaveCount(0);
+});
+
+for (const [what, wide] of [["ordinary names", false], ["names, a label, a unit and a lot code without a space", true]] as const) {
+  test(`phone: what came of a purchase order fits 390 px with ${what}`, async ({ browser, baseURL, request }) => {
+    if (wide) await wideBusiness(request);
+    else await freshBusiness(request, { products: [["Tocino", "pack", 210]] });
+    const supplier = await addSupplier(request, { name: "Acme" });
+    const [unitId] = await addUnits(request, "Sack");
+    const { productId, variantIds } = await trackStock(request, wide ? WIDE_NAME : "Tocino", () => 0);
+    await switchLots(request, productId, "start");
+    await buy(request, supplier, [{ variantId: variantIds[0], unitId, contains: 1000, quantity: 9999, cost: 1 }], { then: ["order"] });
+    await receiveFirst(request, 1, 9998999, { lotCode: wide ? unbroken("W", 40) : "A1" });
+    const page = await signedIn(browser, baseURL!, PHONE);
+    await page.goto("/stock/purchase-orders/1");
+    await expectInView(receiptsOf(cameOf(page)), "the receipt");
+    await expectInView(cameOf(page).getByText(/^9998999 of 9999000 /), "how much came");
+    await expectFits(page, "what came");
+    await shot(page, `purchase-order-received-phone-${wide}`);
+  });
+}

@@ -48,8 +48,8 @@ public class StockLists {
           + "), 0) - coalesce((select sum(line.baseQuantity) from OrderLine line join SalesOrder o"
           + " on o.tenantId = line.tenantId and o.id = line.orderId join SellingUnit sold"
           + " on sold.tenantId = line.tenantId and sold.id = line.sellingUnitId"
-          + " where line.tenantId = v.tenantId and sold.variantId = v.id and o.branchId = s.branchId and o.status in :holding), 0)"
-          + " <= s.reorderPoint";
+          + " where line.tenantId = v.tenantId and sold.variantId = v.id"
+          + " and o.branchId = s.branchId and o.status in :holding), 0) <= s.reorderPoint";
   private static final String AFTER =
       " and (p.id > :keyProduct or p.id = :keyProduct and (v.id > :keyVariant or v.id = :keyVariant"
           + " and s.branchId > :keyBranch))";

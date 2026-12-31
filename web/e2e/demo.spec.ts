@@ -35,6 +35,12 @@ test.beforeAll(async ({ request }) => {
   await request.post(`${API}/__reset`);
 });
 
+// A page that is left open keeps its renderer and polls every 30 seconds: hundreds of them take all the memory
+// there is, and then a later test waits longer than it may.
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((context) => context.close()));
+});
+
 test("signed out, the dashboard sends you to sign in", async ({ page }) => {
   await page.goto("/orders");
   await expect(page).toHaveURL(/\/$/);

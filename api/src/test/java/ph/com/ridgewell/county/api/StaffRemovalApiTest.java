@@ -272,17 +272,19 @@ class StaffRemovalApiTest {
     clock.pin(TestClock.manila(PaymentShop.TODAY + "T15:00:00"));
     long rosa = shop.rosa().id();
     PaymentApi.recorded(rosa, "100");
+    PaymentApi.receivable(rosa).then().statusCode(200);
     List<Object> before;
     try (Connection c = source.getConnection()) {
       assertEquals(
           1, TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", shop.tenant()));
       before = PaymentApi.stored(c, shop.tenant());
     }
-    assertEquals(1, PaymentApi.operations().size());
-    PaymentApi.record(rosa, PaymentApi.payment("100"))
-        .then()
-        .statusCode(404)
-        .body("detail", is("Not found"));
+    var refused =
+        List.of(
+            PaymentApi.record(rosa, PaymentApi.payment("100")), PaymentApi.receivable(rosa));
+    assertEquals(PaymentApi.operations().size(), refused.size());
+    for (var answer : refused)
+      answer.then().statusCode(404).body("detail", is("Not found"));
     try (Connection c = source.getConnection()) {
       assertEquals(before, PaymentApi.stored(c, shop.tenant()));
     }

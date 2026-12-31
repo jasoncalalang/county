@@ -272,6 +272,7 @@ class ResourceStructureTest {
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
     areas.put("resellers/{id}/statement", "OwnerReportResource");
     areas.put("resellers/{id}/payments", "OwnerPaymentResource");
+    areas.put("resellers/{id}/receivable", "OwnerPaymentResource");
     areas.put("resellers/{id}/branch", "OwnerBranchResource");
     areas.put("branches", "OwnerBranchResource");
     areas.put("price-tiers", "OwnerPriceTierResource");
@@ -548,7 +549,11 @@ class ResourceStructureTest {
   /** Plan PI16, A-Z1 and A-X2. */
   @Test
   void thePaymentsAreOnlyInTheirOwnResource() {
-    only(Access.MEMBER, "OwnerPaymentResource", "POST resellers/{id}/payments");
+    only(
+        Access.MEMBER,
+        "OwnerPaymentResource",
+        "POST resellers/{id}/payments",
+        "GET resellers/{id}/receivable");
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

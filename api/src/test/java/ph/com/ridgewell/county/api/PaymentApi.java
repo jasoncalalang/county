@@ -66,6 +66,11 @@ final class PaymentApi {
         .getLong("id");
   }
 
+  /** What a reseller owes and has left over, and for which orders. */
+  static Response receivable(long reseller) {
+    return given().basePath("").get("/api/resellers/" + reseller + "/receivable");
+  }
+
   /** The owner confirms an order. */
   static Response confirm(long order) {
     return given().basePath("").post("/api/orders/" + order + "/confirm");

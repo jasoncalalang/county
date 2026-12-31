@@ -103,4 +103,18 @@ class PaymentIsolationTest {
           .statusCode(401);
     assertEquals(List.of(), stored(s));
   }
+
+  // A-I1
+  @Test
+  @TestSecurity(
+      user = "payment-iso-owed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-iso-owed")})
+  void whatAResellerOfAnotherBusinessOwesIsNotTold() throws SQLException {
+    var a = shop("payment-iso-owed-" + UUID.randomUUID());
+    var b = shop("payment-iso-owed");
+    notFound(PaymentApi.receivable(a.rosa().id()));
+    notFound(PaymentApi.receivable(Long.MAX_VALUE));
+    PaymentApi.receivable(b.rosa().id()).then().statusCode(200);
+  }
 }

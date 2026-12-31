@@ -75,15 +75,36 @@ export function pickBranch(branches: BranchView[], text?: string | null): { bran
   return branch ? { branchId: branch.id } : null;
 }
 
-/** The days and the cut-off a screen goes by. */
+/** The branches once one is saved: in its place, or a new one at the end. */
+export function keepBranch(branches: BranchView[], saved: BranchView): BranchView[] {
+  const held = branches.some(({ id }) => id === saved.id);
+  return held ? branches.map((branch) => (branch.id === saved.id ? saved : branch)) : [...branches, saved];
+}
+
+type Days = Pick<BusinessView, "cutoff" | "deliveryDays">;
+
+/** The business once a branch is saved: its cut-off and days are its first branch's. */
+export function businessAfter<B extends Days>(business: B, { first, cutoff, deliveryDays }: BranchView): B {
+  return first ? { ...business, cutoff, deliveryDays } : business;
+}
+
+/** The branches once the business is saved, for the same reason. */
+export function branchesAfter(branches: BranchView[], { cutoff, deliveryDays }: Days): BranchView[] {
+  return branches.map((branch) => (branch.first ? { ...branch, cutoff, deliveryDays } : branch));
+}
+
+/** The days and the cut-off a screen goes by: no cut-off when it shows branches that have each their own. */
 export type Calendar = Pick<BusinessView, "deliveryDays"> & { cutoff: string | null };
 
-/* eslint-disable @typescript-eslint/no-unused-vars */
-const notBuilt = (): never => {
-  throw new Error("Not built");
-};
-export const keepBranch = (branches: BranchView[], saved: BranchView): BranchView[] => notBuilt();
-export const businessAfter = (business: BusinessView, saved: BranchView): BusinessView => notBuilt();
-export const branchesAfter = (branches: BranchView[], business: Pick<BusinessView, "cutoff" | "deliveryDays">): BranchView[] => notBuilt();
-export const calendarOf = (branches: BranchView[], chosen: BranchView | null, business: Pick<BusinessView, "cutoff" | "deliveryDays">): Calendar => notBuilt();
-export const calendarAt = (branches: BranchView[], of: AtBranch, business: Pick<BusinessView, "cutoff" | "deliveryDays">): Calendar => notBuilt();
+/** The chosen branch's calendar; with none chosen, every day that some open branch delivers. */
+export function calendarOf(branches: BranchView[], chosen: BranchView | null, business: Days): Calendar {
+  if (!showBranches(branches)) return { cutoff: business.cutoff, deliveryDays: business.deliveryDays };
+  if (chosen) return { cutoff: chosen.cutoff, deliveryDays: chosen.deliveryDays };
+  const days = new Set(openOf(branches).flatMap(({ deliveryDays }) => deliveryDays));
+  return { cutoff: null, deliveryDays: [...days].sort((a, b) => a - b) };
+}
+
+/** The calendar of the branch a record is at. */
+export function calendarAt(branches: BranchView[], { branchId }: AtBranch, business: Days): Calendar {
+  return calendarOf(branches, branches.find(({ id }) => id === branchId) ?? null, business);
+}

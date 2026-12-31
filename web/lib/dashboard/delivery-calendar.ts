@@ -1,9 +1,10 @@
 import type { BlackoutView, DayCutoffsInput, DeliveryCalendarView, SettingsPreviewView } from "../api-types";
 import { manilaDate } from "../format";
+import type { Calendar } from "./branches";
 import { WEEKDAYS } from "./business-form";
 import { calendarDay, yearsAfter } from "./dates";
 import { hasStatus } from "./errors";
-import type { Get } from "./paging";
+import { listPath, type Get } from "./paging";
 
 // The Settings screen's delivery calendar (plan PI7): a cut-off per weekday and days without
 // delivery. The messages and keys are the API's, so a refusal from the server reads the same.
@@ -18,11 +19,18 @@ const PAST_MESSAGE = "Choose today or a later day";
 const TOO_FAR_MESSAGE = "Choose a day within the next two years";
 const LABEL_MESSAGE = "Use 80 characters or fewer.";
 
+const CALENDAR = "/settings/delivery-calendar";
+
+/** Where the cut-offs by day of a branch are saved; the first branch's with none named, as every address here. */
+export const cutoffsPath = (branchId?: number): string => listPath(`${CALENDAR}/cutoffs`, { branchId });
+
+/** Where a day without delivery is added and removed. */
+export const blackoutPath = (date: string, branchId?: number): string => listPath(`${CALENDAR}/blackouts/${encodeURIComponent(date)}`, { branchId });
+
 /** The calendar, or null on a 404 (an API before the calendar). Any other failure is thrown. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function loadCalendar(get: Get, branchId?: number): Promise<DeliveryCalendarView | null> {
   try {
-    return await get<DeliveryCalendarView>("/settings/delivery-calendar");
+    return await get<DeliveryCalendarView>(listPath(CALENDAR, { branchId }));
   } catch (error) {
     if (hasStatus(error, 404)) return null;
     throw error;
@@ -73,14 +81,7 @@ export function blackoutWarning(blackout: Pick<BlackoutView, "openOrders">): str
     : `${count} orders are still due on this date. They keep their date: deliver or cancel them.`;
 }
 
-/** Today's cut-off: the preview's, else the business's when the preview has none or failed. */
-export function cutoffToday<T extends string | null>(business: { cutoff: T }, preview: Pick<SettingsPreviewView, "cutoff"> | null): string | T {
-  return preview?.cutoff ?? business.cutoff;
+/** Today's cut-off: the preview's, else the calendar's when the preview has none or failed; none when that has none. */
+export function cutoffToday({ cutoff }: Pick<Calendar, "cutoff">, preview: Pick<SettingsPreviewView, "cutoff"> | null): string | null {
+  return cutoff && (preview?.cutoff ?? cutoff);
 }
-
-/* eslint-disable @typescript-eslint/no-unused-vars */
-const notBuilt = (): never => {
-  throw new Error("Not built");
-};
-export const cutoffsPath = (branchId?: number): string => notBuilt();
-export const blackoutPath = (date: string, branchId?: number): string => notBuilt();

@@ -20,6 +20,7 @@ import { MadeList } from "../_components/made-list";
 import { MadeRun } from "../_components/made-run";
 import { Placeholder, useShell } from "../_components/shell";
 import { useAsked } from "../_components/use-asked";
+import { useBranchCalendar } from "../_components/use-branch-calendar";
 import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
 
@@ -60,7 +61,8 @@ export default function ProductionRunPage() {
 function Day() {
   const api = useApi();
   const { business, toast } = useShell();
-  const [date, setDate] = useDeliveryDate();
+  const calendar = useBranchCalendar();
+  const [date, setDate] = useDeliveryDate(calendar);
 
   const fetchRun = useCallback(async () => {
     const [run, counts] = await Promise.all([
@@ -99,7 +101,7 @@ function Day() {
         </button>
       </div>
       <div className={`${ui.controls} ${ui.noPrint}`}>
-        {date && <DatePicker date={date} deliveryDays={business.deliveryDays} onChange={setDate} />}
+        {date && <DatePicker date={date} deliveryDays={calendar.deliveryDays} onChange={setDate} />}
       </div>
 
       {!run || run.date !== date ? (

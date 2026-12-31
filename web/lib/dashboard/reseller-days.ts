@@ -1,4 +1,5 @@
-import type { BusinessView, ResellerView } from "../api-types";
+import type { ResellerView } from "../api-types";
+import type { Calendar } from "./branches";
 import { WEEKDAYS } from "./business-form";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 
@@ -6,26 +7,26 @@ import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 // what the list keeps from the API's answer.
 
 /** `Tue`, `Tue and Fri`, `Mon, Wed and Fri`. */
-function dayNames(days: number[]): string {
+export function dayNames(days: number[]): string {
   const names = WEEKDAYS.filter(({ day }) => days.includes(day)).map(({ label }) => label);
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
 }
 
-/** The line under the reseller's name, or null when they follow the business's days. */
+/** The line under the reseller's name, or null when they follow the days of the branch that delivers to them. */
 export function resellerDaysLabel(
   reseller: Pick<ResellerView, "deliveryDays">,
-  business: Pick<BusinessView, "deliveryDays">,
+  calendar: Pick<Calendar, "deliveryDays">,
 ): string | null {
   const own = reseller.deliveryDays ?? [];
   if (own.length === 0) return null;
-  const common = own.filter((day) => business.deliveryDays.includes(day));
+  const common = own.filter((day) => calendar.deliveryDays.includes(day));
   return common.length ? `Delivered ${dayNames(common)}` : "Follows your delivery days";
 }
 
-/** The ticked days among those the business delivers on, ascending; none ticked clears them. */
-export function readDaysChoice(data: FormData, business: Pick<BusinessView, "deliveryDays">): { deliveryDays: number[] } {
+/** The ticked days among those their branch delivers on, ascending; none ticked clears them. */
+export function readDaysChoice(data: FormData, calendar: Pick<Calendar, "deliveryDays">): { deliveryDays: number[] } {
   const ticked = new Set(data.getAll("deliveryDays").map(String));
-  return { deliveryDays: WEEKDAYS.map(({ day }) => day).filter((day) => ticked.has(String(day)) && business.deliveryDays.includes(day)) };
+  return { deliveryDays: WEEKDAYS.map(({ day }) => day).filter((day) => ticked.has(String(day)) && calendar.deliveryDays.includes(day)) };
 }
 
 /** The reseller as the list holds it, with only the days taken from the API's answer. */

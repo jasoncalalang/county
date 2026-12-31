@@ -1,4 +1,5 @@
 import type { BranchView, BusinessInput } from "../api-types";
+import { showBranches } from "./branches";
 
 export const WEEKDAYS = [
   { day: 1, label: "Mon" },
@@ -12,12 +13,17 @@ export const WEEKDAYS = [
 
 export type BusinessErrors = Partial<Record<"name" | "cutoff" | "deliveryDays", string>>;
 
-/** Reads and checks the set-up and settings form (functional spec 3.1). */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+/**
+ * Reads and checks the set-up and settings form (functional spec 3.1). Once there are two branches
+ * the form is the name alone, and the first branch's cut-off and days go with it as they are.
+ */
 export function readBusinessForm(data: FormData, branches: BranchView[] = []): { input: BusinessInput; errors: BusinessErrors } {
   const name = String(data.get("name") ?? "").trim();
-  const cutoff = String(data.get("cutoff") ?? "");
-  const deliveryDays = data.getAll("deliveryDays").map(Number).filter((d) => d >= 1 && d <= 7);
+  const kept = showBranches(branches) && branches.find(({ first }) => first);
+  const { cutoff, deliveryDays } = kept || {
+    cutoff: String(data.get("cutoff") ?? ""),
+    deliveryDays: data.getAll("deliveryDays").map(Number).filter((d) => d >= 1 && d <= 7),
+  };
   const errors: BusinessErrors = {};
   if (!name) errors.name = "Enter your business name.";
   else if (name.length > 80) errors.name = "Use 80 characters or fewer.";

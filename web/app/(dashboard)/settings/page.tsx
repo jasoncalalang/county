@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BusinessView, SettingsPreviewView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
+import { showBranches } from "@/lib/dashboard/branches";
 import { readBusinessForm, type BusinessErrors } from "@/lib/dashboard/business-form";
 import { fieldErrors, hasStatus } from "@/lib/dashboard/errors";
 import { previewQuery } from "@/lib/dashboard/orders";
 import { formatShortDate } from "@/lib/format";
-import { BusinessFields } from "../_components/business-fields";
+import { BranchesSection } from "../_components/branches-section";
+import { BusinessFields, NameField } from "../_components/business-fields";
 import { DeliveryCalendarForm } from "../_components/delivery-calendar-form";
 import { OrderWindowForm } from "../_components/order-window-form";
 import { OwnerOnly } from "../_components/owner-only";
@@ -26,7 +28,9 @@ export default function SettingsPage() {
 
 function Settings() {
   const api = useApi();
-  const { business, setBusiness, toast } = useShell();
+  const { branches, business, setBusiness, toast } = useShell();
+  // Each branch then has its cut-off and its days on its own card, and the business only its name here.
+  const several = showBranches(branches);
   const form = useRef<HTMLFormElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [errors, setErrors] = useState<BusinessErrors>({});
@@ -35,7 +39,7 @@ function Settings() {
   const [preview, setPreview] = useState<string | null>(null);
 
   const askPreview = useCallback(() => {
-    if (!form.current || !api.ready) return;
+    if (!form.current || !api.ready || several) return;
     const { input, errors: found } = readBusinessForm(new FormData(form.current));
     if (found.cutoff || found.deliveryDays) {
       setPreview(null);
@@ -45,7 +49,7 @@ function Settings() {
       .get<SettingsPreviewView>(`/settings/preview?${previewQuery(input.cutoff, input.deliveryDays)}`)
       .then((p) => setPreview(p.deliveryDate))
       .catch(() => setPreview(null));
-  }, [api]);
+  }, [api, several]);
 
   useEffect(() => {
     askPreview();
@@ -62,7 +66,7 @@ function Settings() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { input, errors: found } = readBusinessForm(new FormData(event.currentTarget));
+    const { input, errors: found } = readBusinessForm(new FormData(event.currentTarget), branches);
     setErrors(found);
     if (Object.keys(found).length) return;
     setBusy(true);
@@ -83,11 +87,17 @@ function Settings() {
     <div className={ui.narrow}>
       <h1 className={ui.title}>Settings</h1>
       <form ref={form} onSubmit={submit} noValidate>
-        <BusinessFields initial={business} errors={errors} onChange={changed} />
-        <p aria-live="polite">
-          {preview ? `An order placed now would be delivered on ${formatShortDate(preview)}.` : "\u00a0"}
-        </p>
-        <p className={ui.small}>Changes apply to orders placed after you save. Existing orders keep their delivery date.</p>
+        {several ? (
+          <NameField label="Business name" maxLength={80} initial={business.name} error={errors.name} onChange={changed} />
+        ) : (
+          <>
+            <BusinessFields initial={business} errors={errors} onChange={changed} />
+            <p aria-live="polite">
+              {preview ? `An order placed now would be delivered on ${formatShortDate(preview)}.` : "\u00a0"}
+            </p>
+            <p className={ui.small}>Changes apply to orders placed after you save. Existing orders keep their delivery date.</p>
+          </>
+        )}
         <div className={ui.controls} style={{ marginTop: 16 }}>
           <button type="submit" className={ui.primary} disabled={busy}>
             Save
@@ -99,6 +109,7 @@ function Settings() {
           )}
         </div>
       </form>
+      <BranchesSection />
       <OrderWindowForm />
       <DeliveryCalendarForm onChanged={askPreview} />
     </div>

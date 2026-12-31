@@ -6,18 +6,19 @@ import { useCallback, useMemo } from "react";
 import type { OrderCountsView, OrderSummaryView, OrderView, ResellerView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { loadCounts } from "@/lib/dashboard/counts";
-import { itemsSummary, orderChips, orderFilter, summarize } from "@/lib/dashboard/orders";
+import { emptyDateNote, itemsSummary, orderChips, orderFilter, summarize } from "@/lib/dashboard/orders";
 import { loadRows } from "@/lib/dashboard/paging";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
-import { formatClock, formatMoney, formatPlaced, formatShortDate, STATUS_LABEL, type Status } from "@/lib/format";
+import { formatMoney, formatPlaced, formatShortDate, STATUS_LABEL, type Status } from "@/lib/format";
 import { PaidBadge, StatusBadge } from "../_components/badges";
 import { DatePicker } from "../_components/date-picker";
 import { Freshness } from "../_components/freshness";
 import { LoadMore } from "../_components/load-more";
 import { useOrderActions } from "../_components/order-actions";
 import { SearchBox } from "../_components/search-box";
-import { Placeholder, useShell } from "../_components/shell";
+import { Placeholder } from "../_components/shell";
+import { useBranchCalendar } from "../_components/use-branch-calendar";
 import { useCutoffToday } from "../_components/use-cutoff-today";
 import { useDeliveryDate } from "../_components/use-delivery-date";
 import ui from "../../ui.module.css";
@@ -26,12 +27,12 @@ const POLL_MS = 30_000;
 
 export default function OrdersPage() {
   const api = useApi();
-  const { business } = useShell();
+  const calendar = useBranchCalendar();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [date, setDate] = useDeliveryDate();
-  const cutoff = useCutoffToday();
+  const [date, setDate] = useDeliveryDate(calendar);
+  const cutoff = useCutoffToday(calendar);
   const filter = orderFilter(params.get("status"));
   const ready = Boolean(date) && api.ready;
 
@@ -95,7 +96,7 @@ export default function OrdersPage() {
     <>
       <h1 className={ui.title}>Orders</h1>
       <div className={ui.controls}>
-        {date && <DatePicker date={date} deliveryDays={business.deliveryDays} onChange={setDate} />}
+        {date && <DatePicker date={date} deliveryDays={calendar.deliveryDays} onChange={setDate} />}
       </div>
       {showSearch && <SearchBox label="Search orders" hint="Reseller or order number" onSearch={search} />}
 
@@ -136,7 +137,7 @@ export default function OrdersPage() {
         ) : (
           <div className={ui.empty}>
             <h2 className={ui.heading}>No orders for {date && formatShortDate(date)}</h2>
-            <p>Orders placed before {formatClock(cutoff)} today will show here.</p>
+            <p>{emptyDateNote(cutoff)}</p>
           </div>
         )
       ) : (

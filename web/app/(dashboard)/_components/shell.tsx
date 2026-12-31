@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { BranchView, BusinessView, MeView, OrderCountsView } from "@/lib/api-types";
 import { ICON_PATH } from "@/lib/brand";
 import { useApi } from "@/lib/dashboard/api";
-import { readBranches } from "@/lib/dashboard/branches";
+import { branchesAfter, businessAfter, keepBranch, readBranches } from "@/lib/dashboard/branches";
 import { loadCounts } from "@/lib/dashboard/counts";
 import { navFor, roleOf, type Role } from "@/lib/dashboard/roles";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -28,6 +28,8 @@ interface ShellValue {
   /** Every branch, closed ones too; none when they could not be read, or the API is of a release before them. */
   branches: BranchView[];
   setBusiness: (business: BusinessView) => void;
+  /** Holds a branch as it was saved, and the business by it. */
+  setBranch: (branch: BranchView) => void;
   refreshPlaced: () => void;
   toast: (message: string, kind?: ToastKind) => void;
 }
@@ -83,7 +85,25 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   // Read before a page is shown, so that no form appears without the branch it has to ask for.
   const fetchBranches = useCallback(() => readBranches(api.get), [api]);
-  const { data: branches, failures } = useLoad(fetchBranches, { enabled: api.ready, pollMs: POLL_MS });
+  const { data: branches, failures, reload: reloadBranches, edit: editBranches } = useLoad(fetchBranches, { enabled: api.ready, pollMs: POLL_MS });
+
+  // Each is what the other says of the first branch. The list is read again too: a poll under way may answer with what was.
+  const saveBusiness = useCallback(
+    (saved: BusinessView) => {
+      setBusiness(saved);
+      editBranches((held) => held && branchesAfter(held, saved));
+      reloadBranches();
+    },
+    [editBranches, reloadBranches],
+  );
+  const saveBranch = useCallback(
+    (saved: BranchView) => {
+      setBusiness((held) => held && businessAfter(held, saved));
+      editBranches((held) => held && keepBranch(held, saved));
+      reloadBranches();
+    },
+    [editBranches, reloadBranches],
+  );
 
   const checkMe = useCallback(() => {
     if (!api.ready) return;
@@ -149,7 +169,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </header>
       <main className={ui.main}>
         {business && role && (branches || failures > 0) ? (
-          <ShellContext.Provider value={{ business, role, branches: branches ?? NO_BRANCHES, setBusiness, refreshPlaced, toast }}>{children}</ShellContext.Provider>
+          <ShellContext.Provider
+            value={{ business, role, branches: branches ?? NO_BRANCHES, setBusiness: saveBusiness, setBranch: saveBranch, refreshPlaced, toast }}
+          >
+            {children}
+          </ShellContext.Provider>
         ) : (
           <Placeholder />
         )}

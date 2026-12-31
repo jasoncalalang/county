@@ -27,6 +27,15 @@ public class CountStatementHook implements StatementInspector {
     return PREPARED.get() - before;
   }
 
+  private record Turn(int statement, Runnable work) {}
+
+  private static final AtomicReference<Turn> BEFORE_STATEMENT = new AtomicReference<>();
+
+  /** Runs {@code work} once, just before the {@code nth} statement from now is prepared. */
+  static void beforeStatement(int nth, Runnable work) {
+    BEFORE_STATEMENT.set(new Turn(PREPARED.get() + nth, work));
+  }
+
   /** Runs {@code work} once, just before the next statement that counts invitations is prepared. */
   static void beforeNextInvitationCount(Runnable work) {
     BEFORE_INVITATION_COUNT.set(work);
@@ -34,12 +43,16 @@ public class CountStatementHook implements StatementInspector {
 
   /** Whether the armed work has not run yet (and so is dropped). */
   static boolean disarm() {
-    return BEFORE_INVITATION_COUNT.getAndSet(null) != null;
+    boolean waiting = BEFORE_STATEMENT.getAndSet(null) != null;
+    return BEFORE_INVITATION_COUNT.getAndSet(null) != null || waiting;
   }
 
   @Override
   public String inspect(String sql) {
-    PREPARED.incrementAndGet();
+    int statement = PREPARED.incrementAndGet();
+    Turn turn = BEFORE_STATEMENT.get();
+    if (turn != null && turn.statement() == statement && BEFORE_STATEMENT.compareAndSet(turn, null))
+      turn.work().run();
     if (sql.contains("count(") && sql.contains("staff_invitation")) {
       Runnable work = BEFORE_INVITATION_COUNT.getAndSet(null);
       if (work != null) work.run();

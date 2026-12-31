@@ -4,6 +4,8 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.PaymentApi.line;
 import static ph.com.ridgewell.county.api.PaymentApi.payment;
@@ -17,6 +19,11 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -203,5 +210,48 @@ class ReceivableApiTest {
         .statusCode(200)
         .body("unapplied", is(500.0f))
         .body("allocations.counted", contains(false, true));
+  }
+
+  // ADR 0026, Security: credit is never below zero, whenever a payment commits beside the read.
+  @Test
+  @TestSecurity(
+      user = "receivable-beside",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "receivable-beside")})
+  void aPaymentThatCommitsWhileTheCreditIsReadIsInItWholeOrNotAtAll() throws SQLException {
+    var s = shop("receivable-beside");
+    long rosa = s.rosa().id();
+    int statements =
+        CountStatementHook.statementsOf(() -> receivable(rosa).then().statusCode(200));
+    List<Float> credits = new ArrayList<>();
+    for (int nth = 1; nth <= statements; nth++) {
+      CountStatementHook.beforeStatement(nth, () -> paidElsewhere(s));
+      try {
+        credits.add(receivable(rosa).then().statusCode(200).extract().path("credit"));
+      } finally {
+        assertFalse(CountStatementHook.disarm(), "The read had fewer statements");
+      }
+    }
+    assertEquals(Collections.nCopies(statements, 0.0f), credits);
+  }
+
+  /** One peso, all of it for an order, committed by another connection. */
+  private void paidElsewhere(PaymentShop s) {
+    CompletableFuture.runAsync(
+            () -> {
+              try (Connection c = source.getConnection()) {
+                c.setAutoCommit(false);
+                long id =
+                    PaymentFixtures.payment(
+                        c, s.tenant(), s.rosa().id(), "1", PaymentShop.TODAY);
+                PaymentFixtures.line(
+                    c, s.tenant(), s.rosa().id(), id, s.rosa().thousand(), "1");
+                c.commit();
+              } catch (SQLException e) {
+                throw new IllegalStateException(e);
+              }
+            })
+        .orTimeout(30, TimeUnit.SECONDS)
+        .join();
   }
 }

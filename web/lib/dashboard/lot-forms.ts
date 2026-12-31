@@ -57,8 +57,13 @@ function dateError(typed: string, unfinished: boolean, now: Date): string | null
   return typed < EARLIEST || typed > yearsAfter(manilaDate(now), YEARS_AHEAD) ? "Check the year." : null;
 }
 
+export const lotField: (name: "code" | "expiresOn", line?: number) => string = () => {
+  throw new Error("Not built");
+};
+
 /** What names a lot: a code, a date or both. A browser reads a date typed in part as no date: `unfinishedDate` says that it is one. */
-export function readCorrectForm(data: FormData, now: Date, unfinishedDate = false): Read<LotCorrectionInput> {
+export function readCorrectForm(data: FormData, now: Date, unfinishedDate = false, line?: number): Read<LotCorrectionInput> {
+  void line;
   const code = field(data, "code");
   const expiresOn = field(data, "expiresOn");
   const errors: StockErrors = {};

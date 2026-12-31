@@ -3,6 +3,7 @@ import type { LotView, ProductStockView, StockRowView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
 import {
   expiryHint,
+  lotField,
   readCorrectForm,
   readLotCountForm,
   readReceiveForm,
@@ -66,6 +67,17 @@ const form = (values: Record<string, string>) => {
 const WHOLE = "Enter a whole number from 1 to 9999999.";
 const NOTE = { note: "a".repeat(201) };
 const NOTE_REFUSED = { note: "Use 200 characters or fewer." };
+
+// Plan PI14, W6: a form that receives several lines names a lot for each.
+describe("the lot of one line of a form", () => {
+  it("is read from the fields of that line", () => {
+    const data = form({ "code-9": " A1 ", "expiresOn-9": "2027-02-20", "code-4": "", "expiresOn-4": "", code: "Another" });
+    expect([lotField("code", 9), lotField("expiresOn", 9), lotField("code"), lotField("expiresOn")]).toEqual(["code-9", "expiresOn-9", "code", "expiresOn"]);
+    expect(readCorrectForm(data, NOW, false, 9)).toEqual({ ok: true, input: { code: "A1", expiresOn: "2027-02-20" } });
+    expect(readCorrectForm(data, NOW, false, 4)).toEqual({ ok: false, errors: { code: "Give a lot code or an expiry date." } });
+    expect(readCorrectForm(data, NOW, true, 9)).toEqual({ ok: false, errors: { expiresOn: "Enter the whole date, or clear it." } });
+  });
+});
 
 describe("the form that receives into a lot", () => {
   const receipt = { reason: "received", quantity: "10", code: "A1", expiresOn: "2027-02-20" };

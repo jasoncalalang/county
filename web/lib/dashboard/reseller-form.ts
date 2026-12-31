@@ -1,12 +1,14 @@
-import type { ResellerView } from "../api-types";
+import type { BranchView, ResellerView } from "../api-types";
 import { fieldErrors, hasStatus } from "./errors";
 
-export type ResellerErrors = { name?: string; mobile?: string; form?: string };
+export type ResellerErrors = { name?: string; mobile?: string; branchId?: string; form?: string };
 
 /** Reads the add-reseller form into a request, or the messages for the fields that do not check. */
 export function readResellerForm(
   data: FormData,
-): { ok: true; input: { name: string; mobile: string } } | { ok: false; errors: ResellerErrors } {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  branches: BranchView[] = [],
+): { ok: true; input: { name: string; mobile: string; branchId?: number } } | { ok: false; errors: ResellerErrors } {
   const name = String(data.get("name") ?? "").trim();
   const mobile = String(data.get("mobile") ?? "").trim();
   const errors: ResellerErrors = {};

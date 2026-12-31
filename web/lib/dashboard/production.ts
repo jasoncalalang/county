@@ -33,7 +33,8 @@ export interface StartsWith {
 const NOTHING_LEFT: StartsWith = { produced: "", made: null };
 
 /** What is left to make of a variant as the day has it now, whatever the page behind the form still shows. */
-export async function startOf(get: Get, variantId: number, forDate?: string): Promise<StartsWith> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function startOf(get: Get, variantId: number, forDate?: string, branchId?: number): Promise<StartsWith> {
   if (!forDate) return NOTHING_LEFT;
   const { lines } = await get<ProductionRunView>(`/production-run?date=${forDate}`);
   const row = lines.find((line) => line.variantId === variantId && canBeMade(line));
@@ -163,6 +164,7 @@ export function stockChanges(draft: MadeDraft, recipe: RecipeView, products: Pro
 /** What a run is besides what the form holds: the day it is for, and what names its lot when it has one. */
 export interface MadeOf {
   forDate?: string;
+  branchId?: number;
   lot?: Read<LotCorrectionInput>;
 }
 

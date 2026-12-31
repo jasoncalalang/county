@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ProductView, PurchaseOrderLineView, PurchaseOrderView, SupplierView, UnitView } from "../api-types";
+import type { BranchView, ProductView, PurchaseOrderLineView, PurchaseOrderView, SupplierView, UnitView } from "../api-types";
+import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
 import {
   byOwnUnit,
   draftTotal,
@@ -247,6 +248,18 @@ describe("what is read of the form", () => {
     ["2026-02-30", "Enter a date such as 2027-02-20."],
   ])("takes a date from a year back to two years ahead: %s", (expectedOn, message) => {
     expect(errorsOf({ ...tenSacks(), expectedOn })?.expectedOn ?? null).toBe(message);
+  });
+
+  // Plan PI15, B-W3
+  it("names the branch the goods go to: the one there is, or the one chosen once there are two", () => {
+    const at = (branches: BranchView[], branchId?: string) => {
+      const read = readPurchase({ ...tenSacks(), branchId: branchId ?? purchaseDraft(null, GOODS, branches).branchId }, UNITS, NOW, false, branches);
+      return read.ok ? read.input.branchId : read.errors;
+    };
+    expect(at([])).toBeUndefined();
+    expect(at([MAIN])).toBe(3);
+    expect(at([MAIN, CEBU, CLOSED], "4")).toBe(4);
+    for (const none of [undefined, "", "5"]) expect(at([MAIN, CEBU, CLOSED], none)).toEqual({ branchId: "Choose a branch." });
   });
 
   it("does not take a date typed in part for none", () => {

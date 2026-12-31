@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
+import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
 import { addResellerFailure, readResellerForm, resellerActionMessage } from "./reseller-form";
 
 // The resellers page's add form: what the owner typed into a request, the messages under the
 // fields, and what a refusal from the API says. These pin what the page did before it moved.
 
-function form(fields: { name?: string; mobile?: string }): FormData {
+function form(fields: { name?: string; mobile?: string; branchId?: string }): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value as string);
   return data;
@@ -57,6 +58,26 @@ describe("readResellerForm", () => {
       ok: true,
       input: { name: "Mila", mobile: "not a number" },
     });
+  });
+});
+
+// Plan PI15, B-W3
+describe("the branch of a new reseller", () => {
+  const rosa = { name: "Aling Rosa", mobile: "09171234567" };
+
+  it("is the one there is", () => {
+    expect(readResellerForm(form(rosa), [MAIN])).toEqual({ ok: true, input: { ...rosa, branchId: 3 } });
+  });
+
+  it("is chosen once there are two", () => {
+    const branches = [MAIN, CEBU, CLOSED];
+    expect(readResellerForm(form({ ...rosa, branchId: "4" }), branches)).toEqual({ ok: true, input: { ...rosa, branchId: 4 } });
+    expect(readResellerForm(form({ ...rosa, branchId: "" }), branches)).toEqual({ ok: false, errors: { branchId: "Choose a branch." } });
+    expect(readResellerForm(form({ branchId: "5" }), branches)).toMatchObject({ ok: false, errors: { name: "Enter a name.", branchId: "Choose a branch." } });
+  });
+
+  it("is refused under its own field", () => {
+    expect(addResellerFailure(new ApiError({ status: 422, errors: { branchId: "This branch is closed" } }))).toEqual({ branchId: "This branch is closed" });
   });
 });
 

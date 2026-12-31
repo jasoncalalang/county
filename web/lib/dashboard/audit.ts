@@ -1,4 +1,4 @@
-import type { AuditArea, AuditEntryView } from "../api-types";
+import type { AuditArea, AuditEntryView, BranchView } from "../api-types";
 import { formatClock, formatDate, formatLongDate, formatMoney, quoteNumber } from "../format";
 import { lineName } from "../items";
 import { WEEKDAYS } from "./business-form";
@@ -99,7 +99,8 @@ const SENTENCES: Record<string, (e: Names) => string> = {
 };
 
 /** What the entry did, in one sentence with the names it refers to. */
-export function auditSentence(entry: AuditEntryView): string {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function auditSentence(entry: AuditEntryView, branches: BranchView[] = []): string {
   const sentence = Object.hasOwn(SENTENCES, entry.action) ? SENTENCES[entry.action] : null;
   return sentence ? sentence(entry) : "Made a change";
 }

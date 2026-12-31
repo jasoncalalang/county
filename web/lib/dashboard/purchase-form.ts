@@ -1,4 +1,4 @@
-import type { ProductView, PurchaseLastLineView, PurchaseOrderInput, PurchaseOrderView, SupplierView, UnitView } from "../api-types";
+import type { BranchView, ProductView, PurchaseLastLineView, PurchaseOrderInput, PurchaseOrderView, SupplierView, UnitView } from "../api-types";
 import { formatMoney, manilaDate } from "../format";
 import { lineName } from "../items";
 import { calendarDay, yearsAfter } from "./dates";
@@ -45,6 +45,7 @@ export interface PurchaseRow {
 }
 
 export interface PurchaseDraft {
+  branchId?: string;
   supplierId: string;
   expectedOn: string;
   note: string;
@@ -55,6 +56,7 @@ export type RowErrors = Partial<Record<"goods" | "unit" | "contains" | "quantity
 
 /** Messages by the field they are under: those of a row by its key, and `form` for the rest. */
 export interface PurchaseErrors {
+  branchId?: string;
   supplierId?: string;
   expectedOn?: string;
   note?: string;
@@ -88,7 +90,8 @@ const NOT_CHOSEN = { goods: null, unitId: "", contains: "", cost: "" };
 const money = (value: number) => value.toFixed(2);
 
 /** The form of a purchase order as it is stored, or of a new one with a first line to fill in. */
-export function purchaseDraft(stored: PurchaseOrderView | null, goods: Goods[]): PurchaseDraft {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function purchaseDraft(stored: PurchaseOrderView | null, goods: Goods[], branches: BranchView[] = []): PurchaseDraft {
   if (!stored) return withLine({ supplierId: "", expectedOn: "", note: "", rows: [] });
   return {
     supplierId: String(stored.supplierId),
@@ -242,6 +245,8 @@ export function readPurchase(
   units: UnitView[],
   now: Date,
   unfinishedDate = false,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  branches: BranchView[] = [],
 ): { ok: true; input: PurchaseOrderInput } | { ok: false; errors: PurchaseErrors } {
   const errors: PurchaseErrors = {};
   const supplierId = Number(draft.supplierId);

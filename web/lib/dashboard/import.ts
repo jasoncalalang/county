@@ -203,7 +203,11 @@ export function refusedImport(chosen: ChosenFile, error: unknown): ChosenFile {
 
 export const importPath = (kind: ImportKind): string => `/imports/${kind}`;
 
-export function importBody<T>(draft: Draft<T>): { idempotencyKey: string; rows: T[] } {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const forAnotherBranch = (chosen: ChosenFile, newKey: () => string): ChosenFile => chosen;
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function importBody<T>(draft: Draft<T>, at: { branchId?: number } = {}): { idempotencyKey: string; rows: T[] } {
   return { idempotencyKey: draft.key, rows: draft.rows };
 }
 

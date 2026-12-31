@@ -92,6 +92,13 @@ describe("what the form starts with", () => {
     expect(asked).toEqual([]);
   });
 
+  // Plan PI15, B-W3: a batch made at one branch leaves the other's to make.
+  it("is what is left at the branch it is made at", async () => {
+    const { asked, get } = day(row(11, 60, 36));
+    await startOf(get, 11, "2027-02-15", 4);
+    expect(asked).toEqual(["/production-run?date=2027-02-15&branchId=4"]);
+  });
+
   it("is not guessed when the day cannot be read", async () => {
     const failed = refused(503);
     await expect(startOf(() => Promise.reject(failed), 11, "2027-02-15")).rejects.toBe(failed);
@@ -255,6 +262,11 @@ describe("the form of what was made", () => {
     expect(none.ok && JSON.stringify(none.input)).toBe(JSON.stringify({ variantId: 11, produced: 36, lines }));
   });
 
+  // Plan PI15, B-W3
+  it("is sent with the branch it is made at", () => {
+    expect(read(madeDraft(recipe(), "36"), { branchId: 4 })).toMatchObject({ ok: true, input: { branchId: 4, produced: 36 } });
+  });
+
   it("sends 0 for a line at 0 and nothing of a line that was dropped", () => {
     const draft = withoutRow(withUsed(madeDraft(recipe(), "36"), 0, "0"), 1);
     expect(read(draft)).toMatchObject({ ok: true, input: { lines: [{ ingredientVariantId: 31, used: 0 }, { ingredientVariantId: 33, used: 38 }] } });
@@ -395,6 +407,16 @@ describe("the save of what was made", () => {
     expect(new Set(sent.map(({ path }) => path))).toEqual(new Set(["/production-runs"]));
     expect(sent[0].body).toMatchObject({ variantId: 11, produced: 96, forDate: "2027-02-14", lines: [{ ingredientVariantId: 31, used: 20 }, { used: 3 }, { used: 100 }] });
     expect(reads).toEqual(["/products/1/variants/11/recipe"]);
+  });
+
+  // Plan PI15, B-W3
+  it("is at one branch, by whose stock the form goes after a conflict too", async () => {
+    const { api, sent, reads } = fakeApi([refusal(409, FULL)]);
+    const read = readMade(draft, lots, { branchId: 4 });
+    if (!read.ok) throw new Error("The form does not read");
+    await saveRun(api, keys(), lots, draft, read.input);
+    expect(sent[0].body).toMatchObject({ branchId: 4 });
+    expect(reads).toEqual(["/products/1/variants/11/recipe?branchId=4"]);
   });
 
   it.each([FULL, SPENT])("shows a conflict's own sentence when nothing moved: %s", async (detail) => {

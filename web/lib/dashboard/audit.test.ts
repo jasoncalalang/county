@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AuditEntryView } from "../api-types";
 import { AUDIT_AREAS, auditActor, auditArea, auditChangeLines, auditSentence } from "./audit";
+import { CEBU, MAIN } from "./branches.fixtures";
 import { listPath } from "./paging";
 
 // The Audit log screen's words (plan PI6, W1 to W4): one sentence per action with the names it
@@ -140,6 +141,36 @@ describe("auditSentence", () => {
     expect(auditSentence(entry({ action: "supplier_updated" }))).toBe("Changed a supplier");
     expect(auditSentence(entry({ action: "purchase_order_ordered", purchaseOrderNumber: null }))).toBe("Ordered a purchase order");
     expect(auditSentence(entry({ action: "purchase_order_ordered" }))).toBe("Ordered a purchase order");
+  });
+
+  // Plan PI15, B-W4
+  it("ends with the branch it is about, once the business has two", () => {
+    const about = (action: string, fields: Partial<AuditEntryView>, branches = [MAIN, CEBU]) => auditSentence(entry({ action, ...named, variantLabel: "250 g", purchaseOrderNumber: 12, ...fields }), branches);
+    expect(about("reorder_point_changed", { branchId: 4 })).toBe("Changed the reorder point of product Tocino · 250 g at Cebu");
+    expect(about("lot_corrected", { branchId: 3 })).toBe("Corrected a lot of product Tocino · 250 g at Main");
+    expect(about("purchase_order_ordered", { branchId: 4 })).toBe("Ordered purchase order 12 at Cebu");
+    expect(about("day_cutoffs_changed", { branchId: 4 })).toBe("Changed the cut-off by day at Cebu");
+    for (const none of [{}, { branchId: null }]) expect(about("settings_changed", none)).toBe("Changed the business settings");
+    for (const action of ["reorder_point_changed", "lot_corrected", "purchase_order_ordered"]) {
+      expect(about(action, { branchId: 3 }, [MAIN])).toBe(about(action, {}, [MAIN]));
+      expect(about(action, { branchId: 3 }, [MAIN])).not.toContain("Main");
+    }
+  });
+
+  it("says what was done to a branch, by its name now, and where a reseller was moved to", () => {
+    const about = (action: string, branchId: number | null = 4) => auditSentence(entry({ action, ...named, branchId }), [MAIN, CEBU]);
+    expect(about("branch_created")).toBe("Added branch Cebu");
+    expect(about("branch_updated")).toBe("Changed branch Cebu");
+    expect(about("branch_closed")).toBe("Closed branch Cebu");
+    expect(about("branch_closed", null)).toBe("Closed a branch");
+    expect(about("reseller_branch_changed")).toBe("Moved reseller Aling Rosa to another branch");
+    expect(auditChangeLines({ changes: [{ field: "branch", from: "Main", to: "Cebu" }] })).toEqual(["Branch: Main → Cebu"]);
+  });
+
+  it("says a branch's name as it is written, whatever it looks like", () => {
+    const name = "<img src=x onerror=alert(1)>";
+    expect(auditSentence(entry({ action: "branch_closed", branchId: 4 }), [MAIN, { ...CEBU, name }])).toBe(`Closed branch ${name}`);
+    expect(auditSentence(entry({ action: "day_cutoffs_changed", branchId: 4 }), [MAIN, { ...CEBU, name }])).toBe(`Changed the cut-off by day at ${name}`);
   });
 
   it("names the variant whose unit or price a change is about, when it has a label", () => {

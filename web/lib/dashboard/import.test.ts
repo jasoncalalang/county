@@ -3,6 +3,7 @@ import type { ProductInput, UnitView } from "../api-types";
 import { ApiError } from "./api";
 import {
   errorLabel,
+  forAnotherBranch,
   importBody,
   importErrors,
   importFailure,
@@ -203,6 +204,22 @@ describe("a draft", () => {
     expect(importBody(draft)).toEqual(body);
     expect(importBody(draft)).toEqual(body);
     expect(newKey).toHaveBeenCalledTimes(1);
+  });
+
+  // Plan PI15, B-W3
+  it("names the branch its resellers are put at, and nothing for products", () => {
+    const draft = newDraft({ rows: [product("Hamonado")], lines: [2] }, () => "k1");
+    expect(importBody(draft, { branchId: 4 })).toEqual({ idempotencyKey: "k1", branchId: 4, rows: draft.rows });
+    expect(Object.keys(importBody(draft))).toEqual(["idempotencyKey", "rows"]);
+  });
+
+  // The API answers a key with what it created, wherever that was.
+  it("is another import once another branch is chosen", () => {
+    const draft = newDraft({ rows: [product("Hamonado")], lines: [2] }, () => "k1");
+    const chosen = { count: 1, draft, errors: [], message: "Could not import, try again" };
+    expect(forAnotherBranch(chosen, () => "k2")).toEqual({ ...chosen, draft: { ...draft, key: "k2" }, message: undefined });
+    const wrong = { count: 1, draft: null, errors: [{ line: 2, message: "Wrong" }] };
+    expect(forAnotherBranch(wrong, () => "k2")).toEqual(wrong);
   });
 
   it("goes to the address of its kind, which names nothing of the file", () => {

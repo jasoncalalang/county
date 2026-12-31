@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProductStockView, StockRowView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
+import { CEBU, MAIN } from "./branches.fixtures";
 import {
   adjustReasons,
   countedField,
@@ -494,5 +495,28 @@ describe("the form that starts tracking a variant with two rows", () => {
     const save = await startTracking(api, both, { counts: [] });
     if (save.kind !== "refused") throw new Error("not refused");
     expect([main, cebu].map((each) => save.errors[countedField(each)])).toEqual([undefined, "Use a whole number"]);
+  });
+});
+
+// Plan PI15, B-W3: tracking starts from a count at every open branch.
+describe("a start that a change of the branches overtook", () => {
+  const main = row(11, "250 g", { branchId: 3 });
+  const cebu = row(11, "250 g", { branchId: 4, committed: 0 });
+  const counting = stock({ tracked: false, variants: [main] });
+  const CHANGED = "Branches changed while you were counting";
+  const both = stock({ tracked: false, variants: [main, cebu] });
+
+  it("says so, and asks for the count of the branch that is new", async () => {
+    const save = await startTracking(fakeApi([refusal(409, CHANGED)], both).api, counting, { counts: [] }, [MAIN, CEBU]);
+    expect(save).toEqual({ kind: "changed", stock: both, message: CHANGED });
+  });
+
+  it("says at which branch orders changed", async () => {
+    const now = stock({ tracked: false, variants: [main, { ...cebu, committed: 2 }] });
+    const save = await startTracking(fakeApi([refusal(409)], now).api, both, { counts: [] }, [MAIN, CEBU]);
+    expect(save).toMatchObject({
+      kind: "changed",
+      message: "Orders changed while you were counting. Promised now: Tocino · 250 g at Main 5, Tocino · 250 g at Cebu 2. Check before saving again.",
+    });
   });
 });

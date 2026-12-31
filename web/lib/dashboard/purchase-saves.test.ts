@@ -138,6 +138,12 @@ describe("what a refused save says", () => {
     });
   });
 
+  // Plan PI15, B-W3
+  it("is under the branch when that takes no more", async () => {
+    const { api } = answering(refusal(422, "Check", { branchId: "This branch is closed" }));
+    expect(await createPurchase(api, keys(), draft, input)).toEqual({ kind: "refused", errors: { branchId: "This branch is closed" } });
+  });
+
   it("is what is gone, or why else; nothing for a sign-in", async () => {
     expect(await said(refusal(404, "Not found"))).toEqual({ form: "The supplier, an item or a unit no longer exists. Reload and try again." });
     expect(await said(refusal(403))).toEqual({ form: "Only the owner can do this" });

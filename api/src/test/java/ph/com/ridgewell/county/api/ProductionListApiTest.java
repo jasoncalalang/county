@@ -213,7 +213,10 @@ class ProductionListApiTest {
             .extract()
             .jsonPath()
             .getLong("id");
-    ProductionApi.record(made(s.small(), "2")).then().statusCode(201).body("branchId", is(i(main)));
+    ProductionApi.record(StockApi.at(main, made(s.small(), "2")))
+        .then()
+        .statusCode(201)
+        .body("branchId", is(i(main)));
     page("").then().statusCode(200).body("items.branchId", contains(i(main), i(main), i(cebu)));
     ProductionApi.run(atCebu).then().statusCode(200).body("branchId", is(i(cebu)));
     try (Connection c = source.getConnection()) {

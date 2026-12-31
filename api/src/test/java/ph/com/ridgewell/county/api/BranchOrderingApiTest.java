@@ -169,7 +169,7 @@ class BranchOrderingApiTest {
       user = "branch-reseller-days",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-reseller-days")})
-  void aResellersDaysAreAmongThoseOfTheirBranchAndANewOneIsAtTheFirst() throws SQLException {
+  void aResellersDaysAreAmongThoseOfTheirBranch() throws SQLException {
     var s = two("branch-reseller-days");
     try (Connection c = source.getConnection()) {
       BranchFixtures.calendar(c, s.main(), "16:00", "{1,2}");
@@ -180,33 +180,6 @@ class BranchOrderingApiTest {
         .body("deliveryDays", contains(6));
     ResellerDeliveryDaysApiTest.saveDays(s.shop().rosa(), "[1]").then().statusCode(422);
     ResellerDeliveryDaysApiTest.saveDays(s.shop().ben(), "[6]").then().statusCode(422);
-    long lito =
-        ClockFixtures.json()
-            .body("{\"name\":\"Lito\",\"mobile\":\"+639171234569\"}")
-            .post("/api/resellers")
-            .then()
-            .statusCode(201)
-            .extract()
-            .jsonPath()
-            .getLong("id");
-    ClockFixtures.json()
-        .body(
-            "{\"rows\":[{\"name\":\"Mila\",\"mobile\":\"+639171234570\"}],\"idempotencyKey\":\""
-                + UUID.randomUUID()
-                + "\"}")
-        .post("/api/imports/resellers")
-        .then()
-        .statusCode(201);
-    try (Connection c = source.getConnection()) {
-      assertEquals(s.main(), BranchFixtures.branchOf(c, "reseller", lito));
-      long mila =
-          TestSql.id(
-              TestSql.one(
-                  c,
-                  "SELECT id FROM reseller WHERE tenant_id = ? AND name = 'Mila'",
-                  s.shop().tenant()));
-      assertEquals(s.main(), BranchFixtures.branchOf(c, "reseller", mila));
-    }
   }
 
   // A-T1: Rosa's order at Cebu holds nothing at Main, where Ben buys.

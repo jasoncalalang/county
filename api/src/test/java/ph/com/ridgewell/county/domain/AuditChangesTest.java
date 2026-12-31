@@ -213,7 +213,8 @@ class AuditChangesTest {
         Instant.parse("2027-03-01T00:00:00Z"),
         null,
         null,
-        days);
+        days,
+        1);
   }
 
   @Test

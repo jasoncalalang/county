@@ -164,7 +164,7 @@ class ResellerListApiTest {
             "linkExpiresAt",
             "lastOrderAt",
             "priceTierId",
-            "deliveryDays"),
+            "deliveryDays", "branchId"),
         all.json().getMap("items[0]").keySet());
   }
 

@@ -248,6 +248,68 @@ class BranchConcurrencyTest {
     }
   }
 
+  // B-PO2
+  @Test
+  @TestSecurity(
+      user = "branch-close-buy",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-close-buy")})
+  void aPurchaseOrderForABranchThatIsClosingWaitsAndIsRefused() throws Exception {
+    BranchWrites writes;
+    long cebu;
+    List<Object> before;
+    try (Connection c = source.getConnection()) {
+      writes = BranchWrites.make(c, "branch-close-buy");
+      cebu = BranchFixtures.cebu(c, writes.shop().tenant());
+      before = writes.stored(c);
+    }
+    BlockedRequest.whileHeld(
+            source,
+            closing(writes.shop().tenant(), cebu),
+            true,
+            () -> named(writes, "purchase order").send(String.valueOf(cebu)))
+        .then()
+        .statusCode(422)
+        .body("errors.branchId", is("This branch is closed"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, writes.stored(c));
+    }
+  }
+
+  private static BranchWrites.Write named(BranchWrites writes, String name) {
+    return writes.all().stream().filter(w -> w.name().equals(name)).findFirst().orElseThrow();
+  }
+
+  // B-PR3, second half
+  @Test
+  @TestSecurity(
+      user = "branch-add-run",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-add-run")})
+  void aRunOfNoBranchThatWaitsWhileASecondIsAddedIsRefused() throws Exception {
+    BranchWrites writes;
+    long main;
+    try (Connection c = source.getConnection()) {
+      writes = BranchWrites.make(c, "branch-add-run");
+      main = BranchFixtures.first(c, writes.shop().tenant());
+    }
+    BlockedRequest.whileHeld(
+            source,
+            holder -> {
+              level(main, writes.shop().loose(), "7").work(holder);
+              BranchFixtures.cebu(holder, writes.shop().tenant());
+            },
+            true,
+            () -> named(writes, "made").sendWithoutBranch())
+        .then()
+        .statusCode(422)
+        .body("errors.branchId", is("Choose a branch"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(0, ProductionApi.runs(c, writes.shop().tenant()));
+      assertEquals("7", BranchFixtures.onHand(c, main, writes.shop().loose()));
+    }
+  }
+
   /** The status of a refusal and what it says. */
   private static String said(Response answer) {
     return answer.statusCode() + " " + answer.path("detail");

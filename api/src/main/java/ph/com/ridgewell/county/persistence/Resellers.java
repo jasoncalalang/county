@@ -210,6 +210,7 @@ public class Resellers {
         r.tokenExpiresAt,
         lastOrderAt,
         r.priceTierId,
-        Arrays.stream(r.deliveryDays).sorted().toList());
+        Arrays.stream(r.deliveryDays).sorted().toList(),
+        0);
   }
 }

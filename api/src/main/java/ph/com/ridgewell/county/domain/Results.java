@@ -442,7 +442,8 @@ public final class Results {
       Instant linkExpiresAt,
       Instant lastOrderAt,
       Long priceTierId,
-      List<Integer> deliveryDays) {}
+      List<Integer> deliveryDays,
+      long branchId) {}
 
   /** A unit a reseller may order a product by, at the reseller's price. */
   public record CatalogSellingUnit(

@@ -76,7 +76,7 @@ class BranchInputApiTest {
     }
     assertEquals(Map.of(), refused);
     try (Connection c = source.getConnection()) {
-      for (String table : List.of("stock_movement", "production_run", "purchase_order"))
+      for (String table : List.of("stock_movement", "production_run", "purchase_order", "reseller"))
         assertEquals(
             List.of(Map.of("branch_id", first)),
             TestSql.rows(

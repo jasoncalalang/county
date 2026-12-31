@@ -214,7 +214,9 @@ class AuditChangesTest {
         null,
         null,
         days,
-        1);
+        1,
+        null,
+        null);
   }
 
   @Test

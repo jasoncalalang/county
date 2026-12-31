@@ -164,7 +164,10 @@ class ResellerListApiTest {
             "linkExpiresAt",
             "lastOrderAt",
             "priceTierId",
-            "deliveryDays", "branchId"),
+            "deliveryDays",
+            "branchId",
+            "owed",
+            "credit"),
         all.json().getMap("items[0]").keySet());
   }
 
@@ -389,5 +392,56 @@ class ResellerListApiTest {
     assertEquals(inOrder(tenant), page("").ids());
     assertEquals(4, inOrder(tenant).size());
     assertEquals(List.of(plain), found("rosa", 50));
+  }
+
+  // Plan PI16, A-L3
+  @Test
+  @TestSecurity(
+      user = "reseller-page-money",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "reseller-page-money")})
+  void eachRowSaysWhatTheResellerOwesAndHasLeftOverAndOtherAnswersSayNothingOfIt()
+      throws SQLException {
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "reseller-page-money");
+      long paid = PaymentFixtures.payment(c, s.tenant(), s.rosa().id(), "700", "2026-12-31");
+      PaymentFixtures.line(
+          c, s.tenant(), s.rosa().id(), paid, s.rosa().fiveHundred(), "450.25");
+    }
+    long ana = reseller(s.tenant(), "Ana");
+    var rows = page("");
+    assertEquals(List.of(ana, s.ben().id(), s.rosa().id()), rows.ids());
+    assertEquals(List.of(0.0f, 1800.0f, 1349.75f), rows.json().getList("items.owed"));
+    assertEquals(List.of(0.0f, 0.0f, 249.75f), rows.json().getList("items.credit"));
+    given()
+        .basePath("")
+        .post("/api/resellers/" + s.rosa().id() + "/block")
+        .then()
+        .statusCode(200)
+        .body("containsKey('owed')", is(true))
+        .body("owed", nullValue())
+        .body("containsKey('credit')", is(true))
+        .body("credit", nullValue());
+  }
+
+  @Test
+  @TestSecurity(
+      user = "reseller-page-statements",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "reseller-page-statements")})
+  void aPageOfFiftyResellersWithWhatTheyOweAsksNoMoreThanAPageOfOne() throws SQLException {
+    long tenant = shop("reseller-page-statements");
+    for (int i = 0; i < 50; i++) reseller(tenant, String.format("Reseller %02d", i));
+    page("?limit=1");
+    int ofOne =
+        CountStatementHook.statementsOf(() -> assertEquals(1, page("?limit=1").ids().size()));
+    int ofFifty =
+        CountStatementHook.statementsOf(
+            () ->
+                assertEquals(
+                    java.util.Collections.nCopies(50, 0.0f),
+                    page("?limit=50").json().getList("items.owed")));
+    assertEquals(ofOne, ofFifty);
   }
 }

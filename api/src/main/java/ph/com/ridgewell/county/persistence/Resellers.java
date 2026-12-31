@@ -216,6 +216,8 @@ public class Resellers {
         lastOrderAt,
         r.priceTierId,
         Arrays.stream(r.deliveryDays).sorted().toList(),
-        r.branchId);
+        r.branchId,
+        null,
+        null);
   }
 }

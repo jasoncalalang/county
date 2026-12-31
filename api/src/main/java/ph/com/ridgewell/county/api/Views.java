@@ -398,7 +398,16 @@ public final class Views {
       @Schema(nullable = true) Long priceTierId,
       @Schema(description = "The days this reseller takes deliveries, ascending; none follows the business's")
           List<Integer> deliveryDays,
-      @Schema(description = "The branch the reseller orders from") long branchId) {}
+      @Schema(description = "The branch the reseller orders from") long branchId,
+      @Schema(
+              nullable = true,
+              description =
+                  "What is still to be paid of their delivered orders; null but in the list")
+          BigDecimal owed,
+      @Schema(
+              nullable = true,
+              description = "What they paid that is for no order; null but in the list")
+          BigDecimal credit) {}
 
   @Schema(name = "PriceTierView")
   public record PriceTier(long id, String name, boolean active) {}

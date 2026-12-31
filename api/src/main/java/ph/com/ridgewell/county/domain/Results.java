@@ -433,7 +433,10 @@ public final class Results {
       BigDecimal paid,
       BigDecimal unpaid) {}
 
-  /** The order link is text: {@code Resellers} owns the public URL it is built on. */
+  /**
+   * The order link is text: {@code Resellers} owns the public URL it is built on. What the reseller
+   * owes and has left over is given by the list, and is null in every other answer.
+   */
   public record Reseller(
       long id,
       String name,
@@ -445,7 +448,9 @@ public final class Results {
       Instant lastOrderAt,
       Long priceTierId,
       List<Integer> deliveryDays,
-      long branchId) {}
+      long branchId,
+      BigDecimal owed,
+      BigDecimal credit) {}
 
   /** A unit a reseller may order a product by, at the reseller's price. */
   public record CatalogSellingUnit(

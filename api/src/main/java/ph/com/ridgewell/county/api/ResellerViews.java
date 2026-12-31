@@ -18,6 +18,8 @@ final class ResellerViews {
         WireTimes.instant(r.lastOrderAt()),
         r.priceTierId(),
         r.deliveryDays(),
-        r.branchId());
+        r.branchId(),
+        r.owed(),
+        r.credit());
   }
 }

@@ -3082,6 +3082,17 @@ components:
           type: integer
           format: int64
           description: The branch the reseller orders from
+        owed:
+          type:
+          - number
+          - "null"
+          description: What is still to be paid of their delivered orders; null but
+            in the list
+        credit:
+          type:
+          - number
+          - "null"
+          description: What they paid that is for no order; null but in the list
     Resolve:
       type: object
       properties:

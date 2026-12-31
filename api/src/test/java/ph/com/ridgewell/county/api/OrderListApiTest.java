@@ -235,6 +235,9 @@ class OrderListApiTest {
             "status",
             "total",
             "paid",
+            "amountPaid",
+            "amountDue",
+            "paymentStatus",
             "note",
             "items"),
         json.getMap("items[0]").keySet());
@@ -620,5 +623,27 @@ class OrderListApiTest {
       branches.add(StockApi.onOrder(placed, action).then().statusCode(200).extract().path("branchId"));
     branches.add(StockApi.onOrder(other, "cancel").then().statusCode(200).extract().path("branchId"));
     assertEquals(java.util.Collections.nCopies(5, (Object) Math.toIntExact(cebu)), branches);
+  }
+
+  // Plan PI16, A-L3: what is paid is read for the page, not for each of its rows.
+  @Test
+  @TestSecurity(
+      user = "order-page-money",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "order-page-money")})
+  void aPageOfFiftyOrdersWithWhatIsPaidAsksNoMoreThanAPageOfOne() throws SQLException {
+    Shop s = shop("order-page-money");
+    for (int number = 1; number <= 50; number++) order(s, number, "delivered", D1);
+    page(null, null, 1, null).json().getList("items");
+    int ofOne =
+        CountStatementHook.statementsOf(
+            () -> assertEquals(1, page(null, null, 1, null).numbers().size()));
+    int ofFifty =
+        CountStatementHook.statementsOf(
+            () ->
+                assertEquals(
+                    java.util.Collections.nCopies(50, 20.0f),
+                    page(null, null, 50, null).json().getList("items.amountDue")));
+    assertEquals(ofOne, ofFifty);
   }
 }

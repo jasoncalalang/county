@@ -11,6 +11,7 @@ import type {
 } from "../api-types";
 import { manilaDate } from "../format";
 import type { Verbs } from "./api";
+import type { Conflict } from "./conflicts";
 import { calendarDay, yearsAfter } from "./dates";
 import { beforeExpiry } from "./lots";
 import {
@@ -27,7 +28,6 @@ import {
   save,
   saveMovement,
   stockOf,
-  type Conflict,
   type Read,
   type SaveKey,
   type StockErrors,

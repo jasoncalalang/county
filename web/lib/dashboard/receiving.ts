@@ -1,7 +1,8 @@
 import type { LotCorrectionInput, PurchaseProgress, PurchaseReceiptInput, ReceivingLineView, ReceivingView } from "../api-types";
 import { lineName } from "../items";
 import type { Verbs } from "./api";
-import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { sendSave } from "./conflicts";
+import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { purchaseTitle } from "./purchase-orders";
 import { amountMessage, readAmount, type Read, type SaveKey } from "./stock-forms";
 
@@ -186,7 +187,7 @@ export function overText(now: Pick<ReceivingView, "number" | "status"> | null): 
 const MOVED = "Received so far changed since you opened this, or an earlier save went through: check the receipts below before saving again";
 
 /** Whether what came of a line is not what the form showed. */
-const movedSince = (shown: ReceivingView, now: ReceivingView): boolean => now.lines.some(({ id, received }) => shown.lines.find((line) => line.id === id)?.received !== received);
+const movedSince = (shown: ReceivingView, now: ReceivingView | null): boolean => Boolean(now?.lines.some(({ id, received }) => shown.lines.find((line) => line.id === id)?.received !== received));
 
 export const receivingPath = (id: number): string => `/receiving/${id}`;
 
@@ -202,26 +203,18 @@ async function readAgain(api: Pick<Verbs, "get">, id: number): Promise<Receiving
 
 /** Records what came under the dialog's key, which ends once it is known what it saved. */
 export async function savePurchaseReceipt(api: Pick<Verbs, "get" | "post">, key: SaveKey, shown: ReceivingView, input: Unkeyed<PurchaseReceiptInput>): Promise<ReceiptSave> {
-  let rule: string;
-  try {
+  const send = async () => {
     const order = await api.post<ReceivingView>(`${receivingPath(shown.id)}/receipts`, { ...input, idempotencyKey: key.current() });
     // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
     if (!order.id) throw new Error("The answer does not hold the purchase order");
-    key.settled();
-    return { kind: "saved", order };
-  } catch (error) {
-    if (!hasStatus(error, 409)) return { kind: "refused", errors: receiptFailure(error, input) };
-    rule = error.problem.detail ?? TRY_AGAIN;
-  }
-  try {
-    const now = await readAgain(api, shown.id);
-    key.settled();
-    const over = overText(now);
-    if (!now || over) return { kind: "over", order: now, message: over ?? rule };
-    return { kind: "changed", order: now, message: movedSince(shown, now) ? MOVED : rule };
-  } catch (error) {
-    return { kind: "refused", errors: receiptFailure(error, input) };
-  }
+    return order;
+  };
+  const outcome = await sendSave(send, { again: () => readAgain(api, shown.id), over: overText, moved: (now) => (movedSince(shown, now) ? MOVED : null) });
+  if (outcome.kind === "failed") return { kind: "refused", errors: receiptFailure(outcome.error, input) };
+  key.settled();
+  if (outcome.kind === "saved") return { kind: "saved", order: outcome.result };
+  // One that is not there is over, and never one that changed.
+  return outcome.kind === "over" ? { kind: "over", order: outcome.now, message: outcome.message } : { kind: "changed", order: outcome.now ?? shown, message: outcome.message };
 }
 
 /** `lines[2].lotCode`: a line of the request is known by the line of the purchase order it is of. */

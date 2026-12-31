@@ -1,6 +1,7 @@
 import type { PurchaseOrderInput, PurchaseOrderView } from "../api-types";
 import type { Verbs } from "./api";
-import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { sendSave } from "./conflicts";
+import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { sameDraft, type PurchaseDraft, type PurchaseErrors, type RowErrors } from "./purchase-form";
 import { purchaseTitle } from "./purchase-orders";
 import type { SaveKey } from "./stock-forms";
@@ -103,19 +104,10 @@ export function cancelPurchase(api: PurchaseApi, shown: PurchaseOrderView): Prom
 
 /** After a conflict it is read again, and that says why: never the sentence of the refusal, unless nothing moved. */
 async function moved(api: PurchaseApi, shown: PurchaseOrderView, done: string, send: () => Promise<PurchaseOrderView>): Promise<PurchaseMove> {
-  let rule: string;
-  try {
-    return { order: await answered(send()), message: `${purchaseTitle(shown.number)} ${done}`, refused: false };
-  } catch (error) {
-    if (!hasStatus(error, 409)) return { order: null, message: unexpectedFailure(error), refused: true };
-    rule = error.problem.detail ?? TRY_AGAIN;
-  }
-  try {
-    const order = await readAgain(api, shown.id);
-    return { order, message: whyRefused(shown, order) ?? rule, refused: true };
-  } catch (error) {
-    return { order: null, message: unexpectedFailure(error), refused: true };
-  }
+  const outcome = await sendSave(() => answered(send()), { again: () => readAgain(api, shown.id), over: () => null, moved: (now) => whyRefused(shown, now) });
+  if (outcome.kind === "saved") return { order: outcome.result, message: `${purchaseTitle(shown.number)} ${done}`, refused: false };
+  if (outcome.kind === "failed") return { order: null, message: unexpectedFailure(outcome.error), refused: true };
+  return { order: outcome.now, message: outcome.message, refused: true };
 }
 
 function whyRefused(shown: PurchaseOrderView, now: PurchaseOrderView): string | null {

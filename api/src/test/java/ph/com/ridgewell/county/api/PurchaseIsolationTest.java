@@ -338,6 +338,37 @@ class PurchaseIsolationTest {
     PurchaseApi.receive(ofB, receipt(came(lineOfB, "4", "0"))).then().statusCode(201);
   }
 
+  // I2, against T7
+  @Test
+  @TestSecurity(
+      user = "purchase-iso-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "purchase-iso-key")})
+  void aKeyThatAnotherBusinessReceivedWithIsNotSpentHere() throws SQLException {
+    var a = another();
+    var b = buyer("purchase-iso-key", "Acme");
+    long ofB = ordered(b);
+    Object keyOfA;
+    long lineOfB;
+    try (Connection c = source.getConnection()) {
+      long lineOfA = PurchaseFixtures.lineOf(c, ordered(a));
+      long receipt =
+          PurchaseFixtures.receipt(c, lineOfA, AuditRows.owner(c, a.shop().tenant()), "4");
+      keyOfA =
+          TestSql.one(c, "SELECT idempotency_key FROM purchase_receipt WHERE id = ?", receipt)
+              .get("idempotency_key");
+      lineOfB = PurchaseFixtures.lineOf(c, ofB);
+    }
+    var before = stored(a);
+    var body = PurchaseApi.with(receipt(came(lineOfB, "4", "0")), "idempotencyKey", keyOfA);
+    PurchaseApi.receive(ofB, body)
+        .then()
+        .statusCode(201)
+        .body("id", is((int) ofB))
+        .body("receipts.lines.lineId", contains(contains((int) lineOfB)));
+    assertEquals(before, stored(a));
+  }
+
   // O1
   @Test
   @TestSecurity(

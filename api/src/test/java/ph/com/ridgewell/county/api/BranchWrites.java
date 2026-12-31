@@ -140,6 +140,32 @@ record BranchWrites(StockShop shop, long supplier, long pack) {
                         UUID.randomUUID(), ImportFixtures.reseller("Mila", "+639171234570")))));
   }
 
+  /** Moves the loose longganisa from a branch or to one, the other end being this one. */
+  List<Write> ofTransfer(long other) {
+    return List.of(end("fromBranchId", "toBranchId", other), end("toBranchId", "fromBranchId", other));
+  }
+
+  private Write end(String field, String otherField, long other) {
+    return new Write(
+        "transfer, " + field,
+        field,
+        "POST",
+        "/api/stock/transfers",
+        named ->
+            named
+                .apply(
+                    "{\""
+                        + otherField
+                        + "\":"
+                        + other
+                        + ",\"lines\":["
+                        + TransferApi.line(shop.loose(), "2")
+                        + "],\"idempotencyKey\":\""
+                        + UUID.randomUUID()
+                        + "\"}")
+                .replace("\"branchId\"", "\"" + field + "\""));
+  }
+
   /** Those that may leave the branch out while there is one: what they write, by their name. */
   static final Map<String, String> CREATES =
       Map.of(
@@ -163,7 +189,7 @@ record BranchWrites(StockShop shop, long supplier, long pack) {
 
   List<Object> stored(Connection c) throws SQLException {
     List<Object> stored = ProductionApi.stored(c, shop);
-    for (String table : List.of("purchase_order", "purchase_order_line"))
+    for (String table : List.of("purchase_order", "purchase_order_line", "stock_transfer"))
       stored.addAll(
           TestSql.rows(
               c, "SELECT * FROM " + table + " WHERE tenant_id = ? ORDER BY id", shop.tenant()));

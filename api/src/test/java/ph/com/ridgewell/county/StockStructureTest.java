@@ -38,11 +38,14 @@ class StockStructureTest {
   private static final Pattern NAMES_A_RECEIPT =
       Pattern.compile("\\.\\s*purchaseReceiptId\\s*=(?!=)");
 
+  private static final Pattern NAMES_A_TRANSFER =
+      Pattern.compile("\\.\\s*transferId\\s*=(?!=)");
+
   private static final Pattern REWRITES =
       Pattern.compile(
           "(?i)\\b(update|delete\\s+from|truncate(\\s+table)?)\\s+"
-              + "(stock_?movement|production_?run(_?line)?|purchase_?receipt(_?line)?)\\b"
-              + "|\\b(StockMovement|ProductionRun(Line)?|PurchaseReceipt(Line)?)\\s*\\.\\s*(delete\\w*|update)\\s*\\(");
+              + "(stock_?movement|production_?run(_?line)?|purchase_?receipt(_?line)?|stock_?transfer)\\b"
+              + "|\\b(StockMovement|ProductionRun(Line)?|PurchaseReceipt(Line)?|StockTransfer)\\s*\\.\\s*(delete\\w*|update)\\s*\\(");
 
   /** The lines the pattern is on, as {@code "File.java: line"}. */
   private static List<String> hits(Pattern pattern) throws IOException {
@@ -89,7 +92,12 @@ class StockStructureTest {
   }
 
   @Test
-  void nothingUpdatesOrDeletesAMovementARunOrAReceipt() throws IOException {
+  void onlyTheWriterSaysWhichTransferAMovementIsOf() throws IOException {
+    onlyTheWriter(NAMES_A_TRANSFER, 1);
+  }
+
+  @Test
+  void nothingUpdatesOrDeletesAMovementARunAReceiptOrATransfer() throws IOException {
     assertEquals(List.of(), hits(REWRITES));
   }
 
@@ -112,8 +120,12 @@ class StockStructureTest {
     assertFalse(NAMES_A_RUN.matcher("public Long productionRunId;").find());
     assertTrue(NAMES_A_RECEIPT.matcher("movement.purchaseReceiptId = receipt.id;").find());
     assertFalse(NAMES_A_RECEIPT.matcher("public Long purchaseReceiptId;").find());
+    assertTrue(NAMES_A_TRANSFER.matcher("movement.transferId = transfer.id;").find());
+    assertFalse(NAMES_A_TRANSFER.matcher("public Long transferId;").find());
     for (String line :
         List.of(
+            "\"UPDATE stock_transfer SET note = ''\"",
+            "StockTransfer.deleteById(transfer.id);",
             "\"UPDATE stock_movement SET note = ''\"",
             "\"delete from StockMovement m\"",
             "\"TRUNCATE TABLE stock_movement\"",

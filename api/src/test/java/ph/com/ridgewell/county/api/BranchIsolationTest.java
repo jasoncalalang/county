@@ -180,7 +180,7 @@ class BranchIsolationTest {
     return stored;
   }
 
-  // A-I1
+  // A-I1 and C-I1
   @Test
   @TestSecurity(
       user = "branch-iso",
@@ -191,16 +191,21 @@ class BranchIsolationTest {
     BranchWrites b;
     long theirs;
     long own;
+    List<BranchWrites.Write> all;
     try (Connection c = source.getConnection()) {
       a = BranchWrites.make(c, "branch-iso-a-" + UUID.randomUUID());
       b = BranchWrites.make(c, "branch-iso");
       theirs = BranchFixtures.first(c, a.shop().tenant());
       own = BranchFixtures.first(c, b.shop().tenant());
+      long cebu = BranchFixtures.cebu(c, b.shop().tenant());
+      BranchFixtures.stock(c, cebu, b.shop().loose(), "7");
+      all = new ArrayList<>(b.all());
+      all.addAll(b.ofTransfer(cebu));
     }
     var before = stored(a, b);
     Map<String, String> expected = new TreeMap<>();
     Map<String, String> answered = new TreeMap<>();
-    for (var write : b.all())
+    for (var write : all)
       for (long branch : new long[] {theirs, Long.MAX_VALUE}) {
         var answer = write.send(String.valueOf(branch));
         String which = write.name() + (branch == theirs ? ", theirs" : ", unknown");
@@ -210,8 +215,56 @@ class BranchIsolationTest {
     assertEquals(expected, answered);
     assertEquals(before, stored(a, b));
     // Each is good but for the branch.
-    for (var write : b.all())
+    for (var write : all)
       assertEquals(
           2, write.send(String.valueOf(own)).statusCode() / 100, write.name());
+  }
+
+  // C-I1
+  @Test
+  @TestSecurity(
+      user = "branch-iso-transfer",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-transfer")})
+  void anotherBusinessesGoodsAreNotTransferredWhoeversBranchesAreNamed() throws SQLException {
+    StockShop own;
+    StockShop other;
+    long[] mine;
+    long[] theirs;
+    List<Object> before;
+    try (Connection c = source.getConnection()) {
+      own = StockShop.make(c, "branch-iso-transfer");
+      other = StockShop.make(c, "branch-iso-transfer-" + UUID.randomUUID());
+      mine = ends(c, own);
+      theirs = ends(c, other);
+      before = transferred(c, own, other);
+    }
+    for (var answer :
+        List.of(
+            TransferApi.send(theirs[0], theirs[1], TransferApi.line(other.small(), "5")),
+            TransferApi.send(mine[0], mine[1], TransferApi.line(other.small(), "5")),
+            TransferApi.send(mine[0], mine[1], TransferApi.line(Long.MAX_VALUE, "5")),
+            TransferApi.send(
+                mine[0],
+                mine[1],
+                TransferApi.line(own.small(), "5"),
+                TransferApi.line(other.small(), "500"))))
+      answer.then().statusCode(404).body("detail", is("Not found"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(before, transferred(c, own, other));
+    }
+  }
+
+  /** Two branches of a shop with 12 of the small tocino at the first. */
+  private static long[] ends(Connection c, StockShop shop) throws SQLException {
+    long main = BranchFixtures.first(c, shop.tenant());
+    BranchFixtures.stock(c, main, shop.small(), "12");
+    return new long[] {main, BranchFixtures.cebu(c, shop.tenant())};
+  }
+
+  private static List<Object> transferred(Connection c, StockShop... shops) throws SQLException {
+    List<Object> rows = new ArrayList<>();
+    for (var shop : shops) rows.addAll(TransferApi.stored(c, shop));
+    return rows;
   }
 }

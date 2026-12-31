@@ -232,7 +232,7 @@ class StaffRemovalApiTest {
         AccessTable.LEVELS.keySet().stream()
             .filter(o -> o.contains("stock") && !o.contains("/lots") && !o.contains("/sorts"))
             .toList();
-    assertEquals(9, operations.size());
+    assertEquals(10, operations.size());
     for (String operation : operations) {
       String[] parts = operation.split(" ");
       given()

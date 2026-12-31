@@ -130,6 +130,17 @@ class NulCharacterApiTest {
   private static final String BAD = "A" + NUL + "B";
   private static final String DAYS = "\"cutoff\":\"16:00\",\"deliveryDays\":[1,2]";
 
+  // Plan PI15, B-BR3
+  @Test
+  @TestSecurity(
+      user = "nul-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-branch")})
+  void aBranchNameWithANulCharacterIsRefusedOnTheName() {
+    business();
+    refused(json("POST", "/api/branches", "{\"name\":\"" + BAD + "\"}"), "name");
+  }
+
   private static void business() {
     json("POST", "/api/tenants", "{\"name\":\"Nena\"," + DAYS + "}").then().statusCode(201);
   }

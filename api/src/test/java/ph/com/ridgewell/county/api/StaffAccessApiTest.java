@@ -10,6 +10,7 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.api.ContractOperations.Operation;
 import ph.com.ridgewell.county.domain.Access;
@@ -1093,16 +1095,62 @@ class StaffAccessApiTest {
   /** Plan PI15, B-Z1: what every member does with the branches. */
   private static final List<String> BRANCHES = List.of("GET branches");
 
+  /** What only the owner does to them. */
+  private static final List<String> OWNERS_BRANCHES = List.of("POST branches");
+
+  /** Both, for whom neither is. */
+  private static final List<String> ALL_BRANCHES =
+      Stream.of(BRANCHES, OWNERS_BRANCHES).flatMap(List::stream).toList();
+
   @Test
   void everyOperationOfBranchesIsInOneOfTheirWalks() {
     var ofBranches = new TreeSet<>(AccessTable.LEVELS.keySet());
     ofBranches.removeIf(operation -> !operation.contains("branch"));
-    assertEquals(ofBranches, new TreeSet<>(BRANCHES));
+    assertEquals(ofBranches, new TreeSet<>(ALL_BRANCHES));
   }
 
   private static Response branchWalk(World w, String operation) {
+    return branchWalk(given(), w, operation);
+  }
+
+  private static Response branchWalk(RequestSpecification as, World w, String operation) {
     String[] parts = operation.split(" ");
-    return given().basePath("").request(parts[0], "/api/" + parts[1]);
+    return as.basePath("")
+        .contentType("application/json")
+        .body(ofTheWorld(w, operation))
+        .request(parts[0], "/api/" + parts[1]);
+  }
+
+  // Plan PI15, B-Z1
+  @Test
+  @TestSecurity(
+      user = "access-staff-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-branches")})
+  void staffAreRefusedTheOwnersBranchOperationsWhateverTheIdAndNothingIsWritten()
+      throws SQLException {
+    World w = world("access-staff-branches-owner", "access-staff-branches");
+    World other = world("access-staff-branches-other", "access-staff-branches-other-staff");
+    String before = everythingOf(w);
+    String ofOther = everythingOf(other);
+    for (String operation : OWNERS_BRANCHES)
+      for (World ids : List.of(w, other, NOWHERE)) refusedAsOwnerOnly(branchWalk(ids, operation));
+    assertEquals(before, everythingOf(w));
+    assertEquals(ofOther, everythingOf(other));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of(), AuditRows.entries(c, w.tenant));
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-owner-branches",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-owner-branches")})
+  void theOwnerMakesTheBranchCallsStaffAreRefused() throws SQLException {
+    World w = world("access-owner-branches", "access-owner-branches-staff");
+    for (String operation : OWNERS_BRANCHES)
+      branchWalk(w, operation).then().statusCode(is(oneOf(200, 201)));
   }
 
   @Test
@@ -1127,7 +1175,7 @@ class StaffAccessApiTest {
       TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
     }
     String before = everythingOf(w);
-    for (String operation : BRANCHES)
+    for (String operation : ALL_BRANCHES)
       branchWalk(w, operation).then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
   }
@@ -1143,13 +1191,9 @@ class StaffAccessApiTest {
               TestSql.one(c, "SELECT token FROM reseller WHERE id = ?", w.reseller).get("token");
     }
     String before = everythingOf(w);
-    for (String operation : BRANCHES) {
-      String[] parts = operation.split(" ");
+    for (String operation : ALL_BRANCHES) {
       branchWalk(w, operation).then().statusCode(401);
-      given()
-          .basePath("")
-          .header("Authorization", "Bearer " + token)
-          .request(parts[0], "/api/" + parts[1])
+      branchWalk(given().header("Authorization", "Bearer " + token), w, operation)
           .then()
           .statusCode(401);
     }

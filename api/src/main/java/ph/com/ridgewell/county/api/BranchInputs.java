@@ -4,13 +4,20 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.util.Optional;
+import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.Requests;
 
 /** What a request says of a branch (ADR 0024). */
-final class BranchInputs {
+public final class BranchInputs {
   private BranchInputs() {}
+
+  /** A new branch: its calendar starts as the first one's is. */
+  public record NewBranch(
+      @NotBlank @Size(max = BranchRules.NAME_MAX) @Storable String name) {}
 
   static final String OR_THE_FIRST = "Where; left out for the first branch of the business";
 

@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
@@ -24,6 +25,35 @@ class BranchIsolationTest {
   private List<List<Object>> stored(BranchWrites... shops) throws SQLException {
     try (Connection c = source.getConnection()) {
       return List.of(shops[0].stored(c), shops[1].stored(c));
+    }
+  }
+
+  // B-I1
+  @Test
+  @TestSecurity(
+      user = "branch-iso-add",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "branch-iso-add")})
+  void aBranchIsAddedToTheCallersBusinessWhateverTheBodyNames() throws SQLException {
+    long own;
+    long other;
+    List<String> theirs;
+    try (Connection c = source.getConnection()) {
+      own = TestOwners.createBusiness(c, "branch-iso-add");
+      other = TestOwners.createBusiness(c, "branch-iso-add-" + UUID.randomUUID());
+      BranchFixtures.cebu(c, other);
+      theirs = BranchFixtures.all(c, other);
+    }
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{\"name\":\"Cebu\",\"tenantId\":" + other + "}")
+        .post("/api/branches")
+        .then()
+        .statusCode(201);
+    try (Connection c = source.getConnection()) {
+      assertEquals(2, BranchFixtures.all(c, own).size());
+      assertEquals(theirs, BranchFixtures.all(c, other));
     }
   }
 

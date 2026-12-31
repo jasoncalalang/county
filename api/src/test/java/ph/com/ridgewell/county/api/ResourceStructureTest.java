@@ -516,7 +516,7 @@ class ResourceStructureTest {
   /** Plan PI15: each says its own level, which {@link AccessTable} pins. */
   @Test
   void theBranchesAreOnlyInTheirOwnAuthenticatedResource() {
-    assertEquals(Set.of("GET branches"), operations("OwnerBranchResource"));
+    assertEquals(Set.of("GET branches", "POST branches"), operations("OwnerBranchResource"));
     Class<?> resource = load(API + "OwnerBranchResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }

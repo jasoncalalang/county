@@ -23,6 +23,26 @@ final class BranchFixtures {
             tenant));
   }
 
+  /** Open branches of these names, each like {@link #cebu}. */
+  static void open(Connection c, long tenant, List<String> names) throws SQLException {
+    for (String name : names)
+      TestSql.execute(
+          c,
+          "INSERT INTO branch(tenant_id,name,cutoff,delivery_days,created_at) VALUES"
+              + " (?,?,'14:00','{6,7}',now())",
+          tenant,
+          name);
+  }
+
+  /** The branches of a business as text the database writes, to compare before and after. */
+  static List<String> all(Connection c, long tenant) throws SQLException {
+    return TestSql.rows(
+            c, "SELECT b::text AS r FROM branch b WHERE tenant_id = ? ORDER BY id", tenant)
+        .stream()
+        .map(row -> (String) row.get("r"))
+        .toList();
+  }
+
   /** Closes a branch, whatever is at it. */
   static void close(Connection c, long branch) throws SQLException {
     TestSql.execute(c, "UPDATE branch SET active = false WHERE id = ?", branch);

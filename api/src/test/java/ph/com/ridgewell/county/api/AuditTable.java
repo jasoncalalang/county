@@ -72,6 +72,7 @@ final class AuditTable {
     rows.put("POST resellers/{id}/reissue-link", List.of(Action.RESELLER_LINK_REISSUED));
     rows.put("PUT resellers/{id}/delivery-days", List.of(Action.RESELLER_DELIVERY_DAYS_CHANGED));
     rows.put("PUT settings", List.of(Action.SETTINGS_CHANGED));
+    rows.put("POST branches", List.of(Action.BRANCH_CREATED));
     rows.put("PUT settings/order-window", List.of(Action.ORDER_WINDOW_CHANGED));
     rows.put("PUT settings/delivery-calendar/cutoffs", List.of(Action.DAY_CUTOFFS_CHANGED));
     rows.put(

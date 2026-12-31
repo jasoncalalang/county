@@ -15,7 +15,7 @@ final class AuditRows {
         c,
         "SELECT id, at, actor_user_id, action, product_id, price_tier_id, reseller_id, quote_id,"
             + " staff_user_id, invitation_id, unit_id, selling_unit_id, variant_id,"
-            + " supplier_id, purchase_order_id FROM audit_entry WHERE tenant_id = ? ORDER BY id",
+            + " supplier_id, purchase_order_id, branch_id FROM audit_entry WHERE tenant_id = ? ORDER BY id",
         tenant);
   }
 

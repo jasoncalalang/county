@@ -3,6 +3,7 @@
 import type { BranchView } from "../api-types";
 import { manilaDate } from "../format";
 import { hasStatus, unexpectedFailure } from "./errors";
+import { listPath } from "./paging";
 
 export type ReportName = "orders" | "sales-by-reseller" | "sales-by-product" | "sales-by-date";
 
@@ -60,10 +61,9 @@ export function defaultPeriod(now: Date): Period {
   return { from: `${today.slice(0, 8)}01`, to: today };
 }
 
-/** The file's address: its name and the two dates, nothing else. */
+/** The file's address: its name, the two dates and the branch when it is of one, nothing else. */
 export function exportPath(name: ReportName, period: Period, chosen: BranchView | null = null): string {
-  void chosen;
-  return `/exports/${name}?from=${period.from}&to=${period.to}`;
+  return listPath(`/exports/${name}`, { from: period.from, to: period.to, branchId: chosen?.id });
 }
 
 /** The name the API gives the file, for the saved copy. */

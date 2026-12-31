@@ -111,7 +111,8 @@ public class ProductionDay {
     LocalDate delivery = Orders.date(date);
     long tenant = tenants.of(subject).id;
     var at = branches.every(tenant, named);
-    var toMake = toMake(tenant, at, delivery);
+    var due = new Due(tenant, at, delivery);
+    var toMake = toMake(due);
     var batches =
         recipes.batches(
             tenant,
@@ -124,14 +125,7 @@ public class ProductionDay {
             Stream.concat(toMake.stream().map(ToMake::variantId), taken.keySet().stream())
                 .toList());
     long unconfirmed =
-        due(
-                tenant,
-                at,
-                delivery,
-                OrderRules.Status.PLACED,
-                "select count(*) from SalesOrder o" + DUE,
-                "",
-                Long.class)
+        due.in(OrderRules.Status.PLACED, "select count(*) from SalesOrder o" + DUE, "", Long.class)
             .getSingleResult();
     return new Results.ProductionRun(
         delivery,
@@ -148,42 +142,30 @@ public class ProductionDay {
         unconfirmed);
   }
 
-  /** A query of the orders {@code o} of a date in this status, at these branches. */
-  private static <T> TypedQuery<T> due(
-      long tenant,
-      OfBranch at,
-      LocalDate delivery,
-      OrderRules.Status status,
-      String select,
-      String grouped,
-      Class<T> type) {
-    var query =
-        SalesOrder.getEntityManager()
-            .createQuery(select + at.on("o.branchId") + grouped, type)
-            .setParameter("tenant", tenant)
-            .setParameter("date", delivery)
-            .setParameter("status", status.wire());
-    at.bind(query);
-    return query;
+  /** The orders {@code o} for a date at these branches. */
+  private record Due(long tenant, OfBranch at, LocalDate date) {
+    /** Those in this status: the statement ends in {@link #DUE}, and what groups it follows. */
+    <T> TypedQuery<T> in(OrderRules.Status status, String select, String grouped, Class<T> type) {
+      var query =
+          SalesOrder.getEntityManager()
+              .createQuery(select + at.on("o.branchId") + grouped, type)
+              .setParameter("tenant", tenant)
+              .setParameter("date", date)
+              .setParameter("status", status.wire());
+      at.bind(query);
+      return query;
+    }
   }
 
   /** The rows of these branches, added up by variant and by whether they are in its unit of today. */
-  private List<ToMake> toMake(long tenant, OfBranch at, LocalDate delivery) {
-    var atBranch = runs.madeFor(tenant, at, delivery);
+  private List<ToMake> toMake(Due due) {
+    var atBranch = runs.madeFor(due.tenant(), due.at(), due.date());
     var inAll =
         atBranch.entrySet().stream()
             .collect(
                 toMap(made -> made.getKey().variantId(), Map.Entry::getValue, BigDecimal::add));
     var rows =
-        due(
-                tenant,
-                at,
-                delivery,
-                OrderRules.Status.CONFIRMED,
-                TO_MAKE,
-                BY_VARIANT,
-                Object[].class)
-            .getResultList();
+        due.in(OrderRules.Status.CONFIRMED, TO_MAKE, BY_VARIANT, Object[].class).getResultList();
     return List.copyOf(
         rows.stream()
             .map(row -> ofBranch(row, atBranch, inAll))

@@ -77,4 +77,15 @@ final class BranchFixtures {
                 id)
             .get("m");
   }
+
+  /** Puts a reseller at a branch. */
+  static void move(Connection c, long reseller, long branch) throws SQLException {
+    TestSql.execute(c, "UPDATE reseller SET branch_id = ? WHERE id = ?", branch, reseller);
+  }
+
+  /** The branch a row of a table is at. */
+  static long branchOf(Connection c, String table, long id) throws SQLException {
+    return TestSql.id(
+        TestSql.one(c, "SELECT branch_id AS id FROM " + table + " WHERE id = ?", id));
+  }
 }

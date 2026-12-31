@@ -939,6 +939,67 @@ export interface PurchaseOrderView extends PurchaseOrderRowView {
   lines: PurchaseOrderLineView[];
 }
 
+/** How much of what was ordered came. */
+export type PurchaseProgress = "none" | "partly" | "fully";
+
+/** What is still to come, as its list says it: no cost and nothing of the supplier but the name. */
+export interface ReceivingRowView {
+  id: number;
+  number: number;
+  supplierName: string;
+  /** `yyyy-MM-dd`, or null for none. */
+  expectedOn: string | null;
+  progress: PurchaseProgress;
+}
+
+/** What was ordered of a variant and came, in the product's own unit. */
+export interface ReceivingLineView {
+  id: number;
+  variantId: number;
+  productId: number;
+  productName: string;
+  /** Empty for a product with one variant. */
+  variantLabel: string;
+  /** The unit it is bought in, and how much of the product's own unit one contains. */
+  unitName: string;
+  contains: number;
+  baseUnitName: string;
+  baseFractional: boolean;
+  ordered: number;
+  received: number;
+  /** Never below 0, also when more came than was ordered. */
+  outstanding: number;
+  /** Whether what is received goes into stock, and whether it names a lot. */
+  tracked: boolean;
+  lotsTracked: boolean;
+}
+
+/** Goods that came at one time, and who received them. */
+export interface PurchaseReceiptView {
+  id: number;
+  at: string;
+  /** The number of the supplier's delivery receipt, empty for none. */
+  reference: string;
+  actorName: string | null;
+  actorRole: "owner" | "staff";
+  lines: { lineId: number; baseQuantity: number; lotCode: string; expiresOn: string | null }[];
+}
+
+/** A purchase order as whoever receives it reads it: ordered, or closed by now. */
+export interface ReceivingView extends ReceivingRowView {
+  status: "ordered" | "closed";
+  lines: ReceivingLineView[];
+  /** The first first. */
+  receipts: PurchaseReceiptView[];
+}
+
+export interface PurchaseReceiptInput {
+  reference?: string;
+  /** In the product's own unit, each with what was shown as received of its line before. */
+  lines: { lineId: number; baseQuantity: number; expectedReceived: number; lotCode?: string; expiresOn?: string }[];
+  idempotencyKey: string;
+}
+
 /** How a variant was last bought of a supplier, on what was ordered or closed. */
 export interface PurchaseLastLineView {
   variantId: number;

@@ -1,8 +1,10 @@
 import type { LotCorrectionInput, PurchaseOrderView, PurchaseProgress, PurchaseReceiptInput, PurchaseReceiptView, ReceivingLineView, ReceivingView } from "../api-types";
 import { lineName } from "../items";
 import type { Verbs } from "./api";
+import { auditActor } from "./audit";
 import { sendSave } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { lotName } from "./lots";
 import { purchaseTitle } from "./purchase-orders";
 import { amountMessage, readAmount, type Read, type SaveKey } from "./stock-forms";
 
@@ -240,10 +242,28 @@ function receiptFailure(error: unknown, input: Unkeyed<PurchaseReceiptInput>): A
   return errors;
 }
 
-const todo = (): never => {
-  throw new Error("Not built");
-};
+type OwnersView = Pick<PurchaseOrderView, "status" | "lines" | "closedByName" | "closedByRole">;
 
-export const receivedLines: (order: Pick<PurchaseOrderView, "status" | "lines">) => { id: number; name: string; progress: string }[] = todo;
-export const closedBy: (order: Pick<PurchaseOrderView, "status" | "closedByName" | "closedByRole">) => string | null = todo;
-export const receiptGoods: (receipt: Pick<PurchaseReceiptView, "lines">, lines: Pick<ReceivingLineView, "id" | "productName" | "variantLabel" | "baseUnitName">[]) => string[] = todo;
+/** How much came of each line of what was ordered. Nothing for one of which nothing comes, and of an API release that does not say. */
+export function receivedLines({ status, lines }: Pick<OwnersView, "status" | "lines">): { id: number; name: string; progress: string }[] {
+  if (status !== "ordered" && status !== "closed") return [];
+  return lines.flatMap(({ id, productName, variantLabel, baseQuantity: ordered, received, outstanding, baseUnitName }) => {
+    if (received === undefined || outstanding === undefined) return [];
+    return [{ id, name: lineName(productName, variantLabel), progress: lineProgress({ ordered, received, outstanding, baseUnitName }) }];
+  });
+}
+
+/** "Closed by Ana (staff)", or null for one that is not closed and for an API release that does not say. */
+export function closedBy({ status, closedByName = null, closedByRole }: Pick<OwnersView, "status" | "closedByName" | "closedByRole">): string | null {
+  return status === "closed" && closedByRole ? `Closed by ${auditActor({ actorName: closedByName, actorRole: closedByRole })}` : null;
+}
+
+/** What came at one time: "150 kg Flour: A1, expires 14 Feb 2027". */
+export function receiptGoods(receipt: Pick<PurchaseReceiptView, "lines">, lines: Pick<ReceivingLineView, "id" | "productName" | "variantLabel" | "baseUnitName">[]): string[] {
+  return receipt.lines.flatMap(({ lineId, baseQuantity, lotCode, expiresOn }) => {
+    const line = lines.find(({ id }) => id === lineId);
+    if (!line) return [];
+    const lot = lotCode || expiresOn ? `: ${lotName({ code: lotCode, expiresOn })}` : "";
+    return [`${baseQuantity} ${line.baseUnitName} ${lineName(line.productName, line.variantLabel)}${lot}`];
+  });
+}

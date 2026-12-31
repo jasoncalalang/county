@@ -18,6 +18,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.BranchClosing;
 import ph.com.ridgewell.county.persistence.BranchEdits;
 import ph.com.ridgewell.county.persistence.BranchLists;
 
@@ -28,6 +29,7 @@ import ph.com.ridgewell.county.persistence.BranchLists;
 @Tag(name = "Owner Resource")
 public class OwnerBranchResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
+  @Inject BranchClosing closing;
   @Inject BranchEdits edits;
   @Inject BranchLists lists;
 
@@ -63,9 +65,14 @@ public class OwnerBranchResource {
     return BranchViews.branch(edits.update(subject(), id, input.toSettings()));
   }
 
+  @Requires(Access.OWNER)
   @POST
   @Path("branches/{id}/close")
+  @Operation(
+      description =
+          "Refused for the first branch and while resellers, open orders, open purchase orders or"
+              + " stock are at it")
   public BranchViews.Branch close(@PathParam("id") long id) {
-    throw new UnsupportedOperationException();
+    return BranchViews.branch(closing.close(subject(), id));
   }
 }

@@ -65,8 +65,7 @@ public class BranchEdits {
     var caller = tenants.caller(subject);
     String name = Refusal.within("name", () -> BranchRules.name(input.name()));
     var business = tenants.locked(caller);
-    var branch = held(caller.tenantId(), id);
-    if (!branch.active) throw Refusal.conflict(BranchRules.CLOSED);
+    var branch = branches.toChange(caller.tenantId(), id);
     checkName(caller.tenantId(), id, name);
     long first = branches.first(caller.tenantId()).id;
     var before = BranchLists.of(branch, first);
@@ -84,13 +83,6 @@ public class BranchEdits {
         Audit.Target.branch(id),
         AuditChanges.branch(before, after));
     return after;
-  }
-
-  /** A branch of the business, read once its business is locked. */
-  private static Branch held(long tenant, long id) {
-    return Branch.<Branch>find("tenantId = ?1 and id = ?2", tenant, id)
-        .firstResultOptional()
-        .orElseThrow(Refusal::notFound);
   }
 
   private static void checkRoom(long tenant) {

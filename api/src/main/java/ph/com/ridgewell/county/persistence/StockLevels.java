@@ -55,6 +55,14 @@ public class StockLevels {
           + " join Product p on p.tenantId = v.tenantId and p.id = v.productId"
           + " where v.tenantId = :tenant and v.id in :variants and p.stockTracked = true";
 
+  private static final String WITH_STOCK =
+      "select count(s) from StockLevel s"
+          + " join ProductVariant v on v.tenantId = s.tenantId and v.id = s.variantId"
+          + " join Product p on p.tenantId = v.tenantId and p.id = v.productId"
+          + " where s.tenantId = :tenant and s.branchId = :branch and p.stockTracked = true"
+          + " and (s.onHand <> 0 or exists"
+          + " (select 1 from StockLot t where t.levelId = s.id and t.onHand <> 0))";
+
   @Inject StockLots lots;
 
   /** What names a level: a variant at a branch. */
@@ -77,6 +85,23 @@ public class StockLevels {
             variants)
         .withLock(PESSIMISTIC_WRITE)
         .list();
+  }
+
+  /** Every level of a branch of the business, held alike, tracked or not. */
+  List<StockLevel> heldAt(long tenantId, long branchId) {
+    return StockLevel.<StockLevel>find(
+            "tenantId = ?1 and branchId = ?2 order by id", tenantId, branchId)
+        .withLock(PESSIMISTIC_WRITE)
+        .list();
+  }
+
+  /** How many tracked levels of the branch have goods, or fewer than none, in a lot or in none. */
+  long withStock(long tenant, long branch) {
+    return StockLevel.getEntityManager()
+        .createQuery(WITH_STOCK, Long.class)
+        .setParameter("tenant", tenant)
+        .setParameter("branch", branch)
+        .getSingleResult();
   }
 
   /** One level of the business, held for writing. */

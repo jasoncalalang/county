@@ -99,6 +99,7 @@ components:
           - delivery_blackout_removed
           - branch_created
           - branch_updated
+          - branch_closed
           - staff_invited
           - staff_invitation_cancelled
           - staff_joined
@@ -3531,6 +3532,33 @@ paths:
         "400":
           description: Bad Request
       summary: Branch
+      security:
+      - SecurityScheme: []
+  /api/branches/{id}/close:
+    post:
+      description: "Refused for the first branch and while resellers, open orders,\
+        \ open purchase orders or stock are at it"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BranchView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Close
       security:
       - SecurityScheme: []
   /api/discrepancies:

@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Optional;
+import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 
@@ -23,6 +24,16 @@ class Branches {
   /** The id of the branch a request names, or of the first when it names none. */
   long at(long tenantId, Requests.NamedBranch named) {
     return named.id().map(id -> inTenant(tenantId, id)).orElseGet(() -> first(tenantId).id);
+  }
+
+  /** An open branch to change, read once its business is locked for writing; 409 when closed. */
+  Branch toChange(long tenantId, long id) {
+    var branch =
+        Branch.<Branch>find("tenantId = ?1 and id = ?2", tenantId, id)
+            .firstResultOptional()
+            .orElseThrow(Refusal::notFound);
+    if (!branch.active) throw Refusal.conflict(BranchRules.CLOSED);
+    return branch;
   }
 
   /** The one open branch of a business, or none while two or more are open. */

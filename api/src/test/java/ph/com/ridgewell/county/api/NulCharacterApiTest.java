@@ -441,4 +441,21 @@ class NulCharacterApiTest {
                 .replaceFirst("\\{", "{\"note\":\"x\\" + NUL + "y\",")),
         "note");
   }
+
+  @Test
+  @TestSecurity(
+      user = "nul-payment",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-payment")})
+  void theReferenceAndTheNoteOfAPaymentWithANulCharacterAreRefused() throws SQLException {
+    long rosa;
+    try (Connection c = source.getConnection()) {
+      rosa = PaymentShop.make(c, "nul-payment").rosa().id();
+    }
+    for (String field : new String[] {"reference", "note"})
+      refused(
+          PaymentApi.record(
+              rosa, PaymentApi.with(PaymentApi.payment("1"), field, "\"x" + NUL + "y\"")),
+          field);
+  }
 }

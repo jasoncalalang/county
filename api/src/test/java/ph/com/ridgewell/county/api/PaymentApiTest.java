@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.PaymentApi.line;
 import static ph.com.ridgewell.county.api.PaymentApi.payment;
@@ -14,9 +15,12 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -107,5 +111,79 @@ class PaymentApiTest {
         .statusCode(201)
         .body("recordedByRole", is("owner"))
         .body("allocations.orderNumber", contains(4));
+  }
+
+  private long order(PaymentShop s, long number, String status, String packs)
+      throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return PaymentShop.order(
+          c, s.tenant(), s.ham(), s.rosa().id(), number, status, "2026-12-27", packs);
+    }
+  }
+
+  private List<Object> stored(PaymentShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return PaymentApi.stored(c, s.tenant());
+    }
+  }
+
+  // A-P3, T3
+  @Test
+  @TestSecurity(
+      user = "payment-other-reseller",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-other-reseller")})
+  void anOrderOfAnotherResellerOfTheBusinessIsRefusedOnItsLine() throws SQLException {
+    var s = shop("payment-other-reseller");
+    long mine = s.rosa().thousand();
+    long bens = s.ben().thousand();
+    for (var sent :
+        Map.of(
+                "allocations[0].orderId", payment("100", line(bens, "100")),
+                "allocations[1].orderId",
+                    payment("200", line(mine, "100"), line(bens, "100")))
+            .entrySet())
+      PaymentApi.record(s.rosa().id(), sent.getValue())
+          .then()
+          .statusCode(422)
+          .body("errors", is(Map.of(sent.getKey(), "This order is of another reseller")));
+    assertEquals(List.of(), stored(s));
+    PaymentApi.recorded(s.ben().id(), "100", line(bens, "100"));
+  }
+
+  private static void conflict(Response response, String detail) {
+    response
+        .then()
+        .statusCode(409)
+        .contentType("application/problem+json")
+        .body("detail", is(detail))
+        .body("errors.size()", is(0));
+  }
+
+  // A-P3, T7
+  @Test
+  @TestSecurity(
+      user = "payment-too-much",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-too-much")})
+  void aCancelledOrderTakesNoPaymentAndNoOrderMoreThanItOwes() throws SQLException {
+    var s = shop("payment-too-much");
+    long rosa = s.rosa().id();
+    long good = s.rosa().fiveHundred();
+    long cancelled = order(s, 11, "cancelled", "10");
+    long order = order(s, 12, "delivered", "10");
+    PaymentApi.recorded(rosa, "700", line(order, "700"));
+    var before = stored(s);
+    conflict(
+        PaymentApi.record(rosa, payment("600", line(good, "500"), line(cancelled, "100"))),
+        "Order 11 is cancelled");
+    conflict(
+        PaymentApi.record(rosa, payment("900", line(good, "500"), line(order, "300.01"))),
+        "Order 12 has 300.00 left to pay");
+    assertEquals(before, stored(s));
+    PaymentApi.recorded(rosa, "800", line(good, "500"), line(order, "300"));
+    conflict(
+        PaymentApi.record(rosa, payment("1", line(order, "0.01"))),
+        "Order 12 has 0.00 left to pay");
   }
 }

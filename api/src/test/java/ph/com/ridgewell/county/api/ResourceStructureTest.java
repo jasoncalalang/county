@@ -221,6 +221,13 @@ class ResourceStructureTest {
         .keySet()
         .removeIf(
             operation -> operation.matches("[A-Z]+ (branches(/.*)?|resellers/\\{id}/branch)"));
+    // And the payments, which PI16 added after that.
+    before
+        .keySet()
+        .removeIf(
+            operation ->
+                operation.matches(
+                    "[A-Z]+ (payments(/.*)?|resellers/\\{id}/(payments|receivable))"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -264,6 +271,7 @@ class ResourceStructureTest {
     areas.put("resellers/{id}/price-tier", "OwnerPriceTierResource");
     areas.put("resellers/{id}/delivery-days", "OwnerDeliveryCalendarResource");
     areas.put("resellers/{id}/statement", "OwnerReportResource");
+    areas.put("resellers/{id}/payments", "OwnerPaymentResource");
     areas.put("resellers/{id}/branch", "OwnerBranchResource");
     areas.put("branches", "OwnerBranchResource");
     areas.put("price-tiers", "OwnerPriceTierResource");
@@ -535,6 +543,12 @@ class ResourceStructureTest {
   void theTransfersAreOnlyInTheirOwnResourceAndForEveryMember() {
     only(
         Access.MEMBER, "OwnerTransferResource", "POST stock/transfers", "GET stock/transfers");
+  }
+
+  /** Plan PI16, A-Z1 and A-X2. */
+  @Test
+  void thePaymentsAreOnlyInTheirOwnResource() {
+    only(Access.MEMBER, "OwnerPaymentResource", "POST resellers/{id}/payments");
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

@@ -1,0 +1,111 @@
+package ph.com.ridgewell.county.api;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.PaymentApi.line;
+import static ph.com.ridgewell.county.api.PaymentApi.payment;
+import static ph.com.ridgewell.county.api.PaymentApi.with;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
+
+/** Recording what a reseller paid (plan PI16, PR A). */
+@QuarkusTest
+class PaymentApiTest {
+  @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @BeforeEach
+  void onTheShopsDay() {
+    clock.pin(manila(PaymentShop.TODAY + "T15:00:00"));
+  }
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
+
+  private PaymentShop shop(String owner) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return PaymentShop.make(c, owner);
+    }
+  }
+
+  // A-P1
+  @Test
+  @TestSecurity(
+      user = "payment-staff",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-staff")})
+  void staffRecordWhatCameForAnOrderAndNothingTheServerSaysIsTakenFromThem()
+      throws SQLException {
+    var s = shop("payment-staff-owner");
+    try (Connection c = source.getConnection()) {
+      long staff = TestOwners.addStaff(c, s.tenant(), "payment-staff");
+      TestSql.execute(c, "UPDATE app_user SET display_name = 'Nena' WHERE id = ?", staff);
+    }
+    long order = s.rosa().thousand();
+    var sent = payment("400.00", line(order, "400.00"));
+    sent.put("id", "1");
+    sent.put("resellerId", "1");
+    sent.put("recordedAt", "\"2020-01-01T00:00:00Z\"");
+    sent.put("recordedByName", "\"Somebody\"");
+    sent.put("unapplied", "400");
+    sent.put("voided", "{\"reason\":\"Never\"}");
+    PaymentApi.record(s.rosa().id(), with(sent, "paidOn", "\"2026-12-30\""))
+        .then()
+        .statusCode(201)
+        .body("size()", is(13))
+        .body("id", greaterThan(1))
+        .body("resellerId", is((int) s.rosa().id()))
+        .body("amount", is(400.0f))
+        .body("method", is("gcash"))
+        .body("reference", is("GC-7781"))
+        .body("note", is("Sent by her sister"))
+        .body("paidOn", is("2026-12-30"))
+        .body("recordedAt", is("2026-12-31T07:00:00Z"))
+        .body("recordedByName", is("Nena"))
+        .body("recordedByRole", is("staff"))
+        .body("unapplied", is(0.0f))
+        .body("allocations.size()", is(1))
+        .body("allocations[0].size()", is(5))
+        .body("allocations[0].orderId", is((int) order))
+        .body("allocations[0].orderNumber", is(1))
+        .body("allocations[0].amount", is(400.0f))
+        .body("allocations[0].counted", is(true))
+        .body("allocations[0].at", is("2026-12-31T07:00:00Z"))
+        .body("voided", nullValue());
+    PaymentApi.recorded(s.rosa().id(), "600", line(order, "600"));
+  }
+
+  // A-P1, PD4: an order may be paid before it is delivered.
+  @Test
+  @TestSecurity(
+      user = "payment-before",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-before")})
+  void anOrderTakesAPaymentBeforeItIsDelivered() throws SQLException {
+    var s = shop("payment-before");
+    long order = s.rosa().placed();
+    PaymentApi.recorded(s.rosa().id(), "50", line(order, "50"));
+    PaymentApi.confirm(order).then().statusCode(200);
+    PaymentApi.record(s.rosa().id(), payment("150", line(order, "150")))
+        .then()
+        .statusCode(201)
+        .body("recordedByRole", is("owner"))
+        .body("allocations.orderNumber", contains(4));
+  }
+}

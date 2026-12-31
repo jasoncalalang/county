@@ -89,6 +89,7 @@ class OwnerAuthApiTest {
           "get /api/exports/sales-by-product",
           "get /api/exports/sales-by-date",
           "get /api/resellers/{id}/statement",
+          "post /api/resellers/{id}/payments",
           "post /api/imports/products",
           "post /api/imports/resellers",
           "get /api/suppliers",

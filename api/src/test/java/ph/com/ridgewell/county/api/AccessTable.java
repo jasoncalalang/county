@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.api;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -72,7 +74,8 @@ final class AccessTable {
           "POST receiving/{purchaseOrderId}/receipts",
           "GET branches",
           "POST stock/transfers",
-          "GET stock/transfers"
+          "GET stock/transfers",
+          "POST resellers/{id}/payments"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {
@@ -225,6 +228,13 @@ final class AccessTable {
           StockApi.at(1, StockApi.counted("5", "0", "Walk", UUID.randomUUID()));
       case "POST stock/transfers" ->
           TransferApi.body(1, 2, UUID.randomUUID(), TransferApi.line(1, "5"));
+      // Of today: a payment is of no later day, and not of long ago.
+      case "POST resellers/{id}/payments" ->
+          PaymentApi.body(
+              PaymentApi.with(
+                  PaymentApi.payment("100"),
+                  "paidOn",
+                  "\"" + LocalDate.now(ZoneId.of("Asia/Manila")) + "\""));
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
       case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";

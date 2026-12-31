@@ -3392,6 +3392,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TransferLine"
+        lotLines:
+          type:
+          - array
+          - "null"
+          items:
+            $ref: "#/components/schemas/TransferLotLine"
+          description: What goes of lots; left out for none
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
     TransferLine:
@@ -3422,6 +3429,33 @@ components:
         quantity:
           type: number
           description: In unitName
+        lotId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: The lot it was taken from; null for goods in none
+        lotCode:
+          type: string
+          description: Empty for none
+        expiresOn:
+          type:
+          - string
+          - "null"
+          description: "The last day it is good, if any"
+          format: date
+    TransferLotLine:
+      type: object
+      required:
+      - lotId
+      - quantity
+      properties:
+        lotId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        quantity:
+          type: number
     TransferView:
       description: "Goods that went from one branch to another, under the names of\
         \ now"

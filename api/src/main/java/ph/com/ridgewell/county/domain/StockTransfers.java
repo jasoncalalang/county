@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.domain;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,10 +12,18 @@ public final class StockTransfers {
 
   /** What is to go where, with a note, null for none. */
   public record Request(
-      long fromBranchId, long toBranchId, String note, List<Line> lines, UUID idempotencyKey) {}
+      long fromBranchId,
+      long toBranchId,
+      String note,
+      List<Line> lines,
+      List<LotLine> lotLines,
+      UUID idempotencyKey) {}
 
   /** So much of a variant that is in no lot, in its base unit. */
   public record Line(long variantId, BigDecimal quantity) {}
+
+  /** So much of a lot of the branch it goes from, in the base unit of its variant. */
+  public record LotLine(long lotId, BigDecimal quantity) {}
 
   /** A transfer that was made, by whom, with what went, in the order it was sent. */
   public record Transfer(
@@ -27,11 +36,17 @@ public final class StockTransfers {
       Role actorRole,
       List<MovedLine> lines) {}
 
-  /** What went, under the names of now. */
+  /**
+   * What went, under the names of now. The lot is the one it was taken from, null for goods in none,
+   * whose code is then empty.
+   */
   public record MovedLine(
       long variantId,
       String productName,
       String variantLabel,
       String unitName,
-      BigDecimal quantity) {}
+      BigDecimal quantity,
+      Long lotId,
+      String lotCode,
+      LocalDate expiresOn) {}
 }

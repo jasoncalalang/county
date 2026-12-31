@@ -61,6 +61,8 @@ public final class BranchInputs {
       @NotNull @Positive @JsonDeserialize(using = Id.class) Long toBranchId,
       @Schema(nullable = true) String note,
       @NotNull List<@NotNull @Valid TransferLine> lines,
+      @Schema(nullable = true, description = "What goes of lots; left out for none")
+          List<@NotNull @Valid TransferLotLine> lotLines,
       @NotNull UUID idempotencyKey) {
     StockTransfers.Request toRequest() {
       return new StockTransfers.Request(
@@ -70,12 +72,20 @@ public final class BranchInputs {
           lines.stream()
               .map(l -> new StockTransfers.Line(l.variantId(), l.quantity()))
               .toList(),
+          lotLines == null
+              ? List.of()
+              : lotLines.stream()
+                  .map(l -> new StockTransfers.LotLine(l.lotId(), l.quantity()))
+                  .toList(),
           idempotencyKey);
     }
   }
 
-  /** A variant and how much of it goes, in its base unit. */
+  /** A variant and how much of it goes that is in no lot, in its base unit. */
   public record TransferLine(@NotNull @Positive Long variantId, @NotNull BigDecimal quantity) {}
+
+  /** A lot and how much of it goes, in the base unit of its variant. */
+  public record TransferLotLine(@NotNull @Positive Long lotId, @NotNull BigDecimal quantity) {}
 
   static final String OR_THE_ONLY =
       "Where; may be left out while the business has one branch in all, closed ones counted";

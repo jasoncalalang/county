@@ -46,7 +46,12 @@ public final class BranchViews {
       String productName,
       @Schema(description = "Empty for none") String variantLabel,
       String unitName,
-      @Schema(description = "In unitName") BigDecimal quantity) {}
+      @Schema(description = "In unitName") BigDecimal quantity,
+      @Schema(nullable = true, description = "The lot it was taken from; null for goods in none")
+          Long lotId,
+      @Schema(description = "Empty for none") String lotCode,
+      @Schema(format = "date", nullable = true, description = "The last day it is good, if any")
+          String expiresOn) {}
 
   static Transfer transfer(StockTransfers.Transfer t) {
     return new Transfer(
@@ -66,6 +71,9 @@ public final class BranchViews {
         l.productName(),
         l.variantLabel(),
         l.unitName(),
-        Quantity.wire(l.quantity()));
+        Quantity.wire(l.quantity()),
+        l.lotId(),
+        l.lotCode(),
+        l.expiresOn() == null ? null : l.expiresOn().toString());
   }
 }

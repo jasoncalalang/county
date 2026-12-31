@@ -175,6 +175,13 @@ components:
           - integer
           - "null"
           format: int64
+        branchId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: "The branch it was done to or at; null for none, and for settings\
+            \ of the first"
         changes:
           type: array
           items:

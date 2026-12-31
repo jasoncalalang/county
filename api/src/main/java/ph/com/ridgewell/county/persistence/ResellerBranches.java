@@ -39,7 +39,8 @@ public class ResellerBranches {
     var from = branches.of(reseller);
     reseller.branchId = to.id;
     if (!from.id.equals(to.id))
-      auditLog.record(
+      auditLog.recordAt(
+          to.id,
           caller,
           Times.now(clock),
           Audit.Action.RESELLER_BRANCH_CHANGED,

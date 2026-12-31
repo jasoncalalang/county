@@ -180,7 +180,8 @@ public class Lots {
     StockLot lot = StockLot.findById(lotId);
     var before = new LotRules.Identity(lot.code, lot.expiresOn);
     lots.rename(lot, identity);
-    auditLog.recordIfChanged(
+    auditLog.recordAtIfChanged(
+        level.branchId,
         caller,
         at,
         Audit.Action.LOT_CORRECTED,

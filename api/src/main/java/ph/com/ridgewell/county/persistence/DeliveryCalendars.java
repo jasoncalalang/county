@@ -65,7 +65,8 @@ public class DeliveryCalendars {
     byDay.forEach((day, time) -> add(branch, day, time));
     CutoffOverride.flush();
     var after = calendar(branch, today);
-    auditLog.recordIfChanged(
+    auditLog.recordAtIfChanged(
+        branch.id,
         caller,
         now,
         Audit.Action.DAY_CUTOFFS_CHANGED,
@@ -107,7 +108,8 @@ public class DeliveryCalendars {
     row.label = label == null ? "" : label.trim();
     if (existing.isEmpty()) row.persist();
     DeliveryBlackout.flush();
-    auditLog.recordIfChanged(
+    auditLog.recordAtIfChanged(
+        branch.id,
         caller,
         now,
         Audit.Action.DELIVERY_BLACKOUT_SET,
@@ -134,7 +136,8 @@ public class DeliveryCalendars {
                 branch.id,
                 day)
             == 0) throw Refusal.notFound();
-    auditLog.recordIfChanged(
+    auditLog.recordAtIfChanged(
+        branch.id,
         caller,
         now,
         Audit.Action.DELIVERY_BLACKOUT_REMOVED,

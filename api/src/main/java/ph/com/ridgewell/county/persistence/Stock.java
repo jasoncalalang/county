@@ -119,7 +119,8 @@ public class Stock {
     StockMoves.checkTracked(product);
     var changes = AuditChanges.reorderPoint(level.reorderPoint, wanted);
     level.reorderPoint = wanted;
-    auditLog.recordIfChanged(
+    auditLog.recordAtIfChanged(
+        level.branchId,
         caller,
         Times.now(clock),
         Audit.Action.REORDER_POINT_CHANGED,

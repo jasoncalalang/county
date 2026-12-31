@@ -652,6 +652,7 @@ public final class Results {
       String variantLabel,
       String supplierName,
       Long purchaseOrderNumber,
+      Long branchId,
       List<AuditChange> changes) {}
 
   public record AuditChange(Audit.Field field, String from, String to) {}

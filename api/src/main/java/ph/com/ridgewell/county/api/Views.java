@@ -875,6 +875,11 @@ public final class Views {
           String variantLabel,
       @Schema(nullable = true, description = "What the supplier is called now") String supplierName,
       @Schema(nullable = true) Long purchaseOrderNumber,
+      @Schema(
+              nullable = true,
+              description =
+                  "The branch it was done to or at; null for none, and for settings of the first")
+          Long branchId,
       List<AuditChange> changes) {}
 
   @Schema(

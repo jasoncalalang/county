@@ -72,7 +72,15 @@ public class PurchaseOrders {
     order.number = business.nextPurchaseNumber++;
     order.persist();
     persist(order, lines);
-    return new Outcome(false, recorded(caller, now, Audit.Action.PURCHASE_ORDER_CREATED, order));
+    PurchaseOrder.flush();
+    auditLog.recordAt(
+        order.branchId,
+        caller,
+        now,
+        Audit.Action.PURCHASE_ORDER_CREATED,
+        Audit.Target.purchaseOrder(order.id),
+        List.of());
+    return new Outcome(false, lists.stored(order));
   }
 
   /**

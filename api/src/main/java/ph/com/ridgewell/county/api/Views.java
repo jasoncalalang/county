@@ -839,6 +839,7 @@ public final class Views {
                 "day_cutoffs_changed",
                 "delivery_blackout_set",
                 "delivery_blackout_removed",
+                "branch_created",
                 "staff_invited",
                 "staff_invitation_cancelled",
                 "staff_joined",

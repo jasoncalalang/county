@@ -10,11 +10,13 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
+import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.BranchEdits;
 import ph.com.ridgewell.county.persistence.BranchLists;
 
 /** The branches of the business (ADR 0024): every member reads them, the owner changes them. */
@@ -24,6 +26,7 @@ import ph.com.ridgewell.county.persistence.BranchLists;
 @Tag(name = "Owner Resource")
 public class OwnerBranchResource {
   @Inject io.quarkus.security.identity.SecurityIdentity identity;
+  @Inject BranchEdits edits;
   @Inject BranchLists lists;
 
   private String subject() {
@@ -37,12 +40,16 @@ public class OwnerBranchResource {
     return lists.all(subject()).stream().map(BranchViews::branch).toList();
   }
 
+  @Requires(Access.OWNER)
   @POST
   @Path("branches")
+  @Operation(description = "The branch starts with the calendar of the first one and no stock")
   @APIResponse(
       responseCode = "201",
       content = @Content(schema = @Schema(implementation = BranchViews.Branch.class)))
   public Response branch(@NotNull @Valid BranchInputs.NewBranch input) {
-    throw new UnsupportedOperationException();
+    return Response.status(201)
+        .entity(BranchViews.branch(edits.create(subject(), input.name())))
+        .build();
   }
 }

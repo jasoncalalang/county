@@ -97,6 +97,7 @@ components:
           - day_cutoffs_changed
           - delivery_blackout_set
           - delivery_blackout_removed
+          - branch_created
           - staff_invited
           - staff_invitation_cancelled
           - staff_joined
@@ -864,6 +865,15 @@ components:
           enum:
           - owner
           - staff
+    NewBranch:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          pattern: \S
+          maxLength: 40
     NewVariant:
       type: object
       required:
@@ -3440,6 +3450,31 @@ paths:
         "403":
           description: Not Allowed
       summary: Branches
+      security:
+      - SecurityScheme: []
+    post:
+      description: The branch starts with the calendar of the first one and no stock
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewBranch"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BranchView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Branch
       security:
       - SecurityScheme: []
   /api/discrepancies:

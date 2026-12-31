@@ -170,6 +170,11 @@ public final class AuditChanges {
     return diff(settingsValues(before), settingsValues(after));
   }
 
+  /** A new branch, with the calendar it starts with. */
+  public static List<Audit.Change> created(BranchResult branch) {
+    return diff(nothing(), values(branch));
+  }
+
   public static List<Audit.Change> orderWindow(Results.Business before, Results.Business after) {
     return diff(windowValues(before), windowValues(after));
   }
@@ -243,10 +248,19 @@ public final class AuditChanges {
   }
 
   private static Map<Audit.Field, String> settingsValues(Results.Business b) {
+    return calendarValues(b.name(), b.cutoff(), b.deliveryDays());
+  }
+
+  private static Map<Audit.Field, String> values(BranchResult b) {
+    return calendarValues(b.name(), b.cutoff(), b.deliveryDays());
+  }
+
+  private static Map<Audit.Field, String> calendarValues(
+      String name, LocalTime cutoff, List<Integer> deliveryDays) {
     var values = nothing();
-    values.put(Audit.Field.NAME, b.name());
-    values.put(Audit.Field.CUTOFF, time(b.cutoff()));
-    values.put(Audit.Field.DELIVERY_DAYS, days(b.deliveryDays()));
+    values.put(Audit.Field.NAME, name);
+    values.put(Audit.Field.CUTOFF, time(cutoff));
+    values.put(Audit.Field.DELIVERY_DAYS, days(deliveryDays));
     return values;
   }
 

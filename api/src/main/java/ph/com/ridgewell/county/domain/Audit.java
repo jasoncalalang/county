@@ -227,13 +227,15 @@ public final class Audit {
     }
 
     public static Target unit(long id) {
-      return new Target(Kind.UNIT, null, null, null, null, null, null, id, null, null, null, null, null);
+      return new Target(
+          Kind.UNIT, null, null, null, null, null, null, id, null, null, null, null, null);
     }
 
     /** A unit a product is sold by. */
     public static Target sellingUnit(long productId, long id) {
       return new Target(
-          Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id, null, null, null, null);
+          Kind.SELLING_UNIT, productId, null, null, null, null, null, null, id, null, null, null,
+          null);
     }
 
     /** One of the sizes or kinds a product comes in. */
@@ -248,7 +250,8 @@ public final class Audit {
     }
 
     public static Target quote(long id) {
-      return new Target(Kind.QUOTE, null, null, null, id, null, null, null, null, null, null, null, null);
+      return new Target(
+          Kind.QUOTE, null, null, null, id, null, null, null, null, null, null, null, null);
     }
 
     public static Target invitation(long id) {
@@ -270,12 +273,14 @@ public final class Audit {
     /** What the business orders of a supplier. */
     public static Target purchaseOrder(long id) {
       return new Target(
-          Kind.PURCHASE_ORDER, null, null, null, null, null, null, null, null, null, null, id, null);
+          Kind.PURCHASE_ORDER, null, null, null, null, null, null, null, null, null, null, id,
+          null);
     }
 
     /** One of the places the business delivers from. */
     public static Target branch(long id) {
-      throw new UnsupportedOperationException();
+      return new Target(
+          Kind.BRANCH, null, null, null, null, null, null, null, null, null, null, null, id);
     }
 
     /** The business itself, whose id every entry already carries. */

@@ -61,15 +61,7 @@ public class DeliveryCalendars {
     LocalDate today = Quotes.today(now);
     var before = calendar(branch, today);
     CutoffOverride.delete("tenantId = ?1 and branchId = ?2", branch.tenantId, branch.id);
-    byDay.forEach(
-        (day, time) -> {
-          var row = new CutoffOverride();
-          row.tenantId = branch.tenantId;
-          row.branchId = branch.id;
-          row.dayOfWeek = day;
-          row.cutoff = time;
-          row.persist();
-        });
+    byDay.forEach((day, time) -> add(branch, day, time));
     CutoffOverride.flush();
     var after = calendar(branch, today);
     auditLog.recordIfChanged(
@@ -146,6 +138,30 @@ public class DeliveryCalendars {
         Audit.Action.DELIVERY_BLACKOUT_REMOVED,
         Audit.Target.business(),
         AuditChanges.blackoutRemoved(day));
+  }
+
+  /** Gives a new branch the weekday cut-offs of another and its days without delivery to come. */
+  void copy(Branch from, Branch to, LocalDate today) {
+    var calendar = calendar(from, today);
+    calendar.cutoffs().forEach(cutoff -> add(to, cutoff.day(), cutoff.cutoff()));
+    for (var day : calendar.blackouts()) {
+      var row = new DeliveryBlackout();
+      row.tenantId = to.tenantId;
+      row.branchId = to.id;
+      row.blackoutDate = day.date();
+      row.label = day.label();
+      row.persist();
+    }
+    DeliveryBlackout.flush();
+  }
+
+  private static void add(Branch branch, int day, LocalTime cutoff) {
+    var row = new CutoffOverride();
+    row.tenantId = branch.tenantId;
+    row.branchId = branch.id;
+    row.dayOfWeek = day;
+    row.cutoff = cutoff;
+    row.persist();
   }
 
   /**

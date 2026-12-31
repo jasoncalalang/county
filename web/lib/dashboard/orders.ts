@@ -1,7 +1,8 @@
 // Pure helpers for the dashboard's order screens, kept apart so they can be tested.
-import type { BranchView, OrderCountsView, OrderEventView, OrderItemView, OrderView, ProductionRunView } from "../api-types";
+import type { BranchView, OrderCountsView, OrderEventView, OrderItemView, OrderSummaryView, OrderView, PaymentStatus, ProductionRunView } from "../api-types";
 import { formatClock, formatMoney, manilaDate, type Status } from "../format";
 import { lineName } from "../items";
+import type { Verbs } from "./api";
 import { listPath, type QueryValue } from "./paging";
 
 const ORDER_STATUSES: Status[] = ["placed", "confirmed", "delivered", "cancelled"];
@@ -164,3 +165,27 @@ export function orderHistory(order: HistorySource): HistoryEntry[] {
   ];
   return [placed, ...stamped.flatMap(([label, at]) => (at ? [{ label, at, by: null }] : []))];
 }
+
+/** What a member can do to an order. */
+export type OrderAction = "cancel" | "confirm" | "deliver" | "pay";
+
+/** One line of what is said of an order's money. */
+export interface MoneyFact {
+  term: string;
+  text: string;
+}
+
+const notBuilt = (): never => {
+  throw new Error("Not built");
+};
+
+type Paid = Pick<OrderSummaryView, "status" | "paid" | "amountPaid" | "paymentStatus">;
+
+/* eslint-disable @typescript-eslint/no-unused-vars */
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = { unpaid: "", part_paid: "", paid: "" };
+export const rowActions = (order: Paid): OrderAction[] => notBuilt();
+export const pageActions = (order: Paid): OrderAction[] => notBuilt();
+export const deliverOrder = async (api: Pick<Verbs, "post">, id: number): Promise<OrderView> => notBuilt();
+export const paymentBadge = (order: Paid): PaymentStatus | null => notBuilt();
+export const orderMoney = (order: Pick<OrderView, "status" | "amountPaid" | "amountDue" | "paidAt">): MoneyFact[] => notBuilt();
+/* eslint-enable @typescript-eslint/no-unused-vars */

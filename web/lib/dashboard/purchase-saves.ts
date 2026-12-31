@@ -1,6 +1,6 @@
 import type { BranchView, PurchaseOrderInput, PurchaseOrderView } from "../api-types";
 import type { Verbs } from "./api";
-import { branchLabel } from "./branches";
+import { branchLabel, OTHER_BRANCH } from "./branches";
 import { sendSave } from "./conflicts";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import { underRow } from "./form-rows";
@@ -46,7 +46,7 @@ export async function createPurchase(api: PurchaseApi, key: SaveKey, draft: Purc
     key.settled();
     if (sameDraft(input, order)) return { kind: "saved", order };
     const message = otherBranch(input, order)
-      ? `This purchase order was already saved for ${branchLabel(branches, order) ?? "another branch"}. Its branch cannot be changed: cancel it and write another.`
+      ? `This purchase order was already saved for ${branchLabel(branches, order) ?? OTHER_BRANCH}. Its branch cannot be changed: cancel it and write another.`
       : `An earlier press was saved as PO ${order.number}. Your later changes are not in it: check them and press Save`;
     return { kind: "earlier", order, message };
   } catch (error) {

@@ -52,6 +52,7 @@ export const receivePath = (row: Pick<StockRowView, "id" | "productId" | "branch
 export function alsoAt(lot: Pick<TracedLotView, "alsoAt" | "unitName">, branches: BranchView[]): { lotId: number; text: string }[] {
   return (lot.alsoAt ?? []).map(({ lotId, branchId, onHand }) => ({
     lotId,
+    // OTHER_BRANCH with a capital: the name starts the line here.
     text: `${branchLabel(branches, { branchId }) ?? "Another branch"}, ${onHand > 0 ? `${onHand} ${lot.unitName}` : "none left"}`,
   }));
 }

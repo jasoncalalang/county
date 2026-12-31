@@ -155,14 +155,14 @@ class BranchStockApiTest {
       int first = write.getValue().apply(main).statusCode();
       List<Object> before = stored(s);
       var other = write.getValue().apply(cebu);
-      String title = other.statusCode() == 409 ? other.path("title") : "";
+      String said = other.statusCode() == 409 ? other.path("detail") : "";
       answered.put(
           write.getKey(),
           first
               + ", "
               + other.statusCode()
               + " "
-              + title
+              + said
               + ", "
               + write.getValue().apply(main).statusCode());
       assertEquals(before, stored(s), write.getKey());

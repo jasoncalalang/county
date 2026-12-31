@@ -241,7 +241,7 @@ public class Quotes {
           true, orders.resellerView(SalesOrder.<SalesOrder>findById(q.acceptedOrderId)));
     List<QuoteLine> quoted =
         QuoteLine.list("tenantId = ?1 and quoteId = ?2", Sort.by("id"), q.tenantId, q.id);
-    var held = stock.hold(q.tenantId, quoted);
+    var held = stock.hold(reseller, quoted);
     // Read after the locks and the replay return: a request that waited acts when it got them.
     Instant now = Times.now(clock);
     LocalDate today = today(now);

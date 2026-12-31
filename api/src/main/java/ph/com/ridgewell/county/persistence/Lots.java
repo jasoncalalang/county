@@ -32,6 +32,7 @@ public class Lots {
   public record Outcome(boolean replay, Results.LotChange change) {}
 
   @Inject AuditLog auditLog;
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject MovementLists movements;
   @Inject StockLevels levels;
@@ -102,6 +103,7 @@ public class Lots {
     return outcome(
         moves.move(
             product,
+            branches.first(product.tenantId).id,
             variantId,
             key,
             m -> lots.names(typed, m) && m.change.compareTo(quantity) == 0,
@@ -168,7 +170,10 @@ public class Lots {
   public Results.Lot correct(String subject, long lotId, Requests.LotCorrection input) {
     var caller = tenants.caller(subject);
     var of = of(caller, lotId);
-    levels.held(caller.tenantId(), List.of(of.variantId()));
+    var level =
+        levels
+            .held(caller.tenantId(), of.place().branchId(), List.of(of.place().variantId()))
+            .getFirst();
     Instant at = Times.now(clock);
     var today = Quotes.today(at);
     var identity = LotRules.identity(input.code(), input.expiresOn(), today);
@@ -179,18 +184,17 @@ public class Lots {
         caller,
         at,
         Audit.Action.LOT_CORRECTED,
-        Audit.Target.variant(of.product().id, of.variantId()),
+        Audit.Target.variant(of.product().id, level.variantId),
         AuditChanges.lot(before, identity));
-    return LotLists.row(lot, of.variantId(), today);
+    return LotLists.row(lot, level.variantId, level.branchId, today);
   }
 
-  /** A lot of the business by its id, not loaded, with its variant and the product, held. */
-  private record OfLot(long lotId, long variantId, Product product) {}
+  /** A lot of the business by its id, not loaded, with where it is and the product, held. */
+  private record OfLot(long lotId, StockLots.Place place, Product product) {}
 
   private OfLot of(Caller caller, long lotId) {
-    long variantId =
-        lots.variantOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
-    return new OfLot(lotId, variantId, moves.productOf(caller.tenantId(), variantId));
+    var place = lots.placeOf(caller.tenantId(), lotId).orElseThrow(Refusal::notFound);
+    return new OfLot(lotId, place, moves.productOf(caller.tenantId(), place.variantId()));
   }
 
   /** Moves one lot, loaded once its level is held, by what the rule makes of what is in it. */
@@ -203,7 +207,8 @@ public class Lots {
     return outcome(
         moves.move(
             of.product(),
-            of.variantId(),
+            of.place().branchId(),
+            of.place().variantId(),
             key,
             m -> Objects.equals(m.lotId, of.lotId()) && sameQuantity.test(m),
             (level, at) -> {
@@ -226,7 +231,7 @@ public class Lots {
         moved.replay(),
         new Results.LotChange(
             left.level(),
-            LotLists.row(lot, movement.variantId, Quotes.today(moved.at())),
+            LotLists.row(lot, movement.variantId, movement.branchId, Quotes.today(moved.at())),
             left.movement()));
   }
 }

@@ -31,6 +31,7 @@ public class Production {
   /** The run of a request, made now or, for a replay, when its key was first used. */
   public record Outcome(boolean replay, Results.ProductionRecord run) {}
 
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject ProductionLists lists;
@@ -52,7 +53,8 @@ public class Production {
     var caller = tenants.caller(subject);
     long tenant = caller.tenantId();
     var goods = ProductionGoods.held(tenant, input);
-    var tracked = ProductionGoods.tracked(levels.held(tenant, goods.keySet()), goods);
+    long branch = branches.first(tenant).id;
+    var tracked = ProductionGoods.tracked(levels.held(tenant, branch, goods.keySet()), goods);
     var spent = replays.of(tenant, input);
     if (spent.isPresent()) return new Outcome(true, lists.of(spent.get()));
     Instant at = Times.now(clock);

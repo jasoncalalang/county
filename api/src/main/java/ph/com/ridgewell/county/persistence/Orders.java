@@ -67,7 +67,7 @@ public class Orders {
       return new Placement(true, resellerView(existing.get()));
     }
     var priced = pricing.price(reseller, submitted);
-    var held = stock.hold(reseller.tenantId, priced);
+    var held = stock.hold(reseller, priced);
     Instant now = Times.now(clock);
     windows.check(business, now);
     LocalDate deliveryDate =

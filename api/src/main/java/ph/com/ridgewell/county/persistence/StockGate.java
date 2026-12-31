@@ -72,13 +72,13 @@ class StockGate {
   record Held(long tenantId, List<Wanted> wanted, Map<Long, StockLevel> levels) {}
 
   /**
-   * Holds the levels of the tracked variants among the lines of an order. Their products are
-   * locked, so which of them are tracked is final.
+   * Holds the levels of the tracked variants among the lines of a reseller's order, at the
+   * reseller's branch. Their products are locked, so which of them are tracked is final.
    */
-  Held hold(long tenantId, Pricing.Priced priced) {
+  Held hold(Reseller reseller, Pricing.Priced priced) {
     var wanted =
         priced.lines().stream().filter(l -> l.product().stockTracked).map(Wanted::of).toList();
-    return new Held(tenantId, wanted, held(tenantId, variants(wanted)));
+    return new Held(reseller.tenantId, wanted, held(reseller, variants(wanted)));
   }
 
   /**
@@ -86,12 +86,13 @@ class StockGate {
    * no product (its inserted lines only key-share lock theirs, {@code api/README.md}, lock target
    * 5), so which of them are tracked is read after their levels.
    */
-  Held hold(long tenantId, List<QuoteLine> quoted) {
+  Held hold(Reseller reseller, List<QuoteLine> quoted) {
+    long tenantId = reseller.tenantId;
     var variantOf = variantsOf(tenantId, quoted);
     List<Wanted> lines = new ArrayList<>();
     for (var line : quoted)
       lines.add(Wanted.of(lines.size(), line, variantOf.get(line.sellingUnitId)));
-    var held = held(tenantId, variants(lines));
+    var held = held(reseller, variants(lines));
     var tracked = levels.tracked(tenantId, held.keySet());
     return new Held(
         tenantId, lines.stream().filter(l -> tracked.contains(l.variantId())).toList(), held);
@@ -108,9 +109,9 @@ class StockGate {
     return lines.stream().map(Wanted::variantId).collect(Collectors.toSet());
   }
 
-  private Map<Long, StockLevel> held(long tenantId, Set<Long> variants) {
+  private Map<Long, StockLevel> held(Reseller reseller, Set<Long> variants) {
     if (variants.isEmpty()) return Map.of();
-    return levels.held(tenantId, variants).stream()
+    return levels.held(reseller.tenantId, reseller.branchId, variants).stream()
         .collect(Collectors.toMap(l -> l.variantId, Function.identity()));
   }
 
@@ -123,7 +124,7 @@ class StockGate {
     if (held.wanted().isEmpty()) return;
     var byVariant = held.wanted().stream().collect(Collectors.groupingBy(Wanted::variantId));
     var committed = levels.committed(held.tenantId(), held.levels().values());
-    var expired = lots.expired(held.tenantId(), byVariant.keySet(), today);
+    var expired = lots.expired(held.tenantId(), held.levels().values(), today);
     Map<String, String> shortLines = new HashMap<>();
     byVariant.forEach(
         (variant, lines) -> {
@@ -131,7 +132,7 @@ class StockGate {
           var available =
               StockRules.available(
                   level.onHand,
-                  expired.getOrDefault(variant, BigDecimal.ZERO),
+                  expired.getOrDefault(level.id, BigDecimal.ZERO),
                   committed.getOrDefault(level.id, BigDecimal.ZERO));
           var wanted = lines.stream().map(Wanted::ofVariant).toList();
           var one = lines.getFirst();

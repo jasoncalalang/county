@@ -26,6 +26,7 @@ final class LotViews {
     return new Views.LotDetail(
         d.id(),
         d.variantId(),
+        d.branchId(),
         d.code(),
         date(d.expiresOn()),
         Quantity.wire(d.onHand()),
@@ -64,6 +65,7 @@ final class LotViews {
     return new Views.Lot(
         l.id(),
         l.variantId(),
+        l.branchId(),
         l.code(),
         date(l.expiresOn()),
         Quantity.wire(l.onHand()),

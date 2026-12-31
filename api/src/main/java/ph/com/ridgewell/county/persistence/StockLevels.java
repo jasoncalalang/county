@@ -58,11 +58,25 @@ public class StockLevels {
   @Inject StockLots lots;
 
   /**
-   * The levels of these variants of the business, held for writing by ascending id: the last lock
-   * of a transaction. What is on hand is read here as it is locked, so a level is never loaded
-   * before it.
+   * The levels of these variants at a branch of the business, held for writing by ascending id: the
+   * last lock of a transaction. What is on hand is read here as it is locked, so a level is never
+   * loaded before it.
    */
-  List<StockLevel> held(long tenantId, Collection<Long> variants) {
+  List<StockLevel> held(long tenantId, long branchId, Collection<Long> variants) {
+    return StockLevel.<StockLevel>find(
+            "tenantId = ?1 and branchId = ?2 and variantId in ?3 order by id",
+            tenantId,
+            branchId,
+            variants)
+        .withLock(PESSIMISTIC_WRITE)
+        .list();
+  }
+
+  /**
+   * The same in every branch, for what turns the tracking of a product or of its lots on or off:
+   * that is the product's, wherever its goods are.
+   */
+  List<StockLevel> heldEverywhere(long tenantId, Collection<Long> variants) {
     return StockLevel.<StockLevel>find(
             "tenantId = ?1 and variantId in ?2 order by id", tenantId, variants)
         .withLock(PESSIMISTIC_WRITE)
@@ -195,6 +209,7 @@ public class StockLevels {
     var movement = new StockMovement();
     movement.tenantId = level.tenantId;
     movement.variantId = level.variantId;
+    movement.branchId = level.branchId;
     movement.change = change.by();
     movement.onHandAfter = level.onHand;
     movement.reason = change.reason().wire();
@@ -212,13 +227,16 @@ public class StockLevels {
 
   /** How much of a held level is in no lot: below 0 when more left than the lots held. */
   BigDecimal withoutLot(StockLevel level) {
-    var inLots = lots.inLots(level.tenantId, List.of(level.variantId));
-    return level.onHand.subtract(inLots.getOrDefault(level.variantId, BigDecimal.ZERO));
+    var inLots = lots.inLots(level.tenantId, List.of(level));
+    return level.onHand.subtract(inLots.getOrDefault(level.id, BigDecimal.ZERO));
   }
 
-  /** The levels of every variant on an order this transaction holds, tracked or not. */
+  /**
+   * The levels of every variant on an order this transaction holds, tracked or not, at the branch
+   * it was placed at.
+   */
   List<StockLevel> held(SalesOrder order) {
-    return held(order.tenantId, quantities(order).keySet());
+    return held(order.tenantId, order.branchId, quantities(order).keySet());
   }
 
   /**
@@ -275,8 +293,12 @@ public class StockLevels {
         OrderLine.getEntityManager()
             .createQuery(COMMITTED, Object[].class)
             .setParameter("tenant", tenantId)
-            .setParameter("levels", levels.stream().map(level -> level.id).toList())
+            .setParameter("levels", ids(levels))
             .setParameter("holding", SalesOrder.OPEN));
+  }
+
+  static List<Long> ids(Collection<StockLevel> levels) {
+    return levels.stream().map(level -> level.id).toList();
   }
 
   /** The rows of a query for an id and a sum, by that id. */

@@ -83,13 +83,14 @@ public final class Results {
       List<StockRow> variants) {}
 
   /**
-   * The stock of one variant, whose id it has, in its product's base unit: what is on hand, what
+   * The stock of one variant, whose id it has, at one branch, in its product's base unit: what is on hand, what
    * of it is in no lot, which may be below 0, what of it is expired, what open orders hold of it
    * and what is left to sell. It is active when its product is in use too. The reorder point is
    * null for none.
    */
   public record StockRow(
       long id,
+      long branchId,
       long productId,
       String productName,
       String variantLabel,
@@ -192,6 +193,7 @@ public final class Results {
    */
   public record StockMovement(
       long id,
+      long branchId,
       Instant at,
       StockRules.Reason reason,
       BigDecimal change,
@@ -214,6 +216,7 @@ public final class Results {
   public record OpenOrder(
       long orderId,
       long number,
+      long branchId,
       String resellerName,
       LocalDate deliveryDate,
       OrderRules.Status status,
@@ -232,6 +235,7 @@ public final class Results {
   public record Lot(
       long id,
       long variantId,
+      long branchId,
       String code,
       LocalDate expiresOn,
       BigDecimal onHand,
@@ -247,6 +251,7 @@ public final class Results {
   public record LotDetail(
       long id,
       long variantId,
+      long branchId,
       String code,
       LocalDate expiresOn,
       BigDecimal onHand,

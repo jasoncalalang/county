@@ -18,7 +18,7 @@ import ph.com.ridgewell.county.domain.StockRules;
 @ApplicationScoped
 public class LotLists {
   private static final String WITH_STOCK =
-      "select t from StockLot t"
+      "select t, s.branchId from StockLot t"
           + " join StockLevel s on s.tenantId = t.tenantId and s.id = t.levelId"
           + " where t.tenantId = :tenant and s.variantId = :variant and t.onHand > 0"
           + " order by t.expiresOn asc nulls last, t.id";
@@ -34,7 +34,7 @@ public class LotLists {
           + " join Unit u on u.tenantId = p.tenantId and u.id = p.unitId"
           + " where t.tenantId = :tenant";
 
-  private static final String LOTS = "select t, v, p, u.name" + OF_LOTS;
+  private static final String LOTS = "select t, v, p, u.name, s.branchId" + OF_LOTS;
 
   private static final String EXPIRING = " and t.onHand > 0 and t.expiresOn <= :until";
 
@@ -66,18 +66,18 @@ public class LotLists {
     ProductVariant.productOf(tenant, variantId).orElseThrow(Refusal::notFound);
     var today = Quotes.today(Times.now(clock));
     return StockLot.getEntityManager()
-        .createQuery(WITH_STOCK, StockLot.class)
+        .createQuery(WITH_STOCK, Object[].class)
         .setParameter("tenant", tenant)
         .setParameter("variant", variantId)
         .getResultList()
         .stream()
-        .map(lot -> row(lot, variantId, today))
+        .map(row -> row((StockLot) row[0], variantId, (Long) row[1], today))
         .toList();
   }
 
   /**
    * The lots with stock that are expired or will be within so many days, the first to expire first,
-   * and the variants tracked by lot with goods in no lot, by product then variant.
+   * and the levels of variants tracked by lot with goods in no lot, by product, variant and branch.
    */
   @Transactional
   public Results.ExpiringLots expiring(String subject, int days) {
@@ -90,7 +90,7 @@ public class LotLists {
             .setMaxResults(MAX_EXPIRING)
             .getResultList();
     var withoutLot =
-        read("select v.id" + WITHOUT_LOT + " order by p.id, v.id", Long.class, tenant)
+        read("select s.id" + WITHOUT_LOT + " order by p.id, v.id, s.branchId", Long.class, tenant)
             .setMaxResults(MAX_WITHOUT_LOT)
             .getResultList();
     return new Results.ExpiringLots(
@@ -99,8 +99,8 @@ public class LotLists {
             .setParameter("until", until)
             .getSingleResult(),
         lots.stream().map(row -> detail(row, today)).toList(),
-        read("select count(v)" + WITHOUT_LOT, Long.class, tenant).getSingleResult(),
-        levels.variants(tenant, withoutLot));
+        read("select count(s)" + WITHOUT_LOT, Long.class, tenant).getSingleResult(),
+        levels.levels(tenant, withoutLot));
   }
 
   private static <T> TypedQuery<T> read(String query, Class<T> result, long tenant) {
@@ -111,10 +111,11 @@ public class LotLists {
     var stored = (StockLot) row[0];
     var variant = (ProductVariant) row[1];
     var product = (Product) row[2];
-    var lot = row(stored, variant.id, today);
+    var lot = row(stored, variant.id, (Long) row[4], today);
     return new Results.LotDetail(
         lot.id(),
         lot.variantId(),
+        lot.branchId(),
         lot.code(),
         lot.expiresOn(),
         lot.onHand(),
@@ -167,11 +168,12 @@ public class LotLists {
         ((BigDecimal) row[4]).negate());
   }
 
-  /** What a lot of a variant says on this day. */
-  static Results.Lot row(StockLot lot, long variantId, LocalDate today) {
+  /** What a lot of a variant at a branch says on this day. */
+  static Results.Lot row(StockLot lot, long variantId, long branchId, LocalDate today) {
     return new Results.Lot(
         lot.id,
         variantId,
+        branchId,
         lot.code,
         lot.expiresOn,
         lot.onHand,

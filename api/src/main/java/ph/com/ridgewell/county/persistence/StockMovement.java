@@ -25,6 +25,10 @@ public class StockMovement extends PanacheEntityBase {
   @Column(name = "variant_id")
   public long variantId;
 
+  /** The branch of the level it changed. */
+  @Column(name = "branch_id")
+  public long branchId;
+
   public BigDecimal change;
 
   @Column(name = "on_hand_after")

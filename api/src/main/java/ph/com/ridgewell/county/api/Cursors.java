@@ -169,13 +169,20 @@ final class Cursors {
   static final Codec<Paging.StockKey> STOCK =
       new Codec<>(
           "s",
-          2,
-          key -> List.of(key.productId(), key.variantId()),
+          3,
+          key -> List.of(key.productId(), key.variantId(), key.branchId()),
           parts ->
               id(parts.get(0))
                   .flatMap(
                       product ->
-                          id(parts.get(1)).map(variant -> new Paging.StockKey(product, variant))));
+                          id(parts.get(1))
+                              .flatMap(
+                                  variant ->
+                                      id(parts.get(2))
+                                          .map(
+                                              branch ->
+                                                  new Paging.StockKey(
+                                                      product, variant, branch)))));
 
   static final Codec<Paging.MovementKey> MOVEMENTS =
       new Codec<>(

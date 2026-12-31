@@ -27,6 +27,7 @@ public class Receiving {
   /** A purchase order and what came of it by now, for a replay with nothing received again. */
   public record Outcome(boolean replay, Purchases.Receiving order) {}
 
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject StockLevels levels;
   @Inject ReceivingLists lists;
@@ -80,6 +81,7 @@ public class Receiving {
     return levels
         .held(
             tenant,
+            branches.first(tenant).id,
             came.stream()
                 .filter(each -> each.goods().product().stockTracked)
                 .map(each -> each.goods().line().variantId)

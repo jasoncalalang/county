@@ -47,7 +47,7 @@ class StockMoves {
   record Moved(boolean replay, StockMovement movement, Instant at) {}
 
   /**
-   * Moves a variant of a product held for sharing. The key is read under the level's lock and
+   * Moves a variant, at a branch, of a product held for sharing. The key is read under the level's lock and
    * before every other refusal, so a replay is answered whatever became of the stock since: with
    * the movement the key wrote, to the request that wrote it and to no other. The clock is read
    * once the level is held.
@@ -56,11 +56,12 @@ class StockMoves {
    */
   Moved move(
       Product product,
+      long branchId,
       long variantId,
       Key key,
       Predicate<StockMovement> same,
       BiFunction<StockLevel, Instant, StockMovement> making) {
-    var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
+    var level = levels.held(product.tenantId, branchId, List.of(variantId)).getFirst();
     var spent = levels.spent(product.tenantId, key.id()).orElse(null);
     if (spent != null) {
       if (spent.variantId != variantId || !key.wrote(spent) || !same.test(spent))

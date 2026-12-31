@@ -21,6 +21,7 @@ final class StockViews {
   static Views.StockRow row(Results.StockRow r) {
     return new Views.StockRow(
         r.id(),
+        r.branchId(),
         r.productId(),
         r.productName(),
         r.variantLabel(),
@@ -44,6 +45,7 @@ final class StockViews {
   static Views.StockMovement movement(Results.StockMovement m) {
     return new Views.StockMovement(
         m.id(),
+        m.branchId(),
         WireTimes.instant(m.at()),
         m.reason().wire(),
         Quantity.wire(m.change()),
@@ -72,6 +74,7 @@ final class StockViews {
                     new Views.OpenOrder(
                         o.orderId(),
                         o.number(),
+                        o.branchId(),
                         o.resellerName(),
                         o.deliveryDate().toString(),
                         o.status().wire(),

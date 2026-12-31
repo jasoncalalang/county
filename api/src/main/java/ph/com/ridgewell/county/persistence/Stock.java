@@ -36,6 +36,7 @@ public class Stock {
   public record Outcome(boolean replay, Results.StockChange change) {}
 
   @Inject AuditLog auditLog;
+  @Inject Branches branches;
   @Inject Clock clock;
   @Inject MovementLists movements;
   @Inject StockLevels levels;
@@ -57,7 +58,7 @@ public class Stock {
             .orElseThrow(Refusal::notFound);
     var counted = counted(product, counts);
     if (product.stockTracked) throw Refusal.conflict("Stock is already tracked");
-    var held = levels.held(product.tenantId, counted.keySet());
+    var held = levels.heldEverywhere(product.tenantId, counted.keySet());
     checkPromised(product.tenantId, held, counts);
     Instant at = Times.now(clock);
     product.stockTracked = true;
@@ -89,7 +90,7 @@ public class Stock {
             .orElseThrow(Refusal::notFound);
     StockMoves.checkTracked(product);
     if (product.lotsTracked) throw Refusal.conflict("Stop lot tracking first");
-    levels.held(product.tenantId, ProductVariant.idsOf(product));
+    levels.heldEverywhere(product.tenantId, ProductVariant.idsOf(product));
     product.stockTracked = false;
     auditLog.record(
         caller,
@@ -116,6 +117,7 @@ public class Stock {
     return outcome(
         moves.move(
             product,
+            branches.first(product.tenantId).id,
             variantId,
             key,
             m -> m.lotId == null && m.change.compareTo(by) == 0,
@@ -149,6 +151,7 @@ public class Stock {
     return outcome(
         moves.move(
             product,
+            branches.first(product.tenantId).id,
             variantId,
             key,
             m -> m.lotId == null && m.onHandAfter.compareTo(counted) == 0,
@@ -172,7 +175,8 @@ public class Stock {
     boolean fractional = moves.fractional(product);
     var wanted =
         point == null ? null : within("reorderPoint", () -> StockRules.total(point, fractional));
-    var level = levels.held(product.tenantId, List.of(variantId)).getFirst();
+    long branch = branches.first(product.tenantId).id;
+    var level = levels.held(product.tenantId, branch, List.of(variantId)).getFirst();
     StockMoves.checkTracked(product);
     var changes = AuditChanges.reorderPoint(level.reorderPoint, wanted);
     level.reorderPoint = wanted;

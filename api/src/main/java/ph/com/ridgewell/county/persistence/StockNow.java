@@ -21,13 +21,13 @@ class StockNow {
   /** The stock of those of these variants that are tracked, on the day it is in Manila. */
   Map<Long, OnHand> of(long tenant, Collection<Long> variants) {
     var tracked = levels.tracked(tenant, variants);
-    var expired = lots.expired(tenant, tracked, Quotes.today(Times.now(clock)));
+    var held = StockLevel.<StockLevel>list("tenantId = ?1 and variantId in ?2", tenant, tracked);
+    var expired = lots.expired(tenant, held, Quotes.today(Times.now(clock)));
     Map<Long, OnHand> stock = new HashMap<>();
-    for (StockLevel level :
-        StockLevel.<StockLevel>list("tenantId = ?1 and variantId in ?2", tenant, tracked))
+    for (var level : held)
       stock.put(
           level.variantId,
-          new OnHand(level.onHand, expired.getOrDefault(level.variantId, BigDecimal.ZERO)));
+          new OnHand(level.onHand, expired.getOrDefault(level.id, BigDecimal.ZERO)));
     return stock;
   }
 }

@@ -152,9 +152,12 @@ public final class Views {
       @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
           BigDecimal expired) {}
 
-  @Schema(name = "StockRowView", description = "The stock of one variant, in its product's base unit")
+  @Schema(
+      name = "StockRowView",
+      description = "The stock of one variant at one branch, in its product's base unit")
   public record StockRow(
       @Schema(description = "The variant's id") long id,
+      @Schema(description = "Where this stock is") long branchId,
       long productId,
       String productName,
       @Schema(description = "Empty for none") String variantLabel,
@@ -189,6 +192,7 @@ public final class Views {
   @Schema(name = "StockMovementView", description = "One change of a variant's stock")
   public record StockMovement(
       long id,
+      @Schema(description = "Where the stock was moved") long branchId,
       @Schema(format = "date-time") String at,
       @Schema(
               enumeration = {
@@ -237,6 +241,7 @@ public final class Views {
   public record OpenOrder(
       long orderId,
       long number,
+      @Schema(description = "Where it is delivered from") long branchId,
       String resellerName,
       @Schema(format = "date") String deliveryDate,
       @Schema(enumeration = {"placed", "confirmed"}) String status,
@@ -255,6 +260,7 @@ public final class Views {
   public record Lot(
       long id,
       long variantId,
+      @Schema(description = "Where it is") long branchId,
       @Schema(description = "As typed off the pack, empty for none") String code,
       @Schema(format = "date", nullable = true, description = "The last day it is good; null for none")
           String expiresOn,
@@ -274,6 +280,7 @@ public final class Views {
   public record LotDetail(
       long id,
       long variantId,
+      @Schema(description = "Where it is") long branchId,
       @Schema(description = "As typed off the pack, empty for none") String code,
       @Schema(format = "date", nullable = true, description = "The last day it is good; null for none")
           String expiresOn,

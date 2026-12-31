@@ -651,6 +651,10 @@ components:
         variantId:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is
         code:
           type: string
           description: "As typed off the pack, empty for none"
@@ -767,6 +771,10 @@ components:
         variantId:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is
         code:
           type: string
           description: "As typed off the pack, empty for none"
@@ -869,6 +877,10 @@ components:
         number:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where it is delivered from
         resellerName:
           type: string
         deliveryDate:
@@ -2846,6 +2858,10 @@ components:
         id:
           type: integer
           format: int64
+        branchId:
+          type: integer
+          format: int64
+          description: Where the stock was moved
         at:
           type: string
           format: date-time
@@ -2940,12 +2956,17 @@ components:
           - staff
     StockRowView:
       type: object
-      description: "The stock of one variant, in its product's base unit"
+      description: "The stock of one variant at one branch, in its product's base\
+        \ unit"
       properties:
         id:
           type: integer
           format: int64
           description: The variant's id
+        branchId:
+          type: integer
+          format: int64
+          description: Where this stock is
         productId:
           type: integer
           format: int64

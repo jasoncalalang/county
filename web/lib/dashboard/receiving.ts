@@ -1,5 +1,8 @@
 import type { LotCorrectionInput, PurchaseProgress, PurchaseReceiptInput, ReceivingLineView, ReceivingView } from "../api-types";
+import { lineName } from "../items";
 import type { Verbs } from "./api";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
+import { purchaseTitle } from "./purchase-orders";
 import { amountMessage, readAmount, type Read, type SaveKey } from "./stock-forms";
 
 // Receiving what a supplier delivers (plan PI14): what is still to come, and the form of what came.
@@ -21,8 +24,14 @@ type Progress = Pick<ReceivingLineView, "ordered" | "received" | "outstanding" |
 export function lineProgress({ ordered, received, outstanding, baseUnitName }: Progress): string {
   const came = `${received} of ${ordered} ${baseUnitName} received`;
   if (outstanding > 0) return `${came}, ${outstanding} ${baseUnitName} outstanding`;
+  const more = moreThanOrdered({ ordered, received, baseUnitName });
+  return more ? `${came}, ${more}` : came;
+}
+
+/** "12 kg more than ordered", or null. */
+function moreThanOrdered({ ordered, received, baseUnitName }: Omit<Progress, "outstanding">): string | null {
   const more = three(received - ordered);
-  return more > 0 ? `${came}, ${more} ${baseUnitName} more than ordered` : came;
+  return more > 0 ? `${more} ${baseUnitName} more than ordered` : null;
 }
 
 /** Whether what came of it enters a lot. */
@@ -143,9 +152,17 @@ export function readArrival(
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, input: { reference: reference || undefined, lines: came } };
 }
 
-const todo = (): never => {
-  throw new Error("Not built");
-};
+/** What a save adds to the stock of each line, with how much more has then come than was ordered. */
+export function arrivalNotes(rows: ArrivalRow[], { lines }: Pick<ReceivingView, "lines">): string[] {
+  return lines.flatMap((line) => {
+    const row = rows.find(({ lineId }) => lineId === line.id);
+    const own = row && inOwn(row, line);
+    if (!own) return [];
+    const goods = `${own} ${line.baseUnitName} ${lineName(line.productName, line.variantLabel)}`;
+    const more = moreThanOrdered({ ...line, received: line.received + own });
+    return [`${line.tracked ? "+" : ""}${goods}${more ? `, ${more}` : ""}${line.tracked ? "" : ", not added to stock: it is not tracked"}`];
+  });
+}
 
 /** What a press of Save came to. */
 export type ReceiptSave =
@@ -156,7 +173,76 @@ export type ReceiptSave =
   | { kind: "over"; order: ReceivingView | null; message: string }
   | { kind: "refused"; errors: ArrivalErrors };
 
-export const arrivalNotes: (rows: ArrivalRow[], order: Pick<ReceivingView, "lines">) => string[] = todo;
-export const receivedText: (order: Pick<ReceivingView, "number" | "status">) => string = todo;
-export const overText: (order: Pick<ReceivingView, "number" | "status"> | null) => string | null = todo;
-export const savePurchaseReceipt: (api: Pick<Verbs, "get" | "post">, key: SaveKey, shown: ReceivingView, input: Unkeyed<PurchaseReceiptInput>) => Promise<ReceiptSave> = todo;
+export const receivedText = ({ number, status }: Pick<ReceivingView, "number" | "status">): string =>
+  `${purchaseTitle(number)}: ${status === "closed" ? "all of it was received" : "received"}`;
+
+/** Why nothing more can be received of a purchase order as it is now, null for one that is not there; null when something can. */
+export function overText(now: Pick<ReceivingView, "number" | "status"> | null): string | null {
+  if (!now) return "This purchase order was cancelled.";
+  if (now.status !== "closed") return null;
+  return `${purchaseTitle(now.number)} is now closed: nothing more can be received. If you pressed Save before, that receipt is below`;
+}
+
+const MOVED = "Received so far changed since you opened this, or an earlier save went through: check the receipts below before saving again";
+
+/** Whether what came of a line is not what the form showed. */
+const movedSince = (shown: ReceivingView, now: ReceivingView): boolean => now.lines.some(({ id, received }) => shown.lines.find((line) => line.id === id)?.received !== received);
+
+export const receivingPath = (id: number): string => `/receiving/${id}`;
+
+/** The purchase order as it is now, or null for a cancelled one, which is not there to receive. */
+async function readAgain(api: Pick<Verbs, "get">, id: number): Promise<ReceivingView | null> {
+  try {
+    return await api.get<ReceivingView>(receivingPath(id));
+  } catch (error) {
+    if (hasStatus(error, 404)) return null;
+    throw error;
+  }
+}
+
+/** Records what came under the dialog's key, which ends once it is known what it saved. */
+export async function savePurchaseReceipt(api: Pick<Verbs, "get" | "post">, key: SaveKey, shown: ReceivingView, input: Unkeyed<PurchaseReceiptInput>): Promise<ReceiptSave> {
+  let rule: string;
+  try {
+    const order = await api.post<ReceivingView>(`${receivingPath(shown.id)}/receipts`, { ...input, idempotencyKey: key.current() });
+    // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
+    if (!order.id) throw new Error("The answer does not hold the purchase order");
+    key.settled();
+    return { kind: "saved", order };
+  } catch (error) {
+    if (!hasStatus(error, 409)) return { kind: "refused", errors: receiptFailure(error, input) };
+    rule = error.problem.detail ?? TRY_AGAIN;
+  }
+  try {
+    const now = await readAgain(api, shown.id);
+    key.settled();
+    const over = overText(now);
+    if (!now || over) return { kind: "over", order: now, message: over ?? rule };
+    return { kind: "changed", order: now, message: movedSince(shown, now) ? MOVED : rule };
+  } catch (error) {
+    return { kind: "refused", errors: receiptFailure(error, input) };
+  }
+}
+
+/** `lines[2].lotCode`: a line of the request is known by the line of the purchase order it is of. */
+const LINE_FIELD = /^lines\[(\d+)\]\.(\w+)$/;
+const LINE_FIELDS: Record<string, keyof LineErrors> = { baseQuantity: "quantity", lineId: "quantity", lotCode: "code", expiresOn: "expiresOn" };
+
+/** What a refused save shows; nothing for a 401, already on its way to sign-in. */
+function receiptFailure(error: unknown, input: Unkeyed<PurchaseReceiptInput>): ArrivalErrors {
+  if (hasStatus(error, 404)) return { form: "This purchase order no longer exists." };
+  const fields = fieldErrors(error);
+  if (!fields) {
+    const form = unexpectedFailure(error);
+    return form ? { form } : {};
+  }
+  const errors: ArrivalErrors = {};
+  for (const [name, message] of Object.entries(fields)) {
+    const [, index, of] = LINE_FIELD.exec(name) ?? [];
+    const line = input.lines[Number(index)];
+    if (line && Object.hasOwn(LINE_FIELDS, of)) errors.lines = { ...errors.lines, [line.lineId]: { ...errors.lines?.[line.lineId], [LINE_FIELDS[of]]: message } };
+    else if (name === "reference") errors.reference = message;
+    else errors.form ??= message;
+  }
+  return errors;
+}

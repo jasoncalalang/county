@@ -3,6 +3,9 @@
 // The lots a level is made up of are in fake-lots.mjs.
 import { fakeLots } from "./fake-lots.mjs";
 
+/** The one branch the fake's business has: every level, movement, order and run is at it. */
+export const BRANCH = 1;
+
 const MAX = 9_999_999.999;
 const ORDER_LOTS = /^\/orders\/(\d+)\/lots$/;
 const ADDS = ["received", "returned"];
@@ -43,7 +46,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     const available = three(onHand - expired - promised);
     const active = product.active && variant.active;
     const low = product.stockTracked && active && reorderPoint !== null && available <= reorderPoint;
-    return { id: variant.id, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, expired, committed: promised, available, onOrder: onOrder(variant.id), reorderPoint, low, lotsTracked: product.lotsTracked, withoutLot: three(onHand - lots.inLots(variant.id)) };
+    return { id: variant.id, branchId: BRANCH, productId: product.id, productName: product.name, variantLabel: variant.label, unitName: product.unit, active, onHand, expired, committed: promised, available, onOrder: onOrder(variant.id), reorderPoint, low, lotsTracked: product.lotsTracked, withoutLot: three(onHand - lots.inLots(variant.id)) };
   }
   const productView = (p) => ({ productId: p.id, productName: p.name, tracked: p.stockTracked, lotsTracked: p.lotsTracked, unitName: p.unit, fractional: p.fractional, variants: p.variants.map((v) => rowOf(p, v)) });
 
@@ -51,7 +54,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   function move(variantId, { reason, after, note = "", order = null, run = null, purchase = null, key = null, lot = null }) {
     const level = levelOf(variantId);
     const { movements } = db().stock;
-    const movement = { id: movements.length + 1, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null, productionRunId: run?.id ?? null, purchaseOrderId: purchase?.id ?? null, purchaseOrderNumber: purchase?.number ?? null, supplierName: purchase?.supplierName ?? null };
+    const movement = { id: movements.length + 1, branchId: BRANCH, variantId, key, at: now(), reason, change: three(after - level.onHand), onHandAfter: after, note, orderId: order?.id ?? null, orderNumber: order?.number ?? null, resellerName: order && resellerName(order), ...actor(), lotId: lot?.id ?? null, productionRunId: run?.id ?? null, purchaseOrderId: purchase?.id ?? null, purchaseOrderNumber: purchase?.number ?? null, supplierName: purchase?.supplierName ?? null };
     level.onHand = after;
     if (lot) lot.onHand = movement.lotAfter = three(lot.onHand + movement.change);
     movements.push(movement);
@@ -61,6 +64,9 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   const lotOf = ({ lotId }) => ({ code: null, expiresOn: null, ...lots.lotBy(lotId) });
   const shown = (movement) => Object.fromEntries(Object.entries(movement).filter(([name]) => !["variantId", "key", "lotAfter"].includes(name)));
   const movementView = (movement) => ({ ...shown(movement), lotCode: lotOf(movement).code, lotExpiresOn: lotOf(movement).expiresOn });
+
+  /** A write that names a level by its variant says which branch it is at, as the row it was shown does. */
+  const ofBranch = (write) => (res, variantId, url, input) => (input.branchId === BRANCH ? write(res, variantId, input) : field(res, "branchId", "must not be null"));
 
   /** Makes a movement by hand once for each key; `make` answers what is on hand `after` and the `lot` it is of, if any, or null once it has refused. */
   function moveByHand(res, variantId, { idempotencyKey, reason, note }, same, make) {
@@ -115,6 +121,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     const errors = {};
     counts.forEach((c, i) => {
       if (!product.variants.some((v) => v.id === c.variantId)) errors[`counts[${i}].variantId`] = "This is not a variant of this product";
+      if (c.branchId !== BRANCH) errors[`counts[${i}].branchId`] = "must not be null";
       const bad = amountProblem(c.counted, product, 0);
       if (bad) errors[`counts[${i}].counted`] = bad;
     });
@@ -133,13 +140,13 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     return send(res, 200, productView(product));
   }
 
-  /** The variants of tracked products, by product then variant. */
+  /** The variants of tracked products, by product, then variant, then branch. */
   const STOCK_LIST = {
     tag: "s",
-    parts: 2,
-    key: (row) => [row.productId, row.id],
+    parts: 3,
+    key: (row) => [row.productId, row.id, row.branchId],
     fromParts: (parts) => (parts.every((id) => Number.isInteger(id) && id >= 1) ? parts : null),
-    compare: (a, b) => a[0] - b[0] || a[1] - b[1],
+    compare: (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2],
   };
   /** What changed a variant's stock, newest first. */
   const MOVEMENT_LIST = {
@@ -158,7 +165,7 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
   }
   function openOrdersOf(res, variantId) {
     const orders = openOrders(variantId);
-    const items = orders.slice(0, 50).map((o) => ({ orderId: o.id, number: o.number, resellerName: resellerName(o), deliveryDate: o.deliveryDate, status: o.status, baseQuantity: holds(o, variantId) }));
+    const items = orders.slice(0, 50).map((o) => ({ orderId: o.id, number: o.number, branchId: BRANCH, resellerName: resellerName(o), deliveryDate: o.deliveryDate, status: o.status, baseQuantity: holds(o, variantId) }));
     return send(res, 200, { count: orders.length, items });
   }
 
@@ -175,14 +182,14 @@ export function fakeStock(db, { send, problem, field, pageOf, now, today, actor,
     return send(res, 200, { items });
   }
 
-  const lots = fakeLots(db, { send, problem, field, now, today, audit, stock: { ADDS, REMOVES, amountProblem, moveByHand, productOf, productView, levelOf, move, rowOf } });
+  const lots = fakeLots(db, { send, problem, field, now, today, audit, stock: { ADDS, BRANCH, REMOVES, amountProblem, moveByHand, ofBranch, productOf, productView, levelOf, move, rowOf } });
   const OF_VARIANT = {
     ...lots.ofVariant,
     "GET movements": (res, id, url) => pageOf(res, url, db().stock.movements.filter((m) => m.variantId === id), MOVEMENT_LIST),
     "GET open-orders": openOrdersOf,
-    "POST adjustments": (res, id, url, input) => adjust(res, id, input),
-    "POST counts": (res, id, url, input) => count(res, id, input),
-    "PUT reorder-point": (res, id, url, input) => setReorderPoint(res, id, input),
+    "POST adjustments": ofBranch(adjust),
+    "POST counts": ofBranch(count),
+    "PUT reorder-point": ofBranch(setReorderPoint),
   };
   const OF_PRODUCT = {
     ...lots.ofProduct,

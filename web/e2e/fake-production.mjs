@@ -1,6 +1,6 @@
 // What was made (plan PI13 B) of the in-memory API in fake-api.mjs: a run adds what it made to the
 // stock and takes what went in, and what the API refuses of one.
-import { amountProblem } from "./fake-stock.mjs";
+import { amountProblem, BRANCH } from "./fake-stock.mjs";
 
 const RUNS = /^\/production-runs(?:\/(\d+))?$/;
 const MAX_LINES = 30;
@@ -57,6 +57,7 @@ export function fakeProduction(db, { send, problem, field, pageOf, now, actor, r
     const run = {
       key: idempotencyKey,
       id: db().runs.length + 1,
+      branchId: BRANCH,
       at: now(),
       forDate,
       variantId,

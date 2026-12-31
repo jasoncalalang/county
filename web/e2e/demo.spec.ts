@@ -4568,18 +4568,21 @@ test("variants: a retired size leaves the reseller's page, and what was ordered 
 
 // Stock on hand (plan PI11 A, E1). The fake keeps a level and its movements for each variant and
 // lowers it when an order is delivered, as the API does.
+/** The branch the fake's business has: a write that names a variant says it too (plan PI15). */
+const BRANCH = 1;
+
 /** Starts to track a product, with `counted` for the first of its variants, the second and so on. */
 async function trackStock(request: APIRequestContext, name: string, counted: (index: number) => number): Promise<{ productId: number; variantIds: number[] }> {
   const productId = await productIdOf(request, name);
   const { variants } = await (await request.get(`${API}/products/${productId}/stock`, { headers: OWNER })).json();
-  const counts = (variants as { id: number; committed: number }[]).map(({ id, committed }, i) => ({ variantId: id, counted: counted(i), expectedCommitted: committed }));
+  const counts = (variants as { id: number; branchId: number; committed: number }[]).map(({ id, branchId, committed }, i) => ({ variantId: id, branchId, counted: counted(i), expectedCommitted: committed }));
   const started = await request.post(`${API}/products/${productId}/stock-tracking/start`, { headers: OWNER, data: { counts } });
   expect(started.status()).toBe(200);
   return { productId, variantIds: counts.map(({ variantId }) => variantId) };
 }
 
 async function adjustStock(request: APIRequestContext, variantId: number, reason: string, quantity: number, note = "") {
-  const data = { reason, quantity, note, idempotencyKey: randomUUID() };
+  const data = { branchId: BRANCH, reason, quantity, note, idempotencyKey: randomUUID() };
   expect((await request.post(`${API}/stock/${variantId}/adjustments`, { headers: OWNER, data })).status()).toBe(201);
 }
 
@@ -4951,7 +4954,7 @@ for (const [what, name, label, unit] of STOCK_NAMES) {
     await (await dialogFits(`Stop tracking the stock of ${name}?`, "stop")).getByRole("button", { name: "Cancel" }).click();
 
     const { variants } = await (await request.get(`${API}/products/${productId}/stock`, { headers: OWNER })).json();
-    expect((await request.put(`${API}/stock/${variants[0].id}/reorder-point`, { headers: OWNER, data: { reorderPoint: 9999999 } })).status()).toBe(200);
+    expect((await request.put(`${API}/stock/${variants[0].id}/reorder-point`, { headers: OWNER, data: { branchId: BRANCH, reorderPoint: 9999999 } })).status()).toBe(200);
     await adjustStock(request, variants[0].id, "damaged", 1, unbroken("N", 200));
     await page.goto("/stock");
     const full = `${name} · ${label}`;
@@ -4994,7 +4997,7 @@ async function switchLots(request: APIRequestContext, productId: number, action:
 }
 
 async function receiveLot(request: APIRequestContext, variantId: number, code: string, expiresOn: string | null, quantity: number): Promise<number> {
-  const received = await request.post(`${API}/stock/${variantId}/lots`, { headers: OWNER, data: { reason: "received", quantity, code, expiresOn, idempotencyKey: randomUUID() } });
+  const received = await request.post(`${API}/stock/${variantId}/lots`, { headers: OWNER, data: { branchId: BRANCH, reason: "received", quantity, code, expiresOn, idempotencyKey: randomUUID() } });
   expect(received.status()).toBe(201);
   return (await received.json()).lot.id;
 }

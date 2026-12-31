@@ -14,12 +14,15 @@ interface Props extends Select {
   error?: string;
 }
 
-/** Where something new is put, or what a screen is of (plan PI15). Nothing while the business has one branch: there is no choice. */
+/**
+ * Where something new is put, or what a screen is of (plan PI15). No select while there is no choice: the business
+ * has one branch, or its branches could not be read. A refusal is said all the same.
+ */
 export function BranchField({ choices: given, none = "Choose a branch", error, ...select }: Props) {
   const { branches } = useShell();
   const id = useId();
   const choices = given ?? branchChoices(branches);
-  if (choices.length === 0) return null;
+  if (choices.length === 0) return error ? <p className={ui.fieldError}>{error}</p> : null;
   return (
     <div className={ui.field}>
       <label htmlFor={id} className={ui.label}>

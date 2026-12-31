@@ -44,3 +44,8 @@ export async function resellerById(get: Get, id: string): Promise<ResellerView |
     return null;
   }
 }
+
+/** The row of a reseller after its link or status changed. */
+export function afterAction(_row: ResellerView, _answer: ResellerView): ResellerView {
+  throw new Error("Not built");
+}

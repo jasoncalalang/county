@@ -3,7 +3,7 @@ import type { ResellerView } from "../api-types";
 import { branchLabel } from "./branches";
 import { CEBU, MAIN } from "./branches.fixtures";
 import type { Get } from "./paging";
-import { findReseller, linkStatus, resellerById } from "./resellers";
+import { afterAction, findReseller, linkStatus, resellerById } from "./resellers";
 
 // 17:30 in Manila on 26 Feb 2027.
 const EXPIRES = "2027-02-26T09:30:00Z";
@@ -119,5 +119,20 @@ describe("resellerById", () => {
       throw new Error("no answer");
     };
     expect(await resellerById(broken, "4")).toBeNull();
+  });
+});
+
+// Only the list says when a reseller last ordered and what they owe: every other answer has null for each.
+describe("afterAction", () => {
+  const older = { id: 4, name: "Aling Rosa", status: "active", orderLink: "old", lastOrderAt: "2026-11-15T02:00:00Z" } as ResellerView;
+  const row = { ...older, owed: 1840, credit: 200 };
+
+  test("is what the API answered, with the figures only the row has", () => {
+    const answer = { ...row, status: "blocked", orderLink: "new", lastOrderAt: null, owed: null, credit: null } as ResellerView;
+    expect(afterAction(row, answer)).toEqual({ ...row, status: "blocked", orderLink: "new" });
+  });
+
+  test("has no money when the row has none, as from an API of before payments", () => {
+    expect(afterAction(older, { ...older, status: "blocked" })).toEqual({ ...older, status: "blocked" });
   });
 });

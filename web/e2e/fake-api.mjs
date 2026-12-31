@@ -545,8 +545,8 @@ function pageOf(res, url, rows, list) {
   const view = list.view ?? ((r) => r);
   return send(res, 200, { items: items.map(view), nextCursor: more ? cursorOf(list.tag, list.key(items.at(-1))) : null });
 }
-/** A reseller as every answer but the list has it: nothing is said of what they owe. */
-const ofOne = (r) => (db.legacy ? withoutDays(r) : { ...r, owed: null, credit: null });
+/** A reseller as every answer but the list has it: nothing is said of the last order or of what they owe. */
+const ofOne = (r) => ({ ...(db.legacy ? withoutDays(r) : { ...r, owed: null, credit: null }), lastOrderAt: null });
 /** Resellers: by lower-cased name, then as created. */
 const RESELLER_LIST = {
   tag: "r",
@@ -1280,7 +1280,7 @@ createServer(async (req, res) => {
       if (days.some((d) => !calendarFor(r).deliveryDays.includes(d))) return field(res, "deliveryDays", "Choose from the days you deliver");
       r.deliveryDays = [...new Set(days)].sort((a, b) => a - b);
       // Like the API, the answer has lastOrderAt: null, whatever the reseller has ordered.
-      return send(res, 200, { ...ofOne(r), lastOrderAt: null });
+      return send(res, 200, ofOne(r));
     }
     if ((x = m(/^\/resellers\/(\d+)\/branch$/)) && req.method === "PUT") {
       const r = !db.legacy && db.resellers.find((q) => q.id === Number(x[1]));
@@ -1293,7 +1293,7 @@ createServer(async (req, res) => {
         r.branchId = branch.id;
       }
       // Like the API, the answer has lastOrderAt: null, whatever the reseller has ordered.
-      return send(res, 200, { ...ofOne(r), lastOrderAt: null });
+      return send(res, 200, ofOne(r));
     }
     if (path === "/settings/order-window" && req.method === "PUT") {
       const window = checkedWindow(res, await body(req));
@@ -1484,7 +1484,7 @@ createServer(async (req, res) => {
       }
       r.priceTierId = priceTierId;
       // Like the API, a tier change answers with lastOrderAt: null, whatever the reseller has ordered.
-      return send(res, 200, { ...ofOne(r), lastOrderAt: null });
+      return send(res, 200, ofOne(r));
     }
     if ((x = m(/^\/resellers\/(\d+)\/(block|unblock|reissue-link)$/))) {
       const r = db.resellers.find((q) => q.id === Number(x[1]));

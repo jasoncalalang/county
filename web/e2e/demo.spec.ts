@@ -9416,3 +9416,67 @@ for (const [what, wide] of [["ordinary words", false], ["a name, a reference, a 
     await shot(page, `payments-phone-of-order-${wide}`);
   });
 }
+
+test("resellers: the list says how each one stands and leads to the payments, and a block keeps both what is owed and the last order", async ({ browser, baseURL, request }) => {
+  const seed: Seed = { ...CALENDAR_SEED, resellers: [["Aling Rosa", "0917 123 4567"], ["Ka Bert", "0918 123 4567"], ["Mang Tonyo", "0919 123 4567"]] };
+  const [link] = await freshBusiness(request, seed);
+  await pinDay(request, SATURDAY_13_JUNE_2099);
+  const orderId = await placeOrder(request, link, TEN_PACKS);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  const resellerId = await resellerIdOf(request, "Aling Rosa");
+  await pay(request, resellerId, 200, [[orderId, 200]]);
+  await pay(request, await resellerIdOf(request, "Ka Bert"), 75.5, []);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  await page.goto("/resellers");
+  const row = (name: string) => page.getByRole("table").getByRole("row", { name });
+  await expect(row("Aling Rosa").getByText("Owes ₱1,000.00", { exact: true })).toBeVisible();
+  await expect(row("Ka Bert").getByText("In credit ₱75.50", { exact: true })).toBeVisible();
+  await expect(row("Mang Tonyo").getByText("Settled", { exact: true })).toBeVisible();
+  await shot(page, "payments-resellers");
+
+  const lastOrder = (await row("Aling Rosa").getByRole("cell").nth(5).innerText()).trim();
+  expect(lastOrder).not.toBe("No orders yet");
+  await row("Aling Rosa").getByRole("button", { name: "Block" }).click();
+  await page.getByRole("dialog", { name: "Block Aling Rosa?" }).getByRole("button", { name: "Block" }).click();
+  await expect(row("Aling Rosa").getByText("Blocked")).toBeVisible();
+  await expect(row("Aling Rosa").getByText("Owes ₱1,000.00", { exact: true })).toBeVisible();
+  await expect(row("Aling Rosa").getByRole("cell").nth(5)).toHaveText(lastOrder);
+
+  // Who is blocked can still pay.
+  await row("Aling Rosa").getByRole("link", { name: "Payments" }).click();
+  await expect(page).toHaveURL(new RegExp(`/resellers/${resellerId}/payments$`));
+  await expect(page.getByRole("heading", { name: "Payments of Aling Rosa", level: 1 })).toBeVisible();
+});
+
+test("resellers: staff see how each one stands and the way to the payments, and an API of before them shows neither", async ({ browser, baseURL, request }) => {
+  await owingReseller(request);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const row = page.getByRole("table").getByRole("row", { name: "Aling Rosa" });
+  await expect(row.getByText("Owes ₱1,840.00", { exact: true })).toBeVisible();
+  await expect(row.getByRole("link", { name: "Payments" })).toBeVisible();
+
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  await page.reload();
+  await expect(row).toBeVisible();
+  await expect(row.getByText(/Owes|Settled|In credit/)).toHaveCount(0);
+  await expect(row.getByRole("link", { name: "Payments" })).toHaveCount(0);
+});
+
+test("phone: Resellers fits 390 px with the largest balance and the link to the payments", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, { products: [["Tocino", "kg", 99_999_999.99]], resellers: [["Aling Rosa", "0917 123 4567"]] });
+  await pinDay(request, SATURDAY_13_JUNE_2099);
+  const orderId = await placeOrder(request, link, [["Tocino", 100]]);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/resellers");
+  const card = page.getByRole("listitem").filter({ hasText: "Aling Rosa" });
+  await expect(card.getByText("Owes ₱9,999,999,999.00")).toBeVisible();
+  await expectInView(card.getByRole("link", { name: "Payments" }), "Payments");
+  await expectFits(page, "Resellers with a balance");
+  await shot(page, "payments-phone-resellers");
+});

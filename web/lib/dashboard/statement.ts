@@ -1,5 +1,6 @@
 // A reseller's statement of account (plan PI8): delivered orders of a period and their totals, a
 // page the owner prints. Not a BIR sales document (ADR 0019, ADR 0021 PD2): no number, and the line below.
+import type { StatementView } from "../api-types";
 import { hasStatus, unexpectedFailure } from "./errors";
 import type { Period } from "./reports";
 
@@ -22,3 +23,36 @@ export function statementFailure(error: unknown): string | null {
   if (hasStatus(error, 401, 403)) return unexpectedFailure(error);
   return "Could not load the statement, try again";
 }
+
+/** A delivered order on the statement. */
+export interface StatementRow {
+  id: number;
+  number: number;
+  deliveryDate: string;
+  total: string;
+  paid: string;
+  left: string;
+}
+
+export interface StatementPaymentRow {
+  day: string;
+  method: string;
+  reference: string;
+  amount: string;
+}
+
+/** One figure of the statement. */
+export interface StatementFact {
+  term: string;
+  text: string;
+}
+
+const notBuilt = (): never => {
+  throw new Error("Not built");
+};
+
+/* eslint-disable @typescript-eslint/no-unused-vars */
+export const statementRows = (statement: StatementView): StatementRow[] => notBuilt();
+export const statementPayments = (statement: StatementView): StatementPaymentRow[] | null => notBuilt();
+export const statementNow = (statement: StatementView): StatementFact[] => notBuilt();
+/* eslint-enable @typescript-eslint/no-unused-vars */

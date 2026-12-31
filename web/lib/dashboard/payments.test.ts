@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { PaymentView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
 import type { Get } from "./paging";
-import { balanceOf, methodLabel, METHODS, paymentsFailure, paymentState, readReceivable, voidPayment, voidReason } from "./payments";
+import { balanceOf, canVoid, methodLabel, METHODS, paymentSaid, paymentsFailure, paymentState, readReceivable, voidPayment, voidReason } from "./payments";
 
-// Plan PI16, B-W1: how an order and a reseller stand, and the void of a payment.
+// Plan PI16, B-W1 and B-W5: how an order and a reseller stand, how a payment reads, and its void.
 
 const refused = (status: number, more: { detail?: string; errors?: Record<string, string> } = {}) => new ApiError({ status, ...more });
 const NOT_THERE = "Payments are not available yet, or this record no longer exists. Reload and try again.";
@@ -134,5 +135,65 @@ describe("voiding a payment", () => {
 
   it("does not take an answer that was cut off, which is read as {}, for a void", async () => {
     expect(await voidPayment(api({}), { id: 31 }, "x")).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+  });
+});
+
+describe("a payment in a list", () => {
+  const payment = (more: Partial<PaymentView> = {}): PaymentView => ({
+    id: 31,
+    resellerId: 7,
+    amount: 1500,
+    method: "gcash",
+    reference: "GC-1",
+    note: "",
+    paidOn: "2026-12-30",
+    recordedAt: "2026-12-31T02:00:00Z",
+    recordedByName: "Ramon Cruz",
+    recordedByRole: "staff",
+    unapplied: 200,
+    allocations: [
+      { orderId: 103, orderNumber: 3, amount: 1000, counted: true, at: "2026-12-31T02:00:00Z" },
+      { orderId: 104, orderNumber: 4, amount: 300, counted: true, at: "2026-12-31T02:00:00Z" },
+    ],
+    voided: null,
+    ...more,
+  });
+
+  it("says how much came, how, on which day, for what, and who recorded it when", () => {
+    expect(paymentSaid(payment())).toEqual({
+      amount: "₱1,500.00",
+      method: "GCash",
+      day: "Wed, 30 Dec 2026",
+      split: ["₱1,000.00 for order #3", "₱300.00 for order #4", "₱200.00 is credit"],
+      who: "Recorded Thu, 31 Dec 2026, 10:00 by Ramon Cruz (staff)",
+      voided: null,
+    });
+  });
+
+  it("names no credit when all of it is for an order, and one that is for none is credit whole", () => {
+    expect(paymentSaid(payment({ unapplied: 0 })).split).toEqual(["₱1,000.00 for order #3", "₱300.00 for order #4"]);
+    expect(paymentSaid(payment({ unapplied: 1500, allocations: [] })).split).toEqual(["₱1,500.00 is credit"]);
+  });
+
+  it("says of an order that was cancelled that its money is credit now", () => {
+    const [line] = payment().allocations;
+    expect(paymentSaid(payment({ amount: 1000, unapplied: 1000, allocations: [{ ...line, counted: false }] })).split).toEqual(["₱1,000.00 for order #3, cancelled", "₱1,000.00 is credit"]);
+  });
+
+  it("says who voided it and when, and calls none of its orders cancelled", () => {
+    const voided = { reason: "Typed twice", at: "2026-12-31T03:00:00Z", byName: "Nena Santos" };
+    const allocations = payment().allocations.map((line) => ({ ...line, counted: false }));
+    expect(paymentSaid(payment({ unapplied: 0, allocations, voided }))).toMatchObject({
+      split: ["₱1,000.00 for order #3", "₱300.00 for order #4"],
+      voided: "Voided Thu, 31 Dec 2026, 11:00 by Nena Santos (owner)",
+    });
+    expect(paymentSaid(payment({ voided: { ...voided, byName: null } })).voided).toBe("Voided Thu, 31 Dec 2026, 11:00 by Owner");
+  });
+
+  it("can be voided by the owner, once", () => {
+    expect(canVoid("owner", payment())).toBe(true);
+    expect(canVoid("staff", payment())).toBe(false);
+    expect(canVoid(null, payment())).toBe(false);
+    expect(canVoid("owner", payment({ voided: { reason: "x", at: "2026-12-31T03:00:00Z", byName: null } }))).toBe(false);
   });
 });

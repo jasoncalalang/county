@@ -2,6 +2,7 @@ import type { OrderSummaryView, PaymentMethod, PaymentStatus, PaymentView, Recei
 import type { Verbs } from "./api";
 import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
 import type { Get } from "./paging";
+import type { Role } from "./roles";
 import type { Read } from "./stock-forms";
 
 // What resellers paid and owe, as the dashboard says it (plan PI16).
@@ -81,3 +82,24 @@ export async function voidPayment(api: Pick<Verbs, "post">, { id }: Pick<Payment
     return { kind: "refused", errors: form ? { form } : {} };
   }
 }
+
+/** A payment as a screen lists it. Its reference, its note and the reason of its void are the text a person typed. */
+export interface PaymentSaid {
+  amount: string;
+  method: string;
+  day: string;
+  /** What of it is for which order, and what of it is credit. */
+  split: string[];
+  who: string;
+  /** When and by whom it was voided, or null. */
+  voided: string | null;
+}
+
+const notBuilt = (): never => {
+  throw new Error("Not built");
+};
+
+/* eslint-disable @typescript-eslint/no-unused-vars */
+export const paymentSaid = (payment: PaymentView): PaymentSaid => notBuilt();
+export const canVoid = (role: Role | null, payment: Pick<PaymentView, "voided">): boolean => notBuilt();
+/* eslint-enable @typescript-eslint/no-unused-vars */

@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
@@ -110,6 +111,102 @@ class TransferApiTest {
     try (Connection c = source.getConnection()) {
       assertEquals("0", BranchFixtures.onHand(c, two.main(), two.shop().small()));
       assertEquals("15", BranchFixtures.onHand(c, two.cebu(), two.shop().small()));
+    }
+  }
+
+  /** The lots of a level by code, each as {@code "code expiry on-hand"}. */
+  private static List<String> lots(Connection c, long level) throws SQLException {
+    return TestSql.rows(
+            c,
+            "SELECT code || ' ' || coalesce(expires_on::text, 'none') || ' ' || trim_scale(on_hand)"
+                + " AS l FROM stock_lot WHERE level_id = ? ORDER BY id",
+            level)
+        .stream()
+        .map(row -> (String) row.get("l"))
+        .toList();
+  }
+
+  // C-TR2
+  @Test
+  @TestSecurity(
+      user = "transfer-lot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-lot")})
+  void aLotIsAtTheOtherBranchUnderItsCodeAndExpiry() throws SQLException {
+    var two = two("transfer-lot");
+    var s = two.shop();
+    long there;
+    long lot;
+    try (Connection c = source.getConnection()) {
+      StockShop.lots(c, s.tocino());
+      there = BranchFixtures.level(c, two.cebu(), s.small());
+      lot =
+          StockShop.lotAt(
+              c, BranchFixtures.level(c, two.main(), s.small()), "A1", "2027-02-20", "10");
+    }
+    var answer =
+        TransferApi.send(
+            TransferApi.withLots(
+                TransferApi.body(
+                    two.main(), two.cebu(), UUID.randomUUID(), TransferApi.line(s.small(), "2")),
+                TransferApi.lotLine(lot, "4")));
+    answer
+        .then()
+        .statusCode(201)
+        .body("lines.size()", is(2))
+        .body("lines[0].quantity", is(2))
+        .body("lines[0].lotId", nullValue())
+        .body("lines[0].lotCode", is(""))
+        .body("lines[0].expiresOn", nullValue())
+        .body("lines[1].variantId", is((int) s.small()))
+        .body("lines[1].productName", is("Tocino"))
+        .body("lines[1].variantLabel", is("250 g"))
+        .body("lines[1].unitName", is("Pack"))
+        .body("lines[1].quantity", is(4))
+        .body("lines[1].lotId", is((int) lot))
+        .body("lines[1].lotCode", is("A1"))
+        .body("lines[1].expiresOn", is("2027-02-20"));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("A1 2027-02-20 4"), lots(c, there));
+      assertEquals(
+          List.of(
+              "transfer_out Main Tocino none -2 20",
+              "transfer_in Cebu Tocino none 2 5",
+              "transfer_out Main Tocino A1 -4 16",
+              "transfer_in Cebu Tocino A1 4 9"),
+          TransferApi.moved(c, answer.jsonPath().getLong("id")));
+      assertEquals(
+          List.of("A1 2027-02-20 6"),
+          lots(c, BranchFixtures.level(c, two.main(), s.small())));
+    }
+  }
+
+  // C-TR2
+  @Test
+  @TestSecurity(
+      user = "transfer-lot-there",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "transfer-lot-there")})
+  void aLotIsAddedToTheOneOfTheSameCodeAndExpiryAndToNoOther() throws SQLException {
+    var two = two("transfer-lot-there");
+    var s = two.shop();
+    long there;
+    long lot;
+    try (Connection c = source.getConnection()) {
+      StockShop.lots(c, s.tocino());
+      long here = BranchFixtures.level(c, two.main(), s.small());
+      there = BranchFixtures.level(c, two.cebu(), s.small());
+      StockShop.lotAt(c, there, "A1", "2027-03-20", "1");
+      StockShop.lotAt(c, there, "a1", "2027-02-20", "0");
+      StockShop.lotAt(c, there, "A1", null, "1");
+      lot = StockShop.lotAt(c, here, "A1", "2027-02-20", "10");
+    }
+    TransferApi.sendLots(two.main(), two.cebu(), TransferApi.lotLine(lot, "10"))
+        .then()
+        .statusCode(201);
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of("A1 2027-03-20 1", "a1 2027-02-20 10", "A1 none 1"), lots(c, there));
     }
   }
 }

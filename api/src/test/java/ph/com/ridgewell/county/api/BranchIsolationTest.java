@@ -256,12 +256,16 @@ class BranchIsolationTest {
     StockShop other;
     long[] mine;
     long[] theirs;
+    long myLot;
+    long theirLot;
     List<Object> before;
     try (Connection c = source.getConnection()) {
       own = StockShop.make(c, "branch-iso-transfer");
       other = StockShop.make(c, "branch-iso-transfer-" + UUID.randomUUID());
       mine = ends(c, own);
       theirs = ends(c, other);
+      myLot = lot(c, own, mine[0]);
+      theirLot = lot(c, other, theirs[0]);
       before = transferred(c, own, other);
     }
     for (var answer :
@@ -273,7 +277,15 @@ class BranchIsolationTest {
                 mine[0],
                 mine[1],
                 TransferApi.line(own.small(), "5"),
-                TransferApi.line(other.small(), "500"))))
+                TransferApi.line(other.small(), "500")),
+            TransferApi.sendLots(theirs[0], theirs[1], TransferApi.lotLine(theirLot, "1")),
+            TransferApi.sendLots(mine[0], mine[1], TransferApi.lotLine(theirLot, "1")),
+            TransferApi.sendLots(mine[0], mine[1], TransferApi.lotLine(Long.MAX_VALUE, "1")),
+            TransferApi.sendLots(
+                mine[0],
+                mine[1],
+                TransferApi.lotLine(myLot, "1"),
+                TransferApi.lotLine(theirLot, "500"))))
       answer.then().statusCode(404).body("detail", is("Not found"));
     try (Connection c = source.getConnection()) {
       assertEquals(before, transferred(c, own, other));
@@ -285,6 +297,12 @@ class BranchIsolationTest {
     long main = BranchFixtures.first(c, shop.tenant());
     BranchFixtures.stock(c, main, shop.small(), "12");
     return new long[] {main, BranchFixtures.cebu(c, shop.tenant())};
+  }
+
+  /** A lot of 3 of the small tocino at a branch. */
+  private static long lot(Connection c, StockShop shop, long branch) throws SQLException {
+    StockShop.lots(c, shop.tocino());
+    return StockShop.lotAt(c, BranchFixtures.level(c, branch, shop.small()), "A1", null, "3");
   }
 
   private static List<Object> transferred(Connection c, StockShop... shops) throws SQLException {

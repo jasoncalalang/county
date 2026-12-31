@@ -31,6 +31,21 @@ final class TransferApi {
         + "\"}";
   }
 
+  /** A transfer of lots, and of what the lines say too. */
+  static String withLots(String body, String... lotLines) {
+    return "{\"lotLines\":[" + String.join(",", lotLines) + "]," + body.substring(1);
+  }
+
+  /** So much of a lot. */
+  static String lotLine(long lot, String quantity) {
+    return "{\"lotId\":" + lot + ",\"quantity\":" + quantity + "}";
+  }
+
+  /** The same of lots alone, with a key of its own. */
+  static Response sendLots(Object from, Object to, String... lotLines) {
+    return send(withLots(body(from, to, UUID.randomUUID()), lotLines));
+  }
+
   static Response send(String body) {
     return given()
         .basePath("")

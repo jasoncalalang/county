@@ -39,10 +39,15 @@ class PaymentReplays {
         && brought(payment).equals(asked(draft.split()));
   }
 
-  /** What each order was brought when it was recorded, in whatever order the lines were sent. */
+  /**
+   * What each order was brought when it was recorded, in whatever order the lines were sent; not
+   * what a use of credit put there since, which may be a second line for one order.
+   */
   private static Map<Long, BigDecimal> brought(Payment payment) {
     return PaymentAllocation.<PaymentAllocation>list(
-            "tenantId = ?1 and paymentId = ?2", payment.tenantId, payment.id)
+            "tenantId = ?1 and paymentId = ?2 and creditKey is null",
+            payment.tenantId,
+            payment.id)
         .stream()
         .collect(Collectors.toMap(line -> line.orderId, line -> line.amount));
   }

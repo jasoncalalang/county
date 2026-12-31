@@ -1,4 +1,4 @@
-import type { LotCorrectionInput, PurchaseProgress, PurchaseReceiptInput, ReceivingLineView, ReceivingView } from "../api-types";
+import type { LotCorrectionInput, PurchaseOrderView, PurchaseProgress, PurchaseReceiptInput, PurchaseReceiptView, ReceivingLineView, ReceivingView } from "../api-types";
 import { lineName } from "../items";
 import type { Verbs } from "./api";
 import { sendSave } from "./conflicts";
@@ -239,3 +239,11 @@ function receiptFailure(error: unknown, input: Unkeyed<PurchaseReceiptInput>): A
   }
   return errors;
 }
+
+const todo = (): never => {
+  throw new Error("Not built");
+};
+
+export const receivedLines: (order: Pick<PurchaseOrderView, "status" | "lines">) => { id: number; name: string; progress: string }[] = todo;
+export const closedBy: (order: Pick<PurchaseOrderView, "status" | "closedByName" | "closedByRole">) => string | null = todo;
+export const receiptGoods: (receipt: Pick<PurchaseReceiptView, "lines">, lines: Pick<ReceivingLineView, "id" | "productName" | "variantLabel" | "baseUnitName">[]) => string[] = todo;

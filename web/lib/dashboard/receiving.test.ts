@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { LotCorrectionInput, PurchaseReceiptInput, ReceivingLineView, ReceivingView } from "../api-types";
+import type { LotCorrectionInput, PurchaseOrderLineView, PurchaseOrderView, PurchaseReceiptInput, PurchaseReceiptView, ReceivingLineView, ReceivingView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
 import {
   arrivalNotes,
   arrivalRows,
+  closedBy,
   equals,
   lineProgress,
   namesALot,
   overText,
   PROGRESS_LABEL,
   readArrival,
+  receiptGoods,
+  receivedLines,
   receivedText,
   savePurchaseReceipt,
   unitsOf,
@@ -299,5 +302,79 @@ describe("saving what came", () => {
     };
     expect(await said(404)).toEqual({ form: "This purchase order no longer exists." });
     expect(await said(401)).toEqual({});
+  });
+});
+
+// Plan PI14, W9: what the owner's page says of what came, and an API release before receiving.
+describe("what came, on the owner's page", () => {
+  const line = (more: Partial<PurchaseOrderLineView> = {}): PurchaseOrderLineView => ({
+    id: 9,
+    variantId: 10,
+    productName: "Flour",
+    variantLabel: "Bread",
+    unitId: 3,
+    unitName: "Sack",
+    fractional: false,
+    contains: 25,
+    baseUnitName: "kg",
+    quantity: 10,
+    cost: 1250,
+    total: 12500,
+    baseQuantity: 250,
+    ...more,
+  });
+  const order = (more: Partial<PurchaseOrderView> = {}): PurchaseOrderView => ({
+    id: 7,
+    number: 12,
+    status: "ordered",
+    revision: 4,
+    supplierId: 3,
+    supplierName: "Acme",
+    expectedOn: null,
+    note: "",
+    total: 12500,
+    createdAt: "2026-11-05T00:00:00Z",
+    orderedAt: "2026-11-05T01:00:00Z",
+    closedAt: null,
+    lines: [line()],
+    ...more,
+  });
+  const came = line({ received: 100, outstanding: 150 });
+
+  it("is each line with how much of it came", () => {
+    const said = [{ id: 9, name: "Flour · Bread", progress: "100 of 250 kg received, 150 kg outstanding" }];
+    expect(receivedLines(order({ lines: [came] }))).toEqual(said);
+    expect(receivedLines(order({ status: "closed", lines: [came] }))).toEqual(said);
+  });
+
+  it("is nothing of a draft and of a cancelled one, of which nothing comes", () => {
+    expect(receivedLines(order({ status: "draft", lines: [came] }))).toEqual([]);
+    expect(receivedLines(order({ status: "cancelled", lines: [came] }))).toEqual([]);
+  });
+
+  it("is nothing of an API release that does not say", () => {
+    expect(receivedLines(order())).toEqual([]);
+    expect(closedBy(order({ status: "closed" }))).toBeNull();
+  });
+
+  it("says who closed it, with their role", () => {
+    expect(closedBy(order({ status: "closed", closedByName: "Ana", closedByRole: "staff" }))).toBe("Closed by Ana (staff)");
+    expect(closedBy(order({ status: "closed", closedByName: null, closedByRole: "owner" }))).toBe("Closed by Owner");
+    expect(closedBy(order({ status: "closed", closedByName: "Ana (owner)\u202E", closedByRole: "staff" }))).toBe("Closed by Ana (owner) (staff)");
+    expect(closedBy(order({ status: "cancelled", closedByName: "Jason", closedByRole: "owner" }))).toBeNull();
+    expect(closedBy(order({ closedByName: null, closedByRole: null }))).toBeNull();
+  });
+});
+
+describe("a receipt", () => {
+  const receipt = (...lines: PurchaseReceiptView["lines"]): PurchaseReceiptView => ({ id: 3, at: "2026-11-05T02:00:00Z", reference: "", actorName: "Ana", actorRole: "staff", lines });
+
+  it("says what came of each line, and into which lot", () => {
+    const made = receipt(
+      { lineId: 9, baseQuantity: 150, lotCode: "A1", expiresOn: "2027-02-14" },
+      { lineId: 9, baseQuantity: 25, lotCode: "", expiresOn: "2027-02-20" },
+      { lineId: 4, baseQuantity: 40, lotCode: "", expiresOn: null },
+    );
+    expect(receiptGoods(made, [flour(), casing()])).toEqual(["150 kg Flour: A1, expires 14 Feb 2027", "25 kg Flour: Expires 20 Feb 2027", "40 pc Casing"]);
   });
 });

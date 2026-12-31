@@ -925,6 +925,9 @@ export interface PurchaseOrderLineView {
   total: number;
   /** The quantity in the product's own unit. */
   baseQuantity: number;
+  /** How much of that came, and how much did not, never below 0. Both are absent from an API release before receiving. */
+  received?: number;
+  outstanding?: number;
 }
 
 /** What is ordered of a supplier. Only the owner reads one. */
@@ -936,7 +939,13 @@ export interface PurchaseOrderView extends PurchaseOrderRowView {
   orderedAt: string | null;
   /** When it was closed or cancelled. */
   closedAt: string | null;
+  /** Who did, or received the last of it. These and what came are absent from an API release before receiving. */
+  closedByName?: string | null;
+  closedByRole?: "owner" | "staff" | null;
+  progress?: PurchaseProgress;
   lines: PurchaseOrderLineView[];
+  /** The first first. */
+  receipts?: PurchaseReceiptView[];
 }
 
 /** How much of what was ordered came. */

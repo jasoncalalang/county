@@ -175,6 +175,10 @@ public final class AuditChanges {
     return diff(nothing(), values(branch));
   }
 
+  public static List<Audit.Change> branch(BranchResult before, BranchResult after) {
+    return diff(values(before), values(after));
+  }
+
   public static List<Audit.Change> orderWindow(Results.Business before, Results.Business after) {
     return diff(windowValues(before), windowValues(after));
   }

@@ -98,6 +98,7 @@ components:
           - delivery_blackout_set
           - delivery_blackout_removed
           - branch_created
+          - branch_updated
           - staff_invited
           - staff_invitation_cancelled
           - staff_joined
@@ -195,6 +196,28 @@ components:
           type: integer
           format: int64
           description: Placed and confirmed orders still due on this date
+    BranchEdit:
+      type: object
+      required:
+      - name
+      - cutoff
+      - deliveryDays
+      properties:
+        name:
+          type: string
+          pattern: \S
+          maxLength: 40
+        cutoff:
+          type: string
+        deliveryDays:
+          type: array
+          uniqueItems: true
+          items:
+            type: integer
+            format: int32
+            maximum: 7
+            minimum: 1
+          minItems: 1
     BranchView:
       description: A place the business delivers from
       type: object
@@ -3464,6 +3487,39 @@ paths:
         required: true
       responses:
         "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BranchView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Branch
+      security:
+      - SecurityScheme: []
+  /api/branches/{id}:
+    put:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BranchEdit"
+        required: true
+      responses:
+        "200":
+          description: OK
           content:
             application/json:
               schema:

@@ -17,6 +17,9 @@ public final class BranchRules {
   /** Most branches a business has, closed ones included. */
   public static final int MAX_ALL = 20;
 
+  /** What is said of whatever a closed branch no longer takes. */
+  public static final String CLOSED = "This branch is closed";
+
   /** What keeps a branch open, in the order the owner is told of it. */
   public enum CloseBlock {
     FIRST("The first branch is always open"),

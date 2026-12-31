@@ -55,10 +55,11 @@ public class OwnerBranchResource {
         .build();
   }
 
+  @Requires(Access.OWNER)
   @PUT
   @Path("branches/{id}")
   public BranchViews.Branch branch(
       @PathParam("id") long id, @NotNull @Valid BranchInputs.BranchEdit input) {
-    throw new UnsupportedOperationException();
+    return BranchViews.branch(edits.update(subject(), id, input.toSettings()));
   }
 }

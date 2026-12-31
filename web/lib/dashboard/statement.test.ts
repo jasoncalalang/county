@@ -28,8 +28,11 @@ describe("the statement's words", () => {
       ["app", "(dashboard)", "_components", "badges.tsx"],
       ["app", "(dashboard)", "_components", "order-actions.tsx"],
       ["app", "(dashboard)", "_components", "payment-dialog.tsx"],
+      ["app", "(dashboard)", "_components", "payment-rows.tsx"],
+      ["app", "(dashboard)", "_components", "void-dialog.tsx"],
       ["app", "(dashboard)", "orders", "[id]", "page.tsx"],
       ["app", "(dashboard)", "reports", "page.tsx"],
+      ["app", "(dashboard)", "resellers", "[id]", "payments", "page.tsx"],
       ["app", "(dashboard)", "resellers", "[id]", "statement", "page.tsx"],
     ].map((parts) => join(WEB, ...parts));
     for (const source of sources) {

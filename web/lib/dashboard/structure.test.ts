@@ -124,6 +124,18 @@ describe("the rows of an order, a quote and a report", () => {
 
 // Plan PI16: what is paid is recorded as a payment. The mark of before has no amount and no day, so nothing asks for one.
 describe("the money of an order", () => {
+  // The page itself is among the pages read above.
+  it("has a page of a reseller's payments, under Resellers", () => {
+    expect(pages.map((page) => page.name)).toContain("app/(dashboard)/resellers/[id]/payments/page.tsx");
+  });
+
+  it.each(["payment-dialog.tsx", "payment-rows.tsx", "void-dialog.tsx"])("%s is short and parses no input", (name) => {
+    const text = files.find((file) => file.name === `app/(dashboard)/_components/${name}`)?.text ?? "";
+    expect(text).not.toBe("");
+    expect(text.trimEnd().split("\n").length).toBeLessThanOrEqual(PAGE_LINE_LIMIT);
+    expect(text).not.toMatch(/\bNumber\(|\bparseFloat\(|\bparseInt\(/);
+  });
+
   it.each(files.map((file) => [file.name, file] as const))("%s marks none paid", (_name, file) => {
     expect(file.text).not.toMatch(/mark-paid|paid: true/);
   });

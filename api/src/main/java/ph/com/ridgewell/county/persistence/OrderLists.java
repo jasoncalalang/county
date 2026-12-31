@@ -106,7 +106,8 @@ public class OrderLists {
 
   /**
    * How many orders each status has, and what they come to, for one delivery date or for all and at
-   * one branch or at every one, in one grouped query; and the earliest delivery date among the placed and confirmed ones.
+   * one branch or at every one, in one grouped query; and the earliest delivery date among the
+   * placed and confirmed ones.
    */
   @Transactional
   public Results.OrderCounts counts(String subject, String date, Requests.NamedBranch named) {

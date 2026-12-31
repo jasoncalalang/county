@@ -25,6 +25,11 @@ public final class TransferRules {
     }
   }
 
+  /** Refuses a transfer to the branch it is from. */
+  public static void checkBranches(long from, long to) {
+    if (from == to) throw Refusal.field("toBranchId", "Choose another branch");
+  }
+
   /** Refuses no line, too many, and one that takes from what another line takes from. */
   public static void checkLines(List<Long> variants, List<Long> lots) {
     int lines = variants.size() + lots.size();

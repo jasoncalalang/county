@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
+import static ph.com.ridgewell.county.domain.Refusal.within;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -10,7 +12,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.LotRules;
+import ph.com.ridgewell.county.domain.StockRules;
 import ph.com.ridgewell.county.domain.StockTransfers;
+import ph.com.ridgewell.county.domain.TransferRules;
 import ph.com.ridgewell.county.persistence.StockLevels.Change;
 import ph.com.ridgewell.county.persistence.StockLevels.Place;
 
@@ -36,6 +40,7 @@ public class Transfers {
     long tenant = caller.tenantId();
     long from = branches.inTenant(tenant, input.fromBranchId());
     long to = branches.inTenant(tenant, input.toBranchId());
+    TransferRules.checkBranches(from, to);
     var lines = goods.lines(tenant, input);
     var products =
         Product.sharedOf(tenant, lines.stream().map(TransferGoods.Line::variantId).toList());
@@ -60,11 +65,17 @@ public class Transfers {
     return lists.of(transfer);
   }
 
-  /** Goods in a lot enter the one of the same code and expiry, made when there is none. */
+  /**
+   * What is on hand there is asked for each line: two can be of one level. Goods in a lot enter the
+   * one of the same code and expiry, made when there is none.
+   */
   private void move(
       TransferGoods.Going going, StockLevel to, StockTransfer transfer, Caller caller) {
     var sent = Change.sent(going.quantity(), transfer.id);
     var arrived = Change.arrived(going.quantity(), transfer.id);
+    within(
+        going.line().at() + ".quantity",
+        () -> StockRules.adjusted(to.onHand, StockRules.Reason.TRANSFER_IN, going.quantity()));
     var lot = going.lot();
     if (lot == null) {
       levels.move(going.from(), sent, caller, transfer.at);

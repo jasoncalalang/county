@@ -3388,10 +3388,12 @@ components:
           type:
           - string
           - "null"
+          maxLength: 200
         lines:
           type: array
           items:
             $ref: "#/components/schemas/TransferLine"
+          maxItems: 50
         lotLines:
           type:
           - array
@@ -3399,6 +3401,7 @@ components:
           items:
             $ref: "#/components/schemas/TransferLotLine"
           description: What goes of lots; left out for none
+          maxItems: 50
         idempotencyKey:
           $ref: "#/components/schemas/UUID"
     TransferLine:

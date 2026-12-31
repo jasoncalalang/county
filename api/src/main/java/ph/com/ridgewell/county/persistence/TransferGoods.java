@@ -15,6 +15,7 @@ import ph.com.ridgewell.county.domain.TransferRules.Bucket;
 /** What the lines of a transfer take: which goods, and whether they are there to go. */
 @ApplicationScoped
 class TransferGoods {
+  @Inject StockLevels levels;
   @Inject StockLots lots;
   @Inject StockMoves moves;
 
@@ -22,13 +23,16 @@ class TransferGoods {
   record Line(String at, long variantId, Long lotId, BigDecimal quantity) {}
 
   /** So much of what a held level holds, in no lot, null then, or in one. */
-  record Going(StockLevel from, StockLot lot, BigDecimal quantity) {}
+  record Going(Line line, StockLevel from, StockLot lot, BigDecimal quantity) {}
 
   /**
    * The lines of a request in the order they were sent, those of lots last. Only ids are read: a
    * lot is loaded once its level is held.
    */
   List<Line> lines(long tenant, StockTransfers.Request input) {
+    TransferRules.checkLines(
+        input.lines().stream().map(StockTransfers.Line::variantId).toList(),
+        input.lotLines().stream().map(StockTransfers.LotLine::lotId).toList());
     List<Line> lines = new ArrayList<>();
     for (int i = 0; i < input.lines().size(); i++) {
       var line = input.lines().get(i);
@@ -37,8 +41,10 @@ class TransferGoods {
     for (int i = 0; i < input.lotLines().size(); i++) {
       var line = input.lotLines().get(i);
       var place = lots.placeOf(tenant, line.lotId()).orElseThrow(Refusal::notFound);
-      lines.add(
-          new Line("lotLines[" + i + "]", place.variantId(), line.lotId(), line.quantity()));
+      String at = "lotLines[" + i + "]";
+      if (place.branchId() != input.fromBranchId())
+        throw Refusal.field(at + ".lotId", "This lot is at another branch");
+      lines.add(new Line(at, place.variantId(), line.lotId(), line.quantity()));
     }
     return lines;
   }
@@ -46,7 +52,18 @@ class TransferGoods {
   /** What a line takes from its held level, of a product held for sharing. */
   Going going(Line line, Product product, StockLevel from) {
     StockMoves.checkTracked(product);
-    StockLot lot = line.lotId() == null ? null : StockLot.findById(line.lotId());
+    if (line.lotId() != null) {
+      Lots.checkLotsTracked(product);
+      StockLot lot = StockLot.findById(line.lotId());
+      return going(line, product, from, lot, Bucket.LOT, lot.onHand);
+    }
+    if (product.lotsTracked)
+      return going(line, product, from, null, Bucket.WITHOUT_LOT, levels.withoutLot(from));
+    return going(line, product, from, null, Bucket.ON_HAND, from.onHand);
+  }
+
+  private Going going(
+      Line line, Product product, StockLevel from, StockLot lot, Bucket bucket, BigDecimal there) {
     var quantity =
         within(
             line.at() + ".quantity",
@@ -54,8 +71,8 @@ class TransferGoods {
                 TransferRules.taken(
                     line.quantity(),
                     moves.fractional(product),
-                    lot == null ? Bucket.ON_HAND : Bucket.LOT,
-                    lot == null ? from.onHand : lot.onHand));
-    return new Going(from, lot, quantity);
+                    bucket,
+                    there));
+    return new Going(line, from, lot, quantity);
   }
 }

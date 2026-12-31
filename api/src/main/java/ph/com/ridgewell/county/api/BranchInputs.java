@@ -22,7 +22,9 @@ import java.util.UUID;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.BranchRules;
 import ph.com.ridgewell.county.domain.Requests;
+import ph.com.ridgewell.county.domain.StockRules;
 import ph.com.ridgewell.county.domain.StockTransfers;
+import ph.com.ridgewell.county.domain.TransferRules;
 
 /** What a request says of a branch (ADR 0024). */
 public final class BranchInputs {
@@ -59,9 +61,11 @@ public final class BranchInputs {
   public record Transfer(
       @NotNull @Positive @JsonDeserialize(using = Id.class) Long fromBranchId,
       @NotNull @Positive @JsonDeserialize(using = Id.class) Long toBranchId,
-      @Schema(nullable = true) String note,
-      @NotNull List<@NotNull @Valid TransferLine> lines,
+      @Schema(nullable = true) @Size(max = StockRules.MAX_NOTE) @Storable String note,
+      @NotNull @Size(max = TransferRules.MAX_LINES, message = TOO_MANY)
+          List<@NotNull @Valid TransferLine> lines,
       @Schema(nullable = true, description = "What goes of lots; left out for none")
+          @Size(max = TransferRules.MAX_LINES, message = TOO_MANY)
           List<@NotNull @Valid TransferLotLine> lotLines,
       @NotNull UUID idempotencyKey) {
     StockTransfers.Request toRequest() {
@@ -86,6 +90,8 @@ public final class BranchInputs {
 
   /** A lot and how much of it goes, in the base unit of its variant. */
   public record TransferLotLine(@NotNull @Positive Long lotId, @NotNull BigDecimal quantity) {}
+
+  private static final String TOO_MANY = "Use at most " + TransferRules.MAX_LINES + " lines";
 
   static final String OR_THE_ONLY =
       "Where; may be left out while the business has one branch in all, closed ones counted";

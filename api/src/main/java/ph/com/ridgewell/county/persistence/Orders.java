@@ -137,7 +137,6 @@ public class Orders {
     return view(o, lines, List.of(), receivables.of(o));
   }
 
-  /** Paid is that nothing is owed, or that it was marked so before payments were recorded. */
   private Results.Order view(
       SalesOrder o,
       List<OrderLine> lines,
@@ -153,7 +152,7 @@ public class Orders {
         o.currentStatus(),
         o.total,
         o.note,
-        o.paid || money.state() == PaymentRules.State.PAID,
+        money.state() == PaymentRules.State.PAID,
         o.confirmedAt,
         o.deliveredAt,
         o.cancelledAt,

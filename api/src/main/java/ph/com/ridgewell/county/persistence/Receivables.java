@@ -30,12 +30,16 @@ public class Receivables {
       "not exists (select v.paymentId from PaymentVoid v"
           + " where v.tenantId = l.tenantId and v.paymentId = l.paymentId)";
 
-  /** What is paid of an order {@code o}, for a query over orders. */
+  /**
+   * What is paid of an order {@code o}, for a query over orders: all of it once it is marked paid,
+   * whatever was recorded for it.
+   */
   private static final String PAID_OF =
-      "(select coalesce(sum(l.amount), 0) from PaymentAllocation l"
+      "(case when o.paid = true then o.total else"
+          + " (select coalesce(sum(l.amount), 0) from PaymentAllocation l"
           + " where l.tenantId = o.tenantId and l.orderId = o.id and "
           + STANDS
-          + ")";
+          + ") end)";
 
   private static final String MONEY = "select o.id, o.total, o.status, " + PAID_OF;
 

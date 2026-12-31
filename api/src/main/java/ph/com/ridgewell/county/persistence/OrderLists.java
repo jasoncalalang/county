@@ -170,7 +170,7 @@ public class OrderLists {
                     o.deliveryDate,
                     o.currentStatus(),
                     o.total,
-                    o.paid || money.get(o.id).state() == PaymentRules.State.PAID,
+                    money.get(o.id).state() == PaymentRules.State.PAID,
                     money.get(o.id).paid(),
                     money.get(o.id).due(),
                     money.get(o.id).state(),

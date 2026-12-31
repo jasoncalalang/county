@@ -46,13 +46,14 @@ class PaymentSplits {
         .toArray();
   }
 
-  /** Refuses a line for a cancelled order, and one for more than its order owes. */
+  /** Refuses a line for an order cancelled or marked paid, and one for more than is owed. */
   void check(Reseller reseller, Map<Long, SalesOrder> orders, List<PaymentRecords.Line> split) {
     var money = receivables.ofOrders(reseller.tenantId, orders.keySet());
     for (var line : split) {
       var order = orders.get(line.orderId());
       if (order.currentStatus() == OrderRules.Status.CANCELLED)
         throw Refusal.conflict("Order " + order.number + " is cancelled");
+      if (order.paid) throw Refusal.conflict("Order " + order.number + " is marked paid");
       var due = money.get(order.id).due();
       if (line.amount().compareTo(due) > 0)
         throw Refusal.conflict(

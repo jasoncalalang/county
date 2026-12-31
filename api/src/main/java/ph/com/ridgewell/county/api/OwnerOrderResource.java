@@ -47,11 +47,7 @@ public class OwnerOrderResource {
           String q,
       @QueryParam("date") String date,
       @QueryParam("status") String status,
-      @Parameter(
-              description = BranchInputs.OF_EVERY,
-              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
-          @QueryParam("branchId")
-          String branchId) {
+      @BeanParam BranchInputs.OfEvery at) {
     if (date == null && uri.getQueryParameters().containsKey("date"))
       throw Problem.field("date", "Enter a date such as 2026-11-05");
     // An empty `status=` arrives as null: hand the service the empty text so it refuses it.
@@ -71,11 +67,7 @@ public class OwnerOrderResource {
   @Path("orders/counts")
   public Views.OrderCounts counts(
       @QueryParam("date") String date,
-      @Parameter(
-              description = BranchInputs.OF_EVERY,
-              schema = @Schema(type = SchemaType.INTEGER, format = "int64", minimum = "1"))
-          @QueryParam("branchId")
-          String branchId) {
+      @BeanParam BranchInputs.OfEvery at) {
     if (date == null && uri.getQueryParameters().containsKey("date"))
       throw Problem.field("date", "Enter a date such as 2026-11-05");
     return OrderViews.counts(lists.counts(subject(), date, PageParams.branch(uri)));

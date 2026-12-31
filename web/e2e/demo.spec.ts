@@ -9287,6 +9287,25 @@ test("payments page: the money of an order that a colleague paid meanwhile is sa
   await expect(rows.first()).toContainText("₱1,200.00 is credit");
 });
 
+test("payments page: the money of an order that a colleague paid meanwhile is proposed for the next one that owes", async ({ browser, baseURL, request }) => {
+  const { resellerId, orders } = await owingReseller(request);
+  const page = await signedIn(browser, baseURL!);
+  const { rows, record, form } = await paymentsPage(page, request, resellerId);
+  await record.click();
+  await form.getByLabel("Amount").fill("1200");
+  await form.getByLabel("Paid by").selectOption("Cash");
+  await expect(form.getByLabel("Order #2")).toHaveValue("");
+  await pay(request, resellerId, 1200, [[orders[0], 1200]]);
+  await save(form);
+  await expect(form.getByRole("alert")).toContainText("Order 1 has 0.00 left to pay");
+  await expect(form.getByLabel("Order #2")).toHaveValue("640.00");
+  await expect(form.getByLabel("Order #3")).toHaveValue("");
+  await expect(form.getByText("₱560.00 is left as credit")).toBeVisible();
+  await save(form);
+  await expect(rows.first()).toContainText("₱640.00 for order #2");
+  await expect(rows.first()).toContainText("₱560.00 is credit");
+});
+
 test("payments page: a payment whose answer is lost is saved once, and money that is for no order is credit", async ({ browser, baseURL, request }) => {
   const { resellerId } = await owingReseller(request);
   const page = await signedIn(browser, baseURL!);

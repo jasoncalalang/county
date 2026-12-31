@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OpenReceivableView, ReceivableView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
-import { forOrder, forReseller, leftAsCredit, newPayment, proposeSplit, recordPayment, validate, withAmount, withLine, type PaymentForm } from "./payment-form";
+import { forOrder, forReseller, leftAsCredit, newPayment, proposeSplit, recordPayment, validate, withAmount, withLine, withTarget, type PaymentForm } from "./payment-form";
 import { saveKey } from "./stock-forms";
 
 // Plan PI16: the form that records what a reseller paid.
@@ -75,6 +75,23 @@ describe("the form of a reseller", () => {
     const changed = withLine(withAmount(ofReseller(), "1300"), 104, "150");
     expect(changed).toMatchObject({ split: { 103: "1000.00", 104: "150" }, byHand: true });
     expect(withAmount(changed, "1500")).toMatchObject({ amount: "1500", split: { 103: "1000.00", 104: "150" } });
+  });
+
+  describe("over what is owed now", () => {
+    const left = order(5, 200, "2026-12-29", { total: 500, amountPaid: 300 });
+    const now = forReseller(receivable([left, order(8, 900, "2026-12-30")]));
+
+    it("shares the amount again, as when it is typed", () => {
+      const form = withTarget({ ...withAmount(ofReseller(), "1500"), note: "by Ramon" }, now);
+      expect(form).toMatchObject({ target: now, amount: "1500", note: "by Ramon", split: { 105: "200.00", 108: "900.00" }, byHand: false });
+      expect(form.split).not.toHaveProperty("103");
+      expect(leftAsCredit(form)).toBe(400);
+    });
+
+    it("keeps a split that was changed by hand", () => {
+      const changed = withLine(withAmount(ofReseller(), "1500"), 105, "150");
+      expect(withTarget(changed, now)).toEqual({ ...changed, target: now });
+    });
   });
 });
 

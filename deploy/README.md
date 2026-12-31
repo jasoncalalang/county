@@ -318,6 +318,8 @@ Keep `V27__branches.sql` unchanged on `main` after a rollback.
 No statement is needed, before the rollback or after rolling forward. With one branch nothing looks different but that "Add a branch" is gone. With two or more, tell the owner and staff:
 
 - Stock lists each product once for each branch and does not say which is which; a form opened on a row acts on that row. The page of one variant has the figures of the first branch and the history of them all. The day and a recipe show no stock.
+- A closed branch is not marked and not refused: its rows stand in Stock at 0 like any other. Adjust, count or receive nothing on a row at 0 unless the goods are at an open branch, and answer 0 for it where a tracking start asks a count.
+  The rows of one product are in the order the branches were added. If stock did go on a closed branch's row, count it, or its lot, back to 0 **before rolling forward**: the second release leaves the row out of the list and refuses to change it ("This branch is closed").
 - Settings and the delivery calendar are of the first branch. No branch can be added, changed or closed, and no reseller moved.
 - A new reseller, an import, a run and a purchase order go to the first branch. After rolling forward move such a reseller; what a run added is put right by a count at each branch.
 - What was received by a form is safe, but the same save sent again for another branch is taken for the first one and not refused.

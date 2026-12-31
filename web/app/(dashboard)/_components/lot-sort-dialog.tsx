@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useApi } from "@/lib/dashboard/api";
 import { readSortForm, saveSort } from "@/lib/dashboard/lot-forms";
 import { lotName, withoutLot } from "@/lib/dashboard/lots";
-import { saveKey } from "@/lib/dashboard/stock-forms";
+import { rowIn, saveKey } from "@/lib/dashboard/stock-forms";
 import { LotFields, unfinishedDate } from "./lot-fields";
 import { AmountField, NoteField, StockFormEnd, useStockForm, type VariantFormProps } from "./stock-dialog";
 import ui from "../../ui.module.css";
@@ -13,7 +13,7 @@ export function LotSortForm({ row, loaded, onClose, onDone }: VariantFormProps) 
   const api = useApi();
   const [key] = useState(() => saveKey(() => crypto.randomUUID()));
   const { stock, message, errors, busy, submit } = useStockForm({ loaded, onDone });
-  const now = stock.variants.find(({ id }) => id === row.id) ?? row;
+  const now = rowIn(stock, row);
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

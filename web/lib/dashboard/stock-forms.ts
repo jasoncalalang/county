@@ -90,8 +90,12 @@ export function readAdjustForm(data: FormData, stock: Pick<ProductStockView, "fr
   return { ok: false, errors };
 }
 
-/** The row a dialog was opened on, as the stock it goes by has it now. */
-export const rowIn = ({ variants }: ProductStockView, row: StockRowView): StockRowView => variants.find(({ id }) => id === row.id) ?? row;
+/**
+ * The row a dialog was opened on, as the stock it goes by has it now: a variant has one at each
+ * branch. An API release before branches names none and has one of a variant.
+ */
+export const rowIn = ({ variants }: ProductStockView, row: StockRowView): StockRowView =>
+  variants.find(({ id, branchId }) => id === row.id && (branchId === row.branchId || branchId === undefined || row.branchId === undefined)) ?? row;
 
 /** The branch of the row a dialog shows, which its save names: none from an API release before branches. */
 export const atBranch = (stock: ProductStockView, row: StockRowView): Pick<StockRowView, "branchId"> => ({ branchId: rowIn(stock, row).branchId });

@@ -1,14 +1,14 @@
 "use client";
 import { useApi } from "@/lib/dashboard/api";
 import { stockName } from "@/lib/dashboard/stock";
-import { readReorderForm, saveReorderPoint } from "@/lib/dashboard/stock-forms";
+import { readReorderForm, rowIn, saveReorderPoint } from "@/lib/dashboard/stock-forms";
 import { AmountField, Figures, StockFormEnd, useStockForm, type VariantFormProps } from "./stock-dialog";
 
 /** The owner says how little available is a reason to order a variant again. */
 export function ReorderPointForm({ row, loaded, onClose, onDone }: VariantFormProps) {
   const api = useApi();
   const { stock, message, errors, busy, submit } = useStockForm({ loaded, onDone });
-  const point = loaded.variants.find(({ id }) => id === row.id)?.reorderPoint;
+  const point = rowIn(loaded, row).reorderPoint;
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

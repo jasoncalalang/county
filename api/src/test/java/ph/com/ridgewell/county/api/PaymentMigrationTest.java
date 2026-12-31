@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.agroal.api.AgroalDataSource;
@@ -301,5 +302,52 @@ class PaymentMigrationTest {
             true,
             () -> given().basePath("").post("/api/orders/" + s.rosa().placed() + "/confirm"));
     answer.then().statusCode(200);
+  }
+
+  /** The lines of a scratch schema with the key of a use of credit, by when they were written. */
+  private static List<Object> creditKeys(Connection c) throws SQLException {
+    return TestSql.rows(c, "SELECT credit_key FROM payment_allocation ORDER BY id").stream()
+        .map(row -> row.get("credit_key"))
+        .toList();
+  }
+
+  private static void appendOnly(Connection c, String table, String sql) throws SQLException {
+    var savepoint = c.setSavepoint();
+    var refusal = assertThrows(SQLException.class, () -> TestSql.execute(c, sql), sql);
+    assertTrue(refusal.getMessage().contains(table + " is append-only"), refusal.toString());
+    c.rollback(savepoint);
+  }
+
+  // C-M1: a line is of its payment, or of a use of credit, and one of before is of its payment.
+  @Test
+  void theLinesOfTheReleaseBeforeAreOfTheirPaymentsAndItStillWritesThem() throws Exception {
+    try (var scratch = MigrationScratch.before(source, "payment_credit")) {
+      Connection c = scratch.connection();
+      var s = PaymentShop.make(c, "payment-credit-migration");
+      PaymentFixtures.paidInEveryWay(c, s);
+      String all = "SELECT id, payment_id, order_id, amount FROM payment_allocation ORDER BY id";
+      var before = TestSql.rows(c, all);
+      int voids = TestSql.rows(c, "SELECT * FROM payment_void").size();
+
+      scratch.migrate();
+
+      assertEquals(before, TestSql.rows(c, all));
+      assertEquals(java.util.Collections.nCopies(before.size(), null), creditKeys(c));
+      assertEquals(voids, TestSql.rows(c, "SELECT * FROM payment_void").size());
+      // As the release before records a payment for an order.
+      long payment =
+          PaymentFixtures.payment(c, s.tenant(), s.ben().id(), "100", PaymentShop.TODAY);
+      PaymentFixtures.line(c, s.tenant(), s.ben().id(), payment, s.ben().thousand(), "100");
+      assertEquals(java.util.Collections.nCopies(before.size() + 1, null), creditKeys(c));
+      appendOnly(c, "payment_allocation", "UPDATE payment_allocation SET credit_key = NULL");
+      for (String table : List.of("payment", "payment_allocation", "payment_void")) {
+        appendOnly(c, table, "UPDATE " + table + " SET at = now()");
+        appendOnly(c, table, "DELETE FROM " + table);
+      }
+      // One that others refer to names the first of them the statement reaches.
+      appendOnly(c, "", "TRUNCATE payment CASCADE");
+      appendOnly(c, "payment_allocation", "TRUNCATE payment_allocation");
+      appendOnly(c, "payment_void", "TRUNCATE payment_void");
+    }
   }
 }

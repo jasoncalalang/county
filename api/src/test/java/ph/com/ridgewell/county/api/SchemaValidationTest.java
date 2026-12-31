@@ -97,6 +97,15 @@ class SchemaValidationTest {
       assertTrue(mapped.contains(entity), entity + " is not mapped");
   }
 
+  /** Plan PI16, C-M1: the key of a use of credit is mapped, so the check above covers it. */
+  @Test
+  void theKeyOfAUseOfCreditIsMappedAndSoValidated() {
+    var line = sessions.getMetamodel().entity("ph.com.ridgewell.county.persistence.PaymentAllocation");
+    assertTrue(
+        line.getAttributes().stream().anyMatch(a -> a.getName().equals("creditKey")),
+        "PaymentAllocation has no creditKey");
+  }
+
   @Test
   void aColumnMissingFromTheRunSchemaIsRefused() throws Exception {
     try (Connection c = source.getConnection()) {

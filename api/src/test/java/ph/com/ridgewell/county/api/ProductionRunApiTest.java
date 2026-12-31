@@ -315,10 +315,14 @@ class ProductionRunApiTest {
   }
 
   private io.restassured.response.ValidatableResponse day() {
+    return day("");
+  }
+
+  private io.restassured.response.ValidatableResponse day(String query) {
     clock.pin(manila(DAY + "T07:00:00"));
     return given()
         .basePath("")
-        .get("/api/production-run?date=" + DAY)
+        .get("/api/production-run?date=" + DAY + query)
         .then()
         .statusCode(200)
         .body("date", is(DAY.toString()));
@@ -627,5 +631,60 @@ class ProductionRunApiTest {
         .body("lines.onHand", contains(is(0), nullValue()))
         .body("ingredients.onHand", contains(1))
         .body("ingredients.shortBy", contains(1));
+  }
+
+  // Plan PI15, B-PR1
+  @Test
+  @TestSecurity(
+      user = "run-of-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "run-of-branch")})
+  void theDayOfOneBranchIsWhatItHasToMakeFromItsOwnGoods() throws SQLException {
+    RecipeShop r;
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      r = RecipeShop.make(c, "run-of-branch");
+      var s = r.shop();
+      long pork = r.pork().variant();
+      RecipeShop.recipe(c, s.small(), "10", part(pork, "5"));
+      main = BranchFixtures.first(c, r.tenant());
+      cebu = BranchFixtures.cebu(c, r.tenant());
+      BranchFixtures.stock(c, main, s.small(), "2");
+      BranchFixtures.stock(c, cebu, pork, "20");
+      StockShop.lots(c, r.pork().product());
+      StockShop.lotAt(c, BranchFixtures.level(c, cebu, pork), "B7", "2027-02-13", "6");
+      due(c, r, "confirmed", line(s.smallPack(), "10"));
+      BranchFixtures.move(c, s.rosa(), cebu);
+      due(c, r, "confirmed", line(s.smallPack(), "8"), line(s.putoPack(), "3"));
+      due(c, r, "placed", line(s.smallPack(), "4"));
+      RecipeShop.runFor(
+          c, cebu, DAY.toString(), s.small(), AuditRows.owner(c, r.tenant()), "5");
+    }
+    day("&branchId=" + main)
+        .body("lines.variantId", contains(i(r.shop().small())))
+        .body("lines.quantity", contains(10))
+        .body("lines.orderCount", contains(1))
+        .body("lines.made", contains(0))
+        .body("lines.left", contains(10))
+        .body("lines.onHand", contains(2))
+        .body("lines.expired", contains(0))
+        .body("ingredients.needed", contains(5))
+        .body("ingredients.onHand", contains(0))
+        .body("ingredients.expired", contains(0))
+        .body("ingredients.shortBy", contains(5))
+        .body("unconfirmedCount", is(0));
+    day("&branchId=" + cebu)
+        .body("lines.variantId", contains(i(r.shop().small()), i(r.shop().plain())))
+        .body("lines.quantity", contains(8, 3))
+        .body("lines.orderCount", contains(1, 1))
+        .body("lines.made", contains(5, 0))
+        .body("lines.left", contains(3, 3))
+        .body("lines.onHand", contains(is(0), nullValue()))
+        .body("ingredients.needed", contains(1.5f))
+        .body("ingredients.onHand", contains(26))
+        .body("ingredients.expired", contains(6))
+        .body("ingredients.shortBy", contains(0))
+        .body("unconfirmedCount", is(1));
   }
 }

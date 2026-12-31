@@ -314,4 +314,37 @@ class ProductionLotApiTest {
     assertEquals(
         List.of("produced Tocino L50 96", "used Pork none -20"), movedBy(inLot(run, "L50", null)));
   }
+
+  // Plan PI15, B-PR1
+  @Test
+  @TestSecurity(
+      user = "production-lot-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "production-lot-branch")})
+  void whatIsMadeAtABranchMovesTheLotsOfNoOther() throws SQLException {
+    var r = shop("production-lot-branch");
+    var s = r.shop();
+    long pork = r.pork().variant();
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      main = BranchFixtures.first(c, r.tenant());
+      cebu = BranchFixtures.cebu(c, r.tenant());
+      StockShop.lots(c, r.pork().product());
+      StockShop.lotAt(c, BranchFixtures.level(c, main, pork), "P1", "2027-02-20", "9");
+      StockShop.lotAt(c, BranchFixtures.level(c, cebu, pork), "P1", "2027-03-20", "9");
+      StockShop.lotAt(c, BranchFixtures.level(c, main, s.small()), "A1", null, "5");
+    }
+    String run = inLot(made(s.small(), "48", part(pork, "4")), "A1", null);
+    assertEquals(
+        List.of("produced Tocino A1 48", "used Pork P1 -4"), movedBy(StockApi.at(cebu, run)));
+    assertEquals(List.of("P1 2027-02-20 9", "P1 2027-03-20 5"), lots(pork));
+    assertEquals(List.of("A1 none 5", "A1 none 48"), lots(s.small()));
+    try (Connection c = source.getConnection()) {
+      assertEquals("9", BranchFixtures.onHand(c, main, pork));
+      assertEquals("5", BranchFixtures.onHand(c, cebu, pork));
+      assertEquals("5", BranchFixtures.onHand(c, main, s.small()));
+      assertEquals("48", BranchFixtures.onHand(c, cebu, s.small()));
+    }
+  }
 }

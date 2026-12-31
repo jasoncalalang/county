@@ -62,7 +62,21 @@ final class BranchQueries {
         new Query("lots", "GET", variant + "/lots", null));
   }
 
+  /** Those of what is to be made and what was: the day, the list of runs and a recipe. */
+  static List<Query> ofProduction(StockShop s, String day) {
+    return List.of(
+        new Query("day to make", "GET", "/api/production-run?date=" + day, null),
+        new Query("runs", "GET", "/api/production-runs", null),
+        new Query(
+            "recipe",
+            "GET",
+            "/api/products/" + s.tocino() + "/variants/" + s.small() + "/recipe",
+            null));
+  }
+
   static List<Query> all(StockShop s, String day) {
-    return Stream.of(ofCalendar(day), ofStock(s)).flatMap(List::stream).toList();
+    return Stream.of(ofCalendar(day), ofStock(s), ofProduction(s, day))
+        .flatMap(List::stream)
+        .toList();
   }
 }

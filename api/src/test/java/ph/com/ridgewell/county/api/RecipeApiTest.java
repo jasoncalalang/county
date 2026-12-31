@@ -490,4 +490,39 @@ class RecipeApiTest {
         .body("lines.onHand", contains(is(12), nullValue()))
         .body("lines.expired", contains(is(0), nullValue()));
   }
+
+  // Plan PI15, B-PR2
+  @Test
+  @TestSecurity(
+      user = "recipe-of-branch",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "recipe-of-branch")})
+  void aRecipeSaysWhatThereIsAtTheBranchThatIsAsked() throws SQLException {
+    var r = shop("recipe-of-branch");
+    var s = r.shop();
+    long main;
+    long cebu;
+    try (Connection c = source.getConnection()) {
+      long pork = r.pork().variant();
+      RecipeShop.recipe(
+          c, s.small(), "48", part(pork, "10"), part(r.vinegar().variant(), "0.25"));
+      main = BranchFixtures.first(c, r.tenant());
+      cebu = BranchFixtures.cebu(c, r.tenant());
+      BranchFixtures.stock(c, main, pork, "12");
+      BranchFixtures.stock(c, cebu, pork, "3");
+      StockShop.lots(c, r.pork().product());
+      StockShop.lotAt(c, BranchFixtures.level(c, cebu, pork), "B7", "2020-01-01", "4");
+    }
+    recipe(s.tocino(), s.small(), "?branchId=" + main)
+        .then()
+        .statusCode(200)
+        .body("lines.tracked", contains(true, false))
+        .body("lines.onHand", contains(is(12), nullValue()))
+        .body("lines.expired", contains(is(0), nullValue()));
+    recipe(s.tocino(), s.small(), "?branchId=" + cebu)
+        .then()
+        .statusCode(200)
+        .body("lines.onHand", contains(is(7), nullValue()))
+        .body("lines.expired", contains(is(4), nullValue()));
+  }
 }

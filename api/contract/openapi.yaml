@@ -1240,6 +1240,17 @@ components:
           type: number
         paid:
           type: boolean
+          description: That nothing is owed for it; false for a cancelled order
+        amountPaid:
+          type: number
+        amountDue:
+          type: number
+        paymentStatus:
+          type: string
+          enum:
+          - unpaid
+          - part_paid
+          - paid
         note:
           type: string
         items:
@@ -1280,6 +1291,7 @@ components:
           type: string
         paid:
           type: boolean
+          description: That nothing is owed for it; false for a cancelled order
         confirmedAt:
           type:
           - string
@@ -1334,7 +1346,7 @@ components:
       required:
       - restrictedDays
     OwnerOrderView:
-      description: "An order, with where it is"
+      description: "An order, with where it is and what is paid"
       type: object
       properties:
         note:
@@ -1361,6 +1373,7 @@ components:
           type: number
         paid:
           type: boolean
+          description: That nothing is owed for it; false for a cancelled order
         paidAt:
           type:
           - string
@@ -1400,6 +1413,21 @@ components:
           type: integer
           format: int64
           description: "Where it was placed, and is delivered from"
+        amountPaid:
+          type: number
+        amountDue:
+          type: number
+        paymentStatus:
+          type: string
+          enum:
+          - unpaid
+          - part_paid
+          - paid
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentView"
+          description: "What was paid for it, newest first, voided payments too"
     PageAuditEntry:
       type: object
       properties:
@@ -1590,8 +1618,8 @@ components:
           description: What of it is for which order; what is left over is credit
           maxItems: 50
     PaymentAllocationView:
-      description: So much of a payment for an order
       type: object
+      description: So much of a payment for an order
       properties:
         orderId:
           type: integer
@@ -1620,8 +1648,8 @@ components:
         amount:
           type: number
     PaymentView:
-      description: Money that came from a reseller
       type: object
+      description: Money that came from a reseller
       properties:
         id:
           type: integer

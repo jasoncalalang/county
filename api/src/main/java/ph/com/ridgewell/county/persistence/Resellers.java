@@ -17,6 +17,7 @@ import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.Paging;
+import ph.com.ridgewell.county.domain.PaymentRecords;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -37,6 +38,7 @@ public class Resellers {
   @Inject Branches branches;
   @Inject Clock clock;
   @Inject ResellerLinks links;
+  @Inject Receivables receivables;
   @Inject Tenants tenants;
 
   // The name is lower-cased by the database, here and in the key, and never in Java: PostgreSQL and
@@ -69,10 +71,12 @@ public class Resellers {
         query.<Object[]>getResultList(),
         request.limit(),
         page -> {
-          Map<Long, Instant> lastOrders =
-              lastOrders(tenant, page.stream().map(row -> ((Reseller) row[0]).id).toList());
-          return page.stream()
-              .map(row -> view((Reseller) row[0], lastOrders.get(((Reseller) row[0]).id)))
+          var resellers = page.stream().map(row -> (Reseller) row[0]).toList();
+          var ids = resellers.stream().map(r -> r.id).toList();
+          Map<Long, Instant> lastOrders = lastOrders(tenant, ids);
+          var accounts = receivables.ofResellers(tenant, ids);
+          return resellers.stream()
+              .map(r -> view(r, lastOrders.get(r.id), accounts.get(r.id)))
               .toList();
         },
         last -> new Paging.ResellerKey((String) last[1], ((Reseller) last[0]).id));
@@ -119,7 +123,7 @@ public class Resellers {
     reseller.persist();
     Reseller.flush();
     record(caller, at, Audit.Action.RESELLER_CREATED, reseller.id);
-    return view(reseller, null);
+    return view(reseller);
   }
 
   @Transactional
@@ -127,11 +131,11 @@ public class Resellers {
     var caller = tenants.caller(subject);
     String mobile = mobile(mobileNumber);
     var reseller = locked(caller.tenantId(), id);
-    var before = view(reseller, null);
+    var before = view(reseller);
     reseller.name = name.trim();
     reseller.mobile = mobile;
     Reseller.flush();
-    var after = view(reseller, null);
+    var after = view(reseller);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),
@@ -151,7 +155,7 @@ public class Resellers {
     Reseller.flush();
     if (!reseller.status.equals(before))
       record(caller, Times.now(clock), Audit.Action.RESELLER_BLOCKED, id);
-    return view(reseller, null);
+    return view(reseller);
   }
 
   /**
@@ -168,7 +172,7 @@ public class Resellers {
     Reseller.flush();
     if (!reseller.status.equals(before))
       record(caller, Times.now(clock), Audit.Action.RESELLER_UNBLOCKED, id);
-    return view(reseller, null);
+    return view(reseller);
   }
 
   /**
@@ -183,7 +187,7 @@ public class Resellers {
     links.issue(reseller, at);
     Reseller.flush();
     record(caller, at, Audit.Action.RESELLER_LINK_REISSUED, id);
-    return view(reseller, null);
+    return view(reseller);
   }
 
   /** An entry for an action on the reseller that records no field. */
@@ -204,7 +208,13 @@ public class Resellers {
     }
   }
 
-  Results.Reseller view(Reseller r, Instant lastOrderAt) {
+  /** A reseller as every answer but the list has it: with no last order and no account. */
+  Results.Reseller view(Reseller r) {
+    return view(r, null, new PaymentRecords.Account(null, null));
+  }
+
+  private Results.Reseller view(
+      Reseller r, Instant lastOrderAt, PaymentRecords.Account account) {
     return new Results.Reseller(
         r.id,
         r.name,
@@ -217,7 +227,7 @@ public class Resellers {
         r.priceTierId,
         Arrays.stream(r.deliveryDays).sorted().toList(),
         r.branchId,
-        null,
-        null);
+        account.owed(),
+        account.credit());
   }
 }

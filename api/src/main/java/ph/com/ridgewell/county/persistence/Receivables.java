@@ -91,6 +91,11 @@ public class Receivables {
         open.size() > sent);
   }
 
+  /** The money of an order. */
+  PaymentRecords.OrderMoney of(SalesOrder order) {
+    return ofOrders(order.tenantId, List.of(order.id)).get(order.id);
+  }
+
   /** The money of each of these orders of the business, by id. */
   Map<Long, PaymentRecords.OrderMoney> ofOrders(long tenantId, Collection<Long> orders) {
     return query(

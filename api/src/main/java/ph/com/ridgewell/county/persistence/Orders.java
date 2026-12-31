@@ -27,7 +27,9 @@ public class Orders {
   @Inject OrderHistory history;
   @Inject OrderMinimums minimums;
   @Inject OrderWindows windows;
+  @Inject PaymentLists payments;
   @Inject Pricing pricing;
+  @Inject Receivables receivables;
   @Inject ResellerLinks links;
   @Inject StockGate stock;
   @Inject Tenants tenants;
@@ -121,20 +123,26 @@ public class Orders {
 
   /** An order as the owner sees it, with its history. */
   OwnerOrder ownerView(SalesOrder o) {
-    return new OwnerOrder(view(o, lines(o), history.forOwner(o)), o.branchId);
+    var money = receivables.of(o);
+    return new OwnerOrder(
+        view(o, lines(o), history.forOwner(o), money), o.branchId, money, payments.ofOrder(o));
   }
 
   /** An order as its reseller sees it: the history names the business, never the owner. */
   Results.Order resellerView(SalesOrder o) {
-    return view(o, lines(o), history.forReseller(o));
+    return view(o, lines(o), history.forReseller(o), receivables.of(o));
   }
 
   Results.Order view(SalesOrder o, List<OrderLine> lines) {
-    return view(o, lines, List.of());
+    return view(o, lines, List.of(), receivables.of(o));
   }
 
+  /** Paid is that nothing is owed, or that it was marked so before payments were recorded. */
   private Results.Order view(
-      SalesOrder o, List<OrderLine> lines, List<Results.OrderEvent> events) {
+      SalesOrder o,
+      List<OrderLine> lines,
+      List<Results.OrderEvent> events,
+      PaymentRecords.OrderMoney money) {
     return new Results.Order(
         o.id,
         o.resellerId,
@@ -145,7 +153,7 @@ public class Orders {
         o.currentStatus(),
         o.total,
         o.note,
-        o.paid,
+        o.paid || money.state() == PaymentRules.State.PAID,
         o.confirmedAt,
         o.deliveredAt,
         o.cancelledAt,

@@ -497,6 +497,9 @@ public final class Results {
       OrderRules.Status status,
       BigDecimal total,
       boolean paid,
+      BigDecimal amountPaid,
+      BigDecimal amountDue,
+      PaymentRules.State paymentStatus,
       String note,
       List<OrderItem> items) {}
 

@@ -11,7 +11,13 @@ final class OrderViews {
 
   /** An order as its business sees it: a link is never told of a branch. */
   static BranchViews.OwnerOrder ownerOrder(OwnerOrder o) {
-    return new BranchViews.OwnerOrder(order(o.order()), o.branchId());
+    return new BranchViews.OwnerOrder(
+        order(o.order()),
+        o.branchId(),
+        o.money().paid(),
+        o.money().due(),
+        o.money().state().wire(),
+        o.payments().stream().map(PaymentViews::payment).toList());
   }
 
   static Views.Order order(Results.Order o) {
@@ -70,6 +76,9 @@ final class OrderViews {
         o.status().wire(),
         o.total(),
         o.paid(),
+        o.amountPaid(),
+        o.amountDue(),
+        o.paymentStatus().wire(),
         o.note(),
         o.items().stream()
             .map(i -> new Views.OrderItem(

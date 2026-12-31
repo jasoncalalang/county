@@ -46,6 +46,6 @@ public class ResellerBranches {
           Audit.Action.RESELLER_BRANCH_CHANGED,
           Audit.Target.reseller(id),
           AuditChanges.resellerBranch(from.name, to.name));
-    return resellers.view(reseller, null);
+    return resellers.view(reseller);
   }
 }

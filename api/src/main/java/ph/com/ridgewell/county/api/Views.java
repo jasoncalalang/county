@@ -445,6 +445,8 @@ public final class Views {
   private static final String CAPTURED_LABEL =
       "The label the product's variant had when it was ordered or offered, empty for none";
 
+  private static final String PAID = "That nothing is owed for it; false for a cancelled order";
+
   @Schema(name = "OrderLineView")
   public record OrderLine(
       long sellingUnitId,
@@ -475,7 +477,10 @@ public final class Views {
       @Schema(format = "date") String deliveryDate,
       @Schema(enumeration = {"placed", "confirmed", "delivered", "cancelled"}) String status,
       BigDecimal total,
-      boolean paid,
+      @Schema(description = PAID) boolean paid,
+      BigDecimal amountPaid,
+      BigDecimal amountDue,
+      @Schema(enumeration = {"unpaid", "part_paid", "paid"}) String paymentStatus,
       String note,
       @Schema(description = "Lines in the order they were entered") List<OrderItem> items) {}
 
@@ -534,7 +539,7 @@ public final class Views {
       @Schema(enumeration = {"placed", "confirmed", "delivered", "cancelled"}) String status,
       BigDecimal total,
       String note,
-      boolean paid,
+      @Schema(description = PAID) boolean paid,
       @Schema(format = "date-time", nullable = true) String confirmedAt,
       @Schema(format = "date-time", nullable = true) String deliveredAt,
       @Schema(format = "date-time", nullable = true) String cancelledAt,

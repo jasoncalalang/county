@@ -67,6 +67,18 @@ public class PaymentLists {
     return payments(tenantId, read).getFirst();
   }
 
+  /** What was paid for an order, newest first, voided payments too. */
+  List<PaymentRecords.Payment> ofOrder(SalesOrder order) {
+    var read =
+        query(
+                order.tenantId,
+                " and exists (select l.id from PaymentAllocation l where l.tenantId = p.tenantId"
+                    + " and l.paymentId = p.id and l.orderId = :order) order by p.id desc")
+            .setParameter("order", order.id)
+            .getResultList();
+    return payments(order.tenantId, read);
+  }
+
   /** The payments of the business that meet a condition of the code's own. */
   private static TypedQuery<Object[]> query(long tenantId, String condition) {
     return Payment.getEntityManager()

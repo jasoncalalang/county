@@ -270,11 +270,15 @@ export function readPurchase(
   return { ok: true, input: { ...at, supplierId, ...(draft.expectedOn ? { expectedOn: draft.expectedOn } : {}), ...(note ? { note } : {}), lines } };
 }
 
+/** Whether it is stored for another branch than the one it was sent for. */
+export const otherBranch = (sent: PurchaseOrderInput, stored: PurchaseOrderView): boolean => sent.branchId !== undefined && sent.branchId !== stored.branchId;
+
 const LINE: (keyof Line)[] = ["variantId", "unitId", "contains", "quantity", "cost"];
 
-/** Whether what was sent is what is stored, whatever way the figures were typed. */
+/** Whether what was sent is what is stored, whatever way the figures were typed. A save of a stored draft sends no branch. */
 export function sameDraft(sent: PurchaseOrderInput, stored: PurchaseOrderView): boolean {
   return (
+    !otherBranch(sent, stored) &&
     sent.supplierId === stored.supplierId &&
     (sent.expectedOn ?? null) === stored.expectedOn &&
     (sent.note ?? "") === stored.note &&

@@ -110,7 +110,7 @@ function Form({ order, onStored, moves, goods, suppliers, units }: Props & Choic
     const read = checked();
     if (!read.ok) return;
     setBusy(true);
-    const save = await (stored ? editPurchase(api, stored.id, draft, read.input) : createPurchase(api, key, draft, read.input));
+    const save = await (stored ? editPurchase(api, stored.id, draft, read.input) : createPurchase(api, key, draft, read.input, branches));
     setBusy(false);
     switch (save.kind) {
       case "refused":

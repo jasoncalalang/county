@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ProductionIngredientView, ProductionRunView, ProductView, RecipeView } from "../api-types";
 import { ApiError } from "./api";
+import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
 import {
+  chooseFirst,
   choicesFor,
   ingredientsFor,
   ingredientsOfDay,
@@ -206,6 +208,18 @@ describe("the ingredients of a day", () => {
     expect(ingredientText({ ...porkNeeded, onHand: 19, expired: 4 })).toBe("needs 20 kg, 19 on hand, 4 expired, short by 5");
     expect(ingredientText({ ...porkNeeded, onHand: 25, shortBy: 0 })).toBe("needs 20 kg, 25 on hand");
     expect(ingredientText({ ...porkNeeded, needed: 0.5, onHand: null, expired: null, shortBy: null })).toBe("needs 0.5 kg, not tracked");
+  });
+
+  // Plan PI15, B-W7: with no branch chosen the API says of no stock, tracked or not.
+  it("say no more than what is needed while no branch is chosen", () => {
+    expect(ingredientText({ ...porkNeeded, onHand: null, expired: null, shortBy: null }, true)).toBe("needs 20 kg");
+    expect(ingredientText(porkNeeded, false)).toBe("needs 20 kg, 15 on hand, short by 5");
+  });
+
+  it("have a line that asks for a branch while two are open and none is chosen", () => {
+    expect(chooseFirst([MAIN, CEBU], null)).toBe("Choose a branch to see what is on hand and what is short.");
+    expect(chooseFirst([MAIN, CEBU], CEBU)).toBeNull();
+    for (const open of [[], [MAIN], [MAIN, CLOSED]]) expect(chooseFirst(open, null)).toBeNull();
   });
 
   it("have the stock of what is made worded alike", () => {

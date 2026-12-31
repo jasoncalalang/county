@@ -1,4 +1,4 @@
-import type { PurchaseOrderLineView, PurchaseOrderStatus, PurchaseOrderView } from "../api-types";
+import type { BranchView, PurchaseOrderLineView, PurchaseOrderRowView, PurchaseOrderStatus, PurchaseOrderView } from "../api-types";
 import { manilaDate } from "../format";
 import { hasStatus } from "./errors";
 
@@ -40,6 +40,12 @@ export function purchaseFilter(wanted: string | null): PurchaseOrderStatus | "al
 
 /** "Purchase order 12", as it is titled, printed and toasted. */
 export const purchaseTitle = (number: number): string => `Purchase order ${number}`;
+
+/** "Purchase order 12 at Cebu": the branch the goods go to, once there is more than one. */
+export function purchaseAt(order: Pick<PurchaseOrderRowView, "number" | "branchId">, branches: BranchView[]): string {
+  void [order, branches];
+  throw new Error("Not built");
+}
 
 /** The day a purchase order is dated: when it was ordered, or a draft was written, in Manila. */
 export const purchaseDay = ({ orderedAt, createdAt }: Pick<PurchaseOrderView, "orderedAt" | "createdAt">): string => manilaDate(new Date(orderedAt ?? createdAt));

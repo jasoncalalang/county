@@ -106,7 +106,10 @@ export const readRemovalForm = (data: FormData, shown: LotStock): Read<Unkeyed<S
 
 export const readLotCountForm = (data: FormData, { fractional, lot }: LotStock): Read<Unkeyed<LotCountInput>> => readCounted(data, fractional, lot.onHand);
 
-export const lotsOf = (api: Pick<Verbs, "get">, variantId: number): Promise<LotsView> => api.get<LotsView>(`/stock/${variantId}/lots`);
+export function lotsOf(api: Pick<Verbs, "get">, variantId: number, branchId?: number): Promise<LotsView> {
+  void branchId;
+  return api.get<LotsView>(`/stock/${variantId}/lots`);
+}
 
 export function saveReceipt(api: StockApi, key: SaveKey, stock: ProductStockView, row: StockRowView, input: Unkeyed<LotReceiptInput>): Promise<StockSave<LotChangeView>> {
   return saveMovement(api, key, stock, `/stock/${row.id}/lots`, { ...input, ...atBranch(stock, row) }, {

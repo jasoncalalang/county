@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PurchaseOrderStatus } from "../api-types";
 import { ApiError } from "./api";
+import { CEBU, MAIN } from "./branches.fixtures";
 import {
   amountText,
   beforePurchasing,
@@ -10,6 +11,7 @@ import {
   PURCHASE_FILTERS,
   PURCHASE_STATUS_LABEL,
   purchaseActions,
+  purchaseAt,
   purchaseFilter,
   purchaseTitle,
 } from "./purchase-orders";
@@ -75,6 +77,13 @@ describe("the status of a purchase order", () => {
 
   it("is titled by its number", () => {
     expect(purchaseTitle(12)).toBe("Purchase order 12");
+  });
+
+  // Plan PI15, B-W7.
+  it("is titled with its branch once there are two", () => {
+    expect(purchaseAt({ number: 12, branchId: 4 }, [MAIN, CEBU])).toBe("Purchase order 12 at Cebu");
+    expect(purchaseAt({ number: 12, branchId: 3 }, [MAIN])).toBe("Purchase order 12");
+    expect(purchaseAt({ number: 12 }, [])).toBe("Purchase order 12");
   });
 });
 

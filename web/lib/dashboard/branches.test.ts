@@ -7,10 +7,12 @@ import {
   branchesAfter,
   branchFilters,
   branchLabel,
+  branchShown,
   businessAfter,
   calendarAt,
   calendarOf,
   chosenBranch,
+  isClosed,
   keepBranch,
   pickBranch,
   readBranches,
@@ -161,5 +163,30 @@ describe("the calendar a screen goes by", () => {
   it("is that of the branch a record is at", () => {
     expect(calendarAt([MAIN, CEBU], { branchId: 4 }, business)).toEqual({ cutoff: "10:00:00", deliveryDays: [6, 7] });
     expect(calendarAt([MAIN], { branchId: 3 }, business)).toEqual(business);
+  });
+});
+
+// B-W7: a page of one variant is of one place.
+describe("the branch of a page of one place", () => {
+  it("is the one its address names, a closed one too", () => {
+    expect(branchShown([MAIN, CEBU, CLOSED], "4")).toEqual(CEBU);
+    expect(branchShown([MAIN, CEBU, CLOSED], "5")).toEqual(CLOSED);
+  });
+
+  it("is the first when the address names none, or none of the business", () => {
+    for (const text of [null, "", "9", "x"]) expect(branchShown([MAIN, CEBU], text)).toEqual(MAIN);
+  });
+
+  it("is not told while there is one", () => {
+    for (const one of [[], [MAIN]]) expect(branchShown(one, "3")).toBeNull();
+  });
+});
+
+describe("a closed branch", () => {
+  it("is known by its record, and none is while the branches are not read", () => {
+    expect(isClosed([MAIN, CLOSED], { branchId: 5 })).toBe(true);
+    expect(isClosed([MAIN, CLOSED], { branchId: 3 })).toBe(false);
+    expect(isClosed([], { branchId: 5 })).toBe(false);
+    expect(isClosed([MAIN, CLOSED], {})).toBe(false);
   });
 });

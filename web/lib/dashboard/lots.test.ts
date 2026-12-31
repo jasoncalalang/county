@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LotDetailView, OrderLotView, StockMovementView, StockRowView } from "../api-types";
 import { ApiError } from "./api";
+import { CEBU, MAIN } from "./branches.fixtures";
 import {
   beforeExpiry,
   expiringDays,
@@ -102,6 +103,8 @@ describe("what a member does to a variant", () => {
     ]);
     expect(rowActions(row, false).map(({ action }) => action)).toEqual(["adjust", "count"]);
     expect(receivePath(row)).toBe("/stock/12?product=7");
+    expect(receivePath({ ...row, branchId: 3 }, [MAIN])).toBe("/stock/12?product=7");
+    expect(receivePath({ ...row, branchId: 4 }, [MAIN, CEBU])).toBe("/stock/12?product=7&branch=4");
   });
 
   it("is as before with lots off, and on an API release before lots", () => {

@@ -1,4 +1,4 @@
-import type { LotCorrectionInput, ProductionRecordInput, ProductionRecordRowView, ProductionRecordView, ProductionRunView, ProductView, RecipeView } from "../api-types";
+import type { BranchView, LotCorrectionInput, ProductionRecordInput, ProductionRecordRowView, ProductionRecordView, ProductionRunView, ProductView, RecipeView } from "../api-types";
 import { formatShortDate } from "../format";
 import { lineName } from "../items";
 import { auditActor } from "./audit";
@@ -54,7 +54,8 @@ export function neededFor({ lines }: Pick<ProductionRunView, "lines">): string {
 export const beforeRuns = (error: unknown): boolean => hasStatus(error, 404);
 
 /** A line of the list: what was made, for which day and by whom. */
-export function madeLine(run: ProductionRecordRowView): { what: string; forDay: string | null; who: string } {
+export function madeLine(run: ProductionRecordRowView, branches: BranchView[] = []): { what: string; forDay: string | null; who: string } {
+  void branches;
   return {
     what: `${run.produced} ${run.unitName} ${lineName(run.productName, run.variantLabel)}`,
     forDay: run.forDate && `for ${formatShortDate(run.forDate)}`,
@@ -250,4 +251,10 @@ function runFailure(error: unknown, shown: RecipeView, { rows }: MadeDraft): Mad
     else errors.form ??= message;
   }
   return errors;
+}
+
+/** What the day's page is of on paper: the business, the date, and the branch it is of when it is of one. */
+export function printedDay(business: string, day: string | null, at: BranchView | null): string {
+  void [business, day, at];
+  throw new Error("Not built");
 }

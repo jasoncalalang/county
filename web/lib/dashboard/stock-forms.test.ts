@@ -18,6 +18,7 @@ import {
   saveReorderPoint,
   startTracking,
   stopTracking,
+  stockOf,
 } from "./stock-forms";
 
 // Plan PI11, W2 to W4: the four forms that change stock, the key of a save, and what a refusal does.
@@ -518,5 +519,15 @@ describe("a start that a change of the branches overtook", () => {
       kind: "changed",
       message: "Orders changed while you were counting. Promised now: Tocino · 250 g at Main 5, Tocino · 250 g at Cebu 2. Check before saving again.",
     });
+  });
+});
+
+// Plan PI15, B-W7: a closed branch's row is only in the stock asked for with it.
+describe("the stock of a product", () => {
+  it("is asked for at a branch, or at every open one", async () => {
+    const { api, reads } = fakeApi([], stock());
+    await stockOf(api, 7, 4);
+    await stockOf(api, 7);
+    expect(reads).toEqual(["/products/7/stock?branchId=4", "/products/7/stock"]);
   });
 });

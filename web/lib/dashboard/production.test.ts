@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProductionRecordRowView, ProductView, RecipeLineView, RecipeView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
+import { CEBU, MAIN } from "./branches.fixtures";
 import {
   beforeRuns,
   canBeMade,
@@ -13,6 +14,7 @@ import {
   madeText,
   namesALot,
   neededFor,
+  printedDay,
   readMade,
   saveRun,
   shortage,
@@ -142,6 +144,12 @@ describe("a line of what was made", () => {
   it("says what, for which day and who with the role", () => {
     expect(madeLine(run)).toEqual({ what: "96 Pack Tocino · 250 g", forDay: "for Sun, 14 Feb", who: "Ana (staff)" });
     expect(madeLine({ ...run, forDate: null, variantLabel: "", actorName: null, actorRole: "owner" })).toEqual({ what: "96 Pack Tocino", forDay: null, who: "Owner" });
+  });
+
+  // Plan PI15, B-W7.
+  it("says at which branch once there are two", () => {
+    expect(madeLine({ ...run, branchId: 4 }, [MAIN, CEBU]).what).toBe("96 Pack Tocino · 250 g at Cebu");
+    expect(madeLine({ ...run, branchId: 3 }, [MAIN]).what).toBe("96 Pack Tocino · 250 g");
   });
 
   it("lets no name turn the role around after it", () => {
@@ -496,5 +504,14 @@ describe("the save of what was made", () => {
     expect(await refused(404)).toEqual({ kind: "refused", errors: { form: "This product or an ingredient no longer exists." } });
     expect(await refused(403)).toEqual({ kind: "refused", errors: { form: "Only the owner can do this" } });
     expect(await refused(401)).toEqual({ kind: "refused", errors: {} });
+  });
+});
+
+// Plan PI15, B-W7.
+describe("the day on paper", () => {
+  it("names the branch it is of, and none when it is of every one", () => {
+    expect(printedDay("Lola's Kitchen", "Sunday, 3 January 2027", CEBU)).toBe("Lola's Kitchen · Cebu · Production run · Sunday, 3 January 2027");
+    expect(printedDay("Lola's Kitchen", "Sunday, 3 January 2027", null)).toBe("Lola's Kitchen · Production run · Sunday, 3 January 2027");
+    expect(printedDay("Lola's Kitchen", null, null)).toBe("Lola's Kitchen · Production run");
   });
 });

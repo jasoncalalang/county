@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { StockMovementView } from "../api-types";
+import type { StockMovementView, StockRowView } from "../api-types";
 import { ApiError } from "./api";
-import { beforeStock, historyLine, idIn, lowMark, newVariantNote, openingNote, stockActions, stockFigures, stockName, stockPath, stockRowKey, stockTabs, trackingControl } from "./stock";
+import { CEBU, CLOSED, MAIN } from "./branches.fixtures";
+import { beforeStock, historyLine, idIn, lowMark, newVariantNote, openingNote, stockActions, stockFigures, stockName, stockPath, stockRowKey, stockTabs, stockTitle, trackingControl, variantRow } from "./stock";
 
 // Plan PI11, W1, W5, W8 and W9: what the screens say of stock on hand.
 
@@ -191,6 +192,14 @@ describe("the address of a variant's history", () => {
     expect(stockPath({ id: 12, productId: 7 })).toBe("/stock/12?product=7");
   });
 
+  // Plan PI15, B-W7.
+  it("has the branch of the row once there are two", () => {
+    expect(stockPath({ id: 12, productId: 7, branchId: 4 }, [MAIN, CEBU])).toBe("/stock/12?product=7&branch=4");
+    expect(stockPath({ id: 12, productId: 7, branchId: 5 }, [MAIN, CLOSED])).toBe("/stock/12?product=7&branch=5");
+    expect(stockPath({ id: 12, productId: 7, branchId: 3 }, [MAIN])).toBe("/stock/12?product=7");
+    expect(stockPath({ id: 12, productId: 7 }, [MAIN, CEBU])).toBe("/stock/12?product=7");
+  });
+
   it("is read back as ids, and anything else as none", () => {
     expect(idIn("12")).toBe(12);
     for (const text of [null, undefined, "", "0", "-1", "1.5", "1e3", "12/..", "9999999999999999"]) expect(idIn(text)).toBeNull();
@@ -218,5 +227,28 @@ describe("the tabs of Stock", () => {
     for (const path of ["/stock/purchase-orders", "/stock/purchase-orders/new", "/stock/purchase-orders/12", "/stock/suppliers"]) {
       expect(current(path)).toEqual(["Purchase orders"]);
     }
+  });
+});
+
+// Plan PI15, B-W7: a variant has a row at each branch.
+describe("a variant at a branch", () => {
+  const at = (branchId?: number) => ({ id: 12, productName: "Tocino", variantLabel: "250 g", branchId }) as StockRowView;
+
+  it("is named with the branch once there are two", () => {
+    expect(stockTitle(at(4), [MAIN, CEBU])).toBe("Tocino · 250 g at Cebu");
+    expect(stockTitle(at(3), [MAIN])).toBe("Tocino · 250 g");
+    expect(stockTitle(at(), [])).toBe("Tocino · 250 g");
+  });
+
+  it("has the row its page shows", () => {
+    const variants = [{ ...at(3), id: 11 }, at(3), at(4)];
+    expect(variantRow({ variants }, 12, CEBU)).toBe(variants[2]);
+    expect(variantRow({ variants }, 12, MAIN)).toBe(variants[1]);
+    expect(variantRow({ variants }, 12, CLOSED)).toBeUndefined();
+    expect(variantRow({ variants }, 13, MAIN)).toBeUndefined();
+  });
+
+  it("has its only row while there is one branch, and with an API release before branches", () => {
+    for (const only of [at(3), at()]) expect(variantRow({ variants: [only] }, 12, null)).toBe(only);
   });
 });

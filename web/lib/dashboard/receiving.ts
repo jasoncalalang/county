@@ -1,4 +1,4 @@
-import type { LotCorrectionInput, PurchaseOrderView, PurchaseProgress, PurchaseReceiptInput, PurchaseReceiptView, ReceivingLineView, ReceivingView } from "../api-types";
+import type { BranchView, LotCorrectionInput, PurchaseOrderView, PurchaseProgress, PurchaseReceiptInput, PurchaseReceiptView, ReceivingLineView, ReceivingRowView, ReceivingView } from "../api-types";
 import { lineName } from "../items";
 import type { Verbs } from "./api";
 import { auditActor } from "./audit";
@@ -190,6 +190,12 @@ const MOVED = "Received so far changed since you opened this, or an earlier save
 
 /** Whether what came of a line is not what the form showed. */
 const movedSince = (shown: ReceivingView, now: ReceivingView | null): boolean => Boolean(now?.lines.some(({ id, received }) => shown.lines.find((line) => line.id === id)?.received !== received));
+
+/** What the button and the dialog of a purchase order say: where the goods are booked, too. */
+export function receiveTitle(order: Pick<ReceivingRowView, "number" | "branchId">, branches: BranchView[]): string {
+  void [order, branches];
+  throw new Error("Not built");
+}
 
 export const receivingPath = (id: number): string => `/receiving/${id}`;
 

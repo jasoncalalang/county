@@ -180,7 +180,10 @@ export function saveKey(newKey: () => string): SaveKey {
   };
 }
 
-export const stockOf = (api: Pick<Verbs, "get">, productId: number): Promise<ProductStockView> => api.get<ProductStockView>(`/products/${productId}/stock`);
+export function stockOf(api: Pick<Verbs, "get">, productId: number, branchId?: number): Promise<ProductStockView> {
+  void branchId;
+  return api.get<ProductStockView>(`/products/${productId}/stock`);
+}
 
 export function saveAdjustment(api: StockApi, key: SaveKey, stock: ProductStockView, row: StockRowView, input: Unkeyed<StockAdjustmentInput>) {
   return saveMovement<StockChangeView, ProductStockView>(api, key, stock, `/stock/${row.id}/adjustments`, { ...input, ...atBranch(stock, row) }, ofVariant(api, stock, row));

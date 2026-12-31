@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.Optional;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 
@@ -22,6 +23,18 @@ class Branches {
   /** The id of the branch a request names, or of the first when it names none. */
   long at(long tenantId, Requests.NamedBranch named) {
     return named.id().map(id -> inTenant(tenantId, id)).orElseGet(() -> first(tenantId).id);
+  }
+
+  /** The one open branch of a business, or none while two or more are open. */
+  Optional<Long> onlyOpen(long tenantId) {
+    var open =
+        Branch.getEntityManager()
+            .createQuery(
+                "select b.id from Branch b where b.tenantId = ?1 and b.active = true", Long.class)
+            .setParameter(1, tenantId)
+            .setMaxResults(2)
+            .getResultList();
+    return open.size() == 1 ? Optional.of(open.getFirst()) : Optional.empty();
   }
 
   /** A branch of the business by its id; 404 for any other. No row is loaded. */

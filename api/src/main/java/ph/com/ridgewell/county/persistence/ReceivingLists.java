@@ -47,11 +47,13 @@ public class ReceivingLists {
           + " where r.tenantId = :tenant and r.id in :receipts";
 
   private static final String TO_COME =
-      "select l.variantId, l.baseQuantity, (select coalesce(sum(r.baseQuantity), 0)"
+      "select h.id, l.baseQuantity, (select coalesce(sum(r.baseQuantity), 0)"
           + " from PurchaseReceiptLine r where r.tenantId = l.tenantId and r.poLineId = l.id)"
           + " from PurchaseOrderLine l"
           + " join PurchaseOrder o on o.tenantId = l.tenantId and o.id = l.poId"
-          + " where l.tenantId = :tenant and l.variantId in :variants and o.status = :status";
+          + " join StockLevel h on h.tenantId = l.tenantId and h.variantId = l.variantId"
+          + " and h.branchId = o.branchId"
+          + " where l.tenantId = :tenant and h.id in :levels and o.status = :status";
 
   @Inject OrderedLines ordered;
   @Inject Tenants tenants;
@@ -241,15 +243,15 @@ public class ReceivingLists {
   }
 
   /**
-   * What is still to come of each of these variants on the ordered purchase orders of the business,
-   * in the base unit; one nothing is to come of is not in it. More than was ordered of one line
-   * takes nothing off another.
+   * What is still to come to each of these levels, by its id, on the ordered purchase orders of its
+   * branch, in the base unit; one nothing is to come to is not in it. More than was ordered of one
+   * line takes nothing off another.
    */
-  Map<Long, BigDecimal> onOrder(long tenant, Collection<Long> variants) {
+  Map<Long, BigDecimal> onOrder(long tenant, Collection<StockLevel> levels) {
     return PurchaseOrderLine.getEntityManager()
         .createQuery(TO_COME, Object[].class)
         .setParameter("tenant", tenant)
-        .setParameter("variants", variants)
+        .setParameter("levels", StockLevels.ids(levels))
         .setParameter("status", PurchaseRules.Status.ORDERED.wire())
         .getResultStream()
         .collect(

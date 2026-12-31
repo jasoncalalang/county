@@ -147,7 +147,8 @@ public final class Results {
 
   /**
    * How much of an ingredient a batch takes. It is active when its product is in use too. What is
-   * on hand and what of that is expired are null when it is not tracked.
+   * on hand and what of that is expired are null when it is not tracked, or while two branches are
+   * open.
    */
   public record RecipeLine(
       long ingredientVariantId,
@@ -326,8 +327,9 @@ public final class Results {
 
   /**
    * A variant to make for a date, what of that was made for it and what is left, whether it is made
-   * by a recipe, and what is on hand of it: null when it is not tracked. All but the quantity is
-   * null, and no recipe makes it, when its lines are in a unit its product no longer has.
+   * by a recipe, and what is on hand of it: null when it is not tracked, or while two branches are
+   * open. All but the quantity is null, and no recipe makes it, when its lines are in a unit its
+   * product no longer has.
    */
   public record ProductionLine(
       long productId,
@@ -345,7 +347,7 @@ public final class Results {
 
   /**
    * What everything to make takes of an ingredient, and how much of that is not there: on hand,
-   * expired and short are null when it is not tracked.
+   * expired and short are null when it is not tracked, or while two branches are open.
    */
   public record ProductionIngredient(
       long variantId,

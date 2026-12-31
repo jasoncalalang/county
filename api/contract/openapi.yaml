@@ -1523,7 +1523,8 @@ components:
           type:
           - number
           - "null"
-          description: Null when its stock is not tracked
+          description: "Null when its stock is not tracked, or while the business\
+            \ has two open branches"
         expired:
           type:
           - number
@@ -1575,8 +1576,9 @@ components:
           type:
           - number
           - "null"
-          description: "Null when its stock is not tracked, or for lines in a unit\
-            \ the product no longer has"
+          description: "Null when its stock is not tracked, or while the business\
+            \ has two open branches, or for lines in a unit the product no longer\
+            \ has"
         expired:
           type:
           - number
@@ -2515,7 +2517,8 @@ components:
           type:
           - number
           - "null"
-          description: Null when its stock is not tracked
+          description: "Null when its stock is not tracked, or while the business\
+            \ has two open branches"
         expired:
           type:
           - number

@@ -6,6 +6,7 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.stream.Collectors;
 import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
@@ -24,8 +25,8 @@ public class ProductionLists {
           + " where r.tenantId = :tenant";
 
   private static final String MADE_FOR =
-      "select r.variantId, sum(r.produced) from ProductionRun r"
-          + " where r.tenantId = :tenant and r.forDate = :date group by r.variantId";
+      "select r.variantId, r.branchId, sum(r.produced) from ProductionRun r"
+          + " where r.tenantId = :tenant and r.forDate = :date group by r.variantId, r.branchId";
 
   /** A page of what was made, newest first. */
   @Transactional
@@ -54,13 +55,17 @@ public class ProductionLists {
     return record(tenants.caller(subject).tenantId(), id);
   }
 
-  /** How much was made of each variant for a day; one nothing was made of is not in it. */
-  Map<Long, BigDecimal> madeFor(long tenant, LocalDate date) {
-    return StockLevels.sums(
-        ProductionRun.getEntityManager()
-            .createQuery(MADE_FOR, Object[].class)
-            .setParameter("tenant", tenant)
-            .setParameter("date", date));
+  /** How much each branch made of each variant for a day; what nothing was made of is not in it. */
+  Map<StockLevels.Place, BigDecimal> madeFor(long tenant, LocalDate date) {
+    return ProductionRun.getEntityManager()
+        .createQuery(MADE_FOR, Object[].class)
+        .setParameter("tenant", tenant)
+        .setParameter("date", date)
+        .getResultStream()
+        .collect(
+            Collectors.toMap(
+                row -> new StockLevels.Place((Long) row[0], (Long) row[1]),
+                row -> (BigDecimal) row[2]));
   }
 
   /** The same of a run this transaction made or found. */

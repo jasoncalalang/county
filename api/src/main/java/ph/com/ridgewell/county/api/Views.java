@@ -148,7 +148,7 @@ public final class Views {
       @Schema(description = "In unitName") BigDecimal quantity,
       @Schema(description = "Whether the variant and its product are both in use") boolean active,
       @Schema(description = "Whether its stock is tracked") boolean tracked,
-      @Schema(nullable = true, description = "Null when its stock is not tracked") BigDecimal onHand,
+      @Schema(nullable = true, description = UNKNOWN_STOCK) BigDecimal onHand,
       @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
           BigDecimal expired) {}
 
@@ -423,6 +423,9 @@ public final class Views {
   @Schema(name = "TierPricesView")
   public record TierPrices(long id, String name, boolean active, List<TierProductPrice> products) {}
 
+  private static final String UNKNOWN_STOCK =
+      "Null when its stock is not tracked, or while the business has two open branches";
+
   private static final String CAPTURED_LABEL =
       "The label the product's variant had when it was ordered or offered, empty for none";
 
@@ -639,8 +642,7 @@ public final class Views {
       @Schema(
               nullable = true,
               description =
-                  "Null when its stock is not tracked, or for lines in a unit the product no longer"
-                      + " has")
+                  UNKNOWN_STOCK + ", or for lines in a unit the product no longer has")
           BigDecimal onHand,
       @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
           BigDecimal expired) {}
@@ -656,7 +658,7 @@ public final class Views {
       String unit,
       @Schema(description = "Up to three decimals, or up to the next whole number for a whole unit")
           BigDecimal needed,
-      @Schema(nullable = true, description = "Null when its stock is not tracked") BigDecimal onHand,
+      @Schema(nullable = true, description = UNKNOWN_STOCK) BigDecimal onHand,
       @Schema(nullable = true, description = "How much of what is on hand is expired; null with it")
           BigDecimal expired,
       @Schema(

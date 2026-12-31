@@ -189,26 +189,24 @@ public class StockLists {
   }
 
   private List<Results.StockRow> rows(long tenant, List<Object[]> read, LocalDate today) {
-    var variants = read.stream().map(row -> ((ProductVariant) row[0]).id).toList();
     var held = read.stream().map(row -> (StockLevel) row[3]).toList();
     var committed = levels.committed(tenant, held);
     var inLots = lots.inLots(tenant, held);
     var expired = lots.expired(tenant, held, today);
-    var onOrder = receiving.onOrder(tenant, variants);
+    var onOrder = receiving.onOrder(tenant, held);
     return read.stream()
         .map(
             row -> {
-              var variant = (ProductVariant) row[0];
               var level = (StockLevel) row[3];
               return row(
-                  variant,
+                  (ProductVariant) row[0],
                   (Product) row[1],
                   (String) row[2],
                   level,
                   committed.getOrDefault(level.id, BigDecimal.ZERO),
                   inLots.getOrDefault(level.id, BigDecimal.ZERO),
                   expired.getOrDefault(level.id, BigDecimal.ZERO),
-                  onOrder.getOrDefault(variant.id, BigDecimal.ZERO));
+                  onOrder.getOrDefault(level.id, BigDecimal.ZERO));
             })
         .toList();
   }

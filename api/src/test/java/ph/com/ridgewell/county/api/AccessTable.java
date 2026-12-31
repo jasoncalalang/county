@@ -155,7 +155,10 @@ final class AccessTable {
     return "";
   }
 
-  /** A body the operation accepts, for a caller who is allowed to send it. */
+  /**
+   * A body the operation accepts, for a caller who is allowed to send it. Its ids are 1: a walk over
+   * the ids of a business puts them in their place.
+   */
   static String validBody(String operation) {
     String business = "{\"name\":\"Walk\",\"cutoff\":\"16:00\",\"deliveryDays\":[1,2,3]}";
     String product = "{\"name\":\"Walk product\",\"unitId\":1,\"price\":120}";
@@ -191,29 +194,34 @@ final class AccessTable {
           "{\"yield\":48,\"lines\":[{\"ingredientVariantId\":1,\"quantity\":10}]}";
       case "PUT products/{id}/variants/{variantId}" -> "{\"label\":\"Walk 1 kg\",\"active\":true}";
       case "POST products/{id}/stock-tracking/start" ->
-          "{\"counts\":[{\"variantId\":1,\"counted\":5,\"expectedCommitted\":0}]}";
+          "{\"counts\":["
+              + StockApi.at(1, "{\"variantId\":1,\"counted\":5,\"expectedCommitted\":0}")
+              + "]}";
       case "POST production-runs" ->
-          ProductionApi.made(1, "48", UUID.randomUUID(), RecipeShop.part(1, "10"));
+          StockApi.at(1, ProductionApi.made(1, "48", UUID.randomUUID(), RecipeShop.part(1, "10")));
       case "POST stock/{variantId}/adjustments" ->
-          StockApi.adjustment("received", "5", "Walk", UUID.randomUUID());
+          StockApi.at(1, StockApi.adjustment("received", "5", "Walk", UUID.randomUUID()));
       case "POST stock/{variantId}/lots" ->
-          LotApi.receipt("received", "5", "Walk", null, "Walk", UUID.randomUUID());
+          StockApi.at(
+              1, LotApi.receipt("received", "5", "Walk", null, "Walk", UUID.randomUUID()));
       case "POST stock/{variantId}/sorts" ->
-          LotApi.sorting("5", "Walk", null, "Walk", UUID.randomUUID());
+          StockApi.at(1, LotApi.sorting("5", "Walk", null, "Walk", UUID.randomUUID()));
       case "POST lots/{lotId}/removals" ->
           StockApi.adjustment("damaged", "5", "Walk", UUID.randomUUID());
       // What the walk's lot holds once 5 were removed from its 10.
       case "POST lots/{lotId}/counts" -> StockApi.counted("5", "5", "Walk", UUID.randomUUID());
       case "PUT lots/{lotId}" -> LotApi.identity("Walk 2", "2027-02-20");
-      case "PUT stock/{variantId}/reorder-point" -> "{\"reorderPoint\":10}";
-      case "POST stock/{variantId}/counts" -> StockApi.counted("5", "0", "Walk", UUID.randomUUID());
+      case "PUT stock/{variantId}/reorder-point" ->
+          StockApi.at(1, "{\"reorderPoint\":10}");
+      case "POST stock/{variantId}/counts" ->
+          StockApi.at(1, StockApi.counted("5", "0", "Walk", UUID.randomUUID()));
       case "PUT products/{id}/selling-units/{sellingUnitId}" -> "{\"price\":710,\"active\":true}";
       case "POST products/{id}/selling-units" ->
           "{\"variantId\":1,\"unitId\":1,\"contains\":6,\"price\":700}";
       case "POST suppliers" -> "{\"name\":\"Walk supplier\"}";
       case "PUT suppliers/{id}" -> "{\"name\":\"Walked supplier\",\"active\":true}";
-      case "POST purchase-orders" -> 
-          "{\"supplierId\":1,\"lines\":[{\"variantId\":1,\"unitId\":1,\"contains\":1,"
+      case "POST purchase-orders" ->
+          "{\"branchId\":1,\"supplierId\":1,\"lines\":[{\"variantId\":1,\"unitId\":1,\"contains\":1,"
               + "\"quantity\":10,\"cost\":5}],\"idempotencyKey\":\""
               + UUID.randomUUID()
               + "\"}";

@@ -220,7 +220,9 @@ class StaffRemovalApiTest {
     }
     StockApi.list("").then().statusCode(200);
     List<Object> before;
+    long branch;
     try (Connection c = source.getConnection()) {
+      branch = BranchFixtures.first(c, shop.tenant());
       assertEquals(
           1, TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", shop.tenant()));
       before = shop.stored(c);
@@ -238,6 +240,7 @@ class StaffRemovalApiTest {
           .contentType("application/json")
           .body(
               AccessTable.validBody(operation)
+                  .replace("\"branchId\":1,", "\"branchId\":" + branch + ",")
                   .replace("\"variantId\":1,", "\"variantId\":" + shop.small() + ","))
           .request(
               parts[0],

@@ -3112,13 +3112,15 @@ test("statement: from a reseller's row, for a typed period, the title, the busin
   await expect(shown("0917 123 4567")).toBeVisible();
   const rows = main.getByRole("table").locator("tbody tr");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("₱49,200.00");
-  await expect(rows.first()).toContainText("Unpaid");
+  // The order, its total, what is paid of it and what is left.
+  await expect(rows.first().getByRole("cell")).toHaveText(["Sun, 14 Jun 2099", "#1", "₱49,200.00", "₱0.00", "₱49,200.00"]);
   await expect(main.getByText("₱320.00")).toHaveCount(0);
   const totals = main.getByRole("definition");
   await expect(main.getByRole("term").filter({ hasText: /^Delivered$/ })).toBeVisible();
-  await expect(totals.filter({ hasText: "₱0.00" })).toHaveCount(1);
-  await expect(totals.filter({ hasText: "₱49,200.00" })).toHaveCount(2);
+  // Paid of the period, and the credit now; delivered and unpaid of the period, and owed now.
+  await expect(totals.filter({ hasText: "₱0.00" })).toHaveCount(2);
+  await expect(totals.filter({ hasText: "₱49,200.00" })).toHaveCount(3);
+  await expect(shown("No payments in this period.")).toBeVisible();
   await expect(main.getByText(NOT_FOR_INPUT_TAX)).toBeVisible();
   await expect(main.locator("img")).toHaveCount(0);
   expect(await main.innerText()).not.toMatch(/invoice|receipt/i);
@@ -9479,4 +9481,110 @@ test("phone: Resellers fits 390 px with the largest balance and the link to the 
   await expectInView(card.getByRole("link", { name: "Payments" }), "Payments");
   await expectFits(page, "Resellers with a balance");
   await shot(page, "payments-phone-resellers");
+});
+
+/** A statement on screen, for June 2099 unless a period is given. */
+async function statementOf(page: Page, resellerId: number, from = "2099-06-01", to = "2099-06-30") {
+  await page.goto(`/resellers/${resellerId}/statement`);
+  await typePeriod(page, from, to);
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  const main = page.getByRole("main");
+  await expect(main.getByText(formatPeriod(from))).toBeVisible();
+  return {
+    main,
+    orders: main.getByRole("table", { name: "Delivered orders" }).locator("tbody tr"),
+    payments: main.getByRole("table", { name: "Payments in this period" }).locator("tbody tr"),
+    fact: (term: string) => main.locator("dl > div").filter({ has: page.locator("dt", { hasText: new RegExp(`^${term}$`) }) }).getByRole("definition"),
+  };
+}
+/** How the statement says when its period starts: "Mon, 1 Jun 2099 to". */
+const formatPeriod = (from: string) => `${new Date(`${from}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })} to`;
+
+test("statement: what is paid and left of each order, the payments of the period without a voided one, and how the reseller stands now, also on paper", async ({ browser, baseURL, request }) => {
+  const { resellerId, orders } = await owingReseller(request);
+  await pay(request, resellerId, 1500, [[orders[0], 1200], [orders[1], 100]], { method: "gcash", reference: "GC-77" });
+  await pay(request, resellerId, 40, [[orders[1], 40]], { paidOn: "2099-05-31" });
+  const mistake = await pay(request, resellerId, 500, [[orders[1], 500]]);
+  expect((await request.post(`${API}/payments/${mistake}/void`, { headers: OWNER, data: { reason: "Typed twice" } })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  const { main, orders: rows, payments, fact } = await statementOf(page, resellerId);
+  for (const media of ["screen", "print"] as const) {
+    await page.emulateMedia({ media });
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).getByRole("cell")).toHaveText(["Sun, 14 Jun 2099", "#1", "₱1,200.00", "₱1,200.00", "₱0.00"]);
+    await expect(rows.nth(1).getByRole("cell")).toHaveText(["Sun, 14 Jun 2099", "#2", "₱640.00", "₱140.00", "₱500.00"]);
+    await expect(payments).toHaveCount(1);
+    await expect(payments.first().getByRole("cell")).toHaveText(["Sat, 13 Jun 2099", "GCash", "GC-77", "₱1,500.00"]);
+    await expect(fact("Delivered")).toHaveText("₱1,840.00");
+    await expect(fact("Paid")).toHaveText("₱1,340.00");
+    await expect(fact("Unpaid")).toHaveText("₱500.00");
+    await expect(fact("Owed now, for all deliveries")).toHaveText("₱500.00");
+    await expect(fact("Credit now")).toHaveText("₱200.00");
+    await expect(main.getByText("Typed twice")).toHaveCount(0);
+    await expect(main.getByText(NOT_FOR_INPUT_TAX)).toBeVisible();
+    await shot(page, `payments-statement-${media}`);
+  }
+  await page.emulateMedia({ media: "screen" });
+
+  // A period with no delivery can have a payment.
+  const may = await statementOf(page, resellerId, "2099-05-01", "2099-05-31");
+  await expect(may.main.getByText("No delivered orders in this period.")).toBeVisible();
+  await expect(may.payments.first().getByRole("cell")).toHaveText(["Sun, 31 May 2099", "Cash", "", "₱40.00"]);
+});
+
+// B-E3: what a person typed is text wherever it is shown, on screen and on paper.
+test("payments: markup and a formula in a reference, a note and a reason show as the characters typed on all three pages", async ({ browser, baseURL, request }) => {
+  const { resellerId, orders } = await owingReseller(request);
+  const [markup, formula] = ["<b>x</b>", "=1+1"];
+  for (const [reference, note] of [[markup, formula], [formula, markup]]) {
+    await pay(request, resellerId, 10, [[orders[0], 10]], { reference, note });
+    const id = await pay(request, resellerId, 5, [[orders[0], 5]]);
+    expect((await request.post(`${API}/payments/${id}/void`, { headers: OWNER, data: { reason: note } })).status()).toBe(200);
+  }
+  const page = await signedIn(browser, baseURL!);
+  await pinDay(request, SATURDAY_13_JUNE_2099, page);
+  const main = page.getByRole("main");
+  const errors = failures(page);
+  const typedAsText = async () => {
+    await expect(main.locator("b")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  };
+  for (const path of [`/resellers/${resellerId}/payments`, `/orders/${orders[0]}`]) {
+    await page.goto(path);
+    const rows = main.getByRole("list", { name: "Payments" }).getByRole("listitem");
+    await expect(rows).toHaveCount(4);
+    for (const media of ["screen", "print"] as const) {
+      await page.emulateMedia({ media });
+      for (const typed of [markup, formula]) {
+        await expect(rows.getByText(`Reference: ${typed}`, { exact: true })).toBeVisible();
+        await expect(rows.getByText(`Note: ${typed}`, { exact: true })).toBeVisible();
+        await expect(rows.filter({ hasText: /Voided .*: / }).filter({ hasText: typed })).toHaveCount(1);
+      }
+      await typedAsText();
+    }
+    await page.emulateMedia({ media: "screen" });
+  }
+  const { payments } = await statementOf(page, resellerId);
+  for (const media of ["screen", "print"] as const) {
+    await page.emulateMedia({ media });
+    for (const typed of [markup, formula]) await expect(payments.getByRole("cell", { name: typed, exact: true })).toBeVisible();
+    await typedAsText();
+  }
+});
+
+test("phone: Statement fits 390 px with the largest amounts and a reference without a space", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, { products: [["Tocino", "kg", 99_999_999.99]], resellers: [["Aling Rosa", "0917 123 4567"]] });
+  await pinDay(request, SATURDAY_13_JUNE_2099);
+  const orderId = await placeOrder(request, link, [["Tocino", 100]]);
+  await confirmOrder(request, orderId);
+  await deliverOrder(request, orderId);
+  const resellerId = await resellerIdOf(request, "Aling Rosa");
+  await pay(request, resellerId, 9_999_999_999, [[orderId, 8_999_999_999]], { method: "bank_transfer", reference: unbroken("W", 60) });
+  const page = await signedIn(browser, baseURL!, PHONE);
+  const { payments, fact } = await statementOf(page, resellerId);
+  await expect(payments).toHaveCount(1);
+  await expectInView(fact("Owed now, for all deliveries"), "Owed now");
+  await expectFits(page, "Statement with a payment");
+  await shot(page, "payments-phone-statement");
 });

@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 import org.hibernate.annotations.Immutable;
 
 /** So much of a payment for an order of the reseller who paid. Never updated or deleted. */
@@ -38,4 +39,8 @@ public class PaymentAllocation extends PanacheEntityBase {
   public long actorUserId;
 
   public Instant at;
+
+  /** The use of credit that wrote it, or null for a line written with its payment. */
+  @Column(name = "credit_key")
+  public UUID creditKey;
 }

@@ -413,27 +413,10 @@ public final class Results {
       BigDecimal planned,
       BigDecimal used) {}
 
-  /** A delivered order as a statement of account lists it. */
-  public record StatementOrder(
-      long id, long number, LocalDate deliveryDate, BigDecimal total, boolean paid) {}
-
   /**
-   * A reseller's statement of account for a period (plan PI8): their delivered orders by delivery
-   * date then number, what they come to, and when the statement was made. It has no number.
+   * The order link is text: {@code Resellers} owns the public URL it is built on. What the reseller
+   * owes and has left over is given by the list, and is null in every other answer.
    */
-  public record Statement(
-      long resellerId,
-      String resellerName,
-      String resellerMobile,
-      LocalDate from,
-      LocalDate to,
-      Instant generatedAt,
-      List<StatementOrder> orders,
-      BigDecimal delivered,
-      BigDecimal paid,
-      BigDecimal unpaid) {}
-
-  /** The order link is text: {@code Resellers} owns the public URL it is built on. */
   public record Reseller(
       long id,
       String name,
@@ -445,7 +428,9 @@ public final class Results {
       Instant lastOrderAt,
       Long priceTierId,
       List<Integer> deliveryDays,
-      long branchId) {}
+      long branchId,
+      BigDecimal owed,
+      BigDecimal credit) {}
 
   /** A unit a reseller may order a product by, at the reseller's price. */
   public record CatalogSellingUnit(
@@ -492,6 +477,9 @@ public final class Results {
       OrderRules.Status status,
       BigDecimal total,
       boolean paid,
+      BigDecimal amountPaid,
+      BigDecimal amountDue,
+      PaymentRules.State paymentStatus,
       String note,
       List<OrderItem> items) {}
 

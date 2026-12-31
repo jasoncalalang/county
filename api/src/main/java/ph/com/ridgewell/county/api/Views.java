@@ -398,7 +398,16 @@ public final class Views {
       @Schema(nullable = true) Long priceTierId,
       @Schema(description = "The days this reseller takes deliveries, ascending; none follows the business's")
           List<Integer> deliveryDays,
-      @Schema(description = "The branch the reseller orders from") long branchId) {}
+      @Schema(description = "The branch the reseller orders from") long branchId,
+      @Schema(
+              nullable = true,
+              description =
+                  "What is still to be paid of their delivered orders; null but in the list")
+          BigDecimal owed,
+      @Schema(
+              nullable = true,
+              description = "What they paid that is for no order; null but in the list")
+          BigDecimal credit) {}
 
   @Schema(name = "PriceTierView")
   public record PriceTier(long id, String name, boolean active) {}
@@ -436,6 +445,8 @@ public final class Views {
   private static final String CAPTURED_LABEL =
       "The label the product's variant had when it was ordered or offered, empty for none";
 
+  private static final String PAID = "That nothing is owed for it; false for a cancelled order";
+
   @Schema(name = "OrderLineView")
   public record OrderLine(
       long sellingUnitId,
@@ -466,7 +477,10 @@ public final class Views {
       @Schema(format = "date") String deliveryDate,
       @Schema(enumeration = {"placed", "confirmed", "delivered", "cancelled"}) String status,
       BigDecimal total,
-      boolean paid,
+      @Schema(description = PAID) boolean paid,
+      BigDecimal amountPaid,
+      BigDecimal amountDue,
+      @Schema(enumeration = {"unpaid", "part_paid", "paid"}) String paymentStatus,
       String note,
       @Schema(description = "Lines in the order they were entered") List<OrderItem> items) {}
 
@@ -525,7 +539,7 @@ public final class Views {
       @Schema(enumeration = {"placed", "confirmed", "delivered", "cancelled"}) String status,
       BigDecimal total,
       String note,
-      boolean paid,
+      @Schema(description = PAID) boolean paid,
       @Schema(format = "date-time", nullable = true) String confirmedAt,
       @Schema(format = "date-time", nullable = true) String deliveredAt,
       @Schema(format = "date-time", nullable = true) String cancelledAt,
@@ -681,31 +695,6 @@ public final class Views {
       @Schema(description = "By product, then by variant; an ingredient that is itself made is one")
           List<ProductionIngredient> ingredients,
       long unconfirmedCount) {}
-
-  @Schema(name = "StatementOrderView", description = "A delivered order on a statement")
-  public record StatementOrder(
-      long id,
-      long number,
-      @Schema(format = "date") String deliveryDate,
-      BigDecimal total,
-      boolean paid) {}
-
-  @Schema(
-      name = "StatementView",
-      description = "A reseller's statement of account: their delivered orders of a period")
-  public record Statement(
-      long resellerId,
-      String resellerName,
-      String resellerMobile,
-      @Schema(format = "date") String from,
-      @Schema(format = "date") String to,
-      @Schema(format = "date-time", description = "When the statement was made")
-          String generatedAt,
-      @Schema(description = "Delivered orders by delivery date, then number")
-          List<StatementOrder> orders,
-      @Schema(description = "What the delivered orders come to") BigDecimal delivered,
-      @Schema(description = "The part whose orders are marked paid") BigDecimal paid,
-      @Schema(description = "The rest") BigDecimal unpaid) {}
 
   @Schema(name = "QuoteLineView")
   public record QuoteLine(

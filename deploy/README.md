@@ -295,6 +295,8 @@ carries everything.
   database; roll it out when nobody orders if the history of stock is long.
   A request that has read the business and then needs its resellers can meet V27 the other way round, and PostgreSQL ends one of the two
   with "deadlock detected": a V27 that fails so has changed nothing (it is one transaction) and runs again when the pod restarts, and a request that does is an error once.
+  The same holds for V28, and for a confirm, a cancellation or a delivery that is running when either file starts: it holds its order and then reads its
+  reseller, and the file holds the reseller while it waits for the order. That one was seen in a test (playbook item SF5). Roll both out when nobody is working on orders.
 
 The owner and staff see nothing new in the first release. In the second the owner has "Add a branch" on Settings, and nobody sees more until it is used.
 
@@ -335,6 +337,23 @@ Orders and the files are of every branch at once. An open dashboard of the third
 
 If a dashboard of the second release is still open with the first one's API, its branch screens find nothing and it shows one branch: reload it.
 Keep `V28__branch_keys.sql` unchanged on `main` after a rollback.
+
+### Rolling back from the payments release
+
+`V30__payments.sql` adds three tables and a key on `sales_order`, so the branches release starts on its schema and ignores them. No statement is needed, before the rollback or
+after rolling forward, and nothing is lost: the payments stay, and count again once this release is back.
+
+- **An order paid by payments shows Unpaid in the release before, with "Mark paid". Do not press it to mend that.** The mark stays for good and wins over the
+  payments: an order that was paid in part would then read as paid in full after rolling forward, and there is no way to take a mark back.
+- Statements and the sales files made meanwhile count such an order as unpaid. Make them again after rolling forward.
+- Money that comes meanwhile cannot be recorded: write it down, and record it afterwards with the day it came.
+- What that release marks paid, or delivers as paid, stays paid. An order it cancels leaves what was paid for it as the reseller's credit.
+
+V30 takes `sales_order` for itself while it builds the key, so requests about orders wait for it. The work itself is short, and nothing is filled, but V30 first waits,
+with no time limit, for every open transaction that has read or written an order, such as a long export or a stuck request, and all requests about orders queue behind it for as long:
+roll it out when nobody is working on orders. It takes no other table by hand, and a test holds it against a
+placement, a reseller's first order, a confirm and a first sign-in. A dashboard left open from before needs no reload: it goes on marking orders paid.
+Keep `V30__payments.sql` unchanged on `main` after a rollback.
 
 ### Backups and restore
 

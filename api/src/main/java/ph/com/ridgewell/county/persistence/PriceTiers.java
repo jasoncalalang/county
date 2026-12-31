@@ -93,7 +93,7 @@ public class PriceTiers {
     reseller.priceTierId = tier.id;
     Reseller.flush();
     recordResellerTier(caller, id, AuditChanges.resellerTier(beforeId, before, tier.id, tier.name));
-    return resellers.view(reseller, null);
+    return resellers.view(reseller);
   }
 
   /** Takes the reseller off any tier, back to the products' base prices. */
@@ -106,7 +106,7 @@ public class PriceTiers {
     reseller.priceTierId = null;
     Reseller.flush();
     recordResellerTier(caller, id, AuditChanges.resellerTier(beforeId, before, null, null));
-    return resellers.view(reseller, null);
+    return resellers.view(reseller);
   }
 
   /** The name of the tier the reseller is on, read without a lock, or null for base prices. */

@@ -12,7 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
-import ph.com.ridgewell.county.domain.Results;
+import ph.com.ridgewell.county.domain.PaymentRecords;
 
 /**
  * Plan PI8, T3 (abuse case A15): a file or a statement is never passed off as a BIR invoice or
@@ -36,7 +36,20 @@ class ReportWordingTest {
           "api/Periods.java",
           "api/ReportCsv.java",
           "api/ReportViews.java",
-          "api/OwnerReportResource.java");
+          "api/OwnerReportResource.java",
+          "domain/PaymentRecords.java",
+          "domain/PaymentRules.java",
+          "persistence/Payment.java",
+          "persistence/PaymentAllocation.java",
+          "persistence/PaymentLists.java",
+          "persistence/PaymentReplays.java",
+          "persistence/PaymentSplits.java",
+          "persistence/PaymentVoid.java",
+          "persistence/Payments.java",
+          "persistence/Receivables.java",
+          "api/OwnerPaymentResource.java",
+          "api/PaymentInputs.java",
+          "api/PaymentViews.java");
 
   @Test
   void noHeaderOfTheFourFilesSaysInvoiceReceiptOfficialTinOrVat() {
@@ -56,10 +69,10 @@ class ReportWordingTest {
     List<String> found = new ArrayList<>();
     for (Class<?> record :
         List.of(
-            Results.Statement.class,
-            Results.StatementOrder.class,
-            Views.Statement.class,
-            Views.StatementOrder.class))
+            PaymentRecords.Statement.class,
+            PaymentRecords.StatementOrder.class,
+            PaymentViews.Statement.class,
+            PaymentViews.StatementOrder.class))
       for (String name :
           Arrays.stream(record.getRecordComponents()).map(RecordComponent::getName).toList())
         if (FORBIDDEN.matcher(name).find()) found.add(record.getName() + "." + name);
@@ -77,6 +90,27 @@ class ReportWordingTest {
         if (FORBIDDEN.matcher(lines.get(i)).find())
           found.add(source + ":" + (i + 1) + ": " + lines.get(i).strip());
     }
+    assertEquals(List.of(), found);
+  }
+
+  // Plan PI16, A-X3 (T21)
+  @Test
+  void noComponentOfAPaymentSaysInvoiceReceiptOfficialTinOrVatAndNoPaymentHasANumber() {
+    List<String> found = new ArrayList<>();
+    for (Class<?> records : List.of(PaymentViews.class, PaymentRecords.class))
+      for (Class<?> record : records.getDeclaredClasses())
+        for (RecordComponent component : record.getRecordComponents())
+          if (FORBIDDEN.matcher(component.getName()).find())
+            found.add(record.getName() + "." + component.getName());
+    for (Class<?> payment :
+        List.of(
+            PaymentViews.Payment.class,
+            PaymentViews.StatementPayment.class,
+            PaymentRecords.Payment.class,
+            PaymentRecords.StatementPayment.class))
+      for (RecordComponent component : payment.getRecordComponents())
+        if (component.getName().toLowerCase(java.util.Locale.ROOT).contains("number"))
+          found.add(payment.getName() + "." + component.getName());
     assertEquals(List.of(), found);
   }
 }

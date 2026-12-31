@@ -28,10 +28,17 @@ public final class BranchViews {
         b.id(), b.name(), WireTimes.clock(b.cutoff()), b.deliveryDays(), b.active(), b.first());
   }
 
-  @Schema(name = "OwnerOrderView", description = "An order, with where it is")
+  @Schema(name = "OwnerOrderView", description = "An order, with where it is and what is paid")
   public record OwnerOrder(
       @JsonUnwrapped Views.Order order,
-      @Schema(description = "Where it was placed, and is delivered from") long branchId) {}
+      @Schema(description = "Where it was placed, and is delivered from") long branchId,
+      BigDecimal amountPaid,
+      BigDecimal amountDue,
+      @Schema(enumeration = {"unpaid", "part_paid", "paid"}) String paymentStatus,
+      @Schema(description = "The newest 50 payments for it, newest first, voided ones too")
+          List<PaymentViews.Payment> payments,
+      @Schema(description = "Whether it has older payments: its reseller's list has them all")
+          boolean morePayments) {}
 
   @Schema(name = "TracedLotView", description = "A lot, with where else its goods are or were")
   public record TracedLot(

@@ -1016,6 +1016,31 @@ components:
           items:
             $ref: "#/components/schemas/OpenOrderView"
           description: "The first 50, by delivery date then number"
+    OpenReceivableView:
+      description: An order that is not paid in full
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        deliveryDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - placed
+          - confirmed
+          - delivered
+        total:
+          type: number
+        amountPaid:
+          type: number
+        amountDue:
+          type: number
     OpeningCount:
       type: object
       required:
@@ -1215,6 +1240,17 @@ components:
           type: number
         paid:
           type: boolean
+          description: That nothing is owed for it; false for a cancelled order
+        amountPaid:
+          type: number
+        amountDue:
+          type: number
+        paymentStatus:
+          type: string
+          enum:
+          - unpaid
+          - part_paid
+          - paid
         note:
           type: string
         items:
@@ -1255,6 +1291,7 @@ components:
           type: string
         paid:
           type: boolean
+          description: That nothing is owed for it; false for a cancelled order
         confirmedAt:
           type:
           - string
@@ -1309,7 +1346,7 @@ components:
       required:
       - restrictedDays
     OwnerOrderView:
-      description: "An order, with where it is"
+      description: "An order, with where it is and what is paid"
       type: object
       properties:
         note:
@@ -1336,6 +1373,7 @@ components:
           type: number
         paid:
           type: boolean
+          description: That nothing is owed for it; false for a cancelled order
         paidAt:
           type:
           - string
@@ -1375,6 +1413,25 @@ components:
           type: integer
           format: int64
           description: "Where it was placed, and is delivered from"
+        amountPaid:
+          type: number
+        amountDue:
+          type: number
+        paymentStatus:
+          type: string
+          enum:
+          - unpaid
+          - part_paid
+          - paid
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentView"
+          description: "The newest 50 payments for it, newest first, voided ones too"
+        morePayments:
+          type: boolean
+          description: "Whether it has older payments: its reseller's list has them\
+            \ all"
     PageAuditEntry:
       type: object
       properties:
@@ -1394,6 +1451,18 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OrderSummaryView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
+    PagePayment:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentView"
         nextCursor:
           type:
           - string
@@ -1507,6 +1576,153 @@ components:
           - string
           - "null"
           description: The after value that asks for the next page; null at the end
+    Payment:
+      type: object
+      required:
+      - amount
+      - method
+      - paidOn
+      - idempotencyKey
+      - allocations
+      properties:
+        amount:
+          type: number
+        method:
+          type: string
+          enum:
+          - cash
+          - gcash
+          - maya
+          - bank_transfer
+          - cheque
+          - other
+        reference:
+          type:
+          - string
+          - "null"
+          maxLength: 60
+          description: What the money can be found by; empty for none
+        note:
+          type:
+          - string
+          - "null"
+          maxLength: 200
+          description: Empty for none
+        paidOn:
+          type: string
+          description: "The day the money came, in Manila: today or one of the 365\
+            \ before"
+          format: date
+        idempotencyKey:
+          $ref: "#/components/schemas/UUID"
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentLine"
+          description: What of it is for which order; what is left over is credit
+          maxItems: 50
+    PaymentAllocationView:
+      type: object
+      description: So much of a payment for an order
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        orderNumber:
+          type: integer
+          format: int64
+        amount:
+          type: number
+        counted:
+          type: boolean
+          description: False once the payment is voided or the order cancelled
+        at:
+          type: string
+          format: date-time
+    PaymentLine:
+      type: object
+      required:
+      - orderId
+      - amount
+      properties:
+        orderId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        amount:
+          type: number
+    PaymentView:
+      type: object
+      description: Money that came from a reseller
+      properties:
+        id:
+          type: integer
+          format: int64
+        resellerId:
+          type: integer
+          format: int64
+        amount:
+          type: number
+        method:
+          type: string
+          enum:
+          - cash
+          - gcash
+          - maya
+          - bank_transfer
+          - cheque
+          - other
+        reference:
+          type: string
+          description: What the money can be found by; empty for none
+        note:
+          type: string
+          description: Empty for none
+        paidOn:
+          type: string
+          description: The day the money came
+          format: date
+        recordedAt:
+          type: string
+          format: date-time
+        recordedByName:
+          type:
+          - string
+          - "null"
+          description: The name now of who recorded it
+        recordedByRole:
+          type: string
+          enum:
+          - owner
+          - staff
+        unapplied:
+          type: number
+          description: "What of it is for no order that counts it: the reseller's\
+            \ credit"
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentAllocationView"
+        voided:
+          description: Null unless it was voided
+          type: object
+          anyOf:
+          - $ref: "#/components/schemas/PaymentVoidView"
+          - type: "null"
+    PaymentVoidView:
+      type: object
+      description: That a payment was recorded by mistake
+      properties:
+        reason:
+          type: string
+        at:
+          type: string
+          format: date-time
+        byName:
+          type:
+          - string
+          - "null"
+          description: The name now of who voided it
     Place:
       type: object
       required:
@@ -2515,6 +2731,28 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuoteLineView"
+    ReceivableView:
+      description: What a reseller owes and has left over
+      type: object
+      properties:
+        resellerId:
+          type: integer
+          format: int64
+        owed:
+          type: number
+          description: What is still to be paid of their delivered orders
+        credit:
+          type: number
+          description: What they paid that is for no order
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenReceivableView"
+          description: "The orders that owe, delivered or not, by delivery date then\
+            \ number: the first 200"
+        moreOrders:
+          type: boolean
+          description: Whether more orders owe
     ReceivingLineView:
       type: object
       properties:
@@ -2876,6 +3114,17 @@ components:
           type: integer
           format: int64
           description: The branch the reseller orders from
+        owed:
+          type:
+          - number
+          - "null"
+          description: What is still to be paid of their delivered orders; null but
+            in the list
+        credit:
+          type:
+          - number
+          - "null"
+          description: What they paid that is for no order; null but in the list
     Resolve:
       type: object
       properties:
@@ -3024,9 +3273,35 @@ components:
           type: number
         paid:
           type: boolean
+          description: That nothing is owed for it
+        amountPaid:
+          type: number
+        amountDue:
+          type: number
+    StatementPaymentView:
+      type: object
+      description: A payment on a statement
+      properties:
+        paidOn:
+          type: string
+          format: date
+        method:
+          type: string
+          enum:
+          - cash
+          - gcash
+          - maya
+          - bank_transfer
+          - cheque
+          - other
+        reference:
+          type: string
+          description: Empty for none
+        amount:
+          type: number
     StatementView:
-      description: "A reseller's statement of account: their delivered orders of a\
-        \ period"
+      description: "A reseller's statement of account: their delivered orders and\
+        \ their payments of a period"
       type: object
       properties:
         resellerId:
@@ -3056,10 +3331,21 @@ components:
           description: What the delivered orders come to
         paid:
           type: number
-          description: The part whose orders are marked paid
+          description: What is paid of them
         unpaid:
           type: number
           description: The rest
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementPaymentView"
+          description: "What was paid on a day of the period, by day; no voided payment"
+        owed:
+          type: number
+          description: "What is owed now for every delivered order, of any period"
+        credit:
+          type: number
+          description: What was paid that is for no order now
     StatusCountView:
       type: object
       description: The orders that have one status
@@ -3750,6 +4036,14 @@ components:
         active:
           type: boolean
           description: A retired one cannot be ordered
+    Void:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          maxLength: 200
   securitySchemes:
     SecurityScheme:
       type: openIdConnect
@@ -5141,6 +5435,41 @@ paths:
         "403":
           description: Not Allowed
       summary: Paid
+      security:
+      - SecurityScheme: []
+  /api/payments/{id}/void:
+    post:
+      description: Voids a payment recorded by mistake; one that is voided already
+        keeps its first reason
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Void"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Voided
       security:
       - SecurityScheme: []
   /api/price-tiers:
@@ -6646,6 +6975,87 @@ paths:
       summary: Reseller Days
       security:
       - SecurityScheme: []
+  /api/resellers/{id}/payments:
+    post:
+      description: "Records money that came from a reseller, and what of it is for\
+        \ which order"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Payment"
+        required: true
+      responses:
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentView"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentView"
+        "409":
+          description: "The key was used for another payment, or an order it is for\
+            \ is cancelled or owes less than it brings"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Record
+      security:
+      - SecurityScheme: []
+    get:
+      description: "What a reseller paid, newest first, voided payments too"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagePayment"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Page
+      security:
+      - SecurityScheme: []
   /api/resellers/{id}/price-tier:
     put:
       tags:
@@ -6677,6 +7087,32 @@ paths:
         "400":
           description: Bad Request
       summary: Reseller Tier
+      security:
+      - SecurityScheme: []
+  /api/resellers/{id}/receivable:
+    get:
+      description: "What a reseller owes and has left over, and for which orders"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivableView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Receivable
       security:
       - SecurityScheme: []
   /api/resellers/{id}/reissue-link:

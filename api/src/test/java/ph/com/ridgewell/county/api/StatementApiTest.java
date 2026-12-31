@@ -3,6 +3,8 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static ph.com.ridgewell.county.TestClock.manila;
+import static ph.com.ridgewell.county.api.PaymentApi.line;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -101,7 +103,7 @@ class StatementApiTest {
         .body("delivered", is(350.0f))
         .body("paid", is(200.0f))
         .body("unpaid", is(150.0f))
-        .body("size()", is(10));
+        .body("size()", is(13));
   }
 
   @Test
@@ -202,6 +204,109 @@ class StatementApiTest {
         .statusCode(200)
         .body("orders.number", contains(1, 2))
         .body("delivered", is(200.0f))
-        .body("size()", is(10));
+        .body("size()", is(13));
+  }
+
+  // Plan PI16, A-S1 and T13
+  @Test
+  @TestSecurity(
+      user = "statement-payments",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "statement-payments")})
+  void theStatementSaysWhatIsPaidOfEachOrderAndWhatWasPaidInThePeriod() throws SQLException {
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "statement-payments");
+    }
+    clock.pin(manila(PaymentShop.TODAY + "T15:00:00"));
+    var rosa = s.rosa();
+    PaymentApi.recorded(
+        rosa.id(), "1200", line(rosa.thousand(), "1000"), line(rosa.fiveHundred(), "150.50"));
+    PaymentApi.voided(
+            PaymentApi.recorded(rosa.id(), "77", line(rosa.fiveHundred(), "77")),
+            "\"Typed twice\"")
+        .then()
+        .statusCode(200);
+    paidOn(rosa.id(), "2026-12-01", "60");
+    paidOn(rosa.id(), "2026-11-30", "100", line(rosa.threeHundred(), "100"));
+    PaymentApi.recorded(s.ben().id(), "5");
+    given()
+        .basePath("")
+        .post("/api/orders/" + rosa.threeHundred() + "/mark-paid")
+        .then()
+        .statusCode(200);
+
+    statement(rosa.id(), "2026-12-01", "2026-12-31")
+        .then()
+        .statusCode(200)
+        .body("orders.number", contains(1, 2, 3))
+        .body("orders.amountPaid", contains(1000.0f, 150.5f, 300.0f))
+        .body("orders.amountDue", contains(0.0f, 349.5f, 0.0f))
+        .body("orders.paid", contains(true, false, true))
+        .body("orders[0].size()", is(7))
+        .body("delivered", is(1800.0f))
+        .body("paid", is(1450.5f))
+        .body("unpaid", is(349.5f))
+        .body("payments.paidOn", contains("2026-12-01", "2026-12-31"))
+        .body("payments.amount", contains(60.0f, 1200.0f))
+        .body("payments.method", contains("cash", "gcash"))
+        .body("payments.reference", contains("", "GC-7781"))
+        .body("payments[0].size()", is(4))
+        .body("owed", is(349.5f))
+        .body("credit", is(109.5f));
+    // What is owed and left over is of now, whatever the period.
+    statement(rosa.id(), "2026-11-01", "2026-11-30")
+        .then()
+        .statusCode(200)
+        .body("orders", hasSize(0))
+        .body("payments.amount", contains(100.0f))
+        .body("owed", is(349.5f))
+        .body("credit", is(109.5f));
+  }
+
+  private static void paidOn(long reseller, String day, String amount, String... lines) {
+    var cash = PaymentApi.with(PaymentApi.payment(amount, lines), "method", "\"cash\"");
+    PaymentApi.record(
+            reseller,
+            PaymentApi.with(
+                PaymentApi.with(cash, "reference", "null"), "paidOn", "\"" + day + "\""))
+        .then()
+        .statusCode(201);
+  }
+
+  // Plan PI16, T17
+  @Test
+  @TestSecurity(
+      user = "statement-payment-limit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "statement-payment-limit")})
+  void morePaymentsThanAStatementHoldsAreRefusedOnTo() throws SQLException {
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "statement-payment-limit");
+      TestSql.execute(
+          c,
+          "INSERT INTO payment(tenant_id,reseller_id,amount,method,paid_on,actor_user_id,at,"
+              + "idempotency_key) SELECT ?, ?, 1, 'cash', DATE '2026-12-10', ?, now(),"
+              + " gen_random_uuid() FROM generate_series(1, 500)",
+          s.tenant(),
+          s.rosa().id(),
+          s.owner(c));
+    }
+    statement(s.rosa().id(), "2026-12-01", "2026-12-31")
+        .then()
+        .statusCode(200)
+        .body("payments", hasSize(500))
+        .body("credit", is(500.0f));
+    try (Connection c = source.getConnection()) {
+      PaymentFixtures.payment(c, s.tenant(), s.rosa().id(), "1", "2026-12-31");
+    }
+    statement(s.rosa().id(), "2026-12-01", "2026-12-31")
+        .then()
+        .statusCode(422)
+        .contentType("application/problem+json")
+        .body("errors", is(java.util.Map.of(
+            "to", "Too many payments for one statement: use a shorter period")));
+    statement(s.rosa().id(), "2026-12-01", "2026-12-30").then().statusCode(200);
   }
 }

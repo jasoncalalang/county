@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import ph.com.ridgewell.county.domain.OrderRules;
+import ph.com.ridgewell.county.domain.PaymentRecords;
 import ph.com.ridgewell.county.domain.Period;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.ReportRows;
@@ -36,9 +37,11 @@ public class Reports {
 
   private static final Reading ORDER_LINES =
       new Reading(
-          "select o.number, o.placedAt, o.deliveryDate, o.status, o.paid, r.name, r.mobile,"
+          "select o.number, o.placedAt, o.deliveryDate, o.status, "
+              + Receivables.PAID_OF
+              + ", r.name, r.mobile,"
               + " l.productName, l.unitName, l.quantity, l.price, l.total, o.note,"
-              + " l.contains, l.baseQuantity, l.baseUnitName, l.variantLabel, b.name"
+              + " l.contains, l.baseQuantity, l.baseUnitName, l.variantLabel, b.name, o.total"
               + " from OrderLine l"
               + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
               + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId"
@@ -48,7 +51,9 @@ public class Reports {
   private static final Reading SALES_BY_RESELLER =
       new Reading(
           "select r.name, r.mobile, count(o.id), sum(o.total),"
-              + " sum(case when o.paid = true then o.total else 0 end)"
+              + " sum("
+              + Receivables.PAID_OF
+              + ")"
               + " from SalesOrder o"
               + " join Reseller r on r.tenantId = o.tenantId and r.id = o.resellerId",
           " group by r.id, r.name, r.mobile order by lower(r.name), r.id");
@@ -66,7 +71,9 @@ public class Reports {
   private static final Reading SALES_BY_DATE =
       new Reading(
           "select o.deliveryDate, count(o.id), sum(o.total),"
-              + " sum(case when o.paid = true then o.total else 0 end)"
+              + " sum("
+              + Receivables.PAID_OF
+              + ")"
               + " from SalesOrder o",
           " group by o.deliveryDate order by o.deliveryDate");
 
@@ -84,12 +91,16 @@ public class Reports {
   }
 
   private static ReportRows.OrderLine orderLine(Object[] r) {
+    var status = Wire.parse(OrderRules.Status.class, (String) r[3]);
+    var money =
+        PaymentRecords.OrderMoney.of(
+            (BigDecimal) r[18], (BigDecimal) r[4], status == OrderRules.Status.CANCELLED);
     return new ReportRows.OrderLine(
         (Long) r[0],
         (Instant) r[1],
         (LocalDate) r[2],
-        Wire.parse(OrderRules.Status.class, (String) r[3]),
-        (Boolean) r[4],
+        status,
+        money.isPaid(),
         (String) r[5],
         (String) r[6],
         (String) r[7],

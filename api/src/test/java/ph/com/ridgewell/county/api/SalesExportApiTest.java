@@ -386,4 +386,33 @@ class SalesExportApiTest {
         file("sales-by-date", "&branchId=" + main));
     assertEquals(4, file("sales-by-date").size());
   }
+
+  // Plan PI16, A-S2 and T16
+  @Test
+  @TestSecurity(
+      user = "sales-payments",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sales-payments")})
+  void theSalesFilesAddUpWhatIsPaidAndHoldNoTextOfAPayment() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      PaymentFixtures.paidInEveryWay(c, PaymentShop.make(c, "sales-payments"));
+    }
+    var byReseller = file("sales-by-reseller");
+    var byDate = file("sales-by-date");
+    assertEquals(
+        List.of(
+            "\"Reseller\",\"Mobile\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "\"Ben\",\"0917 123 4568\",3,1800.00,0.00,1800.00",
+            "\"Rosa\",\"0917 123 4567\",3,1800.00,1450.50,349.50"),
+        byReseller);
+    assertEquals(
+        List.of(
+            "\"Delivery date\",\"Orders\",\"Sales\",\"Paid\",\"Unpaid\"",
+            "2026-12-28,2,2000.00,1000.00,1000.00",
+            "2026-12-29,2,1000.00,150.50,849.50",
+            "2026-12-30,2,600.00,300.00,300.00"),
+        byDate);
+    for (var name : List.of("sales-by-reseller", "sales-by-date", "sales-by-product", "orders"))
+      assertFalse(String.join("", file(name)).contains("Secret"), name);
+  }
 }

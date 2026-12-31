@@ -62,7 +62,7 @@ public class OrderHistory {
   }
 
   /** Whether the person who acted was the business's owner; null for a reseller's own action. */
-  private static Role roleOf(Long actorUserId, long ownerUserId) {
+  static Role roleOf(Long actorUserId, long ownerUserId) {
     if (actorUserId == null) return null;
     return actorUserId == ownerUserId ? Role.OWNER : Role.STAFF;
   }

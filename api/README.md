@@ -80,7 +80,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 50 operations are `MEMBER` (the owner or a staff member of the business); 61 are `OWNER` only (the 11 before staff,
+verified token; 53 operations are `MEMBER` (the owner or a staff member of the business); 62 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -92,8 +92,8 @@ variants: `POST /products/{id}/variants` and `PUT /products/{id}/variants/{varia
 `POST /products/{id}/stock-tracking/start` and `/stop` and `PUT /stock/{variantId}/reorder-point`, three of lots:
 `POST /products/{id}/lot-tracking/start` and `/stop` and `PUT /lots/{lotId}`, three of recipes: `POST /products/not-for-sale`, and `PUT` and
 `DELETE /products/{id}/variants/{variantId}/recipe`, and the eleven of purchasing: `GET` and `POST /suppliers`, `PUT /suppliers/{id}`,
-`GET /suppliers/{id}/last-lines`, `GET` and `POST /purchase-orders`, `GET` and `PUT /purchase-orders/{id}`, and `POST` on that path's `/order`, `/close` and `/cancel`, and the four of branches: `POST /branches`, `PUT /branches/{id}`, `POST /branches/{id}/close` and
-`PUT /resellers/{id}/branch`). A caller
+`GET /suppliers/{id}/last-lines`, `GET` and `POST /purchase-orders`, `GET` and `PUT /purchase-orders/{id}`, and `POST` on that path's `/order`, `/close` and `/cancel`, the four of branches: `POST /branches`, `PUT /branches/{id}`, `POST /branches/{id}/close` and
+`PUT /resellers/{id}/branch`, and the void of a payment: `POST /payments/{id}/void`). A caller
 with no business is `404` on a `MEMBER` or `OWNER` operation, a staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -133,7 +133,8 @@ one row per field with its value before and after as text (at most 80 characters
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
 replayed import records nothing.
 Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. Nor is stock received, removed, counted or sorted into a lot: a
-`stock_movement` names its own, and so does a receipt of a purchase order, also when it closes the purchase order. The entry is
+`stock_movement` names its own, and so does a receipt of a purchase order, also when it closes the purchase order. Nor is a payment or
+its void: each names its user and its time and cannot be changed. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
 action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller, quote, unit, selling
@@ -253,7 +254,7 @@ a list.
 Order history (W3): every successful order action (confirm, cancel by the owner, cancel by the
 reseller, deliver, mark paid) writes one `order_event` row in the transaction that changes the
 order, after the rule check, so a rejected action leaves nothing. An event has the time, the
-status before and after, the order's `paid` flag afterwards, and the actor: the acting user's id (the
+status before and after, whether the order was marked paid afterwards (a payment writes no event), and the actor: the acting user's id (the
 owner's or a staff member's) or the reseller's id, taken only from the verified subject or the link's
 token, never from the request. Delivering as paid is one event; marking paid later is an event from `delivered` to
 `delivered`. `OrderView.events` lists them oldest first on `GET /orders/{id}`, on the owner
@@ -662,14 +663,48 @@ such as `=HYPERLINK(...)` as text instead of running it; the cell reads back wit
 dashboard shows it, `0917 123 4567` (`PhilippineMobile.display`). A file holds at most 20 000 rows, read with one more: past that
 it is a 422 on `to` ("Too many rows for one file: use a shorter period"), never a file cut short. `GET /resellers/{id}/statement`
 answers `StatementView` (JSON): the reseller's name and mobile, the period, `generatedAt` (the injected clock, read after the
-rows), the delivered orders of the period by delivery date then number with their totals and paid flag, and `delivered`, `paid`
-and `unpaid`; another business's reseller and an unknown id are the same 404, and more than 1 000 orders is a 422 on `to`. A
+rows), the delivered orders of the period by delivery date then number with their totals, `amountPaid`, `amountDue` and `paid`, and `delivered`, `paid`
+and `unpaid`, which add those up; `payments`, what was paid on a day of the period (`{paidOn, method, reference, amount}`, by day, no voided payment); and `owed` and
+`credit` as of now, whatever the period. Another business's reseller and an unknown id are the same 404, and more than 1 000 orders or 500 payments is a 422 on `to`. In the files `Paid` and `Unpaid` add up part
+payments, and a line of the orders file says `yes` only for an order that owes nothing; no file holds a reference, a note or a reason of a payment. A
 report records nothing, has no number and never says invoice, receipt, official, TIN or VAT (`ReportWordingTest`); the web's
 Statement page adds the line ADR 0021 PD2 asks for. A refusal the reports make (a 422, the 403 to staff, a 404, or a 406 for a
 type the operation does not answer) is Problem Details as JSON whatever the `Accept`. A 401 to a caller with no token, or with one
 that does not verify, is not: it comes from the authentication layer before the reports' code runs, and is an empty answer with
 `WWW-Authenticate: Bearer` and no `Content-Type`, on a file as on any other operation. Addresses hold dates and a reseller id
 only, so no name or number reaches an access log.
+
+Payments (PI16 PR A, ADR 0026; V30 `payment`, `payment_allocation` and `payment_void`): what a reseller paid, what of it is for which
+order, and the void of a payment recorded by mistake, in `OwnerPaymentResource`. The three tables are append-only: triggers refuse
+`UPDATE`, `DELETE` and `TRUNCATE`, and `PaymentStructureTest` pins their one writer, `Payments`. Nothing that can be added up is stored:
+`Receivables` works out every figure when it is read. Nothing asks what is owed before an order is placed, confirmed, delivered or cancelled.
+
+- `POST /resellers/{id}/payments`, for the owner and staff: `{amount, method, reference, note, paidOn, idempotencyKey, allocations: [{orderId, amount}]}`.
+  `amount` is above 0 and at most the money ceiling, with at most two decimals; `method` is exactly `cash`, `gcash`, `maya`, `bank_transfer`,
+  `cheque` or `other`; `reference` takes 60 characters and `note` 200, and both may be empty; `paidOn` is a day in Manila from 365 days back to today.
+  `allocations` is required and may be empty, takes 50 orders at most, each once, and comes to no more than the payment. What it leaves over is the
+  reseller's credit. An order may be placed, confirmed or delivered. A line for an order of another reseller is a 422 on that line and for an order
+  of another business a 404; one for a cancelled order, for an order marked paid or for more than is owed is a 409 that names the order ("Order 12 has
+  300.00 left to pay"). It answers 201 with the payment (`PaymentView`). The key is used once in the business: the same request again is 200 with the payment
+  as it is now, and the key with another reseller, amount, method, reference, day or split is 409 "Idempotency key already used". The note is not
+  compared, and the first one stands. The key sent for two resellers at the same moment answers the second with the general 409, "A record with those details already exists".
+- `GET /resellers/{id}/payments?limit=&after=`, for both: `{items, nextCursor}`, the newest first, 50 by default and at most 200. A payment says who recorded
+  it and when, as owner or staff, what of it is for no order (`unapplied`), and its lines, each `counted` or not: a line counts while its payment is not voided
+  and its order is not cancelled.
+- `GET /resellers/{id}/receivable`, for both: `{resellerId, owed, credit, orders, moreOrders}`. `owed` is what is still to be paid of the delivered orders,
+  `credit` what was paid that is for no order, and `orders` those that owe, delivered or not, by delivery date then number, the first 200.
+- `POST /payments/{id}/void`, for the owner alone: `{reason}`, not blank and 200 characters at most. The payment stays in every list with its reason and
+  counts for nothing. Voided again, it answers 200 with its first reason. There is no way to edit, delete or refund a payment.
+
+What `paid` means on the wire: an order owes nothing. `amountPaid`, `amountDue` and `paymentStatus` (`unpaid`, `part_paid` or `paid`) stand beside it
+in the order list and on an opened order, which also lists its newest 50 `payments`, voided ones too, with `morePayments` true when it has older ones
+(the reseller's list has them all); every action on an order answers the same. `amountPaid` counts the older ones too. A cancelled order owes nothing and reads `unpaid`: what was paid
+for it is the reseller's credit from then on. `GET /resellers` gives each row's `owed` and `credit`; every other answer of a reseller has null there. A reseller's link
+gets `paid` and none of the rest. **The mark of before stands:** `POST /orders/{id}/mark-paid` and `paid: true` on a delivery still set
+`sales_order.paid`, and an order marked so reads as paid in full, owes nothing and takes no payment. If a part was paid before, the mark wins and the part
+stays applied: it is not credit. `paidAt` is the time of the mark, and null for an order paid by payments. No payment was made up for the orders marked before V30.
+`mark-paid`, and `paid` in the body of a delivery, go with playbook item PI16-F1; the delivery itself stays.
+Deploy note: V30 only adds, so the previous release starts on it and ignores the tables; see "Rolling back from the payments release" in `deploy/README.md`.
 
 Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the
 file: the dashboard reads the CSV and sends typed rows. `POST /imports/products` and `POST /imports/resellers`, both `OWNER` only, in
@@ -764,6 +799,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   checksum still stop the start; `NewerSchemaStartTest` pins this. Releases built before the
   setting (up to county #42) never start on a schema newer than their own, whatever a rollback
   note in this file says about them.
+  A reseller's `payment`, `payment_allocation` and `payment_void` rows are written only under that reseller's lock, for writing, and are
+  not lock targets. Recording a payment then holds the orders of its split, shared, by ascending id; a void holds no order. Neither takes
+  the business, a product or a stock level (PI16, ADR 0026).
 - Added lock targets (ADR 0015 in county-architecture): a row outside those four is
   locked only after every one of the four the workflow takes, and added targets are
   taken in this order. Add a line here in the PR that adds a target.

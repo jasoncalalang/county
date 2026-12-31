@@ -182,10 +182,10 @@ public class DeliveryCalendars {
             .orElseThrow(Refusal::notFound);
     if (!Arrays.asList(branches.of(reseller).deliveryDays).containsAll(days))
       throw Refusal.field("deliveryDays", "Choose from the days you deliver");
-    var before = resellers.view(reseller, null);
+    var before = resellers.view(reseller);
     reseller.deliveryDays = days.stream().sorted().toArray(Integer[]::new);
     Reseller.flush();
-    var after = resellers.view(reseller, null);
+    var after = resellers.view(reseller);
     auditLog.recordIfChanged(
         caller,
         Times.now(clock),

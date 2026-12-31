@@ -37,7 +37,7 @@ class AuditCoverageTest {
 
   @Test
   void theMutationsNotRecordedAreRecordedElsewhereButForTheOneThatMakesTheBusiness() {
-    assertEquals(70, mutations().size());
+    assertEquals(72, mutations().size());
     assertEquals(53, AuditTable.RECORDED.size());
     var reasons = AuditTable.NOT_RECORDED.values();
     assertEquals(4, reasons.stream().filter(AuditTable.ORDER_HISTORY::equals).count());
@@ -45,6 +45,7 @@ class AuditCoverageTest {
     assertEquals(7, reasons.stream().filter(AuditTable.STOCK_MOVEMENT::equals).count());
     assertEquals(1, reasons.stream().filter(AuditTable.PRODUCTION_RUN::equals).count());
     assertEquals(1, reasons.stream().filter(AuditTable.PURCHASE_RECEIPT::equals).count());
+    assertEquals(2, reasons.stream().filter(AuditTable.PAYMENT_LEDGER::equals).count());
     assertEquals(
         List.of("POST tenants"),
         AuditTable.NOT_RECORDED.entrySet().stream()
@@ -54,7 +55,8 @@ class AuditCoverageTest {
                         && !row.getValue().equals(AuditTable.DELIVERY_REPORT)
                         && !row.getValue().equals(AuditTable.STOCK_MOVEMENT)
                         && !row.getValue().equals(AuditTable.PRODUCTION_RUN)
-                        && !row.getValue().equals(AuditTable.PURCHASE_RECEIPT))
+                        && !row.getValue().equals(AuditTable.PURCHASE_RECEIPT)
+                        && !row.getValue().equals(AuditTable.PAYMENT_LEDGER))
             .map(java.util.Map.Entry::getKey)
             .toList());
   }

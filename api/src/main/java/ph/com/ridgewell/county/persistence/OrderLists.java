@@ -27,6 +27,7 @@ import ph.com.ridgewell.county.domain.Wire;
 public class OrderLists {
   @Inject Branches branches;
   @Inject Orders orders;
+  @Inject Receivables receivables;
   @Inject Tenants tenants;
 
   // The rank of a status is its place in OrderRules.Status; the status texts are bound, never
@@ -154,6 +155,7 @@ public class OrderLists {
           .add(new Results.OrderItem(l.productName, l.variantLabel, l.unitName, l.quantity));
     Map<Long, String> names =
         orders.resellerNames(tenant, found.stream().map(o -> o.resellerId).toList());
+    var money = receivables.ofOrders(tenant, ids);
     return found.stream()
         .map(
             o ->
@@ -167,7 +169,10 @@ public class OrderLists {
                     o.deliveryDate,
                     o.currentStatus(),
                     o.total,
-                    o.paid,
+                    money.get(o.id).isPaid(),
+                    money.get(o.id).paid(),
+                    money.get(o.id).due(),
+                    money.get(o.id).state(),
                     o.note,
                     items.getOrDefault(o.id, List.of())))
         .toList();

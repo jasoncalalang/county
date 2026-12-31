@@ -328,10 +328,100 @@ class OpenApiContractTest {
     assertTrue(description.contains("purchase order"), description);
   }
 
+  /** What the operations under a reseller's link are, and what they answer or take. */
+  private record Link(java.util.Set<String> operations, java.util.Set<String> properties) {
+    static Link read() {
+      var contract =
+          given()
+              .basePath("")
+              .accept("application/json")
+              .get("/q/openapi")
+              .then()
+              .statusCode(200)
+              .extract()
+              .jsonPath();
+      Map<String, Map<String, Object>> paths = contract.getMap("paths");
+      Map<String, Object> schemas = contract.getMap("components.schemas");
+      var operations = new java.util.TreeSet<String>();
+      var reached = new java.util.TreeSet<String>();
+      var properties = new java.util.TreeSet<String>();
+      var waiting = new java.util.ArrayDeque<Object>();
+      paths.forEach(
+          (path, item) -> {
+            if (!path.startsWith("/api/order/{token}")) return;
+            item.keySet().stream()
+                .filter(verb -> !verb.equals("parameters"))
+                .map(verb -> verb + path.substring("/api/order/{token}".length()))
+                .forEach(operations::add);
+            waiting.add(item);
+          });
+      while (!waiting.isEmpty()) {
+        Object node = waiting.remove();
+        if (node instanceof java.util.List<?> list) waiting.addAll(list);
+        if (!(node instanceof Map<?, ?> map)) continue;
+        if (map.get("$ref") instanceof String ref) {
+          String name = ref.substring(ref.lastIndexOf('/') + 1);
+          if (reached.add(name)) waiting.add(schemas.get(name));
+        }
+        if (map.get("properties") instanceof Map<?, ?> fields)
+          fields.keySet().forEach(field -> properties.add(field.toString()));
+        waiting.addAll(map.values());
+      }
+      assertTrue(
+          reached.containsAll(
+              java.util.List.of("CatalogView", "OrderView", "OrderLineView", "QuoteView")),
+          "The walk must reach what a link answers: " + reached);
+      return new Link(operations, properties);
+    }
+  }
+
   /** Plan PI14, Z3: what the business pays, whom it buys from and what is to come are its own. */
   @Test
   void nothingAResellersLinkAnswersOrTakesNamesACostOrASupplier() {
-    var contract =
+    var properties = Link.read().properties();
+    properties.removeIf(
+        name -> !name.equals("cost") && !name.equals("onOrder") && !name.startsWith("supplier"));
+    assertEquals(java.util.Set.of(), properties);
+  }
+
+  /** Plan PI16, A-X1 (T12): a reseller is told of no payment, and records none. */
+  @Test
+  void nothingAResellersLinkAnswersOrTakesIsOfAPaymentAndItHasTheOperationsItHad() {
+    var link = Link.read();
+    link.properties()
+        .retainAll(
+            java.util.Set.of(
+                "amountPaid",
+                "amountDue",
+                "paymentStatus",
+                "payments",
+                "morePayments",
+                "owed",
+                "credit",
+                "reference",
+                "method"));
+    assertEquals(java.util.Set.of(), link.properties());
+    assertEquals(
+        java.util.Set.of(
+            "get",
+            "post/orders",
+            "get/orders/{id}",
+            "post/orders/{id}/cancel",
+            "get/orders/{id}/discrepancy",
+            "post/orders/{id}/discrepancy/approve",
+            "post/orders/{id}/discrepancy/decline",
+            "get/quotes",
+            "post/orders/{id}/discrepancy",
+            "get/quotes/{id}",
+            "post/quotes/{id}/accept",
+            "post/quotes/{id}/decline"),
+        link.operations());
+  }
+
+  /** Plan PI16, A-N1 (T15): what a payment says would stand in the address, and so in a log. */
+  @Test
+  void noOperationOfAPaymentTakesAnythingInItsAddressButAnIdAndThePageOfTheList() {
+    Map<String, Map<String, Map<String, Object>>> paths =
         given()
             .basePath("")
             .accept("application/json")
@@ -339,34 +429,32 @@ class OpenApiContractTest {
             .then()
             .statusCode(200)
             .extract()
-            .jsonPath();
-    Map<String, Object> paths = contract.getMap("paths");
-    Map<String, Object> schemas = contract.getMap("components.schemas");
-    var reached = new java.util.TreeSet<String>();
-    var properties = new java.util.TreeSet<String>();
-    var waiting = new java.util.ArrayDeque<Object>();
-    paths.forEach(
-        (path, operations) -> {
-          if (path.startsWith("/api/order/{token}")) waiting.add(operations);
-        });
-    while (!waiting.isEmpty()) {
-      Object node = waiting.remove();
-      if (node instanceof java.util.List<?> list) waiting.addAll(list);
-      if (!(node instanceof Map<?, ?> map)) continue;
-      if (map.get("$ref") instanceof String ref) {
-        String name = ref.substring(ref.lastIndexOf('/') + 1);
-        if (reached.add(name)) waiting.add(schemas.get(name));
-      }
-      if (map.get("properties") instanceof Map<?, ?> fields)
-        fields.keySet().forEach(field -> properties.add(field.toString()));
-      waiting.addAll(map.values());
+            .jsonPath()
+            .getMap("paths");
+    var taken = new java.util.TreeMap<String, java.util.Set<String>>();
+    for (String operation : PaymentApi.operations()) {
+      String[] pieces = operation.split(" ");
+      var item = paths.get("/api/" + pieces[1]);
+      var parameters =
+          (java.util.List<?>)
+              item.get(pieces[0].toLowerCase(java.util.Locale.ROOT))
+                  .getOrDefault("parameters", java.util.List.of());
+      var names = new java.util.TreeSet<String>();
+      for (Object each : parameters)
+        names.add(((Map<?, ?>) each).get("in") + " " + ((Map<?, ?>) each).get("name"));
+      assertFalse(item.containsKey("parameters"), pieces[1]);
+      taken.put(operation, names);
     }
-    assertTrue(
-        reached.containsAll(
-            java.util.List.of("CatalogView", "OrderView", "OrderLineView", "QuoteView")),
-        "The walk must reach what a link answers: " + reached);
-    properties.removeIf(
-        name -> !name.equals("cost") && !name.equals("onOrder") && !name.startsWith("supplier"));
-    assertEquals(java.util.Set.of(), properties);
+    assertEquals(
+        Map.of(
+            "GET resellers/{id}/payments",
+            java.util.Set.of("path id", "query limit", "query after"),
+            "GET resellers/{id}/receivable",
+            java.util.Set.of("path id"),
+            "POST resellers/{id}/payments",
+            java.util.Set.of("path id"),
+            "POST payments/{id}/void",
+            java.util.Set.of("path id")),
+        taken);
   }
 }

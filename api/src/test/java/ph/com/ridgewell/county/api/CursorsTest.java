@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.OrderRules.Status;
 import ph.com.ridgewell.county.domain.Paging.AuditKey;
 import ph.com.ridgewell.county.domain.Paging.OrderKey;
+import ph.com.ridgewell.county.domain.Paging.PaymentKey;
 import ph.com.ridgewell.county.domain.Paging.ProductKey;
 import ph.com.ridgewell.county.domain.Paging.PurchaseKey;
 import ph.com.ridgewell.county.domain.Paging.QuoteKey;
@@ -373,5 +374,25 @@ class CursorsTest {
             b64("[\"rcv\",null,12,13]"),
             b64("[\"rcv\",12]")))
       assertEquals(Optional.empty(), Cursors.RECEIVING.decode(text), text);
+  }
+
+  // Plan PI16, A-L1
+  @Test
+  void theCursorOfAPaymentIsOfNoOtherListAndTheirsOfNoPayment() {
+    var key = new PaymentKey(51);
+    assertEquals("[\"pay\",51]", unb64(Cursors.PAYMENTS.encode(key)));
+    assertEquals(Optional.of(key), Cursors.PAYMENTS.decode(Cursors.PAYMENTS.encode(key)));
+    for (var other :
+        List.of(Cursors.PRODUCTS, Cursors.RUNS, Cursors.TRANSFERS, Cursors.PURCHASE_ORDERS))
+      assertEquals(Optional.empty(), other.decode(Cursors.PAYMENTS.encode(key)));
+    for (String text :
+        List.of(
+            Cursors.RUNS.encode(new RunKey(51)),
+            Cursors.PURCHASE_ORDERS.encode(new PurchaseKey(51)),
+            b64("[\"pay\",0]"),
+            b64("[\"pay\",\"51\"]"),
+            b64("[\"pay\",51,52]"),
+            b64("[\"pay\"]")))
+      assertEquals(Optional.empty(), Cursors.PAYMENTS.decode(text), text);
   }
 }

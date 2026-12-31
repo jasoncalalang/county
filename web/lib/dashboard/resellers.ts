@@ -34,3 +34,8 @@ export async function findReseller(get: Get, id: number, name: string): Promise<
     return null;
   }
 }
+
+/** The reseller an address names by its id, or null when there is none or the list does not load. */
+export async function resellerById(_get: Get, _id: string): Promise<ResellerView | null> {
+  throw new Error("Not built");
+}

@@ -3,7 +3,7 @@ import type { ResellerView } from "../api-types";
 import { branchLabel } from "./branches";
 import { CEBU, MAIN } from "./branches.fixtures";
 import type { Get } from "./paging";
-import { findReseller, linkStatus } from "./resellers";
+import { findReseller, linkStatus, resellerById } from "./resellers";
 
 // 17:30 in Manila on 26 Feb 2027.
 const EXPIRES = "2027-02-26T09:30:00Z";
@@ -95,5 +95,29 @@ describe("findReseller", () => {
   test("gives null, not a throw, when the request fails or the answer is not a list", async () => {
     expect(await findReseller(fakeGet(new Error("network")).get, 1, "Mila")).toBeNull();
     expect(await findReseller(fakeGet({ detail: "boom" }).get, 1, "Mila")).toBeNull();
+  });
+});
+
+// Plan PI16: the payments of a reseller are opened by an id, and its answers carry no name.
+describe("resellerById", () => {
+  const person = (id: number, name: string) => ({ id, name }) as ResellerView;
+  const pages: Record<string, unknown> = {
+    "": { items: [person(4, "Aling Rosa")], nextCursor: "next" },
+    next: { items: [person(9, "Ka Bert")], nextCursor: null },
+  };
+  const get: Get = async <T,>(path: string) => pages[new URL(`http://x${path}`).searchParams.get("after") ?? ""] as T;
+
+  test("is the reseller of the id an address says, wherever it is in the list", async () => {
+    expect(await resellerById(get, "4")).toEqual(person(4, "Aling Rosa"));
+    expect(await resellerById(get, "9")).toEqual(person(9, "Ka Bert"));
+  });
+
+  test("is nobody when no one has it, or the list does not load: the page shows without a name", async () => {
+    expect(await resellerById(get, "7")).toBeNull();
+    expect(await resellerById(get, "x")).toBeNull();
+    const broken: Get = async () => {
+      throw new Error("no answer");
+    };
+    expect(await resellerById(broken, "4")).toBeNull();
   });
 });

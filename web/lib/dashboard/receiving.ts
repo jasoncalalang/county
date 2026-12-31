@@ -212,7 +212,7 @@ export async function savePurchaseReceipt(api: Pick<Verbs, "get" | "post">, key:
     return order;
   };
   const outcome = await sendSave(send, { again: () => readAgain(api, shown.id), over: overText, moved: (now) => (movedSince(shown, now) ? MOVED : null) });
-  if (outcome.kind === "failed") return { kind: "refused", errors: receiptFailure(outcome.error, input) };
+  if (outcome.kind === "failed") return { kind: "refused", errors: receiptFailure(outcome.error, shown, input) };
   key.settled();
   if (outcome.kind === "saved") return { kind: "saved", order: outcome.result };
   // One that is not there is over, and never one that changed.
@@ -224,7 +224,7 @@ const LINE_FIELD = /^lines\[(\d+)\]\.(\w+)$/;
 const LINE_FIELDS: Record<string, keyof LineErrors> = { baseQuantity: "quantity", lineId: "quantity", lotCode: "code", expiresOn: "expiresOn" };
 
 /** What a refused save shows; nothing for a 401, already on its way to sign-in. */
-function receiptFailure(error: unknown, input: Unkeyed<PurchaseReceiptInput>): ArrivalErrors {
+function receiptFailure(error: unknown, { lines }: ReceivingView, input: Unkeyed<PurchaseReceiptInput>): ArrivalErrors {
   if (hasStatus(error, 404)) return { form: "This purchase order no longer exists." };
   const fields = fieldErrors(error);
   if (!fields) {
@@ -234,8 +234,9 @@ function receiptFailure(error: unknown, input: Unkeyed<PurchaseReceiptInput>): A
   const errors: ArrivalErrors = {};
   for (const [name, message] of Object.entries(fields)) {
     const [, index, of] = LINE_FIELD.exec(name) ?? [];
-    const line = input.lines[Number(index)];
-    if (line && Object.hasOwn(LINE_FIELDS, of)) errors.lines = { ...errors.lines, [line.lineId]: { ...errors.lines?.[line.lineId], [LINE_FIELDS[of]]: message } };
+    const line = lines.find(({ id }) => id === input.lines[Number(index)]?.lineId);
+    const under = Object.hasOwn(LINE_FIELDS, of) ? LINE_FIELDS[of] : null;
+    if (line && under && (under === "quantity" || namesALot(line))) errors.lines = { ...errors.lines, [line.id]: { ...errors.lines?.[line.id], [under]: message } };
     else if (name === "reference") errors.reference = message;
     else errors.form ??= message;
   }

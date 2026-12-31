@@ -72,6 +72,14 @@ class SchemaValidationTest {
       assertTrue(mapped.contains(entity), entity + " is not mapped");
   }
 
+  /** Plan PI15, A-M3: the table of branches is mapped, so the check above covers it. */
+  @Test
+  void branchesAreMappedAndSoValidated() {
+    var mapped =
+        sessions.getMetamodel().getEntities().stream().map(entity -> entity.getName()).toList();
+    assertTrue(mapped.contains("Branch"), "Branch is not mapped");
+  }
+
   @Test
   void aColumnMissingFromTheRunSchemaIsRefused() throws Exception {
     try (Connection c = source.getConnection()) {

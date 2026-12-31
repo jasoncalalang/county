@@ -340,7 +340,21 @@ Keep `V28__branch_keys.sql` unchanged on `main` after a rollback.
 
 ### Rolling back from the payments release
 
-`V30__payments.sql` adds three tables and a key on `sales_order`, so the branches release starts on its schema and ignores them. No statement is needed, before the rollback or
+Payments come in two releases: the first is the ledger in the API, with `V30`, and the second is the screens. **Never release the second's web before the first's API.**
+One release rolls the web and the API out side by side, so deploy the first by itself and look that it is the one that serves, as for the branches release above. Until then the screens
+say "Payments are not available yet, or this record no longer exists. Reload and try again." and record nothing.
+
+**From the second release to the first.** The second changes no schema and no answer of the API, so nothing is lost, no statement is needed, and a dashboard of the second that is still open goes on working.
+The older dashboard cannot record, show or void a payment. An order paid in full by payments shows Paid there, and statements and the sales files count every payment. But:
+
+- **An order paid in part shows Unpaid there, with "Mark paid". Do not press it, also not when the rest comes.** One press marks it paid in full for good: there is no way to take a mark back,
+  what was left is no longer owed, and the rest can no longer be recorded as a payment.
+- Yes to "Was order #12 paid?" at a delivery marks it in the same way, and that dashboard does not show what was paid before a delivery. Answer No: an order that payments cover shows Paid all the same.
+- Money that comes meanwhile: write it down, and record it after rolling forward with the day it came.
+
+A dashboard left open from before the second release shows the same button when the second serves: reload it.
+
+**From either release to the one before payments.** `V30__payments.sql` adds three tables and a key on `sales_order`, so the branches release starts on its schema and ignores them. No statement is needed, before the rollback or
 after rolling forward, and nothing is lost: the payments stay, and count again once this release is back.
 
 - **An order paid by payments shows Unpaid in the release before, with "Mark paid". Do not press it to mend that.** The mark stays for good and wins over the
@@ -348,11 +362,14 @@ after rolling forward, and nothing is lost: the payments stay, and count again o
 - Statements and the sales files made meanwhile count such an order as unpaid. Make them again after rolling forward.
 - Money that comes meanwhile cannot be recorded: write it down, and record it afterwards with the day it came.
 - What that release marks paid, or delivers as paid, stays paid. An order it cancels leaves what was paid for it as the reseller's credit.
+- A dashboard of the second release that is still open says "Payments are not available yet, or this record no longer exists. Reload and try again." when a payment is saved or
+  the payments page is opened. Write down what was typed, then reload: that brings back the older dashboard, whose "Mark paid" is the one not to press.
 
 V30 takes `sales_order` for itself while it builds the key, so requests about orders wait for it. The work itself is short, and nothing is filled, but V30 first waits,
 with no time limit, for every open transaction that has read or written an order, such as a long export or a stuck request, and all requests about orders queue behind it for as long:
 roll it out when nobody is working on orders. It takes no other table by hand, and a test holds it against a
-placement, a reseller's first order, a confirm and a first sign-in. A dashboard left open from before needs no reload: it goes on marking orders paid.
+placement, a reseller's first order, a confirm and a first sign-in. A dashboard left open from before needs no reload
+for the first release: it goes on marking orders paid.
 Keep `V30__payments.sql` unchanged on `main` after a rollback.
 
 ### Backups and restore

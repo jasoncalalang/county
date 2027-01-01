@@ -27,7 +27,8 @@ public class OnlineConnections {
 
   /**
    * Registers an endpoint of county's with the key, then keeps the key and what the endpoint signs
-   * with, in the place of the account before. The key already there registers nothing.
+   * with, in the place of the account before. The key already there registers nothing, unless a
+   * stored value no longer opens.
    */
   public OnlineRecords.Connection connect(String subject, Secret key) {
     var mode = Refusal.within("secretKey", () -> OnlineRules.mode(key));

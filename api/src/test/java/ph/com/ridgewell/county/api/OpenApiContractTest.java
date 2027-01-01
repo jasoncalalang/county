@@ -229,6 +229,23 @@ class OpenApiContractTest {
                     }));
   }
 
+  /** Plan PI17, 3.6 and 3.9: the order page shows the order again with the message of either. */
+  @Test
+  void payingAnOrderOnlineSaysItMayBeRefusedOrUnavailable() {
+    Map<String, Object> responses =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getMap("paths.'/api/order/{token}/orders/{id}/online-payment'.post.responses");
+    for (String status : new String[] {"200", "409", "503"})
+      assertTrue(responses.containsKey(status), status + ": " + responses.keySet());
+  }
+
   /** The operations that answer 204 with no body, as {@code "verb path"}. */
   private static final java.util.List<String> NO_CONTENT =
       java.util.List.of(

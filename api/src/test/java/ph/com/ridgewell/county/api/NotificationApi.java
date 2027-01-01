@@ -100,6 +100,10 @@ final class NotificationApi {
         .getLong("id");
   }
 
+  static Response cancel(String token, long order) {
+    return post(token, "orders/" + order + "/cancel", "{}");
+  }
+
   static Response accept(String token, long quote, UUID key) {
     return post(token, "quotes/" + quote + "/accept", "{\"idempotencyKey\":\"" + key + "\"}");
   }

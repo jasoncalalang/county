@@ -5119,6 +5119,32 @@ paths:
       summary: Offer
       tags:
       - Reseller Payment Resource
+  /api/order/{token}/orders/{id}/online-payment/check:
+    post:
+      description: "Asks PayMongo for a payment that was started, once in a minute\
+        \ at most, and answers as the read does, whatever came of it. Takes no body"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlineOfferView"
+      summary: Check
+      tags:
+      - Reseller Payment Resource
   /api/order/{token}/quotes:
     get:
       parameters:
@@ -5639,6 +5665,33 @@ paths:
         "403":
           description: Not Allowed
       summary: Paid
+      security:
+      - SecurityScheme: []
+  /api/orders/{id}/online-payment/check:
+    post:
+      description: "Asks PayMongo for the payment that the reseller of an order started,\
+        \ and answers the order as it then is. Takes no body"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerOrderView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Check
       security:
       - SecurityScheme: []
   /api/payments/{id}/void:

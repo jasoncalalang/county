@@ -8,6 +8,7 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import ph.com.ridgewell.county.persistence.OnlineCheckout;
+import ph.com.ridgewell.county.persistence.OnlineChecks;
 import ph.com.ridgewell.county.persistence.OnlineOffers;
 
 /** Paying an order online (ADR 0027). Scope comes from the link's token. */
@@ -15,6 +16,7 @@ import ph.com.ridgewell.county.persistence.OnlineOffers;
 @Produces("application/json")
 public class ResellerPaymentResource {
   @Inject OnlineCheckout checkout;
+  @Inject OnlineChecks checks;
   @Inject OnlineOffers offers;
 
   @GET
@@ -31,5 +33,16 @@ public class ResellerPaymentResource {
               + " owes the same. Takes no body")
   public OnlineViews.Checkout start(@PathParam("token") String token, @PathParam("id") long id) {
     return OnlineViews.checkout(checkout.start(token, id));
+  }
+
+  @POST
+  @Path("check")
+  @Operation(
+      description =
+          "Asks PayMongo for a payment that was started, once in a minute at most, and answers as"
+              + " the read does, whatever came of it. Takes no body")
+  public OnlineViews.OnlineOffer check(
+      @PathParam("token") String token, @PathParam("id") long id) {
+    return OnlineViews.offer(checks.byLink(token, id));
   }
 }

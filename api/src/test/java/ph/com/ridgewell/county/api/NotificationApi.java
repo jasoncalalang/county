@@ -71,6 +71,11 @@ final class NotificationApi {
 
   /** Places an order of so many of a product under this key. */
   static Response place(String token, long product, String quantity, UUID key) {
+    return place(token, product, quantity, key, "");
+  }
+
+  /** The same with this note, as JSON writes it. */
+  static Response place(String token, long product, String quantity, UUID key, String note) {
     return post(
         token,
         "orders",
@@ -78,7 +83,9 @@ final class NotificationApi {
             + CatalogFixtures.baseOf(product)
             + ",\"quantity\":"
             + quantity
-            + "}],\"idempotencyKey\":\""
+            + "}],\"note\":\""
+            + note
+            + "\",\"idempotencyKey\":\""
             + key
             + "\"}");
   }

@@ -2,8 +2,12 @@ package ph.com.ridgewell.county.api;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import javax.sql.DataSource;
 
 /** What became of the emails of a business, as stored (plan PI19, PR B). */
@@ -22,6 +26,35 @@ final class EmailFixtures {
           c,
           "UPDATE email_delivery SET state = 'skipped', closed_at = now() WHERE closed_at IS NULL");
     }
+  }
+
+  /** What Google says the address of a user is, as county last saw it. */
+  static void address(Connection c, long user, String address) throws SQLException {
+    TestSql.execute(c, "UPDATE app_user SET email = ? WHERE id = ?", address, user);
+  }
+
+  /** The owner of a business has this address and wants email since this moment; their user id. */
+  static long owner(Connection c, PaymentShop s, String address, Instant since)
+      throws SQLException {
+    long owner = s.owner(c);
+    address(c, owner, address);
+    NotificationFixtures.wantsEmail(c, s.tenant(), owner, since);
+    return owner;
+  }
+
+  /** Somebody with this address joins a business a day before this moment; their user id. */
+  static long staff(Connection c, PaymentShop s, String address, Instant now)
+      throws SQLException {
+    long user = TestOwners.addStaff(c, s.tenant(), "email-staff-" + UUID.randomUUID());
+    address(c, user, address);
+    joined(c, user, now.minus(Duration.ofDays(1)));
+    return user;
+  }
+
+  /** A staff member joined at this moment. */
+  static void joined(Connection c, long user, Instant at) throws SQLException {
+    TestSql.execute(
+        c, "UPDATE staff_member SET joined_at = ? WHERE user_id = ?", Timestamp.from(at), user);
   }
 
   /** How many of the notifications of a business wait to be seen to. */

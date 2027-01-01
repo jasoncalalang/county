@@ -119,10 +119,10 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
     slow.countDown();
   }
 
-  /** Waits until nobody is connected or it took an email, for five seconds at most. */
+  /** Waits until nobody is connected, for five seconds at most. */
   public void settle() throws InterruptedException {
     long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-    while (!open.isEmpty() && taken.isEmpty() && System.nanoTime() < until) Thread.sleep(20);
+    while (!open.isEmpty() && System.nanoTime() < until) Thread.sleep(20);
   }
 
   /** How many are connected. */

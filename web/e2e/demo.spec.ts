@@ -10568,3 +10568,14 @@ test("the first load says Loading to a screen reader, and to nobody once the pag
   await expect(page.getByRole("heading", { name: "No orders yet" })).toBeVisible();
   await expect(loading).toHaveCount(0);
 });
+
+// Next streams a page with an id in its address into a hidden element, and takes what is in it from there. Read under
+// the shell, the address left the shell of the server there beside the one that is drawn, with its links and its main.
+test("a page with an id in its address is in the document once", async ({ browser, baseURL, request }) => {
+  const { orderId } = await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByRole("heading", { name: "Order #1" })).toBeVisible();
+  await expect(page.locator("main")).toHaveCount(1);
+  await expect(page.locator("nav")).toHaveCount(1);
+});

@@ -1,0 +1,498 @@
+# Plan: notifications
+
+Date: 2027-01-01. Work item: `PI19`, parity increment 19 of
+`county-architecture/design/2026-12-01-itemcount-parity-roadmap.md` (ADR 0020), roadmap row 19:
+"In-app and email first; SMS second, without links" (M; "an ADR for SMS (PD8 decided)"). Governing:
+ADR 0021 PD8 (accepted), 0022 (levels; the stored email), 0024 Decision 8 (staff are not bound to a
+branch), 0027 Decisions 6, 8 and 9 (sealing, outbound calls, no scheduler), 0009 (expand-only), 0011
+(deployment secrets), 0013 and 0015 (locks), 0004 (no realtime; live updates are increment 20).
+Evidence, not instructions: `research/2027-01-01-notifications-research.md` in county-architecture.
+
+**Written against `main` at `b1b1c35`** (migrations to V33; 55 `MEMBER` and 65 `OWNER` operations). The
+code was read, not built. **Nothing was tried against Semaphore or an SMTP server, and nothing in this
+plan needs an account, a key, a domain or a call**: every test runs on a fake of ours or on the
+mailer's mock. Section 6.3 lists what stays unproven.
+
+**This item needs ADR 0028 accepted before PR A merges.** The draft, status proposed, decided by Claude
+under Jason's delegation of 2026-12-30, is `adr/0028-notifications.md` on branch `adr-0028` of
+county-architecture. One ADR covers email and texts; its Part C is the ADR for SMS that ADR 0020 and
+PD8 ask for. Where this plan and the ADR differ, the ADR is right.
+
+**What the code says that the brief did not.**
+
+- The playbook has no `PI19` row (and none for 18). PR A's docs commit adds it (section 7).
+- Placing an order writes no `order_event`: only `OrderActions` does. `order_event` also has no quote,
+  no delivery report and no payment, and a trigger makes it append-only. So the dashboard's list cannot
+  be read from stored events; it is a table of its own (6.1, 2).
+- `AGENTS.md` and ADR 0022 say the stored email is a description, read only to withdraw a removed
+  member's invitations. Mailing it is a new use: ADR 0028, Decision 6, changes that sentence, and PR B
+  changes the line of `AGENTS.md`.
+- `NoLoggingTest` and ADR 0027 allow exactly one class that logs. PR B adds a second (ADR 0028, 24).
+- `SecretResealing` reads `payment_connection` only. Without its twin a changed sealing key would
+  strand every Semaphore key (3.6).
+- The roadmap says "2 PRs". This plan has five, because the screens wait for the restyling.
+
+**Five pull requests**, each leaving `main` working and each safe to release alone, in this order.
+
+| PR | Branch | Scope | Migrations | Cycles |
+|---|---|---|---|---|
+| A | `pi19-notifications-a` | The events and a member's list, count and read mark, in the API | V34, V35 | about 12 |
+| B | `pi19-notifications-b` | Email: the switch, the outbox, the timer, SMTP settings, in the API and the chart | V36 | about 16 |
+| C | `pi19-notifications-c` | Texts: the Semaphore connection, a reseller's switch, sending, the owner's list, in the API | V37, V38, V39 | about 20 |
+| D | `pi19-notifications-d` | Screens of A and B | none | about 5 |
+| E | `pi19-notifications-e` | Screens of C | none | about 5 |
+
+D is never released before B, E never before C. D and E touch the shell, Settings and the reseller's
+row, which are being restyled: build them last, on `main` as it then is.
+
+## 1. Scope and non-goals
+
+In scope, from the roadmap row and PD8:
+
+- "In-app": a list in the dashboard of what the other side did, unread until a member marks it, read
+  by the existing 30 second poll.
+- "email first": a member may have those events mailed to the address of their own Google account.
+- "SMS second, without links": "A wholesaler turns it on by connecting their own Semaphore account";
+  "Each reseller has an on/off switch, off until the wholesaler turns it on ... county records who
+  changed it and when"; "Texts are about that reseller's own orders and nothing else"; "A text never
+  contains a link, a token or a shortened URL"; "Texts go out only between 07:00 and 21:00 Manila
+  time".
+- The PI17 row of `docs/agent-playbook.md` and the Payments row of `docs/gap-analysis-vs-itemcount.md`
+  say PR C is under review; it is merged as county #74. Fixed in PR A's docs commit.
+
+Non-goals (YAGNI): live updates, push or a stream (increment 20); a notification for what a member did;
+for a quote sent or cancelled, a report resolved, a payment recorded by hand, low stock, an expiring
+lot or a purchase order; a switch for each kind; a digest; an email address that is typed; email to
+resellers or suppliers; mailing a staff invitation (ADR 0022 allows it; ADR 0028 does not build it);
+HTML mail; one-click unsubscribe; a named email provider or its HTTP API; texts to members; texts for a
+placement, a delivery or a payment; promotion of any kind; reading a text's status or the account's
+credit; retrying a text; a second gateway or an abstraction over gateways; a sender name or key for
+each branch; switching texts off when a mobile number is edited; deleting old rows; an operation under
+a reseller's link; `quarkus-scheduler`; rate limiting in the API; feature flags.
+
+## 2. Threat model
+
+**Assets.** A member's email address; a reseller's mobile number and order link; the wholesaler's
+Semaphore key and the credit it spends; the deployment's SMTP password and sealing key; a business's
+events.
+
+**Actors.** Owner; staff member; removed staff member; reseller holding a link; anonymous caller;
+owner or staff of another tenant; the SMTP server and Semaphore, which are slow, down or unclear.
+
+**Entry points.** A: `GET /notifications`, `GET /notifications/count`, `POST /notifications/read`, and
+the six existing actions that now write a row. B: `GET` and `PUT /notifications/settings`, the timer,
+SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` and `/stop`,
+`GET /sms-messages`, the timer, county's two calls to Semaphore. The deployment's settings.
+
+| # | Abuse case | Control | Tests |
+|---|---|---|---|
+| T1 | Another tenant's member reads, counts or marks this tenant's notifications, or uses its cursor or an id of its rows | Tenant from the credential; no operation takes a tenant or a row's id but `upTo`, which is cut to the caller's own newest row; a cursor is an id filtered by tenant | A-I1 |
+| T2 | Another tenant reads the connection or the texts, or switches a reseller of this one | The same; 404 for the reseller | C-I1 |
+| T3 | An event of tenant B mails or texts someone of tenant A | Recipients are read by the row's `tenant_id`; composite keys keep a row in its tenant | A-S1, B-I1, C-I1 |
+| T4 | A reseller makes email without end by placing and cancelling | The first 10 events of a reseller in a Manila day make email, judged from the rows themselves, so nothing can be raced; the rest are in the list only. Requests are the edge's to limit | B-L1 |
+| T5 | A reseller makes the wholesaler pay for texts | No action of a link queues a text: only a member's confirm and a member's cancel do. The first 6 texts of a reseller in a Manila day go | C-Q1, C-O5 |
+| T6 | A reseller's name or note carries CR LF and a header, markup, or an address, into a mail | A mail is built from a kind, numbers, a date and the deployment's own address: no typed text. Plain text only. One recipient, whose stored address must have one `@`, no space and no control character | B-D1, B-N1, B-A1 |
+| T7 | A business's name reads as a domain or a link in a text, is not GSM 7, starts with "TEST", or makes the text two credits | `SmsText` keeps letters, digits, spaces and `& ' -` of the name, 30 at most; every text begins with "Order"; the finished text is refused unless it is GSM 7, at most 160 long and free of anything shaped like an address | C-D1, C-O3 |
+| T8 | A mobile number, a member's address or an order link in a log, an error or an answer | The tables hold ids; no view of a text has the number or the words; the two classes that log take numbers and enums; failures of a call carry a kind only; the mock mailer's own log is silenced | B-G1, C-L1, C-X1 |
+| T9 | A removed staff member keeps getting mail; one who joins again gets it unasked | Recipients are read when a message is sent, and again before each try: a member now, whose switch was set after they last joined | B-F2, B-F3 |
+| T10 | A staff member connects Semaphore, reads the connection or the texts, or turns a reseller's texts on | `@Requires(OWNER)`: 403 before the body is read. Stop is `MEMBER` by decision (6.1, 17) | C-Z1 |
+| T11 | A member sets another member's email switch, or mail goes to a typed address | The switch has no user in its request; the address is the caller's stored one | B-P1, B-I1 |
+| T12 | A removed staff member, a link's token as bearer, or no credential, on any new operation | 404, 401, 401 | A-Z1, B-Z1, C-Z1 |
+| T13 | The Semaphore key is returned, audited, logged, or read from a failure | `Secret`; sealed before it is stored, for its own row; in no view, result or audit change; `SemaphoreFailure` holds a kind, never an address, a body or a cause. Only the read at connecting has the key in its address | C-S1, C-X1, C-N1 |
+| T14 | A sealed key copied to another row or tenant; a sealing key changed | Authenticated with the tenant, the row's `ref` and the purpose; the start seals `sms_connection` again too | C-S1 |
+| T15 | A bad key or sender name: blank, too long, other characters, one Semaphore does not accept | 422 on `apiKey` or `senderName`, which repeats nothing; nothing stored | C-V1, C-C1 |
+| T16 | A message goes out for an event whose transaction rolled back | The row is written by the event's own transaction, with no commit of its own; only the timer sends | A-T1, A-X1 |
+| T17 | A replay of a placement, an acceptance or a report makes a second notification | The replay path returns before the writer | A-E7 |
+| T18 | Two replicas, or two rounds at once, send one message twice | A row is claimed with `FOR UPDATE SKIP LOCKED` and marked in a transaction of its own before the call | B-C1, C-O6 |
+| T19 | A crash between the call and the record; an answer that is unclear | Email: begun again after 10 minutes, so it may double. Text: never begun again; it reads "not known". Only a 2xx with an id and a status that is not failed is "sent" | B-R2, C-O4, C-N1 |
+| T20 | The provider is slow or down and an order waits or fails | No request calls a provider but connecting. A deadline on the whole exchange; no class that calls out has a transaction; a failed round leaves the API serving | B-R1, B-X1, C-X1, B-K1 |
+| T21 | A text at night, very late, or of an order that changed meanwhile; to a reseller switched off or blocked since; after disconnecting | Held until 07:00; dropped 18 hours after its event; every condition is read again as it is claimed | C-O2, C-O3 |
+| T22 | county is made to call another host | Both hosts are configuration with a fixed default; no redirect is followed | C-N1 |
+| T23 | No SMTP settings; no sealing key | Email: `emailAvailable: false`, the switch refuses 503, nothing is queued. Texts: `available: false`, `PUT` refuses 503 | B-U1, C-U1 |
+| T24 | A mail without TLS; an SMTP password in the repository or a value of the chart | `start-tls=REQUIRED` is fixed; the chart names a Secret made outside it | B-H1 |
+| T25 | The release before runs on the new schema, or a migration deadlocks with a request | Expand-only; each file names one busy table | A-M1, B-M1, C-M1 |
+| T26 | Old events are mailed when B is first released, or when SMTP is first set | An event older than 24 hours makes no email; without SMTP a row is closed unsent | B-U1, B-R1 |
+
+## 3. Design
+
+### 3.1 Rules (`domain`, pure)
+
+- `NotificationRules` (A): `enum Kind implements Wire { ORDER_PLACED, ORDER_CANCELLED, QUOTE_ACCEPTED,
+  QUOTE_DECLINED, DISCREPANCY_REPORTED, PAID_ONLINE }`; `SHOWN` 30 days; `UNREAD_MOST` 100.
+  B adds `EMAIL_EVENTS_A_DAY` 10; `EMAIL_WORTH` 24 hours; `EMAIL_STALE` 10 minutes; `MAIL_DEADLINE`
+  10 seconds; `ROUND` 20 rows; `retryAfter(tries)`: 1, 5, 25 minutes, then 2 hours; `enum EmailState
+  { PENDING, SENDING, SENT, SKIPPED }`; `mailable(address)`.
+- `NotificationRecords` (A): `Notification(id, kind, at, orderId, orderNumber, quoteId, quoteNumber,
+  resellerId, resellerName, branchId, unread)`; `Unread(count)`; B: `Setting(email, emailAvailable)`.
+- `NotificationLetters` (B): `letter(kind, number, deliveryDate, id, publicUrl)` → `Letter(subject,
+  text)`. Six constant sentences, e.g. subject "New order 12", text "A reseller placed order 12, for
+  delivery on 2027-01-05." then the dashboard's address of the order or quote, then "You get this
+  because email is on for you in county. Turn it off: <publicUrl>/notifications". Nothing else varies.
+- `SmsRules` (C): `enum Kind { CONFIRMED, CANCELLED }`; `enum State { PENDING, SENDING, SENT, FAILED,
+  UNKNOWN, SKIPPED }`; `enum Reason { SWITCHED_OFF, BLOCKED, NOT_CONNECTED, OVERTAKEN, EXPIRED, LIMIT,
+  NO_NUMBER, REFUSED_TEXT }`; open from 07:00, closed from 21:00, Manila; `dueAt(at)`; `WORTH` 18
+  hours; `A_DAY` 6; `KEY` `[A-Za-z0-9]{8,100}`; `SENDER` `[A-Za-z0-9]{1,11}`; `DEADLINE` 8 seconds;
+  `ANSWER_MAX` 65,536; `number(stored)`: `+639XXXXXXXXX` → `639XXXXXXXXX`, else none.
+- `SmsText` (C): `confirmed(business, orderNumber, deliveryDate, total)` → "Order 12 from Rosa's
+  Bakery is confirmed for delivery on Tue, Jan 5. Total P1,200.00."; `cancelled(business, orderNumber)`
+  → "Order 12 from Rosa's Bakery was cancelled by the supplier."; `name(business)`: the kept
+  characters, runs of space made one, 30 at most, "your supplier" when nothing is left;
+  `sendable(text)`: GSM 7 basic set, 160 at most, no `[A-Za-z]\.[A-Za-z]`, no `//`, no `www`, no `@`,
+  not starting with "test" in any case.
+- `Audit.Action` (C): `SMS_CONNECTED`, `SMS_DISCONNECTED` (settings), `RESELLER_SMS_STARTED`,
+  `RESELLER_SMS_STOPPED` (resellers). The changes name the sender name and nothing of the key.
+
+### 3.2 Schema
+
+Six files, each its own transaction and each naming one busy table, so that none holds one while it
+waits for another (SF5; V32 and V33 are split for the same reason). All are expand-only and write no
+row. Each header says what it locks and why. Read from the code, not run: the `M` tests hold each
+file's locks against a placement, an acceptance, a decline, a confirm and a first sign-in, and the
+builder changes a file if its test says so.
+
+- **A, `V34__notifications.sql`.** `notification (id, tenant_id, branch_id, reseller_id, kind
+  VARCHAR(24) CHECK (one of the six), order_id NULL, quote_id NULL, at, dispatched_at NULL, UNIQUE
+  (tenant_id, id), FOREIGN KEY (tenant_id, reseller_id, order_id) → sales_order, CHECK (which of the
+  two ids each kind has))`; indexes on `(tenant_id, id)` and on `(id) WHERE dispatched_at IS NULL`.
+  `notification_read (tenant_id, user_id, read_to BIGINT, PRIMARY KEY (tenant_id, user_id))`, with no
+  key to another table: it is an id and a number. `dispatched_at` is B's mark; A writes it never.
+- **A, `V35__notification_quotes.sql`.** `FOREIGN KEY (tenant_id, quote_id) → quote`.
+- **B, `V36__notification_emails.sql`.** `notification_setting (tenant_id, user_id, email BOOLEAN,
+  changed_at, PRIMARY KEY (tenant_id, user_id))`; `email_delivery (id, tenant_id, notification_id,
+  user_id, state VARCHAR(8) CHECK, tries INT, not_before, claimed_at NULL, closed_at NULL, UNIQUE
+  (notification_id, user_id), FOREIGN KEY (tenant_id, notification_id) → notification)`. Neither holds
+  an address. They name `notification`, which only this item writes.
+- **C, `V37__sms_connections.sql`.** `sms_connection (id, tenant_id → business, ref VARCHAR(22) UNIQUE,
+  key_sealed TEXT NULL, sender_name VARCHAR(11) NULL, connected_at, ended_at NULL, CHECK ((ended_at IS
+  NULL) = (key_sealed IS NOT NULL)))`; a unique index on `(tenant_id) WHERE ended_at IS NULL`. As V32.
+- **C, `V38__reseller_sms.sql`.** `ALTER TABLE reseller ADD COLUMN sms BOOLEAN NOT NULL DEFAULT
+  false`. Alone in its file: it takes `reseller` for itself. The release before inserts without it.
+- **C, `V39__sms_messages.sql`.** `sms_message (id, tenant_id, reseller_id, order_id, kind VARCHAR(9)
+  CHECK, state VARCHAR(8) CHECK, reason VARCHAR(13) NULL CHECK, at, not_before, claimed_at NULL,
+  provider_ref VARCHAR(40) NULL, UNIQUE (tenant_id, id), FOREIGN KEY (tenant_id, reseller_id,
+  order_id) → sales_order)`; an index on `(not_before) WHERE state = 'pending'` and on `(tenant_id,
+  id)`. It holds no number and no words.
+
+### 3.3 PR A: events and the list (`persistence`, `api`)
+
+- `Notices` (new): one method for each kind, `placed`, `cancelled`, `accepted`, `declined`, `reported`,
+  `paidOnline`. Each inserts one row from the entities the caller holds and the time the caller read.
+  No `@Transactional`, no lock, no read, no collaborator.
+- Call sites, one line and one injected field each: `Orders.place` (not on a replay);
+  `OrderActions.cancelByReseller`; `Discrepancies.fileByReseller` (not on a replay);
+  `OnlineArrivals.arrived` (live, when it wrote the payment); and the reseller's two answers to a
+  quote, accept (not on a replay; one row, `QUOTE_ACCEPTED`, with the order) and decline.
+- **Split instead of grown:** `Quotes` (332 lines) loses `accept`, `decline` and `Acceptance` to a new
+  `QuoteAnswers`, in a `refactor:` commit before the first cycle that touches them; its tests do not
+  change. `Views` (926), `Results` (653) and `Inputs` (556) get nothing: the new records are in
+  `NotificationRecords`, `NotificationViews`, `NotificationInputs` and their `Sms` twins.
+  `Discrepancies` (333) gains the one line and the field; filing and resolving share its private
+  helpers, and taking them apart is not this item.
+- `NotificationLists`: `page(subject, after, limit)`, newest first by id, within `SHOWN` of the clock,
+  joined to the order, the quote and the reseller inside the tenant; `unread(subject)`: rows above the
+  caller's mark within `SHOWN`, counted to `UNREAD_MOST`. `Paging.NotificationKey(id)`; `Cursors`
+  gains its codec.
+- `NotificationMarks.read(subject, upTo)`: one parameterised upsert, `read_to = GREATEST(read_to,
+  LEAST(upTo, the tenant's newest id))`. Safe to send again, so it takes no idempotency key.
+- `OwnerNotificationResource` (new), all `MEMBER`: `GET /notifications?limit=&after=` →
+  `NotificationPageView`; `GET /notifications/count` → `{unread}`; `POST /notifications/read {upTo}`
+  → 204. `AuditTable`: the mark is not recorded, "a member's own mark".
+
+### 3.4 PR B: email
+
+- `mail` (new package; imports `domain` only; `PackageDependencyTest` gains its row; only
+  `persistence` imports it). `Mailbox`: `available()` is whether `county.mail.from` is set; `send(to,
+  letter)` builds one plain-text mail for one recipient and waits `MAIL_DEADLINE` for the reactive
+  mailer; any failure is `MailFailure`, which holds nothing. It is the only code that names
+  `io.quarkus.mailer`.
+- **New runtime dependency: `io.quarkus:quarkus-mailer`**, version from the platform BOM already
+  pinned (3.40.1.2). Why: the JDK has no SMTP client, a hand-written one would be security code of our
+  own, and a provider's HTTP API binds county to a provider that only Jason can choose. The PR's text
+  says so and records the advisory check of it and of `vertx-mail-client` (6.3).
+- `application.properties`: `county.mail.from=${COUNTY_MAIL_FROM:}`; `quarkus.mailer.from` the same;
+  host, port, username and password from `COUNTY_MAIL_*`; `quarkus.mailer.start-tls=REQUIRED`; the
+  mock's logger off, so a test's mail is not printed; `county.dispatch.every=30S`, `%test` `off`.
+- `NotificationSettings`: `of(subject)`, `set(subject, email)`; turning on without SMTP is
+  `Refusal.unavailable`. `changed_at` is written on every set.
+- The round, four classes, none growing another:
+  - `EmailFanOut.next()` (`@Transactional`): takes the oldest row with `dispatched_at IS NULL` by
+    `FOR UPDATE SKIP LOCKED`; when SMTP is set, the event is younger than `EMAIL_WORTH` and fewer than
+    `EMAIL_EVENTS_A_DAY` rows of its reseller precede it in its Manila day, inserts a `pending`
+    delivery for each recipient; sets `dispatched_at`. Recipients: the owner, and each `staff_member`,
+    whose setting is on and, for staff, `changed_at >= joined_at`.
+  - `EmailOutbox` (`@Transactional` each): `claim(now)` takes a delivery that is `pending` and due, or
+    `sending` for longer than `EMAIL_STALE`, by `FOR UPDATE SKIP LOCKED`; closes it `skipped` when the
+    user is no longer such a recipient, the address is not `mailable` or the event is too old; else
+    marks it `sending` and returns the address and the letter's facts. `sent(id)`; `failed(id, now)`
+    sets `pending`, `tries + 1` and `not_before`.
+  - `EmailRound.run()`: no transaction. Up to `ROUND` fan-outs, then up to `ROUND` claims, each sent
+    through `Mailbox` and recorded. Returns how many failed.
+  - `DispatchTimer`: observes `StartupEvent`; one daemon thread of a `ScheduledExecutorService` runs
+    each round with a fixed delay of `county.dispatch.every`, catches everything, and tells
+    `DispatchLog` when a round failed or left messages unsent; stops on `ShutdownEvent`. It reads no
+    clock. Tests call the rounds themselves.
+- `DispatchLog` (new, the second class that logs): `unsent(Channel, int)`, `broke(Channel)`.
+  `NoLoggingTest` lists two files and holds both to numbers and enums.
+- `OwnerNotificationResource` gains `GET` and `PUT /notifications/settings` (`MEMBER`), answering
+  `{email, emailAvailable}`. `AuditTable`: not recorded, "a member's own preference".
+- Chart: `secrets.mail` names a Secret with `host`, `port`, `username`, `password`, `from`; empty by
+  default, and then no variable is rendered. `deploy/README.md` says what Jason sets up (6.2).
+
+### 3.5 PR C: texts
+
+- `outbound` (new package): `BoundedBody` moves here from `paymongo` and becomes public, in a
+  `refactor:` commit; both clients use it. The few lines of the deadline are written a second time
+  and are abstracted on a third.
+- `semaphore` (new package; imports `domain` and `outbound` only). `SemaphoreClient`, built as
+  `PayMongoClient` is: no redirect, 3 s to connect, `DEADLINE` on the whole exchange, `ANSWER_MAX`.
+  `account(key)` (`GET /api/v4/account?apikey=`) → accepted, or `SemaphoreFailure` of kind
+  `KEY_REFUSED` (401, 403, or a 200 with no numeric `account_id`) or `UNAVAILABLE` (all else).
+  `send(key, sender, number, text)` (`POST /api/v4/messages`, a form body; `sendername` only when one
+  is stored) → `Receipt(SENT, ref)` for a 2xx whose first object has a `message_id` of digits and a
+  status, in any case, of queued, pending or sent; `FAILED` for failed or refunded; `UNKNOWN` for
+  everything else, a refused connection included. Nothing else of the answer is read.
+  `county.semaphore.api-url`, default `https://api.semaphore.co`; `%test` a closed port.
+- `SmsConnections` (no transaction): the form of the key and the sender name, then `account(key)`,
+  then `SmsConnectionStore.replace` under the business, for writing, as `OnlineConnectionStore` does:
+  it ends the row in use, erasing its key, and adds one with a new `ref`. `disconnect`. `of(subject)`
+  → `Connection(available, connected, senderName, connectedAt)`. Every `PUT` reads the account.
+- `SecretBox.Purpose` gains `SMS`; the place is the tenant, the `ref` and that purpose.
+  `SmsResealing` (new) does for `sms_connection` what `SecretResealing` does for `payment_connection`,
+  and `SecretRotation` adds the two counts.
+- `ResellerTexts`: `start(subject, id)`, `stop(subject, id)`: the reseller for writing, the flag, the
+  audit entry; one already so changes and records nothing. `Results.Reseller` and `ResellerView` gain
+  `sms` (one field each; the lists that build them read it).
+- `SmsQueue`: `confirmed(order, at)`, `cancelled(order, at)`: when the order's reseller has `sms` and
+  the business has a connection, inserts a `pending` row with `not_before = dueAt(at)`. Two reads by
+  key, no lock. Called by `OrderActions.confirm` and `cancelByOwner`, one line each.
+- `SmsOutbox` (`@Transactional` each): `claim(now)` takes a due `pending` row by `FOR UPDATE SKIP
+  LOCKED`. When the window is closed it moves `not_before` to the next 07:00. It closes the row
+  `skipped` with its reason when: the event is older than `WORTH`; the reseller is off or blocked; no
+  connection, or its key does not open; a confirmed order is no longer confirmed; `A_DAY` rows of the
+  reseller precede it in its Manila day; the stored number has no form; the text is not `sendable`.
+  Else it marks the row `sending` and returns the key, the sender name, the number and the text.
+  `record(id, receipt)` writes `sent` with the id, `failed` or `unknown`. Nothing takes a `sending`
+  row again.
+- `SmsRound.run()`: no transaction; up to `ROUND` claims. `DispatchTimer` runs it on a thread of its
+  own, so a dead SMTP server does not hold a text.
+- `SmsLists.page(subject, after, limit)`: newest first; a row `sending` reads as unknown. States on
+  the wire: `waiting`, `sent`, `failed`, `unknown`, `not_sent` with its reason.
+- `OwnerSmsResource` (new): `GET`, `PUT {apiKey, senderName?}`, `DELETE /settings/sms` and
+  `GET /sms-messages?limit=&after=` (`OWNER`); `POST /resellers/{id}/sms/start` (`OWNER`) and
+  `/stop` (`MEMBER`). `SmsViews`, `SmsInputs` (`apiKey` through `SecretDeserializer`).
+
+### 3.6 Locks (`api/README.md`; ADR 0028, Consequences)
+
+No canonical lock is added to any order path: an event's transaction gains one insert, and a confirm
+or a cancel two reads by key and one insert, after its last lock. `ResellerTexts` takes the reseller
+alone; `SmsConnectionStore` and `SmsResealing` the business alone. The lock note gains target 6:
+`notification`, `email_delivery` and `sms_message` are taken only by the rounds, one row at a time,
+as the only lock of their transaction, with `SKIP LOCKED`: nothing waits for one. No lock and no
+transaction is held during a call to SMTP or Semaphore.
+
+### 3.7 OpenAPI, pinned tables and counts
+
+`contract/openapi.yaml` changes in A, B and C. `AccessTable`: A adds 3 `MEMBER` (58); B adds 2 (60); C
+adds 1 `MEMBER` and 5 `OWNER` (61 and 70). `AuditTable`: two rows with a reason (A, B); four with
+their actions (C). `AGENTS.md`: B rewrites the sentence on the stored email and on the one logger.
+`ReportWordingTest` covers the new sources: no mail or text says "invoice" or "receipt".
+
+### 3.8 Web (D and E; logic in `web/lib`, pages only wire and render)
+
+- D: `lib/dashboard/notifications.ts`: the sentence and the address for each kind, "99+", the newest
+  id to mark, the switch's states. `notifications/page.tsx`: the list by `useLoad` and `load-more`,
+  "Mark all as read", and "Email me" with the address from `GET /me` or "Email is not set up on this
+  server". The shell gains one link with the count, read in the poll it already has.
+  `web/e2e/fake-notifications.mjs`; `web/e2e-real/notifications.spec.ts`, which has no SMTP and so
+  sees "not set up".
+- E: `lib/dashboard/sms.ts`: the form's checks, what each state and reason says. "Text messages" on
+  Settings (owner): connect, replace, disconnect, and the list. A reseller's row: "Texts on" for the
+  owner, "Stop texts" for every member. `web/e2e/fake-sms.mjs`; `web/e2e-real/semaphore-fake.mjs` and
+  `sms.spec.ts`.
+- Names typed by a reseller are rendered as text by React; no `dangerouslySetInnerHTML`.
+
+### 3.9 Version skew, rollback and release order
+
+The ADR, then A, B, C, D, E. After a rollback the release before ignores the new tables and column;
+rows written meanwhile wait, and T26 bounds what is then sent. A's pods beside B's:
+A's rows have no `dispatched_at` and B's round takes them. SMTP settings may be given to the
+deployment at any release from B on, and a Semaphore key typed from C on.
+
+## 4. Test list
+
+`ApiTest` classes are `@QuarkusTest` against Postgres with `TestClock`; `FakeSemaphore` is a server of
+ours as `FakePayMongo` is; email uses the mailer's `MockMailbox`. Each entry fails first on its
+assertion, against a stub that throws `UnsupportedOperationException` or returns nothing; where it
+fails otherwise, the entry says so. An isolation (`I`), access (`Z`) or input (`V`) entry is written
+in the `test:` commit of each operation it is about, so it fails with that operation's own test;
+section 5 names the cycle in which the last of it lands.
+
+### PR A
+
+| # | Behaviour | Class | Fails first because |
+|---|---|---|---|
+| A-R1 | The six kinds, their wire names, and 30 days back from a clock | `NotificationRulesTest` | the enum has no values |
+| A-M1 | V34 and V35 add, change no older row, and the release before still places, accepts and confirms; each file waits for, and does not deadlock with, a placement, an acceptance, a decline and a confirm | `NotificationMigrationTest` | no file |
+| A-S1 | The schema refuses an unknown kind, a kind with the wrong ids, and another tenant's order or quote | `NotificationSchemaTest` | no table |
+| A-E1 | A placement through a link writes one `order_placed` with the order, reseller and branch | `NotificationEventApiTest` | the list is empty |
+| A-E2 | A reseller's cancel writes `order_cancelled` | same | empty |
+| A-E3 | An acceptance writes one row, `quote_accepted`, with quote and order | same | empty |
+| A-E4 | A decline writes `quote_declined` | same | empty |
+| A-E5 | A reseller's report writes `discrepancy_reported` | same | empty |
+| A-E6 | A live online payment writes `paid_online` | same | empty |
+| A-E7 | Nothing is written by: a member's confirm, cancel, deliver or report; a replay of a placement, an acceptance or a report; a refused placement; a test-mode payment | same | passes at once against the stubs; it is committed with A-E1 and pins each later cycle |
+| A-T1 | A row written in a transaction that rolls back is gone | `NotificationRollbackTest` | stub |
+| A-L1 | The list: newest first, number, reseller's name, branch, `unread`; a second page by cursor; nothing older than 30 days | `NotificationListApiTest` | 404: no operation |
+| A-L2 | The count, and 100 for more | same | 404 |
+| A-K1 | Marking up to an id makes those read; a lower id afterwards changes nothing; an id above the newest marks only what exists | `NotificationReadApiTest` | 404 |
+| A-V1 | `upTo` missing, 0, negative, not a number: 422 on `upTo`; `limit` and `after` as every list | `NotificationInputApiTest` | 404 |
+| A-I1 | Tenant B lists none of A's, counts 0, and its mark, with A's id or A's cursor, changes nothing of A | `NotificationIsolationTest` | 404 |
+| A-Z1 | Staff may call all three; removed staff 404; a link's token 401; none 401; `AccessTable` and `AuditTable` have the rows | `StaffAccessApiTest`, `AuditCoverageTest` | the tables lack the rows |
+| A-X1 | `Notices` has no `@Transactional`, no lock mode and no injected field | `NotificationStructureTest` | the stub is written with the annotation |
+
+### PR B
+
+| # | Behaviour | Class | Fails first because |
+|---|---|---|---|
+| B-D1 | Each kind's subject and text, exactly; no CR or LF in a subject; only the number, date, id and address vary | `NotificationLettersTest` | stub |
+| B-M1 | V36 adds; the release before still writes events | `NotificationMigrationTest` | no file |
+| B-P1 | Off at first; `PUT` turns it on for the caller only; `GET` says so | `NotificationSettingApiTest` | 404 |
+| B-V1 | `email` missing or not a boolean: 422 on `email` | same | 404 |
+| B-U1 | Without SMTP: `emailAvailable` false, `PUT true` 503, a round closes the event with no delivery | `EmailUnavailableApiTest` | 404 |
+| B-F1 | With the switch on, a round sends the owner and a staff member one mail each, to their stored address, with the letter of B-D1; a member with it off gets none | `EmailRoundApiTest` | the mailbox is empty |
+| B-F2 | A removed staff member gets none; one who joined again with the old setting gets none until they set it again | same | a mail is there |
+| B-F3 | Removed between the fan-out and the sending: `skipped`, nothing sent | same | a mail is there |
+| B-A1 | A stored address that is null, has a space, two `@` or a line break: `skipped` | same, `NotificationRulesTest` | stub |
+| B-N1 | A reseller named `Rosa\r\nBcc: x@example.com` with a note of markup: the mail has one recipient, no such header, and neither text | same | passes once B-F1 is green; it is the pin of T6 and is committed with B-F1's test |
+| B-L1 | The 11th event of a reseller in a Manila day makes no mail; the first after midnight Manila does | `EmailLimitApiTest` | a mail is there |
+| B-R1 | SMTP refuses: the delivery stays `pending` with one more try and the wait of `retryAfter`; an event older than 24 hours is closed unsent | `EmailFailureApiTest` (profile: a closed port, no mock) | stub |
+| B-R2 | A delivery left `sending` 11 minutes ago is sent; one left 9 minutes ago is not | `EmailRoundApiTest` | stub |
+| B-C1 | Two rounds at once over one event: one mail for each recipient | `EmailConcurrencyTest` | two mails |
+| B-I1 | An event of tenant B mails no member of A; the switch has no way to name another user | `NotificationIsolationTest` | stub |
+| B-Z1 | Staff may call both; removed 404; link 401; none 401; the tables have the rows | `StaffAccessApiTest`, `AuditCoverageTest` | rows missing |
+| B-G1 | Two files log, both take numbers and enums only; a round over a failing server writes one line with a count; no record of any logger holds the address or the reseller's name | `NoLoggingTest`, `DispatchLogTest`, `PersonalDataLoggingTest` | one file is listed |
+| B-K1 | The timer runs a round again after one that threw, and not after shutdown | `DispatchTimerTest` | stub |
+| B-X1 | No round and no `Mailbox` has `@Transactional`; `mail` imports `domain` only; only `persistence` imports `mail`; only `Mailbox` names the mailer | `NotificationStructureTest`, `PackageDependencyTest` | no row |
+| B-H1 | `secrets.mail` renders the five variables from the Secret; empty renders none | `deploy/tests/test_chart.py` | not rendered |
+
+### PR C
+
+| # | Behaviour | Class | Fails first because |
+|---|---|---|---|
+| C-D1 | Both texts, exactly; the name cut (`rosa.ph`, `a/b`, `x@y`, an emoji, "₱", 80 letters); 160 at most for the largest number, amount and name; a name "TEST" does not start the text; `sendable` refuses each shape | `SmsTextTest` | stub |
+| C-D2 | 06:59 closed, 07:00 open, 20:59 open, 21:00 closed; `dueAt`; the key's and the sender's form; `number` | `SmsRulesTest` | stub |
+| C-N1 | `send` posts a form with the key in the body and not the address, `639...`, and a sender only when given; each answer maps as 3.5 says; a redirect is not followed; an answer too large or too slow is unknown; `account` as 3.5; no failure's text has the address or the key | `SemaphoreClientTest` | stub |
+| C-M1 | V37 to V39 add; the release before still adds a reseller and confirms; each file against a placement and a confirm | `SmsMigrationTest` | no file |
+| C-S1 | The key is stored sealed and opens only for its tenant, `ref` and purpose; a start with a new sealing key seals it again and counts it | `SmsConnectionApiTest`, `SecretRotationTest` | stub |
+| C-C1 | Connect: the view, an audit entry without the key; a refused key 422 on `apiKey` and nothing stored; Semaphore down 503; replace ends the old row; disconnect erases the key | `SmsConnectionApiTest` | 404 |
+| C-V1 | `apiKey` blank, 101 long, with a space; `senderName` 12 long, with a dot: 422 on the field, which repeats nothing | `SmsInputApiTest` | 404 |
+| C-U1 | Without a sealing key: `available` false, `PUT` 503 | `SmsUnavailableApiTest` | 404 |
+| C-W1 | A reseller is off at first; the owner starts, a staff member stops; again changes and records nothing; `ResellerView.sms` | `ResellerSmsApiTest` | 404 |
+| C-Q1 | A confirm and a business's cancel each queue one text; none for a reseller who is off, a business not connected, a reseller's cancel, a delivery or a placement | `SmsQueueApiTest` | none queued |
+| C-O1 | At 10:00 a round sends the words of C-D1 to the reseller's number once, and the row is `sent` with the id | `SmsRoundApiTest` | the fake got nothing |
+| C-O2 | Confirmed at 21:30: nothing until 07:00, then sent | same | sent at once |
+| C-O3 | Not sent, each with its reason: 18 hours old; confirmed and since cancelled (the cancel's text goes); switched off since; blocked since; disconnected since; a number without form | same | sent |
+| C-O4 | An unclear answer, a failed one and a row left `sending`: never sent again; the list says unknown, failed, unknown | same | sent again |
+| C-O5 | The 7th text of a reseller in a Manila day is not sent | same | sent |
+| C-O6 | Two rounds at once over one text: one call | `SmsConcurrencyTest` | two calls |
+| C-L1 | The owner's list, paged; its JSON has no mobile number and no words of a text | `SmsListApiTest` | 404 |
+| C-X1 | No view, audit change, log record or `toString` has the key; no round and no client has `@Transactional`; `semaphore` imports `domain` and `outbound` only | `SmsStructureTest`, `PackageDependencyTest` | no row |
+| C-I1 | Tenant B reads none of A's connection or texts, cannot switch A's reseller (404), and its event texts nobody of A | `SmsIsolationTest` | 404 where the owner of A should get 200: no operation |
+| C-Z1 | Staff: 403 on the five owner operations, allowed on stop; removed 404; link 401; none 401; the tables | `StaffAccessApiTest`, `AuditCoverageTest` | rows missing |
+
+### PR D and PR E (`web`)
+
+| # | Behaviour | Class |
+|---|---|---|
+| D-W1 | Each kind's sentence and address; a name with markup is text; "99+" | `web/lib/dashboard/notifications.test.ts` |
+| D-W2 | What "Mark all as read" sends; what the switch shows when email is not set up or the save fails | same |
+| D-E1 | A placement shows in the list and the count within a poll; marking clears it; staff see it; another business does not | `web/e2e/demo.spec.ts`, `web/e2e-real/notifications.spec.ts`, `isolation.spec.ts` |
+| E-W1 | The form's checks; what each state and reason says | `web/lib/dashboard/sms.test.ts` |
+| E-E1 | The owner connects, turns a reseller on, confirms an order; the fake got one text without a link; staff see no "Text messages" and can stop a reseller | `web/e2e-real/sms.spec.ts`, `staff.spec.ts` |
+
+## 5. Commit sequence
+
+Each cycle is `test:` (the failing names and the failure in the body), then `feat:`, then `refactor:`
+or a green body that says there is nothing to clean. A PR ends with `docs:`.
+
+- **A.** `refactor: a reseller's answers to a quote move to QuoteAnswers`; A-R1; A-M1 with A-S1; A-E1
+  with A-E7 and A-T1; A-E2; A-E3; A-E4; A-E5; A-E6; A-L1; A-L2; A-K1 with A-V1; A-I1; A-Z1 with A-X1.
+  `docs:` the playbook's new `PI19` row, its PI17 row and the gap analysis (county #74), `api/README.md`.
+- **B.** B-D1; B-M1; B-P1 with B-V1; B-U1; B-F1 with B-N1; B-F2; B-F3 with B-A1; B-L1; B-R1; B-R2;
+  B-C1; B-G1; B-K1; B-I1; B-Z1 with B-X1; B-H1. `docs:` `AGENTS.md`, `api/README.md`,
+  `deploy/README.md`, the playbook.
+- **C.** `refactor: BoundedBody moves to outbound`; C-D1; C-D2; C-N1 (send); C-N1 (account); C-M1;
+  C-C1 with C-S1; C-V1; C-U1; C-W1; C-Q1; C-O1; C-O2; C-O3; C-O4; C-O5; C-O6; C-L1; C-I1; C-Z1 with
+  C-X1. `docs:` as B.
+- **D.** D-W1; D-W2; the page; the shell's link; D-E1. **E.** E-W1; Settings; the reseller's row; the
+  list; E-E1.
+
+## 6. Decisions
+
+### 6.1 Decided here by Claude under Jason's delegation of 2026-12-30; Jason can overrule each
+
+None of these is Jason's own answer. ADR 0028 records them.
+
+1. **Six events, all by the other side.** Nobody is told of their own action. Overrule by adding a
+   kind: one enum value, one line of a `CHECK`, one call.
+2. **A table of its own, with ids only.** `order_event` lacks four of the six. Overrule: none cheaper.
+3. **Read is one mark for each member; 30 days are shown; nothing is deleted.** Overrule by a row for
+   each member and notification, if single items must be marked.
+4. **Every member sees every branch's events; the row names the branch.** ADR 0024, Decision 8.
+5. **Email is each member's own switch, off at first, to their Google address.** Overrule by turning
+   it on for owners, which mails people who did not ask.
+6. **A mail names no reseller, no note and no amount.** It says what happened and where to look. This
+   is what makes T6 a matter of construction. Overrule by adding the name, with its cleaning.
+7. **No one-click unsubscribe; a line in every mail says where the switch is.**
+8. **The first 10 events of a reseller in a day make email.** Overrule by the constant.
+9. **Email is tried for 24 hours and may arrive twice.**
+10. **SMTP by `quarkus-mailer`, settings of the deployment, TLS required, no provider in code.**
+11. **A timer of the JDK every 30 seconds; nothing is sent on a request.** Overrule by
+    `quarkus-scheduler`, a dependency, if the thread gives trouble (6.3, 3).
+12. **A second class that logs, under the first one's rule.**
+13. **Two texts: confirmed, and cancelled by the business.** Overrule by a third kind for "delivered".
+14. **A text is tried once.** Overrule by trying again after a refused connection only.
+15. **Outside 07:00 to 21:00 a text waits; after 18 hours it is dropped.**
+16. **The first 6 texts of a reseller in a day go.** Overrule by the constant.
+17. **Only the owner turns a reseller's texts on; any member turns them off.** PD5 and PD8.
+18. **The owner sees each text's state and never its number or words.**
+19. **A wrong key or no credit shows as failed texts; no state, no balance, no second read.**
+20. **One key for the business, not for a branch; a text names the business.** As ADR 0027.
+21. **One ADR for email and texts.** Its Part C is the SMS ADR.
+22. **Five pull requests and six migrations.**
+
+### 6.2 Only Jason (not delegated; nothing in the build waits for it)
+
+- Merging ADR 0028 and each pull request; deploying.
+- An account with an SMTP provider, SPF or DKIM on a domain of his, and the Secret named in
+  `secrets.mail`. Until then email says it is not set up.
+- Nothing for Semaphore: each wholesaler opens their own account. county's terms of use still need the
+  data processing clause of PD8 before a real wholesaler texts anyone.
+
+### 6.3 Unproven (no account, and no web access while planning)
+
+1. Semaphore: the status and body for a wrong key, no credit or an unknown sender name; what
+   `/account` answers to a bad key; the form of a key; whether a sender name may hold a space; whether
+   "TEST" is matched in any case; what a character outside GSM 7 costs. The rules above hold whatever
+   the answers are: only "sent" needs positive evidence.
+2. `quarkus-mailer`: the name of the mock's logger, the reactive mailer's call with a deadline, that
+   the API starts in production mode with no SMTP setting, and advisories against it and
+   `vertx-mail-client` at 3.40.1.2. The builder checks each in B's first cycles and says so in the PR.
+3. That a `@Transactional` bean called from a thread of our own needs no request context. If it does,
+   the rounds get `@ActivateRequestContext`, which is in `arc`.
+4. The lock arguments of the six migrations: read, not run, until the `M` tests.
+5. The research note's prices and free tiers, read once on 2027-01-01.
+
+### 6.4 Open for Jason (does not block)
+
+- Should the owner's email be on from the start?
+- Should a mail name the reseller?
+- Should editing a reseller's mobile number switch their texts off?
+- Is "delivered" worth a text, at the wholesaler's cost?
+
+## 7. Playbook row (added by PR A's docs commit, updated by each PR)
+
+`| PI19 | Notifications (parity increment 19): what resellers and payers did, in the dashboard; by
+email to a member who asks; by text to a reseller, on the wholesaler's own Semaphore account | P1;
+priority proposed, not set by Jason (accepted as parity increment 19 by ADR 0020) | <state>
+(`docs/superpowers/plans/2027-01-01-notifications.md`; five pull requests) | PI17, ADR 0028 |`

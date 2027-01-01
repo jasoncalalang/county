@@ -276,7 +276,8 @@ class StaffAccessApiTest {
               "purchase_receipt_line",
               "payment",
               "payment_allocation",
-              "payment_void"))
+              "payment_void",
+              "payment_connection"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -1702,5 +1703,27 @@ class StaffAccessApiTest {
   void theOwnerVoidsWhatStaffCannot() throws SQLException {
     World w = world("access-owner-void", "access-owner-void-staff");
     PaymentApi.voided(payment(w), "\"Typed twice\"").then().statusCode(200);
+  }
+
+  // Plan PI17, A-Z1, T3: the same whether or not the business has an account, and before the body.
+  @Test
+  @TestSecurity(
+      user = "access-staff-online",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-online")})
+  void staffAreRefusedThePayMongoAccountAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-online-owner", "access-staff-online");
+    for (boolean connected : List.of(false, true)) {
+      if (connected)
+        try (Connection c = source.getConnection()) {
+          TestSql.execute(
+              c, OnlineFixtures.CONNECTION, w.tenant, "staff".repeat(4) + "ab", "v1.none.none", null);
+        }
+      String before = everythingOf(w);
+      refusedAsOwnerOnly(OnlineApi.status());
+      for (String body : List.of(OnlineApi.body(OnlineApi.testKey('s')), "{}", "not JSON"))
+        refusedAsOwnerOnly(OnlineApi.send(body));
+      assertEquals(before, everythingOf(w));
+    }
   }
 }

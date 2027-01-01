@@ -143,7 +143,9 @@ final class AccessTable {
           "PUT branches/{id}",
           "POST branches/{id}/close",
           "PUT resellers/{id}/branch",
-          "POST payments/{id}/void"
+          "POST payments/{id}/void",
+          "GET settings/online-payments",
+          "PUT settings/online-payments"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -180,6 +182,7 @@ final class AccessTable {
     String reseller = "{\"name\":\"Walk reseller\",\"mobile\":\"+639171234567\"}";
     return switch (operation) {
       case "POST tenants", "PUT settings" -> business;
+      case "PUT settings/online-payments" -> OnlineApi.body(OnlineApi.testKey('w'));
       case "PUT settings/order-window" -> "{\"restrictedDays\":[]}";
       case "PUT settings/delivery-calendar/cutoffs" -> "{\"cutoffs\":[]}";
       case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[]}";

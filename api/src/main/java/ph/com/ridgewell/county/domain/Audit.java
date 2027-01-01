@@ -81,6 +81,7 @@ public final class Audit {
     BRANCH_CREATED(Area.SETTINGS, Kind.BRANCH),
     BRANCH_UPDATED(Area.SETTINGS, Kind.BRANCH),
     BRANCH_CLOSED(Area.SETTINGS, Kind.BRANCH),
+    ONLINE_PAYMENTS_CONNECTED(Area.SETTINGS, Kind.BUSINESS),
     STAFF_INVITED(Area.STAFF, Kind.INVITATION),
     STAFF_INVITATION_CANCELLED(Area.STAFF, Kind.INVITATION),
     STAFF_JOINED(Area.STAFF, Kind.INVITATION),
@@ -163,7 +164,9 @@ public final class Audit {
      * How a supplier is reached, or what is noted of it: personal data, recorded as changed with no
      * value and without which of them it was.
      */
-    SUPPLIER_CONTACT;
+    SUPPLIER_CONTACT,
+    /** What kind of PayMongo account is connected, {@code test} or {@code live}, and never its key. */
+    ONLINE_PAYMENTS_MODE;
 
     private static final Set<Field> WITHOUT_VALUE =
         EnumSet.of(

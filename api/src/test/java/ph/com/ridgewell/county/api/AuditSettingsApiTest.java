@@ -173,4 +173,23 @@ class AuditSettingsApiTest {
             "restricted_days 6,7 -> null"),
         changes(entries.get(1)));
   }
+
+  // Plan PI17, A-C3: the mode is all an entry says of an account.
+  @Test
+  @TestSecurity(
+      user = "audit-online",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-online")})
+  void connectingAPayMongoAccountRecordsItsModeAndNothingElse() throws SQLException {
+    long tenant = business("audit-online");
+    clock.pin(AT);
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    var entries = entries(tenant);
+    assertEquals(1, entries.size());
+    var entry = entries.getFirst();
+    assertEquals("online_payments_connected", entry.get("action"));
+    assertEquals(owner(tenant), AuditRows.id(entry, "actor_user_id"));
+    assertEquals(AT, AuditCatalogApiTest.at(entry));
+    assertEquals(List.of("online_payments_mode null -> test"), changes(entry));
+  }
 }

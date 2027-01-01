@@ -1,0 +1,120 @@
+package ph.com.ridgewell.county.paymongo;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import io.quarkus.test.common.QuarkusTestResource;
+import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * PayMongo for the whole suite, on a free port of this machine, so that no test ever calls the real
+ * one. It also gives the run a sealing key, made at random. It answers as PayMongo's own pages say,
+ * which is not proof that PayMongo does (plan PI17, 6.3).
+ */
+@QuarkusTestResource(FakePayMongo.class)
+public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
+  /** One for the run: an application started again over the same schema still opens what it sealed. */
+  private static final String SEALING_KEY = Base64.getEncoder().encodeToString(random(32));
+
+  /** A request as it came. */
+  public record Call(String method, String path, String authorization, String body) {
+    /** The user of the Basic authentication with no password, which is how PayMongo takes a key. */
+    public String key() {
+      String credentials =
+          new String(
+              Base64.getDecoder().decode(authorization.replaceFirst("^Basic ", "")),
+              StandardCharsets.UTF_8);
+      return credentials.substring(0, credentials.length() - 1);
+    }
+  }
+
+  private final List<Call> calls = new CopyOnWriteArrayList<>();
+  private final List<String> issued = new CopyOnWriteArrayList<>();
+  private ExecutorService pool;
+  private HttpServer server;
+
+  private static byte[] random(int bytes) {
+    byte[] random = new byte[bytes];
+    new SecureRandom().nextBytes(random);
+    return random;
+  }
+
+  @Override
+  public Map<String, String> start() {
+    try {
+      pool = Executors.newCachedThreadPool();
+      server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      server.setExecutor(pool);
+      server.createContext("/", this::answer);
+      server.start();
+    } catch (IOException e) {
+      throw new IllegalStateException("Cannot start the fake of PayMongo", e);
+    }
+    return Map.of(
+        "county.paymongo.api-url", "http://127.0.0.1:" + server.getAddress().getPort(),
+        "county.secrets-key", SEALING_KEY);
+  }
+
+  @Override
+  public void inject(TestInjector injector) {
+    injector.injectIntoFields(this, new TestInjector.MatchesType(FakePayMongo.class));
+  }
+
+  @Override
+  public void stop() {
+    if (server != null) server.stop(0);
+    if (pool != null) pool.shutdownNow();
+  }
+
+  /** Forgets every call. */
+  public void reset() {
+    calls.clear();
+  }
+
+  /** What came since the last {@link #reset()}, in order. */
+  public List<Call> calls() {
+    return List.copyOf(calls);
+  }
+
+  /** The signing secret of the endpoint registered last. */
+  public String signingSecret() {
+    return issued.getLast();
+  }
+
+  private void answer(HttpExchange exchange) throws IOException {
+    try (exchange) {
+      calls.add(
+          new Call(
+              exchange.getRequestMethod(),
+              exchange.getRequestURI().toString(),
+              exchange.getRequestHeaders().getFirst("Authorization"),
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+      send(exchange, 200, endpoint());
+    }
+  }
+
+  private static void send(HttpExchange exchange, int status, String json) throws IOException {
+    byte[] body = json.getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().set("Content-Type", "application/json");
+    exchange.sendResponseHeaders(status, body.length);
+    exchange.getResponseBody().write(body);
+  }
+
+  /** A new endpoint, as the answer to {@code POST /v1/webhooks}, with a signing secret of its own. */
+  private String endpoint() {
+    issued.add("whsk_" + Base64.getUrlEncoder().withoutPadding().encodeToString(random(18)));
+    return """
+        {"data":{"id":"hook_%d","type":"webhook","attributes":{"secret_key":"%s","status":"enabled"}}}
+        """
+        .formatted(issued.size(), issued.getLast());
+  }
+}

@@ -206,6 +206,11 @@ public final class AuditChanges {
     return diff(one(Audit.Field.BLACKOUT_DATE, date.toString()), nothing());
   }
 
+  /** The PayMongo account a business had and has, by its mode; null is none. */
+  public static List<Audit.Change> onlinePayments(OnlineRules.Mode before, OnlineRules.Mode after) {
+    throw new UnsupportedOperationException();
+  }
+
   private static Map<Audit.Field, String> values(Results.Product p) {
     var values = nothing();
     values.put(Audit.Field.NAME, p.name());

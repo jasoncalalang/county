@@ -228,6 +228,8 @@ class ResourceStructureTest {
             operation ->
                 operation.matches(
                     "[A-Z]+ (payments(/.*)?|resellers/\\{id}/(payments|receivable)|orders/\\{id}/credit)"));
+    // And the online payments, which PI17 added after that.
+    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ settings/online-payments"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -285,6 +287,7 @@ class ResourceStructureTest {
     areas.put("quotes", "OwnerQuoteResource");
     areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings/delivery-calendar", "OwnerDeliveryCalendarResource");
+    areas.put("settings/online-payments", "OwnerOnlinePaymentResource");
     areas.put("settings", "OwnerResource");
     areas.put("staff", "OwnerStaffResource");
     areas.put("invitations", "InvitationResource");
@@ -561,6 +564,15 @@ class ResourceStructureTest {
         operations("OwnerPaymentResource"));
     Class<?> resource = load(API + "OwnerPaymentResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  /** Plan PI17, A-Z1. */
+  @Test
+  void thePayMongoAccountIsOnlyInItsOwnAuthenticatedResourceAndOnlyForTheOwner() {
+    onlyTheOwners(
+        "OwnerOnlinePaymentResource",
+        "GET settings/online-payments",
+        "PUT settings/online-payments");
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

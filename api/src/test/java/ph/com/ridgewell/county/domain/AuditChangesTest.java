@@ -512,4 +512,22 @@ class AuditChangesTest {
             new Change(Field.ACTIVE, "true", "false")),
         AuditChanges.supplier(acme, supplier("Bayan", "", null, null, "", "", false)));
   }
+
+  // Plan PI17, A-C3: recorded also when one test key follows another, since the account may differ.
+  @Test
+  void aPayMongoAccountIsRecordedByItsModeBeforeAndAfterAlsoWhenTheTwoAreTheSame() {
+    var mode = Field.ONLINE_PAYMENTS_MODE;
+    assertEquals(
+        List.of(new Change(mode, null, "test")),
+        AuditChanges.onlinePayments(null, OnlineRules.Mode.TEST));
+    assertEquals(
+        List.of(new Change(mode, "test", "live")),
+        AuditChanges.onlinePayments(OnlineRules.Mode.TEST, OnlineRules.Mode.LIVE));
+    assertEquals(
+        List.of(new Change(mode, "test", "test")),
+        AuditChanges.onlinePayments(OnlineRules.Mode.TEST, OnlineRules.Mode.TEST));
+    assertEquals(
+        List.of(new Change(mode, "live", null)),
+        AuditChanges.onlinePayments(OnlineRules.Mode.LIVE, null));
+  }
 }

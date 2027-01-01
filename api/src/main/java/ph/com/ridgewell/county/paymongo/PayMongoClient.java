@@ -106,9 +106,9 @@ public class PayMongoClient {
         text(made, "/data/attributes/checkout_url", ADDRESS));
   }
 
-  /** Closes a session, so that nobody can pay it any more. */
-  public void expireSession(Secret key, String id) {
-    post(key, "/v1/checkout_sessions/" + id + "/expire", Map.of());
+  /** Closes a session, so that nobody can pay it any more, and what PayMongo then says of it. */
+  public OnlineRecords.Reading expireSession(Secret key, String id) {
+    return PayMongoJson.reading(post(key, "/v1/checkout_sessions/" + id + "/expire", Map.of()));
   }
 
   /** What PayMongo says of a session now. */

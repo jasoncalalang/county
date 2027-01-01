@@ -7,6 +7,7 @@ import ph.com.ridgewell.county.domain.OnlineRecords.Checkout;
 import ph.com.ridgewell.county.domain.OnlineRecords.Reading;
 import ph.com.ridgewell.county.domain.OnlineRules;
 import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.paymongo.PayMongoClient;
 import ph.com.ridgewell.county.paymongo.ProviderFailure;
 import ph.com.ridgewell.county.paymongo.ProviderFailure.Kind;
@@ -62,38 +63,44 @@ public class OnlineCheckout {
     }
   }
 
-  private void expire(Next.Expire session) {
-    try {
-      payMongo.expireSession(session.key(), session.providerId());
-    } catch (ProviderFailure e) {
-      if (e.kind() != Kind.REFUSED) throw notNow();
-      expiredBefore(session);
-    }
-    sessions.expired(session.id());
-  }
-
   /**
-   * PayMongo refused to expire the session. It does when one is paid, is being paid or is expired
-   * already, and only the last lets another be made.
+   * Only PayMongo's own word that the session is expired lets another be made for the order: whoever
+   * pays in two of them has paid twice. An answer that county does not understand is one for a
+   * person, and the session stays as it is.
    */
-  private void expiredBefore(Next.Expire session) {
-    var reading = reading(session);
+  private void expire(Next.Expire session) {
+    var reading = expiredOrRead(session);
     switch (reading.kind()) {
-      case EXPIRED -> {}
+      case EXPIRED -> sessions.expired(session.id());
       case PAID -> {
         arrivals.arrived(session.id(), reading.arrival());
         throw Refusal.conflict("This order was just paid");
       }
       case ACTIVE -> throw OnlineSessionStore.inProgress();
-      case NOT_UNDERSTOOD -> throw notNow();
+      case NOT_UNDERSTOOD -> {
+        log.session(reading.kind(), session.id());
+        throw notNow();
+      }
     }
   }
 
-  private Reading reading(Next.Expire session) {
+  /** What PayMongo says of the session once it was asked to expire it. */
+  private Reading expiredOrRead(Next.Expire session) {
     try {
-      return payMongo.readSession(session.key(), session.providerId());
+      return expiredOrRead(session.key(), session.providerId());
     } catch (ProviderFailure e) {
+      if (e.kind() == Kind.REFUSED || e.kind() == Kind.UNKNOWN) log.session(e.kind(), session.id());
       throw notNow();
+    }
+  }
+
+  /** PayMongo refuses to expire one that is paid, is being paid or is expired already. */
+  private Reading expiredOrRead(Secret key, String providerId) {
+    try {
+      return payMongo.expireSession(key, providerId);
+    } catch (ProviderFailure e) {
+      if (e.kind() != Kind.REFUSED) throw e;
+      return payMongo.readSession(key, providerId);
     }
   }
 

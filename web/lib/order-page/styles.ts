@@ -34,7 +34,7 @@ legend{padding:0}
 input[type=number]{width:64px;height:44px;font:inherit;text-align:right;padding:0 8px;border:1px solid var(--border-control);border-radius:6px;background:var(--surface);color:var(--ink)}
 .bad input,input.bad{border-color:var(--danger)}
 .bad .small{color:var(--danger)}
-label.block{display:block;font-size:13px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin:16px 0 4px}
+label.block{display:block;font-size:14px;line-height:20px;font-weight:600;margin:16px 0 4px}
 textarea{width:100%;min-height:88px;font:inherit;padding:8px 12px;border:1px solid var(--border-control);border-radius:6px;background:var(--surface);color:var(--ink)}
 .bar{margin:16px 0;background:var(--surface-page);padding:8px 0}
 .js .bar{position:sticky;bottom:0}
@@ -48,7 +48,7 @@ ul.recent{list-style:none;margin:0;padding:0}
 ul.recent li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px;padding:8px 0;border-bottom:1px solid var(--border)}
 ul.recent li a{flex:1 1 100%}
 ul.recent form{margin-left:auto}
-.badge{display:inline-block;font-size:13px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:4px 8px;border-radius:6px}
+.badge{display:inline-block;font-size:13px;line-height:16px;font-weight:600;padding:4px 8px;border-radius:6px}
 .placed{color:var(--placed-ink);background:var(--placed-ground)}
 .confirmed{color:var(--confirmed-ink);background:var(--confirmed-ground)}
 .delivered{color:var(--delivered-ink);background:var(--delivered-ground)}
@@ -57,7 +57,7 @@ ul.recent form{margin-left:auto}
 .accepted,.approved,.paid{color:var(--delivered-ink);background:var(--delivered-ground)}
 .actions{display:flex;flex-direction:column;gap:8px;margin:16px 0}
 table{width:100%;border-collapse:collapse;margin:12px 0;overflow-wrap:normal}
-th{font-size:13px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:8px 4px;border-bottom:1px solid var(--border)}
+th{font-size:14px;line-height:20px;font-weight:600;color:var(--ink-muted);text-align:left;padding:8px 4px;border-bottom:1px solid var(--border)}
 td{padding:8px 4px;border-bottom:1px solid var(--border);vertical-align:top}
 tbody td:first-child{overflow-wrap:break-word;max-width:min(32vw,9em)}
 tbody td:nth-child(2){min-width:min(24vw,7em)}

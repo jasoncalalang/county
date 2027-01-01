@@ -187,11 +187,9 @@
   color: var(--ink-muted);
 }
 .label {
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .num {
   font-variant-numeric: tabular-nums;
@@ -480,8 +478,6 @@ button:disabled {
   font-size: 13px;
   line-height: 16px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   padding: 4px 8px;
   border-radius: var(--radius-control);
   white-space: nowrap;
@@ -531,11 +527,9 @@ button:disabled {
   text-align: left;
   padding: 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
 }
 .table td {
@@ -546,8 +540,6 @@ button:disabled {
 .table tbody th {
   font-size: inherit;
   line-height: inherit;
-  text-transform: none;
-  letter-spacing: normal;
   color: var(--ink);
 }
 .table tbody:last-of-type tr:last-child td {
@@ -765,10 +757,8 @@ button:disabled {
   margin: 0;
 }
 .facts dt {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
 }
 .facts dd {

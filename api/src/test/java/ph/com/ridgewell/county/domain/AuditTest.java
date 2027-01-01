@@ -32,7 +32,7 @@ class AuditTest {
         Map.of(
             Area.CATALOG, 20,
             Area.RESELLERS, 8,
-            Area.SETTINGS, 8,
+            Area.SETTINGS, 9,
             Area.STAFF, 4,
             Area.QUOTES, 3,
             Area.PURCHASING, 7),

@@ -38,6 +38,9 @@ public class OnlineSessionStore {
     /** Has PayMongo make it, by a request that is the same one each time. */
     record Make(long id, Secret key, UUID requestKey, long orderNumber, BigDecimal amount)
         implements Next {}
+
+    /** Has PayMongo close it, because it is not for what the order owes now. */
+    record Expire(long id, Secret key, String providerId) implements Next {}
   }
 
   /** What is to be done for the order of a link, with a session stored when it has none. */
@@ -55,7 +58,10 @@ public class OnlineSessionStore {
     var live = PaymentSession.live(order);
     if (live.isEmpty()) return make(order, account, begun(order, account, now));
     var session = live.get();
-    if (session.currentState() == SessionState.OPEN) return new Next.HandOut(session.checkoutUrl);
+    if (session.currentState() == SessionState.OPEN)
+      return session.amount.compareTo(receivables.of(order).due()) == 0
+          ? new Next.HandOut(session.checkoutUrl)
+          : new Next.Expire(session.id, account.key(), session.providerId);
     if (session.calledAt.isAfter(now.minus(OnlineRules.CREATING_WAIT)))
       throw inProgress();
     if (session.connectionId != account.id()
@@ -82,6 +88,14 @@ public class OnlineSessionStore {
     session.providerId = made.id();
     session.checkoutUrl = made.address();
     session.moveTo(SessionState.OPEN);
+  }
+
+  /** PayMongo closed it, so that nobody can pay it any more. */
+  @Transactional
+  void expired(long id) {
+    var session = PaymentSession.held(id);
+    if (session.currentState() == SessionState.OPEN)
+      session.close(SessionState.EXPIRED, Times.now(clock));
   }
 
   /**
@@ -120,7 +134,7 @@ public class OnlineSessionStore {
         .filter(session -> session.currentState() == SessionState.CREATING);
   }
 
-  private static Refusal inProgress() {
+  static Refusal inProgress() {
     return Refusal.conflict("A payment for this order is in progress. Try again in a few minutes.");
   }
 }

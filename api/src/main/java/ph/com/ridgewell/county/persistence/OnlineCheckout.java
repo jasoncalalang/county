@@ -27,14 +27,16 @@ public class OnlineCheckout {
 
   /** Where to pay what the order owes now: in the session it has, or in one made for it. */
   public Checkout start(String token, long orderId) {
-    while (true) {
+    for (int pass = 1; pass <= OnlineRules.PASSES; pass++) {
       switch (sessions.next(token, orderId)) {
         case Next.HandOut session -> {
           return new Checkout(session.address());
         }
         case Next.Make session -> make(session);
+        case Next.Expire session -> expire(session);
       }
     }
+    throw OnlineSessionStore.inProgress();
   }
 
   /** The payer comes back to a page that has no link in its address (ADR 0027, 4). */
@@ -54,7 +56,20 @@ public class OnlineCheckout {
       if (e.kind() == Kind.REFUSED) sessions.refused(session.id());
       if (e.kind() == Kind.REFUSED || e.kind() == Kind.KEY_REJECTED)
         log.session(e.kind(), session.id());
-      throw Refusal.unavailable("Online payment is not available right now");
+      throw notNow();
     }
+  }
+
+  private void expire(Next.Expire session) {
+    try {
+      payMongo.expireSession(session.key(), session.providerId());
+      sessions.expired(session.id());
+    } catch (ProviderFailure e) {
+      throw notNow();
+    }
+  }
+
+  private static Refusal notNow() {
+    return Refusal.unavailable("Online payment is not available right now");
   }
 }

@@ -105,6 +105,11 @@ public class PayMongoClient {
         text(made, "/data/attributes/checkout_url", ADDRESS));
   }
 
+  /** Closes a session, so that nobody can pay it any more. */
+  public void expireSession(Secret key, String id) {
+    post(key, "/v1/checkout_sessions/" + id + "/expire", Map.of());
+  }
+
   /** What the answer has there, when it is text of this form; anything else is no answer. */
   private static String text(JsonNode answer, String at, Pattern form) {
     var value = answer.at(at);

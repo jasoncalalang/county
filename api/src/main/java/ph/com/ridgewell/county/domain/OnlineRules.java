@@ -27,6 +27,12 @@ public final class OnlineRules {
   /** So much later than county's clock an event may say it was signed. An old one is no matter. */
   public static final Duration AHEAD = Duration.ofMinutes(5);
 
+  /**
+   * So often a press on Pay looks at the order's session, which is one call at most each time: make
+   * it again, expire it for another amount, make one for that, and hand it out.
+   */
+  public static final int PASSES = 4;
+
   /** Until so long after a call to make a session, nobody makes another for the order. */
   public static final Duration CREATING_WAIT = Duration.ofSeconds(30);
 

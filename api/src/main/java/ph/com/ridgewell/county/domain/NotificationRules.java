@@ -16,11 +16,15 @@ public final class NotificationRules {
 
   /**
    * So many events, of whichever business, one round sees to; the next goes on from there. It is far
-   * more than wait in an ordinary half minute: many of one link hold up no other business's email.
+   * more than wait in an ordinary half minute, so that the many of one link that make no email hold
+   * up nobody's.
    */
   public static final int EVENTS_A_ROUND = 1000;
 
-  /** So many emails one round sends, after that; the next goes on from there. */
+  /**
+   * So many emails one round sends, after that, oldest first over all businesses; the next goes on
+   * from there.
+   */
   public static final int ROUND = 20;
 
   /**

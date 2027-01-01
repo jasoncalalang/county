@@ -90,7 +90,7 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 | T1 | Another tenant's member reads, counts or marks this tenant's notifications, or uses its cursor or an id of its rows | Tenant from the credential; no operation takes a tenant or a row's id but `upTo`, which is cut to the caller's own newest row; a cursor is an id filtered by tenant | A-I1 |
 | T2 | Another tenant reads the connection or the texts, or switches a reseller of this one | The same; 404 for the reseller | C-I1 |
 | T3 | An event of tenant B mails or texts someone of tenant A | Recipients are read by the row's `tenant_id`; composite keys keep a row in its tenant | A-S1, B-I1, C-I1 |
-| T4 | A reseller makes email without end by placing and cancelling | The first 10 events of a reseller in a Manila day make email, judged from the rows committed when the round looks, so one that commits late can make it one more (decision 23); the rest are in the list only. Requests are the edge's to limit. Its events hold up nobody else's: a round sees to all that wait, 1,000 at most, and only the sending is bounded by 20 (the review of B found both bounded by 20: 200 events of one link held up the email of every business for ten rounds) | B-L1, B-L2 |
+| T4 | A reseller makes email without end by placing and cancelling | The first 10 events of a reseller in a Manila day make email, judged from the rows committed when the round looks, so one that commits late can make it one more (decision 23); the rest are in the list only. Requests are the edge's to limit. Seeing to its events holds up nobody else's: a round sees to all that wait, 1,000 at most, and only the sending is bounded by 20 (the review of B found both bounded by 20: 200 events of one link held up the email of every business for ten rounds). Its emails can still go before a later one of another business, because all share the 20 of a round, oldest first. That delay is bounded: in a day, 10 events times the members with email on, so 100 emails or five rounds with ten such members, which is minutes against the 24 hours an email is tried (decision 25) | B-L1, B-L2 |
 | T5 | A reseller makes the wholesaler pay for texts | No action of a link queues a text: only a member's confirm and a member's cancel do. The first 6 texts of a reseller in a Manila day go | C-Q1, C-O5 |
 | T6 | A reseller's name or note carries CR LF and a header, markup, or an address, into a mail | A mail is built from a kind, numbers, a date and the deployment's own address: no typed text. Plain text only. One recipient, whose stored address must have one `@`, no space and no control character | B-D1, B-N1, B-A1, B-A2 |
 | T7 | A business's name reads as a domain or a link in a text, is not GSM 7, starts with "TEST", or makes the text two credits | `SmsText` keeps letters, digits, spaces and `& ' -` of the name, 30 at most; every text begins with "Order"; the finished text is refused unless it is GSM 7, at most 160 long and free of anything shaped like an address | C-D1, C-O3 |
@@ -503,8 +503,12 @@ None of these is Jason's own answer. ADR 0028 records them.
     seconds never reaches it. The price is one TLS handshake for each email, 20 a round at most. Overrule
     by one connection for a round, closed in the same way.
 25. **A round sees to 1,000 events and sends 20 emails** (review of B). Seeing to an event is one short
-    transaction, so one link's events no longer hold up every business. More than 1,000 that wait still
-    go oldest first over all businesses. Overrule by the constant, or by taking the businesses in turn.
+    transaction, so the events of one link that make no email no longer hold up every business. Two
+    things still go oldest first over all businesses: more than 1,000 events that wait, and the emails.
+    So one link can put 10 events times the members with email on, in a day, before a later email of
+    another business: with ten such members 100 emails, or five rounds. That is accepted, because it is
+    minutes against the 24 hours an email is tried. Overrule by the constants, or by taking the
+    businesses in turn, which is the next step if the wait is ever felt.
 
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 

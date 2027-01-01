@@ -661,7 +661,7 @@ These are of the build of PR B, also Claude's under the same delegation:
 - A stored address with brackets, a comma, a colon, a semicolon, a quote or a backslash gets no email, as one with a space does, because the mailer reads such a value as a name and an address. Overrule by allowing quoted addresses.
 - At shutdown the round in hand gets ten seconds, the deadline of one email. What it has not written down by then is sent again after ten minutes. Overrule by a longer wait, within the pod's 30 seconds.
 - Each email has a connection of its own, closed when it was taken or after ten seconds, because a stalled server kept the ten shared ones and delivered what had been given up, also to who was removed since. It costs one TLS handshake for each email. Overrule by one connection for a round, closed in the same way.
-- A round sees to 1,000 events and sends 20 emails, because 20 of each let one link hold up every business's email. Overrule by the constant, or by taking the businesses in turn.
+- A round sees to 1,000 events and sends 20 emails, because 20 of each let the events of one link that make no email hold up every business's. The emails still go oldest first over all businesses, so one link can put 10 events times the members with email on, in a day, before a later email of another business: minutes against the 24 hours an email is tried. Overrule by the constants, or by taking the businesses in turn, which is the next step.
 - The mailer's own logger is off everywhere and not only in the tests, because dev mode prints every email with its address too. Overrule by leaving it on in dev mode.
 
 ADRs are in `county-architecture/adr/`. A new decision goes in this table with "open" in the Answer column

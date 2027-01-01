@@ -56,24 +56,32 @@ public class OnlineSessionStore {
             .orElseThrow(() -> Refusal.conflict("Online payment is not available"));
     var now = Times.now(clock);
     var live = PaymentSession.live(order);
-    if (live.isEmpty()) return make(order, account, begun(order, account, now));
+    if (live.isEmpty()) return begun(order, account, now);
     var session = live.get();
-    if (session.currentState() == SessionState.OPEN)
-      return session.amount.compareTo(receivables.of(order).due()) == 0
-          ? new Next.HandOut(session.checkoutUrl)
-          : new Next.Expire(session.id, account.key(), session.providerId);
-    if (session.calledAt.isAfter(now.minus(OnlineRules.CREATING_WAIT)))
-      throw inProgress();
+    return session.currentState() == SessionState.OPEN
+        ? ofOpen(session, order, account)
+        : ofBeingMade(session, order, account, now);
+  }
+
+  private Next ofOpen(PaymentSession session, SalesOrder order, Current account) {
+    return session.amount.compareTo(receivables.of(order).due()) == 0
+        ? new Next.HandOut(session.checkoutUrl)
+        : new Next.Expire(session.id, account.key(), session.providerId);
+  }
+
+  /** The request again, unless PayMongo was just asked or nobody would know the answer. */
+  private Next ofBeingMade(PaymentSession session, SalesOrder order, Current account, Instant now) {
+    if (session.calledAt.isAfter(now.minus(OnlineRules.CREATING_WAIT))) throw inProgress();
     if (session.connectionId != account.id()
         || session.createdAt.isBefore(now.minus(OnlineRules.CREATING_LOST))) {
       session.close(SessionState.ABANDONED, now);
-      return make(order, account, begun(order, account, now));
+      return begun(order, account, now);
     }
     session.calledAt = now;
-    return make(order, account, session);
+    return make(session, order, account);
   }
 
-  private static Next make(SalesOrder order, Current account, PaymentSession session) {
+  private static Next make(PaymentSession session, SalesOrder order, Current account) {
     return new Next.Make(
         session.id, account.key(), session.requestKey, order.number, session.amount);
   }
@@ -113,7 +121,7 @@ public class OnlineSessionStore {
     return PaymentSession.named(connectionId, providerId);
   }
 
-  private PaymentSession begun(SalesOrder order, Current account, Instant now) {
+  private Next begun(SalesOrder order, Current account, Instant now) {
     var session = new PaymentSession();
     session.tenantId = order.tenantId;
     session.resellerId = order.resellerId;
@@ -125,7 +133,7 @@ public class OnlineSessionStore {
     session.createdAt = now;
     session.calledAt = now;
     session.persist();
-    return session;
+    return make(session, order, account);
   }
 
   /** The session if it is still being made. */

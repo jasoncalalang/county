@@ -30,6 +30,15 @@ public final class NotificationViews {
       long branchId,
       @Schema(description = "Whether the caller has not marked it as read") boolean unread) {}
 
+  @Schema(name = "NotificationCountView")
+  public record Count(
+      @Schema(description = "What the caller has not marked as read, 100 for that or more")
+          long unread) {}
+
+  static Count count(NotificationRecords.Unread unread) {
+    return new Count(unread.count());
+  }
+
   static Notification notification(NotificationRecords.Notification of) {
     return new Notification(
         of.id(),

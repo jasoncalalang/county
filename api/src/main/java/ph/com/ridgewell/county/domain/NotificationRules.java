@@ -10,6 +10,9 @@ public final class NotificationRules {
   /** So long after its event a notification is listed. None is ever deleted. */
   private static final Duration SHOWN = Duration.ofDays(30);
 
+  /** So many unread are counted: more than these show as no other number. */
+  public static final int UNREAD_MOST = 100;
+
   /** What happened. Each was done by the other side: nobody is told of what a member did. */
   public enum Kind implements Wire {
     ORDER_PLACED,

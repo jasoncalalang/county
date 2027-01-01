@@ -52,4 +52,12 @@ public class OwnerNotificationResource {
         lists.page(subject(), PageParams.position(uri, Cursors.NOTIFICATIONS)),
         NotificationViews::notification);
   }
+
+  @Requires(Access.MEMBER)
+  @GET
+  @Path("notifications/count")
+  @Operation(description = "How much of the last 30 days the caller has not marked as read")
+  public NotificationViews.Count count() {
+    return NotificationViews.count(lists.unread(subject()));
+  }
 }

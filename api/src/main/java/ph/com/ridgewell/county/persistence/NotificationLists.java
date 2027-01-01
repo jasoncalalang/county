@@ -24,6 +24,12 @@ public class NotificationLists {
           + " where n.tenantId = :tenant and n.at >= :since and n.id < :before"
           + " order by n.id desc";
 
+  private static final String UNREAD =
+      "select count(*) from (select n.id as id from Notification n"
+          + " left join NotificationRead m on m.tenantId = n.tenantId and m.userId = :user"
+          + " where n.tenantId = :tenant and n.at >= :since and n.id > coalesce(m.readTo, 0)"
+          + " order by n.id desc limit :most) u";
+
   @Inject Clock clock;
   @Inject Tenants tenants;
 
@@ -47,6 +53,20 @@ public class NotificationLists {
         request.limit(),
         page -> page.stream().map(NotificationLists::notification).toList(),
         last -> new Paging.NotificationKey(((Notification) last[0]).id));
+  }
+
+  /** How much a list shows the caller as unread. */
+  @Transactional
+  public NotificationRecords.Unread unread(String subject) {
+    var caller = tenants.caller(subject);
+    return new NotificationRecords.Unread(
+        Notification.getEntityManager()
+            .createQuery(UNREAD, Long.class)
+            .setParameter("tenant", caller.tenantId())
+            .setParameter("user", caller.userId())
+            .setParameter("since", NotificationRules.shownSince(Times.now(clock)))
+            .setParameter("most", NotificationRules.UNREAD_MOST)
+            .getSingleResult());
   }
 
   private static NotificationRecords.Notification notification(Object[] row) {

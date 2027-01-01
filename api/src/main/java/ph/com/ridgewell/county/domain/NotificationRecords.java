@@ -25,4 +25,7 @@ public final class NotificationRecords {
       String resellerName,
       long branchId,
       boolean unread) {}
+
+  /** How much a member has not read, {@link NotificationRules#UNREAD_MOST} for that or more. */
+  public record Unread(long count) {}
 }

@@ -972,6 +972,13 @@ components:
           type: integer
           format: int64
           exclusiveMinimum: 0
+    NotificationCountView:
+      type: object
+      properties:
+        unread:
+          type: integer
+          format: int64
+          description: "What the caller has not marked as read, 100 for that or more"
     NotificationView:
       description: Something a reseller or a payer did
       type: object
@@ -4939,6 +4946,25 @@ paths:
         "403":
           description: Not Allowed
       summary: Page
+      security:
+      - SecurityScheme: []
+  /api/notifications/count:
+    get:
+      description: How much of the last 30 days the caller has not marked as read
+      tags:
+      - Owner Resource
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationCountView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Count
       security:
       - SecurityScheme: []
   /api/order/{token}:

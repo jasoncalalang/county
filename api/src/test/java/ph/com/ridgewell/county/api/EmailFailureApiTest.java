@@ -23,12 +23,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.CapturedLog;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.domain.NotificationLetters.Letter;
 import ph.com.ridgewell.county.domain.NotificationRules;
 import ph.com.ridgewell.county.mail.FakeSmtp;
 import ph.com.ridgewell.county.mail.MailFailure;
 import ph.com.ridgewell.county.mail.Mailbox;
+import ph.com.ridgewell.county.persistence.DispatchTimer;
 import ph.com.ridgewell.county.persistence.EmailRound;
 
 /** A mail server that does not take an email (plan PI19, B-R1, T20, T24 and T26). */
@@ -53,6 +55,7 @@ class EmailFailureApiTest {
   @Inject TestClock clock;
   @Inject EmailRound round;
   @Inject Mailbox mailbox;
+  @Inject DispatchTimer timer;
 
   @BeforeEach
   void onTheShopsDay() throws SQLException {
@@ -164,6 +167,39 @@ class EmailFailureApiTest {
       assertTrue(took.compareTo(LONGEST) < 0, "took " + took);
       assertEquals(List.of("pending", 1, AT.plusSeconds(60), false), email(c, s));
     }
+  }
+
+  // B-G1, T8: whoever runs the deployment reads how many, and no log says who.
+  @Test
+  void aRoundOverAServerThatDoesNotTakeItWritesOneLineWithACount() throws SQLException {
+    String staff = "staff-" + UUID.randomUUID() + "@example.test";
+    try (Connection c = source.getConnection();
+        var log = CapturedLog.ofEverything()) {
+      var s = shop(c);
+      NotificationFixtures.wantsEmail(
+          c, s.tenant(), EmailFixtures.staff(c, s, staff, AT), AT);
+      NotificationFixtures.placements(c, s, 1, AT);
+
+      timer.tick();
+      clock.pin(AT.plusSeconds(60));
+      server.withoutTls();
+      timer.tick();
+
+      String line = "WARN Notifications by EMAIL: 2 were not sent in this round";
+      assertEquals(
+          List.of(line, line),
+          log.lines().stream().filter(text -> text.contains("Notifications by")).toList());
+      assertEquals(List.of(), log.lines().stream().filter(EmailFailureApiTest::names).toList());
+      // A round with nothing to say says nothing.
+      timer.tick();
+      assertEquals(
+          2, log.lines().stream().filter(text -> text.contains("Notifications by")).count());
+    }
+  }
+
+  /** Whether a text has an address of the test's, the reseller's name or the login. */
+  private static boolean names(String text) {
+    return List.of("example.test", "Rosa", "password").stream().anyMatch(text::contains);
   }
 
   // T8

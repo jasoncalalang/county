@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
+import io.quarkus.mailer.MockMailbox;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 import ph.com.ridgewell.county.paymongo.Sessions;
+import ph.com.ridgewell.county.persistence.EmailRound;
 
 /**
  * A rejected SQL statement must not put the offending key value into the log: a reseller's mobile
@@ -36,6 +38,8 @@ class PersonalDataLoggingTest {
 
   FakePayMongo payMongo;
   @Inject AgroalDataSource dataSource;
+  @Inject MockMailbox mailbox;
+  @Inject EmailRound round;
 
   private final List<String> captured = new ArrayList<>();
   private Handler handler;
@@ -329,6 +333,31 @@ class PersonalDataLoggingTest {
                         || signing.stream().anyMatch(line::contains))
             .toList(),
         "a secret was written");
+  }
+
+  /** Plan PI19, B-G1, T8: the tests' mailer writes every email it takes to the log, if it is let. */
+  @Test
+  void whoIsMailedAndWhoDidItIsNotWrittenToTheLog() throws Exception {
+    EmailFixtures.nothingLeft(dataSource);
+    mailbox.clear();
+    var now = java.time.Instant.now();
+    String address = "nenita.umali." + java.util.UUID.randomUUID() + "@example.test";
+    try (Connection c = dataSource.getConnection()) {
+      var s = PaymentShop.make(c, "email-logs-" + java.util.UUID.randomUUID());
+      EmailFixtures.owner(c, s, address, now);
+      TestSql.execute(c, "UPDATE reseller SET name = 'Petronila' WHERE id = ?", s.rosa().id());
+      NotificationFixtures.placements(c, s, 1, now);
+      assertEquals(0, round.run());
+      assertEquals(1, mailbox.getMailsSentTo(address).size());
+    }
+    synchronized (captured) {
+      assertEquals(
+          List.of(),
+          captured.stream()
+              .filter(line -> line.contains("nenita.umali.") || line.contains("Petronila"))
+              .toList(),
+          "an address or a name reached the log");
+    }
   }
 
   /** What PayMongo says of a session, with the payer in it, and the refusals in its own words. */

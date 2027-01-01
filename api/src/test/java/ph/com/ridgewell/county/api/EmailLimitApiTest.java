@@ -65,6 +65,25 @@ class EmailLimitApiTest {
     }
   }
 
+  // T4: what one link does, beyond its ten too, holds up no email of anybody else.
+  @Test
+  void manyEventsOfOneResellerHoldUpNoOtherBusiness() throws SQLException {
+    String other = "other-" + UUID.randomUUID() + "@example.test";
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      NotificationFixtures.placements(c, s, 200, AT);
+      var second = PaymentShop.make(c, "email-limit-" + UUID.randomUUID());
+      EmailFixtures.owner(c, second, other, AT);
+      NotificationFixtures.placements(c, second, 1, AT);
+
+      assertEquals(0, round.run());
+
+      assertEquals(1, mailbox.getMailsSentTo(other).size());
+      assertEquals(11, mailbox.getTotalMessagesSent());
+      assertEquals(0, EmailFixtures.waiting(c, s.tenant()));
+    }
+  }
+
   @Test
   void theDayIsManilasAndTheNextOneBeginsAgain() throws SQLException {
     try (Connection c = source.getConnection()) {

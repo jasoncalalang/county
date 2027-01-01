@@ -104,7 +104,7 @@ class EmailUnavailableApiTest {
     try (Connection c = source.getConnection()) {
       var s = PaymentShop.make(c, "email-unavailable-" + UUID.randomUUID());
       NotificationFixtures.wantsEmail(c, s.tenant(), s.owner(c), AT);
-      var ids = NotificationFixtures.placements(c, s, NotificationRules.ROUND + 1, AT);
+      var ids = NotificationFixtures.placements(c, s, NotificationRules.EVENTS_A_ROUND + 1, AT);
       var before = NotificationFixtures.rows(c, s.tenant());
 
       assertEquals(0, round.run());

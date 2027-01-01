@@ -14,7 +14,13 @@ public final class NotificationRules {
   /** So many unread are counted: more than these show as no other number. */
   public static final int UNREAD_MOST = 100;
 
-  /** So many events, and then so many emails, one round sees to; the next goes on from there. */
+  /**
+   * So many events, of whichever business, one round sees to; the next goes on from there. It is far
+   * more than wait in an ordinary half minute: many of one link hold up no other business's email.
+   */
+  public static final int EVENTS_A_ROUND = 1000;
+
+  /** So many emails one round sends, after that; the next goes on from there. */
   public static final int ROUND = 20;
 
   /**

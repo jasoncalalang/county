@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import ph.com.ridgewell.county.domain.OnlineRecords;
 import ph.com.ridgewell.county.domain.OnlineRules;
 import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.paymongo.ProviderFailure.Kind;
@@ -110,6 +111,11 @@ public class PayMongoClient {
     post(key, "/v1/checkout_sessions/" + id + "/expire", Map.of());
   }
 
+  /** What PayMongo says of a session now. */
+  public OnlineRecords.Reading readSession(Secret key, String id) {
+    return PayMongoJson.reading(sent(request(key, "/v1/checkout_sessions/" + id).GET()));
+  }
+
   /** What the answer has there, when it is text of this form; anything else is no answer. */
   private static String text(JsonNode answer, String at, Pattern form) {
     var value = answer.at(at);
@@ -121,11 +127,24 @@ public class PayMongoClient {
   private JsonNode post(Secret key, String path, Map<String, Object> body, String... headers) {
     try {
       var request =
-          HttpRequest.newBuilder(URI.create(api + path))
-              .header("Authorization", "Basic " + credentials(key))
+          request(key, path)
               .header("Content-Type", "application/json")
               .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)));
       if (headers.length > 0) request.headers(headers);
+      return sent(request);
+    } catch (IOException e) {
+      throw new ProviderFailure(Kind.UNAVAILABLE);
+    }
+  }
+
+  private HttpRequest.Builder request(Secret key, String path) {
+    return HttpRequest.newBuilder(URI.create(api + path))
+        .header("Authorization", "Basic " + credentials(key));
+  }
+
+  /** What PayMongo answered, or the failure that the answer is. */
+  private JsonNode sent(HttpRequest.Builder request) {
+    try {
       var answer = answer(request.build());
       if (answer.statusCode() / 100 != 2) throw new ProviderFailure(failure(answer.statusCode()));
       return json.readTree(answer.body());

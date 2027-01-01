@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import ph.com.ridgewell.county.domain.OnlineRecords.Checkout;
+import ph.com.ridgewell.county.domain.OnlineRecords.Reading;
 import ph.com.ridgewell.county.domain.OnlineRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.paymongo.PayMongoClient;
@@ -17,6 +18,7 @@ import ph.com.ridgewell.county.persistence.OnlineSessionStore.Next;
  */
 @ApplicationScoped
 public class OnlineCheckout {
+  @Inject OnlineArrivals arrivals;
   @Inject OnlineLog log;
   @Inject PayMongoClient payMongo;
   @Inject PublicAddress address;
@@ -63,7 +65,33 @@ public class OnlineCheckout {
   private void expire(Next.Expire session) {
     try {
       payMongo.expireSession(session.key(), session.providerId());
-      sessions.expired(session.id());
+    } catch (ProviderFailure e) {
+      if (e.kind() != Kind.REFUSED) throw notNow();
+      expiredBefore(session);
+    }
+    sessions.expired(session.id());
+  }
+
+  /**
+   * PayMongo refused to expire the session. It does when one is paid, is being paid or is expired
+   * already, and only the last lets another be made.
+   */
+  private void expiredBefore(Next.Expire session) {
+    var reading = reading(session);
+    switch (reading.kind()) {
+      case EXPIRED -> {}
+      case PAID -> {
+        arrivals.arrived(session.id(), reading.arrival());
+        throw Refusal.conflict("This order was just paid");
+      }
+      case ACTIVE -> throw OnlineSessionStore.inProgress();
+      case NOT_UNDERSTOOD -> throw notNow();
+    }
+  }
+
+  private Reading reading(Next.Expire session) {
+    try {
+      return payMongo.readSession(session.key(), session.providerId());
     } catch (ProviderFailure e) {
       throw notNow();
     }

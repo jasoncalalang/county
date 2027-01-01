@@ -116,6 +116,25 @@ class NotificationSettingApiTest {
         stored(tenant));
   }
 
+  // B-F2, T9: the switch says what a round does.
+  @Test
+  @TestSecurity(
+      user = "notification-email-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "notification-email-again")})
+  void whoJoinedAgainReadsThatEmailIsOffUntilTheyTurnItOnAgain() throws SQLException {
+    clock.pin(AT);
+    try (Connection c = source.getConnection()) {
+      long tenant = TestOwners.createBusiness(c, "notification-email-" + UUID.randomUUID());
+      long staff = TestOwners.addStaff(c, tenant, "notification-email-again");
+      NotificationFixtures.wantsEmail(c, tenant, staff, AT.minusSeconds(2));
+      EmailFixtures.joined(c, staff, AT.minusSeconds(1));
+    }
+    says(settings(), false);
+    says(email(true), true);
+    says(settings(), true);
+  }
+
   // B-V1
   @Test
   @TestSecurity(

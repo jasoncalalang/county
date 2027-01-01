@@ -157,6 +157,50 @@ class EmailRoundApiTest {
     }
   }
 
+  // B-F2, T9
+  @Test
+  void aRemovedStaffMemberGetsNoMail() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      long staff = EmailFixtures.staff(c, s, someone(), AT);
+      NotificationFixtures.wantsEmail(c, s.tenant(), staff, AT);
+      EmailFixtures.removed(c, staff);
+      NotificationFixtures.placements(c, s, 1, AT);
+
+      assertEquals(0, round.run());
+
+      assertEquals(0, mailbox.getTotalMessagesSent());
+      assertEquals(List.of(), states(c, s));
+      assertEquals(0, EmailFixtures.waiting(c, s.tenant()));
+    }
+  }
+
+  // B-F2, T9
+  @Test
+  void whoJoinedAgainGetsNoMailUntilTheyTurnItOnAgain() throws SQLException {
+    String address = someone();
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      long staff = EmailFixtures.staff(c, s, address, AT);
+      NotificationFixtures.wantsEmail(c, s.tenant(), staff, AT.minusSeconds(2));
+      EmailFixtures.joined(c, staff, AT.minusSeconds(1));
+      NotificationFixtures.placements(c, s, 1, AT);
+
+      assertEquals(0, round.run());
+
+      assertEquals(0, mailbox.getTotalMessagesSent());
+      assertEquals(List.of(), states(c, s));
+
+      NotificationFixtures.wantsEmail(c, s.tenant(), staff, AT);
+      NotificationFixtures.placements(c, s, 1, AT);
+
+      assertEquals(0, round.run());
+
+      assertEquals(1, letters(address).size());
+      assertEquals(1, mailbox.getTotalMessagesSent());
+    }
+  }
+
   // B-N1, T6
   @Test
   void whatAResellerIsCalledOrWroteIsInNoMail() throws SQLException {

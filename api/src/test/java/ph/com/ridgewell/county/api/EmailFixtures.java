@@ -57,6 +57,11 @@ final class EmailFixtures {
         c, "UPDATE staff_member SET joined_at = ? WHERE user_id = ?", Timestamp.from(at), user);
   }
 
+  /** The owner removes a staff member. */
+  static void removed(Connection c, long user) throws SQLException {
+    TestSql.execute(c, "DELETE FROM staff_member WHERE user_id = ?", user);
+  }
+
   /** How many of the notifications of a business wait to be seen to. */
   static long waiting(Connection c, long tenant) throws SQLException {
     return (Long)

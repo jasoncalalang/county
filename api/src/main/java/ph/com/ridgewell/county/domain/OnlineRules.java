@@ -1,6 +1,8 @@
 package ph.com.ridgewell.county.domain;
 
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** The rules of online payments that need no database and no provider (ADR 0027). */
@@ -37,5 +39,22 @@ public final class OnlineRules {
     }
     throw new IllegalArgumentException(
         "Enter the secret key as PayMongo shows it, starting with sk_test_ or sk_live_");
+  }
+
+  static boolean offered(
+      PaymentRecords.OrderMoney money, OrderRules.Status status, boolean marked) {
+    throw new UnsupportedOperationException();
+  }
+
+  static long centavos(BigDecimal amount) {
+    throw new UnsupportedOperationException();
+  }
+
+  static BigDecimal pesos(long centavos) {
+    throw new UnsupportedOperationException();
+  }
+
+  static Optional<BigDecimal> line(BigDecimal came, BigDecimal due, boolean takesMoney) {
+    throw new UnsupportedOperationException();
   }
 }

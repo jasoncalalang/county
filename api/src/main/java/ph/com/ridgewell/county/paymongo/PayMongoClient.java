@@ -122,12 +122,21 @@ public class PayMongoClient {
               .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)));
       if (headers.length > 0) request.headers(headers);
       var answer = answer(request.build());
-      if (answer.statusCode() == 401) throw new ProviderFailure(Kind.KEY_REJECTED);
-      if (answer.statusCode() / 100 != 2) throw new ProviderFailure(Kind.UNAVAILABLE);
+      if (answer.statusCode() / 100 != 2) throw new ProviderFailure(failure(answer.statusCode()));
       return json.readTree(answer.body());
     } catch (IOException e) {
       throw new ProviderFailure(Kind.UNAVAILABLE);
     }
+  }
+
+  /** What a status other than 2xx says; a 409 and a 429 are of now, and not of what was asked. */
+  private static Kind failure(int status) {
+    return switch (status) {
+      case 401 -> Kind.KEY_REJECTED;
+      case 404 -> Kind.UNKNOWN;
+      case 409, 429 -> Kind.UNAVAILABLE;
+      default -> status / 100 == 4 ? Kind.REFUSED : Kind.UNAVAILABLE;
+    };
   }
 
   /**

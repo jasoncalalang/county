@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import org.jboss.logging.Logger;
+import ph.com.ridgewell.county.paymongo.ProviderFailure;
 
 /**
  * What online payments tell whoever runs the deployment, and the only log county writes. Each method
@@ -17,5 +18,10 @@ public class OnlineLog {
     LOG.infof(
         "Online payments: %d stored secrets were sealed again under the current key, %d did not open",
         sealed, notOpened);
+  }
+
+  /** What PayMongo answered for a session of county's that a person has to look into. */
+  void session(ProviderFailure.Kind answer, long id) {
+    LOG.warnf("Online payments: session %d, PayMongo's answer was %s", id, answer);
   }
 }

@@ -7,6 +7,7 @@ import ph.com.ridgewell.county.domain.OnlineRules;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.paymongo.PayMongoClient;
 import ph.com.ridgewell.county.paymongo.ProviderFailure;
+import ph.com.ridgewell.county.paymongo.ProviderFailure.Kind;
 import ph.com.ridgewell.county.persistence.OnlineSessionStore.Next;
 
 /**
@@ -15,6 +16,7 @@ import ph.com.ridgewell.county.persistence.OnlineSessionStore.Next;
  */
 @ApplicationScoped
 public class OnlineCheckout {
+  @Inject OnlineLog log;
   @Inject PayMongoClient payMongo;
   @Inject PublicAddress address;
   @Inject OnlineSessionStore sessions;
@@ -43,6 +45,9 @@ public class OnlineCheckout {
               address.of("/order/payment-return"));
       sessions.opened(session.id(), made);
     } catch (ProviderFailure e) {
+      if (e.kind() == Kind.REFUSED) sessions.refused(session.id());
+      if (e.kind() == Kind.REFUSED || e.kind() == Kind.KEY_REJECTED)
+        log.session(e.kind(), session.id());
       throw Refusal.unavailable("Online payment is not available right now");
     }
   }

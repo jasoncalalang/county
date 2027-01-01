@@ -55,7 +55,7 @@ public class OnlineConnections {
     } catch (ProviderFailure e) {
       throw switch (e.kind()) {
         case KEY_REJECTED -> Refusal.field("secretKey", "PayMongo did not accept this key");
-        case UNAVAILABLE ->
+        case UNKNOWN, REFUSED, UNAVAILABLE ->
             Refusal.unavailable(
                 "PayMongo could not confirm this key. Nothing was changed. Try again.");
       };

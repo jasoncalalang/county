@@ -79,6 +79,15 @@ public class OnlineSessionStore {
     session.moveTo(SessionState.OPEN);
   }
 
+  /**
+   * PayMongo refused to make it, so it made none, and may have kept the refusal under the key of
+   * the request: the next one is another request.
+   */
+  @Transactional
+  void refused(long id) {
+    held(id).requestKey = UUID.randomUUID();
+  }
+
   private PaymentSession begun(SalesOrder order, Current account, Instant now) {
     var session = new PaymentSession();
     session.tenantId = order.tenantId;

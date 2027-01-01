@@ -8,6 +8,10 @@ public final class ProviderFailure extends RuntimeException {
   public enum Kind {
     /** PayMongo does not know the key, or no longer does. */
     KEY_REJECTED,
+    /** PayMongo does not know what was named. */
+    UNKNOWN,
+    /** PayMongo will not do it as it was asked. */
+    REFUSED,
     /** No answer in time, or none that could be used. */
     UNAVAILABLE
   }

@@ -379,13 +379,15 @@ export interface OrderView extends Omit<OrderSummaryView, "items"> {
   /** Its newest 50 payments, voided ones too, and whether there are older ones. Absent as `amountPaid` is. */
   payments?: PaymentView[];
   morePayments?: boolean;
+  /** What a reseller started to pay online, while it is not confirmed or was a test. Absent from an API release before online payments. */
+  onlinePayment?: OrderOnlinePaymentView | null;
   lines: OrderLineView[];
   /** What was done to the order, oldest first; empty for orders changed before history began. */
   events: OrderEventView[];
 }
 
 /** An order as a reseller's link gets it. The API sends it no figure of what is paid or owed: a page of the link that read one would not compile. */
-export type LinkOrderView = Omit<OrderView, "amountPaid" | "amountDue" | "paymentStatus" | "payments" | "morePayments">;
+export type LinkOrderView = Omit<OrderView, "amountPaid" | "amountDue" | "paymentStatus" | "payments" | "morePayments" | "onlinePayment">;
 
 export interface CatalogProductView {
   id: number;
@@ -1270,6 +1272,9 @@ export interface PaymentView {
   unapplied: number;
   allocations: PaymentAllocationView[];
   voided: PaymentVoidView | null;
+  /** Whether it came through PayMongo, and how as PayMongo names it, such as `qrph`; null when it did not say. Absent from an API release before online payments. */
+  online?: boolean;
+  onlineChannel?: string | null;
 }
 
 export interface PaymentLineInput {
@@ -1309,4 +1314,38 @@ export interface ReceivableView {
   credit: number;
   orders: OpenReceivableView[];
   moreOrders: boolean;
+}
+
+/** The business's PayMongo account. With a test key no money moves; `unreadable` is one whose stored key was lost. */
+export interface OnlinePaymentsView {
+  /** False when the server cannot keep a key: nothing can be connected. */
+  available: boolean;
+  state: "none" | "test" | "live" | "unreadable";
+  connectedAt: string | null;
+}
+
+export interface OnlinePaymentsInput {
+  secretKey: string;
+}
+
+/** What a reseller started to pay online: `open` until it is confirmed, `test_paid` once paid with a test key, which records nothing. */
+export interface OrderOnlinePaymentView {
+  state: "open" | "test_paid";
+  amount: number;
+  startedAt: string;
+}
+
+/** What can be paid online of an order, as its reseller's link is told. */
+export interface OnlineOfferView {
+  offered: boolean;
+  /** Null when it is not offered. */
+  amount: number | null;
+  test: boolean;
+  /** Whether a payment was started and is not confirmed yet: also when nothing more is offered. */
+  waiting: boolean;
+}
+
+/** PayMongo's page where an order is paid. */
+export interface CheckoutView {
+  checkoutUrl: string;
 }

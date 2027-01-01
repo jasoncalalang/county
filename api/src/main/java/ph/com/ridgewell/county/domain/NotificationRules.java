@@ -16,6 +16,20 @@ public final class NotificationRules {
   /** So many events, and then so many emails, one round sees to; the next goes on from there. */
   public static final int ROUND = 20;
 
+  /** So long the mail server has to take one email, from the first word to the last. */
+  public static final Duration MAIL_DEADLINE = Duration.ofSeconds(10);
+
+  /** How an email to one member stands. */
+  public enum EmailState implements Wire {
+    /** To be sent, at once or after a while. */
+    PENDING,
+    /** Being sent, or its sending was begun and nobody knows what became of it. */
+    SENDING,
+    SENT,
+    /** Not to be sent any more. */
+    SKIPPED
+  }
+
   /** What happened. Each was done by the other side: nobody is told of what a member did. */
   public enum Kind implements Wire {
     ORDER_PLACED,

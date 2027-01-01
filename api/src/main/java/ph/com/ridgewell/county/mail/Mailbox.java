@@ -1,17 +1,35 @@
 package ph.com.ridgewell.county.mail;
 
+import io.quarkus.mailer.Mail;
+import io.quarkus.mailer.reactive.ReactiveMailer;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import java.util.Optional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import ph.com.ridgewell.county.domain.NotificationLetters.Letter;
+import ph.com.ridgewell.county.domain.NotificationRules;
 
-/** The deployment's way out for email (ADR 0028), which a deployment may be without. */
+/**
+ * The deployment's way out for email (ADR 0028), which a deployment may be without. It calls a
+ * server of somebody else's, so whoever uses it has no transaction open.
+ */
 @ApplicationScoped
 public class Mailbox {
   @ConfigProperty(name = "county.mail.from")
   Optional<String> from;
 
+  @Inject ReactiveMailer mailer;
+
   /** Whether email was set up on this server. */
   public boolean available() {
     return from.isPresent();
+  }
+
+  /** Sends a letter to one address, as plain text, and waits until the server took it. */
+  public void send(String to, Letter letter) {
+    mailer
+        .send(Mail.withText(to, letter.subject(), letter.text()))
+        .await()
+        .atMost(NotificationRules.MAIL_DEADLINE);
   }
 }

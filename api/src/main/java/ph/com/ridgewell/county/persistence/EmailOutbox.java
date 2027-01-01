@@ -1,0 +1,69 @@
+package ph.com.ridgewell.county.persistence;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.Optional;
+import ph.com.ridgewell.county.domain.NotificationLetters;
+import ph.com.ridgewell.county.domain.NotificationLetters.Letter;
+import ph.com.ridgewell.county.domain.NotificationRules.EmailState;
+import ph.com.ridgewell.county.domain.NotificationRules.Kind;
+import ph.com.ridgewell.county.domain.Wire;
+
+/** The short transactions around the sending of an email, which has none of its own (ADR 0028). */
+@ApplicationScoped
+public class EmailOutbox {
+  /** The order and the quote are of the notification's own business. */
+  private static final String HAPPENED =
+      "select n.kind, o.number, o.deliveryDate, o.id, q.number, q.id from Notification n"
+          + " left join SalesOrder o on o.tenantId = n.tenantId and o.id = n.orderId"
+          + " left join Quote q on q.tenantId = n.tenantId and q.id = n.quoteId"
+          + " where n.tenantId = :tenant and n.id = :id";
+
+  @Inject PublicAddress address;
+  @Inject Clock clock;
+
+  /** What is to be sent, and to whom. */
+  record Message(long id, String to, Letter letter) {}
+
+  /** Takes the email that waits longest, if one is due, and marks that its sending has begun. */
+  @Transactional
+  Optional<Message> claim() {
+    var now = Times.now(clock);
+    return EmailDelivery.<EmailDelivery>find(
+            "state = ?1 and notBefore <= ?2 order by notBefore, id",
+            EmailState.PENDING.wire(),
+            now)
+        .firstResultOptional()
+        .map(
+            delivery -> {
+              delivery.begin(now);
+              AppUser member = AppUser.findById(delivery.userId);
+              return new Message(delivery.id, member.email, letter(delivery));
+            });
+  }
+
+  /** The mail server took it. */
+  @Transactional
+  void sent(long id) {
+    EmailDelivery.<EmailDelivery>findById(id).close(EmailState.SENT, Times.now(clock));
+  }
+
+  private Letter letter(EmailDelivery delivery) {
+    var row =
+        Notification.getEntityManager()
+            .createQuery(HAPPENED, Object[].class)
+            .setParameter("tenant", delivery.tenantId)
+            .setParameter("id", delivery.notificationId)
+            .getSingleResult();
+    boolean answered = row[5] != null;
+    return NotificationLetters.letter(
+        Wire.parse(Kind.class, (String) row[0]),
+        (Long) row[answered ? 4 : 1],
+        (LocalDate) row[2],
+        (Long) row[answered ? 5 : 3],
+        address.of(""));
+  }
+}

@@ -7,6 +7,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.List;
 import org.hibernate.annotations.Immutable;
 
 /** What a member wants of what they are told of (ADR 0028). No row is no email. */
@@ -28,4 +29,15 @@ public class NotificationSetting extends PanacheEntityBase {
   /** When the member last said so. */
   @Column(name = "changed_at")
   public Instant changedAt;
+
+  /** The users a business sends email to. */
+  static List<Long> wantEmail(long tenantId) {
+    return getEntityManager()
+        .createQuery(
+            "select s.userId from NotificationSetting s where s.tenantId = :tenant and s.email"
+                + " order by s.userId",
+            Long.class)
+        .setParameter("tenant", tenantId)
+        .getResultList();
+  }
 }

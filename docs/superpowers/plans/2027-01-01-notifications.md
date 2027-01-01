@@ -154,9 +154,13 @@ builder changes a file if its test says so.
 - **A, `V34__notifications.sql`.** `notification (id, tenant_id, branch_id, reseller_id, kind
   VARCHAR(24) CHECK (one of the six), order_id NULL, quote_id NULL, at, dispatched_at NULL, UNIQUE
   (tenant_id, id), FOREIGN KEY (tenant_id, reseller_id, order_id) → sales_order, CHECK (which of the
-  two ids each kind has))`; indexes on `(tenant_id, id)` and on `(id) WHERE dispatched_at IS NULL`.
+  two ids each kind has))`; an index on `(id) WHERE dispatched_at IS NULL`. The unique key is also the
+  index the list is read by. `branch_id` has no key to `branch`, unlike on every other table that has
+  one: it is copied from the order, or from the reseller of a declined quote, in the same transaction,
+  and each of those has its key; a key here would have V34 take one table more.
   `notification_read (tenant_id, user_id, read_to BIGINT, PRIMARY KEY (tenant_id, user_id))`, with no
-  key to another table: it is an id and a number. `dispatched_at` is B's mark; A writes it never.
+  key to another table: it is an id and a number. `dispatched_at` is B's mark; A writes it never and
+  does not map it. `BranchStructureTest` names every entity at a branch, so it gains `Notification`.
 - **A, `V35__notification_quotes.sql`.** `FOREIGN KEY (tenant_id, quote_id) → quote`.
 - **B, `V36__notification_emails.sql`.** `notification_setting (tenant_id, user_id, email BOOLEAN,
   changed_at, PRIMARY KEY (tenant_id, user_id))`; `email_delivery (id, tenant_id, notification_id,
@@ -183,6 +187,8 @@ builder changes a file if its test says so.
   `OrderActions.cancelByReseller`; `Discrepancies.fileByReseller` (not on a replay);
   `OnlineArrivals.arrived` (live, when it wrote the payment); and the reseller's two answers to a
   quote, accept (not on a replay; one row, `QUOTE_ACCEPTED`, with the order) and decline.
+- A declined quote has no order and a quote no branch, so its row names the branch its reseller orders
+  from at that moment.
 - **Split instead of grown:** `Quotes` (332 lines) loses `accept`, `decline` and `Acceptance` to a new
   `QuoteAnswers`, in a `refactor:` commit before the first cycle that touches them; its tests do not
   change. `Views` (926), `Results` (653) and `Inputs` (556) get nothing: the new records are in
@@ -346,7 +352,8 @@ section 5 names the cycle in which the last of it lands.
 | A-E4 | A decline writes `quote_declined` | same | empty |
 | A-E5 | A reseller's report writes `discrepancy_reported` | same | empty |
 | A-E6 | A live online payment writes `paid_online` | same | empty |
-| A-E7 | Nothing is written by: a member's confirm, cancel, deliver or report; a replay of a placement, an acceptance or a report; a refused placement; a test-mode payment | same | passes at once against the stubs; it is committed with A-E1 and pins each later cycle |
+| A-E7 | Nothing is written by: a member's confirm, cancel, deliver or report; a replay of a placement, an acceptance or a report; a refused placement; a test-mode payment | `NotificationSilenceApiTest` | passes at once against the stubs; it is committed with A-E1 and pins each later cycle |
+| A-E8 | Telling waits for none of the locks an order path takes, held by another transaction, and what was told holds none of them up | `NotificationLockTest` | passes at once: a guard, which fails with `FOR UPDATE` in the place of `FOR NO KEY UPDATE` |
 | A-T1 | A row written in a transaction that rolls back is gone | `NotificationRollbackTest` | stub |
 | A-L1 | The list: newest first, number, reseller's name, branch, `unread`; a second page by cursor; nothing older than 30 days | `NotificationListApiTest` | 404: no operation |
 | A-L2 | The count, and 100 for more | same | 404 |
@@ -354,7 +361,7 @@ section 5 names the cycle in which the last of it lands.
 | A-V1 | `upTo` missing, 0, negative, not a number: 422 on `upTo`; `limit` and `after` as every list | `NotificationInputApiTest` | 404 |
 | A-I1 | Tenant B lists none of A's, counts 0, and its mark, with A's id or A's cursor, changes nothing of A | `NotificationIsolationTest` | 404 |
 | A-Z1 | Staff may call all three; removed staff 404; a link's token 401; none 401; `AccessTable` and `AuditTable` have the rows | `StaffAccessApiTest`, `AuditCoverageTest` | the tables lack the rows |
-| A-X1 | `Notices` has no `@Transactional`, no lock mode and no injected field | `NotificationStructureTest` | the stub is written with the annotation |
+| A-X1 | `Notices` has no `@Transactional`, no lock mode and no injected field | `NotificationStructureTest` | passes at once: a guard, which fails once `placed` has the annotation or a field is injected |
 
 ### PR B
 
@@ -422,7 +429,8 @@ Each cycle is `test:` (the failing names and the failure in the body), then `fea
 or a green body that says there is nothing to clean. A PR ends with `docs:`.
 
 - **A.** `refactor: a reseller's answers to a quote move to QuoteAnswers`; A-R1; A-M1 with A-S1; A-E1
-  with A-E7 and A-T1; A-E2; A-E3; A-E4; A-E5; A-E6; A-L1; A-L2; A-K1 with A-V1; A-I1; A-Z1 with A-X1.
+  with A-E7 and A-T1; A-E2; A-E3; A-E4; A-E5; A-E6; A-E8 with A-X1; A-L1; A-L2; A-K1 with A-V1, A-I1 and
+  A-Z1.
   `docs:` the playbook's new `PI19` row, its PI17 row and the gap analysis (county #74), `api/README.md`.
 - **B.** B-D1; B-M1; B-P1 with B-V1; B-U1; B-F1 with B-N1; B-F2; B-F3 with B-A1; B-L1; B-R1; B-R2;
   B-C1; B-G1; B-K1; B-I1; B-Z1 with B-X1; B-H1. `docs:` `AGENTS.md`, `api/README.md`,

@@ -51,9 +51,9 @@ Reference scale on the other side: Itemcount ships **132 routes / 1 299 GraphQL 
 | Audit trail | timestamps only (no actor, no event table) | `/audit-trails/{generate,signout}`, `audit-logs` route, `audit-trail` entity | **P0 for multi-user** |
 | Search / pagination | none (`GET /orders?date=&status=`; 0 page/limit params) | 333 input types incl. `CommonPaginationInput`, `ItemPaginationInput`; `/search/v1/api` | P1 |
 | Realtime | 30 s polling | 58 WS subscriptions + invalidation bus (`ForceReloadByAccount`) | P2 (fine for v1) |
-| Payments | payments with a method and a reference, part payments, credit, its use for another order and a balance per reseller, in the API and on the screens (PI16); an order paid online by QR Ph through the business's own PayMongo account (PI17: in the API, and its screens under review as PR C); a `paid` mark on older orders | GCash/Maya/GrabPay taxonomy, Xendit links, PayPal, `payment`, `remittance` | P2 ceiling |
+| Payments | payments with a method and a reference, part payments, credit, its use for another order and a balance per reseller, in the API and on the screens (PI16); an order paid online by QR Ph through the business's own PayMongo account (PI17: in the API and on the screens, merged as county #72 to #74); a `paid` mark on older orders | GCash/Maya/GrabPay taxonomy, Xendit links, PayPal, `payment`, `remittance` | P2 ceiling |
 | Receipts / BIR | none | `/transaction-report/{x-reading,z-reading,e-journal,bir-sales-report}`, `tin`, `isVatExempt`, `serialNumber` | P2 ceiling |
-| Notifications | manual copy-paste | Knock feeds, SMS credits, `NewNotification`, `NewGroupSalesOrder` | P2 |
+| Notifications | what resellers and payers did, for every member, with what each has read, in the API (PI19 PR A, under review; email, texts and the screens are its next pull requests); the words of an order are still copied and pasted by hand | Knock feeds, SMS credits, `NewNotification`, `NewGroupSalesOrder` | P2 |
 | Exports | print-only production run | 10+ report exports + CSV importer (`usecsv`) | P2 |
 | Integrations | none | Lazada, TikTok Shop, Xero, QuickBooks, AI/MCP keys | out of scope |
 | Abuse controls on public writes | **none** (no rate limit, no captcha, no token expiry) | reCAPTCHA site key shipped on auth; expiring invitation ids | **P0** |

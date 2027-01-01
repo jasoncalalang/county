@@ -405,6 +405,12 @@ changed again once this release is back. A change of the key waits until then. V
 it answers PayMongo's events with 404, and after 3 that failed for good PayMongo switches the endpoint off. After rolling forward, switch the endpoint on again in PayMongo's dashboard if it is off, and press "Check now" on each order that shows an online payment that is not confirmed.
 Keep `V32__online_payment_connections.sql` and `V33__online_payment_sessions.sql` unchanged on `main` after a rollback.
 
+### Rolling back from the notifications release
+
+`V34__notifications.sql` adds two tables and `V35__notification_quotes.sql` a key to `quote`, so the release before starts on their schema and ignores them. No statement is needed, before the rollback or after rolling forward. What resellers and
+payers do while that release serves is told to nobody, also not later; what was told and what was read before is kept. V34 takes `sales_order`, and V35 `quote`, against whoever writes it until it is done: that is short, because nothing is filled, but each
+first waits for the open transactions that wrote it, and placements, or answers to quotes, queue behind it. Keep both files unchanged on `main` after a rollback.
+
 ### Rolling back from the payments release
 
 Payments come in three releases: the first is the ledger in the API, with `V30`, the second is the screens, and the third is using credit, with `V31`. **Never release the second's web before the first's API.**

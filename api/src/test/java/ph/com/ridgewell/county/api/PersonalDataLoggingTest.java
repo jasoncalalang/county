@@ -359,22 +359,51 @@ class PersonalDataLoggingTest {
 
     OnlineApi.pay(rosa.token(), rosa.thousand()).then().statusCode(503);
 
-    List<String> lines;
+    nothingIsToldBut(1, rosa);
+  }
+
+  /** The same of a session that the account of a new key does not know (B-P3f). */
+  @Test
+  @TestSecurity(
+      user = "online-foreign-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-foreign-logs")})
+  void whatPayMongoSaidToANewKeyIsNotWrittenToTheLog() throws Exception {
+    PaymentShop s;
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "online-foreign-logs");
+    }
+    payMongo.reset();
+    OnlineApi.connect(OnlineApi.liveKey('q')).then().statusCode(200);
+    var rosa = s.rosa();
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    OnlineApi.connect(OnlineApi.liveKey('q') + "q").then().statusCode(200);
+    payMongo.answers(404, "{\"errors\":[{\"detail\":\"Nenita Umali, " + address + "\"}]}");
+
+    OnlineApi.pay(rosa.token(), rosa.thousand()).then().statusCode(503);
+
+    nothingIsToldBut(1, rosa);
+    payMongo.reset();
+  }
+
+  /** So many lines of sessions, and in the whole log no word of PayMongo's, no key and no link. */
+  private void nothingIsToldBut(int lines, PaymentShop.Buyer buyer) {
+    List<String> written;
     synchronized (captured) {
-      lines = List.copyOf(captured);
+      written = List.copyOf(captured);
     }
     assertEquals(
         List.of(),
-        lines.stream()
+        written.stream()
             .filter(
                 line ->
-                    line.contains(rosa.token())
+                    line.contains(buyer.token())
                         || line.contains("qqqqqqqq")
                         || OF_PAYMONGO.stream()
                             .anyMatch(line.toLowerCase(java.util.Locale.ROOT)::contains))
             .toList(),
         "what PayMongo said reached the log");
     assertEquals(
-        1, lines.stream().filter(line -> line.contains("Online payments: session ")).count());
+        lines, written.stream().filter(line -> line.contains("Online payments: session ")).count());
   }
 }

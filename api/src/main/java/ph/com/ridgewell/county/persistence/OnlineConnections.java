@@ -41,7 +41,12 @@ public class OnlineConnections {
       return payMongo.registerWebhook(
           key, publicUrl.replaceAll("/$", "") + "/api/webhooks/paymongo/" + hook);
     } catch (ProviderFailure e) {
-      throw Refusal.field("secretKey", "PayMongo did not accept this key");
+      throw switch (e.kind()) {
+        case KEY_REJECTED -> Refusal.field("secretKey", "PayMongo did not accept this key");
+        case UNAVAILABLE ->
+            Refusal.unavailable(
+                "PayMongo could not confirm this key. Nothing was changed. Try again.");
+      };
     }
   }
 }

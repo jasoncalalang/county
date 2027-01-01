@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.domain;
 
+import java.time.Duration;
 import java.util.regex.Pattern;
 
 /** The rules of online payments that need no database and no provider (ADR 0027). */
@@ -8,6 +9,12 @@ public final class OnlineRules {
 
   /** Most a secret key may hold, in characters. */
   public static final int KEY_MAX = 200;
+
+  /** Longest county waits for a whole answer of PayMongo's. */
+  public static final Duration DEADLINE = Duration.ofSeconds(8);
+
+  /** Most an answer of PayMongo's may hold, in bytes. */
+  public static final int ANSWER_MAX = 1_048_576;
 
   private static final Pattern TEST_KEY = Pattern.compile("sk_test_[A-Za-z0-9]{8,}");
   private static final Pattern LIVE_KEY = Pattern.compile("sk_live_[A-Za-z0-9]{8,}");

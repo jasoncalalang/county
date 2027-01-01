@@ -13,7 +13,8 @@ public final class Refusal extends RuntimeException {
     UNAUTHENTICATED,
     NOT_FOUND,
     CONFLICT,
-    INVALID
+    INVALID,
+    UNAVAILABLE
   }
 
   private final Kind kind;
@@ -55,8 +56,9 @@ public final class Refusal extends RuntimeException {
     return new Refusal(Kind.INVALID, detail, Map.of());
   }
 
+  /** What was asked needs something that is not there now: another company's service, or a setting. */
   public static Refusal unavailable(String detail) {
-    throw new UnsupportedOperationException();
+    return new Refusal(Kind.UNAVAILABLE, detail, Map.of());
   }
 
   public Kind kind() {

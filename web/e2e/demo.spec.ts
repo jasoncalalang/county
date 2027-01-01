@@ -9520,7 +9520,7 @@ test("payments page: the money of a cancelled order is credit, Use credit puts i
   await expect(page.getByRole("status").getByText("Credit used on order #2")).toBeVisible();
   await expect(owing).toHaveText([/#1.*₱1,200\.00 left of ₱1,200\.00/, /#2.*₱320\.00 left of ₱640\.00/]);
   await expect(balance).toContainText("₱1,520.00 owed for deliveries · ₱0.00 credit");
-  await expect(rows.first()).toContainText("₱320.00 for order #2");
+  await expect(rows.first()).toContainText(/₱320\.00 for order #2, credit used \w+, \d+ \w+ \d{4}, \d\d:\d\d by E2E \(owner\)/);
   await expect(rows.first()).not.toContainText("is credit");
   await expect(useCredit).toHaveCount(0);
   await shot(page, "payments-credit-used");
@@ -9583,6 +9583,26 @@ test("payments page: staff use credit too, and one that a colleague used first i
   await useCredit.first().click();
   await expect(owing.first()).toContainText("₱1,150.00 left of ₱1,200.00");
   expect(refused).toEqual([]);
+});
+
+// C-W2, T23
+test("payments page: credit that staff used reads as theirs to the owner, there and on the order, not as of who recorded the payment", async ({ browser, baseURL, request }) => {
+  const { resellerId, orders } = await cancelledMoney(request);
+  const as = async (role: string) => expect((await request.post(`${API}/__role`, { data: { role } })).status()).toBe(204);
+  await as("staff");
+  const page = await signedIn(browser, baseURL!);
+  const { rows, useCredit } = await paymentsPage(page, request, resellerId);
+  await useCredit.first().click();
+  await expect(useCredit).toHaveCount(0);
+
+  await as("owner");
+  const onOrder = page.getByRole("region", { name: "Payments" }).getByRole("listitem");
+  for (const [address, payment] of [[`/resellers/${resellerId}/payments`, rows], [`/orders/${orders[0]}`, onOrder]] as const) {
+    await page.goto(address);
+    await expect(payment).toHaveCount(1);
+    await expect(payment).toContainText(/₱320\.00 for order #1, credit used \w+, \d+ \w+ \d{4}, \d\d:\d\d by Ramon Cruz \(staff\)/);
+    await expect(payment).toContainText(/Recorded .* by E2E \(owner\)/);
+  }
 });
 
 test("payments page: against an API of before the use of credit, the button says to reload", async ({ browser, baseURL, request }) => {
@@ -9676,6 +9696,9 @@ for (const [what, wide] of [["ordinary words", false], ["a name, a reference, a 
     await expect(useCredit).toHaveCount(1);
     await expectInView(useCredit, "Use credit");
     await expectFits(page, "the payments page");
+    await useCredit.click();
+    await expect(rows.nth(1)).toContainText("₱0.99 for order #1, credit used");
+    await expectFits(page, "the payments page with credit used");
     await record.click();
     await form.getByLabel("Amount").fill("9999999999.99");
     await expectDialogFits(page, form, "Record payment");

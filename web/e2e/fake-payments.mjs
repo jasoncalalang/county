@@ -45,7 +45,7 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
 
   function view(payment) {
     const { id, resellerId, amount, method, reference, note, paidOn, recordedAt, recordedByName, recordedByRole, voided, lines } = payment;
-    const allocations = lines.map((line) => ({ orderId: line.orderId, orderNumber: orderOf(line.orderId).number, amount: line.amount, counted: counted(payment, line), at: line.at }));
+    const allocations = lines.map((line) => ({ orderId: line.orderId, orderNumber: orderOf(line.orderId).number, amount: line.amount, counted: counted(payment, line), at: line.at, byName: line.byName ?? null, byRole: line.byRole ?? null }));
     return { id, resellerId, amount, method, reference, note, paidOn, recordedAt, recordedByName, recordedByRole, unapplied: unapplied(payment), allocations, voided };
   }
 
@@ -142,9 +142,10 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
       .filter((payment) => payment.resellerId === order.resellerId && unapplied(payment) > 0)
       .sort((a, b) => a.paidOn.localeCompare(b.paidOn) || a.id - b.id);
     if (left.length === 0) return problem(res, 409, "This reseller has no credit");
+    const { actorName: byName, actorRole: byRole } = actor();
     for (const payment of left) {
       const amount = Math.min(due, unapplied(payment));
-      if (amount > 0) payment.lines.push({ orderId, amount, at: now(), creditKey: key });
+      if (amount > 0) payment.lines.push({ orderId, amount, at: now(), byName, byRole, creditKey: key });
       due = less(due, amount);
     }
     return send(res, 201, orderView(order));

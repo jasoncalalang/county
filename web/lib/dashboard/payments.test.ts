@@ -5,7 +5,7 @@ import type { Get } from "./paging";
 import { applyCredit, balanceOf, canVoid, methodLabel, METHODS, offersCredit, paymentSaid, paymentsFailure, paymentState, readReceivable, voidPayment, voidReason } from "./payments";
 import { saveKey } from "./stock-forms";
 
-// Plan PI16, B-W1, B-W5 and C-W1: how an order and a reseller stand, how a payment reads, its void, and the use of credit.
+// Plan PI16, B-W1, B-W5, C-W1 and C-W2: how an order and a reseller stand, how a payment reads, its void, and the use of credit.
 
 const refused = (status: number, more: { detail?: string; errors?: Record<string, string> } = {}) => new ApiError({ status, ...more });
 const NOT_THERE = "Payments are not available yet, or this record no longer exists. Reload and try again.";
@@ -221,6 +221,21 @@ describe("a payment in a list", () => {
   it("says of an order that was cancelled that its money is credit now", () => {
     const [line] = payment().allocations;
     expect(paymentSaid(payment({ amount: 1000, unapplied: 1000, allocations: [{ ...line, counted: false }] })).split).toEqual(["₱1,000.00 for order #3, cancelled", "₱1,000.00 is credit"]);
+  });
+
+  // C-W2, T23
+  it("says who used credit and when, who need not be who recorded the payment", () => {
+    const line = { orderId: 107, orderNumber: 7, amount: 500, counted: true, at: "2027-01-05T06:10:00Z", byName: "Ana", byRole: "staff" } as const;
+    const said = (...allocations: PaymentView["allocations"]) => paymentSaid(payment({ recordedByName: "Nena Santos", recordedByRole: "owner", unapplied: 0, allocations }));
+    expect(said({ ...line, orderNumber: 4, at: "2026-12-31T02:00:00Z", counted: false, byName: null, byRole: null }, line)).toMatchObject({
+      split: ["₱500.00 for order #4, cancelled", "₱500.00 for order #7, credit used Tue, 5 Jan 2027, 14:10 by Ana (staff)"],
+      who: "Recorded Thu, 31 Dec 2026, 10:00 by Nena Santos (owner)",
+    });
+    expect(said({ ...line, counted: false }).split).toEqual(["₱500.00 for order #7, cancelled, credit used Tue, 5 Jan 2027, 14:10 by Ana (staff)"]);
+    expect(said({ ...line, byName: null }, { ...line, byName: null, byRole: "owner" }).split).toEqual([
+      "₱500.00 for order #7, credit used Tue, 5 Jan 2027, 14:10 by Staff",
+      "₱500.00 for order #7, credit used Tue, 5 Jan 2027, 14:10 by Owner",
+    ]);
   });
 
   it("says who voided it and when, and calls none of its orders cancelled", () => {

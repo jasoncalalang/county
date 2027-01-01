@@ -132,7 +132,7 @@ test("the money of an order that is cancelled is credit, and Use credit puts it 
   await expect(balance(page)).toContainText("₱160.00 owed for deliveries · ₱0.00 credit");
   await expect(useCredit).toHaveCount(0);
   await expect(payments(page).first()).toContainText("₱240.00 for order #2, cancelled");
-  await expect(payments(page).first()).toContainText("₱240.00 for order #1");
+  await expect(payments(page).first()).toContainText(/₱240\.00 for order #1, credit used .* by E2E Owner \(owner\)/);
   await page.context().close();
 });
 

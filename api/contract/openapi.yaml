@@ -2908,6 +2908,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuoteLineView"
+    ReadUpTo:
+      type: object
+      required:
+      - upTo
+      properties:
+        upTo:
+          type: integer
+          format: int64
+          description: The id of the newest notification that was read
+          exclusiveMinimum: 0
     ReceivableView:
       description: What a reseller owes and has left over
       type: object
@@ -4965,6 +4975,30 @@ paths:
         "403":
           description: Not Allowed
       summary: Count
+      security:
+      - SecurityScheme: []
+  /api/notifications/read:
+    post:
+      description: "The caller has read everything up to an id. It never goes back,\
+        \ and is safe to send again"
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReadUpTo"
+        required: true
+      responses:
+        "204":
+          description: Marked
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Read
       security:
       - SecurityScheme: []
   /api/order/{token}:

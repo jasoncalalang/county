@@ -57,16 +57,7 @@ public class OnlineConnectionStore {
     tenants.locked(caller);
     var now = Times.now(clock);
     var before = ended(caller, now);
-    var connection = new PaymentConnection();
-    connection.tenantId = caller.tenantId();
-    connection.hook = account.hook();
-    connection.live = account.mode() == Mode.LIVE;
-    connection.keySealed = box.seal(account.key(), place(connection, Purpose.KEY));
-    connection.webhookSealed =
-        box.seal(account.endpoint().secret(), place(connection, Purpose.WEBHOOK));
-    connection.providerWebhookId = account.endpoint().id();
-    connection.connectedAt = now;
-    connection.persistAndFlush();
+    var connection = stored(caller, account, now);
     auditLog.record(
         caller,
         now,
@@ -85,6 +76,20 @@ public class OnlineConnectionStore {
     // Before the next is stored: a business has one that is not ended, at every moment.
     PaymentConnection.flush();
     return mode(current.get());
+  }
+
+  private PaymentConnection stored(Caller caller, Account account, Instant now) {
+    var connection = new PaymentConnection();
+    connection.tenantId = caller.tenantId();
+    connection.hook = account.hook();
+    connection.live = account.mode() == Mode.LIVE;
+    connection.keySealed = box.seal(account.key(), place(connection, Purpose.KEY));
+    connection.webhookSealed =
+        box.seal(account.endpoint().secret(), place(connection, Purpose.WEBHOOK));
+    connection.providerWebhookId = account.endpoint().id();
+    connection.connectedAt = now;
+    connection.persistAndFlush();
+    return connection;
   }
 
   private Connection connection(PaymentConnection stored) {

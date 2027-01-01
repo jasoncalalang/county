@@ -612,6 +612,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DiscrepancyLineView"
+    EmailWanted:
+      type: object
+      required:
+      - email
+      properties:
+        email:
+          type: boolean
     ExpiringLotsView:
       type: object
       properties:
@@ -979,6 +986,16 @@ components:
           type: integer
           format: int64
           description: "What the caller has not marked as read, 100 for that or more"
+    NotificationSettingView:
+      type: object
+      properties:
+        email:
+          type: boolean
+          description: "Whether the caller gets what happens by email, at the address\
+            \ of their Google account"
+        emailAvailable:
+          type: boolean
+          description: Whether email is set up on this server
     NotificationView:
       description: Something a reseller or a payer did
       type: object
@@ -4999,6 +5016,52 @@ paths:
         "400":
           description: Bad Request
       summary: Read
+      security:
+      - SecurityScheme: []
+  /api/notifications/settings:
+    get:
+      description: Whether the caller gets what happens by email
+      tags:
+      - Owner Resource
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSettingView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Settings
+      security:
+      - SecurityScheme: []
+    put:
+      description: Turns the caller's own email on or off. It goes to the address
+        of their Google account
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailWanted"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSettingView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Set
       security:
       - SecurityScheme: []
   /api/order/{token}:

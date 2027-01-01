@@ -35,6 +35,17 @@ public final class NotificationViews {
       @Schema(description = "What the caller has not marked as read, 100 for that or more")
           long unread) {}
 
+  @Schema(name = "NotificationSettingView")
+  public record Setting(
+      @Schema(description = "Whether the caller gets what happens by email, at the address of"
+              + " their Google account")
+          boolean email,
+      @Schema(description = "Whether email is set up on this server") boolean emailAvailable) {}
+
+  static Setting setting(NotificationRecords.Setting of) {
+    return new Setting(of.email(), of.emailAvailable());
+  }
+
   static Count count(NotificationRecords.Unread unread) {
     return new Count(unread.count());
   }

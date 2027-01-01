@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -238,6 +239,13 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
         throw new AssertionError("PayMongo was called " + calls.size() + " times");
       Thread.sleep(10);
     }
+  }
+
+  /** How often it was called when this was so, or as soon as it was called a second time. */
+  public int callsOnce(BooleanSupplier done) throws InterruptedException {
+    long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (!done.getAsBoolean() && calls.size() < 2 && System.nanoTime() < until) Thread.sleep(10);
+    return calls.size();
   }
 
   /** As if nobody had called it yet; it knows its sessions still. */

@@ -29,7 +29,7 @@ import ph.com.ridgewell.county.paymongo.FakePayMongo;
 
 /**
  * Requests of one business that connect, disconnect or pay at the same moment (plan PI17, A-K1,
- * A-K2, B-P2c, B-P2e, B-P3b), and events that come at the same moment (B-W3).
+ * A-K2, B-P2c, B-P2e, B-P3b, B-P3e), and events that come at the same moment (B-W3).
  */
 @QuarkusTest
 class OnlineConcurrencyTest {
@@ -259,6 +259,46 @@ class OnlineConcurrencyTest {
                 .body("detail", is("Online payment is not available right now"));
       }
     assertTrue(answers.stream().filter(answer -> answer.statusCode() == 200).count() >= 2);
+  }
+
+  /** The wait begins before the call, so that two presses are one call (B-P3e, T15). */
+  @Test
+  @TestSecurity(
+      user = "online-expiring-at-once",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-expiring-at-once")})
+  void aPressDuringTheExpiryOfAnotherCallsNothing() throws Exception {
+    clock.pin(AT);
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-expiring-at-once");
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    PaymentApi.recorded(rosa.id(), "400", PaymentApi.line(rosa.thousand(), "400"));
+    payMongo.reset();
+    String session = address.substring(address.lastIndexOf('/') + 1);
+    var expiring = payMongo.holds("POST /v1/checkout_sessions/" + session + "/expire");
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var first = pool.submit(() -> OnlineApi.pay(rosa.token(), rosa.thousand()));
+      payMongo.awaitCalls(1);
+      var second = pool.submit(() -> OnlineApi.pay(rosa.token(), rosa.thousand()));
+      assertEquals(
+          1, payMongo.callsOnce(second::isDone), "The second press called PayMongo as well");
+      second
+          .get(30, TimeUnit.SECONDS)
+          .then()
+          .statusCode(503)
+          .body("detail", is("Online payment is not available right now"));
+      expiring.countDown();
+      first.get(30, TimeUnit.SECONDS).then().statusCode(200);
+    } finally {
+      pool.shutdownNow();
+      payMongo.reset();
+    }
+    assertEquals(List.of("expired", "open"), states(rosa.thousand()));
   }
 
   private long made() {

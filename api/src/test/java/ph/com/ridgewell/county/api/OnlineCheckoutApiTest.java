@@ -419,4 +419,56 @@ class OnlineCheckoutApiTest {
     assertEquals(Map.of(), wrong);
     payMongo.answersAgain();
   }
+
+  // B-P3e, T15: a button pressed again and again is not so many calls.
+  @Test
+  @TestSecurity(
+      user = "online-pay-expiry-wait",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-expiry-wait")})
+  void anExpiryThatDidNotEndInAnotherSessionIsNotTriedAgainFor30Seconds() throws SQLException {
+    var rosa = shop("online-pay-expiry-wait").rosa();
+    String session = changed(rosa);
+    String expiry = "POST /v1/checkout_sessions/" + session + "/expire";
+    Map<String, Runnable> answers = new LinkedHashMap<>();
+    answers.put(
+        "in progress",
+        () ->
+            payMongo.has(
+                session,
+                "\"active\"",
+                Sessions.payment("\"pay_1\"", "\"pending\"", "100000", "\"PHP\"", null)));
+    answers.put("not understood", () -> payMongo.has(session, null));
+    answers.put("a rejected key", () -> payMongo.answers(expiry, 401, "{}"));
+    answers.put("down", payMongo::hangsUp);
+
+    Map<String, String> wrong = new LinkedHashMap<>();
+    var at = AT;
+    for (var answer : answers.entrySet()) {
+      payMongo.answersAgain();
+      payMongo.forgetsItsCalls();
+      answer.getValue().run();
+      at = at.plusSeconds(31);
+      clock.pin(at);
+      refused(
+          answer.getKey().equals("in progress") ? 409 : 503,
+          answer.getKey().equals("in progress") ? IN_PROGRESS : NOT_NOW,
+          OnlineApi.pay(rosa.token(), rosa.thousand()));
+      if (!operations().contains(expiry)) wrong.put(answer.getKey(), "the press called nothing");
+      payMongo.forgetsItsCalls();
+      for (int second = 2; second < 30; second += 3) {
+        clock.pin(at.plusSeconds(second));
+        refused(503, NOT_NOW, OnlineApi.pay(rosa.token(), rosa.thousand()));
+      }
+      if (!operations().isEmpty()) wrong.put(answer.getKey(), "called " + operations());
+    }
+    assertEquals(Map.of(), wrong);
+    payMongo.answersAgain();
+    payMongo.has(session, "\"active\"");
+    clock.pin(at.plusSeconds(31));
+    OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    assertEquals(
+        List.of("expired", "open"),
+        sessions(rosa.thousand()).stream().map(each -> each.get("state")).toList());
+  }
 }

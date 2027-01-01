@@ -1,8 +1,9 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
-import { API_PORT, API_URL, AUTH_SECRET, CLIENT_ID, DB, OIDC_PORT, OIDC_URL, SCHEMA, WEB_PORT, WEB_URL } from "./e2e-real/env";
+import { API_PORT, API_URL, AUTH_SECRET, CLIENT_ID, DB, OIDC_PORT, OIDC_URL, PAYMONGO_PORT, PAYMONGO_URL, SCHEMA, WEB_PORT, WEB_URL } from "./e2e-real/env";
 
 // The real-stack tier: the production web build, the Quarkus API and PostgreSQL, with a local
-// OIDC issuer standing in for Google. Needs a reachable PostgreSQL and a built API
+// OIDC issuer standing in for Google and a local service standing in for PayMongo. Needs a reachable PostgreSQL and a built API
 // (`cd ../api && ./gradlew quarkusBuild`). See e2e-real/README.md.
 const apiJar = process.env.E2E_API_JAR ?? "../api/build/quarkus-app/quarkus-run.jar";
 
@@ -22,6 +23,12 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
+      command: "node e2e-real/paymongo-fake.mjs",
+      env: { PAYMONGO_PORT: String(PAYMONGO_PORT) },
+      url: `${PAYMONGO_URL}/healthz`,
+      reuseExistingServer: false,
+    },
+    {
       command: `java -jar ${apiJar}`,
       env: {
         QUARKUS_HTTP_PORT: String(API_PORT),
@@ -35,6 +42,10 @@ export default defineConfig({
         QUARKUS_OIDC_AUTH_SERVER_URL: OIDC_URL,
         QUARKUS_OIDC_DISCOVERY_ENABLED: "true",
         QUARKUS_OIDC_TOKEN_ISSUER: OIDC_URL,
+        // What seals the PayMongo keys of this run, made for it.
+        COUNTY_SECRETS_KEY: randomBytes(32).toString("base64"),
+        COUNTY_PAYMONGO_API_URL: PAYMONGO_URL,
+        COUNTY_PAYMONGO_CHECKOUT_ORIGIN: PAYMONGO_URL,
       },
       url: `http://127.0.0.1:${API_PORT}/q/health/ready`,
       timeout: 120_000,

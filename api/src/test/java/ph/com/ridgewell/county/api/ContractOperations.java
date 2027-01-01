@@ -22,6 +22,14 @@ final class ContractOperations {
     }
   }
 
+  /**
+   * Those for whoever is signed in: all but the one that PayMongo calls, which a signature opens
+   * (plan PI17, 3.8).
+   */
+  static List<Operation> ofPeople() {
+    return all().stream().filter(o -> !o.key().equals(AccessTable.WEBHOOK)).toList();
+  }
+
   @SuppressWarnings("unchecked")
   static List<Operation> all() {
     Map<String, Map<String, Object>> paths =

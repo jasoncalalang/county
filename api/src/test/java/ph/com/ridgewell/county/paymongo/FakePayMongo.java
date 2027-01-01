@@ -63,6 +63,8 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   private final List<Call> calls = new CopyOnWriteArrayList<>();
   private final List<String> issued = new CopyOnWriteArrayList<>();
+  /** The same, by the hook of the endpoint: kept for the run, as county keeps its connections. */
+  private final Map<String, String> secrets = new ConcurrentHashMap<>();
   /** What making a session was answered, by the key of the request, as PayMongo keeps it. */
   private final Map<String, Reply> made = new ConcurrentHashMap<>();
   /** What the calls wait for, by the key they came with. */
@@ -228,6 +230,11 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     return held;
   }
 
+  /** The signing secret of the endpoint with this hook, whenever it was registered. */
+  public String signingSecret(String hook) {
+    return secrets.get(hook);
+  }
+
   /** The signing secret of the endpoint registered last. */
   public String signingSecret() {
     return issued.getLast();
@@ -264,7 +271,7 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   private Reply usually(Call call) {
     return switch (call.operation()) {
-      case "POST /v1/webhooks" -> endpoint();
+      case "POST /v1/webhooks" -> endpoint(call);
       case "POST /v2/checkout_sessions" ->
           made.computeIfAbsent(call.idempotencyKey(), key -> session());
       default -> new Reply(404, "{\"errors\":[{\"code\":\"resource_not_found\"}]}");
@@ -284,8 +291,11 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   }
 
   /** A new endpoint, as the answer to {@code POST /v1/webhooks}, with a signing secret of its own. */
-  private Reply endpoint() {
+  private Reply endpoint(Call call) {
     issued.add("whsk_" + Base64.getUrlEncoder().withoutPadding().encodeToString(random(18)));
+    secrets.put(
+        call.body().replaceFirst("(?s).*/webhooks/paymongo/([A-Za-z0-9_-]{22}).*", "$1"),
+        issued.getLast());
     return new Reply(
         200,
         """

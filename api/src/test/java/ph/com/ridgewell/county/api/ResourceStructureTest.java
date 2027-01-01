@@ -98,8 +98,10 @@ class ResourceStructureTest {
     return path.equals(prefix) || path.startsWith(prefix + "/");
   }
 
+  /** Plan PI17, 3.8: but one, which PayMongo calls and a signature opens. */
   @Test
-  void everyOperationOutsideAResellersOrderTokenPathIsAuthenticated() throws IOException {
+  void everyOperationOutsideAResellersOrderTokenPathButPayMongosIsAuthenticated()
+      throws IOException {
     List<String> unauthenticated = new ArrayList<>();
     int owners = 0;
     int tokenOperations = 0;
@@ -116,7 +118,10 @@ class ResourceStructureTest {
     }
     assertTrue(owners >= 4, "Found only " + owners + " owner resources");
     assertTrue(tokenOperations >= 12, "Found only " + tokenOperations + " reseller operations");
-    assertEquals(List.of(), unauthenticated, "Operations outside order/{token} without @Authenticated");
+    assertEquals(
+        List.of("PaymentWebhookResource " + AccessTable.WEBHOOK),
+        unauthenticated,
+        "Operations outside order/{token} without @Authenticated");
   }
 
   @Test
@@ -137,7 +142,10 @@ class ResourceStructureTest {
         } else if (!declared) undeclared.add(operation);
       }
     }
-    assertEquals(List.of(), undeclared, "Operations with no @Requires");
+    assertEquals(
+        List.of("PaymentWebhookResource " + AccessTable.WEBHOOK),
+        undeclared,
+        "Operations with no @Requires");
     assertEquals(List.of(), declaredOnAReseller, "A link's operations take no level");
     assertEquals(List.of(), declaredOnAClass, "@Requires goes on a method, never a class");
   }
@@ -148,6 +156,7 @@ class ResourceStructureTest {
     for (Class<?> resource : resources())
       for (Method m : resource.getDeclaredMethods()) {
         if (verb(m) == null || under(fullPath(resource, m), TOKEN_PATH)) continue;
+        if (AccessTable.WEBHOOK.equals(verb(m) + " " + fullPath(resource, m))) continue;
         Requires requires = m.getAnnotation(Requires.class);
         levels.put(verb(m) + " " + fullPath(resource, m), requires == null ? null : requires.value());
       }
@@ -298,6 +307,7 @@ class ResourceStructureTest {
     areas.put("suppliers", "OwnerSupplierResource");
     areas.put("purchase-orders", "OwnerPurchaseOrderResource");
     areas.put("receiving", "OwnerReceivingResource");
+    areas.put("webhooks", "PaymentWebhookResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
     return areas;

@@ -245,4 +245,35 @@ class OnlineConnectionApiTest {
         payMongo.calls().getLast().body().contains((String) current.get("hook")),
         "the second endpoint has the second hook");
   }
+
+  // A-C3, T24
+  @Test
+  @TestSecurity(
+      user = "online-disconnect",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-disconnect")})
+  void disconnectingErasesTheKeyAndKeepsWhatTheEndpointSignsWith() throws SQLException {
+    long tenant = business("online-disconnect");
+    says(OnlineApi.disconnect(), "none", null);
+    assertEquals(List.of(), connections(tenant));
+
+    String key = OnlineApi.testKey('d');
+    OnlineApi.connect(key).then().statusCode(200);
+    var before = connections(tenant).getFirst();
+    clock.pin(LATER);
+    for (int time = 1; time <= 2; time++) {
+      says(OnlineApi.disconnect(), "none", null);
+      says(OnlineApi.status(), "none", null);
+      var stored = connections(tenant);
+      assertEquals(1, stored.size());
+      assertEquals(LATER, AuditRows.instant(stored.getFirst().get("ended_at")));
+      assertNull(stored.getFirst().get("key_sealed"));
+      assertEquals(before.get("webhook_sealed"), stored.getFirst().get("webhook_sealed"));
+      clock.pin(LATER.plusSeconds(60));
+    }
+    assertEquals(1, payMongo.calls().size(), "disconnecting calls nobody");
+
+    says(OnlineApi.connect(key), "test", LATER.plusSeconds(60));
+    assertEquals(2, connections(tenant).size());
+  }
 }

@@ -210,4 +210,27 @@ class AuditSettingsApiTest {
     assertEquals(
         List.of("online_payments_mode test -> live"), changes(entries.getLast()));
   }
+
+  // Plan PI17, A-C3
+  @Test
+  @TestSecurity(
+      user = "audit-online-gone",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-online-gone")})
+  void disconnectingAPayMongoAccountIsRecordedOnceAndOnlyWhenThereIsOne() throws SQLException {
+    long tenant = business("audit-online-gone");
+    clock.pin(AT);
+    OnlineApi.disconnect().then().statusCode(200);
+    assertEquals(List.of(), entries(tenant));
+    OnlineApi.connect(OnlineApi.liveKey('a')).then().statusCode(200);
+    OnlineApi.disconnect().then().statusCode(200);
+    OnlineApi.disconnect().then().statusCode(200);
+    var entries = entries(tenant);
+    assertEquals(2, entries.size());
+    var entry = entries.getLast();
+    assertEquals("online_payments_disconnected", entry.get("action"));
+    assertEquals(owner(tenant), AuditRows.id(entry, "actor_user_id"));
+    assertEquals(AT, AuditCatalogApiTest.at(entry));
+    assertEquals(List.of("online_payments_mode live -> null"), changes(entry));
+  }
 }

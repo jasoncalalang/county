@@ -1723,6 +1723,7 @@ class StaffAccessApiTest {
       refusedAsOwnerOnly(OnlineApi.status());
       for (String body : List.of(OnlineApi.body(OnlineApi.testKey('s')), "{}", "not JSON"))
         refusedAsOwnerOnly(OnlineApi.send(body));
+      refusedAsOwnerOnly(OnlineApi.disconnect());
       assertEquals(before, everythingOf(w));
     }
   }

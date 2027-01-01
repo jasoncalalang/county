@@ -310,7 +310,11 @@ class StaffRemovalApiTest {
     try (Connection c = source.getConnection()) {
       assertEquals(1, TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", tenant));
     }
-    for (var answer : List.of(OnlineApi.status(), OnlineApi.connect(OnlineApi.testKey('r'))))
+    for (var answer :
+        List.of(
+            OnlineApi.status(),
+            OnlineApi.connect(OnlineApi.testKey('r')),
+            OnlineApi.disconnect()))
       answer.then().statusCode(404).body("detail", is("Not found"));
     assertEquals(
         0, count("SELECT count(*) AS n FROM payment_connection WHERE tenant_id = ?", tenant));

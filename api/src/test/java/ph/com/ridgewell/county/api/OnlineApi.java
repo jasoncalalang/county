@@ -33,6 +33,10 @@ final class OnlineApi {
     return send(body(key));
   }
 
+  static Response disconnect() {
+    return given().basePath("").delete("/api/" + PATH);
+  }
+
   static Response send(String body) {
     return given().basePath("").contentType("application/json").body(body).put("/api/" + PATH);
   }

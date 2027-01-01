@@ -572,7 +572,8 @@ class ResourceStructureTest {
     onlyTheOwners(
         "OwnerOnlinePaymentResource",
         "GET settings/online-payments",
-        "PUT settings/online-payments");
+        "PUT settings/online-payments",
+        "DELETE settings/online-payments");
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

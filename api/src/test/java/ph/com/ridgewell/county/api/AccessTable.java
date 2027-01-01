@@ -145,7 +145,8 @@ final class AccessTable {
           "PUT resellers/{id}/branch",
           "POST payments/{id}/void",
           "GET settings/online-payments",
-          "PUT settings/online-payments"
+          "PUT settings/online-payments",
+          "DELETE settings/online-payments"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }

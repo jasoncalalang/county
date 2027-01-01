@@ -22,7 +22,18 @@ public class Notices {
     write(order, Kind.ORDER_CANCELLED, order.cancelledAt);
   }
 
+  /** A reseller accepted a quote, which placed this order: told as one thing. */
+  public void accepted(Quote quote, SalesOrder order) {
+    var notification = of(order, Kind.QUOTE_ACCEPTED, quote.acceptedAt);
+    notification.quoteId = quote.id;
+    notification.persist();
+  }
+
   private static void write(SalesOrder order, Kind kind, Instant at) {
+    of(order, kind, at).persist();
+  }
+
+  private static Notification of(SalesOrder order, Kind kind, Instant at) {
     var notification = new Notification();
     notification.tenantId = order.tenantId;
     notification.branchId = order.branchId;
@@ -30,6 +41,6 @@ public class Notices {
     notification.kind = kind.wire();
     notification.orderId = order.id;
     notification.at = at;
-    notification.persist();
+    return notification;
   }
 }

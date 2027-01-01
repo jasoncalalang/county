@@ -35,6 +35,7 @@ public class QuoteAnswers {
   @Inject Branches branches;
   @Inject Clock clock;
   @Inject DeliverySchedule schedule;
+  @Inject Notices notices;
   @Inject Orders orders;
   @Inject Quotes quotes;
   @Inject ResellerLinks links;
@@ -115,6 +116,7 @@ public class QuoteAnswers {
     q.acceptedOrderId = order.id;
     reseller.hasOrdered = true;
     reseller.status = ResellerStatus.ACTIVE.wire();
+    notices.accepted(q, order);
     SalesOrder.flush();
     return new Acceptance(false, orders.view(order, lines));
   }

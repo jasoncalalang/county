@@ -12,11 +12,13 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * PayMongo for the whole suite, on a free port of this machine, so that no test ever calls the real
@@ -28,8 +30,17 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   /** One for the run: an application started again over the same schema still opens what it sealed. */
   private static final String SEALING_KEY = Base64.getEncoder().encodeToString(random(32));
 
-  /** A request as it came. */
-  public record Call(String method, String path, String authorization, String body) {
+  /** Where the fake has its payers pay: no machine has the name. */
+  public static final String CHECKOUT = "https://checkout.example.test";
+
+  /** A request as it came; the key that makes it the same as another is null for none. */
+  public record Call(
+      String method, String path, String authorization, String idempotencyKey, String body) {
+    /** The operation, such as {@code POST /v1/webhooks}. */
+    public String operation() {
+      return method + " " + path;
+    }
+
     /** The user of the Basic authentication with no password, which is how PayMongo takes a key. */
     public String key() {
       String credentials =
@@ -45,12 +56,17 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   /** How a call is answered once it was read. */
   private interface Answer {
-    void to(HttpExchange exchange) throws IOException;
+    void to(HttpExchange exchange, Call call) throws IOException;
   }
+
+  private record Reply(int status, String json) {}
 
   private final List<Call> calls = new CopyOnWriteArrayList<>();
   private final List<String> issued = new CopyOnWriteArrayList<>();
-  private volatile Answer next = this::endpoint;
+  /** What making a session was answered, by the key of the request, as PayMongo keeps it. */
+  private final Map<String, Reply> made = new ConcurrentHashMap<>();
+  private final AtomicInteger sessions = new AtomicInteger();
+  private volatile Answer next = this::usual;
   private volatile CountDownLatch stall = new CountDownLatch(1);
   private ExecutorService pool;
   private HttpServer server;
@@ -85,6 +101,7 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     }
     Map<String, String> config = new HashMap<>(sealing);
     config.put("county.paymongo.api-url", "http://127.0.0.1:" + server.getAddress().getPort());
+    config.put("county.paymongo.checkout-origin", CHECKOUT);
     return config;
   }
 
@@ -102,7 +119,8 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   /** Forgets every call, and answers as PayMongo does when all is well. */
   public void reset() {
     calls.clear();
-    next = this::endpoint;
+    made.clear();
+    next = this::usual;
     stall.countDown();
     stall = new CountDownLatch(1);
   }
@@ -110,14 +128,14 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   /** Reads every call from now on and sends nothing. */
   public void stallsBeforeItsHeaders() {
     var until = stall;
-    next = exchange -> stall(until);
+    next = (exchange, call) -> stall(until);
   }
 
   /** Sends the headers of every answer from now on, the start of its body, and then nothing. */
   public void stallsInItsBody() {
     var until = stall;
     next =
-        exchange -> {
+        (exchange, call) -> {
           exchange.getResponseHeaders().set("Content-Type", "application/json");
           exchange.sendResponseHeaders(200, 1000);
           exchange.getResponseBody().write("{\"data\":".getBytes(StandardCharsets.UTF_8));
@@ -128,13 +146,13 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   /** Closes every connection from now on without an answer. */
   public void hangsUp() {
-    next = HttpExchange::close;
+    next = (exchange, call) -> exchange.close();
   }
 
   /** Sends every call from now on to this address. */
   public void redirectsTo(String address) {
     next =
-        exchange -> {
+        (exchange, call) -> {
           exchange.getResponseHeaders().set("Location", address);
           exchange.sendResponseHeaders(307, -1);
         };
@@ -150,7 +168,7 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   /** Answers every call from now on with this. */
   public void answers(int status, String json) {
-    next = exchange -> send(exchange, status, json);
+    next = (exchange, call) -> send(exchange, status, json);
   }
 
   /** What came since the last {@link #reset()}, in order. */
@@ -165,13 +183,15 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   private void answer(HttpExchange exchange) throws IOException {
     try (exchange) {
-      calls.add(
+      var call =
           new Call(
               exchange.getRequestMethod(),
               exchange.getRequestURI().toString(),
               exchange.getRequestHeaders().getFirst("Authorization"),
-              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
-      next.to(exchange);
+              exchange.getRequestHeaders().getFirst("Idempotency-Key"),
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+      calls.add(call);
+      next.to(exchange, call);
     }
   }
 
@@ -182,11 +202,34 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     exchange.getResponseBody().write(body);
   }
 
+  /** As PayMongo answers when all is well. */
+  private void usual(HttpExchange exchange, Call call) throws IOException {
+    var reply =
+        switch (call.operation()) {
+          case "POST /v1/webhooks" -> endpoint();
+          case "POST /v2/checkout_sessions" ->
+              made.computeIfAbsent(call.idempotencyKey(), key -> session());
+          default -> new Reply(404, "{\"errors\":[{\"code\":\"resource_not_found\"}]}");
+        };
+    send(exchange, reply.status(), reply.json());
+  }
+
+  /** A new session that waits for its payment. */
+  private Reply session() {
+    String id = "cs_fake" + sessions.incrementAndGet();
+    return new Reply(
+        200,
+        """
+        {"data":{"id":"%s","type":"checkout_session","attributes":{
+          "checkout_url":"%s/%s","status":"active","payments":[]}}}
+        """
+            .formatted(id, CHECKOUT, id));
+  }
+
   /** A new endpoint, as the answer to {@code POST /v1/webhooks}, with a signing secret of its own. */
-  private void endpoint(HttpExchange exchange) throws IOException {
+  private Reply endpoint() {
     issued.add("whsk_" + Base64.getUrlEncoder().withoutPadding().encodeToString(random(18)));
-    send(
-        exchange,
+    return new Reply(
         200,
         """
         {"data":{"id":"hook_%d","type":"webhook","attributes":{"secret_key":"%s","status":"enabled"}}}

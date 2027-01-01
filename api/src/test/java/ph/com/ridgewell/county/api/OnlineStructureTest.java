@@ -59,7 +59,7 @@ class OnlineStructureTest {
         if (method.isAnnotationPresent(Transactional.class))
           transactional.add(simple(source) + "." + method.getName());
     }
-    assertEquals(List.of("persistence.OnlineConnections"), callers);
+    assertEquals(List.of("persistence.OnlineCheckout", "persistence.OnlineConnections"), callers);
     assertEquals(List.of(), transactional);
   }
 

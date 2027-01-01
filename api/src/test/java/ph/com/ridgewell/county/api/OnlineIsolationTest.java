@@ -145,7 +145,7 @@ class OnlineIsolationTest {
   /** The one 404 of every operation of a link on the online payment of this order. */
   private static String refusal(String token, long order) {
     Set<String> said = new TreeSet<>();
-    for (var answer : List.of(OnlineApi.offer(token, order)))
+    for (var answer : List.of(OnlineApi.offer(token, order), OnlineApi.pay(token, order)))
       said.add(answer.then().statusCode(404).extract().asString());
     assertEquals(1, said.size(), said.toString());
     return said.iterator().next();

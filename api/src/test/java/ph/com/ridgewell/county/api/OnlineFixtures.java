@@ -44,6 +44,11 @@ final class OnlineFixtures {
             null));
   }
 
+  /** The sessions of an order, oldest first, with every column. */
+  static List<Map<String, Object>> sessions(Connection c, long order) throws SQLException {
+    return TestSql.rows(c, "SELECT * FROM payment_session WHERE order_id = ? ORDER BY id", order);
+  }
+
   /** The connections of a business, oldest first, with every column. */
   static List<Map<String, Object>> connections(Connection c, long tenant) throws SQLException {
     return TestSql.rows(

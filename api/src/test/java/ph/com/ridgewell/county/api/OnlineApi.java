@@ -54,7 +54,17 @@ final class OnlineApi {
     return given().basePath("").get(link(token, order));
   }
 
-  /** The same, as it is when the order is offered: for so much, in this mode. */
+  /** The press on Pay for an order. */
+  static Response pay(String token, long order) {
+    return given().basePath("").post(link(token, order));
+  }
+
+  /** Where Pay sends the payer; it must send them somewhere. */
+  static String paidAt(String token, long order) {
+    return pay(token, order).then().statusCode(200).extract().path("checkoutUrl");
+  }
+
+  /** The whole of that answer when the order is offered: for so much, in this mode. */
   static String offered(String amount, boolean test, boolean waiting) {
     return "{\"offered\":true,\"amount\":"
         + amount
@@ -65,7 +75,7 @@ final class OnlineApi {
         + "}";
   }
 
-  /** The same, when it is not. */
+  /** The same, when the order is not offered. */
   static String notOffered(boolean waiting) {
     return "{\"offered\":false,\"amount\":null,\"test\":false,\"waiting\":" + waiting + "}";
   }

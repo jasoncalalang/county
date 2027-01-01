@@ -579,7 +579,7 @@ class ResourceStructureTest {
   /** Plan PI17, 3.6. */
   @Test
   void whatALinkPaysOnlineIsOnlyInItsOwnResource() {
-    assertEquals(Set.of("GET "), operations("ResellerPaymentResource"));
+    assertEquals(Set.of("GET ", "POST "), operations("ResellerPaymentResource"));
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

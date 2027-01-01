@@ -118,6 +118,25 @@ class NotificationMigrationTest {
     onlyAdds("notification_quotes");
   }
 
+  // B-M1
+  @Test
+  void theEmailsAreAddedEmptyAndTheReleaseBeforeStillTellsTheMembers() throws Exception {
+    try (var scratch = MigrationScratch.before(source, "notification_emails")) {
+      Connection c = scratch.connection();
+      var s = PaymentShop.make(c, "notification-emails");
+      NotificationFixtures.placements(c, s, 2, clock.instant());
+      var before = NotificationFixtures.rows(c, s.tenant());
+
+      scratch.migrate();
+
+      assertEquals(before, NotificationFixtures.rows(c, s.tenant()));
+      for (String table : List.of("notification_setting", "email_delivery"))
+        assertEquals(List.of(), TestSql.rows(c, "SELECT * FROM " + table));
+      NotificationFixtures.placements(c, s, 1, clock.instant());
+      assertEquals(3, NotificationFixtures.rows(c, s.tenant()).size());
+    }
+  }
+
   /** What a pod does at any moment: what it needs first, and then the request itself. */
   private record Serving(BlockedRequest.Held before, Runnable request) {}
 
@@ -197,17 +216,22 @@ class NotificationMigrationTest {
     Map<String, Set<String>> waits = new LinkedHashMap<>();
     waits.put("V34__notifications.sql", Set.of("a placement", "an acceptance", "a confirm"));
     waits.put("V35__notification_quotes.sql", Set.of("an acceptance", "a decline"));
+    waits.put(
+        "V36__notification_emails.sql", Set.of("a placement", "an acceptance", "a decline"));
     return waits;
   }
 
   /**
    * The file, for tables of other names: its own are there already, and a pod of the release before
-   * never asks for them, as one of this release does.
+   * never asks for them, as one of this release does. The notifications are V36's only by name.
    */
   private static String again(String file) throws IOException {
     Path path = Path.of("src/main/resources/db/migration").resolve(file);
     assertTrue(Files.exists(path), "there is no " + file);
-    String sql = Files.readString(path).replaceAll("\\bnotification", "again_notification");
+    String text = Files.readString(path);
+    if (file.startsWith("V36"))
+      return text.replaceAll("\\b(notification_setting|email_delivery)", "again_$1");
+    String sql = text.replaceAll("\\bnotification", "again_notification");
     return sql.contains("CREATE TABLE again_notification")
         ? sql
         : "CREATE TABLE again_notification (LIKE notification);\n" + sql;

@@ -110,4 +110,71 @@ class NotificationSchemaTest {
       refused(c, "notification_read_pkey", mark, s.tenant(), s.owner(c), 6);
     }
   }
+
+  /** An email by these columns in turn: of a business, a notification, a user, and how it is. */
+  private static final String DELIVERY =
+      "INSERT INTO email_delivery(tenant_id,notification_id,user_id,state,tries,not_before,closed_at)"
+          + " VALUES (?,?,?,?,0,now(),?::timestamptz)";
+
+  // B-M1, T3
+  @Test
+  void anEmailIsOfANotificationOfItsOwnBusinessAndOneForEachMember() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestSql.requireTable(c, "email_delivery");
+      var a = shop(c);
+      var b = shop(c);
+      long theirs = NotificationFixtures.placements(c, a, 1, java.time.Instant.now()).getFirst();
+      long user = b.owner(c);
+      refused(
+          c, "email_delivery_tenant_id_notification_id_fkey", DELIVERY, b.tenant(), theirs, user,
+          "pending", null);
+      TestSql.execute(c, DELIVERY, a.tenant(), theirs, user, "pending", null);
+      refused(
+          c, "email_delivery_once", DELIVERY, a.tenant(), theirs, user, "pending", null);
+    }
+  }
+
+  // B-M1
+  @Test
+  void anEmailIsInAStateCountyKnowsAndClosedWhenItIsDone() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestSql.requireTable(c, "email_delivery");
+      var s = shop(c);
+      String then = "2026-12-31T02:00:00Z";
+      for (String state : List.of("failed", "SENT", ""))
+        refused(
+            c, "email_delivery_state_check", DELIVERY, s.tenant(), told(c, s), s.owner(c), state,
+            null);
+      for (String open : List.of("pending", "sending")) {
+        refused(
+            c, "email_delivery_closed_check", DELIVERY, s.tenant(), told(c, s), s.owner(c), open,
+            then);
+        TestSql.execute(c, DELIVERY, s.tenant(), told(c, s), s.owner(c), open, null);
+      }
+      for (String done : List.of("sent", "skipped")) {
+        refused(
+            c, "email_delivery_closed_check", DELIVERY, s.tenant(), told(c, s), s.owner(c), done,
+            null);
+        TestSql.execute(c, DELIVERY, s.tenant(), told(c, s), s.owner(c), done, then);
+      }
+    }
+  }
+
+  private static long told(Connection c, PaymentShop s) throws SQLException {
+    return NotificationFixtures.placements(c, s, 1, java.time.Instant.now()).getFirst();
+  }
+
+  // B-M1
+  @Test
+  void aMemberHasOneSettingInABusiness() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestSql.requireTable(c, "notification_setting");
+      var s = shop(c);
+      String setting =
+          "INSERT INTO notification_setting(tenant_id,user_id,email,changed_at)"
+              + " VALUES (?,?,true,now())";
+      TestSql.execute(c, setting, s.tenant(), s.owner(c));
+      refused(c, "notification_setting_pkey", setting, s.tenant(), s.owner(c));
+    }
+  }
 }

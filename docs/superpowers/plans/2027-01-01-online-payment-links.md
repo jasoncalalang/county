@@ -402,8 +402,9 @@ writes as recording a payment does. No lock and no transaction is held during a 
   Ph)", or "Paid online" with no channel, and names nobody as its recorder; its void dialog adds "This
   does not refund the money at PayMongo." "Check now": a 200 whose order still has its open session
   says "PayMongo was asked just now: not paid yet", and one whose order has none "No online payment is
-  awaited any more" (6.1, 32); a 409 or a 503 shows its message; so the member always reads whether
-  PayMongo was asked. What was said is gone once the page is left.
+  awaited any more" (6.1, 32); a 409 or a 503 shows its message; so the member reads whether PayMongo
+  was asked. What was said is of the order as the page then shows it: it is gone once the page is left,
+  and once the order is read or changed again on the same page (delivered, or a payment recorded).
 - `lib/dashboard/audit.ts`: `online_payments_connected` reads "Connected online payments",
   `online_payments_disconnected` "Disconnected online payments", and the field `online_payments_mode`
   is "Online payments", with `test` as "test mode" and `live` as "live mode": "Online payments: none →

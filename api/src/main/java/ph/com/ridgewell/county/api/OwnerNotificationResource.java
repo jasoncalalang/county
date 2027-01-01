@@ -16,6 +16,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -97,6 +98,10 @@ public class OwnerNotificationResource {
   @Operation(
       description =
           "Turns the caller's own email on or off. It goes to the address of their Google account")
+  @APIResponse(
+      responseCode = "200",
+      content = @Content(schema = @Schema(implementation = NotificationViews.Setting.class)))
+  @APIResponse(responseCode = "503", description = "Email is not set up on this server")
   public NotificationViews.Setting set(@NotNull @Valid NotificationInputs.EmailWanted input) {
     return NotificationViews.setting(settings.set(subject(), input.email()));
   }

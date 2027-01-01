@@ -5055,6 +5055,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NotificationSettingView"
+        "503":
+          description: Email is not set up on this server
         "401":
           description: Not Authorized
         "403":

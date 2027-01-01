@@ -6,6 +6,7 @@ import jakarta.transaction.Transactional;
 import java.time.Clock;
 import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.NotificationRecords.Setting;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.mail.Mailbox;
 
 /** Whether a member wants what happens by email (ADR 0028): their own to say, and nobody else's. */
@@ -32,6 +33,8 @@ public class NotificationSettings {
   @Transactional
   public Setting set(String subject, boolean email) {
     var caller = tenants.caller(subject);
+    if (email && !mailbox.available())
+      throw Refusal.unavailable("Email is not set up on this server");
     NotificationSetting.getEntityManager()
         .createNativeQuery(SET)
         .setParameter("tenant", caller.tenantId())

@@ -10600,3 +10600,35 @@ test("a keyboard user skips the links: the first Tab shows the way to the conten
   await expect(page.getByRole("main").locator(":focus")).toHaveCount(1);
   await expect(nav.locator(":focus")).toHaveCount(0);
 });
+
+/** Fails with every text drawn in capitals or tracked, and with every one of `sized` that is not 14 px. */
+async function expectSentenceCase(sized: Record<string, Locator>, others: Record<string, Locator>) {
+  const wrong: string[] = [];
+  for (const [what, text] of Object.entries({ ...sized, ...others })) {
+    await expect(text, what).toBeVisible();
+    const drawn = await text.evaluate((el) => {
+      const { textTransform, letterSpacing, fontSize } = getComputedStyle(el);
+      return { textTransform, letterSpacing, fontSize };
+    });
+    if (drawn.textTransform !== "none" || drawn.letterSpacing !== "normal") wrong.push(`${what}: ${drawn.textTransform}, ${drawn.letterSpacing}`);
+    if (what in sized && drawn.fontSize !== "14px") wrong.push(`${what}: ${drawn.fontSize}`);
+  }
+  expect.soft(wrong, "texts in capitals, tracked or not 14 px").toEqual([]);
+}
+
+test("labels, column headers, terms and badges are in sentence case, on the dashboard and on the reseller's pages", async ({ browser, baseURL, request }) => {
+  const { link, orderId } = await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders/${orderId}`);
+  await expectSentenceCase(
+    { "a column header": page.getByRole("columnheader", { name: "Product" }), "a fact's term": page.getByRole("term").filter({ hasText: "Delivery date" }) },
+    { "a badge": page.getByText("Placed", { exact: true }) },
+  );
+  await page.goto("/settings");
+  await expectSentenceCase({ "a form label": page.getByText("Business name", { exact: true }) }, {});
+
+  await page.goto(link);
+  await expectSentenceCase({ "the reseller's form label": page.getByText("Note for your supplier (optional)") }, { "the reseller's badge": page.getByText("Placed", { exact: true }) });
+  await page.goto(`${link}/orders/${orderId}`);
+  await expectSentenceCase({ "the reseller's column header": page.getByRole("columnheader", { name: "Product" }) }, {});
+});

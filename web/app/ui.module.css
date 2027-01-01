@@ -53,6 +53,9 @@
   border-bottom: 2px solid transparent;
   white-space: nowrap;
 }
+.navLink:hover {
+  border-bottom-color: var(--border);
+}
 .navLink[aria-current="page"] {
   color: var(--accent);
   border-bottom-color: var(--accent);
@@ -215,6 +218,17 @@
   background: var(--surface);
   border: 1px solid var(--border-control);
 }
+.secondary:hover,
+.arrow:hover,
+.chip:hover,
+.day:hover {
+  border-color: var(--ink);
+}
+.secondary:active,
+.arrow:active,
+.chip:active {
+  background: var(--surface-page);
+}
 .textButton {
   color: var(--accent);
   background: none;
@@ -226,6 +240,16 @@
   background: none;
   border: 0;
   padding: 0 8px;
+}
+.textButton:is(:hover, :active),
+.dangerButton:is(:hover, :active),
+.nameButton:is(:hover, :active) {
+  text-decoration: underline;
+}
+.textButton:active,
+.dangerButton:active,
+.nameButton:active {
+  text-decoration-thickness: 2px;
 }
 /* A name that opens what it names; one without a space breaks. */
 .nameButton {
@@ -242,7 +266,7 @@
 }
 button:disabled {
   opacity: 0.6;
-  cursor: progress;
+  cursor: not-allowed;
 }
 .wide {
   width: 100%;
@@ -602,7 +626,6 @@ button:disabled {
   border-radius: 12px;
   background: var(--border-control);
   position: relative;
-  cursor: pointer;
   margin: 0;
 }
 .toggle input::after {

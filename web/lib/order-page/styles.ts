@@ -41,6 +41,7 @@ textarea{width:100%;min-height:88px;font:inherit;padding:8px 12px;border:1px sol
 .total{font-weight:600;margin-bottom:8px}
 .primary{display:block;width:100%;min-height:44px;font:inherit;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:6px;padding:0 16px;cursor:pointer}
 .primary:hover,.primary:active{background:var(--accent-strong)}
+.text:hover,.text:active{text-decoration:underline}
 .text{min-height:44px;font:inherit;font-weight:600;background:none;border:0;padding:0 8px;cursor:pointer;color:var(--accent)}
 .danger{color:var(--danger)}
 ul.recent{list-style:none;margin:0;padding:0}

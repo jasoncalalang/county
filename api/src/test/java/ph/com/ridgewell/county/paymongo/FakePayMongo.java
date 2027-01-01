@@ -176,6 +176,15 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     return List.copyOf(calls);
   }
 
+  /** Waits for the first call since the last {@link #reset()}. */
+  public void awaitCall() throws InterruptedException {
+    long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (calls.isEmpty()) {
+      if (System.nanoTime() > until) throw new AssertionError("PayMongo was never called");
+      Thread.sleep(10);
+    }
+  }
+
   /** The signing secret of the endpoint registered last. */
   public String signingSecret() {
     return issued.getLast();

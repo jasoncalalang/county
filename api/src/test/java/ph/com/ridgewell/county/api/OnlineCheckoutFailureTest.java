@@ -3,6 +3,9 @@ package ph.com.ridgewell.county.api;
 import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -13,19 +16,28 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
+import ph.com.ridgewell.county.paymongo.ShortDeadline;
 
 /** Pay when no session can be made (plan PI17, B-P2a to B-P2f). */
 @QuarkusTest
 class OnlineCheckoutFailureTest {
   private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");
+  private static final String NOT_NOW = "Online payment is not available right now";
+
+  /** The deadline and what the rest of a request may take, well under the fake's stall. */
+  private static final Duration LONGEST = ShortDeadline.DEADLINE.plusSeconds(3);
 
   FakePayMongo payMongo;
   @Inject AgroalDataSource source;
@@ -118,5 +130,74 @@ class OnlineCheckoutFailureTest {
     refused(409, says, OnlineApi.pay(rosa.token(), rosa.thousand()));
     assertEquals(List.of(), sessions(rosa.thousand()));
     assertEquals(List.of(), payMongo.calls());
+  }
+
+  // B-P2b, T14
+  @Test
+  @TestSecurity(
+      user = "online-pay-down",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-down")})
+  void whatIsNoAnswerOfPayMongosIsA503InTimeAndTheSessionIsStillBeingMade() throws Exception {
+    var s = connected("online-pay-down");
+    var rosa = s.rosa();
+    String address = FakePayMongo.CHECKOUT + "/cs_1";
+    Map<String, Runnable> failures = new LinkedHashMap<>();
+    failures.put("status 500", () -> payMongo.answers(500, "{}"));
+    failures.put("no id", () -> payMongo.answers(200, made("null", "\"" + address + "\"")));
+    failures.put("no address", () -> payMongo.answers(200, made("\"cs_1\"", "null")));
+    failures.put("a redirect", () -> payMongo.redirectsTo("/v1/webhooks"));
+    failures.put("a hang-up", payMongo::hangsUp);
+    failures.put("a stall before the headers", payMongo::stallsBeforeItsHeaders);
+    failures.put("a stall in the body", payMongo::stallsInItsBody);
+
+    Object first = null;
+    var at = AT;
+    for (var failure : failures.entrySet()) {
+      payMongo.reset();
+      failure.getValue().run();
+      clock.pin(at);
+      long start = System.nanoTime();
+      refused(503, NOT_NOW, OnlineApi.pay(rosa.token(), rosa.thousand()));
+      var took = Duration.ofNanos(System.nanoTime() - start);
+      assertTrue(took.compareTo(LONGEST) < 0, failure.getKey() + " took " + took);
+      assertEquals(1, payMongo.calls().size(), failure.getKey());
+      var stored = sessions(rosa.thousand());
+      assertEquals(1, stored.size(), failure.getKey());
+      var session = stored.getFirst();
+      assertEquals("creating", session.get("state"), failure.getKey());
+      assertNull(session.get("checkout_url"));
+      if (first == null) first = session.get("id");
+      assertEquals(first, session.get("id"));
+      at = at.plusSeconds(31);
+    }
+  }
+
+  // B-P2b, T14
+  @Test
+  @TestSecurity(
+      user = "online-pay-stall",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-stall")})
+  void whilePayMongoStallsAPaymentOfTheResellerAndACancelOfTheOrderFinish() throws Exception {
+    var s = connected("online-pay-stall");
+    var rosa = s.rosa();
+    payMongo.stallsBeforeItsHeaders();
+    var pool = Executors.newSingleThreadExecutor();
+    try {
+      var paying = pool.submit(() -> OnlineApi.pay(rosa.token(), rosa.placed()));
+      payMongo.awaitCall();
+      PaymentApi.recorded(rosa.id(), "100", PaymentApi.line(rosa.placed(), "100"));
+      PaymentApi.cancel(rosa.placed()).then().statusCode(200);
+      assertFalse(paying.isDone(), "the payment and the cancel waited for PayMongo");
+      refused(503, NOT_NOW, paying.get(30, TimeUnit.SECONDS));
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  /** What PayMongo answers to the making of a session, with these two as JSON. */
+  private static String made(String id, String address) {
+    return "{\"data\":{\"id\":" + id + ",\"attributes\":{\"checkout_url\":" + address + "}}}";
   }
 }

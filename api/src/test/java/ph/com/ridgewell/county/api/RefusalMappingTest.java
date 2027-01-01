@@ -81,6 +81,16 @@ class RefusalMappingTest {
   }
 
   @Test
+  void anUnavailableRefusalIsA503WithItsDetail() {
+    assertProblem(
+        problems.toResponse(Refusal.unavailable("PayMongo did not answer. Try again.")),
+        503,
+        "Service Unavailable",
+        "PayMongo did not answer. Try again.",
+        Map.of());
+  }
+
+  @Test
   void anUnrelatedRuntimeExceptionIsStillTheGeneric500WithoutItsMessage() {
     Response response =
         problems.toResponse(new IllegalStateException("select * from app_user where id = 7"));

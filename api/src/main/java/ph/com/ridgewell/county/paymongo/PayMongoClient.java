@@ -10,6 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -27,10 +28,20 @@ public class PayMongoClient {
 
   private final HttpClient http = HttpClient.newHttpClient();
 
-  @Inject ObjectMapper json;
+  private final ObjectMapper json;
+  private final String api;
 
-  @ConfigProperty(name = "county.paymongo.api-url")
-  String api;
+  @Inject
+  PayMongoClient(
+      ObjectMapper json, @ConfigProperty(name = "county.paymongo.api-url") String api) {
+    this(json, api, null);
+  }
+
+  /** Waits this long for a whole answer. */
+  PayMongoClient(ObjectMapper json, String api, Duration deadline) {
+    this.json = json;
+    this.api = api;
+  }
 
   /** An endpoint as PayMongo registered it, and what it will sign its events with. */
   public record Webhook(String id, Secret secret) {}

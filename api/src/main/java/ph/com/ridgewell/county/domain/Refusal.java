@@ -55,6 +55,10 @@ public final class Refusal extends RuntimeException {
     return new Refusal(Kind.INVALID, detail, Map.of());
   }
 
+  public static Refusal unavailable(String detail) {
+    throw new UnsupportedOperationException();
+  }
+
   public Kind kind() {
     return kind;
   }

@@ -12,8 +12,10 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * PayMongo for the whole suite, on a free port of this machine, so that no test ever calls the real
@@ -37,6 +39,9 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     }
   }
 
+  /** Longer than any deadline a test allows, and short enough for a run that waits it out. */
+  private static final long STALL_SECONDS = 10;
+
   /** How a call is answered once it was read. */
   private interface Answer {
     void to(HttpExchange exchange) throws IOException;
@@ -45,6 +50,7 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   private final List<Call> calls = new CopyOnWriteArrayList<>();
   private final List<String> issued = new CopyOnWriteArrayList<>();
   private volatile Answer next = this::endpoint;
+  private volatile CountDownLatch stall = new CountDownLatch(1);
   private ExecutorService pool;
   private HttpServer server;
 
@@ -85,6 +91,49 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   public void reset() {
     calls.clear();
     next = this::endpoint;
+    stall.countDown();
+    stall = new CountDownLatch(1);
+  }
+
+  /** Reads every call from now on and sends nothing. */
+  public void stallsBeforeItsHeaders() {
+    var until = stall;
+    next = exchange -> stall(until);
+  }
+
+  /** Sends the headers of every answer from now on, the start of its body, and then nothing. */
+  public void stallsInItsBody() {
+    var until = stall;
+    next =
+        exchange -> {
+          exchange.getResponseHeaders().set("Content-Type", "application/json");
+          exchange.sendResponseHeaders(200, 1000);
+          exchange.getResponseBody().write("{\"data\":".getBytes(StandardCharsets.UTF_8));
+          exchange.getResponseBody().flush();
+          stall(until);
+        };
+  }
+
+  /** Closes every connection from now on without an answer. */
+  public void hangsUp() {
+    next = HttpExchange::close;
+  }
+
+  /** Sends every call from now on to this address. */
+  public void redirectsTo(String address) {
+    next =
+        exchange -> {
+          exchange.getResponseHeaders().set("Location", address);
+          exchange.sendResponseHeaders(307, -1);
+        };
+  }
+
+  private static void stall(CountDownLatch until) {
+    try {
+      until.await(STALL_SECONDS, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   /** Answers every call from now on with this. */

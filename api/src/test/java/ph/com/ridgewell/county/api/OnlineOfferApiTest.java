@@ -86,7 +86,9 @@ class OnlineOfferApiTest {
     OnlineApi.connect(OnlineApi.testKey('o')).then().statusCode(200);
     for (String swapped : new String[] {"key_sealed = webhook_sealed", "webhook_sealed = key_sealed"}) {
       assertEquals(OnlineApi.offered("1000.00", true, false), offer(s, s.rosa().thousand()));
-      sql("UPDATE payment_connection SET " + swapped + " WHERE tenant_id = ?", s.tenant());
+      sql(
+          "UPDATE payment_connection SET " + swapped + " WHERE tenant_id = ? AND ended_at IS NULL",
+          s.tenant());
       assertEquals(none, offer(s, s.rosa().thousand()), swapped);
       OnlineApi.connect(OnlineApi.testKey('o')).then().statusCode(200);
     }

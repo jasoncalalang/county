@@ -43,3 +43,5 @@ CREATE TABLE payment_session (
 -- An order has one session that a payer can still pay.
 CREATE UNIQUE INDEX payment_session_live ON payment_session (tenant_id, order_id)
   WHERE state IN ('creating','open');
+-- An opened order reads its newest session in any state, and most orders have none.
+CREATE INDEX payment_session_order ON payment_session (tenant_id, order_id);

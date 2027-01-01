@@ -33,6 +33,10 @@ public final class OnlineRules {
    */
   public static final Duration CREATING_LOST = Duration.ofHours(23);
 
+  /** Most an address of PayMongo's checkout may hold, in characters. */
+  private static final int ADDRESS_MAX = 500;
+
+  private static final Pattern ADDRESS = Pattern.compile("[!-~]+");
   private static final Pattern TEST_KEY = Pattern.compile("sk_test_[A-Za-z0-9]{8,}");
   private static final Pattern LIVE_KEY = Pattern.compile("sk_live_[A-Za-z0-9]{8,}");
   private static final Pattern PUBLIC_KEY = Pattern.compile("pk_.*");
@@ -74,6 +78,13 @@ public final class OnlineRules {
     return status != OrderRules.Status.CANCELLED
         && !marked
         && money.due().compareTo(MINIMUM) >= 0;
+  }
+
+  /** Whether a payer may be sent to this address: a page under this origin, and no other. */
+  public static boolean checkout(String address, String origin) {
+    return address.length() <= ADDRESS_MAX
+        && address.startsWith(origin + "/")
+        && ADDRESS.matcher(address).matches();
   }
 
   /** An amount as PayMongo writes it. */

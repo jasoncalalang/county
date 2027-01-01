@@ -7,7 +7,8 @@ import ph.com.ridgewell.county.paymongo.PayMongoJson;
 import ph.com.ridgewell.county.paymongo.ProviderFailure;
 
 /**
- * What online payments tell whoever runs the deployment, and the only log county writes. Each method
+ * What online payments tell whoever runs the deployment. {@link DispatchLog} is the only other log
+ * that county writes. Each method
  * writes one constant line and takes only numbers and enums: never a text, a {@code Secret}, a body
  * or an exception, so nothing private can get into one. NoLoggingTest holds both.
  */

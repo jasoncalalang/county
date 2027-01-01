@@ -17,9 +17,12 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -217,6 +220,63 @@ class EmailFailureApiTest {
       var took = Duration.ofNanos(System.nanoTime() - began);
       assertTrue(took.compareTo(LONGEST) < 0, "took " + took);
       assertEquals(List.of("pending", 1, AT.plusSeconds(60), false), email(c, s));
+    }
+  }
+
+  // T20: what is given up is over, and keeps no connection. The mailer's pool has ten.
+  @Test
+  void manySendsGivenUpLeaveAWayForTheNextOne() throws Exception {
+    int more = 11;
+    server.silent();
+    try (var at = Executors.newFixedThreadPool(more)) {
+      Callable<Boolean> send = () -> sent("silent@example.test");
+      for (var each : at.invokeAll(Collections.nCopies(more, send))) assertFalse(each.get());
+    }
+    server.takes();
+
+    assertTrue(sent("next@example.test"), "the next email did not go either");
+
+    assertEquals(
+        List.of("next@example.test"), server.taken().stream().map(FakeSmtp.Taken::to).toList());
+    server.settle();
+    assertEquals(0, server.connected());
+  }
+
+  private boolean sent(String to) {
+    try {
+      mailbox.send(to, new Letter("New order 12", "A reseller placed order 12"));
+      return true;
+    } catch (MailFailure e) {
+      return false;
+    }
+  }
+
+  // T9, T20: a server that answers within the deadline each time and is over it in all. Who was
+  // removed or turned email off meanwhile gets nothing of what was given up before.
+  @Test
+  void whatWasGivenUpIsNotDeliveredAfterAll() throws Exception {
+    String staff = "staff-" + UUID.randomUUID() + "@example.test";
+    server.slow(Duration.ofSeconds(6));
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      long member = EmailFixtures.staff(c, s, staff, AT);
+      NotificationFixtures.wantsEmail(c, s.tenant(), member, AT);
+      NotificationFixtures.placements(c, s, 1, AT);
+      assertEquals(2, failed());
+
+      EmailFixtures.removed(c, member);
+      TestSql.execute(
+          c, "UPDATE notification_setting SET email = false WHERE tenant_id = ?", s.tenant());
+      server.hurry();
+      server.settle();
+
+      assertEquals(List.of(), server.taken().stream().map(FakeSmtp.Taken::to).toList());
+      assertEquals(0, server.connected());
+      clock.pin(AT.plusSeconds(60));
+      assertEquals(0, failed());
+      for (var row : EmailFixtures.deliveries(c, s.tenant()))
+        assertEquals(List.of("skipped", 1), List.of(row.get("state"), row.get("tries")));
+      assertEquals(List.of(), server.taken());
     }
   }
 

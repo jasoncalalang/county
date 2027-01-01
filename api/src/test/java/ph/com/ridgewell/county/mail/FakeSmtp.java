@@ -8,6 +8,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -16,13 +17,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
 
 /**
  * A mail server on a free port of this machine, in place of the mailer's own mock. It takes email
  * over STARTTLS as a real one does, and fails in the ways a real one does: it is down, it never
- * says a word, it has no TLS, or its certificate is not its own.
+ * says a word, it is slow, it has no TLS, or its certificate is not its own.
  */
 public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
   private static final String USER = "county";
@@ -35,6 +38,7 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
   private TestCertificates certificates;
   private volatile ServerSocket server;
   private volatile Manner manner;
+  private volatile CountDownLatch slow = new CountDownLatch(0);
   private int port;
 
   /** An email it took: whom it was for, and its lines as they came. */
@@ -72,6 +76,7 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
 
   /** Nothing listens, and whoever was connected is hung up on. */
   public void down() {
+    hurry();
     try {
       server.close();
       for (Socket socket : open) socket.close();
@@ -95,6 +100,34 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
   /** It takes email, over STARTTLS and from who has the password. */
   public void takes() {
     up(socket -> new Talk(socket, certificates.ofThisHost()).run());
+  }
+
+  /** The same, but it waits this long before each thing it says, until it is to hurry. */
+  public void slow(Duration pause) {
+    slow = new CountDownLatch(1);
+    var until = slow;
+    up(
+        socket -> {
+          var talk = new Talk(socket, certificates.ofThisHost());
+          talk.pause = () -> until.await(pause.toMillis(), TimeUnit.MILLISECONDS);
+          talk.run();
+        });
+  }
+
+  /** It is slow no more, and goes on with whoever is still there. */
+  public void hurry() {
+    slow.countDown();
+  }
+
+  /** Waits until nobody is connected or it took an email, for five seconds at most. */
+  public void settle() throws InterruptedException {
+    long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    while (!open.isEmpty() && taken.isEmpty() && System.nanoTime() < until) Thread.sleep(20);
+  }
+
+  /** How many are connected. */
+  public int connected() {
+    return open.size();
   }
 
   /** The same, with a certificate that is trusted and is another host's. */
@@ -161,6 +194,11 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
     }
   }
 
+  /** What goes before each thing it says. */
+  private interface Pause {
+    void await() throws InterruptedException;
+  }
+
   /** One connection: what it is told, and what it says to it. */
   private final class Talk {
     private final SSLContext tls;
@@ -168,6 +206,7 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
     private BufferedReader in;
     private boolean secret;
     private String to;
+    private Pause pause = () -> {};
 
     /** Without TLS if it is given none. */
     Talk(Socket socket, SSLContext tls) throws IOException {
@@ -175,7 +214,7 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
       over(socket);
     }
 
-    void run() throws IOException {
+    void run() throws IOException, InterruptedException {
       say("220 mail.example.test");
       for (String line = in.readLine(); line != null; line = in.readLine()) {
         told.add(line);
@@ -194,7 +233,7 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
       return "250-mail.example.test\r\n250 " + (tls == null || secret ? "AUTH PLAIN" : "STARTTLS");
     }
 
-    private void secure() throws IOException {
+    private void secure() throws IOException, InterruptedException {
       say("220 go on");
       var secured =
           (SSLSocket)
@@ -214,7 +253,7 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
                       .encodeToString(login.getBytes(StandardCharsets.US_ASCII)));
     }
 
-    private void letter() throws IOException {
+    private void letter() throws IOException, InterruptedException {
       say("354 go on");
       List<String> lines = new ArrayList<>();
       for (String line = in.readLine(); line != null; line = in.readLine()) {
@@ -235,7 +274,8 @@ public final class FakeSmtp implements QuarkusTestResourceLifecycleManager {
               new InputStreamReader(next.getInputStream(), StandardCharsets.US_ASCII));
     }
 
-    private void say(String line) throws IOException {
+    private void say(String line) throws IOException, InterruptedException {
+      pause.await();
       socket.getOutputStream().write((line + "\r\n").getBytes(StandardCharsets.US_ASCII));
     }
   }

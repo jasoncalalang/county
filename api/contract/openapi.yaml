@@ -1639,6 +1639,20 @@ components:
         at:
           type: string
           format: date-time
+        byName:
+          type:
+          - string
+          - "null"
+          description: "The name now of who used credit for it. Null for a line written\
+            \ with its payment: that is of who recorded the payment"
+        byRole:
+          type:
+          - string
+          - "null"
+          description: Null for a line written with its payment
+          enum:
+          - owner
+          - staff
     PaymentLine:
       type: object
       required:

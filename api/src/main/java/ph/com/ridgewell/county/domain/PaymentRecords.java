@@ -39,9 +39,18 @@ public final class PaymentRecords {
       List<Allocation> allocations,
       Void voided) {}
 
-  /** So much of a payment for an order, and whether it counts as paid there. */
+  /**
+   * So much of a payment for an order, and whether it counts as paid there. Who put it there is
+   * said of a use of credit alone, with a null role for a line written with its payment.
+   */
   public record Allocation(
-      long orderId, long orderNumber, BigDecimal amount, boolean counted, Instant at) {}
+      long orderId,
+      long orderNumber,
+      BigDecimal amount,
+      boolean counted,
+      Instant at,
+      String byName,
+      Role byRole) {}
 
   /** The newest payments for an order, voided ones too, and whether there are older ones. */
   public record OrderPayments(List<Payment> newest, boolean more) {}

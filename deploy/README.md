@@ -378,6 +378,8 @@ with no time limit, for every open transaction that has read or written an order
 roll it out when nobody is working on orders. It takes no other table by hand, and a test holds it against a
 placement, a reseller's first order, a confirm and a first sign-in. A dashboard left open from before needs no reload
 for the first release: it goes on marking orders paid.
+V31 waits in the same way, for every open transaction that has read or written `payment_allocation`, and that is every list of orders or resellers, opened order, statement and sales file since the first release: all of them queue
+behind it for as long, so roll the third release out when nobody is working on orders too.
 Keep `V30__payments.sql` unchanged on `main` after a rollback.
 
 ### Backups and restore

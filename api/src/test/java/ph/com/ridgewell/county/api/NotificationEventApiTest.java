@@ -5,6 +5,9 @@ import static ph.com.ridgewell.county.api.NotificationFixtures.told;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.security.TestSecurity;
+import io.quarkus.test.security.oidc.Claim;
+import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -16,22 +19,27 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.api.NotificationFixtures.Told;
+import ph.com.ridgewell.county.paymongo.FakePayMongo;
+import ph.com.ridgewell.county.paymongo.Sessions;
 
 /** What the other side does that members are told of, once each (plan PI19, A-E1 to A-E6). */
 @QuarkusTest
 class NotificationEventApiTest {
   private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");
 
+  FakePayMongo payMongo;
   @Inject AgroalDataSource source;
   @Inject TestClock clock;
 
   @BeforeEach
   void onTheShopsDay() {
     clock.pin(AT);
+    payMongo.reset();
   }
 
   @AfterEach
   void releaseClock() {
+    payMongo.reset();
     clock.release();
   }
 
@@ -128,6 +136,40 @@ class NotificationEventApiTest {
         .statusCode(201);
     assertEquals(
         List.of(new Told("discrepancy_reported", main, s.rosa().id(), s.rosa().thousand(), null, AT)),
+        told(source, s));
+  }
+
+  // A-E6: PayMongo's event and a check find the same money, and it is told once.
+  @Test
+  @TestSecurity(
+      user = "notification-paid",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "notification-paid")})
+  void moneyThatCameOnlineIsToldOnceWhoeverFoundIt() throws SQLException {
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "notification-paid");
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.liveKey('n')).then().statusCode(200);
+    OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    OnlineApi.paidAt(rosa.token(), rosa.fiveHundred());
+    var byEvent = OnlineEventApi.opened(source, payMongo, rosa.thousand());
+    var byCheck = OnlineEventApi.opened(source, payMongo, rosa.fiveHundred());
+
+    byEvent.paid(AT, 100_000).then().statusCode(200);
+    byEvent.paid(AT, 100_000).then().statusCode(200);
+    payMongo.has(
+        byCheck.session(), "\"active\"", Sessions.paid(byCheck.session(), 50_000));
+    Instant later = AT.plusSeconds(60);
+    clock.pin(later);
+    OnlineApi.checkAsMember(rosa.fiveHundred()).then().statusCode(200);
+    byCheck.paid(later, 50_000).then().statusCode(200);
+
+    assertEquals(
+        List.of(
+            new Told("paid_online", first(s), rosa.id(), rosa.thousand(), null, AT),
+            new Told("paid_online", first(s), rosa.id(), rosa.fiveHundred(), null, later)),
         told(source, s));
   }
 }

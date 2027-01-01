@@ -1,5 +1,7 @@
 package ph.com.ridgewell.county.domain;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.regex.Pattern;
 
 /**
@@ -15,15 +17,36 @@ public final class Secret {
 
   /** The text itself, for the few that seal it or send it where it belongs. */
   public String reveal() {
-    throw new UnsupportedOperationException();
+    return text;
   }
 
   public int length() {
-    throw new UnsupportedOperationException();
+    return text.length();
   }
 
   /** Whether the whole text has this form, for who judges it without reading it. */
   public boolean matches(Pattern form) {
-    throw new UnsupportedOperationException();
+    return form.matcher(text).matches();
+  }
+
+  /** In a time that does not tell how much of the two is the same. */
+  @Override
+  public boolean equals(Object other) {
+    return other instanceof Secret secret && MessageDigest.isEqual(bytes(), secret.bytes());
+  }
+
+  /** The same for every secret: one of the text would say something of it. */
+  @Override
+  public int hashCode() {
+    return 0;
+  }
+
+  @Override
+  public String toString() {
+    return "[secret]";
+  }
+
+  private byte[] bytes() {
+    return text.getBytes(StandardCharsets.UTF_8);
   }
 }

@@ -289,7 +289,8 @@ class StaffAccessApiTest {
               "payment_connection",
               "notification",
               "notification_read",
-              "notification_setting"))
+              "notification_setting",
+              "email_delivery"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }

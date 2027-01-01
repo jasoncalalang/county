@@ -10,7 +10,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.mail.Mailbox;
+import ph.com.ridgewell.county.persistence.DispatchTimer;
+import ph.com.ridgewell.county.persistence.EmailOutbox;
+import ph.com.ridgewell.county.persistence.EmailRound;
 import ph.com.ridgewell.county.persistence.Notices;
 
 /**
@@ -36,6 +41,26 @@ class NotificationStructureTest {
         Arrays.stream(Notices.class.getDeclaredFields())
             .filter(f -> !f.isSynthetic())
             .map(Field::getName)
+            .toList());
+  }
+
+  /**
+   * B-X1, T20: a server of somebody else's can take ten seconds over an email. Whatever calls one
+   * holds no transaction meanwhile, and those that have one are never given the mailer's client.
+   */
+  @Test
+  void whatCallsTheMailServerHasNoTransactionAndWhatHasOneDoesNotCallIt() {
+    for (Class<?> calls : List.of(DispatchTimer.class, EmailRound.class, Mailbox.class))
+      assertEquals(
+          List.of(),
+          Stream.concat(Stream.of(calls), Arrays.stream(calls.getDeclaredMethods()))
+              .filter(each -> each.isAnnotationPresent(Transactional.class))
+              .toList(),
+          calls.getSimpleName());
+    assertEquals(
+        List.of(),
+        Arrays.stream(EmailOutbox.class.getDeclaredFields())
+            .filter(field -> field.getType() == Mailbox.class)
             .toList());
   }
 

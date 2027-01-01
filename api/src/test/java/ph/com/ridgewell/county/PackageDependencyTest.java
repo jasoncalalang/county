@@ -68,6 +68,22 @@ class PackageDependencyTest {
     assertEquals(List.of(), hits(BASE.resolve("api"), payMongo));
   }
 
+  // Plan PI19, B-X1
+  @Test
+  void mailKnowsOnlyTheDomainOnlyTheServicesKnowItAndOnlyTheMailboxKnowsTheMailer()
+      throws IOException {
+    Pattern county = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.(?!domain\\b|mail;)");
+    assertEquals(List.of(), hits(BASE.resolve("mail"), county));
+    Pattern mail = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.mail\\b");
+    for (String other : List.of("domain", "api", "paymongo"))
+      assertEquals(List.of(), hits(BASE.resolve(other), mail));
+    Pattern mailer = Pattern.compile("\\bio\\.(quarkus\\.mailer|vertx\\.ext\\.mail)\\b");
+    var naming =
+        hits(MAIN, mailer).stream().map(hit -> hit.substring(0, hit.indexOf(':'))).distinct();
+    assertEquals(
+        List.of(MAIN.relativize(BASE.resolve("mail/Mailbox.java")).toString()), naming.toList());
+  }
+
   @Test
   void noServiceLooksUpTheTenantThroughAStatic() throws IOException {
     assertEquals(List.of(), hits(MAIN, Pattern.compile("\\bOwners\\.tenant\\(")));

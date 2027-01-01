@@ -972,6 +972,61 @@ components:
           type: integer
           format: int64
           exclusiveMinimum: 0
+    NotificationView:
+      description: Something a reseller or a payer did
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          enum:
+          - order_placed
+          - order_cancelled
+          - quote_accepted
+          - quote_declined
+          - discrepancy_reported
+          - paid_online
+        at:
+          type: string
+          format: date-time
+        orderId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Null for a declined quote
+        orderNumber:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Null for a declined quote
+        quoteId:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Null unless a quote was answered
+        quoteNumber:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Null unless a quote was answered
+        resellerId:
+          type: integer
+          format: int64
+        resellerName:
+          type: string
+          description: The name of the reseller now
+        branchId:
+          type: integer
+          format: int64
+        unread:
+          type: boolean
+          description: Whether the caller has not marked it as read
     OnlineOfferView:
       description: What can be paid online of an order
       type: object
@@ -1510,6 +1565,18 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AuditEntryView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
+    PageNotification:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationView"
         nextCursor:
           type:
           - string
@@ -4839,6 +4906,39 @@ paths:
         "403":
           description: Not Allowed
       summary: Me
+      security:
+      - SecurityScheme: []
+  /api/notifications:
+    get:
+      description: "What resellers and payers did in the last 30 days, newest first"
+      tags:
+      - Owner Resource
+      parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageNotification"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Page
       security:
       - SecurityScheme: []
   /api/order/{token}:

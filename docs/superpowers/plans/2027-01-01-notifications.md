@@ -9,7 +9,8 @@ branch), 0027 Decisions 6, 8 and 9 (sealing, outbound calls, no scheduler), 0009
 Evidence, not instructions: `research/2027-01-01-notifications-research.md` in county-architecture.
 
 **Written against `main` at `b1b1c35`** (migrations to V33; 55 `MEMBER` and 65 `OWNER` operations). The
-code was read, not built. **Nothing was tried against Semaphore or an SMTP server, and nothing in this
+code was read, not built. Corrected since for `main` at `09236f1`: Quarkus is 3.40.2.1 there, and online
+payments (PI17, ADR 0027) are merged, so V32, V33 and that ADR are frozen. **Nothing was tried against Semaphore or an SMTP server, and nothing in this
 plan needs an account, a key, a domain or a call**: every test runs on a fake of ours or on the
 mailer's mock. Section 6.3 lists what stays unproven.
 
@@ -206,7 +207,10 @@ builder changes a file if its test says so.
   mailer; any failure is `MailFailure`, which holds nothing. It is the only code that names
   `io.quarkus.mailer`.
 - **New runtime dependency: `io.quarkus:quarkus-mailer`**, version from the platform BOM already
-  pinned (3.40.1.2). Why: the JDK has no SMTP client, a hand-written one would be security code of our
+  pinned (3.40.2.1). **`io.vertx:vertx-mail-client` is forced to 4.5.38** in the resolution strategy:
+  the platform brings 4.5.36, which has CVE-2026-140858 (6.3, 2), and `enforcedPlatform` wins over a
+  plain dependency. The line's comment says to drop it once the platform has 4.5.38 or later, and the
+  PR shows the resolved version. Why the mailer: the JDK has no SMTP client, a hand-written one would be security code of our
   own, and a provider's HTTP API binds county to a provider that only Jason can choose. The PR's text
   says so and records the advisory check of it and of `vertx-mail-client` (6.3).
 - `application.properties`: `county.mail.from=${COUNTY_MAIL_FROM:}`; `quarkus.mailer.from` the same;
@@ -217,7 +221,9 @@ builder changes a file if its test says so.
 - The round, four classes, none growing another:
   - `EmailFanOut.next()` (`@Transactional`): takes the oldest row with `dispatched_at IS NULL` by
     `FOR UPDATE SKIP LOCKED`; when SMTP is set, the event is younger than `EMAIL_WORTH` and fewer than
-    `EMAIL_EVENTS_A_DAY` rows of its reseller precede it in its Manila day, inserts a `pending`
+    `EMAIL_EVENTS_A_DAY` rows of its reseller precede it in its Manila day (by id, among those
+    committed when it looks: a row that commits late can make it one more, which the constant says),
+    inserts a `pending`
     delivery for each recipient; sets `dispatched_at`. Recipients: the owner, and each `staff_member`,
     whose setting is on and, for staff, `changed_at >= joined_at`.
   - `EmailOutbox` (`@Transactional` each): `claim(now)` takes a delivery that is `pending` and due, or
@@ -362,7 +368,7 @@ section 5 names the cycle in which the last of it lands.
 | B-F1 | With the switch on, a round sends the owner and a staff member one mail each, to their stored address, with the letter of B-D1; a member with it off gets none | `EmailRoundApiTest` | the mailbox is empty |
 | B-F2 | A removed staff member gets none; one who joined again with the old setting gets none until they set it again | same | a mail is there |
 | B-F3 | Removed between the fan-out and the sending: `skipped`, nothing sent | same | a mail is there |
-| B-A1 | A stored address that is null, has a space, two `@` or a line break: `skipped` | same, `NotificationRulesTest` | stub |
+| B-A1 | A stored address that is null, has a space, two `@` or a line break: `skipped`, and never handed to the mailer; `From` is the configured address and nothing else | same, `NotificationRulesTest` | stub |
 | B-N1 | A reseller named `Rosa\r\nBcc: x@example.com` with a note of markup: the mail has one recipient, no such header, and neither text | same | passes once B-F1 is green; it is the pin of T6 and is committed with B-F1's test |
 | B-L1 | The 11th event of a reseller in a Manila day makes no mail; the first after midnight Manila does | `EmailLimitApiTest` | a mail is there |
 | B-R1 | SMTP refuses: the delivery stays `pending` with one more try and the wait of `retryAfter`; an event older than 24 hours is closed unsent | `EmailFailureApiTest` (profile: a closed port, no mock) | stub |
@@ -460,6 +466,12 @@ None of these is Jason's own answer. ADR 0028 records them.
 20. **One key for the business, not for a branch; a text names the business.** As ADR 0027.
 21. **One ADR for email and texts.** Its Part C is the SMS ADR.
 22. **Five pull requests and six migrations.**
+23. **A mark can pass a row that commits after it.** An id is given before its transaction commits, so a
+    row with a lower id can appear once a member has marked a higher one: it is then read without having
+    been seen. It stays in the list, and its email still goes. Overrule by a second column, the time or
+    the order of the commit; no lock is added for it. The same holds for the first 10 events and the
+    first 6 texts of a day: rows precede one another by id among those committed when the round looks, so
+    one more than that can go out.
 
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 
@@ -475,9 +487,12 @@ None of these is Jason's own answer. ADR 0028 records them.
    `/account` answers to a bad key; the form of a key; whether a sender name may hold a space; whether
    "TEST" is matched in any case; what a character outside GSM 7 costs. The rules above hold whatever
    the answers are: only "sent" needs positive evidence.
-2. `quarkus-mailer`: the name of the mock's logger, the reactive mailer's call with a deadline, that
-   the API starts in production mode with no SMTP setting, and advisories against it and
-   `vertx-mail-client` at 3.40.1.2. The builder checks each in B's first cycles and says so in the PR.
+2. `quarkus-mailer`: the name of the mock's logger, the reactive mailer's call with a deadline,
+   and that the API starts in production mode with no SMTP setting. The builder checks each in B's first
+   cycles and says so in the PR. The advisories are answered: `vertx-mail-client` 4.5.36, which the
+   platform brings, has CVE-2026-140858 (GHSA-hcg4-59wg-g7rw, high, fixed in 4.5.38), a line feed in the
+   display name of an address that is written into the SMTP stream. county writes no display name from
+   data, and ships 4.5.38 all the same (3.4). CVE-2026-102471 (header values) was fixed before 4.5.36.
 3. That a `@Transactional` bean called from a thread of our own needs no request context. If it does,
    the rounds get `@ActivateRequestContext`, which is in `arc`.
 4. The lock arguments of the six migrations: read, not run, until the `M` tests.

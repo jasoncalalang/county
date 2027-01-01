@@ -30,7 +30,7 @@ export function CreditButton({ order, onDone }: Props) {
   }
 
   return (
-    <button type="button" className={ui.secondary} disabled={busy} onClick={press}>
+    <button type="button" className={ui.secondary} aria-label={`Use credit on order #${order.number}`} disabled={busy} onClick={press}>
       Use credit
     </button>
   );

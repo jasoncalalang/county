@@ -399,6 +399,29 @@ class PaymentConcurrencyTest {
     assertEquals(0, applied(s.rosa()));
   }
 
+  // C-K1, T6: the reseller first, then the order, as a cancel by the reseller takes them (ADR 0013).
+  @Test
+  @TestSecurity(
+      user = "credit-order-of-locks",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "credit-order-of-locks")})
+  void aUseOfCreditThatWaitsForItsResellerDoesNotHoldTheOrder() throws Exception {
+    var s = shop("credit-order-of-locks");
+    long order = s.rosa().thousand();
+    PaymentApi.recorded(s.rosa().id(), "200");
+    var answer =
+        BlockedRequest.whileHeld(
+            source,
+            writing("reseller", s.rosa().id()),
+            holder ->
+                TestSql.one(
+                    holder, "SELECT id FROM sales_order WHERE id = ? FOR UPDATE NOWAIT", order),
+            true,
+            () -> PaymentApi.credit(order));
+    answer.then().statusCode(201);
+    assertEquals(200, applied(s.rosa()));
+  }
+
   // The time of a line is that of its writing, not of when its request came.
   @Test
   @TestSecurity(

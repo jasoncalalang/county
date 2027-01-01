@@ -98,6 +98,26 @@ class StaffWorkApiTest {
         .body("status", is("cancelled"));
   }
 
+  // Plan PI17, B-Z1, T3
+  @Test
+  @TestSecurity(
+      user = "work-online",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "work-online")})
+  void aStaffMemberAsksPayMongoForThePaymentOfAnOrder() throws SQLException {
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "work-online-owner");
+      TestOwners.addStaff(c, s.tenant(), "work-online");
+    }
+    OnlineApi.checkAsMember(s.rosa().threeHundred())
+        .then()
+        .statusCode(200)
+        .header("Cache-Control", "no-store")
+        .body("id", is((int) s.rosa().threeHundred()))
+        .body("onlinePayment", nullValue());
+  }
+
   // Plan PI16, C-I1: the line is by who used the credit, not by who recorded the payment.
   @Test
   @TestSecurity(

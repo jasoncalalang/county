@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -63,6 +64,56 @@ class OnlineIsolationTest {
     }
   }
 
+  // B-Z1, T3: a reseller has a check of their own, by the link, and not the business's.
+  @Test
+  void theCheckOfTheBusinessRefusesNoCredentialAndALinkToken() throws SQLException {
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-check-link-" + UUID.randomUUID());
+    }
+    OnlineApi.checkAsMember(s.rosa().thousand()).then().statusCode(401);
+    given()
+        .basePath("")
+        .header("Authorization", "Bearer " + s.rosa().token())
+        .post("/api/orders/" + s.rosa().thousand() + "/online-payment/check")
+        .then()
+        .statusCode(401);
+  }
+
+  // B-I1, T1: the other business's order has a session that its own check would read.
+  @Test
+  @TestSecurity(
+      user = "online-check-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-b")})
+  void aMemberChecksNoOrderOfAnotherBusiness() throws SQLException {
+    payMongo.reset();
+    PaymentShop a;
+    PaymentShop b;
+    try (Connection c = source.getConnection()) {
+      a = PaymentShop.make(c, "online-check-a");
+      b = PaymentShop.make(c, "online-check-b");
+    }
+    connections.connect("online-check-a", new Secret(OnlineApi.testKey('a')));
+    OnlineApi.connect(OnlineApi.testKey('b')).then().statusCode(200);
+    OnlineApi.paidAt(a.rosa().token(), a.rosa().thousand());
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c,
+          "UPDATE payment_session SET called_at = now() - interval '1 day' WHERE tenant_id = ?",
+          a.tenant());
+    }
+    OnlineApi.checkAsMember(b.rosa().thousand()).then().statusCode(200);
+    int calls = payMongo.calls().size();
+    var before = List.of(stored(a.tenant()), stored(b.tenant()));
+
+    for (long order : List.of(a.rosa().thousand(), Long.MAX_VALUE))
+      OnlineApi.checkAsMember(order).then().statusCode(404).body("detail", is("Not found"));
+
+    assertEquals(before, List.of(stored(a.tenant()), stored(b.tenant())));
+    assertEquals(calls, payMongo.calls().size());
+  }
+
   // A-I1, T1
   @Test
   @TestSecurity(
@@ -115,6 +166,16 @@ class OnlineIsolationTest {
     }
     connections.connect("online-links-b", new Secret(OnlineApi.testKey('b')));
     OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    // Sessions that their own links would have read.
+    OnlineApi.paidAt(s.ben().token(), s.ben().thousand());
+    OnlineApi.paidAt(b.rosa().token(), b.rosa().thousand());
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c,
+          "UPDATE payment_session SET called_at = now() - interval '1 day' WHERE tenant_id IN (?, ?)",
+          s.tenant(),
+          b.tenant());
+    }
     int calls = payMongo.calls().size();
     var before = List.of(stored(s.tenant()), stored(b.tenant()));
     var rosa = s.rosa();
@@ -145,7 +206,11 @@ class OnlineIsolationTest {
   /** The one 404 of every operation of a link on the online payment of this order. */
   private static String refusal(String token, long order) {
     Set<String> said = new TreeSet<>();
-    for (var answer : List.of(OnlineApi.offer(token, order), OnlineApi.pay(token, order)))
+    for (var answer :
+        List.of(
+            OnlineApi.offer(token, order),
+            OnlineApi.pay(token, order),
+            OnlineApi.check(token, order)))
       said.add(answer.then().statusCode(404).extract().asString());
     assertEquals(1, said.size(), said.toString());
     return said.iterator().next();

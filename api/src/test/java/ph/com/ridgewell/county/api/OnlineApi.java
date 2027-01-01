@@ -59,6 +59,16 @@ final class OnlineApi {
     return given().basePath("").post(link(token, order));
   }
 
+  /** Has the link of a reseller ask PayMongo for the payment of an order. */
+  static Response check(String token, long order) {
+    return given().basePath("").post(link(token, order) + "/check");
+  }
+
+  /** The same, by the business of the order. */
+  static Response checkAsMember(long order) {
+    return given().basePath("").post("/api/orders/" + order + "/online-payment/check");
+  }
+
   /** Where Pay sends the payer; it must send them somewhere. */
   static String paidAt(String token, long order) {
     return pay(token, order).then().statusCode(200).extract().path("checkoutUrl");

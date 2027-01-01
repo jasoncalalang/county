@@ -1425,6 +1425,7 @@ class IsolationApiTest {
           {"POST", "/api/orders/" + p.bPlaced + "/cancel", null},
           {"POST", "/api/orders/" + p.bPlaced + "/deliver", "{\"paid\":true}"},
           {"POST", "/api/orders/" + p.bPlaced + "/mark-paid", null},
+          {"POST", "/api/orders/" + p.bPlaced + "/online-payment/check", null},
           {"GET", "/api/orders/" + p.bDelivered + "/discrepancy", null},
           {"POST", "/api/orders/" + p.bDelivered + "/discrepancy", filing},
           {"POST", "/api/orders/" + p.bDelivered + "/discrepancy/approve", "{}"},

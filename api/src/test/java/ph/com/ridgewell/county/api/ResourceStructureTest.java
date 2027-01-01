@@ -238,7 +238,12 @@ class ResourceStructureTest {
                 operation.matches(
                     "[A-Z]+ (payments(/.*)?|resellers/\\{id}/(payments|receivable)|orders/\\{id}/credit)"));
     // And the online payments, which PI17 added after that.
-    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ settings/online-payments"));
+    before
+        .keySet()
+        .removeIf(
+            operation ->
+                operation.matches(
+                    "[A-Z]+ (settings/online-payments|orders/\\{id}/online-payment/check)"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -285,6 +290,7 @@ class ResourceStructureTest {
     areas.put("resellers/{id}/payments", "OwnerPaymentResource");
     areas.put("resellers/{id}/receivable", "OwnerPaymentResource");
     areas.put("orders/{id}/credit", "OwnerPaymentResource");
+    areas.put("orders/{id}/online-payment", "OwnerOnlinePaymentResource");
     areas.put("resellers/{id}/branch", "OwnerBranchResource");
     areas.put("branches", "OwnerBranchResource");
     areas.put("payments", "OwnerPaymentResource");
@@ -576,20 +582,31 @@ class ResourceStructureTest {
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
-  /** Plan PI17, A-Z1. */
+  /** Plan PI17, A-Z1 and B-Z1: {@link AccessTable} has the level of each. */
   @Test
-  void thePayMongoAccountIsOnlyInItsOwnAuthenticatedResourceAndOnlyForTheOwner() {
-    onlyTheOwners(
-        "OwnerOnlinePaymentResource",
-        "GET settings/online-payments",
-        "PUT settings/online-payments",
-        "DELETE settings/online-payments");
+  void thePayMongoAccountAndWhatIsAskedOfItAreOnlyInTheirOwnAuthenticatedResource() {
+    assertEquals(
+        Set.of(
+            "GET settings/online-payments",
+            "PUT settings/online-payments",
+            "DELETE settings/online-payments",
+            "POST orders/{id}/online-payment/check"),
+        operations("OwnerOnlinePaymentResource"));
+    Class<?> resource = load(API + "OwnerOnlinePaymentResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
+  }
+
+  /** Plan PI17, 3.8. */
+  @Test
+  void fiftyFiveOperationsAreForEveryMemberAndSixtyFiveForTheOwner() {
+    assertEquals(55, count(AccessTable.LEVELS, Access.MEMBER));
+    assertEquals(65, count(AccessTable.LEVELS, Access.OWNER));
   }
 
   /** Plan PI17, 3.6. */
   @Test
   void whatALinkPaysOnlineIsOnlyInItsOwnResource() {
-    assertEquals(Set.of("GET ", "POST "), operations("ResellerPaymentResource"));
+    assertEquals(Set.of("GET ", "POST ", "POST check"), operations("ResellerPaymentResource"));
   }
 
   /** The class is authenticated and has exactly these operations, each for the owner alone. */

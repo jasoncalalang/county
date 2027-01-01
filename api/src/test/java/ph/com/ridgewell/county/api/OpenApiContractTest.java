@@ -412,6 +412,7 @@ class OpenApiContractTest {
             "post/orders/{id}/cancel",
             "get/orders/{id}/online-payment",
             "post/orders/{id}/online-payment",
+            "post/orders/{id}/online-payment/check",
             "get/orders/{id}/discrepancy",
             "post/orders/{id}/discrepancy/approve",
             "post/orders/{id}/discrepancy/decline",

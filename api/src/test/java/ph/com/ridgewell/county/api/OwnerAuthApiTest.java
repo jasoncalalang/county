@@ -97,6 +97,7 @@ class OwnerAuthApiTest {
           "get /api/resellers/{id}/receivable",
           "post /api/payments/{id}/void",
           "post /api/orders/{id}/credit",
+          "post /api/orders/{id}/online-payment/check",
           "post /api/imports/products",
           "post /api/imports/resellers",
           "get /api/suppliers",

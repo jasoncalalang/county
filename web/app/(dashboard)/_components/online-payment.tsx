@@ -9,7 +9,9 @@ import ui from "../../ui.module.css";
 export function OnlinePayment({ order, onChecked }: { order: OrderView; onChecked: (order: OrderView) => void }) {
   const api = useApi();
   const heading = useId();
-  const [said, setSaid] = useState<string | null>(null);
+  // An answer is about the order it came with. Once the page has read or changed the order, it may be true no more.
+  const [answer, setAnswer] = useState<{ of: OrderView; message: string | null } | null>(null);
+  const said = answer?.of === order ? answer.message : null;
   const [busy, setBusy] = useState(false);
   const started = sessionText(order);
 
@@ -19,7 +21,7 @@ export function OnlinePayment({ order, onChecked }: { order: OrderView; onChecke
     left.current = false;
     return () => {
       left.current = true;
-      setSaid(null);
+      setAnswer(null);
     };
   }, []);
 
@@ -27,7 +29,7 @@ export function OnlinePayment({ order, onChecked }: { order: OrderView; onChecke
     setBusy(true);
     const asked = await checkNow(api, order);
     setBusy(false);
-    if (!left.current) setSaid(asked.message);
+    if (!left.current) setAnswer({ of: asked.kind === "asked" ? asked.order : order, message: asked.message });
     if (asked.kind === "asked") onChecked(asked.order);
   }
 

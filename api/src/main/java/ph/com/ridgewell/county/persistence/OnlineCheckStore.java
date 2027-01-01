@@ -22,6 +22,7 @@ public class OnlineCheckStore {
   @Inject Clock clock;
   @Inject OnlineConnectionStore connections;
   @Inject Orders orders;
+  @Inject Receivables receivables;
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
 
@@ -33,8 +34,14 @@ public class OnlineCheckStore {
     /** Nothing, and why: PayMongo cannot be asked. */
     record Cannot(Refusal why) implements Due {}
 
-    /** Asks of this session with this key, which may be a later one than made it. */
-    record Ask(long id, Secret key, String providerId, boolean ofAnother) implements Due {}
+    /**
+     * Asks of this session with this key.
+     *
+     * @param ofAnother whether an earlier key made it
+     * @param offered whether the order can still be paid online; if not, nobody is to pay in it
+     */
+    record Ask(long id, Secret key, String providerId, boolean ofAnother, boolean offered)
+        implements Due {}
   }
 
   /** For an order of the link's reseller. */
@@ -61,17 +68,21 @@ public class OnlineCheckStore {
                 connections
                     .current(order.tenantId)
                     .filter(account -> account.mode() == connections.mode(session.connectionId))
-                    .map(account -> of(session, account))
+                    .map(account -> of(session, order, account))
                     .orElseGet(OnlineCheckStore::notInThisMode))
         .orElseGet(Due.Nothing::new);
   }
 
-  private Due of(PaymentSession session, Current account) {
+  private Due of(PaymentSession session, SalesOrder order, Current account) {
     var now = Times.now(clock);
     if (session.calledAt.isAfter(now.minus(OnlineRules.READ_EVERY))) return new Due.Nothing();
     session.calledAt = now;
     return new Due.Ask(
-        session.id, account.key(), session.providerId, session.connectionId != account.id());
+        session.id,
+        account.key(),
+        session.providerId,
+        session.connectionId != account.id(),
+        OnlineRules.offered(receivables.of(order), order.currentStatus(), order.paid));
   }
 
   private static Due notInThisMode() {

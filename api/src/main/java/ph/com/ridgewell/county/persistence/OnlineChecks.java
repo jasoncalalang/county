@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.Optional;
+import ph.com.ridgewell.county.domain.OnlineRecords.Kind;
 import ph.com.ridgewell.county.domain.OnlineRecords.Offer;
 import ph.com.ridgewell.county.domain.OwnerOrder;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -48,6 +49,8 @@ public class OnlineChecks {
   private Optional<Refusal> unanswered(Due.Ask session) {
     try {
       var reading = payMongo.readSession(session.key(), session.providerId());
+      if (reading.kind() == Kind.ACTIVE && !session.offered())
+        reading = payMongo.expireSession(session.key(), session.providerId());
       switch (reading.kind()) {
         case PAID -> arrivals.arrived(session.id(), reading.arrival());
         case EXPIRED -> sessions.expired(session.id());

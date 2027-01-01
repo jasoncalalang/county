@@ -39,7 +39,7 @@ class NoLoggingTest {
     try (Stream<Path> files = Files.walk(MAIN)) {
       for (Path file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList())
         if (Files.readAllLines(file).stream().anyMatch(line -> pattern.matcher(line).find()))
-          found.add(MAIN.relativize(file).toString());
+          found.add(MAIN.relativize(file).toString().replace('\\', '/'));
     }
     return found;
   }

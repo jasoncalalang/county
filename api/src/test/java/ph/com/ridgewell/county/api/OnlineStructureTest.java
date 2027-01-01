@@ -26,7 +26,7 @@ class OnlineStructureTest {
   }
 
   private static String name(Path source) {
-    return MAIN.relativize(source).toString().replace(".java", "").replace('/', '.');
+    return MAIN.relativize(source).toString().replace(".java", "").replaceAll("[/\\\\]", ".");
   }
 
   private static String simple(Path source) {

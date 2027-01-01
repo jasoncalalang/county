@@ -10579,3 +10579,24 @@ test("a page with an id in its address is in the document once", async ({ browse
   await expect(page.locator("main")).toHaveCount(1);
   await expect(page.locator("nav")).toHaveCount(1);
 });
+
+test("a keyboard user skips the links: the first Tab shows the way to the content, and Enter takes it", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const { page, nav } = await barWithCount(browser, baseURL!, 1280, "/orders");
+  await expect(page.getByLabel("Search orders")).toBeVisible();
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  const bottom = async () => {
+    const box = await boxOf(skip);
+    return box.y + box.height;
+  };
+  if (await skip.count()) expect(await bottom(), "the link before it is focused").toBeLessThanOrEqual(0);
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement?.textContent), "the first Tab").toBe("Skip to content");
+  expect((await boxOf(skip)).y, "the top of the link").toBeGreaterThanOrEqual(0);
+  await expectInView(skip, "the link");
+
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("main").locator(":focus")).toHaveCount(1);
+  await expect(nav.locator(":focus")).toHaveCount(0);
+});

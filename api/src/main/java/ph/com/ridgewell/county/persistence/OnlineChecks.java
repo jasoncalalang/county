@@ -13,7 +13,7 @@ import ph.com.ridgewell.county.paymongo.ProviderFailure;
 import ph.com.ridgewell.county.persistence.OnlineCheckStore.Due;
 
 /**
- * Asks PayMongo for a payment that it did not tell of (ADR 0027, 10). It calls PayMongo, so it has
+ * Asks PayMongo for a payment that it did not tell of (ADR 0027, 9). It calls PayMongo, so it has
  * no transaction of its own and holds no lock: {@link OnlineCheckStore} has each short one.
  */
 @ApplicationScoped

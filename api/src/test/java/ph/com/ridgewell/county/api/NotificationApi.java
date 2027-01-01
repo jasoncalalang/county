@@ -3,9 +3,10 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 
 import io.restassured.response.Response;
+import java.util.List;
 import java.util.UUID;
 
-/** What a reseller sends on their link that members are told of, or not (plan PI19). */
+/** What members ask of notifications, and what a reseller sends that makes one (plan PI19). */
 final class NotificationApi {
   private NotificationApi() {}
 
@@ -15,6 +16,19 @@ final class NotificationApi {
         .contentType("application/json")
         .body(body)
         .post("/api/order/" + token + "/" + path);
+  }
+
+  /** The operations of notifications, which every member may call (plan PI19, 3.3). */
+  static List<String> operations() {
+    return AccessTable.LEVELS.keySet().stream()
+        .filter(operation -> operation.matches("[A-Z]+ notifications(/.*)?"))
+        .sorted()
+        .toList();
+  }
+
+  /** What the signed-in member is told of, with this query. */
+  static Response list(String query) {
+    return given().basePath("").get("/api/notifications" + query);
   }
 
   /** Places an order of so many of a product under this key. */

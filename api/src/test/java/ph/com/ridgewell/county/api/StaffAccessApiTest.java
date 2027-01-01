@@ -1320,6 +1320,47 @@ class StaffAccessApiTest {
     assertEquals(before, everythingOf(w));
   }
 
+  /** Plan PI19, A-Z1: a notification is every member's, and a mark their own. */
+  private static List<Response> notificationWalk() {
+    return NotificationApi.operations().stream()
+        .map(
+            operation -> {
+              String[] parts = operation.split(" ");
+              return given()
+                  .basePath("")
+                  .contentType("application/json")
+                  .body(AccessTable.validBody(operation))
+                  .request(parts[0], "/api/" + parts[1]);
+            })
+        .toList();
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-member-notifications",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-notifications")})
+  void aStaffMemberMakesEveryCallOfNotifications() throws SQLException {
+    world("access-member-notifications-owner", "access-member-notifications");
+    for (var answer : notificationWalk()) assertEquals(2, answer.statusCode() / 100);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-notifications",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-notifications")})
+  void aRemovedStaffMemberIsNotFoundOnTheNotifications() throws SQLException {
+    World w = world("access-removed-notifications-owner", "access-removed-notifications");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (var answer : notificationWalk())
+      answer.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+  }
+
   /** Plan PI14, Z1: the suppliers and the purchase orders, all of them the owner's. */
   private static final List<String> PURCHASING =
       List.of(

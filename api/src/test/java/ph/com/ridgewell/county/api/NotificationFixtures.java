@@ -47,6 +47,22 @@ final class NotificationFixtures {
     }
   }
 
+  /** So many placements of an order of the shop's Rosa, told at this moment; their ids. */
+  static List<Long> placements(Connection c, PaymentShop s, int count, Instant at)
+      throws SQLException {
+    return TestSql.rows(
+            c,
+            "INSERT INTO notification(tenant_id,branch_id,reseller_id,kind,order_id,at)"
+                + " SELECT o.tenant_id, o.branch_id, o.reseller_id, 'order_placed', o.id, ?"
+                + " FROM sales_order o, generate_series(1, ?) WHERE o.id = ? RETURNING id",
+            Timestamp.from(at),
+            count,
+            s.rosa().placed())
+        .stream()
+        .map(TestSql::id)
+        .toList();
+  }
+
   /** A quote of 200.00 that was sent to a reseller of the shop and can be answered; its id. */
   static long sentQuote(Connection c, PaymentShop s, long reseller, long number)
       throws SQLException {

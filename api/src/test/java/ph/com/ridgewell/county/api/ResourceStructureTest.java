@@ -244,6 +244,8 @@ class ResourceStructureTest {
             operation ->
                 operation.matches(
                     "[A-Z]+ (settings/online-payments|orders/\\{id}/online-payment/check)"));
+    // And the notifications, which PI19 added after that.
+    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ notifications(/.*)?"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -313,6 +315,7 @@ class ResourceStructureTest {
     areas.put("suppliers", "OwnerSupplierResource");
     areas.put("purchase-orders", "OwnerPurchaseOrderResource");
     areas.put("receiving", "OwnerReceivingResource");
+    areas.put("notifications", "OwnerNotificationResource");
     areas.put("webhooks", "PaymentWebhookResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
@@ -596,10 +599,16 @@ class ResourceStructureTest {
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
-  /** Plan PI17, 3.8. */
+  /** Plan PI19, 3.3 and A-Z1. */
   @Test
-  void fiftyFiveOperationsAreForEveryMemberAndSixtyFiveForTheOwner() {
-    assertEquals(55, count(AccessTable.LEVELS, Access.MEMBER));
+  void theNotificationsAreOnlyInTheirOwnResourceAndForEveryMember() {
+    only(Access.MEMBER, "OwnerNotificationResource", "GET notifications");
+  }
+
+  /** Plan PI19, 3.7. */
+  @Test
+  void soManyOperationsAreForEveryMemberAndSoManyForTheOwner() {
+    assertEquals(56, count(AccessTable.LEVELS, Access.MEMBER));
     assertEquals(65, count(AccessTable.LEVELS, Access.OWNER));
   }
 

@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.OrderRules.Status;
 import ph.com.ridgewell.county.domain.Paging.AuditKey;
+import ph.com.ridgewell.county.domain.Paging.NotificationKey;
 import ph.com.ridgewell.county.domain.Paging.OrderKey;
 import ph.com.ridgewell.county.domain.Paging.PaymentKey;
 import ph.com.ridgewell.county.domain.Paging.ProductKey;
@@ -394,5 +395,24 @@ class CursorsTest {
             b64("[\"pay\",51,52]"),
             b64("[\"pay\"]")))
       assertEquals(Optional.empty(), Cursors.PAYMENTS.decode(text), text);
+  }
+
+  @Test
+  void theCursorOfANotificationIsOfNoOtherListAndTheirsOfNoNotification() {
+    var key = new NotificationKey(51);
+    assertEquals("[\"n\",51]", unb64(Cursors.NOTIFICATIONS.encode(key)));
+    assertEquals(
+        Optional.of(key), Cursors.NOTIFICATIONS.decode(Cursors.NOTIFICATIONS.encode(key)));
+    for (var other : List.of(Cursors.PAYMENTS, Cursors.AUDIT, Cursors.MOVEMENTS))
+      assertEquals(Optional.empty(), other.decode(Cursors.NOTIFICATIONS.encode(key)));
+    for (String text :
+        List.of(
+            Cursors.PAYMENTS.encode(new PaymentKey(51)),
+            b64("[\"n\",0]"),
+            b64("[\"n\",-1]"),
+            b64("[\"n\",\"51\"]"),
+            b64("[\"n\",51,52]"),
+            b64("[\"n\"]")))
+      assertEquals(Optional.empty(), Cursors.NOTIFICATIONS.decode(text), text);
   }
 }

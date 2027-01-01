@@ -50,10 +50,13 @@ function KeyForm({ action, onSaved }: { action: string; onSaved: Connected }) {
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
 
-  // The router keeps a page it left, hidden and with what was typed: a key does not stay there.
+  // The router keeps a page it left, hidden and with what was typed: a key does not stay there, nor what was said of it.
   useEffect(() => {
     const typed = form.current;
-    return () => typed?.reset();
+    return () => {
+      typed?.reset();
+      setErrors({});
+    };
   }, []);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {

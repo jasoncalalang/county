@@ -26,9 +26,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.CapturedLog;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 import ph.com.ridgewell.county.paymongo.ShortDeadline;
+import ph.com.ridgewell.county.persistence.OnlineLog;
 
 /** Pay when no session can be made (plan PI17, B-P2a to B-P2f). */
 @QuarkusTest
@@ -270,6 +272,74 @@ class OnlineCheckoutFailureTest {
         AT.plus(Duration.ofHours(23)).plusSeconds(30), AuditRows.instant(given.get("closed_at")));
     assertEquals("open", stored.getLast().get("state"));
     assertEquals(address, stored.getLast().get("checkout_url"));
+  }
+
+  // B-P2d, T30: no session exists after a refusal, and PayMongo may have kept the refusal by its key.
+  @Test
+  @TestSecurity(
+      user = "online-pay-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-refused")})
+  void aRefusalIsAskedAboutOnceInHalfAMinuteAndThenWithANewKey() throws SQLException {
+    var rosa = connected("online-pay-refused").rosa();
+    payMongo.refusesToMake();
+    try (var log = new CapturedLog(OnlineLog.class)) {
+      refused(503, NOT_NOW, OnlineApi.pay(rosa.token(), rosa.thousand()));
+      var refused = sessions(rosa.thousand());
+      for (int press = 1; press <= 10; press++) {
+        after(Duration.ofSeconds(press * 2));
+        refused(409, IN_PROGRESS, OnlineApi.pay(rosa.token(), rosa.thousand()));
+      }
+      assertEquals(1, payMongo.calls().size());
+      assertEquals(1, refused.size());
+      assertEquals(refused, sessions(rosa.thousand()));
+      Object id = refused.getFirst().get("id");
+      assertEquals(
+          List.of("WARN Online payments: session " + id + ", PayMongo's answer was REFUSED"),
+          log.lines());
+
+      payMongo.answersAgain();
+      after(Duration.ofSeconds(31));
+      OnlineApi.paidAt(rosa.token(), rosa.thousand());
+      var stored = sessions(rosa.thousand());
+      assertEquals(1, stored.size());
+      assertEquals(id, stored.getFirst().get("id"));
+      assertEquals("open", stored.getFirst().get("state"));
+      assertEquals(2, keys().size());
+      assertEquals(2, keys().stream().distinct().count());
+      assertEquals(
+          payMongo.calls().getFirst().body(), payMongo.calls().getLast().body(), "the same amount");
+      assertEquals(1, log.lines().size());
+    }
+  }
+
+  // B-P2d: after these a session may exist, or the next try may well make one.
+  @Test
+  @TestSecurity(
+      user = "online-pay-same-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-same-key")})
+  void anyOtherFailureKeepsTheKeyOfTheRequest() throws SQLException {
+    var rosa = connected("online-pay-same-key").rosa();
+    try (var log = new CapturedLog(OnlineLog.class)) {
+      int call = 0;
+      for (int status : List.of(409, 429, 500, 404, 401)) {
+        payMongo.answers(status, "{\"errors\":[{\"detail\":\"words of PayMongo\"}]}");
+        after(Duration.ofSeconds(31L * call++));
+        refused(503, NOT_NOW, OnlineApi.pay(rosa.token(), rosa.thousand()));
+        assertEquals(call, keys().size());
+      }
+      assertEquals(1, keys().stream().distinct().count());
+      var stored = sessions(rosa.thousand());
+      assertEquals(1, stored.size());
+      assertEquals(
+          List.of(
+              "WARN Online payments: session "
+                  + stored.getFirst().get("id")
+                  + ", PayMongo's answer was KEY_REJECTED"),
+          log.lines(),
+          "only what a person has to mend is told");
+    }
   }
 
   /** What PayMongo answers to the making of a session, with these two as JSON. */

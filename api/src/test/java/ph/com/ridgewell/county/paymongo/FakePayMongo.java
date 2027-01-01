@@ -153,6 +153,18 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
         };
   }
 
+  /** Refuses to make a session from now on, and would say so again for the same key. */
+  public void refusesToMake() {
+    next =
+        (exchange, call) -> {
+          var refusal =
+              made.computeIfAbsent(
+                  call.idempotencyKey(),
+                  key -> new Reply(400, "{\"errors\":[{\"detail\":\"words of PayMongo\"}]}"));
+          send(exchange, refusal.status(), refusal.json());
+        };
+  }
+
   /** Answers as it does when all is well, and remembers what it was asked before. */
   public void answersAgain() {
     next = this::usual;

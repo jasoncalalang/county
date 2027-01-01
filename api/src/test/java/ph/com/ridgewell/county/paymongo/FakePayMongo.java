@@ -9,6 +9,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -54,6 +55,17 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   private ExecutorService pool;
   private HttpServer server;
 
+  private final Map<String, String> sealing =
+      new HashMap<>(Map.of("county.secrets-key", SEALING_KEY));
+
+  /** For a profile of a test class: these instead of the sealing key every other class has. */
+  @Override
+  public void init(Map<String, String> keys) {
+    if (keys.isEmpty()) return;
+    sealing.clear();
+    sealing.putAll(keys);
+  }
+
   private static byte[] random(int bytes) {
     byte[] random = new byte[bytes];
     new SecureRandom().nextBytes(random);
@@ -71,9 +83,9 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     } catch (IOException e) {
       throw new IllegalStateException("Cannot start the fake of PayMongo", e);
     }
-    return Map.of(
-        "county.paymongo.api-url", "http://127.0.0.1:" + server.getAddress().getPort(),
-        "county.secrets-key", SEALING_KEY);
+    Map<String, String> config = new HashMap<>(sealing);
+    config.put("county.paymongo.api-url", "http://127.0.0.1:" + server.getAddress().getPort());
+    return config;
   }
 
   @Override

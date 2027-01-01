@@ -5687,6 +5687,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OwnerOrderView"
+        "409":
+          description: "PayMongo was asked less than a minute ago, or cannot know\
+            \ of this payment"
+        "503":
+          description: "PayMongo did not answer, or not in a way that county understands"
         "401":
           description: Not Authorized
         "403":

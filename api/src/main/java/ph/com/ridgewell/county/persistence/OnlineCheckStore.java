@@ -28,10 +28,10 @@ public class OnlineCheckStore {
 
   /** What a check does with an order. */
   sealed interface Due {
-    /** Nothing: no payment is awaited, or PayMongo was called for it just now. */
+    /** Nothing: no payment is awaited. */
     record Nothing() implements Due {}
 
-    /** Nothing, and why: PayMongo cannot be asked. */
+    /** Nothing, and why: PayMongo cannot be asked, or was called for it just now. */
     record Cannot(Refusal why) implements Due {}
 
     /**
@@ -75,7 +75,9 @@ public class OnlineCheckStore {
 
   private Due of(PaymentSession session, SalesOrder order, Current account) {
     var now = Times.now(clock);
-    if (session.calledAt.isAfter(now.minus(OnlineRules.READ_EVERY))) return new Due.Nothing();
+    if (session.calledAt.isAfter(now.minus(OnlineRules.READ_EVERY)))
+      return new Due.Cannot(
+          Refusal.conflict("PayMongo was asked less than a minute ago. Try again shortly."));
     session.calledAt = now;
     return new Due.Ask(
         session.id,

@@ -3,8 +3,9 @@ package ph.com.ridgewell.county.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.Optional;
-import ph.com.ridgewell.county.domain.OnlineRecords.Kind;
+import ph.com.ridgewell.county.domain.OnlineRecords;
 import ph.com.ridgewell.county.domain.OnlineRecords.Offer;
+import ph.com.ridgewell.county.domain.OnlineRecords.Reading;
 import ph.com.ridgewell.county.domain.OwnerOrder;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.paymongo.PayMongoClient;
@@ -19,6 +20,7 @@ import ph.com.ridgewell.county.persistence.OnlineCheckStore.Due;
 public class OnlineChecks {
   @Inject OnlineArrivals arrivals;
   @Inject OnlineCheckStore asks;
+  @Inject OnlineLog log;
   @Inject OnlineOffers offers;
   @Inject Orders orders;
   @Inject PayMongoClient payMongo;
@@ -46,22 +48,60 @@ public class OnlineChecks {
     };
   }
 
+  /** What is not understood changes nothing, and is told to who runs county as well. */
   private Optional<Refusal> unanswered(Due.Ask session) {
     try {
-      var reading = payMongo.readSession(session.key(), session.providerId());
-      if (reading.kind() == Kind.ACTIVE && !session.offered())
-        reading = payMongo.expireSession(session.key(), session.providerId());
+      var reading = reading(session);
       switch (reading.kind()) {
         case PAID -> arrivals.arrived(session.id(), reading.arrival());
         case EXPIRED -> sessions.expired(session.id());
-        case ACTIVE, NOT_UNDERSTOOD -> {}
+        case ACTIVE -> {}
+        case NOT_UNDERSTOOD -> {
+          log.session(reading.kind(), session.id());
+          return Optional.of(notUnderstood());
+        }
       }
       return Optional.empty();
     } catch (ProviderFailure e) {
-      return e.kind() == ProviderFailure.Kind.UNKNOWN && session.ofAnother()
-          ? Optional.of(
-              Refusal.conflict("PayMongo does not know this payment under the key now stored."))
-          : Optional.empty();
+      return Optional.of(why(e.kind(), session));
     }
+  }
+
+  /**
+   * What PayMongo says of the session. One that nobody is to pay any more it is asked to close, and
+   * when it refuses, because somebody is paying, the session is as it was read.
+   */
+  private Reading reading(Due.Ask session) {
+    var reading = payMongo.readSession(session.key(), session.providerId());
+    if (reading.kind() != OnlineRecords.Kind.ACTIVE || session.offered()) return reading;
+    try {
+      return payMongo.expireSession(session.key(), session.providerId());
+    } catch (ProviderFailure e) {
+      if (e.kind() != ProviderFailure.Kind.REFUSED) throw e;
+      return reading;
+    }
+  }
+
+  private Refusal why(ProviderFailure.Kind kind, Due.Ask session) {
+    return switch (kind) {
+      case UNAVAILABLE -> Refusal.unavailable("PayMongo did not answer. Try again.");
+      case KEY_REJECTED ->
+          Refusal.unavailable(
+              "PayMongo no longer accepts the stored key. The owner replaces it in Settings.");
+      case UNKNOWN ->
+          session.ofAnother()
+              ? Refusal.conflict("PayMongo does not know this payment under the key now stored.")
+              : notUnderstood(kind, session);
+      case REFUSED -> notUnderstood(kind, session);
+    };
+  }
+
+  private Refusal notUnderstood(ProviderFailure.Kind kind, Due.Ask session) {
+    log.session(kind, session.id());
+    return notUnderstood();
+  }
+
+  private static Refusal notUnderstood() {
+    return Refusal.unavailable("PayMongo's answer was not understood. Nothing was changed.");
   }
 }

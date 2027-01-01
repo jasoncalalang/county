@@ -10478,6 +10478,55 @@ test("the dashboard's controls look different under the pointer and held down", 
   });
 });
 
+test("a day and a price to edit look different under the pointer and held down", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const day = page.getByRole("group", { name: "Delivery days" }).locator("label").first();
+  await expectAnswersPointer(page, { "a day": day });
+  await day.hover();
+  const ground = () => day.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const hovered = await ground();
+  await page.mouse.down();
+  expect(await ground(), "a day's ground while it is held down").not.toBe(hovered);
+  await page.mouse.up();
+  await page.goto("/products");
+  await expectAnswersPointer(page, { "a price": page.getByRole("button", { name: "₱120.00" }) });
+});
+
+test("a control that is disabled is barred, and does not answer the pointer", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const disabled = async (control: Locator) => {
+    await expect(control).toBeEnabled();
+    await control.evaluate((el) => ((el as HTMLInputElement | HTMLButtonElement).disabled = true));
+    return control;
+  };
+  const styleOf = (control: Locator) =>
+    control.evaluate((el) => {
+      const { cursor, backgroundColor, borderTopColor, textDecorationColor } = getComputedStyle(el);
+      return { cursor, look: [backgroundColor, borderTopColor, textDecorationColor].join(" ") };
+    });
+  const wrong: string[] = [];
+  const expectBarred = async (what: string, control: Locator) => {
+    await page.mouse.move(0, 0);
+    const rest = await styleOf(control);
+    if (rest.cursor !== "not-allowed") wrong.push(`${what}: ${rest.cursor}`);
+    await control.hover({ force: true });
+    if ((await styleOf(control)).look !== rest.look) wrong.push(`${what}: answers the pointer`);
+  };
+  await page.goto("/import");
+  await expectBarred("a file input", await disabled(page.getByRole("region", { name: "Import products" }).getByLabel("Choose a CSV file")));
+  await page.goto("/products");
+  const active = await disabled(page.getByRole("switch").filter({ visible: true }).first());
+  await expectBarred("a switch", active);
+  await expectBarred("its label", active.locator(".."));
+  await expectBarred("a secondary button", await disabled(page.getByRole("button", { name: "Search", exact: true })));
+  await expectBarred("a main button", await disabled(page.getByRole("button", { name: "Add product" })));
+  await expectBarred("a text button", await disabled(page.getByRole("button", { name: "Sign out" })));
+  expect(wrong).toEqual([]);
+});
+
 test("the reseller's Cancel looks different under the pointer and held down", async ({ page, request }) => {
   const { link } = await ordinaryPhoneBusiness(request);
   await page.goto(link);

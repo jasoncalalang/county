@@ -10551,3 +10551,20 @@ test("a dashboard page's title names its screen, and nothing of the business or 
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page).toHaveTitle("county");
 });
+
+test("the first load says Loading to a screen reader, and to nobody once the page shows", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const answer = await holdAnswer(page, "GET", /\/api\/me$/);
+  await page.goto("/orders");
+  const loading = page.getByRole("main").getByText("Loading", { exact: true });
+  await expect(loading).toBeAttached();
+  expect(await loading.evaluate((el) => el.closest("[aria-hidden]"))).toBeNull();
+  const { width, height } = await boxOf(loading);
+  expect(Math.max(width, height), "the size of the text in px").toBeLessThanOrEqual(1);
+
+  answer();
+  await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No orders yet" })).toBeVisible();
+  await expect(loading).toHaveCount(0);
+});

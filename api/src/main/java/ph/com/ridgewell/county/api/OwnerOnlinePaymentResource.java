@@ -33,4 +33,11 @@ public class OwnerOnlinePaymentResource {
     return OnlineViews.payments(
         connections.connect(Subjects.of(identity), input.secretKey()));
   }
+
+  @Requires(Access.OWNER)
+  @DELETE
+  @Path("settings/online-payments")
+  public OnlineViews.OnlinePayments disconnect() {
+    return OnlineViews.payments(connections.disconnect(Subjects.of(identity)));
+  }
 }

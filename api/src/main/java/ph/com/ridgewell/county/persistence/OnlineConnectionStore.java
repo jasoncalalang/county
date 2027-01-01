@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
@@ -37,7 +38,7 @@ public class OnlineConnectionStore {
   Connection status(Caller caller) {
     return PaymentConnection.current(caller.tenantId())
         .map(this::connection)
-        .orElseGet(() -> new Connection(box.available(), ConnectionState.NONE, null));
+        .orElseGet(this::none);
   }
 
   /** The connection this very key made, when nothing of it is lost. */
@@ -58,24 +59,45 @@ public class OnlineConnectionStore {
     var now = Times.now(clock);
     var before = ended(caller, now);
     var connection = stored(caller, account, now);
-    auditLog.record(
+    record(
         caller,
         now,
         Audit.Action.ONLINE_PAYMENTS_CONNECTED,
-        Audit.Target.business(),
-        AuditChanges.onlinePayments(before, account.mode()));
+        AuditChanges.onlinePayments(before.orElse(null), account.mode()));
     return connection(connection);
   }
 
-  /** Ends the connection there is and erases its key; the mode it had, or null. */
-  private static Mode ended(Caller caller, Instant now) {
+  /** Ends the account there is and records it; with none there is nothing to record. */
+  @Transactional
+  Connection disconnected(Caller caller) {
+    tenants.locked(caller);
+    var now = Times.now(clock);
+    ended(caller, now)
+        .ifPresent(
+            before ->
+                record(
+                    caller,
+                    now,
+                    Audit.Action.ONLINE_PAYMENTS_DISCONNECTED,
+                    AuditChanges.onlinePayments(before, null)));
+    return none();
+  }
+
+  private void record(Caller caller, Instant now, Audit.Action action, List<Audit.Change> changes) {
+    auditLog.record(caller, now, action, Audit.Target.business(), changes);
+  }
+
+  /** Ends the connection there is, if any, and erases its key; the mode it had. */
+  private static Optional<Mode> ended(Caller caller, Instant now) {
     var current = PaymentConnection.current(caller.tenantId());
-    if (current.isEmpty()) return null;
-    current.get().endedAt = now;
-    current.get().keySealed = null;
-    // Before the next is stored: a business has one that is not ended, at every moment.
-    PaymentConnection.flush();
-    return mode(current.get());
+    current.ifPresent(
+        connection -> {
+          connection.endedAt = now;
+          connection.keySealed = null;
+          // Before the next is stored: a business has one that is not ended, at every moment.
+          PaymentConnection.flush();
+        });
+    return current.map(OnlineConnectionStore::mode);
   }
 
   private PaymentConnection stored(Caller caller, Account account, Instant now) {
@@ -90,6 +112,10 @@ public class OnlineConnectionStore {
     connection.connectedAt = now;
     connection.persistAndFlush();
     return connection;
+  }
+
+  private Connection none() {
+    return new Connection(box.available(), ConnectionState.NONE, null);
   }
 
   private Connection connection(PaymentConnection stored) {

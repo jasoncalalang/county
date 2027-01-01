@@ -841,6 +841,7 @@ public final class Views {
                 "branch_updated",
                 "branch_closed",
                 "online_payments_connected",
+                "online_payments_disconnected",
                 "staff_invited",
                 "staff_invitation_cancelled",
                 "staff_joined",

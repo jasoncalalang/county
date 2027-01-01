@@ -116,6 +116,7 @@ components:
           - branch_updated
           - branch_closed
           - online_payments_connected
+          - online_payments_disconnected
           - staff_invited
           - staff_invitation_cancelled
           - staff_joined
@@ -7504,6 +7505,23 @@ paths:
         "403":
           description: Not Allowed
       summary: Status
+      security:
+      - SecurityScheme: []
+    delete:
+      tags:
+      - Owner Resource
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlinePaymentsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Disconnect
       security:
       - SecurityScheme: []
     put:

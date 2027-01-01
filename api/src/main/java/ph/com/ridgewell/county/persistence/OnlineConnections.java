@@ -41,6 +41,14 @@ public class OnlineConnections {
     return store.connected(caller, new OnlineConnectionStore.Account(hook, mode, key, endpoint));
   }
 
+  /**
+   * Ends the account there is, if any. PayMongo is told nothing: what is already open there stays
+   * payable, and its events are still verified.
+   */
+  public OnlineRecords.Connection disconnect(String subject) {
+    return store.disconnected(tenants.caller(subject));
+  }
+
   private PayMongoClient.Webhook endpoint(Secret key, String hook) {
     try {
       return payMongo.registerWebhook(

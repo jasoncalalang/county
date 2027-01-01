@@ -1782,6 +1782,14 @@ components:
           anyOf:
           - $ref: "#/components/schemas/PaymentVoidView"
           - type: "null"
+        online:
+          type: boolean
+          description: "Whether PayMongo told of it, and nobody recorded it"
+        onlineChannel:
+          type:
+          - string
+          - "null"
+          description: "How it was paid online, such as qrph, if PayMongo says"
     PaymentVoidView:
       type: object
       description: That a payment was recorded by mistake
@@ -8402,6 +8410,34 @@ paths:
       summary: Unit
       security:
       - SecurityScheme: []
+  /api/webhooks/paymongo/{hook}:
+    post:
+      description: "PayMongo's events of a business's account, and nobody else's"
+      parameters:
+      - name: hook
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          '*/*':
+            schema:
+              type: string
+              format: binary
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+      summary: Received
+      tags:
+      - Payment Webhook Resource
 info:
   title: county-api API
   version: 1.0.0-SNAPSHOT

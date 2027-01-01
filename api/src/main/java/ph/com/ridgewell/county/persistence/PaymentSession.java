@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -96,8 +97,22 @@ public class PaymentSession extends PanacheEntityBase {
     flush();
   }
 
+  /** The session PayMongo calls this, made with the key of this connection; its id. */
+  static Optional<Long> named(long connectionId, String providerId) {
+    return PaymentSession.<PaymentSession>find(
+            "connectionId = ?1 and providerId = ?2", connectionId, providerId)
+        .singleResultOptional()
+        .map(session -> session.id);
+  }
+
+  /** The session, read only once its reseller is held, for writing. */
+  static PaymentSession held(long id) {
+    Reseller.findById(resellerOf(id), LockModeType.PESSIMISTIC_WRITE);
+    return findById(id);
+  }
+
   /** Whose session it is: read before its reseller is held. */
-  static long resellerOf(long id) {
+  private static long resellerOf(long id) {
     return getEntityManager()
         .createQuery("select s.resellerId from PaymentSession s where s.id = :id", Long.class)
         .setParameter("id", id)

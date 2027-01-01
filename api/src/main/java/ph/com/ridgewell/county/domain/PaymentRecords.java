@@ -23,7 +23,11 @@ public final class PaymentRecords {
   /** So much of a payment for an order. */
   public record Line(long orderId, BigDecimal amount) {}
 
-  /** A payment as it was recorded and by whom, with what of it is for no order. */
+  /**
+   * A payment as it was recorded and by whom, with what of it is for no order. An online one is of
+   * the owner, on whose account it came, and nobody recorded it; its channel is null when PayMongo
+   * named none.
+   */
   public record Payment(
       long id,
       long resellerId,
@@ -37,7 +41,9 @@ public final class PaymentRecords {
       Role recordedByRole,
       BigDecimal unapplied,
       List<Allocation> allocations,
-      Void voided) {}
+      Void voided,
+      boolean online,
+      String onlineChannel) {}
 
   /**
    * So much of a payment for an order, and whether it counts as paid there. Who put it there is

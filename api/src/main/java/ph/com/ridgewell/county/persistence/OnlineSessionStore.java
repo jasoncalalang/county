@@ -108,10 +108,9 @@ public class OnlineSessionStore {
     return session;
   }
 
-  /** The session if it is still being made, read only once its reseller is held. */
+  /** The session if it is still being made. */
   private static Optional<PaymentSession> beingMade(long id) {
-    Reseller.findById(PaymentSession.resellerOf(id), PESSIMISTIC_WRITE);
-    return PaymentSession.<PaymentSession>findByIdOptional(id)
+    return Optional.of(PaymentSession.held(id))
         .filter(session -> session.currentState() == SessionState.CREATING);
   }
 

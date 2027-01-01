@@ -2,11 +2,13 @@ import type { MeView } from "../api-types";
 
 export type Role = "owner" | "staff";
 
+const GROUPS = ["work", "business"] as const;
+
 export interface NavItem {
   href: string;
   label: string;
-  /** What the owner does every day, or what runs the business: the bar shows the two apart. */
-  group: "work" | "business";
+  /** The day's work, or what runs the business: the bar shows the two apart. */
+  group: (typeof GROUPS)[number];
   /** Only the owner may open this page: the API answers staff 403. */
   ownerOnly?: boolean;
   /** Shown only when the API itself said owner: an older API sends no role and has no staff. */
@@ -47,8 +49,8 @@ export function navFor(me: Pick<MeView, "tenant" | "role">): NavItem[] {
   return NAV.filter((item) => (owner || !item.ownerOnly) && (!item.roleNamed || me.role === "owner"));
 }
 
-/** The same links as the bar shows them: the day's work, then what runs the business. */
+/** The same links by group, without a group that has none. */
 export function navGroups(me: Pick<MeView, "tenant" | "role">): NavItem[][] {
   const items = navFor(me);
-  return (["work", "business"] as const).map((group) => items.filter((item) => item.group === group)).filter((items) => items.length > 0);
+  return GROUPS.map((name) => items.filter((item) => item.group === name)).filter((group) => group.length > 0);
 }

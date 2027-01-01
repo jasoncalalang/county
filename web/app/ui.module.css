@@ -42,9 +42,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Its words end where the content does. */
+.appBar .signOut {
+  margin-right: -8px;
+}
 /* The links have the second row: the day's work first, then what runs the business, smaller and apart. */
 .nav {
-  order: 1;
   flex: 1 1 100%;
   min-width: 0;
   display: flex;

@@ -148,10 +148,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Image src={ICON_PATH} alt="" width={24} height={24} loading="eager" />
             <span className={ui.business}>{business?.name ?? "county"}</span>
           </span>
-          <DashboardNav pathname={pathname} me={business && role && { tenant: business, role: apiRole }} placed={placed} />
-          <button type="button" className={ui.textButton} onClick={() => signOut({ redirectTo: "/" })}>
+          <button type="button" className={`${ui.textButton} ${ui.signOut}`} onClick={() => signOut({ redirectTo: "/" })}>
             Sign out
           </button>
+          <DashboardNav pathname={pathname} me={business && role && { tenant: business, role: apiRole }} placed={placed} />
         </div>
       </header>
       <main id="content" tabIndex={-1} className={ui.main}>

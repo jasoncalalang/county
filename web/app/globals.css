@@ -40,6 +40,10 @@ input[type="file"] {
   cursor: not-allowed;
 }
 
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

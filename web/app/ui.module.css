@@ -63,16 +63,17 @@
   gap: 6px;
   min-height: 44px;
   padding: 0 10px;
-  color: var(--ink);
+  color: var(--ink-muted);
   text-decoration: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   white-space: nowrap;
 }
 .navLink:hover {
+  color: var(--ink);
   border-bottom-color: var(--border);
 }
 .navLink[aria-current="page"] {
-  color: var(--accent);
+  color: var(--ink);
   border-bottom-color: var(--accent);
   font-weight: 600;
 }
@@ -245,8 +246,9 @@
 .chip:active {
   background: var(--surface-page);
 }
+/* Green is the one main action of a screen. What else can be done is ink, underlined as a link is. */
 .textButton {
-  color: var(--accent);
+  color: var(--ink);
   background: none;
   border: 0;
   padding: 0 8px;
@@ -257,10 +259,17 @@
   border: 0;
   padding: 0 8px;
 }
+.textButton,
+.dangerButton {
+  text-decoration: underline;
+  text-decoration-color: var(--border-control);
+  text-underline-offset: 4px;
+}
 .textButton:is(:hover, :active),
 .dangerButton:is(:hover, :active),
 .nameButton:is(:hover, :active) {
   text-decoration: underline;
+  text-decoration-color: currentcolor;
 }
 .textButton:active,
 .dangerButton:active,
@@ -465,8 +474,8 @@ button:disabled {
 }
 .chip[aria-pressed="true"] {
   color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 .summary {
   margin: 0 0 12px;

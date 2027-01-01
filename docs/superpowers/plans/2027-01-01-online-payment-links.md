@@ -27,7 +27,7 @@ decisions 4, 7, 14 and 17). Where this plan and the ADR differ, the ADR is right
   outbound client and its fake; `GET`, `PUT` and `DELETE /settings/online-payments`; the chart's
   optional Secret. No screen. About 10 cycles.
 - **PR B, `pi17-payment-links-b`: paying, in the API.** `V33`; the three operations of a reseller's
-  link, the webhook, the check, the payment in the ledger. No screen. About 14 cycles.
+  link, the webhook, the check, the payment in the ledger. No screen. About 26 cycles.
 - **PR C, `pi17-payment-links-c`: the screens.** Settings, the reseller's order page, the owner's
   order and payment rows, both fakes, both browser tiers. No migration. Never released before B.
   About 7 cycles.
@@ -85,39 +85,42 @@ calls out to PayMongo. The deployment's `COUNTY_SECRETS_KEY`.
 | T6 | One event delivered again, twice at once, or replayed years later | The reseller's lock; a session that has its payment writes nothing; `payment_session.payment_id` and `payment (tenant_id, idempotency_key)` are unique behind it. An old `t` is therefore accepted (6.1, 11) | B-W3 |
 | T7 | A body above 256 KiB; not JSON; an event type county did not ask for; either of the two shapes; a third shape | 413 before any HMAC; 200 and nothing written; both shapes parsed; a signed body that names no type or no session id is 200 and one log line holding the connection's id only | B-W2, B-J1 |
 | T8 | A signed event for a session of ours that cannot be understood: no paid payment, a currency other than PHP, an amount that is no whole number of centavos from 1 to the ceiling | 503, nothing written, one log line holding county's session id only: PayMongo sends again and the wholesaler is told | B-W2 |
-| T9 | A secret is disclosed: in an answer, a Problem, a log, an audit entry, a `toString`, the contract | `Secret` has no readable form; no view, result or audit change has one; sealed with AES-256-GCM before it is stored; `reveal()` has three callers | A-X1, A-X2 |
+| T9 | A secret is disclosed: in an answer, a Problem, a log, an audit entry, a `toString`, the contract | `Secret` has no readable form; no view, result or audit change has one; sealed with AES-256-GCM before it is stored; `reveal()` has three callers, and the check of a key's form is `Secret`'s own | A-X1, A-X2 |
 | T10 | A sealed value is copied to another row or tenant, or altered | The tenant, the hook and the purpose are authenticated with it: it does not open, and the connection reads `unreadable` | A-S1 |
 | T11 | A bad key: blank, above 200 characters, a public key, another prefix, other characters, one PayMongo rejects | 422 on `secretKey`, which repeats nothing; nothing stored | A-V1 |
 | T12 | The deployment has no sealing key, or a malformed one | `available: false`, 503 on `PUT`, nothing offered, 503 on a known hook; a malformed key, current or previous, stops the start, because a startup observer builds the box even with no connection stored; the message names the variable, never the value | A-U1, A-U2 |
-| T13 | county is made to call another host, or sends a payer to one | The host is configuration with a constant default, never a request's, a row's or an answer's; no redirect is followed; a `checkout_url` outside the checkout origin is a provider failure | A-C2, B-P2 |
-| T14 | PayMongo is slow or down, and county holds a lock, a transaction or a request for it | 3 s to connect and a deadline of 8 s on the whole exchange, body included (`HttpRequest.timeout` ends at the headers); an answer above 1 MiB is a failure; no class that calls out has a transaction; only connecting, Pay and the two checks call out; 503; the order page gives the check 2 s | A-C2, B-P2, A-X2, C-W2 |
-| T15 | A reseller presses Pay or reloads without end | One session per order that is `creating` or `open` (a partial unique index); an open one is handed back without a call; a read at most once in 60 seconds per session; at most 4 passes in one press | B-P1, B-C1 |
-| T16 | An answer of PayMongo is lost; Pay is pressed twice at once | The call is repeated with the session's own key and its own stored amount; a `creating` session called less than 30 seconds ago answers 409; an answer is written only to a row that is still `creating`, and every change of state goes back through step 1, so no unique index answers 500 | B-P2, B-P3 |
-| T17 | Money comes for an order that was meanwhile cancelled, marked, paid another way or part paid, or for another amount than it owes now | A line for what the order still owes, the rest credit; no line when it takes none (ADR 0026, 15). Cancelling and recording wait for nothing; the next check expires an open session whose order can no longer be paid online. The reseller is taken by the session's id, not by the link, so one blocked since is still recorded | B-D1, B-C1 |
+| T13 | county is made to call another host, or sends a payer to one | The host is configuration with a constant default, never a request's, a row's or an answer's; no redirect is followed; a `checkout_url` outside the checkout origin is a provider failure | A-C2, B-P2b, B-P2f |
+| T14 | PayMongo is slow or down, and county holds a lock, a transaction or a request for it | 3 s to connect and a deadline of 8 s on the whole exchange, body included (`HttpRequest.timeout` ends at the headers); an answer above 1 MiB is a failure; no class that calls out has a transaction; only connecting, Pay and the two checks call out; 503; the order page gives the check 2 s | A-C2, B-P2b, A-X2, C-W2 |
+| T15 | A reseller presses Pay or reloads without end | One session per order that is `creating` or `open` (a partial unique index); an open one is handed back without a call; a read at most once in 60 seconds per session; at most 4 passes in one press; an expiry that did not release the session starts a wait of its own (`refused_at`): Pay then calls nothing for 30 seconds | B-P1, B-C1, B-P3e |
+| T16 | An answer of PayMongo is lost; Pay is pressed twice at once | The call is repeated with the session's own key and its own stored amount; a `creating` session called less than 30 seconds ago answers 409 "in progress"; an answer is written only to a row that is still `creating`, and every change of state goes back through step 1, so the unique index never has to refuse. If it did, `Problems` would answer its generic 409 "A record with those details already exists" (SQLSTATE 23505), not a 500: the rows tell the two apart by the Problem's title and by the state of both rows | B-P2c, B-P2e, B-P3b |
+| T17 | Money comes for an order that was meanwhile cancelled, marked, paid another way or part paid, or for another amount than it owes now | A line for what the order still owes, the rest credit; no line when it takes none (ADR 0026, 15). Cancelling and recording wait for nothing; the next check expires an open session whose order can no longer be paid online. The reseller is taken by the session's id, not by the link, so one blocked since is still recorded | B-D1, B-C3 |
 | T18 | A reseller reads through the link what is paid, a balance, a reference or a name | The offer has four fields; `OrderView` gains none; the guard of PI16 keeps its list | B-X1 |
 | T19 | The payer's name, email or phone is kept or logged | The parser reads six fields and the body is dropped; no column could hold them | B-N1 |
 | T20 | A test key writes money that never moved | A session of a test connection becomes `paid` and writes no payment | B-W3 |
 | T21 | An owner signs events for their own orders | Accepted: an owner can record a payment anyway (ADR 0026, 7) | — |
 | T22 | A flood on the public webhook | The edge's to limit (deploy note). Before a signature holds, the API does one indexed read and one HMAC | B-W2 |
-| T23 | PayMongo switches the endpoint off after 3 events fail for good | Every signed event county cannot use is 2xx; the check of T15 reads what no event told; the settings say to switch it on in PayMongo and then press "Check now", and that the same key again registers nothing | B-W2, B-C1, C-E1 |
+| T23 | PayMongo switches the endpoint off after 3 events fail for good | Every signed event county cannot use is 2xx; the check of T15 reads what no event told; the settings say to switch it on in PayMongo and then press "Check now", and that the same key again registers nothing | B-W2, B-C1, B-C4, C-E1 |
 | T24 | A key goes on working after Disconnect, or is read back | The sealed key is erased in the transaction that ends the connection (`CHECK`); the signing secret stays, to verify only | A-C3, A-M2 |
 | T25 | The order link, the reseller's name or mobile reaches PayMongo | A session carries the order's number, the amount and a return address without a token (6.1, 6) | B-P1 |
 | T26 | Markup in what PayMongo names: the channel, the payment's id | Kept only when `[a-z0-9_]{1,20}` and `[A-Za-z0-9_]{1,60}`; shown as text. A payment is known as online by its session, not by its channel, so a dropped channel is never shown as a person's entry | B-W1, C-W3, C-E2 |
 | T27 | A payment record is passed off as a receipt; PayMongo mails one in county's name | `send_email_receipt: false`; `ReportWordingTest` and its web twin cover the new sources | B-X2, C-W4 |
 | T28 | The release before runs on V33, or comes back after a rollback | Expand-only; an online payment is an ordinary payment to it | A-M1, B-M1 |
-| T29 | A key is regenerated or replaced, or the endpoint is off, and an event was missed: the order reads unpaid and the payer is sent to pay again | A session of an ended connection of the same mode is read by the checks, and read or expired by Pay before another is made, with the current key; only a session PayMongo does not know (another account) is given up without that | B-P3, B-C1 |
-| T30 | PayMongo refuses every session (QR Ph not on, a key regenerated) and a link holder presses Pay without end | A failed creation leaves the row `creating`: one call in 30 seconds for the order, no new row for 23 hours; 409 and 429 are not refusals | B-P2 |
+| T29 | A key is regenerated or replaced, or the endpoint is off, and an event was missed: the order reads unpaid and the payer is sent to pay again | A session of an ended connection of the same mode is read by the checks, and read or expired by Pay before another is made, with the current key; only such a session that PayMongo does not know (another account) is given up without that. Left open: a 404 for a session of the same account would give up one that can still be paid (6.3) | B-P3f, B-C2 |
+| T30 | PayMongo refuses every session (QR Ph not on, a key regenerated) and a link holder presses Pay without end | A failed creation leaves the row `creating`: one call in 30 seconds for the order, no new row for 23 hours; 409 and 429 are not refusals | B-P2d |
+| T31 | A session is given up on weak evidence, a second one is made, and both are paid: a status county does not know, a paid payment it cannot use, a 404 or another 4xx for the current connection's own session | A session is released only on positive evidence: PayMongo confirmed the expiry, or a read whose status is literally `expired` with no paid payment in it. Anything else is 503, the row stays `open`, no session is made, and one log line holds county's session id | B-J1, B-P3d, B-C4 |
 
 ## 3. Design
 
 ### 3.1 Rules (`domain`, pure)
 
 - `Secret` (new, a final class, not a record): `toString()` is `[secret]`; `reveal()`; equal by
-  `MessageDigest.isEqual`.
+  `MessageDigest.isEqual`; `length()` and `matches(Pattern)`, so that `OnlineRules` judges a key's form
+  without reading its text and `reveal()` keeps its three callers (A-X2).
 - `OnlineRules` (new): `enum Mode implements Wire { TEST, LIVE }`; `enum SessionState implements Wire
   { CREATING, OPEN, PAID, EXPIRED, ABANDONED }`; `KEY_MAX` 200; `MINIMUM` 1.00; `BODY_MAX` 262,144;
-  `AHEAD` 5 minutes; `READ_EVERY` 60 seconds; `CREATING_WAIT` 30 seconds; `CREATING_LOST` 23 hours;
-  `ANSWER_MAX` 1,048,576; `DEADLINE` 8 seconds; `PASSES` 4. The two waits count from `called_at`.
+  `AHEAD` 5 minutes; `READ_EVERY` 60 seconds; `CREATING_WAIT` 30 seconds; `EXPIRY_WAIT` 30 seconds;
+  `CREATING_LOST` 23 hours; `ANSWER_MAX` 1,048,576; `DEADLINE` 8 seconds; `PASSES` 4. `READ_EVERY` and
+  `CREATING_WAIT` count from `called_at`, `EXPIRY_WAIT` from `refused_at`.
   - `mode(Secret)`: `sk_test_` or `sk_live_` and then 8 or more of `[A-Za-z0-9]`; `pk_` says it is the
     public key; anything else is refused.
   - `offered(money, status, marked)`: not cancelled, not marked, owes at least `MINIMUM`.
@@ -125,7 +128,8 @@ calls out to PayMongo. The deployment's `COUNTY_SECRETS_KEY`.
   - `line(came, due, takesMoney)`: `min(came, due)` when the order takes money and owes, else none.
 - `OnlineRecords` (new): `Connection(available, state, connectedAt)` with `enum ConnectionState { NONE,
   TEST, LIVE, UNREADABLE }`; `Offer(offered, amount, test, waiting)`; `Checkout(url)`; `Arrival(paymentRef,
-  amount, channel)`; `OrderSession(state, amount, startedAt)`.
+  amount, channel)`; `OrderSession(state, amount, startedAt)`; `Reading(kind, arrival)` with `enum Kind
+  { ACTIVE, EXPIRED, PAID, NOT_UNDERSTOOD }`.
 - `Refusal.unavailable(title)` (new kind, 503).
 
 ### 3.2 `paymongo` (new package; imports `domain` only; `PackageDependencyTest` gains its row)
@@ -147,8 +151,10 @@ calls out to PayMongo. The deployment's `COUNTY_SECRETS_KEY`.
 - `PayMongoSignature.holds(header, body, secret, mode, now)`.
 - `PayMongoJson`: `paidSession(body)` → the session's id and its reading, from the envelope
   `data.attributes.type` and `data.attributes.data` or from `data.type` and `data.data`; `reading(body)`
-  of a session read: whether it is active, and of its payments the first whose status is `paid`: id,
-  `amount`, `currency`, `source.type`. Nothing else is read.
+  of a session read, tested in this order and never guessed: a payment whose status is `paid` → `PAID`
+  with its id, `amount`, `currency` and `source.type`, when it is PHP and `centavos` takes the amount,
+  else `NOT_UNDERSTOOD`; a status that is literally `active` → `ACTIVE`; literally `expired` →
+  `EXPIRED`; any other status, or none → `NOT_UNDERSTOOD`. Nothing else is read.
 - `county.paymongo.api-url` (default `https://api.paymongo.com`) and `county.paymongo.checkout-origin`
   (default `https://checkout.paymongo.com`): the seam for the fakes. The chart sets neither.
 
@@ -167,8 +173,9 @@ table.
 **PR B, `V33__online_payment_sessions.sql`.** `payment_session (id, tenant_id, reseller_id, order_id,
 connection_id, request_key UUID, amount NUMERIC(12,2) CHECK (amount >= 1), state VARCHAR(9) CHECK (one
 of the five), provider_id VARCHAR(60) NULL, checkout_url VARCHAR(500) NULL, payment_id BIGINT NULL
-UNIQUE, channel VARCHAR(20) NULL, created_at, called_at, closed_at NULL)`, `called_at` being when county last
-called PayMongo for the session; `FOREIGN KEY (tenant_id,
+UNIQUE, channel VARCHAR(20) NULL, created_at, called_at, refused_at NULL, closed_at NULL)`, `called_at`
+being when county last called PayMongo for the session and `refused_at` when an expiry last left it open;
+`FOREIGN KEY (tenant_id,
 reseller_id, order_id) → sales_order`, `(tenant_id, connection_id) → payment_connection`, `(tenant_id,
 reseller_id, payment_id) → payment`; `UNIQUE (connection_id, provider_id)`, `UNIQUE (tenant_id,
 request_key)`; a unique index on `(tenant_id, order_id) WHERE state IN ('creating','open')`. It takes
@@ -212,6 +219,10 @@ transaction (A-X2).
     `registerWebhook(key, publicUrl + "/api/webhooks/paymongo/" + hook)`: `KEY_REJECTED` → 422 on
     `secretKey` "PayMongo did not accept this key", else 503; then one transaction: the business for
     writing, the connection before ended (its key erased), the new one stored, the audit entry.
+    When the answer to `registerWebhook` is lost, or that transaction fails, PayMongo keeps an endpoint
+    whose hook county does not know: its events are 404, PayMongo switches it off after 3 and mails the
+    owner. No money is lost, because the connected endpoint still gets every event. county deletes
+    nothing at PayMongo (non-goal); 3.9 and 3.10 say what the owner does.
   - `disconnect(subject)`: the business for writing; the connection ended and its key erased; the audit
     entry; nothing when there is none. No call: sessions already open stay payable, and what they bring
     is still verified and recorded.
@@ -230,20 +241,32 @@ transaction (A-X2).
        ended connection, or made more than 23 hours ago → `abandoned` (nobody holds its address), step 1
        again; else `called_at` is now, step 3.
      - `open`, of the current connection, for what is owed now → its address, no call.
-     - `open`, for another amount, or of an ended connection of the same mode → step 2. A regenerated
-       key is the same PayMongo account, so the session can usually still be read and expired.
-     - `open`, of an ended connection of the other mode → `abandoned`, step 1 again.
-  2. `expireSession`. Expired → `expired`, step 1. `UNKNOWN` (another account's key) → `abandoned`,
-     step 1. `REFUSED` → `readSession`: paid → the arrival and 409 "This order was just paid"; still
-     active → 409 "A payment for this order is in progress. Try again in a few minutes."; not active and
-     none paid (expired already, by a lost answer or another press) → `expired`, step 1; `UNKNOWN` →
-     `abandoned`, step 1. `KEY_REJECTED` or `UNAVAILABLE` → 503, nothing changes.
+     - `open`, for another amount, or of an ended connection of the same mode: `refused_at` less than
+       30 seconds ago → 503 "Online payment is not available right now" and no call; else step 2. A
+       regenerated key is the same PayMongo account, so the session can usually still be read and
+       expired.
+     - `open`, of an ended connection of the other mode: a test session → `abandoned` (no money can come
+       of it), step 1 again; a live one → 409 "Online payment is not available", no call, the row stays.
+  2. The session is released only on positive evidence (T31). `expireSession`: confirmed → `expired`,
+     step 1. `REFUSED` → `readSession`: `PAID` → the arrival and 409 "This order was just paid";
+     `ACTIVE` → 409 "A payment for this order is in progress. Try again in a few minutes."; `EXPIRED`
+     (by a lost answer or another press) → `expired`, step 1. `UNKNOWN`, from either call, for a session
+     of an ended connection (another account's key) → `abandoned`, step 1. Not understood, which is
+     `NOT_UNDERSTOOD`, a 4xx from the read, or `UNKNOWN` for the current connection's own session → 503
+     and one log line with county's session id and the kind. `KEY_REJECTED` or `UNAVAILABLE` → 503.
+     Every outcome that leaves the row `open` sets `refused_at` and changes nothing else. What stays
+     not understood is mended by a person, whom the log line tells; a 404 that lasts for the current
+     connection's session ends when the owner disconnects and connects again, which makes it a session
+     of an ended connection.
   3. `createSession` with the row's `request_key` and the row's own stored amount, whatever the order
      owes by now, so a repeat after a lost answer is the same request; the return address is
      `publicUrl + "/order/payment-return"`. Every failure is 503 "Online payment is not available right
      now" and leaves the row `creating`: the next call for the order is 30 seconds away and no new row
-     is made for 23 hours (T30). `REFUSED` and `KEY_REJECTED` write one log line with county's session
-     id and the kind.
+     is made for 23 hours (T30). `KEY_REJECTED` and `UNAVAILABLE` keep the `request_key`: a lost answer
+     needs it. `REFUSED` means no session exists, so the row, if still `creating`, takes a new
+     `request_key` and keeps its `called_at`: a refusal PayMongo may have stored is not answered again
+     once the wholesaler has mended the account. `REFUSED` and `KEY_REJECTED` write one log line with
+     county's session id and the kind.
   4. Transaction: only a row that is still `creating` gets `provider_id`, `checkout_url` (of the
      checkout origin, at most 500 characters, else 503 and nothing written) and `open`; in any other
      state → 409 "in progress" and no address. Then step 1, which hands the address out, or sends a
@@ -253,15 +276,22 @@ transaction (A-X2).
   replaced, after pressing Pay is still recorded. The session read again: one that has its payment, or
   is `paid`, writes nothing; the order shared; a test connection → `paid` and no payment; else
   `Payments.arrived` and the session `paid` with `payment_id` and `channel`, whatever state it had.
-- `OnlineChecks` (B): `byLink(token, orderId)` and `byMember(subject, orderId)`: the order's `open`
-  session, when its `called_at` is 60 seconds old or more and the business has a connection that opens
-  and is the session's own, or is of the same mode when the session's has ended; else no call. A
-  transaction sets `called_at`; `readSession` with the key; a paid payment → `arrived`; not active and
-  none paid → `expired`; still active while the order is no longer offered (cancelled, marked, owing
-  under 1.00) → `expireSession`, and `expired` when PayMongo confirms; `UNKNOWN` changes nothing.
-  `KEY_REJECTED` or `UNAVAILABLE` changes nothing: `byLink` says nothing; `byMember` is 503 "PayMongo
-  did not answer. Try again." or "PayMongo no longer accepts the stored key. The owner replaces it in
-  Settings."
+- `OnlineChecks` (B): `byLink(token, orderId)` and `byMember(subject, orderId)`, for the order's `open`
+  session; with none, nothing is done. It asks when `called_at` is 60 seconds old or more and the
+  business has a connection that opens and is the session's own, or is of the same mode when the
+  session's has ended. A transaction sets `called_at`; then `readSession` with the key: `PAID` →
+  `arrived`; `EXPIRED` → `expired`; `ACTIVE` while the order is no longer offered (cancelled, marked,
+  owing under 1.00) → `expireSession`, and `expired` only when PayMongo confirms; `ACTIVE` otherwise
+  → nothing. Not understood (as in step 2 above) → nothing changes, one log line with county's session
+  id. `UNKNOWN` for a session of an ended connection, `KEY_REJECTED` and `UNAVAILABLE` change nothing.
+  - `byLink` answers the offer and says nothing of any of this.
+  - `byMember` answers 200 only when PayMongo was asked and its answer was read, or there was no open
+    session. Else a `Refusal`, so the button never looks as if it had worked: 409 "PayMongo was asked
+    less than a minute ago. Try again shortly." (any call counts, also a link's check that failed);
+    409 "Online payments are not connected in this payment's mode, so PayMongo cannot be asked.";
+    409 "PayMongo does not know this payment under the key now stored."; 503 "PayMongo did not
+    answer. Try again."; 503 "PayMongo no longer accepts the stored key. The owner replaces it in
+    Settings."; 503 "PayMongo's answer was not understood. Nothing was changed."
 - `OnlineEvents` (B): `received(hook, header, body)`, in the order of T4 to T8; it calls `arrived`. A
   signed body that names no type or no session id is 200 and one log line with the connection's id.
 - `Payments.arrived(reseller, order, arrival, line, at)` (the one new writer of the ledger, so
@@ -287,7 +317,7 @@ transaction (A-X2).
 | `GET /order/{token}/orders/{id}/online-payment` | B | the link | | `OnlineOfferView {offered, amount or null, test, waiting}` |
 | `POST /order/{token}/orders/{id}/online-payment` | B | the link | none | 200 `CheckoutView {checkoutUrl}`; 409; 503; 404 |
 | `POST /order/{token}/orders/{id}/online-payment/check` | B | the link | none | 200 `OnlineOfferView` |
-| `POST /orders/{id}/online-payment/check` | B | MEMBER | none | 200 `OwnerOrderView`; 503 |
+| `POST /orders/{id}/online-payment/check` | B | MEMBER | none | 200 `OwnerOrderView`; 409; 503 |
 | `POST /webhooks/paymongo/{hook}` | B | anyone; the signature decides | PayMongo's, as bytes | 200 `{}`; 404; 413; 503 |
 
 Starting takes no idempotency key of the caller: it answers the same session for the same order and
@@ -330,11 +360,16 @@ held during a call to PayMongo." Connecting takes the business alone, as a setti
   Individual has test keys only, and real payments need a registered business**; with a test key
   resellers see "test mode" and nothing is recorded; and, when connected: if payments stop
   showing, switch the webhook back on in PayMongo and press "Check now" on the order; sending the same
-  key again registers nothing; a key regenerated at PayMongo is replaced here.
+  key again registers nothing; a key regenerated at PayMongo is replaced here; county uses the webhook
+  it registered last, and an older one to county's address that PayMongo reports as failing can be
+  deleted there; if the one in use was deleted, Disconnect and connect again, then "Check now" on
+  orders still not confirmed (3.10).
 - `lib/order-page/pay.ts` and `app/order/[token]/orders/[id]/pay/route.ts`: `showOrder` reads the offer
   (left out when it cannot be read) and, when it is `waiting`, calls the check with a limit of 2 seconds
   (an abort signal; the limit is an argument), showing the offer it has when the check is late or fails.
-  The page says "Paid" when
+  `showOrder` reads the order before the offer, so when the check answers an offer that is no longer
+  `waiting` it reads the order once more and renders that one: a payment the check itself recorded
+  shows as "Paid" at once. The page says "Paid" when
   `paid`; offers a form with the button "Pay ₱1,250.00 online", "(test mode: no money moves)" for a test
   connection, and one line on QR Ph; says "If you have paid, it shows here within a few minutes" while
   `waiting`. `payOnline`: 303 to `checkoutUrl`; 409 and 503 show the order again with the message; 404
@@ -343,7 +378,9 @@ held during a call to PayMongo." Connecting takes the business alone, as a setti
 - Dashboard: the order's page says "Online payment of ₱1,250.00 started ..., not confirmed" with "Check
   now", or that a test payment came and nothing was recorded; a payment with `online` reads "Paid online (QR
   Ph)", or "Paid online" with no channel, and names nobody as its recorder; its void dialog adds "This
-  does not refund the money at PayMongo." "Check now" shows a 503's message.
+  does not refund the money at PayMongo." "Check now": a 200 whose order still has its open session
+  says "PayMongo was asked just now: not paid yet"; a 409 or a 503 shows its message; so the member
+  always reads whether PayMongo was asked.
 - Fakes: `web/e2e/fake-online-payments.mjs` (with a checkout page of its own and a switch for "PayMongo
   is down"); `web/e2e-real/paymongo-fake.mjs`, which answers the four calls and whose Pay button sends
   the API a signed event; the run makes its sealing key with `randomBytes`.
@@ -359,7 +396,13 @@ held during a call to PayMongo." Connecting takes the business alone, as a setti
 - `deploy/README.md`, "Online payments": making the Secret; changing the key and when the old one may go
   (3.4); that a backup opens only
   with it, and that losing it means each wholesaler connects again; a Cloudflare rate limit on
-  `/api/webhooks/` with no browser challenge; rolling back (3.11).
+  `/api/webhooks/` with no browser challenge; rolling back (3.11); webhooks left at PayMongo: each
+  connecting registers one, and a lost answer or a replaced key leaves one county no longer uses. The
+  one in use is the one registered last to `<publicUrl>/api/webhooks/paymongo/...`; an older one may be
+  deleted in PayMongo's dashboard, after which a payment into a session started under it is recorded by
+  a check and not by an event. When it is not clear which is which, or the one in use was deleted:
+  delete them all, Disconnect, connect again, and press "Check now" on orders not confirmed; sessions
+  of the same mode are read with the current key.
 
 ### 3.11 Version skew, rollback and release order
 
@@ -389,7 +432,7 @@ succeeding and that nothing was written. The shop is `PaymentShop`.
 
 | # | Behaviour | Class | Fails first because |
 |---|---|---|---|
-| A-R1 | `mode`: a test and a live key; blank, 201 characters, `pk_test_...`, `sk_other_...`, a space inside, 7 characters after the prefix are refused, and no message holds the text. `Secret.toString()` and string concatenation give `[secret]` | `domain/OnlineRulesTest` (new) | stub |
+| A-R1 | `mode`, through `Secret.length` and `Secret.matches` alone: a test and a live key; blank, 201 characters, `pk_test_...`, `sk_other_...`, a space inside, 7 characters after the prefix are refused, and no message holds the text. `Secret.toString()` and string concatenation give `[secret]` | `domain/OnlineRulesTest` (new) | stub |
 | A-S1 | A value sealed and opened; two seals of one value differ; a sealed value opened for another tenant, another hook or the other purpose, or with one character changed, does not open (T10); a value sealed by the previous key opens; no key: unavailable; 31 bytes: refused without the text | `persistence/SecretBoxTest` (new) | stub |
 | A-M1 | A scratch schema at V31 with payments migrates; `payment`, its lines and voids are as they were and still refuse change; what the release before writes (a payment, a use of credit, a mark) is accepted; the mapped schema validates (T28) | `api/OnlineMigrationTest` (new), `SchemaValidationTest` | no migration |
 | A-M2 | Refused by the database: a second connection of a business that is not ended; an ended one with a key, and one not ended without (T24); a hook twice; a tenant that does not exist | `api/OnlineSchemaTest` (new) | no table |
@@ -397,14 +440,14 @@ succeeding and that nothing was written. The shop is `PaymentShop`.
 | A-V1 | Each bad key of T11 is 422 on `secretKey`, stores nothing, makes no call and repeats nothing; a key the fake answers 401 is 422 "PayMongo did not accept this key"; a missing body and a NUL are 422 | `api/OnlineConnectionInputApiTest` (new), `NulCharacterApiTest` | 200 |
 | A-C2 | The fake answers 500, stalls before its headers, sends its headers and stalls in the body, answers more than 1 MiB, or redirects to a second server that counts its calls: 503 within the deadline (shortened for the test), nothing stored, the second server got none (T13); while it stalls, a settings save and a placement of the business finish (T14) | `api/OnlineProviderFailureTest` (new) | the call waits or follows |
 | A-C3 | The same key again: 200 and no call. Another key: a new hook, the first connection ended with its key erased and its signing secret kept (T24). `DELETE`: `state: none`, the key erased; again: 200. Each writes its audit entry, which holds the mode and no secret | `OnlineConnectionApiTest`, `AuditSettingsApiTest` | a second call; no entry |
-| A-K1 | Two owner's requests connect at once: both answer, one connection is not ended, never a 500 | `api/OnlineConcurrencyTest` (new) | two live rows refused as 500 |
+| A-K1 | Two owner's requests connect at once, with two keys, behind a holder of the business: both answer 200; one connection is live, the other ended with its key erased | `api/OnlineConcurrencyTest` (new) | the second answers the generic 409 "A record with those details already exists": nothing ends the connection before. The `feat:` body shows that without the business's lock it does so again |
 | A-U1 | With no sealing key (a test profile): `available: false`; `PUT` is 503 and calls nothing; the rest of the API works (T12) | `api/OnlineUnavailableApiTest` (new) | 200 |
 | A-U2 | The startup observer, run on a configuration whose `COUNTY_SECRETS_KEY` is 31 bytes, and on one whose `COUNTY_SECRETS_KEY_PREVIOUS` is: it throws, and the message holds the variable's name and nothing of the value. In an application started for this class alone (a profile of its own) the box is among the beans already made before any request (Arc's application context lists them), with or without a connection stored (T12) | `persistence/SecretStartTest`, `api/SecretStartApiTest` (new) | stub; the box is made only on first use |
 | A-S2 | Values sealed under the previous key are sealed under the current one after `SecretRotation` runs, and open; one that opens with neither is left and counted; it reports how many it sealed again, 0 on a second run, which changes nothing | `api/SecretRotationTest` (new) | stub |
 | A-Z1 | Staff on the three: 403 before the body is read, nothing changes; a removed staff member 404; no credential and a link's token 401 (T3). The pinned tables hold the three at `OWNER` | `StaffAccessApiTest`, `StaffRemovalApiTest`, `OwnerAuthApiTest`, `ResourceStructureTest`, `AuditCoverageTest` | 404 |
 | A-I1 | Tenant B connects and disconnects: A's connection, its hook and its sealed values are as they were, and A's `GET` says so; B's `GET` shows nothing of A's (T1) | `api/OnlineIsolationTest` (new), `IsolationApiTest` | guard once A-C3 is green; mutation: `OnlineConnectionStore` ends connections without its tenant filter |
 | A-X1 | Connecting, a refused key, a provider failure and disconnecting put neither the key nor the signing secret in the log, a Problem, an answer or an audit entry; no schema of the contract has a property that is a secret but the request's `secretKey`, which is write-only (T9) | `PersonalDataLoggingTest`, `OpenApiContractTest` | guard; mutation: `ProviderFailure` carries PayMongo's body |
-| A-X2 | `Secret.reveal()` is called only in `SecretBox`, `PayMongoClient` and `PayMongoSignature`; no class that injects `PayMongoClient` has a `@Transactional` method; `paymongo` imports `domain` only (T9, T14) | `api/OnlineStructureTest` (new), `PackageDependencyTest` | guard; mutation: `@Transactional` on `OnlineConnections.connect` |
+| A-X2 | `Secret.reveal()` is called only in `SecretBox`, `PayMongoClient` and `PayMongoSignature`, so not in `OnlineRules`; no class that injects `PayMongoClient` has a `@Transactional` method; `paymongo` imports `domain` only (T9, T14) | `api/OnlineStructureTest` (new), `PackageDependencyTest` | guard; mutation: `@Transactional` on `OnlineConnections.connect` |
 | A-H1 | The chart: with `secrets.payments` unset the API has neither variable; set, both come by `secretKeyRef`, the previous one optional; no Secret is rendered and no ConfigMap key is added | `deploy/tests/test_chart.py` | no such value |
 
 ### PR B
@@ -415,16 +458,29 @@ succeeding and that nothing was written. The shop is `PaymentShop`.
 | B-M1 | A scratch schema at V32 migrates; the ledger is as it was; what the release before writes is accepted; the schema validates (T28) | `OnlineMigrationTest`, `SchemaValidationTest` | no migration |
 | B-M2 | Refused by the database: a second `creating` or `open` session of an order (T15); a session of another tenant's order, connection or payment, or of another reseller's order; one payment for two sessions; a `provider_id` twice in a connection; an amount of 0.99; an unknown state | `OnlineSchemaTest` | no table |
 | B-M3 | A holder takes V32's lock, then V33's, as the files do: a placement, a confirm, a recorded payment and a first sign-in begun before each finish, and begun after wait and then succeed; nothing deadlocks | `OnlineSchemaTest` | guard; mutation: both files' tables in one transaction, `business` first |
-| B-J1 | The signature: holds for the bytes signed; fails for a changed byte, another secret, no `t`, a non-hex value, `te` alone for a live connection and `li` alone for a test one, `t` 301 seconds ahead; holds for a `t` a year old (T4, T6). The parser: the paid session from each of the two shapes, with its payment's id, amount, currency and channel; nothing from another event type, from no JSON, from a session with no paid payment; it gives no name, email or phone (T7, T19) | `paymongo/PayMongoSignatureTest`, `paymongo/PayMongoJsonTest` (new) | stub |
+| B-J1 | The signature: holds for the bytes signed; fails for a changed byte, another secret, no `t`, a non-hex value, `te` alone for a live connection and `li` alone for a test one, `t` 301 seconds ahead; holds for a `t` a year old (T4, T6). The parser: the paid session from each of the two shapes, with its payment's id, amount, currency and channel; nothing from another event type, from no JSON, from a session with no paid payment; it gives no name, email or phone (T7, T19). `reading`: `ACTIVE` for `active`; `EXPIRED` for `expired` with no paid payment; `PAID` with a paid payment, whatever the status; `NOT_UNDERSTOOD` for another status word, no status, and a paid payment in another currency, of 0, or with no amount (T31) | `paymongo/PayMongoSignatureTest`, `paymongo/PayMongoJsonTest` (new) | stub |
 | B-O1 | A connected business: the link reads `{offered: true, amount: what the order owes, test, waiting: false}` for a placed, a confirmed and a delivered order; a part-paid one reads what is left. `offered: false` and `amount: null` with no connection, an unreadable one, a cancelled, a marked or a paid order, and 0.99 owed | `api/OnlineOfferApiTest` (new) | 404 |
 | B-P1 | Pay: 200 `{checkoutUrl}` of the checkout origin; the fake got one `POST /v2/checkout_sessions` with an `Idempotency-Key`, one line "Order 12" of the amount in centavos, `qrph` alone, `send_email_receipt` false, a return address with no token, and no name, mobile or link anywhere in it (T25, T27). Again: the same address and no second call (T15). The offer reads `waiting: true` | `api/OnlineCheckoutApiTest` (new) | 404 |
-| B-P2 | 409 and no call for an order that is not offered and for no connection. The fake is down, stalls before or after its headers, or redirects: 503 within the deadline, the row stays `creating`; while it stalls a payment recorded for the reseller and a cancel of the order finish (T14). Its answer is lost: the next press, 31 seconds on, sends the same key and amount and gets the session; a press within 30 seconds is 409 and calls nothing; two at once make one session (T16). The fake refuses (400), or answers 409 or 429: 503; ten presses within 30 seconds make one call and one row, the press after makes one call more and no row, with one log line for the refusal (T30). The key is replaced while a press is in its call and, the clock 31 seconds on, a second press abandons that row: the first answers 409, hands out no address, and nothing is 500; a row already `paid` is not made `open` (T16). A `checkout_url` of another origin is 503 and stored nowhere (T13) | `api/OnlineCheckoutFailureTest` (new), `OnlineConcurrencyTest` | the call waits; two sessions |
+| B-P2a | 409 and no call for an order that is not offered and for a business with no connection or an unreadable one | `api/OnlineCheckoutFailureTest` (new) | 200 |
+| B-P2b | Provider down. The fake answers 500, stalls before or after its headers, or redirects: 503 within the deadline, the row stays `creating`; while it stalls a payment recorded for the reseller and a cancel of the order finish (T14) | `OnlineCheckoutFailureTest` | the call waits; 500 |
+| B-P2c | Lost answer. The fake makes the session and its answer is lost: a press within 30 seconds is 409 "in progress" and calls nothing; the press 31 seconds on sends the same key and amount and gets the session; two presses at once make one row and one session; a `creating` row 23 hours old is abandoned and a new row with a new key made (T16) | `OnlineCheckoutFailureTest`, `OnlineConcurrencyTest` | a second call at once; two sessions |
+| B-P2d | Refused. The fake refuses (400) and, as told, would repeat that answer for the same key: 503 and one log line; ten presses within 30 seconds make one call and one row; the press after calls once, on the same row, with a new `Idempotency-Key` and the same amount, and gets the session once the fake accepts. After a 409 or a 429 the next call carries the same key (T30) | `OnlineCheckoutFailureTest` | the old key is sent again and the refusal repeated |
+| B-P2e | Late writer. The key is replaced while a press is in its call and, 31 seconds on, a second press abandons that row and is held in its own call: the first answers 409 whose title is "in progress", never "A record with those details already exists", with no address; afterwards the first row is `abandoned` with no address and the second is still `creating`. A row already `paid` is not made `open` (T16) | `OnlineCheckoutFailureTest`, `OnlineConcurrencyTest` | the first press writes `open`, the index refuses it and the title is the generic one; the first row is not `abandoned` |
+| B-P2f | Foreign address. A `checkout_url` of another origin, or longer than 500 characters, is 503, stored nowhere and handed to nobody (T13) | `OnlineCheckoutFailureTest` | 200 with that address |
 | B-W1 | A signed event for the session, in the envelope shape: 200; one payment of the order's reseller for what came, `method` other, `reference` PayMongo's payment id, `paidOn` the Manila day at a clock of 16:30 UTC, recorded as the owner's, `online` true and `onlineChannel` qrph, one counted line; the order reads paid through both views and the link's offer is gone. The other shape does the same. A channel that is missing or outside its pattern, or an id outside its own, is dropped, and the payment is written: with no channel it reads `online: true` and `onlineChannel: null`, and a payment recorded by hand reads `online: false` (T26) | `api/OnlineWebhookApiTest` (new) | 404 |
 | B-W2 | 404 with nothing written and nothing logged: each case of T4 and the first of T5. 200 with nothing written: A's hook naming B's session, an unknown session, another event type, no JSON (T5, T7, T23). 200, nothing written and one log line with the connection's id and no content: a signed body with no type, and one of the right type with no session id (T7). 413: 256 KiB and one byte (T7). 503 and one log line with no body in it: each case of T8; and a known hook when the key cannot be opened. Counted by a statement inspector: an unsigned event runs one statement and takes no lock (T22) | `api/OnlineWebhookRefusalApiTest` (new), `BodyLimitApiTest` | 200 |
 | B-W3 | The same event again, and an hour later: 200, one payment. Two at once behind a holder of the reseller: one payment (T6). An event for a session of a test connection: the session is paid, no payment exists, and the owner's order reads `test_paid` (T20) | `OnlineWebhookApiTest`, `OnlineConcurrencyTest` | a second payment |
 | B-D1 | Money for an order cancelled meanwhile, marked meanwhile, or paid in cash meanwhile: a payment with no line, all of it credit. For one part paid meanwhile: a line for what is left, the rest credit. For an `expired` or `abandoned` session: still recorded. For a reseller blocked, or whose link expired or was replaced, after pressing Pay: 200 and recorded. An order with an open session is cancelled, and a payment is recorded on it, with the fake down: both succeed (T17). The owner voids the online payment: the order owes again; the event again writes nothing | `api/OnlineArrivalApiTest` (new) | the line is refused |
-| B-P3 | The order owes another amount than its open session: Pay expires that one and makes another. The fake refuses to expire and reads paid: the payment is written and Pay is 409; it reads a payment in progress: 409, the session stays. The expiry's answer is lost (503): the next press is refused the expiry, reads the session expired and hands out a new one, not a 409. Two presses at once after the amount changed: one new session, each answer its address or 409 "in progress", none 500 (T16). An answer is lost for 1,000.00 and 400.00 is then paid in cash: the press 31 seconds on repeats 1,000.00 under the same key, expires that session and hands out one for 600.00 (T16). The key is replaced in the same account (the fake knows the session under the new key): Pay expires the old session with the new key and makes one; with the event missed and the session paid, the payment is written once, Pay is 409 and there is no second session (T29). The new key is another account's (404) or of the other mode: the old session is abandoned and a new one made; after Disconnect Pay is 409 and calls nothing; money that still comes for the old session is recorded (T17, T24) | `OnlineCheckoutApiTest`, `OnlineConcurrencyTest` | the old address is handed back |
-| B-C1 | The event never came and the fake reads the session paid: the link's check, and a member's, write the payment once; a second check within 60 seconds calls nothing (T15); a session the fake reads expired becomes `expired`. The key was replaced in the same account and the event missed: both checks read with the new key, and the payment is written once (T29); another account's key (404), the other mode and no connection change nothing. An open session of an order since cancelled, marked or paid in cash: the check expires it; one already paid is credit (T17). The fake down, or the key rejected: the link's check is 200 and says nothing; the member's is 503 with its message; nothing changed (T14, T23) | `api/OnlineCheckApiTest` (new) | 404 |
+| B-P3a | Amount changed. The order owes another amount than its open session: Pay expires that one (`POST /v1/checkout_sessions/{id}/expire`), the row is `expired`, and a new one is handed out. An answer is lost for 1,000.00 and 400.00 is then paid in cash: the press 31 seconds on repeats 1,000.00 under the same key, expires that session and hands out one for 600.00 (T16) | `OnlineCheckoutApiTest` | the old address is handed back |
+| B-P3b | Two presses at once after the amount changed: one new session; each answers its address or 409 with the title "in progress", none the generic 409; one row `expired`, one `open` (T16) | `OnlineConcurrencyTest` | guard once B-P3a is green; mutation: step 1 makes a row without looking for the `creating` one, and the title is the generic one |
+| B-P3c | Expiry refused or lost. The fake refuses to expire and reads `paid`: the payment is written once and Pay is 409; it reads `active`: 409 and the session stays `open`. The expiry's answer is lost (503): the press 31 seconds on is refused the expiry, reads `expired` and hands out a new session | `OnlineCheckoutApiTest` | 503: nothing reads the session |
+| B-P3d | No release on weak evidence (T31). After a refused expiry the fake reads another status word; a paid payment in another currency; answers the read 400; or answers 404 to the expiry or the read of the current connection's own session, once after 400.00 was paid in cash against a session of 1,000.00: each is 503, the row stays `open`, the fake got no `POST /v2/checkout_sessions`, and one log line holds county's session id and nothing of the body | `OnlineCheckoutApiTest`, `PersonalDataLoggingTest` | the row is made `expired` or `abandoned` and a second session made |
+| B-P3e | The expiry's wait (T15). After a press that ended in "in progress", not understood, a rejected key or the fake down, ten presses within 30 seconds call nothing and answer 503; the press 31 seconds on calls. A link's check a second before the press does not start or lengthen the wait | `OnlineCheckoutApiTest` | every press calls |
+| B-P3f | Key replaced (T29, T24). In the same account (the fake knows the session under the new key): Pay expires the old session with the new key and makes one; with the event missed and the session paid, the payment is written once, Pay is 409 and there is no second session. Another account's key (404): the old session is `abandoned` and a new one made. A test session under a live key: `abandoned`; a live session under a test key: 409, no call, the row stays `open`. After Disconnect Pay is 409 and calls nothing; money that still comes for the old session is recorded (T17) | `OnlineCheckoutApiTest` | 503, or the old address handed back |
+| B-C1 | The event never came and the fake reads the session `paid`: the link's check, and a member's, write the payment once; a session it reads `expired` becomes `expired`; one it reads `active` stays, and the member's 200 still shows it. A link's second check within 60 seconds calls nothing (T15) | `api/OnlineCheckApiTest` (new) | 404 |
+| B-C2 | Key replaced in the same account and the event missed: both checks read with the new key and the payment is written once (T29). Another account's key (404), the other mode, an unreadable connection and no connection: nothing changes; the link's check says nothing; the member's is 409 with the message of 3.5 for each | `OnlineCheckApiTest` | 200 and no call |
+| B-C3 | An open session of an order since cancelled, marked or paid in cash, read `active`: the check expires it, and the row is `expired` only when the fake confirms; one already paid is credit (T17) | `OnlineCheckApiTest` | the session stays `open` |
+| B-C4 | What is not understood, and what a member is told (T31, T14, T23). The fake reads another status word, a paid payment that cannot be used, answers 404 for the current connection's own session, is down, or rejects the key: the row stays `open`, nothing is written, a Pay after it makes no session, and the not understood cases leave one log line; the link's check is 200 with the same offer; the member's is 503 with its message. A member's check 10 seconds after a link's check that failed is 409 "asked less than a minute ago" and calls nothing | `OnlineCheckApiTest`, `PersonalDataLoggingTest` | the row is made `expired`; the member's check is 200 |
 | B-Z1 | A removed staff member is 404, and no credential and a link's token 401, on the member's check; staff may call it. The webhook is the one unauthenticated operation outside a link, and the pinned tables and `AuditTable` hold all five (T3) | `StaffWorkApiTest`, `StaffRemovalApiTest`, `OwnerAuthApiTest`, `ResourceStructureTest`, `AuditCoverageTest` | 404 |
 | B-I1 | Reseller X's link on reseller Y's order, and on another tenant's: 404 on the three, no call, nothing written; a blocked, an expired and an unknown token: the same 404 (T2). Tenant B's member on A's order: 404 on the check (T1) | `OnlineIsolationTest`, `IsolationApiTest`, `ResellerLinkApiTest` | 404 for the wrong reason: the operation is missing |
 | B-X1 | `OnlineOfferView` has exactly `offered`, `amount`, `test` and `waiting`; the link's operations are those of before and the three; no link schema has a property of PI16's list; an order read through the link has no new key (T18) | `OpenApiContractTest`, `OnlineOfferApiTest` | guard; mutation: `amountDue` on the offer |
@@ -436,12 +492,12 @@ succeeding and that nothing was written. The shop is `PaymentShop`.
 | # | Behaviour | Class | Fails first because |
 |---|---|---|---|
 | C-W1 | `keyProblem`: each bad key of T11 with its message, and none for a test or a live key; `connectionText` for none, test, live, unreadable and unavailable; `connect` and `disconnect`: the body, the API's message under the field, 503 as "try again", a 404 of an older API as "Reload"; the typed key is in no message | `web/lib/dashboard/online-payments.test.ts` (new) | no module |
-| C-W2 | `showOrder` with an offer: the button with the amount, the test wording, the line while waiting, "Paid"; nothing when the offer cannot be read or is not offered; the check is called only while waiting, and one that has not answered in 2 seconds is given up and the page shown with the waiting line (T14). `payOnline`: 303 to the address; 409 and 503 show the order with the message; 404 is the inactive page. The return page holds no token and no data | `web/lib/order-page/pay.test.ts` (new), `handlers.test.ts` | no module |
-| C-W3 | `sessionText` for an open and a test-paid session; a payment with `online` reads "Paid online (QR Ph)", and with no channel "Paid online", each with no recorder and with the void dialog's extra line; one with `online` false names its recorder (T26); "Check now" for every member, and a 503's message shown | `online-payments.test.ts`, `payments.test.ts` | no function |
+| C-W2 | `showOrder` with an offer: the button with the amount, the test wording, the line while waiting, "Paid"; nothing when the offer cannot be read or is not offered; the check is called only while waiting, and one that has not answered in 2 seconds is given up and the page shown with the waiting line (T14); a check that answers not waiting, because it recorded the payment, is followed by a second read of the order and the page says "Paid", with no button and no waiting line; a check that answers still waiting reads the order once. `payOnline`: 303 to the address; 409 and 503 show the order with the message; 404 is the inactive page. The return page holds no token and no data | `web/lib/order-page/pay.test.ts` (new), `handlers.test.ts` | no module |
+| C-W3 | `sessionText` for an open and a test-paid session; a payment with `online` reads "Paid online (QR Ph)", and with no channel "Paid online", each with no recorder and with the void dialog's extra line; one with `online` false names its recorder (T26); "Check now" for every member: a 200 with the session still open says PayMongo was asked just now and it is not paid yet; a 409's and a 503's message are shown; a 200 with no session says nothing more | `online-payments.test.ts`, `payments.test.ts` | no function |
 | C-W4 | No new source says receipt, invoice or official; the new components stay under the page limit and parse no input; Settings stays under it (T27) | `statement.test.ts`, `structure.test.ts` | guard; mutation: "Receipt" on the return page |
-| C-E1 | Fake API. The owner connects with a test key: the field is empty afterwards and the page says test mode, what an Individual account cannot do, and how to mend a switched-off webhook (T23); a public key is refused under the field; replace; disconnect behind its dialog; staff do not see the section. At 390 px nothing scrolls sideways, in both fonts | `web/e2e/demo.spec.ts`, `fake-online-payments.mjs` | no screen |
+| C-E1 | Fake API. The owner connects with a test key: the field is empty afterwards and the page says test mode, what an Individual account cannot do, and how to mend a switched-off webhook and which webhook may be deleted at PayMongo (T23); a public key is refused under the field; replace; disconnect behind its dialog; staff do not see the section. At 390 px nothing scrolls sideways, in both fonts | `web/e2e/demo.spec.ts`, `fake-online-payments.mjs` | no screen |
 | C-E2 | Fake API, JavaScript off: the reseller presses "Pay ₱1,200.00 online", pays on the fake's page, lands on the return page, opens the link again and reads "Paid"; the owner's order shows the payment as paid online; with the provider down the order page says so and ordering still works; a channel of `<b>x</b>` shows as text (T26) | `web/e2e/demo.spec.ts` | no button |
-| C-E3 | Real stack on `paymongo-fake.mjs`: connect, pay an order through the link, the signed event records it; a second order whose event is withheld is recorded by "Check now"; another business is 404 to the check and a forged event is 404 | `web/e2e-real/online-payments.spec.ts` (new) | no screen |
+| C-E3 | Real stack on `paymongo-fake.mjs`: connect, pay an order through the link, the signed event records it; a second order whose event is withheld is recorded by "Check now", and a press at once after says PayMongo was asked less than a minute ago; another business is 404 to the check and a forged event is 404 | `web/e2e-real/online-payments.spec.ts` (new) | no screen |
 
 ## 5. Commit sequence
 
@@ -464,22 +520,32 @@ before; this plan is the first commit of PR A's branch, alone.
 9. A-X1, A-X2.
 10. A-H1 → the chart. Then `docs:` `api/README.md`, `deploy/README.md`, the playbook row.
 
-**PR B.**
+**PR B.** One row, one cycle, but where two rows are named together.
 1. B-R1.
 2. B-M1, B-M2, B-M3 → `V33`, `PaymentSession`.
 3. B-J1 → `PayMongoSignature`, `PayMongoJson`.
 4. B-O1 → `OnlineOffers`, `ResellerPaymentResource`.
 5. B-P1 → `OnlineCheckout`, `createSession`.
-6. B-P2.
-7. B-W1 → `OnlineEvents`, `OnlineArrivals`, `Payments.arrived`, `PaymentWebhookResource`,
-   `online` and `onlineChannel`; the two guards of 3.8 change here.
-8. B-W2.
-9. B-W3 → the test connection, `onlinePayment` on the owner's order.
-10. B-D1.
-11. B-P3 → `expireSession`, `readSession`.
-12. B-C1 → `OnlineChecks`, both checks.
-13. B-X1, B-X2, B-N1.
-14. `docs:`.
+6. B-P2a, not offered.
+7. B-P2b, provider down.
+8. B-P2c, lost answer → the 30-second wait, the 23 hours.
+9. B-P2d, refused → a new `request_key`.
+10. B-P2e, late writer → step 4's "still `creating`", a `creating` row of an ended connection.
+11. B-P2f, foreign address.
+12. B-W1 → `OnlineEvents`, `OnlineArrivals`, `Payments.arrived`, `PaymentWebhookResource`,
+    `online` and `onlineChannel`; the two guards of 3.8 change here.
+13. B-W2.
+14. B-W3 → the test connection, `onlinePayment` on the owner's order.
+15. B-D1.
+16. B-P3a, amount changed → `expireSession`; then the guard B-P3b.
+17. B-P3c, expiry refused or lost → `readSession`.
+18. B-P3d, no release on weak evidence.
+19. B-P3e, the expiry's wait → `refused_at`.
+20. B-P3f, key replaced.
+21. B-C1 → `OnlineChecks`, both checks.
+22. B-C2. 23. B-C3. 24. B-C4.
+25. B-X1, B-X2, B-N1.
+26. `docs:`.
 
 **PR C.**
 1. C-W1. 2. C-W2. 3. C-W3, C-W4. 4. C-E1. 5. C-E2. 6. C-E3. 7. `docs:`.
@@ -532,8 +598,8 @@ evidence.
     off by itself, and a changed format is noticed: a signed body in neither shape is 200 and one log
     line without its content.
 13. **No scheduler.** A session is read when its reseller opens the order again and when a member
-    presses "Check now", at most once a minute. A member is told when PayMongo did not answer or refused
-    the key; a link is told nothing.
+    presses "Check now", at most once a minute. A member is told whether PayMongo was asked, and when
+    it was not, or did not answer, why; a link is told nothing.
 14. **A payment is found again by its session, not by the event's id** (ADR 0026, Decision 15, changed):
     one of PayMongo's two shapes has no event id, and a session yields one payment.
 15. **Nothing of an order's life calls PayMongo.** Cancelling and recording wait for nobody (PD4); a
@@ -556,8 +622,24 @@ evidence.
     seconds for the check.** PayMongo gives its own callers 10. Overrule by other numbers in
     `OnlineRules` and `pay.ts`.
 23. **A creation PayMongo refuses is tried again at most once in 30 seconds for the order, under the
-    same row.** A refusal may be lasting (QR Ph not on), and Pay must not grow a table or spend the
-    wholesaler's quota.
+    same row and a new key of county's.** A refusal may be lasting (QR Ph not on), and Pay must not
+    grow a table or spend the wholesaler's quota; a refusal means no session exists, so a new key
+    cannot make two, and an old one might be answered the stored refusal for a day. Only a lost answer
+    keeps its key.
+24. **A session is released only on positive evidence: a confirmed expiry, or a read that says
+    `expired` with no payment.** What county does not understand is 503 and a log line, never a second
+    session: a payer charged twice is worse than a Pay button that waits for a person. Only a session
+    of an ended connection that PayMongo does not know is given up, because another account's key can
+    never read it; a live session is not given up for a test key. Overrule by abandoning on any 404.
+25. **An expiry that left its session open is not tried again for 30 seconds** (`refused_at`, one
+    column). Without it every press could hold a worker for 16 seconds. It is a wait on county's own
+    call out, as the one on creating, not a rate limit on callers. Overrule by dropping the column and
+    leaving this path to the edge.
+26. **"Check now" answers 200 only when PayMongo was asked and read; otherwise 409 or 503 with the
+    reason.** A button that does nothing and looks done leaves an order taken as unpaid.
+27. **county deletes no endpoint at PayMongo; the settings and the deploy note say which one may be
+    deleted there** (the one in use is the one registered last) **and what to do when the wrong one
+    was.** Overrule by showing the end of the hook in the settings.
 
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 
@@ -576,9 +658,13 @@ session answers when it is not; what a read of a session looks like and how soon
 the statuses for a rejected key and a refused expiry; whether PayMongo accepts `send_email_receipt:
 false` and a return address that is the same for success and cancel; that Cloudflare lets PayMongo's
 calls through; that a regenerated key reads and expires the sessions made under the key before, and that
-another account's key is answered 404 for them; that 409 and 429 mean what 3.2 takes them to mean; that
-what a repeat under the same `Idempotency-Key` is answered after a refusal. The deployment checks of
-the chart are run by the session that publishes.
+another account's key is answered 404 for them; that 409 and 429 mean what 3.2 takes them to mean;
+what a repeat under the same `Idempotency-Key` is answered after a refusal; **whether `/v1` reads and
+expires a session made by `/v2`**; that a read says literally `active` and `expired`, and a payment
+`paid`; that PayMongo's dashboard shows when an endpoint was registered. If `/v1` does not know a `/v2`
+session, or the words differ, Pay for a changed amount and both checks answer 503 with a log line until
+the parser is mended: nothing is charged twice, and nothing is released. The deployment checks of the
+chart are run by the session that publishes.
 
 ### 6.4 Open for Jason (does not block)
 

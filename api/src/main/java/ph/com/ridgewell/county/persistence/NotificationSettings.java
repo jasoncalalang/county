@@ -4,7 +4,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
-import ph.com.ridgewell.county.domain.Caller;
 import ph.com.ridgewell.county.domain.NotificationRecords.Setting;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.mail.Mailbox;
@@ -26,7 +25,8 @@ public class NotificationSettings {
 
   @Transactional
   public Setting of(String subject) {
-    return setting(wantsEmail(tenants.caller(subject)));
+    var caller = tenants.caller(subject);
+    return setting(NotificationSetting.wantsEmail(caller.tenantId(), caller.userId()));
   }
 
   /** The caller wants email, or no longer does. When they said so is kept each time. */
@@ -43,12 +43,6 @@ public class NotificationSettings {
         .setParameter("now", Times.now(clock))
         .executeUpdate();
     return setting(email);
-  }
-
-  private static boolean wantsEmail(Caller caller) {
-    return NotificationSetting.count(
-            "tenantId = ?1 and userId = ?2 and email", caller.tenantId(), caller.userId())
-        > 0;
   }
 
   private Setting setting(boolean email) {

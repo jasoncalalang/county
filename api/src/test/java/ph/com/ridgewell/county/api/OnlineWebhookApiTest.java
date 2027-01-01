@@ -283,4 +283,35 @@ class OnlineWebhookApiTest {
     order(rosa.placed()).body("onlinePayment", nullValue()).body("payments[0].online", is(true));
     order(s.ben().placed()).body("onlinePayment", nullValue());
   }
+
+  /** Or "nothing was recorded" would stand for ever beside the payment that was (T20). */
+  @Test
+  @TestSecurity(
+      user = "online-event-later",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-event-later")})
+  void aTestPaymentIsNoLongerShownOnceItsOrderHasALaterSession() throws SQLException {
+    var rosa = shop("online-event-later", OnlineApi.testKey('w')).rosa();
+    for (long order : List.of(rosa.thousand(), rosa.fiveHundred())) {
+      opened(rosa, order).paid(AT, 100_000).then().statusCode(200);
+      order(order).body("onlinePayment.state", is("test_paid"));
+    }
+    OnlineApi.connect(OnlineApi.liveKey('w')).then().statusCode(200);
+
+    var paid = opened(rosa, rosa.thousand());
+    order(rosa.thousand()).body("onlinePayment.state", is("open"));
+    paid.paid(AT, 100_000).then().statusCode(200);
+    order(rosa.thousand())
+        .body("paymentStatus", is("paid"))
+        .body("payments[0].online", is(true))
+        .body("onlinePayment", nullValue());
+
+    payMongo.has(opened(rosa, rosa.fiveHundred()).session(), "\"expired\"");
+    clock.pin(AT.plusSeconds(60));
+    OnlineApi.checkAsMember(rosa.fiveHundred())
+        .then()
+        .statusCode(200)
+        .body("paymentStatus", is("unpaid"))
+        .body("onlinePayment", nullValue());
+  }
 }

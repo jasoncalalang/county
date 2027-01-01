@@ -192,4 +192,22 @@ class AuditSettingsApiTest {
     assertEquals(AT, AuditCatalogApiTest.at(entry));
     assertEquals(List.of("online_payments_mode null -> test"), changes(entry));
   }
+
+  // Plan PI17, A-C3
+  @Test
+  @TestSecurity(
+      user = "audit-online-replaced",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-online-replaced")})
+  void replacingAPayMongoAccountRecordsTheModeBeforeAndAfter() throws SQLException {
+    long tenant = business("audit-online-replaced");
+    clock.pin(AT);
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    OnlineApi.connect(OnlineApi.liveKey('b')).then().statusCode(200);
+    var entries = entries(tenant);
+    assertEquals(2, entries.size());
+    assertEquals("online_payments_connected", entries.getLast().get("action"));
+    assertEquals(
+        List.of("online_payments_mode test -> live"), changes(entries.getLast()));
+  }
 }

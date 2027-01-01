@@ -4,6 +4,8 @@ import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.agroal.api.AgroalDataSource;
@@ -34,6 +36,7 @@ import ph.com.ridgewell.county.persistence.SecretBox;
 @QuarkusTest
 class OnlineConnectionApiTest {
   private static final Instant AT = TestClock.manila("2027-01-05T10:00:00");
+  private static final Instant LATER = TestClock.manila("2027-01-06T11:00:00");
 
   FakePayMongo payMongo;
   @Inject AgroalDataSource source;
@@ -169,5 +172,77 @@ class OnlineConnectionApiTest {
         c.commit();
       }
     says(OnlineApi.status(), "test", AT);
+  }
+
+  // A-C3
+  @Test
+  @TestSecurity(
+      user = "online-same-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-same-key")})
+  void theSameKeyAgainCallsNobodyAndChangesNothing() throws SQLException {
+    long tenant = business("online-same-key");
+    String key = OnlineApi.testKey('s');
+    says(OnlineApi.connect(key), "test", AT);
+    var before = connections(tenant);
+    clock.pin(LATER);
+    says(OnlineApi.connect(key), "test", AT);
+    assertEquals(1, payMongo.calls().size());
+    assertEquals(before, connections(tenant));
+    try (Connection c = source.getConnection()) {
+      assertEquals(List.of("online_payments_connected"), AuditRows.actions(c, tenant));
+    }
+  }
+
+  // T10: the owner of an unreadable connection connects again, and may well send the key they have.
+  @Test
+  @TestSecurity(
+      user = "online-same-key-mends",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-same-key-mends")})
+  void theSameKeyAgainConnectsAnewWhenTheSigningSecretNoLongerOpens() throws SQLException {
+    long tenant = business("online-same-key-mends");
+    String key = OnlineApi.testKey('m');
+    says(OnlineApi.connect(key), "test", AT);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c, "UPDATE payment_connection SET webhook_sealed = key_sealed WHERE tenant_id = ?", tenant);
+    }
+    clock.pin(LATER);
+    says(OnlineApi.connect(key), "test", LATER);
+    assertEquals(2, payMongo.calls().size());
+    assertEquals(2, connections(tenant).size());
+  }
+
+  // A-C3, T24
+  @Test
+  @TestSecurity(
+      user = "online-another-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-another-key")})
+  void anotherKeyTakesThePlaceOfTheFirstWhoseKeyIsErased() throws SQLException {
+    long tenant = business("online-another-key");
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    var first = connections(tenant).getFirst();
+    clock.pin(LATER);
+    String key = OnlineApi.liveKey('b');
+    says(OnlineApi.connect(key), "live", LATER);
+    says(OnlineApi.status(), "live", LATER);
+
+    assertEquals(key, payMongo.calls().getLast().key());
+    var stored = connections(tenant);
+    assertEquals(2, stored.size());
+    var ended = stored.getFirst();
+    assertEquals(first.get("id"), ended.get("id"));
+    assertEquals(LATER, AuditRows.instant(ended.get("ended_at")));
+    assertNull(ended.get("key_sealed"));
+    assertEquals(first.get("webhook_sealed"), ended.get("webhook_sealed"));
+    assertEquals(first.get("hook"), ended.get("hook"));
+    var current = stored.getLast();
+    assertNull(current.get("ended_at"));
+    assertNotEquals(first.get("hook"), current.get("hook"));
+    assertTrue(
+        payMongo.calls().getLast().body().contains((String) current.get("hook")),
+        "the second endpoint has the second hook");
   }
 }

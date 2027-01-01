@@ -31,13 +31,14 @@ public class Notices {
 
   /** A reseller declined a quote. It is of no order, so the branch is the one they order from. */
   public void declined(Quote quote, Reseller reseller) {
-    var notification = new Notification();
-    notification.tenantId = quote.tenantId;
-    notification.branchId = reseller.branchId;
-    notification.resellerId = quote.resellerId;
-    notification.kind = Kind.QUOTE_DECLINED.wire();
+    var notification =
+        of(
+            quote.tenantId,
+            reseller.branchId,
+            quote.resellerId,
+            Kind.QUOTE_DECLINED,
+            quote.declinedAt);
     notification.quoteId = quote.id;
-    notification.at = quote.declinedAt;
     notification.persist();
   }
 
@@ -56,12 +57,18 @@ public class Notices {
   }
 
   private static Notification of(SalesOrder order, Kind kind, Instant at) {
-    var notification = new Notification();
-    notification.tenantId = order.tenantId;
-    notification.branchId = order.branchId;
-    notification.resellerId = order.resellerId;
-    notification.kind = kind.wire();
+    var notification = of(order.tenantId, order.branchId, order.resellerId, kind, at);
     notification.orderId = order.id;
+    return notification;
+  }
+
+  private static Notification of(
+      long tenantId, long branchId, long resellerId, Kind kind, Instant at) {
+    var notification = new Notification();
+    notification.tenantId = tenantId;
+    notification.branchId = branchId;
+    notification.resellerId = resellerId;
+    notification.kind = kind.wire();
     notification.at = at;
     return notification;
   }

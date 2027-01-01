@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
@@ -338,5 +339,81 @@ class OnlineCheckApiTest {
     try (Connection c = source.getConnection()) {
       TestSql.execute(c, sql, args);
     }
+  }
+
+  private static String expiry(String session) {
+    return "POST /v1/checkout_sessions/" + session + "/expire";
+  }
+
+  /** What was open is then of an order that can be paid no more: cancelled, marked and paid. */
+  private List<Long> settled(PaymentShop.Buyer rosa) throws SQLException {
+    PaymentApi.cancel(rosa.placed()).then().statusCode(200);
+    given()
+        .basePath("")
+        .post("/api/orders/" + rosa.threeHundred() + "/mark-paid")
+        .then()
+        .statusCode(200);
+    PaymentApi.recorded(rosa.id(), "499.50", PaymentApi.line(rosa.fiveHundred(), "499.50"));
+    payMongo.forgetsItsCalls();
+    return List.of(rosa.placed(), rosa.threeHundred(), rosa.fiveHundred());
+  }
+
+  // B-C3, T17: nobody is to pay in it now, so it is closed where it can be paid.
+  @Test
+  @TestSecurity(
+      user = "online-check-settled",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-settled")})
+  void aCheckExpiresTheSessionOfAnOrderThatIsPaidOnlineNoMore() throws SQLException {
+    var rosa = shop("online-check-settled", OnlineApi.testKey('c')).rosa();
+    for (long order : List.of(rosa.placed(), rosa.threeHundred(), rosa.fiveHundred()))
+      opened(rosa, order);
+    for (long order : settled(rosa)) {
+      String session = (String) column(order, "provider_id").getLast();
+      // It is not expired on an answer that does not say so, and is asked for again.
+      Runnable[] unsure = {
+        () -> payMongo.answers(expiry(session), 400, "{}"),
+        () ->
+            payMongo.answers(
+                expiry(session), 200, Sessions.read(Sessions.session(session, "\"active\"")))
+      };
+      for (var answer : unsure) {
+        answer.run();
+        called = called.plusSeconds(60);
+        after(0);
+        assertEquals(
+            OnlineApi.notOffered(true), OnlineApi.check(rosa.token(), order).asString());
+        assertEquals(List.of("open"), column(order, "state"));
+      }
+      payMongo.answersAgain();
+      payMongo.forgetsItsCalls();
+      called = called.plusSeconds(60);
+      after(0);
+      OnlineApi.checkAsMember(order).then().statusCode(200).body("onlinePayment", nullValue());
+      assertEquals(List.of(read(session), expiry(session)), operations());
+      assertEquals(List.of("expired"), column(order, "state"));
+    }
+  }
+
+  // B-C3, T17
+  @Test
+  @TestSecurity(
+      user = "online-check-credit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-credit")})
+  void whatWasPaidForAnOrderThatTakesNoMoneyIsFoundAsCredit() throws SQLException {
+    var rosa = shop("online-check-credit", OnlineApi.liveKey('c')).rosa();
+    String session = opened(rosa, rosa.placed());
+    payMongo.has(session, "\"active\"", Sessions.paid(session, 20_000));
+    settled(rosa);
+    after(60);
+    assertEquals(
+        OnlineApi.notOffered(false), OnlineApi.check(rosa.token(), rosa.placed()).asString());
+    assertEquals(List.of(read(session)), operations());
+    PaymentApi.page(rosa.id(), "")
+        .then()
+        .body("items[0].online", is(true))
+        .body("items[0].amount", is(200.0f))
+        .body("items[0].unapplied", is(200.0f));
   }
 }

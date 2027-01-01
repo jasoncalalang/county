@@ -295,6 +295,8 @@ class PaymentCreditApiTest {
   }
 
   // C-C5, T23: a staff member keeps the cash of an order and covers it with the reseller's credit.
+  // A test signs in as one caller, here the owner, so Nena's line is planted with SQL. A staff member
+  // who uses credit over the API is StaffWorkApiTest.aStaffMemberPutsTheCreditOfAResellerOnAnOrder.
   @Test
   @TestSecurity(
       user = "credit-who",

@@ -691,7 +691,8 @@ the lines that use credit. Nothing that can be added up is stored:
   compared, and the first one stands. The key sent for two resellers at the same moment answers the second with the general 409, "A record with those details already exists".
 - `GET /resellers/{id}/payments?limit=&after=`, for both: `{items, nextCursor}`, the newest first, 50 by default and at most 200. A payment says who recorded
   it and when, as owner or staff, what of it is for no order (`unapplied`), and its lines, each `counted` or not: a line counts while its payment is not voided
-  and its order is not cancelled.
+  and its order is not cancelled. A line that a use of credit wrote says who used it (`byName`, `byRole`) and when (`at`); for a line written with its payment
+  both are null, because it is of whoever recorded that.
 - `GET /resellers/{id}/receivable`, for both: `{resellerId, owed, credit, orders, moreOrders}`. `owed` is what is still to be paid of the delivered orders,
   `credit` what was paid that is for no order, and `orders` those that owe, delivered or not, by delivery date then number, the first 200.
 - `POST /payments/{id}/void`, for the owner alone: `{reason}`, not blank and 200 characters at most. The payment stays in every list with its reason and

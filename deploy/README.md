@@ -345,7 +345,7 @@ One release rolls the web and the API out side by side, so deploy the first by i
 say "Payments are not available yet, or this record no longer exists. Reload and try again." and record nothing.
 
 **From the third release to the second.** `V31__payment_credit.sql` adds one column that may be empty, and its index, so the second release starts on its schema and ignores both. No statement is needed and nothing is
-lost: credit that was used stays used, and the second release counts it as it counts any other part of a payment. Using more waits until the third is back. Keep `V31__payment_credit.sql` unchanged on `main` after a rollback.
+lost: credit that was used stays used, and the second release counts it as it counts any other part of a payment. Who used it stays stored and is not shown until the third is back. Using more waits until the third is back. Keep `V31__payment_credit.sql` unchanged on `main` after a rollback.
 
 - A dashboard of the third that is still open says "Payments are not available yet, or this record no longer exists. Reload and try again." when "Use credit" is pressed, and nothing is used. Reload it. It says the same while the third
   rolls out and its web is ahead of its API.

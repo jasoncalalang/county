@@ -63,6 +63,18 @@ final class NotificationFixtures {
         .toList();
   }
 
+  /** A member turned email on at this moment. */
+  static void wantsEmail(Connection c, long tenant, long user, Instant at) throws SQLException {
+    TestSql.execute(
+        c,
+        "INSERT INTO notification_setting(tenant_id,user_id,email,changed_at) VALUES (?,?,true,?)"
+            + " ON CONFLICT (tenant_id,user_id) DO UPDATE SET email = true,"
+            + " changed_at = excluded.changed_at",
+        tenant,
+        user,
+        Timestamp.from(at));
+  }
+
   /** A quote of 200.00 that was sent to a reseller of the shop and can be answered; its id. */
   static long sentQuote(Connection c, PaymentShop s, long reseller, long number)
       throws SQLException {

@@ -170,5 +170,11 @@ class NotificationIsolationTest {
     assertEquals(OPERATIONS, operations);
   }
 
-  private static final List<String> OPERATIONS = List.of("GET notifications", "GET notifications/count", "POST notifications/read");
+  private static final List<String> OPERATIONS =
+      List.of(
+          "GET notifications",
+          "GET notifications/count",
+          "GET notifications/settings",
+          "POST notifications/read",
+          "PUT notifications/settings");
 }

@@ -20,15 +20,18 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.CapturedLog;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 import ph.com.ridgewell.county.paymongo.Sessions;
+import ph.com.ridgewell.county.persistence.OnlineLog;
 
 /** A reseller presses Pay on their order (plan PI17, B-P1 and B-P3). */
 @QuarkusTest
@@ -324,5 +327,96 @@ class OnlineCheckoutApiTest {
     assertEquals(List.of("expired", "open"), stored.stream().map(s -> s.get("state")).toList());
     assertEquals(address, stored.getLast().get("checkout_url"));
     assertEquals(List.of(60_000), amounts());
+  }
+
+  // B-P3d, T31: a payer charged twice is worse than a button that waits for a person.
+  @Test
+  @TestSecurity(
+      user = "online-pay-evidence",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-evidence")})
+  void aSessionIsNotGivenUpOnAnAnswerThatCountyDoesNotUnderstand() throws SQLException {
+    notGivenUp(shop("online-pay-evidence", OnlineApi.liveKey('p')).rosa());
+  }
+
+  /** A test session too, while its connection is the one in use. */
+  @Test
+  @TestSecurity(
+      user = "online-pay-test-evidence",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-test-evidence")})
+  void aTestSessionIsNotGivenUpOnSuchAnAnswerEither() throws SQLException {
+    notGivenUp(shop("online-pay-test-evidence").rosa());
+  }
+
+  private void notGivenUp(PaymentShop.Buyer rosa) throws SQLException {
+    String session = changed(rosa);
+    var stored = sessions(rosa.thousand()).getLast();
+    String expiry = "POST /v1/checkout_sessions/" + session + "/expire";
+    String read = "GET /v1/checkout_sessions/" + session;
+    String refusal = "{\"errors\":[{\"detail\":\"words of PayMongo\"}]}";
+    String told = "what PayMongo tells of it was NOT_UNDERSTOOD";
+    Map<String, Runnable> answers = new LinkedHashMap<>();
+    Map<String, String> logs = new LinkedHashMap<>();
+    answers.put("another status", () -> payMongo.has(session, "\"canceled\""));
+    logs.put("another status", told);
+    answers.put("no status", () -> payMongo.has(session, null));
+    logs.put("no status", told);
+    answers.put(
+        "a payment in dollars",
+        () ->
+            payMongo.has(
+                session,
+                "\"expired\"",
+                Sessions.payment("\"pay_1\"", "\"paid\"", "100000", "\"USD\"", null)));
+    logs.put("a payment in dollars", told);
+    answers.put(
+        "a read that is refused",
+        () -> {
+          payMongo.answers(expiry, 400, refusal);
+          payMongo.answers(read, 400, refusal);
+        });
+    logs.put("a read that is refused", "PayMongo's answer was REFUSED");
+    answers.put(
+        "a read that does not know it",
+        () -> {
+          payMongo.answers(expiry, 400, refusal);
+          payMongo.answers(read, 404, refusal);
+        });
+    logs.put("a read that does not know it", "PayMongo's answer was UNKNOWN");
+    answers.put("an expiry that does not know it", () -> payMongo.answers(expiry, 404, refusal));
+    logs.put("an expiry that does not know it", "PayMongo's answer was UNKNOWN");
+    answers.put(
+        "an expiry that does not say it is expired",
+        () -> payMongo.answers(expiry, 200, Sessions.read(Sessions.session(session, null))));
+    logs.put("an expiry that does not say it is expired", told);
+
+    Map<String, String> wrong = new LinkedHashMap<>();
+    var at = AT;
+    for (var answer : answers.entrySet())
+      try (var log = new CapturedLog(OnlineLog.class)) {
+        payMongo.answersAgain();
+        payMongo.forgetsItsCalls();
+        answer.getValue().run();
+        at = at.plusSeconds(31);
+        clock.pin(at);
+        var came = OnlineApi.pay(rosa.token(), rosa.thousand());
+        var now = sessions(rosa.thousand()).getLast();
+        if (came.statusCode() != 503 || !NOT_NOW.equals(came.path("detail")))
+          wrong.put(answer.getKey(), came.asString());
+        else if (!"open".equals(now.get("state")) || !stored.get("id").equals(now.get("id")))
+          wrong.put(answer.getKey(), "" + now.get("state"));
+        else if (operations().contains(MAKE)) wrong.put(answer.getKey(), "another was made");
+        else if (!log.lines()
+            .equals(
+                List.of(
+                    "WARN Online payments: session "
+                        + stored.get("id")
+                        + ", "
+                        + logs.get(answer.getKey()))))
+          wrong.put(answer.getKey(), "logged " + log.lines());
+      }
+    assertEquals(Map.of(), wrong);
+    payMongo.answersAgain();
   }
 }

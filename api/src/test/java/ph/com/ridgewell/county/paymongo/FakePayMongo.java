@@ -75,6 +75,8 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   /** Every session it made, by its id. */
   private final Map<String, Known> known = new ConcurrentHashMap<>();
+  /** What an operation is answered whatever it asks. */
+  private final Map<String, Reply> instead = new ConcurrentHashMap<>();
   /** What the calls wait for, by the key they came with or the operation. */
   private final Map<String, CountDownLatch> holds = new ConcurrentHashMap<>();
   private final AtomicInteger sessions = new AtomicInteger();
@@ -132,6 +134,7 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   public void reset() {
     calls.clear();
     made.clear();
+    instead.clear();
     holds.values().forEach(CountDownLatch::countDown);
     holds.clear();
     next = this::usual;
@@ -181,6 +184,7 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   /** Answers as it does when all is well, and remembers what it was asked before. */
   public void answersAgain() {
+    instead.clear();
     next = this::usual;
   }
 
@@ -209,6 +213,11 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   /** Answers every call from now on with this. */
   public void answers(int status, String json) {
     next = (exchange, call) -> send(exchange, status, json);
+  }
+
+  /** Answers this one operation from now on with this, and every other as it does. */
+  public void answers(String operation, int status, String json) {
+    instead.put(operation, new Reply(status, json));
   }
 
   /** What came since the last {@link #reset()}, in order. */
@@ -298,6 +307,8 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   }
 
   private Reply usually(Call call) {
+    var other = instead.get(call.operation());
+    if (other != null) return other;
     return switch (call.operation()) {
       case "POST /v1/webhooks" -> endpoint(call);
       case "POST /v2/checkout_sessions" ->

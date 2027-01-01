@@ -22,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
+import ph.com.ridgewell.county.paymongo.Sessions;
 
 /**
  * A rejected SQL statement must not put the offending key value into the log: a reseller's mobile
@@ -328,5 +329,52 @@ class PersonalDataLoggingTest {
                         || signing.stream().anyMatch(line::contains))
             .toList(),
         "a secret was written");
+  }
+
+  /** What PayMongo says of a session, with the payer in it, and the refusals in its own words. */
+  private static final List<String> OF_PAYMONGO =
+      List.of("umali", "nenita", "09179998877", "words of paymongo", "checkout.example", "cs_");
+
+  /** Plan PI17, B-P3d, T31: one line with county's id for a person, and nothing of the answer. */
+  @Test
+  @TestSecurity(
+      user = "online-evidence-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-evidence-logs")})
+  void whatPayMongoSaidOfASessionIsNotWrittenToTheLog() throws Exception {
+    PaymentShop s;
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "online-evidence-logs");
+    }
+    payMongo.reset();
+    OnlineApi.connect(OnlineApi.liveKey('q')).then().statusCode(200);
+    var rosa = s.rosa();
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    String session = address.substring(address.lastIndexOf('/') + 1);
+    PaymentApi.recorded(rosa.id(), "400", PaymentApi.line(rosa.thousand(), "400"));
+    payMongo.has(
+        session,
+        "\"umali\"",
+        Sessions.payment("\"nenita\"", "\"paid\"", "100000", "\"USD\"", null));
+
+    OnlineApi.pay(rosa.token(), rosa.thousand()).then().statusCode(503);
+
+    List<String> lines;
+    synchronized (captured) {
+      lines = List.copyOf(captured);
+    }
+    assertEquals(
+        List.of(),
+        lines.stream()
+            .filter(
+                line ->
+                    line.contains(rosa.token())
+                        || line.contains("qqqqqqqq")
+                        || OF_PAYMONGO.stream()
+                            .anyMatch(line.toLowerCase(java.util.Locale.ROOT)::contains))
+            .toList(),
+        "what PayMongo said reached the log");
+    assertEquals(
+        1, lines.stream().filter(line -> line.contains("Online payments: session ")).count());
   }
 }

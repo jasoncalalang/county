@@ -10679,3 +10679,57 @@ test("the hint under Pay is clear of the button", async ({ browser, request }) =
   const hint = await boxOf(page.getByText("You pay by QR Ph, from GCash, Maya or your bank's app."));
   expect(hint.y - (button.y + button.height), "the room between the button and the hint in px").toBeGreaterThanOrEqual(8);
 });
+
+const TAPE = { content: '""', width: "32px", height: "8px", colour: "rgb(217, 142, 4)" };
+
+/** The strip over the top edge of a card, or null when it has none. */
+function tapeOf(card: Locator): Promise<typeof TAPE | null> {
+  return card.evaluate((el) => {
+    const { content, width, height, backgroundColor } = getComputedStyle(el, "::before");
+    return content === "none" ? null : { content, width, height, colour: backgroundColor };
+  });
+}
+
+test("the parcel's tape is on an order and on its delivery, with JavaScript off for the reseller, and on nothing else", async ({ browser, baseURL, request }) => {
+  const { link, orderId } = await ordinaryPhoneBusiness(request);
+  const quoteId = await draftQuote(request);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const taped: Record<string, typeof TAPE | null> = {};
+
+  const reseller = await resellerPage(browser);
+  await reseller.goto(link);
+  taped["the delivery"] = await tapeOf(reseller.locator("div", { has: reseller.getByText(/^Delivery on /) }).last());
+  taped["a recent order"] = await tapeOf(reseller.getByRole("listitem").filter({ hasText: "#1" }).first());
+  await reseller.goto(`${link}/orders/${orderId}`);
+  taped["the reseller's order"] = await tapeOf(reseller.locator("div", { has: reseller.getByRole("heading", { name: "Order #1 placed" }) }));
+  await reseller.goto(`${link}/quotes/${quoteId}`);
+  taped["the reseller's quote"] = await tapeOf(reseller.locator("div", { has: reseller.getByRole("heading", { name: "Quote #Q1" }) }));
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByRole("heading", { name: "Order #1" })).toBeVisible();
+  taped["an order"] = await tapeOf(page.getByRole("complementary"));
+  await page.goto(`/quotes/${quoteId}`);
+  await expect(page.getByRole("heading", { name: "Quote #Q1" })).toBeVisible();
+  taped["a quote"] = await tapeOf(page.getByRole("complementary"));
+  await page.goto("/settings");
+  await expect(page.getByLabel("Business name")).toBeVisible();
+  taped["a card of Settings"] = await tapeOf(page.getByRole("region", { name: "Online payments" }));
+  await page.setViewportSize({ width: PHONE, height: 900 });
+  for (const [path, heading] of [["/orders", "Orders"], ["/products", "Products"]]) {
+    await page.goto(path);
+    await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+    taped[`a card of ${heading}`] = await tapeOf(page.getByRole("main").getByRole("listitem").first());
+  }
+  expect(taped).toEqual({
+    "the delivery": TAPE,
+    "a recent order": null,
+    "the reseller's order": TAPE,
+    "the reseller's quote": null,
+    "an order": TAPE,
+    "a quote": null,
+    "a card of Settings": null,
+    "a card of Orders": null,
+    "a card of Products": null,
+  });
+});

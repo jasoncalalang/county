@@ -90,7 +90,7 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 | T1 | Another tenant's member reads, counts or marks this tenant's notifications, or uses its cursor or an id of its rows | Tenant from the credential; no operation takes a tenant or a row's id but `upTo`, which is cut to the caller's own newest row; a cursor is an id filtered by tenant | A-I1 |
 | T2 | Another tenant reads the connection or the texts, or switches a reseller of this one | The same; 404 for the reseller | C-I1 |
 | T3 | An event of tenant B mails or texts someone of tenant A | Recipients are read by the row's `tenant_id`; composite keys keep a row in its tenant | A-S1, B-I1, C-I1 |
-| T4 | A reseller makes email without end by placing and cancelling | The first 10 events of a reseller in a Manila day make email, judged from the rows themselves, so nothing can be raced; the rest are in the list only. Requests are the edge's to limit | B-L1 |
+| T4 | A reseller makes email without end by placing and cancelling | The first 10 events of a reseller in a Manila day make email, judged from the rows committed when the round looks, so one that commits late can make it one more (decision 23); the rest are in the list only. Requests are the edge's to limit | B-L1 |
 | T5 | A reseller makes the wholesaler pay for texts | No action of a link queues a text: only a member's confirm and a member's cancel do. The first 6 texts of a reseller in a Manila day go | C-Q1, C-O5 |
 | T6 | A reseller's name or note carries CR LF and a header, markup, or an address, into a mail | A mail is built from a kind, numbers, a date and the deployment's own address: no typed text. Plain text only. One recipient, whose stored address must have one `@`, no space and no control character | B-D1, B-N1, B-A1 |
 | T7 | A business's name reads as a domain or a link in a text, is not GSM 7, starts with "TEST", or makes the text two credits | `SmsText` keeps letters, digits, spaces and `& ' -` of the name, 30 at most; every text begins with "Order"; the finished text is refused unless it is GSM 7, at most 160 long and free of anything shaped like an address | C-D1, C-O3 |
@@ -359,7 +359,7 @@ section 5 names the cycle in which the last of it lands.
 | A-L2 | The count, and 100 for more | same | 404 |
 | A-K1 | Marking up to an id makes those read; a lower id afterwards changes nothing; an id above the newest marks only what exists | `NotificationReadApiTest` | 404 |
 | A-V1 | `upTo` missing, 0, negative, not a number: 422 on `upTo`; an empty body 422 on `body`; a body that is no object, or an `upTo` too large to be read: 400, no field; `limit` and `after` as every list | `NotificationInputApiTest` | 404 |
-| A-I1 | Tenant B lists none of A's, counts 0, and its mark, with A's id or A's cursor, changes nothing of A | `NotificationIsolationTest` | 404 |
+| A-I1 | Tenant B lists none of A's, counts 0, and its mark, with A's id or A's cursor, changes nothing of A; a mark B's member made at A reads nothing of B (guard) | `NotificationIsolationTest` | 404 |
 | A-Z1 | Staff may call all three; removed staff 404; a link's token 401; none 401; `AccessTable` and `AuditTable` have the rows | `StaffAccessApiTest`, `AuditCoverageTest` | the tables lack the rows |
 | A-X1 | `Notices` has no `@Transactional`, no lock mode and no injected field | `NotificationStructureTest` | passes at once: a guard, which fails once `placed` has the annotation or a field is injected |
 

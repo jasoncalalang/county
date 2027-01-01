@@ -5,8 +5,10 @@ import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import ph.com.ridgewell.county.domain.OnlineRecords;
 import ph.com.ridgewell.county.domain.OnlineRules;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.paymongo.PayMongoClient;
+import ph.com.ridgewell.county.paymongo.ProviderFailure;
 
 /**
  * The owner's PayMongo account (ADR 0027). It calls PayMongo, so it has no transaction of its own
@@ -27,12 +29,19 @@ public class OnlineConnections {
 
   /** Registers an endpoint of county's with the key, then keeps the key and what the endpoint signs with. */
   public OnlineRecords.Connection connect(String subject, Secret key) {
-    var mode = OnlineRules.mode(key);
+    var mode = Refusal.within("secretKey", () -> OnlineRules.mode(key));
     var caller = tenants.caller(subject);
     String hook = Tokens.random();
-    var endpoint =
-        payMongo.registerWebhook(
-            key, publicUrl.replaceAll("/$", "") + "/api/webhooks/paymongo/" + hook);
+    var endpoint = endpoint(key, hook);
     return store.connected(caller, new OnlineConnectionStore.Account(hook, mode, key, endpoint));
+  }
+
+  private PayMongoClient.Webhook endpoint(Secret key, String hook) {
+    try {
+      return payMongo.registerWebhook(
+          key, publicUrl.replaceAll("/$", "") + "/api/webhooks/paymongo/" + hook);
+    } catch (ProviderFailure e) {
+      throw Refusal.field("secretKey", "PayMongo did not accept this key");
+    }
   }
 }

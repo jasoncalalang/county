@@ -55,7 +55,9 @@ public class PayMongoClient {
               .header("Content-Type", "application/json")
               .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
               .build();
-      return json.readTree(http.send(request, HttpResponse.BodyHandlers.ofByteArray()).body());
+      var answer = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+      if (answer.statusCode() == 401) throw new ProviderFailure(ProviderFailure.Kind.KEY_REJECTED);
+      return json.readTree(answer.body());
     } catch (IOException e) {
       throw new IllegalStateException("PayMongo was not reached");
     } catch (InterruptedException e) {

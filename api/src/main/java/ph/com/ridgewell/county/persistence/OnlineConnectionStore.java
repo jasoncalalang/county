@@ -2,9 +2,11 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.Audit;
@@ -81,6 +83,43 @@ public class OnlineConnectionStore {
                     Audit.Action.ONLINE_PAYMENTS_DISCONNECTED,
                     AuditChanges.onlinePayments(before, null)));
     return none();
+  }
+
+  /** The businesses with a value that the current key did not seal. */
+  @Transactional
+  List<Long> sealedUnderAnotherKey() {
+    return PaymentConnection.<PaymentConnection>listAll().stream()
+        .filter(stored -> Arrays.stream(Purpose.values()).anyMatch(each -> isOfAnotherKey(stored, each)))
+        .map(stored -> stored.tenantId)
+        .distinct()
+        .toList();
+  }
+
+  /** How many values of a business were sealed again, and how many no key opens. */
+  record SealedAgain(int sealed, int notOpened) {}
+
+  /** Seals what another key sealed under the current one, and leaves what does not open as it is. */
+  @Transactional
+  SealedAgain sealAgain(long tenantId) {
+    Business.findById(tenantId, LockModeType.PESSIMISTIC_WRITE);
+    int sealed = 0;
+    int notOpened = 0;
+    for (var stored : PaymentConnection.all(tenantId))
+      for (var purpose : Purpose.values()) {
+        if (!isOfAnotherKey(stored, purpose)) continue;
+        var place = place(stored, purpose);
+        var secret = box.open(stored.sealed(purpose), place);
+        if (secret.isPresent()) {
+          stored.sealed(purpose, box.seal(secret.get(), place));
+          sealed++;
+        } else notOpened++;
+      }
+    return new SealedAgain(sealed, notOpened);
+  }
+
+  private boolean isOfAnotherKey(PaymentConnection stored, Purpose purpose) {
+    String value = stored.sealed(purpose);
+    return value != null && !box.isCurrent(value);
   }
 
   private void record(Caller caller, Instant now, Audit.Action action, List<Audit.Change> changes) {

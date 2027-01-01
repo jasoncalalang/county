@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -51,5 +52,25 @@ public class PaymentConnection extends PanacheEntityBase {
   /** The connection of this business that is not ended. */
   static Optional<PaymentConnection> current(long tenantId) {
     return find("tenantId = ?1 AND endedAt IS NULL", tenantId).firstResultOptional();
+  }
+
+  /** Every connection of this business, ended or not. */
+  static List<PaymentConnection> all(long tenantId) {
+    return list("tenantId", tenantId);
+  }
+
+  /** The sealed value for this purpose; null for the key of an ended connection. */
+  String sealed(SecretBox.Purpose purpose) {
+    return switch (purpose) {
+      case KEY -> keySealed;
+      case WEBHOOK -> webhookSealed;
+    };
+  }
+
+  void sealed(SecretBox.Purpose purpose, String value) {
+    switch (purpose) {
+      case KEY -> keySealed = value;
+      case WEBHOOK -> webhookSealed = value;
+    }
   }
 }

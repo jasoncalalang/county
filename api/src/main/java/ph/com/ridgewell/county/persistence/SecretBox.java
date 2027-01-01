@@ -65,6 +65,11 @@ public class SecretBox {
     return current.isPresent();
   }
 
+  /** Whether this value is sealed under the key that seals now. */
+  boolean isCurrent(String sealed) {
+    return current.filter(key -> sealed.startsWith(prefix(key))).isPresent();
+  }
+
   public String seal(Secret secret, Place place) {
     Key key = current.orElseThrow(() -> new IllegalStateException("There is no sealing key"));
     byte[] nonce = new byte[NONCE_BYTES];

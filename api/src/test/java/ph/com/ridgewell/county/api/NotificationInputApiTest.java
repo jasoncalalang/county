@@ -5,7 +5,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static ph.com.ridgewell.county.api.NotificationApi.list;
 
 import io.agroal.api.AgroalDataSource;
@@ -66,10 +65,17 @@ class NotificationInputApiTest {
         List.of("null", "0", "-1", "1.5", "\"\"", "\"1\"", "\"zzz\"", "true", "[1]", "{}"))
       refused("{\"upTo\":" + upTo + "}", "zzz");
     refused("{}", "zzz");
-    for (String body : List.of("", "[]", "1", "{\"upTo\":99999999999999999999}")) {
-      int status = NotificationApi.send(body).statusCode();
-      assertTrue(status == 400 || status == 422, body + " is " + status);
-    }
+    NotificationApi.send("")
+        .then()
+        .statusCode(422)
+        .body("errors.size()", is(1))
+        .body("errors.body", notNullValue());
+    for (String body : List.of("[]", "1", "{\"upTo\":99999999999999999999}"))
+      NotificationApi.send(body)
+          .then()
+          .statusCode(400)
+          .body("errors.size()", is(0))
+          .body(not(containsString("99999999999999999999")));
     try (Connection c = source.getConnection()) {
       assertEquals(
           List.of(),

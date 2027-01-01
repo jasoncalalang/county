@@ -94,7 +94,7 @@ class NotificationIsolationTest {
     count().then().statusCode(200).body("unread", is(1));
   }
 
-  // A-I1, T5: an id of another business's is only a number, and marks no further than one's own.
+  // A-I1, T1: an id of another business's is only a number, and marks no further than one's own.
   @Test
   @TestSecurity(
       user = "notification-iso-read",

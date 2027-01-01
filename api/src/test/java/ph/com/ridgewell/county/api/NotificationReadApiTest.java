@@ -59,6 +59,7 @@ class NotificationReadApiTest {
     count().then().statusCode(200).body("unread", is(1));
 
     read(ids.get(0)).then().statusCode(204);
+    count().then().statusCode(200).body("unread", is(1));
     read(ids.get(1)).then().statusCode(204);
     list("").then().statusCode(200).body("items.unread", contains(true, false, false));
 
@@ -82,7 +83,7 @@ class NotificationReadApiTest {
     count().then().statusCode(200).body("unread", is(1));
   }
 
-  // T5: whose mark it is comes from who is signed in.
+  // T1, within one business: whose mark it is comes from who is signed in.
   @Test
   @TestSecurity(
       user = "notification-read-own",

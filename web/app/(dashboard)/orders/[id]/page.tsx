@@ -117,7 +117,7 @@ export default function OrderDetailPage() {
           <OrderPayments order={order} />
         </section>
 
-        <aside className={ui.card}>
+        <aside className={`${ui.card} ${ui.parcel}`}>
           <dl className={ui.facts}>
             <div>
               <dt>Reseller</dt>

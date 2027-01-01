@@ -4,7 +4,7 @@
 // its column, so the amounts stay in the card. An amount never breaks. The min-width of the unit's column is the room
 // that keeps an ordinary unit whole. A browser that ignores the max-width of a table cell scrolls the card.
 export const ORDER_PAGE_CSS = `
-:root{--ink:#1c1917;--ink-muted:#57534e;--surface:#ffffff;--surface-page:#f5f2ee;--border:#d6d0c8;--border-control:#857c72;--accent:#176b3a;--accent-strong:#125530;--danger:#b42318;--placed-ink:#7c4a03;--placed-ground:#fef3c7;--confirmed-ink:#1e3a8a;--confirmed-ground:#dbeafe;--delivered-ink:#14532d;--delivered-ground:#dcfce7;--cancelled-ink:#57534e;--cancelled-ground:#e7e5e4}
+:root{--ink:#1c1917;--ink-muted:#57534e;--surface:#ffffff;--surface-page:#f5f2ee;--border:#d6d0c8;--border-control:#857c72;--accent:#176b3a;--accent-strong:#125530;--tape:#d98e04;--danger:#b42318;--placed-ink:#7c4a03;--placed-ground:#fef3c7;--confirmed-ink:#1e3a8a;--confirmed-ground:#dbeafe;--delivered-ink:#14532d;--delivered-ground:#dcfce7;--cancelled-ink:#57534e;--cancelled-ground:#e7e5e4}
 *{box-sizing:border-box}
 html{font:16px/24px system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;color:var(--ink);background:var(--surface-page)}
 body{margin:0 auto;max-width:480px;padding:16px;overflow-wrap:anywhere}
@@ -18,6 +18,8 @@ a{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .banner,.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin:16px 0;overflow-x:auto}
 .banner strong{display:block}
+.parcel{position:relative}
+.parcel::before{content:"";position:absolute;top:-1px;left:16px;width:32px;height:8px;border-radius:0 0 4px 4px;background:var(--tape)}
 .banner.closed{border-color:var(--danger);color:var(--danger)}
 .errors{color:var(--danger);margin:16px 0}
 .errors a{color:var(--danger)}

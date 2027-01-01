@@ -734,6 +734,21 @@ button:disabled {
   background: var(--surface-page);
 }
 
+/* The strip of tape from county's parcel, over the top edge of a card that is an order on its way out. */
+.parcel {
+  position: relative;
+}
+.parcel::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 16px;
+  width: 32px;
+  height: 8px;
+  border-radius: 0 0 4px 4px;
+  background: var(--tape);
+}
+
 /* Order detail */
 .detail {
   display: grid;

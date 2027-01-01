@@ -24,6 +24,15 @@ public final class OnlineRules {
   /** So much later than county's clock an event may say it was signed. An old one is no matter. */
   public static final Duration AHEAD = Duration.ofMinutes(5);
 
+  /** Until so long after a call to make a session, nobody makes another for the order. */
+  public static final Duration CREATING_WAIT = Duration.ofSeconds(30);
+
+  /**
+   * So long after it was begun a session whose making was never answered is given up: PayMongo
+   * answers a request sent again as the same one for 24 hours, and later makes a second session.
+   */
+  public static final Duration CREATING_LOST = Duration.ofHours(23);
+
   private static final Pattern TEST_KEY = Pattern.compile("sk_test_[A-Za-z0-9]{8,}");
   private static final Pattern LIVE_KEY = Pattern.compile("sk_live_[A-Za-z0-9]{8,}");
   private static final Pattern PUBLIC_KEY = Pattern.compile("pk_.*");

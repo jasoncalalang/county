@@ -50,9 +50,22 @@ public class OnlineSessionStore {
         connections
             .current(order.tenantId)
             .orElseThrow(() -> Refusal.conflict("Online payment is not available"));
-    var session =
-        PaymentSession.live(order).orElseGet(() -> begun(order, account, Times.now(clock)));
+    var now = Times.now(clock);
+    var live = PaymentSession.live(order);
+    if (live.isEmpty()) return make(order, account, begun(order, account, now));
+    var session = live.get();
     if (session.currentState() == SessionState.OPEN) return new Next.HandOut(session.checkoutUrl);
+    if (session.calledAt.isAfter(now.minus(OnlineRules.CREATING_WAIT)))
+      throw Refusal.conflict("A payment for this order is in progress. Try again in a few minutes.");
+    if (session.createdAt.isBefore(now.minus(OnlineRules.CREATING_LOST))) {
+      session.close(SessionState.ABANDONED, now);
+      return make(order, account, begun(order, account, now));
+    }
+    session.calledAt = now;
+    return make(order, account, session);
+  }
+
+  private static Next make(SalesOrder order, Current account, PaymentSession session) {
     return new Next.Make(
         session.id, account.key(), session.requestKey, order.number, session.amount);
   }

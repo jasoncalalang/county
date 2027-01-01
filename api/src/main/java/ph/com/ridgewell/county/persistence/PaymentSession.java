@@ -89,6 +89,13 @@ public class PaymentSession extends PanacheEntityBase {
     state = target.wire();
   }
 
+  /** Nothing more is paid into it: the order can have another at once. */
+  void close(SessionState target, Instant at) {
+    moveTo(target);
+    closedAt = at;
+    flush();
+  }
+
   /** Whose session it is: read before its reseller is held. */
   static long resellerOf(long id) {
     return getEntityManager()

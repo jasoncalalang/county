@@ -378,10 +378,19 @@ kubectl -n county-demo rollout restart deployment/county-api &&
 
 1. Each start seals again under the new key what the old one sealed, and logs "Online payments: N stored secrets were sealed again under the current key, M did not open".
 2. While the pods change over, the old one cannot open what the new one sealed, and can still seal under the old key. So once the first restart is done, restart once more with both keys: the second block again, not the first.
-3. Only when the new pod of such a further restart says that 0 were sealed again, make the Secret again without `COUNTY_SECRETS_KEY_PREVIOUS`, with the same `COUNTY_SECRETS_KEY`, and restart. What "did not open" was sealed under a key that is in neither variable.
+3. Only when the new pod of such a further restart says that 0 were sealed again, make the Secret again without `COUNTY_SECRETS_KEY_PREVIOUS`, with the same `COUNTY_SECRETS_KEY`. What "did not open" was sealed under a key that is in neither variable.
+   Not with the first block, which makes a third key, but with this one:
+
+   ```bash
+   KEY="$(kubectl -n county-demo get secret county-payments -o jsonpath='{.data.COUNTY_SECRETS_KEY}' | base64 -d)"
+   test -n "$KEY" && kubectl -n county-demo create secret generic county-payments \
+     --from-literal=COUNTY_SECRETS_KEY="$KEY" --dry-run=client -o yaml | kubectl apply -f -
+   ```
+
+   Go on only when that printed "secret/county-payments configured"; without that line nothing is changed. It makes no key, so it can be run again. Then restart with the second block.
 
 **Endpoints left at PayMongo.** Each connecting registers one, and county deletes none: a replaced key, or an answer that was lost, leaves one that county does not use. The one in use, at
-`<publicUrl>/api/webhooks/paymongo/...`, is the one registered by the last connecting that succeeded; sending the key already in use succeeds and registers none. **After a connecting that failed, the one registered last may be one that is not in use, and
+`<publicUrl>/api/webhooks/paymongo/...`, is the one registered by the last connecting that succeeded; sending the key already in use succeeds and registers none, unless the connection read "unreadable": then it registers one, which is in use. **After a connecting that failed, the one registered last may be one that is not in use, and
 an older one is.** So before deleting any, connect again with the new key until it succeeds: the one registered last is then the one in use, and the older ones may be deleted in PayMongo's dashboard. Or, to stay with the old key, when it is not clear
 which is which, or when the one in use was deleted: delete them all, disconnect, and connect again.
 

@@ -100,7 +100,7 @@ calls out to PayMongo. The deployment's `COUNTY_SECRETS_KEY`.
 | T20 | A test key writes money that never moved | A session of a test connection becomes `paid` and writes no payment | B-W3 |
 | T21 | An owner signs events for their own orders | Accepted: an owner can record a payment anyway (ADR 0026, 7) | — |
 | T22 | A flood on the public webhook | The edge's to limit (deploy note). Before a signature holds, the API does one indexed read and one HMAC | B-W2 |
-| T23 | PayMongo switches the endpoint off after 3 events fail for good | Every signed event county cannot use is 2xx; the check of T15 reads what no event told; the settings say to switch it on in PayMongo and then press "Check now", and that the same key again registers nothing | B-W2, B-C1, B-C4, C-E1 |
+| T23 | PayMongo switches the endpoint off after 3 events fail for good | Every signed event county cannot use is 2xx; the check of T15 reads what no event told; the settings say to switch it on in PayMongo and then press "Check now", and that the same key again registers nothing unless a stored value no longer opens | B-W2, B-C1, B-C4, C-E1 |
 | T24 | A key goes on working after Disconnect, or is read back | The sealed key is erased in the transaction that ends the connection (`CHECK`); the signing secret stays, to verify only | A-C3, A-M2, A-K2 |
 | T25 | The order link, the reseller's name or mobile reaches PayMongo | A session carries the order's number, the amount and a return address without a token (6.1, 6) | B-P1 |
 | T26 | Markup in what PayMongo names: the channel, the payment's id | Kept only when `[a-z0-9_]{1,20}` and `[A-Za-z0-9_]{1,60}`; shown as text. A payment is known as online by its session, not by its channel, so a dropped channel is never shown as a person's entry | B-W1, C-W3, C-E2 |
@@ -217,7 +217,8 @@ transaction (A-X2). "One log line" below is a call to `OnlineLog` (3.8) and noth
 - `OnlineConnections` and `OnlineConnectionStore` (A).
   - `status(subject)`.
   - `connect(subject, key)`: `OnlineRules.mode`; unavailable → 503; the stored key equals this one →
-    the status, no call (so it registers nothing and mends nothing: 3.9); a new hook (`ResellerLinks`'
+    the status, no call (so it registers nothing and mends nothing: 3.9), unless a stored value no
+    longer opens: then it goes on as another key does; a new hook (`ResellerLinks`'
     generator, shared, not copied);
     `registerWebhook(key, publicUrl + "/api/webhooks/paymongo/" + hook)`: `KEY_REJECTED` → 422 on
     `secretKey` "PayMongo did not accept this key", else 503; then one transaction: the business for
@@ -376,7 +377,8 @@ held during a call to PayMongo." Connecting takes the business alone, as a setti
   Individual has test keys only, and real payments need a registered business**; with a test key
   resellers see "test mode" and nothing is recorded; and, when connected: if payments stop
   showing, switch the webhook back on in PayMongo and press "Check now" on the order; sending the same
-  key again registers nothing; a key regenerated at PayMongo is replaced here; county uses the webhook
+  key again registers nothing, unless a stored value no longer opens: then the settings say to connect
+  again, and the same key does that; a key regenerated at PayMongo is replaced here; county uses the webhook
   registered by the last connecting that succeeded, and an older one to county's address that PayMongo
   reports as failing can be deleted there, but after another key failed to connect, connect that key
   first, because until then the older one may be the one in use; if the one in use was deleted,
@@ -399,6 +401,10 @@ held during a call to PayMongo." Connecting takes the business alone, as a setti
   does not refund the money at PayMongo." "Check now": a 200 whose order still has its open session
   says "PayMongo was asked just now: not paid yet"; a 409 or a 503 shows its message; so the member
   always reads whether PayMongo was asked.
+- `lib/dashboard/audit.ts`: `online_payments_connected` reads "Connected online payments",
+  `online_payments_disconnected` "Disconnected online payments", and the field `online_payments_mode`
+  is "Online payments", with `test` as "test mode" and `live` as "live mode": "Online payments: none →
+  test mode". Until then such an entry reads "Made a change" and "online_payments_mode: none → test".
 - Fakes: `web/e2e/fake-online-payments.mjs` (with a checkout page of its own and a switch for "PayMongo
   is down"); `web/e2e-real/paymongo-fake.mjs`, which answers the four calls and whose Pay button sends
   the API a signed event; the run makes its sealing key with `randomBytes`.
@@ -417,7 +423,7 @@ held during a call to PayMongo." Connecting takes the business alone, as a setti
   `/api/webhooks/` with no browser challenge; rolling back (3.11); webhooks left at PayMongo: each
   connecting registers one, and a lost answer or a replaced key leaves one county no longer uses. The
   one in use, at `<publicUrl>/api/webhooks/paymongo/...`, is the one registered by the last connecting
-  that succeeded (the key already in use registers none). After a connecting that failed, the one
+  that succeeded (the key already in use registers none, unless a stored value no longer opens). After a connecting that failed, the one
   registered last may be one that is not in use, so connect again with the new key before deleting any.
   An older one may then be deleted in PayMongo's dashboard, after which a payment into a session
   started under it is recorded by a check and not by an event. When it is not clear which is which, or the one in use was deleted:
@@ -520,6 +526,7 @@ succeeding and that nothing was written. The shop is `PaymentShop`.
 | C-W2 | `showOrder` with an offer: the button with the amount, the test wording, the line while waiting, "Paid"; nothing when the offer cannot be read or is not offered; the check is called only while waiting, and one that has not answered in 2 seconds is given up and the page shown with the waiting line (T14); a check that answers not waiting, because it recorded the payment, is followed by a second read of the order and the page says "Paid", with no button and no waiting line; a check that answers still waiting reads the order once. `payOnline`: 303 to the address; 409 and 503 show the order with the message; 404 is the inactive page. The return page holds no token and no data | `web/lib/order-page/pay.test.ts` (new), `handlers.test.ts` | no module |
 | C-W3 | `sessionText` for an open and a test-paid session; a payment with `online` reads "Paid online (QR Ph)", and with no channel "Paid online", each with no recorder and with the void dialog's extra line; one with `online` false names its recorder (T26); "Check now" for every member: a 200 with the session still open says PayMongo was asked just now and it is not paid yet; a 409's and a 503's message are shown; a 200 with no session says nothing more | `online-payments.test.ts`, `payments.test.ts` | no function |
 | C-W4 | No new source says receipt, invoice or official; the new components stay under the page limit and parse no input; Settings stays under it; the two fakes under `web/e2e` and `web/e2e-real`, which name PayMongo's field, are outside that list as every e2e file is (T27) | `statement.test.ts`, `structure.test.ts` | guard; mutation: "Receipt" on the return page |
+| C-W5 | `auditSentence` for the two audit actions of online payments, and `auditChangeLines` for a connection made, replaced by one of the other mode, and ended: the words of 3.9 | `web/lib/dashboard/audit.test.ts` | "Made a change"; "online_payments_mode: none → test" |
 | C-E1 | Fake API. The owner connects with a test key: the field is empty afterwards and the page says test mode, what an Individual account cannot do, and how to mend a switched-off webhook and which webhook may be deleted at PayMongo (T23); a public key is refused under the field; replace; disconnect behind its dialog; staff do not see the section. At 390 px nothing scrolls sideways, in both fonts | `web/e2e/demo.spec.ts`, `fake-online-payments.mjs` | no screen |
 | C-E2 | Fake API, JavaScript off: the reseller presses "Pay ₱1,200.00 online", pays on the fake's page, lands on the return page, opens the link again and reads "Paid"; the owner's order shows the payment as paid online; with the provider down the order page says so and ordering still works; a channel of `<b>x</b>` shows as text (T26) | `web/e2e/demo.spec.ts` | no button |
 | C-E3 | Real stack on `paymongo-fake.mjs`: connect, pay an order through the link, the signed event records it; a second order whose event is withheld is recorded by "Check now", and a press at once after says PayMongo was asked less than a minute ago; another business is 404 to the check and a forged event is 404 | `web/e2e-real/online-payments.spec.ts` (new) | no screen |
@@ -576,7 +583,7 @@ logger, and `NoLoggingTest` is not touched again.
 26. `docs:`.
 
 **PR C.**
-1. C-W1. 2. C-W2. 3. C-W3, C-W4. 4. C-E1. 5. C-E2. 6. C-E3. 7. `docs:`.
+1. C-W1, then C-W5. 2. C-W2. 3. C-W3, C-W4. 4. C-E1. 5. C-E2. 6. C-E3. 7. `docs:`.
 
 ## 6. Decisions
 
@@ -679,6 +686,9 @@ evidence.
     sealing key may go, and county has no other channel to an operator. "src/main names no logger"
     becomes "one file does, and it can be handed no text". Overrule by a state the owner reads in the
     settings instead, which needs a column and a screen.
+29. **The audit log says "Connected online payments", "Disconnected online payments" and "Online
+    payments: none → test mode"** (3.9). The words are those of the settings section, and the mode is the
+    one thing an entry keeps of an account. Overrule by giving the words.
 
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 

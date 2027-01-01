@@ -6,6 +6,7 @@ import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.NotificationLetters;
 import ph.com.ridgewell.county.domain.NotificationLetters.Letter;
@@ -24,9 +25,15 @@ public class EmailOutbox {
           + " left join Quote q on q.tenantId = n.tenantId and q.id = n.quoteId"
           + " where n.tenantId = :tenant and n.id = :id";
 
+  /** One that another round has in hand is left to it: nobody waits. */
   private static final String DUE =
-      "closedAt is null and (state = ?1 and notBefore <= ?2 or state = ?3 and claimedAt <= ?4)"
-          + " order by notBefore, id";
+      """
+      select * from email_delivery
+      where closed_at is null
+        and (state = :pending and not_before <= :now or state = :sending and claimed_at <= :stale)
+      order by not_before, id limit 1
+      for update skip locked
+      """;
 
   @Inject PublicAddress site;
   @Inject Clock clock;
@@ -44,13 +51,7 @@ public class EmailOutbox {
   @Transactional
   Optional<Taken> claim() {
     var now = Times.now(clock);
-    return EmailDelivery.<EmailDelivery>find(
-            DUE,
-            EmailState.PENDING.wire(),
-            now,
-            EmailState.SENDING.wire(),
-            NotificationRules.staleSince(now))
-        .firstResultOptional()
+    return due(now)
         .map(
             delivery -> {
               var message = message(delivery, now);
@@ -58,6 +59,18 @@ public class EmailOutbox {
               else delivery.close(EmailState.SKIPPED, now);
               return new Taken(delivery.id, message);
             });
+  }
+
+  private static Optional<EmailDelivery> due(Instant now) {
+    List<?> rows =
+        EmailDelivery.getEntityManager()
+            .createNativeQuery(DUE, EmailDelivery.class)
+            .setParameter("pending", EmailState.PENDING.wire())
+            .setParameter("now", now)
+            .setParameter("sending", EmailState.SENDING.wire())
+            .setParameter("stale", NotificationRules.staleSince(now))
+            .getResultList();
+    return rows.stream().map(EmailDelivery.class::cast).findFirst();
   }
 
   private Optional<Message> message(EmailDelivery delivery, Instant now) {

@@ -12,8 +12,10 @@ import ph.com.ridgewell.county.mail.Mailbox;
 /** Makes of something that happened the emails that are to go of it (ADR 0028). */
 @ApplicationScoped
 public class EmailFanOut {
+  /** One that another round has in hand is left to it: nobody waits. */
   private static final String OLDEST =
-      "select * from notification where dispatched_at is null order by id limit 1";
+      "select * from notification where dispatched_at is null order by id limit 1"
+          + " for update skip locked";
 
   private static final String EARLIER_THAT_DAY =
       "tenantId = ?1 and resellerId = ?2 and id < ?3 and at >= ?4 and at < ?5";

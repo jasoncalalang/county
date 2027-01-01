@@ -19,7 +19,7 @@ import ph.com.ridgewell.county.persistence.SecretBox.Purpose;
 
 /**
  * Reads a business's {@link PaymentConnection}, and stores and ends it under the business, for
- * writing (ADR 0027, 12), as a save of the settings is. Nothing here calls PayMongo.
+ * writing (ADR 0027, 10), as a save of the settings is. Nothing here calls PayMongo.
  */
 @ApplicationScoped
 public class OnlineConnectionStore {

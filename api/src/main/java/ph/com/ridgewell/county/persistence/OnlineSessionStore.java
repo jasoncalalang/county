@@ -20,8 +20,9 @@ import ph.com.ridgewell.county.paymongo.PayMongoClient;
 import ph.com.ridgewell.county.persistence.OnlineConnectionStore.Current;
 
 /**
- * Writes the sessions of orders, each under its reseller, for writing, and then the order, shared
- * (ADR 0027, 12). Nothing here calls PayMongo: it says what to call it for, and keeps the answer.
+ * Writes the sessions of orders, each under its reseller, for writing (ADR 0027, 10). Only what
+ * reads what the order owes holds the order as well, shared. Nothing here calls PayMongo: it says
+ * what to call it for, and keeps the answer.
  */
 @ApplicationScoped
 public class OnlineSessionStore {

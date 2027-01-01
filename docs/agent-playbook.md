@@ -628,6 +628,7 @@ These are of the build of PR B, also Claude's under the same delegation:
 - "Online payments are not connected in this payment's mode" is said before "less than a minute ago" when both hold, because waiting would not help. Overrule by the other order.
 - An event that PayMongo signed and that is no JSON is taken with 200 and one log line, as one that names no type is, because sending it again would not mend it. Overrule by 503.
 - An address of PayMongo's checkout is refused when it has anything but printable ASCII, on top of the origin and the length. Overrule by dropping that.
+- The owner's order shows a test payment (`test_paid`) only while its session is the order's newest, because "nothing was recorded" would otherwise stand for ever beside a real payment made later. Any later session ends it, also one that brought nothing. Overrule by keeping it until a later session brought a payment.
 
 ADRs are in `county-architecture/adr/`. A new decision goes in this table with "open" in the Answer column
 until a human answers it. Do not implement against a guessed answer.

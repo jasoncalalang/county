@@ -235,7 +235,7 @@ transaction (A-X2). "One log line" below is a call to `OnlineLog` (3.8) and noth
 - `OnlineCheckout` and `OnlineSessionStore` (B): `start(token, orderId)`. "The key" is the current
   connection's. A session's state is written under its reseller, for writing, on the row read again,
   and only from the state named here. A press goes through step 1 at most `PASSES` times, then answers
-  409 "in progress"; the longest path is four calls.
+  409 "in progress"; a pass is one call at most, and two when PayMongo refuses an expiry.
   1. Transaction: the reseller by the link for writing, the order shared. 409 for an order that is not
      offered; 409 "Online payment is not available" with no connection that opens. Then the order's one
      `creating` or `open` session:
@@ -308,7 +308,8 @@ transaction (A-X2). "One log line" below is a call to `OnlineLog` (3.8) and noth
   `PaymentSplits` gains `takes(order)`, and its `takesMoney` uses it.
 - `PaymentLists`: `online` (a session has this payment) and `onlineChannel`, by a left join of
   `payment_session` on `payment_id`. `Orders.ownerView`:
-  the order's session that is `open`, or `paid` with no payment (`test_paid`).
+  the order's newest session, when it is `open`, or `paid` with no payment (`test_paid`). Any later
+  session ends a `test_paid`, so it never stands beside the real payment that followed (6.1, 30).
 
 ### 3.6 `api`
 
@@ -334,12 +335,12 @@ amount. `OwnerOrderView` gains `onlinePayment: {state: open or test_paid, amount
 payment). `OrderView`, which
 a link is sent, gains nothing.
 
-### 3.7 Locks (`api/README.md`; ADR 0027, 12)
+### 3.7 Locks (`api/README.md`; ADR 0027, 10)
 
 No new target. "A business's `payment_connection` rows are written only under the business, for writing;
-a reseller's `payment_session` rows only under that reseller, for writing, and then the order, shared.
-An arrival takes the same two and writes as recording a payment does. No lock and no transaction is
-held during a call to PayMongo." Connecting takes the business alone, as a settings save does.
+a reseller's `payment_session` rows only under that reseller, for writing; the order is held as well,
+shared, where what it owes is read: in the first step of Pay, in a check and by an arrival. An arrival
+writes as recording a payment does. No lock and no transaction is held during a call to PayMongo." Connecting takes the business alone, as a settings save does.
 
 ### 3.8 OpenAPI, pinned tables and counts
 
@@ -500,7 +501,7 @@ succeeding and that nothing was written. The shop is `PaymentShop`.
 | B-P2f | Foreign address. A `checkout_url` of another origin, or longer than 500 characters, is 503, stored nowhere and handed to nobody (T13) | `OnlineCheckoutFailureTest` | 200 with that address |
 | B-W1 | A signed event for the session, in the envelope shape: 200; one payment of the order's reseller for what came, `method` other, `reference` PayMongo's payment id, `paidOn` the Manila day at a clock of 16:30 UTC, recorded as the owner's, `online` true and `onlineChannel` qrph, one counted line; the order reads paid through both views and the link's offer is gone. The other shape does the same. A channel that is missing or outside its pattern, or an id outside its own, is dropped, and the payment is written: with no channel it reads `online: true` and `onlineChannel: null`, and a payment recorded by hand reads `online: false` (T26) | `api/OnlineWebhookApiTest` (new) | 404 |
 | B-W2 | 404 with nothing written and nothing logged: each case of T4 and the first of T5. 200 with nothing written: A's hook naming B's session, an unknown session, another event type, no JSON (T5, T7, T23). 200, nothing written and one log line with the connection's id and no content: a signed body with no type, and one of the right type with no session id (T7). 413: 256 KiB and one byte (T7). 503 and one log line with no body in it: each case of T8; and a known hook when the key cannot be opened. Counted by a statement inspector: an unsigned event runs one statement and takes no lock (T22) | `api/OnlineWebhookRefusalApiTest` (new), `BodyLimitApiTest` | 200 |
-| B-W3 | The same event again, and an hour later: 200, one payment. Two at once behind a holder of the reseller: one payment (T6). An event for a session of a test connection: the session is paid, no payment exists, and the owner's order reads `test_paid` (T20) | `OnlineWebhookApiTest`, `OnlineConcurrencyTest` | a second payment |
+| B-W3 | The same event again, and an hour later: 200, one payment. Two at once behind a holder of the reseller: one payment (T6). An event for a session of a test connection: the session is paid, no payment exists, and the owner's order reads `test_paid`, until the order has a later session (T20) | `OnlineWebhookApiTest`, `OnlineConcurrencyTest` | a second payment |
 | B-D1 | Money for an order cancelled meanwhile, marked meanwhile, or paid in cash meanwhile: a payment with no line, all of it credit. For one part paid meanwhile: a line for what is left, the rest credit. For an `expired` or `abandoned` session: still recorded. For a reseller blocked, or whose link expired or was replaced, after pressing Pay: 200 and recorded. An order with an open session is cancelled, and a payment is recorded on it, with the fake down: both succeed (T17). The owner voids the online payment: the order owes again; the event again writes nothing | `api/OnlineArrivalApiTest` (new) | the line is refused |
 | B-P3a | Amount changed. The order owes another amount than its open session: Pay expires that one (`POST /v1/checkout_sessions/{id}/expire`), the row is `expired`, and a new one is handed out. An answer is lost for 1,000.00 and 400.00 is then paid in cash: the press 31 seconds on repeats 1,000.00 under the same key, expires that session and hands out one for 600.00 (T16) | `OnlineCheckoutApiTest` | the old address is handed back |
 | B-P3b | Two presses at once after the amount changed: one new session; each answers its address, 409 with the title "in progress" or the wait's 503, none the generic 409; one row `expired`, one `open` (T16) | `OnlineConcurrencyTest` | guard once B-P3a is green; mutation: step 1 makes a row without looking for the `creating` one, and the title is the generic one |
@@ -689,6 +690,11 @@ evidence.
 29. **The audit log says "Connected online payments", "Disconnected online payments" and "Online
     payments: none → test mode"** (3.9). The words are those of the settings section, and the mode is the
     one thing an entry keeps of an account. Overrule by giving the words.
+30. **A test payment is shown on the owner's order only while its session is the order's newest.**
+    Decided in the first review of PR B. Otherwise "a test payment came and nothing was recorded" stands
+    for ever beside a real payment made later. Any later session ends it, also one that brought nothing:
+    what is shown is what came of the last try, and the order's own status says that it is not paid.
+    Overrule by keeping it until a later session brought a payment.
 
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 

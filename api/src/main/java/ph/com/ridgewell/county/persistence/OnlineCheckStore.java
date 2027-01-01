@@ -15,7 +15,7 @@ import ph.com.ridgewell.county.persistence.OnlineConnectionStore.Current;
 
 /**
  * Says what to ask PayMongo of an order, and keeps when it was asked: under its reseller, for
- * writing, and then the order, shared (ADR 0027, 12). Nothing here calls PayMongo.
+ * writing, and then the order, shared (ADR 0027, 10). Nothing here calls PayMongo.
  */
 @ApplicationScoped
 public class OnlineCheckStore {

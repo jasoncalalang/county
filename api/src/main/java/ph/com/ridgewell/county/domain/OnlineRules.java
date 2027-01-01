@@ -28,8 +28,9 @@ public final class OnlineRules {
   public static final Duration AHEAD = Duration.ofMinutes(5);
 
   /**
-   * So often a press on Pay looks at the order's session, which is one call at most each time: make
-   * it again, expire it for another amount, make one for that, and hand it out.
+   * So often a press on Pay looks at the order's session: make it again, expire it for another
+   * amount, make one for that, and hand it out. Each time is one call at most, but for an expiry that
+   * PayMongo refuses: the session is then read, which is a second one.
    */
   public static final int PASSES = 4;
 

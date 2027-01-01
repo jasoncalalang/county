@@ -9585,6 +9585,22 @@ test("payments page: staff use credit too, and one that a colleague used first i
   expect(refused).toEqual([]);
 });
 
+// C-W3
+test("payments page: Use credit takes no second press until the figures of after the first are there", async ({ browser, baseURL, request }) => {
+  const { resellerId } = await cancelledMoney(request);
+  const page = await signedIn(browser, baseURL!);
+  const { owing, useCredit } = await paymentsPage(page, request, resellerId);
+  await expect(useCredit).toHaveCount(2);
+  const answer = await holdAnswer(page, "GET", /\/receivable$/, { times: 1 });
+  await useCredit.first().click();
+  await expect(page.getByRole("status").getByText("Credit used on order #1")).toBeVisible();
+  await expect(owing.first()).toContainText("₱1,200.00 left of ₱1,200.00");
+  await expect(useCredit.first()).toBeDisabled();
+  await letIn(page, /\/receivable$/, answer);
+  await expect(owing.first()).toContainText("₱880.00 left of ₱1,200.00");
+  await expect(useCredit).toHaveCount(0);
+});
+
 // C-W2, T23
 test("payments page: credit that staff used reads as theirs to the owner, there and on the order, not as of who recorded the payment", async ({ browser, baseURL, request }) => {
   const { resellerId, orders } = await cancelledMoney(request);

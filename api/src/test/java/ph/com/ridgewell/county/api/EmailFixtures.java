@@ -77,6 +77,15 @@ final class EmailFixtures {
             Timestamp.from(at)));
   }
 
+  /** The sending of an email began at this moment, and nobody wrote what became of it. */
+  static void leftSending(Connection c, long email, Instant at) throws SQLException {
+    TestSql.execute(
+        c,
+        "UPDATE email_delivery SET state = 'sending', claimed_at = ? WHERE id = ?",
+        Timestamp.from(at),
+        email);
+  }
+
   /** How many of the notifications of a business wait to be seen to. */
   static long waiting(Connection c, long tenant) throws SQLException {
     return (Long)

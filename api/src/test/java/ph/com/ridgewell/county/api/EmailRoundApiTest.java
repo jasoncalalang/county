@@ -184,6 +184,32 @@ class EmailRoundApiTest {
     }
   }
 
+  // B-R2, T19: a pod died between the sending and the writing down.
+  @Test
+  void anEmailWhoseSendingWasBegunAndNeverRecordedIsBegunAgainAfterTenMinutes()
+      throws SQLException {
+    String address = someone();
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      long owner = EmailFixtures.owner(c, s, address, AT);
+      var began = AT.minus(Duration.ofMinutes(9));
+      long email = EmailFixtures.pending(c, s, owner, began);
+      EmailFixtures.leftSending(c, email, began);
+
+      assertEquals(0, round.run());
+
+      assertEquals(0, mailbox.getTotalMessagesSent());
+      assertEquals(List.of("sending"), states(c, s));
+
+      clock.pin(AT.plus(Duration.ofMinutes(2)));
+
+      assertEquals(0, round.run());
+
+      assertEquals(1, letters(address).size());
+      assertEquals(List.of("sent"), states(c, s));
+    }
+  }
+
   // B-F2, T9
   @Test
   void aRemovedStaffMemberGetsNoMail() throws SQLException {

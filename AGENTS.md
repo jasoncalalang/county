@@ -20,7 +20,7 @@ be reverted.
 
 Tenant scope comes from the verified identity, never from request fields: a Google ID
 token's subject resolves through `external_identity(provider, subject)` to an `app_user`,
-and a reseller token resolves to its tenant. Never link accounts by email. A token's email is used once, to match a staff invitation, and the stored email only to withdraw a removed staff member's open invitations (ADR 0022). Every endpoint
+and a reseller token resolves to its tenant. One operation has neither, `POST /webhooks/paymongo/{hook}`: its tenant is the stored connection's whose secret verifies the signature (ADR 0027). Never link accounts by email. A token's email is used once, to match a staff invitation, and the stored email only to withdraw a removed staff member's open invitations (ADR 0022). Every endpoint
 change needs isolation/validation tests and a committed OpenAPI diff
 (`./gradlew updateOpenApi`; `verifyOpenApi` runs in `build`). Every new mutation is written to the audit log in the
 transaction of the change, or states why not, in a row of `AuditTable` that the build checks (PI6; `api/README.md`, Audit log). Only `persistence/OnlineLog` logs, and only numbers and enums (PI17); `NoLoggingTest` checks it. Write tests first, as red-green-refactor commits; the engineering rules and the

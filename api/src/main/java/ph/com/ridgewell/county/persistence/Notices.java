@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import java.time.Instant;
 import ph.com.ridgewell.county.domain.NotificationRules.Kind;
 
 /**
@@ -13,13 +14,22 @@ import ph.com.ridgewell.county.domain.NotificationRules.Kind;
 public class Notices {
   /** A reseller placed an order. */
   public void placed(SalesOrder order) {
+    write(order, Kind.ORDER_PLACED, order.placedAt);
+  }
+
+  /** A reseller cancelled their order. */
+  public void cancelled(SalesOrder order) {
+    write(order, Kind.ORDER_CANCELLED, order.cancelledAt);
+  }
+
+  private static void write(SalesOrder order, Kind kind, Instant at) {
     var notification = new Notification();
     notification.tenantId = order.tenantId;
     notification.branchId = order.branchId;
     notification.resellerId = order.resellerId;
-    notification.kind = Kind.ORDER_PLACED.wire();
+    notification.kind = kind.wire();
     notification.orderId = order.id;
-    notification.at = order.placedAt;
+    notification.at = at;
     notification.persist();
   }
 }

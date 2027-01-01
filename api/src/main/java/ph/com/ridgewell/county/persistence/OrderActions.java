@@ -29,6 +29,7 @@ import ph.com.ridgewell.county.domain.Results;
 @ApplicationScoped
 public class OrderActions {
   @Inject Clock clock;
+  @Inject Notices notices;
   @Inject OrderHistory history;
   @Inject Orders orders;
   @Inject ResellerLinks links;
@@ -63,6 +64,7 @@ public class OrderActions {
     var from = move(order, CANCELLED, RESELLER);
     order.cancelledAt = at;
     history.byReseller(order, from, CANCELLED, reseller.id, at);
+    notices.cancelled(order);
     SalesOrder.flush();
     return orders.resellerView(order);
   }

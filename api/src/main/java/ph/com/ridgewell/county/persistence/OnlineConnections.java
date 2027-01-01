@@ -27,10 +27,15 @@ public class OnlineConnections {
     return store.status(tenants.caller(subject));
   }
 
-  /** Registers an endpoint of county's with the key, then keeps the key and what the endpoint signs with. */
+  /**
+   * Registers an endpoint of county's with the key, then keeps the key and what the endpoint signs
+   * with, in the place of the account before. The key already there registers nothing.
+   */
   public OnlineRecords.Connection connect(String subject, Secret key) {
     var mode = Refusal.within("secretKey", () -> OnlineRules.mode(key));
     var caller = tenants.caller(subject);
+    var same = store.of(caller, key);
+    if (same.isPresent()) return same.get();
     String hook = Tokens.random();
     var endpoint = endpoint(key, hook);
     return store.connected(caller, new OnlineConnectionStore.Account(hook, mode, key, endpoint));

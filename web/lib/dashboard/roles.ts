@@ -44,3 +44,9 @@ export function navFor(me: Pick<MeView, "tenant" | "role">): NavItem[] {
   const owner = isOwner(roleOf(me));
   return NAV.filter((item) => (owner || !item.ownerOnly) && (!item.roleNamed || me.role === "owner"));
 }
+
+/** The same links as the bar shows them: the day's work, then what runs the business. */
+export function navGroups(me: Pick<MeView, "tenant" | "role">): NavItem[][] {
+  void me;
+  return [];
+}

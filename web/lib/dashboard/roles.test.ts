@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BusinessView } from "../api-types";
-import { isOwner, navFor, roleOf } from "./roles";
+import { isOwner, navFor, navGroups, roleOf } from "./roles";
 
 const tenant: BusinessView = {
   id: 7,
@@ -111,5 +111,23 @@ describe("navFor", () => {
     expect(labels["/audit-log"]).toBe("Audit log");
     expect(labels["/reports"]).toBe("Reports");
     expect(labels["/discrepancies"]).toBe("Delivery reports");
+  });
+});
+
+describe("navGroups", () => {
+  const groups = (me: Parameters<typeof navGroups>[0]) => navGroups(me).map((group) => group.map((item) => item.label));
+  const WORK = ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock"];
+
+  it("gives an owner the day's work, then what runs the business", () => {
+    expect(groups({ tenant, role: "owner" })).toEqual([WORK, ["Settings", "Staff", "Audit log", "Reports"]]);
+  });
+
+  it("gives staff the day's work alone, and no empty group after it", () => {
+    expect(groups({ tenant, role: "staff" })).toEqual([WORK]);
+  });
+
+  it("gives an owner of an API with no roles Settings alone in the second group", () => {
+    expect(groups({ tenant })).toEqual([WORK, ["Settings"]]);
+    expect(groups({ tenant, role: null })).toEqual([WORK, ["Settings"]]);
   });
 });

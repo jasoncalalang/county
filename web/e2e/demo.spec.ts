@@ -10325,3 +10325,53 @@ test("online payments: a reseller who opens the order again has it asked for, an
   await expect(reseller.getByText("Paid", { exact: true })).toBeVisible();
   await expect(reseller.getByText("If you have paid")).toHaveCount(0);
 });
+
+// The anti-slop audit applied to the screens (plan anti-slop-ui). These tests read what the browser computed, its
+// styles and its boxes, and never the text of a stylesheet.
+
+/** An owner of a business with an order to confirm, so that Orders in the bar has its count. */
+async function barWithCount(browser: Browser, baseURL: string, width: number, path: string) {
+  const page = await signedIn(browser, baseURL, width);
+  await page.goto(path);
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await expect(nav.getByRole("link", { name: "Orders, 1 to confirm" })).toBeAttached();
+  await expect(nav.getByRole("link")).toHaveCount(11);
+  return { page, nav };
+}
+
+const boxOf = async (what: Locator) => (await what.boundingBox())!;
+
+test("navigation: Sign out is beside the business name and the links are under it, the day's work first and the rest apart and smaller", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  for (const width of [900, 1100, 1280]) {
+    const { page, nav } = await barWithCount(browser, baseURL!, width, "/orders");
+    const signOut = await boxOf(page.getByRole("button", { name: "Sign out" }));
+    const name = await boxOf(page.getByRole("banner").getByText("Nena's Longganisa"));
+    const middle = name.y + name.height / 2;
+    expect(middle, `the name is above Sign out at ${width} px`).toBeGreaterThan(signOut.y);
+    expect(middle, `the name is under Sign out at ${width} px`).toBeLessThan(signOut.y + signOut.height);
+    const links = await Promise.all((await nav.getByRole("link").all()).map(boxOf));
+    for (const link of links) expect(link.y, `a link is beside Sign out at ${width} px`).toBeGreaterThanOrEqual(signOut.y + signOut.height);
+
+    const sizeOf = (label: string) => nav.getByRole("link", { name: label, exact: true }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(await sizeOf("Settings"), `Settings at ${width} px`).toBeLessThan(await sizeOf("Stock"));
+    if (width === 1280) {
+      expect(new Set(links.map(({ y }) => y)).size, "rows of links at 1280 px").toBe(1);
+      const gap = (i: number) => links[i].x - (links[i - 1].x + links[i - 1].width);
+      expect(gap(7), "the room between Stock and Settings").toBeGreaterThan(gap(6) + 8);
+    }
+    await page.context().close();
+  }
+});
+
+test("phone: the link of the page that is open is in view in the navigation", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  for (const [path, label] of [["/reports", "Reports"], ["/settings", "Settings"]]) {
+    const { page, nav } = await barWithCount(browser, baseURL!, PHONE, path);
+    const current = nav.getByRole("link", { name: label, exact: true });
+    await expect(current).toHaveAttribute("aria-current", "page");
+    await expectInView(current, `the link to ${label}`);
+    await expectFits(page, label);
+    await page.context().close();
+  }
+});

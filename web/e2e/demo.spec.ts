@@ -10535,7 +10535,7 @@ test("a dashboard page's title names its screen, and nothing of the business or 
   const nav = page.getByRole("navigation", { name: "Dashboard" });
   await expect(nav.getByRole("link")).toHaveCount(11);
   for (const label of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock", "Settings", "Staff", "Audit log", "Reports"]) {
-    await nav.getByRole("link", { name: label }).click();
+    await nav.getByRole("link", { name: new RegExp(`^${label}`) }).click();
     await expect(page.getByRole("heading", { name: label, level: 1 })).toBeVisible();
     await expect(page).toHaveTitle(`${label}, county`);
   }

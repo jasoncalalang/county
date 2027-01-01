@@ -10440,3 +10440,83 @@ test("the edges of the reseller's controls are 3:1 or more against what is behin
     "the note": page.getByLabel("Note for your supplier (optional)"),
   });
 });
+
+/** Fails with every control that looks the same under the pointer, or held down, as at rest. */
+async function expectAnswersPointer(page: Page, controls: Record<string, Locator>) {
+  const look = (control: Locator) =>
+    control.evaluate((el) => {
+      const { color, backgroundColor, borderTopColor, borderBottomColor, textDecorationLine, textDecorationColor, textDecorationThickness } = getComputedStyle(el);
+      return [color, backgroundColor, borderTopColor, borderBottomColor, textDecorationLine, textDecorationColor, textDecorationThickness].join(" ");
+    });
+  const same: string[] = [];
+  for (const [what, control] of Object.entries(controls)) {
+    await page.mouse.move(0, 0);
+    await expect(control, what).toBeVisible();
+    const rest = await look(control);
+    await control.hover();
+    if ((await look(control)) === rest) same.push(`${what}, hovered`);
+    await page.mouse.down();
+    if ((await look(control)) === rest) same.push(`${what}, held down`);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
+  expect(same, "controls that do not answer the pointer").toEqual([]);
+}
+
+test("the dashboard's controls look different under the pointer and held down", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  const inRow = (name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
+  await expectAnswersPointer(page, {
+    "a secondary button": inRow("Confirm"),
+    "a danger button": inRow("Cancel"),
+    "a text button": page.getByRole("button", { name: "Sign out" }),
+    "a chip": page.getByRole("button", { name: /^Placed/ }),
+    "an arrow of the date": page.getByRole("button", { name: "Next delivery day" }),
+    "a link of the navigation": page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Products" }),
+  });
+});
+
+test("the reseller's Cancel looks different under the pointer and held down", async ({ page, request }) => {
+  const { link } = await ordinaryPhoneBusiness(request);
+  await page.goto(link);
+  await expectAnswersPointer(page, { Cancel: page.getByRole("button", { name: "Cancel" }) });
+});
+
+test("a main button that is a link can be read under the pointer", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/quotes");
+  const add = page.getByRole("link", { name: "New quote" }).first();
+  await add.hover();
+  const { color, ground } = await add.evaluate((el) => ({ color: getComputedStyle(el).color, ground: getComputedStyle(el).backgroundColor }));
+  expect(contrast(color, ground), `${color} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+});
+
+test("the pointer says what can be pressed or chosen, and what cannot", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const cursorOf = (control: Locator) => control.evaluate((el) => getComputedStyle(el).cursor);
+  const cursors: Record<string, string> = {};
+  await page.goto("/import");
+  const products = page.getByRole("region", { name: "Import products" });
+  await expect(products.getByLabel("Choose a CSV file")).toBeEnabled();
+  cursors["a file to choose"] = await cursorOf(products.getByLabel("Choose a CSV file"));
+  cursors["a button"] = await cursorOf(products.getByRole("button", { name: "Download a template" }));
+  cursors["a disabled button"] = await cursorOf(products.getByRole("button", { name: "Import", exact: true }));
+  await page.goto("/quotes/new");
+  cursors["a select"] = await cursorOf(page.getByLabel("Reseller", { exact: true }));
+  await page.goto("/settings");
+  const monday = page.getByRole("group", { name: "Delivery days" }).getByLabel("Mon");
+  cursors["a checkbox"] = await cursorOf(monday);
+  cursors["its label"] = await cursorOf(monday.locator(".."));
+  expect(cursors).toEqual({
+    "a file to choose": "pointer",
+    "a button": "pointer",
+    "a disabled button": "not-allowed",
+    "a select": "pointer",
+    "a checkbox": "pointer",
+    "its label": "pointer",
+  });
+});

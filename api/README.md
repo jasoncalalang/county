@@ -17,6 +17,9 @@ export COUNTY_PUBLIC_URL=http://localhost:3000
 ./gradlew quarkusDev
 ```
 
+Online payments are off without a sealing key. To try them, also set `COUNTY_SECRETS_KEY="$(openssl rand -base64 32)"`, and keep it: another key does
+not open what this one sealed.
+
 Google OIDC verifies ID tokens and their audience. Owner calls use `Authorization:
 Bearer <Google ID token>`. There is no development authentication bypass in production
 code. Tests use Quarkus test-security annotations; this does not verify a live Google
@@ -80,7 +83,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 54 operations are `MEMBER` (the owner or a staff member of the business); 62 are `OWNER` only (the 11 before staff,
+verified token; 54 operations are `MEMBER` (the owner or a staff member of the business); 65 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -93,7 +96,8 @@ variants: `POST /products/{id}/variants` and `PUT /products/{id}/variants/{varia
 `POST /products/{id}/lot-tracking/start` and `/stop` and `PUT /lots/{lotId}`, three of recipes: `POST /products/not-for-sale`, and `PUT` and
 `DELETE /products/{id}/variants/{variantId}/recipe`, and the eleven of purchasing: `GET` and `POST /suppliers`, `PUT /suppliers/{id}`,
 `GET /suppliers/{id}/last-lines`, `GET` and `POST /purchase-orders`, `GET` and `PUT /purchase-orders/{id}`, and `POST` on that path's `/order`, `/close` and `/cancel`, the four of branches: `POST /branches`, `PUT /branches/{id}`, `POST /branches/{id}/close` and
-`PUT /resellers/{id}/branch`, and the void of a payment: `POST /payments/{id}/void`). A caller
+`PUT /resellers/{id}/branch`, the void of a payment: `POST /payments/{id}/void`, and the three of online payments: `GET`, `PUT` and
+`DELETE /settings/online-payments`). A caller
 with no business is `404` on a `MEMBER` or `OWNER` operation, a staff member on an `OWNER` operation is `403` ("Only the owner can do this"), and another tenant's rows are `404`. `GET /me`
 carries `role` (`owner`, `staff` or null before set-up). `POST /tenants` is `409` for a caller who already belongs to a business,
 as owner or as staff. The owner is `business.owner_user_id`; staff are `staff_member` rows (V12, one business per user).
@@ -121,13 +125,13 @@ it, or delete the `staff_member` rows first. Neither rollback starts, and H3 doe
 were built without `quarkus.flyway.ignore-future-migrations`, so they refuse this schema (Flyway refuses the migrations it does not
 have) and the chart's `maxUnavailable: 0` keeps the newer pod serving. Do not force one with `QUARKUS_FLYWAY_IGNORE_FUTURE_MIGRATIONS`.
 
-Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 50 kinds of change
+Audit log (PI6, ADR 0022; V15 `audit_entry` and `audit_change`): who changed what in a business, and when. 52 kinds of change
 are recorded (`Audit.Action`: a product's or a price tier's creation and edit, a tier price set or cleared, a reseller's tier,
 creation, edit, block, unblock, link reissue and delivery days, the settings and the ordering hours, the cut-off by day, a day
 without delivery added or removed, a staff invitation, its cancellation, a join and a removal, a quote's creation, send and
 cancel, the creation and edit of a unit, a selling unit and a variant, the start and the stop of a product's stock tracking and of its lot
 tracking, a variant's reorder point, the saving and the removal of a recipe, the creation and edit of a supplier, the creation, edit, ordering, closing and cancelling of a
-purchase order, the creation, edit and closing of a branch and the move of a reseller to another, and the correction of a lot, whose entry always has the lot's code and date before and after, equal or not, since it
+purchase order, the creation, edit and closing of a branch and the move of a reseller to another, the connecting and disconnecting of a PayMongo account, whose entry has its mode and nothing else of it, and the correction of a lot, whose entry always has the lot's code and date before and after, equal or not, since it
 names only the variant), each with the actor's user id, the time and, where values changed,
 one row per field with its value before and after as text (at most 80 characters). A call that changes nothing records nothing.
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
@@ -714,6 +718,23 @@ stays applied: it is not credit. `paidAt` is the time of the mark, and null for 
 `mark-paid`, and `paid` in the body of a delivery, go with playbook item PI16-F1; the delivery itself stays.
 Deploy note: V30 and V31 only add, so the previous release starts on them and ignores what it does not know; see "Rolling back from the payments release" in `deploy/README.md`.
 
+Online payments (PI17 PR A, ADR 0027; V32 `payment_connection`): the owner connects the business's own PayMongo account. Nothing is paid through it yet:
+that is PR B. The three operations are `OWNER` only, in `OwnerOnlinePaymentResource`, and each answers `OnlinePaymentsView {available, state, connectedAt}`. No answer has a key or any part of one.
+`state` is `none`, `test` (no money moves), `live`, or `unreadable` when a stored value does not open. `available` is false when this deployment has no sealing key.
+- `GET /settings/online-payments`.
+- `PUT /settings/online-payments` `{secretKey}`: a key that starts with `sk_test_` or `sk_live_`. county registers an endpoint of its own with it
+  (`POST /v1/webhooks`, the one event `checkout_session.payment.paid`, at `<public url>/api/webhooks/paymongo/<hook>`, the hook being random), then stores the key and what the endpoint signs with, both sealed.
+  The account before ends in the same transaction and its key is erased. The key already stored registers nothing, unless a stored value no longer opens. 422 on `secretKey` for what
+  is no secret key, or for one PayMongo does not accept; 503 when PayMongo does not answer as it should, and with no sealing key. Nothing is stored then. If PayMongo registered the endpoint and its answer was lost, the endpoint stays
+  there unused (see `deploy/README.md`).
+- `DELETE /settings/online-payments`: the account ends and its key is erased; 200 also when there was none. What its endpoint signs with is kept. PayMongo is not called.
+
+`paymongo/PayMongoClient` is the only code that calls PayMongo: 3 seconds to connect, 8 for the whole answer, at most 1 MiB of it, and no redirect is followed. What calls it has no transaction, so no lock
+and no connection to the database is held meanwhile. `SecretBox` seals with AES-256-GCM under `COUNTY_SECRETS_KEY`, for one business, one hook and one purpose, so a value copied elsewhere does not open. A start fails when
+that key, or `COUNTY_SECRETS_KEY_PREVIOUS`, is not 32 bytes in base64. Otherwise the start seals again under the current key what the one before sealed, and logs how many. That line is from `persistence/OnlineLog`, the only class that logs:
+its methods take only numbers and enums, and `NoLoggingTest` keeps every other source without a logger. In the code a key is a `Secret`, which prints as `[secret]`; only `SecretBox` and `PayMongoClient` read its text.
+The tests run against `FakePayMongo`, on this machine, and nothing here has been tried with a real account.
+
 Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the
 file: the dashboard reads the CSV and sends typed rows. `POST /imports/products` and `POST /imports/resellers`, both `OWNER` only, in
 `OwnerImportResource`, take `{idempotencyKey, rows}` with 1 to 500 rows, each row the body of a single create (`Inputs.Product`,
@@ -810,6 +831,8 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   A reseller's `payment`, `payment_allocation` and `payment_void` rows are written only under that reseller's lock, for writing, and are
   not lock targets. Recording a payment then holds the orders of its split, shared, by ascending id; a void holds no order, and using credit holds its one order, shared. None takes
   the business, a product or a stock level (PI16, ADR 0026).
+  A business's `payment_connection` rows are written only under the business, for writing, which connecting and disconnecting a PayMongo account and, at a start, sealing again
+  take alone, as a save of the settings does; they are not lock targets. No lock and no transaction is held during a call to PayMongo (PI17, ADR 0027).
 - Added lock targets (ADR 0015 in county-architecture): a row outside those four is
   locked only after every one of the four the workflow takes, and added targets are
   taken in this order. Add a line here in the PR that adds a target.

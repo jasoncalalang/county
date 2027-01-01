@@ -46,11 +46,12 @@ commit SHA and `publicUrl` starts with `https://`.
 | `postgres.image` | `postgres:17` pinned by digest | |
 | `postgres.storageClass`, `postgres.size` | `longhorn`, `10Gi` | A2 |
 | `secrets.google`, `secrets.postgres`, `secrets.web` | `county-google`, `county-postgres`, `county-web` | names of Secrets that already exist |
+| `secrets.payments` | empty | the name of the Secret with the sealing key of online payments; empty: they are off (below) |
 | `networkPolicy.enabled`, `networkPolicy.ingressNamespace` | `true`, `ingress-nginx` | |
 
 Environment variable names follow what the code reads today, not the `QUARKUS_*` and `API_INTERNAL_URL`
 names in the spec's tables: api `COUNTY_JDBC_URL`, `COUNTY_DB_USER`, `COUNTY_DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
-`COUNTY_PUBLIC_URL`; web `COUNTY_API_URL`, `AUTH_URL`, `AUTH_TRUST_HOST`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`,
+`COUNTY_PUBLIC_URL`, and with `secrets.payments` `COUNTY_SECRETS_KEY` and `COUNTY_SECRETS_KEY_PREVIOUS`; web `COUNTY_API_URL`, `AUTH_URL`, `AUTH_TRUST_HOST`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`,
 `AUTH_GOOGLE_SECRET`, `PORT`, `HOSTNAME`. The root path, the `/q` path and Flyway are already in
 `application.properties`.
 
@@ -337,6 +338,44 @@ Orders and the files are of every branch at once. An open dashboard of the third
 
 If a dashboard of the second release is still open with the first one's API, its branch screens find nothing and it shows one branch: reload it.
 Keep `V28__branch_keys.sql` unchanged on `main` after a rollback.
+
+### Online payments
+
+An owner can connect the business's PayMongo account once the API has a sealing key. Without one it starts as before and says that online payments are not available.
+**Leave `secrets.payments` empty until the release that takes PayMongo's events (PI17 PR B) serves.** This release registers an endpoint at PayMongo that it does not answer yet, and PayMongo switches off one that goes on failing.
+
+Make the Secret, set `secrets.payments: county-payments` in the values of the deployment, and release:
+
+```bash
+kubectl -n county-demo create secret generic county-payments \
+  --from-literal=COUNTY_SECRETS_KEY="$(openssl rand -base64 32)"
+```
+
+- **Keep a copy of the key outside the cluster.** A backup of the database opens only with it. If it is lost, each business reads "unreadable" and its owner connects again; no payment is lost.
+- A key that is not 32 bytes in base64 stops the start, and the log names the variable. The pod before goes on serving.
+- The API calls `api.paymongo.com` on 443. The chart has no egress policy, and a `NetworkPolicy` cannot name a host, so none is added.
+
+Change the key in this order. The old key has to stay until nothing needs it:
+
+```bash
+OLD="$(kubectl -n county-demo get secret county-payments -o jsonpath='{.data.COUNTY_SECRETS_KEY}' | base64 -d)"
+kubectl -n county-demo create secret generic county-payments \
+  --from-literal=COUNTY_SECRETS_KEY="$(openssl rand -base64 32)" \
+  --from-literal=COUNTY_SECRETS_KEY_PREVIOUS="$OLD" --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n county-demo rollout restart deployment/county-api
+kubectl -n county-demo logs deploy/county-api | grep "Online payments:"
+```
+
+1. Each start seals again under the new key what the old one sealed, and logs "Online payments: N stored secrets were sealed again under the current key, M did not open".
+2. While the pods change over, the old one cannot open what the new one sealed, and can still seal under the old key. So restart once more with both keys.
+3. Only when a start says that 0 were sealed again, make the Secret again without `COUNTY_SECRETS_KEY_PREVIOUS`, with the same `COUNTY_SECRETS_KEY`, and restart. What "did not open" was sealed under a key that is in neither variable.
+
+**Endpoints left at PayMongo.** Each connecting registers one, and county deletes none: a replaced key, or an answer that was lost, leaves one that county no longer uses. The one in use is the one registered last to
+`<publicUrl>/api/webhooks/paymongo/...`. An older one may be deleted in PayMongo's dashboard. When it is not clear which is which, or the one in use was deleted, delete them all, disconnect, and connect again.
+
+**Rolling back to the release before.** `V32__online_payment_connections.sql` adds one table, which that release ignores. No statement is needed, before the rollback or after rolling forward: accounts stay connected, and can be seen and
+changed again once this release is back. A change of the key waits until then. V32 takes `business` against whoever writes it until it is done, which is short, but it first waits for every open transaction that wrote the row, and placements and saves queue behind it.
+Keep `V32__online_payment_connections.sql` unchanged on `main` after a rollback.
 
 ### Rolling back from the payments release
 

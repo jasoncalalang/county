@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 /**
  * PayMongo for the whole suite, on a free port of this machine, so that no test ever calls the real
@@ -67,6 +68,8 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   private final Map<String, String> secrets = new ConcurrentHashMap<>();
   /** What making a session was answered, by the key of the request, as PayMongo keeps it. */
   private final Map<String, Reply> made = new ConcurrentHashMap<>();
+  /** The status of every session it made, by its id. */
+  private final Map<String, String> statuses = new ConcurrentHashMap<>();
   /** What the calls wait for, by the key they came with. */
   private final Map<String, CountDownLatch> holds = new ConcurrentHashMap<>();
   private final AtomicInteger sessions = new AtomicInteger();
@@ -223,6 +226,16 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     }
   }
 
+  /** Does this whenever it has made a session, before it answers. */
+  public void onceMade(Runnable work) {
+    next =
+        (exchange, call) -> {
+          var reply = usually(call);
+          if (call.operation().equals("POST /v2/checkout_sessions")) work.run();
+          send(exchange, reply.status(), reply.json());
+        };
+  }
+
   /** Has the calls with this key wait, until the latch is counted down. */
   public CountDownLatch holds(String key) {
     var held = new CountDownLatch(1);
@@ -274,13 +287,32 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
       case "POST /v1/webhooks" -> endpoint(call);
       case "POST /v2/checkout_sessions" ->
           made.computeIfAbsent(call.idempotencyKey(), key -> session());
-      default -> new Reply(404, "{\"errors\":[{\"code\":\"resource_not_found\"}]}");
+      default -> ofSession(call);
     };
+  }
+
+  private static final Pattern EXPIRY =
+      Pattern.compile("POST /v1/checkout_sessions/(\\w+)/expire");
+
+  /** What is asked of a session by its id; whose key asks is no matter. */
+  private Reply ofSession(Call call) {
+    var expiry = EXPIRY.matcher(call.operation());
+    if (!expiry.matches() || !statuses.containsKey(expiry.group(1)))
+      return new Reply(404, "{\"errors\":[{\"code\":\"resource_not_found\"}]}");
+    return expired(expiry.group(1));
+  }
+
+  /** Only one that waits for its payment expires; of any other PayMongo refuses it. */
+  private Reply expired(String id) {
+    if (!statuses.replace(id, "active", "expired"))
+      return new Reply(400, "{\"errors\":[{\"detail\":\"words of PayMongo\"}]}");
+    return new Reply(200, Sessions.read(Sessions.session(id, "\"expired\"")));
   }
 
   /** A new session that waits for its payment. */
   private Reply session() {
     String id = "cs_fake" + sessions.incrementAndGet();
+    statuses.put(id, "active");
     return new Reply(
         200,
         """

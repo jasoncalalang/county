@@ -1,8 +1,10 @@
 package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.agroal.api.AgroalDataSource;
@@ -24,10 +26,11 @@ import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 
-/** A reseller presses Pay on their order (plan PI17, B-P1). */
+/** A reseller presses Pay on their order (plan PI17, B-P1 and B-P3). */
 @QuarkusTest
 class OnlineCheckoutApiTest {
   private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");
+  private static final String MAKE = "POST /v2/checkout_sessions";
 
   FakePayMongo payMongo;
   @Inject AgroalDataSource source;
@@ -81,7 +84,7 @@ class OnlineCheckoutApiTest {
 
     assertEquals(1, payMongo.calls().size(), payMongo.calls().toString());
     var call = payMongo.calls().getFirst();
-    assertEquals("POST /v2/checkout_sessions", call.operation());
+    assertEquals(MAKE, call.operation());
     assertEquals(OnlineApi.testKey('p'), call.key());
     String back = publicUrl + "/order/payment-return";
     assertEquals(
@@ -132,5 +135,91 @@ class OnlineCheckoutApiTest {
     assertEquals(3, List.of(first, second, bens).stream().distinct().count());
     assertEquals(first, OnlineApi.paidAt(s.rosa().token(), s.rosa().placed()));
     assertEquals(3, payMongo.calls().size());
+  }
+
+  private List<String> operations() {
+    return payMongo.calls().stream().map(FakePayMongo.Call::operation).toList();
+  }
+
+  /** The amounts PayMongo was asked to make a session for, in centavos. */
+  private List<Integer> amounts() {
+    return payMongo.calls().stream()
+        .filter(call -> call.operation().equals(MAKE))
+        .map(call -> new JsonPath(call.body()).getInt("data.attributes.line_items[0].amount"))
+        .toList();
+  }
+
+  // B-P3a, T16
+  @Test
+  @TestSecurity(
+      user = "online-pay-less",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-less")})
+  void anOrderThatOwesAnotherAmountHasItsSessionExpiredAndAnotherMade() throws SQLException {
+    var rosa = shop("online-pay-less").rosa();
+    String old = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    PaymentApi.recorded(rosa.id(), "400", PaymentApi.line(rosa.thousand(), "400"));
+    clock.pin(AT.plusSeconds(5));
+
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    assertNotEquals(old, address);
+    var stored = sessions(rosa.thousand());
+    assertEquals(List.of("expired", "open"), stored.stream().map(s -> s.get("state")).toList());
+    assertEquals(AT.plusSeconds(5), AuditRows.instant(stored.getFirst().get("closed_at")));
+    assertEquals("600.00", stored.getLast().get("amount").toString());
+    assertEquals(address, stored.getLast().get("checkout_url"));
+    assertEquals(
+        List.of(
+            MAKE,
+            "POST /v1/checkout_sessions/" + stored.getFirst().get("provider_id") + "/expire",
+            MAKE),
+        operations());
+    assertEquals(OnlineApi.testKey('p'), payMongo.calls().get(1).key());
+    assertEquals(List.of(100_000, 60_000), amounts());
+    assertEquals(address, OnlineApi.paidAt(rosa.token(), rosa.thousand()));
+    assertEquals(3, payMongo.calls().size());
+  }
+
+  // B-P3a: the request repeated is the same one, whatever the order owes by now.
+  @Test
+  @TestSecurity(
+      user = "online-pay-lost-less",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-lost-less")})
+  void aLostAnswerIsAskedForAgainForTheOldAmountAndThatSessionIsExpired() throws SQLException {
+    var rosa = shop("online-pay-lost-less").rosa();
+    payMongo.losesItsAnswers();
+    OnlineApi.pay(rosa.token(), rosa.thousand()).then().statusCode(503);
+    payMongo.answersAgain();
+    PaymentApi.recorded(rosa.id(), "400", PaymentApi.line(rosa.thousand(), "400"));
+    clock.pin(AT.plusSeconds(31));
+
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    assertEquals(List.of(100_000, 100_000, 60_000), amounts());
+    var calls = payMongo.calls();
+    assertEquals(4, calls.size());
+    assertEquals(calls.get(0), calls.get(1));
+    assertNotEquals(calls.get(0).idempotencyKey(), calls.get(3).idempotencyKey());
+    var stored = sessions(rosa.thousand());
+    assertEquals(List.of("expired", "open"), stored.stream().map(s -> s.get("state")).toList());
+    assertEquals(address, stored.getLast().get("checkout_url"));
+  }
+
+  // T15: one press holds a worker for a few calls at most.
+  @Test
+  @TestSecurity(
+      user = "online-pay-moving",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-moving")})
+  void aPressCallsPayMongoFourTimesAtMost() throws SQLException {
+    var rosa = shop("online-pay-moving").rosa();
+    payMongo.onceMade(
+        () -> PaymentApi.recorded(rosa.id(), "1", PaymentApi.line(rosa.thousand(), "1")));
+    OnlineApi.pay(rosa.token(), rosa.thousand())
+        .then()
+        .statusCode(409)
+        .body("detail", containsString("is in progress"));
+    assertEquals(List.of(100_000, 99_900), amounts());
+    assertEquals(4, payMongo.calls().size());
   }
 }

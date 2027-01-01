@@ -9510,6 +9510,10 @@ test("payments page: the money of a cancelled order is credit, Use credit puts i
   await expect(balance).toContainText("₱1,840.00 owed for deliveries · ₱320.00 credit");
   await expect(rows.first()).toContainText("₱320.00 for order #3, cancelled");
   await expect(owing.getByRole("button", { name: "Use credit" })).toHaveCount(2);
+  // It acts at once, so its name says which order the money goes on.
+  for (const number of [1, 2]) {
+    await expect(owing.nth(number - 1).getByRole("button", { name: `Use credit on order #${number}`, exact: true })).toHaveText("Use credit");
+  }
   await shot(page, "payments-credit");
   const sent = changesSent(page);
   await owing.nth(1).getByRole("button", { name: "Use credit" }).click();

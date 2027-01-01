@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,6 +16,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -130,7 +133,7 @@ class EmailRoundApiTest {
       long rosa = s.rosa().id();
       long order = s.rosa().placed();
       long quote = NotificationFixtures.sentQuote(c, s, rosa, 7);
-      var expected = new java.util.ArrayList<Letter>();
+      var expected = new ArrayList<Letter>();
       for (Kind kind : Kind.values()) {
         boolean answered = kind == Kind.QUOTE_ACCEPTED || kind == Kind.QUOTE_DECLINED;
         boolean ordered = kind != Kind.QUOTE_DECLINED;
@@ -198,6 +201,82 @@ class EmailRoundApiTest {
 
       assertEquals(1, letters(address).size());
       assertEquals(1, mailbox.getTotalMessagesSent());
+    }
+  }
+
+  // B-F3, T9: what was to go waits behind a slow server, and the world goes on.
+  @Test
+  void whoWasRemovedOrTurnedItOffMeanwhileIsSentNothing() throws SQLException {
+    String owner = someone();
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      long removed = EmailFixtures.staff(c, s, someone(), AT);
+      long off = EmailFixtures.staff(c, s, someone(), AT);
+      long again = EmailFixtures.staff(c, s, someone(), AT);
+      for (long user : List.of(removed, off, again)) {
+        NotificationFixtures.wantsEmail(c, s.tenant(), user, AT.minusSeconds(2));
+        EmailFixtures.pending(c, s, user, AT);
+      }
+      EmailFixtures.pending(c, s, EmailFixtures.owner(c, s, owner, AT), AT);
+      EmailFixtures.removed(c, removed);
+      TestSql.execute(c, "UPDATE notification_setting SET email = false WHERE user_id = ?", off);
+      EmailFixtures.joined(c, again, AT.minusSeconds(1));
+
+      assertEquals(0, round.run());
+
+      assertEquals(1, mailbox.getTotalMessagesSent());
+      assertEquals(1, letters(owner).size());
+      assertEquals(List.of("skipped", "skipped", "skipped", "sent"), states(c, s));
+    }
+  }
+
+  // B-A1, T6
+  @Test
+  void anAddressThatIsNotOneNeverReachesTheMailer() throws SQLException {
+    String owner = someone();
+    String[] stored = {
+      null,
+      "",
+      "a b@example.test",
+      "a@b@example.test",
+      "a@example.test\r\nBcc: x@example.test",
+      "a@example.test\n",
+      "Rosa <a@example.test>"
+    };
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      for (String address : stored) {
+        long staff = EmailFixtures.staff(c, s, address, AT);
+        NotificationFixtures.wantsEmail(c, s.tenant(), staff, AT);
+      }
+      NotificationFixtures.placements(c, s, 1, AT);
+      assertEquals(0, assertDoesNotThrow(round::run));
+      assertEquals(0, mailbox.getTotalMessagesSent());
+      assertEquals(Collections.nCopies(stored.length, "skipped"), states(c, s));
+
+      EmailFixtures.owner(c, s, owner, AT);
+      NotificationFixtures.placements(c, s, 1, AT);
+      assertEquals(0, round.run());
+      assertEquals(1, mailbox.getTotalMessagesSent());
+      assertEquals(1, letters(owner).size());
+    }
+  }
+
+  // B-A1: nothing of the business or the member is in it.
+  @Test
+  void everyMailIsFromTheConfiguredAddressAndNothingElse() throws SQLException {
+    String owner = someone();
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      EmailFixtures.owner(c, s, owner, AT);
+      NotificationFixtures.placements(c, s, 1, AT);
+
+      assertEquals(0, round.run());
+
+      var mail = mailbox.getMailMessagesSentTo(owner).getFirst();
+      assertEquals("county@example.test", mail.getFrom());
+      assertEquals(null, mail.getBounceAddress());
+      assertEquals(List.of(owner), mail.getTo());
     }
   }
 

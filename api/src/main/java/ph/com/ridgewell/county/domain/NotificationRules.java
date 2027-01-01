@@ -40,6 +40,11 @@ public final class NotificationRules {
     PAID_ONLINE
   }
 
+  /** Whether a stored address is one that an email can be handed to a mail server for. */
+  public static boolean mailable(String address) {
+    throw new UnsupportedOperationException();
+  }
+
   /** The earliest event a list at this moment still shows. */
   public static Instant shownSince(Instant now) {
     return now.minus(SHOWN);

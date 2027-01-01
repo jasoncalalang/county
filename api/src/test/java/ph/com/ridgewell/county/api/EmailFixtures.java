@@ -62,6 +62,21 @@ final class EmailFixtures {
     TestSql.execute(c, "DELETE FROM staff_member WHERE user_id = ?", user);
   }
 
+  /** An order was placed at this moment, and an email of it waits for this member; the email's id. */
+  static long pending(Connection c, PaymentShop s, long user, Instant at) throws SQLException {
+    long event = NotificationFixtures.placements(c, s, 1, at).getFirst();
+    TestSql.execute(c, "UPDATE notification SET dispatched_at = at WHERE id = ?", event);
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "INSERT INTO email_delivery(tenant_id,notification_id,user_id,state,tries,not_before)"
+                + " VALUES (?,?,?,'pending',0,?) RETURNING id",
+            s.tenant(),
+            event,
+            user,
+            Timestamp.from(at)));
+  }
+
   /** How many of the notifications of a business wait to be seen to. */
   static long waiting(Connection c, long tenant) throws SQLException {
     return (Long)

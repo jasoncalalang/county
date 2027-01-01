@@ -34,7 +34,10 @@ public final class NotificationRules {
    */
   private static final Duration EMAIL_STALE = Duration.ofMinutes(10);
 
-  /** So long the mail server has to take one email, from the first word to the last. */
+  /**
+   * So long the mail server has to take one email, from the first word to the last. Then it is hung
+   * up on, whatever it was saying.
+   */
   public static final Duration MAIL_DEADLINE = Duration.ofSeconds(10);
 
   /** One @, and around it no space, no character that is not seen and none that ends an address. */

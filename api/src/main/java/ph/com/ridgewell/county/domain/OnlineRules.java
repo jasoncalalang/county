@@ -21,6 +21,9 @@ public final class OnlineRules {
   /** Most an answer of PayMongo's may hold, in bytes. */
   public static final int ANSWER_MAX = 1_048_576;
 
+  /** So much later than county's clock an event may say it was signed. An old one is no matter. */
+  public static final Duration AHEAD = Duration.ofMinutes(5);
+
   private static final Pattern TEST_KEY = Pattern.compile("sk_test_[A-Za-z0-9]{8,}");
   private static final Pattern LIVE_KEY = Pattern.compile("sk_live_[A-Za-z0-9]{8,}");
   private static final Pattern PUBLIC_KEY = Pattern.compile("pk_.*");

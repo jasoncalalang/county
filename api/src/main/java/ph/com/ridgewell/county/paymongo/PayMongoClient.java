@@ -29,11 +29,7 @@ import ph.com.ridgewell.county.paymongo.ProviderFailure.Kind;
  */
 @ApplicationScoped
 public class PayMongoClient {
-  /** The one event county asks for: a checkout session was paid. */
-  private static final String PAID = "checkout_session.payment.paid";
-
   private static final Duration CONNECT = Duration.ofSeconds(3);
-  private static final Pattern ID = Pattern.compile("[A-Za-z0-9_]{1,60}");
   private static final Pattern SECRET = Pattern.compile("\\S+");
 
   private final HttpClient http =
@@ -67,9 +63,9 @@ public class PayMongoClient {
         post(
             key,
             "/v1/webhooks",
-            Map.of("data", Map.of("attributes", Map.of("url", url, "events", List.of(PAID)))));
+            Map.of("data", Map.of("attributes", Map.of("url", url, "events", List.of(PayMongoJson.PAID)))));
     return new Webhook(
-        text(endpoint, "/data/id", ID),
+        text(endpoint, "/data/id", PayMongoJson.ID),
         new Secret(text(endpoint, "/data/attributes/secret_key", SECRET)));
   }
 

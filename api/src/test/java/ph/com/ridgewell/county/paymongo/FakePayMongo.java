@@ -37,8 +37,14 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     }
   }
 
+  /** How a call is answered once it was read. */
+  private interface Answer {
+    void to(HttpExchange exchange) throws IOException;
+  }
+
   private final List<Call> calls = new CopyOnWriteArrayList<>();
   private final List<String> issued = new CopyOnWriteArrayList<>();
+  private volatile Answer next = this::endpoint;
   private ExecutorService pool;
   private HttpServer server;
 
@@ -75,9 +81,15 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     if (pool != null) pool.shutdownNow();
   }
 
-  /** Forgets every call. */
+  /** Forgets every call, and answers as PayMongo does when all is well. */
   public void reset() {
     calls.clear();
+    next = this::endpoint;
+  }
+
+  /** Answers every call from now on with this. */
+  public void answers(int status, String json) {
+    next = exchange -> send(exchange, status, json);
   }
 
   /** What came since the last {@link #reset()}, in order. */
@@ -98,7 +110,7 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
               exchange.getRequestURI().toString(),
               exchange.getRequestHeaders().getFirst("Authorization"),
               new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
-      send(exchange, 200, endpoint());
+      next.to(exchange);
     }
   }
 
@@ -110,11 +122,14 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   }
 
   /** A new endpoint, as the answer to {@code POST /v1/webhooks}, with a signing secret of its own. */
-  private String endpoint() {
+  private void endpoint(HttpExchange exchange) throws IOException {
     issued.add("whsk_" + Base64.getUrlEncoder().withoutPadding().encodeToString(random(18)));
-    return """
+    send(
+        exchange,
+        200,
+        """
         {"data":{"id":"hook_%d","type":"webhook","attributes":{"secret_key":"%s","status":"enabled"}}}
         """
-        .formatted(issued.size(), issued.getLast());
+            .formatted(issued.size(), issued.getLast()));
   }
 }

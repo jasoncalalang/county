@@ -473,4 +473,19 @@ class NulCharacterApiTest {
     }
     refused(PaymentApi.voided(payment, "\"x" + NUL + "y\""), "reason");
   }
+
+  // Plan PI17, A-V1. The form of a key has no place for it, so the form is what refuses it.
+  @Test
+  @TestSecurity(
+      user = "nul-online",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "nul-online")})
+  void aPayMongoKeyWithANulCharacterIsRefusedOnTheKey() {
+    business();
+    OnlineApi.connect(OnlineApi.testKey('n') + NUL)
+        .then()
+        .statusCode(422)
+        .contentType("application/problem+json")
+        .body("errors", hasKey("secretKey"));
+  }
 }

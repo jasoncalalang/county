@@ -35,6 +35,8 @@ import ph.com.ridgewell.county.paymongo.ShortDeadline;
 class OnlineCheckoutFailureTest {
   private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");
   private static final String NOT_NOW = "Online payment is not available right now";
+  private static final String IN_PROGRESS =
+      "A payment for this order is in progress. Try again in a few minutes.";
 
   /** The deadline and what the rest of a request may take, well under the fake's stall. */
   private static final Duration LONGEST = ShortDeadline.DEADLINE.plusSeconds(3);
@@ -194,6 +196,80 @@ class OnlineCheckoutFailureTest {
     } finally {
       pool.shutdownNow();
     }
+  }
+
+  private void after(Duration time) {
+    clock.pin(AT.plus(time));
+  }
+
+  /** The keys of the calls that had PayMongo make a session, in order. */
+  private List<String> keys() {
+    return payMongo.calls().stream()
+        .filter(call -> call.operation().equals("POST /v2/checkout_sessions"))
+        .map(FakePayMongo.Call::idempotencyKey)
+        .toList();
+  }
+
+  // B-P2c, T16
+  @Test
+  @TestSecurity(
+      user = "online-pay-lost",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-lost")})
+  void aLostAnswerIsAskedForAgainWithTheSameKeyOnceHalfAMinuteHasPassed() throws SQLException {
+    var rosa = connected("online-pay-lost").rosa();
+    payMongo.losesItsAnswers();
+    refused(503, NOT_NOW, OnlineApi.pay(rosa.token(), rosa.thousand()));
+    payMongo.answersAgain();
+
+    for (int seconds : List.of(0, 1, 29)) {
+      after(Duration.ofSeconds(seconds));
+      refused(409, IN_PROGRESS, OnlineApi.pay(rosa.token(), rosa.thousand()));
+    }
+    assertEquals(1, payMongo.calls().size());
+
+    after(Duration.ofSeconds(30));
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    assertEquals(2, payMongo.calls().size());
+    assertEquals(
+        payMongo.calls().getFirst(), payMongo.calls().getLast(), "the same key, amount and page");
+    var stored = sessions(rosa.thousand());
+    assertEquals(1, stored.size());
+    assertEquals("open", stored.getFirst().get("state"));
+    assertEquals(address, stored.getFirst().get("checkout_url"));
+    assertEquals(
+        AT.plusSeconds(30), AuditRows.instant(stored.getFirst().get("called_at")));
+  }
+
+  // B-P2c: PayMongo keeps a key for 24 hours, and then would make a second session by it.
+  @Test
+  @TestSecurity(
+      user = "online-pay-given-up",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-given-up")})
+  void aSessionWhoseMakingWasNeverAnsweredIsGivenUpAfter23Hours() throws SQLException {
+    var rosa = connected("online-pay-given-up").rosa();
+    payMongo.losesItsAnswers();
+    refused(503, NOT_NOW, OnlineApi.pay(rosa.token(), rosa.thousand()));
+    after(Duration.ofHours(23));
+    refused(503, NOT_NOW, OnlineApi.pay(rosa.token(), rosa.thousand()));
+    assertEquals(1, keys().stream().distinct().count());
+    assertEquals(1, sessions(rosa.thousand()).size());
+
+    payMongo.answersAgain();
+    after(Duration.ofHours(23).plusSeconds(30));
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    assertEquals(3, keys().size());
+    assertEquals(2, keys().stream().distinct().count());
+    var stored = sessions(rosa.thousand());
+    assertEquals(2, stored.size());
+    var given = stored.getFirst();
+    assertEquals("abandoned", given.get("state"));
+    assertNull(given.get("checkout_url"));
+    assertEquals(
+        AT.plus(Duration.ofHours(23)).plusSeconds(30), AuditRows.instant(given.get("closed_at")));
+    assertEquals("open", stored.getLast().get("state"));
+    assertEquals(address, stored.getLast().get("checkout_url"));
   }
 
   /** What PayMongo answers to the making of a session, with these two as JSON. */

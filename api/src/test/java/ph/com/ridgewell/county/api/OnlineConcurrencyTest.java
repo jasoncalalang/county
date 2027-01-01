@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -17,7 +18,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 
-/** Requests of one business that connect or disconnect at the same moment (plan PI17, A-K1, A-K2). */
+/**
+ * Requests of one business that connect, disconnect or pay at the same moment (plan PI17, A-K1,
+ * A-K2, B-P2c).
+ */
 @QuarkusTest
 class OnlineConcurrencyTest {
   FakePayMongo payMongo;
@@ -90,6 +94,41 @@ class OnlineConcurrencyTest {
           stored.stream().allMatch(each -> each.get("ended_at") != null),
           "A connection is still in use after a disconnect that answered none");
       assertTrue(stored.stream().allMatch(each -> each.get("key_sealed") == null));
+    }
+  }
+
+  /** Behind a holder of the reseller, as every press is (B-P2c, T16). */
+  @Test
+  @TestSecurity(
+      user = "online-pay-at-once",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-at-once")})
+  void twoPressesAtOnceMakeOneSession() throws Exception {
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-pay-at-once");
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    payMongo.reset();
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            holder ->
+                TestSql.rows(holder, "SELECT id FROM reseller WHERE id = ? FOR UPDATE", rosa.id()),
+            true,
+            List.of(
+                () -> OnlineApi.pay(rosa.token(), rosa.thousand()),
+                () -> OnlineApi.pay(rosa.token(), rosa.thousand())));
+    assertEquals(1, payMongo.calls().size(), payMongo.calls().toString());
+    try (Connection c = source.getConnection()) {
+      var stored = OnlineFixtures.sessions(c, rosa.thousand());
+      assertEquals(1, stored.size());
+      for (var answer : answers)
+        if (answer.statusCode() == 200)
+          assertEquals(stored.getFirst().get("checkout_url"), answer.path("checkoutUrl"));
+        else answer.then().statusCode(409).body("detail", containsString("is in progress"));
+      assertTrue(answers.stream().anyMatch(answer -> answer.statusCode() == 200));
     }
   }
 

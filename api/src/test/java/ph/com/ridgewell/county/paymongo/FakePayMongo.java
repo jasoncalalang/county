@@ -144,6 +144,20 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
         };
   }
 
+  /** Does what it is asked from now on, and closes every connection without an answer. */
+  public void losesItsAnswers() {
+    next =
+        (exchange, call) -> {
+          usually(call);
+          exchange.close();
+        };
+  }
+
+  /** Answers as it does when all is well, and remembers what it was asked before. */
+  public void answersAgain() {
+    next = this::usual;
+  }
+
   /** Closes every connection from now on without an answer. */
   public void hangsUp() {
     next = (exchange, call) -> exchange.close();
@@ -213,14 +227,17 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   /** As PayMongo answers when all is well. */
   private void usual(HttpExchange exchange, Call call) throws IOException {
-    var reply =
-        switch (call.operation()) {
-          case "POST /v1/webhooks" -> endpoint();
-          case "POST /v2/checkout_sessions" ->
-              made.computeIfAbsent(call.idempotencyKey(), key -> session());
-          default -> new Reply(404, "{\"errors\":[{\"code\":\"resource_not_found\"}]}");
-        };
+    var reply = usually(call);
     send(exchange, reply.status(), reply.json());
+  }
+
+  private Reply usually(Call call) {
+    return switch (call.operation()) {
+      case "POST /v1/webhooks" -> endpoint();
+      case "POST /v2/checkout_sessions" ->
+          made.computeIfAbsent(call.idempotencyKey(), key -> session());
+      default -> new Reply(404, "{\"errors\":[{\"code\":\"resource_not_found\"}]}");
+    };
   }
 
   /** A new session that waits for its payment. */

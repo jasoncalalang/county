@@ -70,10 +70,12 @@ class PaymentApiTest {
     sent.put("recordedByName", "\"Somebody\"");
     sent.put("unapplied", "400");
     sent.put("voided", "{\"reason\":\"Never\"}");
+    sent.put("online", "true");
+    sent.put("onlineChannel", "\"qrph\"");
     PaymentApi.record(s.rosa().id(), with(sent, "paidOn", "\"2026-12-30\""))
         .then()
         .statusCode(201)
-        .body("size()", is(13))
+        .body("size()", is(15))
         .body("id", greaterThan(1))
         .body("resellerId", is((int) s.rosa().id()))
         .body("amount", is(400.0f))
@@ -94,7 +96,9 @@ class PaymentApiTest {
         .body("allocations[0].at", is("2026-12-31T07:00:00Z"))
         .body("allocations[0].byName", nullValue())
         .body("allocations[0].byRole", nullValue())
-        .body("voided", nullValue());
+        .body("voided", nullValue())
+        .body("online", is(false))
+        .body("onlineChannel", nullValue());
     PaymentApi.recorded(s.rosa().id(), "600", line(order, "600"));
   }
 

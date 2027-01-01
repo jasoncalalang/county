@@ -36,6 +36,19 @@ public final class OnlineViews {
       @Schema(description = "Whether a payment was started and is not confirmed yet")
           boolean waiting) {}
 
+  @Schema(name = "OrderOnlinePaymentView", description = "A payment that a reseller started")
+  public record OrderSession(
+      @Schema(
+              enumeration = {"open", "test_paid"},
+              description = "test_paid: with a test key, so no money moved and nothing is recorded")
+          String state,
+      BigDecimal amount,
+      @Schema(format = "date-time") String startedAt) {}
+
+  static OrderSession orderSession(OnlineRecords.OrderSession s) {
+    return new OrderSession(s.state().wire(), s.amount(), WireTimes.instant(s.startedAt()));
+  }
+
   @Schema(name = "CheckoutView")
   public record Checkout(
       @Schema(description = "PayMongo's page for this order: send the payer there")

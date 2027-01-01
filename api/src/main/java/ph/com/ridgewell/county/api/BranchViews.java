@@ -38,7 +38,9 @@ public final class BranchViews {
       @Schema(description = "The newest 50 payments for it, newest first, voided ones too")
           List<PaymentViews.Payment> payments,
       @Schema(description = "Whether it has older payments: its reseller's list has them all")
-          boolean morePayments) {}
+          boolean morePayments,
+      @Schema(nullable = true, description = "The online payment it awaits, or had in test mode")
+          OnlineViews.OrderSession onlinePayment) {}
 
   @Schema(name = "TracedLotView", description = "A lot, with where else its goods are or were")
   public record TracedLot(

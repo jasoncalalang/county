@@ -20,13 +20,19 @@ public class OnlineArrivals {
   @Inject Orders orders;
   @Inject Payments payments;
 
-  /** Records it. The reseller is the session's: their link may be blocked or expired by now. */
+  /**
+   * Records it once. The reseller is the session's: their link may be blocked or expired by now.
+   * What came in test mode is no money, so it pays the session and nothing else.
+   */
   @Transactional
   void arrived(long sessionId, Arrival arrival) {
     var session = PaymentSession.held(sessionId);
+    if (session.currentState() == SessionState.PAID) return;
     orders.order(session.tenantId, session.orderId, session.resellerId, PESSIMISTIC_READ);
     var at = Times.now(clock);
-    session.paymentId = payments.arrived(session, arrival, Optional.of(arrival.amount()), at);
+    PaymentConnection connection = PaymentConnection.findById(session.connectionId);
+    if (connection.live)
+      session.paymentId = payments.arrived(session, arrival, Optional.of(arrival.amount()), at);
     session.channel = arrival.channel();
     session.close(SessionState.PAID, at);
   }

@@ -1254,6 +1254,22 @@ components:
             $ref: "#/components/schemas/OrderLotView"
           description: In the order they were taken; none for an order that is not
             delivered or whose products were not tracked then
+    OrderOnlinePaymentView:
+      type: object
+      description: A payment that a reseller started
+      properties:
+        state:
+          type: string
+          description: "test_paid: with a test key, so no money moved and nothing\
+            \ is recorded"
+          enum:
+          - open
+          - test_paid
+        amount:
+          type: number
+        startedAt:
+          type: string
+          format: date-time
     OrderSummaryView:
       type: object
       properties:
@@ -1481,6 +1497,12 @@ components:
           type: boolean
           description: "Whether it has older payments: its reseller's list has them\
             \ all"
+        onlinePayment:
+          description: "The online payment it awaits, or had in test mode"
+          type: object
+          anyOf:
+          - $ref: "#/components/schemas/OrderOnlinePaymentView"
+          - type: "null"
     PageAuditEntry:
       type: object
       properties:

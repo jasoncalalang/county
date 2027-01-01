@@ -37,6 +37,16 @@ public final class OnlineRecords {
    */
   public record Offer(boolean offered, BigDecimal amount, boolean test, boolean waiting) {}
 
+  /** What an order's business is told of the session it has, if it is told anything. */
+  public enum OrderSessionState implements Wire {
+    /** It may be paid at any moment, or was and county was not told yet. */
+    OPEN,
+    /** It was paid with a test key: no money moved, and there is no payment. */
+    TEST_PAID
+  }
+
+  public record OrderSession(OrderSessionState state, BigDecimal amount, Instant startedAt) {}
+
   /** Where a payer pays. Whoever has the address can, so it is never logged. */
   public record Checkout(String address) {}
 

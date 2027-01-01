@@ -125,7 +125,11 @@ public class Orders {
   OwnerOrder ownerView(SalesOrder o) {
     var money = receivables.of(o);
     return new OwnerOrder(
-        view(o, lines(o), history.forOwner(o), money), o.branchId, money, payments.ofOrder(o));
+        view(o, lines(o), history.forOwner(o), money),
+        o.branchId,
+        money,
+        payments.ofOrder(o),
+        PaymentSession.shown(o).orElse(null));
   }
 
   /** An order as its reseller sees it: the history names the business, never the owner. */

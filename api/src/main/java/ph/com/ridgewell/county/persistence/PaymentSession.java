@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import ph.com.ridgewell.county.domain.OnlineRecords.OrderSession;
+import ph.com.ridgewell.county.domain.OnlineRecords.OrderSessionState;
 import ph.com.ridgewell.county.domain.OnlineRules.SessionState;
 import ph.com.ridgewell.county.domain.Wire;
 
@@ -95,6 +97,26 @@ public class PaymentSession extends PanacheEntityBase {
     moveTo(target);
     closedAt = at;
     flush();
+  }
+
+  /** What the business is told of this order: its open session, or the last one paid in test mode. */
+  static Optional<OrderSession> shown(SalesOrder order) {
+    return PaymentSession.<PaymentSession>find(
+            "tenantId = ?1 and orderId = ?2 and (state = ?3 or state = ?4 and paymentId is null)"
+                + " order by id desc",
+            order.tenantId,
+            order.id,
+            SessionState.OPEN.wire(),
+            SessionState.PAID.wire())
+        .firstResultOptional()
+        .map(
+            session ->
+                new OrderSession(
+                    session.currentState() == SessionState.OPEN
+                        ? OrderSessionState.OPEN
+                        : OrderSessionState.TEST_PAID,
+                    session.amount,
+                    session.createdAt));
   }
 
   /** The session PayMongo calls this, made with the key of this connection; its id. */

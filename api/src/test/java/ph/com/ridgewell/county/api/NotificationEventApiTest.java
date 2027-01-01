@@ -56,6 +56,12 @@ class NotificationEventApiTest {
     }
   }
 
+  private long quote(PaymentShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return NotificationFixtures.sentQuote(c, s, s.rosa().id(), 1);
+    }
+  }
+
   // A-E1
   @Test
   void anOrderPlacedFromALinkIsToldWithItsResellerAndBranch() throws SQLException {
@@ -75,6 +81,24 @@ class NotificationEventApiTest {
     PaymentApi.cancelByLink(s.rosa().token(), s.rosa().placed()).then().statusCode(200);
     assertEquals(
         List.of(new Told("order_cancelled", main, s.rosa().id(), s.rosa().placed(), null, AT)),
+        told(source, s));
+  }
+
+  // A-E3: one event, not an acceptance and a placement.
+  @Test
+  void anAcceptedQuoteIsToldOnceWithTheOrderItPlaced() throws SQLException {
+    var s = shop("accepted");
+    long cebu = rosaInCebu(s);
+    long quote = quote(s);
+    long order =
+        NotificationApi.accept(s.rosa().token(), quote, UUID.randomUUID())
+            .then()
+            .statusCode(201)
+            .extract()
+            .jsonPath()
+            .getLong("id");
+    assertEquals(
+        List.of(new Told("quote_accepted", cebu, s.rosa().id(), order, quote, AT)),
         told(source, s));
   }
 }

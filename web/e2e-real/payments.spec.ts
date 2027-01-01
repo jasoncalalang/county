@@ -1,6 +1,7 @@
 // Payments through the real stack (plan PI16, B-E2): the owner delivers an order and records a part of it at once,
 // then the rest, voids the first as a mistake, and reads what is owed on the reseller's payments page, in the list of
-// resellers and on the statement. The payments of one business are not there for another.
+// resellers and on the statement. Then the money of an order that is cancelled goes on the one that owes (C-E1). The
+// payments of one business are not there for another.
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { API_URL } from "./env";
@@ -13,24 +14,32 @@ const OTHER_OWNER = "payments-story-other-owner";
 const NAME = "Aling Rosa";
 let resellerId = 0;
 let orderId = 0;
+let sellingUnitId = 0;
+let token = "";
 let deliveryDate = "";
 
 const paymentForm = (page: Page) => page.getByRole("dialog", { name: "Record payment for order #1" });
 const payments = (page: Page) => page.getByRole("list", { name: "Payments" }).getByRole("listitem");
 const balance = (page: Page) => page.getByRole("region", { name: "Balance" });
 
-test("set up: an order of ₱1,200.00, confirmed", async () => {
-  await createBusinessApi(OWNER, "Payments Story Foods");
-  const sellingUnitId = await baseSellingUnitApi(OWNER, await addProductApi(OWNER, "Longganisa Hamonado", "pack", 120));
-  const reseller = await addResellerApi(OWNER, NAME, "0917 123 4567");
-  resellerId = reseller.id;
-  const placed = await fetch(`${API_URL}/order/${reseller.orderLink.split("/order/")[1]}/orders`, {
+/** An order of so many packs at ₱120.00, placed through the link. */
+async function place(quantity: number): Promise<{ id: number; deliveryDate: string }> {
+  const placed = await fetch(`${API_URL}/order/${token}/orders`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ lines: [{ sellingUnitId, quantity: 10 }], idempotencyKey: randomUUID(), note: "" }),
+    body: JSON.stringify({ lines: [{ sellingUnitId, quantity }], idempotencyKey: randomUUID(), note: "" }),
   });
   expect(placed.status).toBe(201);
-  ({ id: orderId, deliveryDate } = await placed.json());
+  return placed.json();
+}
+
+test("set up: an order of ₱1,200.00, confirmed", async () => {
+  await createBusinessApi(OWNER, "Payments Story Foods");
+  sellingUnitId = await baseSellingUnitApi(OWNER, await addProductApi(OWNER, "Longganisa Hamonado", "pack", 120));
+  const reseller = await addResellerApi(OWNER, NAME, "0917 123 4567");
+  resellerId = reseller.id;
+  token = reseller.orderLink.split("/order/")[1];
+  ({ id: orderId, deliveryDate } = await place(10));
   expect((await ownerApi(OWNER, `/orders/${orderId}/confirm`, { method: "POST" })).status).toBe(200);
 });
 
@@ -94,11 +103,45 @@ test("the owner voids the first, and the balance, the list and the statement say
   await page.context().close();
 });
 
-test("another business finds no payments there, and cannot void one", async ({ browser }) => {
+// C-E1
+test("the money of an order that is cancelled is credit, and Use credit puts it on the order that owes", async ({ browser }) => {
+  const second = await place(2);
+  const page = await signedIn(browser, OWNER);
+  await page.goto(`/orders/${second.id}`);
+  await page.getByRole("button", { name: "Record payment" }).click();
+  const form = page.getByRole("dialog", { name: "Record payment for order #2" });
+  await form.getByLabel("Paid by").selectOption("Maya");
+  await form.getByRole("button", { name: "Record payment" }).click();
+  await expect(page.getByText("Payment of ₱240.00 recorded")).toBeVisible();
+  const useCredit = page.getByRole("button", { name: "Use credit" });
+  await page.goto(`/resellers/${resellerId}/payments`);
+  await expect(balance(page)).toContainText("₱400.00 owed for deliveries · ₱0.00 credit");
+  await expect(useCredit).toHaveCount(0);
+
+  await page.goto(`/orders/${second.id}`);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog", { name: "Cancel order #2?" }).getByRole("button", { name: "Cancel order" }).click();
+  await expect(page.getByText("Order #2 cancelled")).toBeVisible();
+
+  await page.goto(`/resellers/${resellerId}/payments`);
+  await expect(balance(page)).toContainText("₱400.00 owed for deliveries · ₱240.00 credit");
+  const owing = page.getByRole("list", { name: "Orders that owe" }).getByRole("listitem");
+  await owing.filter({ hasText: "#1" }).getByRole("button", { name: "Use credit" }).click();
+  await expect(page.getByText("Credit used on order #1")).toBeVisible();
+  await expect(owing).toHaveText([/#1.*₱160\.00 left of ₱1,200\.00/]);
+  await expect(balance(page)).toContainText("₱160.00 owed for deliveries · ₱0.00 credit");
+  await expect(useCredit).toHaveCount(0);
+  await expect(payments(page).first()).toContainText("₱240.00 for order #2, cancelled");
+  await expect(payments(page).first()).toContainText("₱240.00 for order #1");
+  await page.context().close();
+});
+
+test("another business finds no payments there, and cannot void one or use credit", async ({ browser }) => {
   await createBusinessApi(OTHER_OWNER, "Other Payments Foods");
   const { items } = (await ownerApi(OWNER, `/resellers/${resellerId}/payments`)).body as { items: { id: number; voided: unknown }[] };
   const counted = items.find(({ voided }) => !voided)!;
   expect((await ownerApi(OTHER_OWNER, `/payments/${counted.id}/void`, { method: "POST", body: { reason: "Mine" } })).status).toBe(404);
+  expect((await ownerApi(OTHER_OWNER, `/orders/${orderId}/credit`, { method: "POST", body: { idempotencyKey: randomUUID() } })).status).toBe(404);
 
   const other = await signedIn(browser, OTHER_OWNER);
   await other.goto(`/resellers/${resellerId}/payments`);

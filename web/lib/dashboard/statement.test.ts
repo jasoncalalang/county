@@ -26,6 +26,7 @@ describe("the statement's words", () => {
       ["lib", "dashboard", "payment-form.ts"],
       ["lib", "dashboard", "orders.ts"],
       ["app", "(dashboard)", "_components", "badges.tsx"],
+      ["app", "(dashboard)", "_components", "credit-button.tsx"],
       ["app", "(dashboard)", "_components", "order-actions.tsx"],
       ["app", "(dashboard)", "_components", "payment-dialog.tsx"],
       ["app", "(dashboard)", "_components", "payment-rows.tsx"],

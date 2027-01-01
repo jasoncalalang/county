@@ -30,7 +30,8 @@ import ph.com.ridgewell.county.paymongo.FakePayMongo;
 
 /**
  * Requests of one business that connect, disconnect or pay at the same moment (plan PI17, A-K1,
- * A-K2, B-P2c, B-P2e, B-P3b, B-P3e), and events that come at the same moment (B-W3, B-D1).
+ * A-K2, B-P2c, B-P2e, B-P3b, B-P3e), and events and checks that come at the same moment (B-W3,
+ * B-D1, B-C1).
  */
 @QuarkusTest
 class OnlineConcurrencyTest {
@@ -398,6 +399,54 @@ class OnlineConcurrencyTest {
         .body("items[0].amount", is(1000.0f))
         .body("items[0].unapplied", is(1000.0f))
         .body("items[0].allocations", hasSize(0));
+  }
+
+  /** The second reads when PayMongo was called only once the first has written it (B-C1, T15). */
+  @Test
+  @TestSecurity(
+      user = "online-check-at-once",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-at-once")})
+  void twoChecksAtOnceAreOneCall() throws Exception {
+    clock.pin(AT);
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-check-at-once");
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    Supplier<Response> byLink = () -> OnlineApi.check(rosa.token(), rosa.thousand());
+    Supplier<Response> byMember = () -> OnlineApi.checkAsMember(rosa.thousand());
+
+    clock.pin(AT.plusSeconds(60));
+    var answers = oneCallOf(rosa.id(), byLink, byMember);
+    answers.getFirst().then().statusCode(200).body("waiting", is(true));
+    answers
+        .getLast()
+        .then()
+        .statusCode(409)
+        .body("detail", is("PayMongo was asked less than a minute ago. Try again shortly."));
+
+    clock.pin(AT.plusSeconds(120));
+    answers = oneCallOf(rosa.id(), byMember, byLink);
+    answers.getFirst().then().statusCode(200).body("onlinePayment.state", is("open"));
+    answers.getLast().then().statusCode(200).body("waiting", is(true));
+  }
+
+  /** The answers of two requests, one behind the other at the reseller, that call PayMongo once. */
+  private List<Response> oneCallOf(
+      long reseller, Supplier<Response> first, Supplier<Response> second) throws Exception {
+    payMongo.reset();
+    var answers =
+        BlockedRequest.whileChained(
+            source,
+            holder ->
+                TestSql.rows(holder, "SELECT id FROM reseller WHERE id = ? FOR UPDATE", reseller),
+            first,
+            second);
+    assertEquals(1, payMongo.calls().size(), payMongo.calls().toString());
+    return answers;
   }
 
   /** What connecting another key writes under the business, in the holder's open transaction. */

@@ -10,7 +10,9 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import ph.com.ridgewell.county.domain.OnlineRules;
 import ph.com.ridgewell.county.domain.OnlineRules.SessionState;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.paymongo.PayMongoClient;
 import ph.com.ridgewell.county.persistence.OnlineConnectionStore.Current;
@@ -42,7 +44,12 @@ public class OnlineSessionStore {
   Next next(String token, long orderId) {
     var reseller = links.resolve(token, PESSIMISTIC_WRITE);
     var order = orders.order(reseller.tenantId, orderId, reseller.id, PESSIMISTIC_READ);
-    var account = connections.current(order.tenantId).orElseThrow();
+    if (!OnlineRules.offered(receivables.of(order), order.currentStatus(), order.paid))
+      throw Refusal.conflict("This order cannot be paid online");
+    var account =
+        connections
+            .current(order.tenantId)
+            .orElseThrow(() -> Refusal.conflict("Online payment is not available"));
     var session =
         PaymentSession.live(order).orElseGet(() -> begun(order, account, Times.now(clock)));
     if (session.currentState() == SessionState.OPEN) return new Next.HandOut(session.checkoutUrl);

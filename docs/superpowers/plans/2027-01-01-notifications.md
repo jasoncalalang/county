@@ -122,11 +122,12 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
   QUOTE_DECLINED, DISCREPANCY_REPORTED, PAID_ONLINE }`; `SHOWN` 30 days; `UNREAD_MOST` 100.
   B adds `EMAIL_EVENTS_A_DAY` 10; `EMAIL_WORTH` 24 hours; `EMAIL_STALE` 10 minutes; `MAIL_DEADLINE`
   10 seconds; `ROUND` 20 rows; `retryAfter(tries)`: 1, 5, 25 minutes, then 2 hours; `enum EmailState
-  { PENDING, SENDING, SENT, SKIPPED }`; `mailable(address)`.
+  { PENDING, SENDING, SENT, SKIPPED }`; `mailable(address)`, which besides spaces, control characters
+  and a second `@` refuses `<>(),;:"[]\`: the mailer reads "name <address>" as two things.
 - `NotificationRecords` (A): `Notification(id, kind, at, orderId, orderNumber, quoteId, quoteNumber,
   resellerId, resellerName, branchId, unread)`; `Unread(count)`; B: `Setting(email, emailAvailable)`.
 - `NotificationLetters` (B): `letter(kind, number, deliveryDate, id, publicUrl)` → `Letter(subject,
-  text)`. Six constant sentences, e.g. subject "New order 12", text "A reseller placed order 12, for
+  text)`. The number and the id are the quote's for the two answers to a quote, and else the order's. Six constant sentences, e.g. subject "New order 12", text "A reseller placed order 12, for
   delivery on 2027-01-05." then the dashboard's address of the order or quote, then "You get this
   because email is on for you in county. Turn it off: <publicUrl>/notifications". Nothing else varies.
 - `SmsRules` (C): `enum Kind { CONFIRMED, CANCELLED }`; `enum State { PENDING, SENDING, SENT, FAILED,
@@ -165,8 +166,9 @@ builder changes a file if its test says so.
 - **B, `V36__notification_emails.sql`.** `notification_setting (tenant_id, user_id, email BOOLEAN,
   changed_at, PRIMARY KEY (tenant_id, user_id))`; `email_delivery (id, tenant_id, notification_id,
   user_id, state VARCHAR(8) CHECK, tries INT, not_before, claimed_at NULL, closed_at NULL, UNIQUE
-  (notification_id, user_id), FOREIGN KEY (tenant_id, notification_id) → notification)`. Neither holds
-  an address. They name `notification`, which only this item writes.
+  (notification_id, user_id), FOREIGN KEY (tenant_id, notification_id) → notification, CHECK (closed
+  exactly when sent or skipped))`, with an index on `(not_before, id) WHERE closed_at IS NULL`, which
+  is what a round looks through every 30 seconds. Neither holds an address. They name `notification`, which only this item writes.
 - **C, `V37__sms_connections.sql`.** `sms_connection (id, tenant_id → business, ref VARCHAR(22) UNIQUE,
   key_sealed TEXT NULL, sender_name VARCHAR(11) NULL, connected_at, ended_at NULL, CHECK ((ended_at IS
   NULL) = (key_sealed IS NOT NULL)))`; a unique index on `(tenant_id) WHERE ended_at IS NULL`. As V32.
@@ -221,9 +223,11 @@ builder changes a file if its test says so.
   says so and records the advisory check of it and of `vertx-mail-client` (6.3).
 - `application.properties`: `county.mail.from=${COUNTY_MAIL_FROM:}`; `quarkus.mailer.from` the same;
   host, port, username and password from `COUNTY_MAIL_*`; `quarkus.mailer.start-tls=REQUIRED`; the
-  mock's logger off, so a test's mail is not printed; `county.dispatch.every=30S`, `%test` `off`.
+  logger "quarkus-mailer" off, so that neither the mock nor the mailer prints an address;
+  `county.dispatch.every=30S`, and empty in `%test`, which is off.
 - `NotificationSettings`: `of(subject)`, `set(subject, email)`; turning on without SMTP is
-  `Refusal.unavailable`. `changed_at` is written on every set.
+  `Refusal.unavailable`. `changed_at` is written on every set. It is on for whom a round would mail, by
+  the same query (`NotificationSetting`), so who joined again reads that it is off.
 - The round, four classes, none growing another:
   - `EmailFanOut.next()` (`@Transactional`): takes the oldest row with `dispatched_at IS NULL` by
     `FOR UPDATE SKIP LOCKED`; when SMTP is set, the event is younger than `EMAIL_WORTH` and fewer than
@@ -232,17 +236,17 @@ builder changes a file if its test says so.
     inserts a `pending`
     delivery for each recipient; sets `dispatched_at`. Recipients: the owner, and each `staff_member`,
     whose setting is on and, for staff, `changed_at >= joined_at`.
-  - `EmailOutbox` (`@Transactional` each): `claim(now)` takes a delivery that is `pending` and due, or
+  - `EmailOutbox` (`@Transactional` each, and each reads the clock): `claim()` takes a delivery that is `pending` and due, or
     `sending` for longer than `EMAIL_STALE`, by `FOR UPDATE SKIP LOCKED`; closes it `skipped` when the
     user is no longer such a recipient, the address is not `mailable` or the event is too old; else
-    marks it `sending` and returns the address and the letter's facts. `sent(id)`; `failed(id, now)`
+    marks it `sending` and returns the address and the letter's facts. `sent(id)`; `failed(id)`
     sets `pending`, `tries + 1` and `not_before`.
   - `EmailRound.run()`: no transaction. Up to `ROUND` fan-outs, then up to `ROUND` claims, each sent
     through `Mailbox` and recorded. Returns how many failed.
   - `DispatchTimer`: observes `StartupEvent`; one daemon thread of a `ScheduledExecutorService` runs
     each round with a fixed delay of `county.dispatch.every`, catches everything, and tells
-    `DispatchLog` when a round failed or left messages unsent; stops on `ShutdownEvent`. It reads no
-    clock. Tests call the rounds themselves.
+    `DispatchLog` when a round failed or left messages unsent; stops on `ShutdownEvent`, after ten
+    seconds at most for the round in hand. It reads no clock. Tests call the rounds themselves.
 - `DispatchLog` (new, the second class that logs): `unsent(Channel, int)`, `broke(Channel)`.
   `NoLoggingTest` lists two files and holds both to numbers and enums.
 - `OwnerNotificationResource` gains `GET` and `PUT /notifications/settings` (`MEMBER`), answering
@@ -304,7 +308,7 @@ transaction is held during a call to SMTP or Semaphore.
 
 ### 3.7 OpenAPI, pinned tables and counts
 
-`contract/openapi.yaml` changes in A, B and C. `AccessTable`: A adds 3 `MEMBER` (58); B adds 2 (60); C
+`contract/openapi.yaml` changes in A, B and C; B's has the 503 of `PUT /notifications/settings`. `AccessTable`: A adds 3 `MEMBER` (58); B adds 2 (60); C
 adds 1 `MEMBER` and 5 `OWNER` (61 and 70). `AuditTable`: two rows with a reason (A, B); four with
 their actions (C). `AGENTS.md`: B rewrites the sentence on the stored email and on the one logger.
 `ReportWordingTest` covers the new sources: no mail or text says "invoice" or "receipt".
@@ -378,14 +382,14 @@ section 5 names the cycle in which the last of it lands.
 | B-A1 | A stored address that is null, has a space, two `@` or a line break: `skipped`, and never handed to the mailer; `From` is the configured address and nothing else | same, `NotificationRulesTest` | stub |
 | B-N1 | A reseller named `Rosa\r\nBcc: x@example.com` with a note of markup: the mail has one recipient, no such header, and neither text | same | passes once B-F1 is green; it is the pin of T6 and is committed with B-F1's test |
 | B-L1 | The 11th event of a reseller in a Manila day makes no mail; the first after midnight Manila does | `EmailLimitApiTest` | a mail is there |
-| B-R1 | SMTP refuses: the delivery stays `pending` with one more try and the wait of `retryAfter`; an event older than 24 hours is closed unsent | `EmailFailureApiTest` (profile: a closed port, no mock) | stub |
+| B-R1 | SMTP refuses, says nothing or has no TLS: the delivery stays `pending` with one more try and the wait of `retryAfter`, and a server without TLS is told nothing; an event older than 24 hours is closed unsent | `EmailFailureApiTest` (profile: `FakeSmtp` on a port of ours, no mock), `EmailRoundApiTest` | the mailer's own exception leaves the round |
 | B-R2 | A delivery left `sending` 11 minutes ago is sent; one left 9 minutes ago is not | `EmailRoundApiTest` | stub |
 | B-C1 | Two rounds at once over one event: one mail for each recipient | `EmailConcurrencyTest` | two mails |
-| B-I1 | An event of tenant B mails no member of A; the switch has no way to name another user | `NotificationIsolationTest` | stub |
+| B-I1 | An event of tenant B mails no member of A; the switch has no way to name another user | `NotificationIsolationTest` | passes at once: a guard, which fails once the query drops the tenant of the membership |
 | B-Z1 | Staff may call both; removed 404; link 401; none 401; the tables have the rows | `StaffAccessApiTest`, `AuditCoverageTest` | rows missing |
-| B-G1 | Two files log, both take numbers and enums only; a round over a failing server writes one line with a count; no record of any logger holds the address or the reseller's name | `NoLoggingTest`, `DispatchLogTest`, `PersonalDataLoggingTest` | one file is listed |
-| B-K1 | The timer runs a round again after one that threw, and not after shutdown | `DispatchTimerTest` | stub |
-| B-X1 | No round and no `Mailbox` has `@Transactional`; `mail` imports `domain` only; only `persistence` imports `mail`; only `Mailbox` names the mailer | `NotificationStructureTest`, `PackageDependencyTest` | no row |
+| B-G1 | Two files log, both take numbers and enums only; a round over a failing server writes one line with a count; no record of any logger holds the address or the reseller's name | `NoLoggingTest`, `DispatchLogTest`, `PersonalDataLoggingTest` (the mock), `EmailFailureApiTest` (the mailer) | one file is listed |
+| B-K1 | The timer runs a round again after one that threw, and not after shutdown; the application starts it | `DispatchTimerTest`, `DispatchTimerApiTest` (profile: on) | stub |
+| B-X1 | No round and no `Mailbox` has `@Transactional`; `mail` imports `domain` only; only `persistence` imports `mail`; only `Mailbox` names the mailer | `NotificationStructureTest`, `PackageDependencyTest` | passes at once: guards, which fail once a round has the annotation or another class names the mailer |
 | B-H1 | `secrets.mail` renders the five variables from the Secret; empty renders none | `deploy/tests/test_chart.py` | not rendered |
 
 ### PR C
@@ -495,14 +499,15 @@ None of these is Jason's own answer. ADR 0028 records them.
    `/account` answers to a bad key; the form of a key; whether a sender name may hold a space; whether
    "TEST" is matched in any case; what a character outside GSM 7 costs. The rules above hold whatever
    the answers are: only "sent" needs positive evidence.
-2. `quarkus-mailer`: the name of the mock's logger, the reactive mailer's call with a deadline,
-   and that the API starts in production mode with no SMTP setting. The builder checks each in B's first
-   cycles and says so in the PR. The advisories are answered: `vertx-mail-client` 4.5.36, which the
+2. `quarkus-mailer`, answered by PR B: the mock's logger is "quarkus-mailer"; `await().atMost` ends a
+   server that says nothing; the API starts in production mode with no SMTP setting. By hand, with the
+   built jar and a server of ours on this machine: an email goes out over STARTTLS and the login is sent
+   only after it, and a certificate of another name gets neither. No provider was tried. The advisories are answered: `vertx-mail-client` 4.5.36, which the
    platform brings, has CVE-2026-140858 (GHSA-hcg4-59wg-g7rw, high, fixed in 4.5.38), a line feed in the
    display name of an address that is written into the SMTP stream. county writes no display name from
    data, and ships 4.5.38 all the same (3.4). CVE-2026-102471 (header values) was fixed before 4.5.36.
-3. That a `@Transactional` bean called from a thread of our own needs no request context. If it does,
-   the rounds get `@ActivateRequestContext`, which is in `arc`.
+3. Answered by PR B: a `@Transactional` bean called from a thread of our own needs no request context
+   (`EmailConcurrencyTest`, `DispatchTimerApiTest`).
 4. The lock arguments of the six migrations: read, not run, until the `M` tests.
 5. The research note's prices and free tiers, read once on 2027-01-01.
 
@@ -512,6 +517,8 @@ None of these is Jason's own answer. ADR 0028 records them.
 - Should a mail name the reseller?
 - Should editing a reseller's mobile number switch their texts off?
 - Is "delivered" worth a text, at the wholesaler's cost?
+- Should email wait for an address that Google says is verified? county stores the address of a sign-in
+  without that word. It matters for a Google account on an address of another provider only.
 
 ## 7. Playbook row (added by PR A's docs commit, updated by each PR)
 

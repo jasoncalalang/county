@@ -10,7 +10,8 @@ import ph.com.ridgewell.county.domain.Refusal;
 @ApplicationScoped
 public class Identities {
   // Authentication has already verified the Google token. Profile fields are
-  // descriptive only: email is never an account-linking or authorization key.
+  // descriptive only: email is never an account-linking or authorization key. It is also where a
+  // member's own notifications go while they have that on (ADR 0028).
   AppUser user(String subject, String name, String email) {
     if (subject == null || subject.isBlank()) throw Refusal.unauthenticated();
     // Serialize first-sign-in provisioning for this identity. Hash collisions merely

@@ -10288,6 +10288,18 @@ test("online payments: what was said of a check is gone when the order is left, 
   await expect(onlineOf(page)).toHaveCount(0);
 });
 
+test("online payments: what was said of a check is gone once the same open page shows the order delivered, and paid meanwhile", async ({ browser, baseURL, request }) => {
+  const { payer, page, check } = await askedFor(browser, baseURL!, request);
+  await check.click();
+  await expect(onlineOf(page).getByRole("status")).toHaveText("PayMongo was asked just now: not paid yet");
+  await payer.getByRole("button", { name: "Pay with QR Ph" }).click();
+  await expect(payer.getByText("To see your order, open the link your supplier sent you.")).toBeVisible();
+  await page.getByRole("button", { name: "Deliver", exact: true }).click();
+  await deliverDialog(page, 1).getByRole("button", { name: "Deliver", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Payments" }).getByRole("listitem")).toContainText("Paid online (QR Ph)");
+  await expect(onlineOf(page)).toHaveCount(0);
+});
+
 test("online payments: what a check is answered after its order was left is not said when it is come back to", async ({ browser, baseURL, request }) => {
   const { page, orderId, check } = await askedFor(browser, baseURL!, request);
   const asked = /\/online-payment\/check$/;

@@ -7,6 +7,7 @@ verification and subject-to-tenant resolution.
 
 | Process | Port | What |
 |---|---|---|
+| `paymongo-fake.mjs` | 3297 | Local stand-in for PayMongo: the four calls of the API, a page where an order is paid, and the signed event. Nothing calls PayMongo itself. |
 | `oidc-issuer.mjs` | 3298 | Local OpenID Connect issuer standing in for Google. Fresh RSA key per run. |
 | `api/build/quarkus-app/quarkus-run.jar` | 3299 | The real API, pointed at the issuer and at a fresh schema. |
 | `npm run start` | 3200 | The production web build, calling the API. |
@@ -53,6 +54,9 @@ Each file is a story on its own owner, so tenants never share data.
 - `payments.spec.ts`: payments (PI16 B and C). The owner delivers an order of ₱1,200.00 and records ₱400.00 of it at once, then the rest from its page, and voids the first as a mistake.
   The reseller's payments page, the list of resellers and the statement say what is owed again. Another business is 404 to voiding the payment and finds nothing on that page.
   Then credit: a paid order is cancelled, its money shows as credit, "Use credit" puts it on another order, whose line names who used it, and the button goes when none is left. Another business is 404 to using it.
+- `online-payments.spec.ts`: online payments (PI17 C), on `paymongo-fake.mjs`. The owner connects an account on Settings with a key the spec makes; a reseller (JavaScript off) pays ₱1,200.00 from the link and reads "Paid" once the signed event came; an event
+  with another signature is 404 and leaves its order awaited. A second payment is told to nobody: "Check now" says that PayMongo was asked less than a minute ago, because making the session was a call too, and finds it a minute later, so this test takes over a minute. Another business is 404 to the check.
+  The run makes the API's sealing key.
 - `fractions.spec.ts`: a kg product takes 1.5 and 0.333, the total rounds half up, a half pack is refused
   with 422 by the order page and by the API (and makes no order), and the owner's order page and production run show the same quantities.
 - `price-tiers.spec.ts`: price tiers end to end. The owner creates a tier, prices a product and assigns a reseller through

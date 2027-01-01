@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.domain;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /** What the services of online payments answer (ADR 0027). No record here holds a secret. */
@@ -26,4 +27,23 @@ public final class OnlineRecords {
    * @param connectedAt null when there is none
    */
   public record Connection(boolean available, ConnectionState state, Instant connectedAt) {}
+
+  /**
+   * What PayMongo says came into a session.
+   *
+   * @param paymentRef its id of the payment; empty when it named none county keeps
+   * @param channel how it was paid, such as {@code qrph}; null when it named none county keeps
+   */
+  public record Arrival(String paymentRef, BigDecimal amount, String channel) {}
+
+  /** What PayMongo says of a session. What county does not know for certain is not understood. */
+  public enum Kind {
+    ACTIVE,
+    EXPIRED,
+    PAID,
+    NOT_UNDERSTOOD
+  }
+
+  /** A session as PayMongo told it, with what came when it is paid and null otherwise. */
+  public record Reading(Kind kind, Arrival arrival) {}
 }

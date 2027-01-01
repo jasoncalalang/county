@@ -46,6 +46,11 @@ public class Notices {
     write(order, Kind.DISCREPANCY_REPORTED, at);
   }
 
+  /** Money came in online for an order. */
+  public void paidOnline(SalesOrder order, Instant at) {
+    write(order, Kind.PAID_ONLINE, at);
+  }
+
   private static void write(SalesOrder order, Kind kind, Instant at) {
     of(order, kind, at).persist();
   }

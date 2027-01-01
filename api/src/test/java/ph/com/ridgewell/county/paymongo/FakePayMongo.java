@@ -70,7 +70,7 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   private final Map<String, Reply> made = new ConcurrentHashMap<>();
   /** The status of every session it made, by its id. */
   private final Map<String, String> statuses = new ConcurrentHashMap<>();
-  /** What the calls wait for, by the key they came with. */
+  /** What the calls wait for, by the key they came with or the operation. */
   private final Map<String, CountDownLatch> holds = new ConcurrentHashMap<>();
   private final AtomicInteger sessions = new AtomicInteger();
   private volatile Answer next = this::usual;
@@ -236,10 +236,10 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
         };
   }
 
-  /** Has the calls with this key wait, until the latch is counted down. */
-  public CountDownLatch holds(String key) {
+  /** Has the calls with this key, or of this operation, wait until the latch is counted down. */
+  public CountDownLatch holds(String keyOrOperation) {
     var held = new CountDownLatch(1);
-    holds.put(key, held);
+    holds.put(keyOrOperation, held);
     return held;
   }
 
@@ -263,7 +263,7 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
               exchange.getRequestHeaders().getFirst("Idempotency-Key"),
               new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
       calls.add(call);
-      var held = holds.get(call.key());
+      var held = holds.getOrDefault(call.operation(), holds.get(call.key()));
       if (held != null) stall(held);
       next.to(exchange, call);
     }

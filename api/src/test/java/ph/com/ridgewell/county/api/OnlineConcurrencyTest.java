@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -11,13 +12,16 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
@@ -25,7 +29,7 @@ import ph.com.ridgewell.county.paymongo.FakePayMongo;
 
 /**
  * Requests of one business that connect, disconnect or pay at the same moment (plan PI17, A-K1,
- * A-K2, B-P2c, B-P2e), and events that come at the same moment (B-W3).
+ * A-K2, B-P2c, B-P2e, B-P3b), and events that come at the same moment (B-W3).
  */
 @QuarkusTest
 class OnlineConcurrencyTest {
@@ -191,6 +195,81 @@ class OnlineConcurrencyTest {
     } finally {
       pool.shutdownNow();
       payMongo.reset();
+    }
+  }
+
+  /** One session at a time, and no words of the database's (B-P3b, T16). */
+  @Test
+  @TestSecurity(
+      user = "online-changed-at-once",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-changed-at-once")})
+  void twoPressesAtOnceAfterTheAmountChangedMakeOneNewSession() throws Exception {
+    clock.pin(AT);
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-changed-at-once");
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    PaymentApi.recorded(rosa.id(), "400", PaymentApi.line(rosa.thousand(), "400"));
+    Supplier<Response> pay = () -> OnlineApi.pay(rosa.token(), rosa.thousand());
+    payMongo.reset();
+    var answers =
+        new ArrayList<>(
+            BlockedRequest.whileHeldByAll(
+                source,
+                holder ->
+                    TestSql.rows(
+                        holder, "SELECT id FROM reseller WHERE id = ? FOR UPDATE", rosa.id()),
+                true,
+                List.of(pay, pay)));
+    assertEquals(List.of("expired", "open"), states(rosa.thousand()));
+    assertEquals(1, made());
+
+    // And one that comes while the other makes the new session.
+    PaymentApi.recorded(rosa.id(), "100", PaymentApi.line(rosa.thousand(), "100"));
+    clock.pin(AT.plusSeconds(31));
+    payMongo.reset();
+    var making = payMongo.holds("POST /v2/checkout_sessions");
+    var pool = Executors.newSingleThreadExecutor();
+    try {
+      var first = pool.submit(pay::get);
+      payMongo.awaitCalls(2);
+      var second = pay.get();
+      assertEquals(409, second.statusCode());
+      answers.add(second);
+      making.countDown();
+      answers.add(first.get(30, TimeUnit.SECONDS));
+    } finally {
+      pool.shutdownNow();
+    }
+    assertEquals(List.of("expired", "expired", "open"), states(rosa.thousand()));
+    assertEquals(1, made());
+
+    for (var answer : answers)
+      switch (answer.statusCode()) {
+        case 200 -> {}
+        case 409 -> answer.then().body("detail", containsString("is in progress"));
+        default ->
+            answer
+                .then()
+                .statusCode(503)
+                .body("detail", is("Online payment is not available right now"));
+      }
+    assertTrue(answers.stream().filter(answer -> answer.statusCode() == 200).count() >= 2);
+  }
+
+  private long made() {
+    return payMongo.calls().stream()
+        .filter(call -> call.operation().equals("POST /v2/checkout_sessions"))
+        .count();
+  }
+
+  private List<Object> states(long order) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return OnlineFixtures.sessions(c, order).stream().map(each -> each.get("state")).toList();
     }
   }
 

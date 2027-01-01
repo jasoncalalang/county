@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Response } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { contrast } from "../lib/contrast.fixtures";
 import { E2E_AUTH_SECRET } from "../playwright.config";
 import { expectCountyIcons } from "./icons";
 
@@ -10374,4 +10375,68 @@ test("phone: the link of the page that is open is in view in the navigation", as
     await expectFits(page, label);
     await page.context().close();
   }
+});
+
+/** What is drawn round a control, or its own ground when it has no line, against the first ground behind it. */
+async function edgeContrast(control: Locator): Promise<number> {
+  const { edge, behind } = await control.evaluate((el) => {
+    const drawn = getComputedStyle(el);
+    const lined = drawn.borderTopStyle !== "none" && parseFloat(drawn.borderTopWidth) > 0;
+    let under = el.parentElement!;
+    while (getComputedStyle(under).backgroundColor === "rgba(0, 0, 0, 0)") under = under.parentElement!;
+    return { edge: lined ? drawn.borderTopColor : drawn.backgroundColor, behind: getComputedStyle(under).backgroundColor };
+  });
+  return contrast(edge, behind);
+}
+
+/** Fails with every control whose edge is under 3:1. */
+async function expectEdges(controls: Record<string, Locator>) {
+  const weak: string[] = [];
+  for (const [what, control] of Object.entries(controls)) {
+    await expect(control, what).toBeVisible();
+    const ratio = await edgeContrast(control);
+    if (ratio < 3) weak.push(`${what}: ${ratio.toFixed(2)}`);
+  }
+  expect.soft(weak, "controls with an edge under 3:1").toEqual([]);
+}
+
+test("the edges of the dashboard's controls are 3:1 or more against what is behind them", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  await expectEdges({
+    "the search box": page.getByLabel("Search orders"),
+    "a chip that is not pressed": page.getByRole("button", { name: /^Placed/ }),
+    "an arrow of the date": page.getByRole("button", { name: "Next delivery day" }),
+    "the date": page.getByLabel("Choose a delivery date"),
+    "a secondary button": page.getByRole("button", { name: "Confirm", exact: true }).filter({ visible: true }),
+  });
+  await page.goto("/quotes/new");
+  await expectEdges({
+    "a select": page.getByLabel("Reseller", { exact: true }),
+    "a quantity": page.getByLabel("Quantity of Tocino"),
+    "a note": page.getByLabel("Note for the reseller (optional)"),
+  });
+  await page.goto("/settings");
+  await expectEdges({
+    "a text input": page.getByLabel("Business name"),
+    "a day": page.getByRole("group", { name: "Delivery days" }).locator("label").first(),
+  });
+  await page.goto("/products");
+  await page.getByRole("switch").filter({ visible: true }).first().click();
+  await expectEdges({ "a switch that is off": page.getByRole("switch", { checked: false }).filter({ visible: true }) });
+  await page.getByRole("button", { name: "₱120.00" }).click();
+  await expectEdges({ "a price in its row": page.getByRole("row").getByRole("textbox") });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Add product" }).click();
+  await expectEdges({ "the box of a price": page.getByRole("dialog", { name: "Add product" }).getByLabel("Price").locator("..") });
+});
+
+test("the edges of the reseller's controls are 3:1 or more against what is behind them", async ({ page, request }) => {
+  const { link } = await ordinaryPhoneBusiness(request);
+  await page.goto(link);
+  await expectEdges({
+    "a quantity": page.getByLabel("Quantity of Tocino"),
+    "the note": page.getByLabel("Note for your supplier (optional)"),
+  });
 });

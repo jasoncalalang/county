@@ -10669,3 +10669,13 @@ test("green is the main action, the current page and a checked box; what else ca
     "a checkbox": GREEN,
   });
 });
+
+test("the hint under Pay is clear of the button", async ({ browser, request }) => {
+  const { link, orderId } = await confirmedOrder(request);
+  await connectAccount(request, LIVE_KEY);
+  const page = await resellerPage(browser);
+  await page.goto(`${link}/orders/${orderId}`);
+  const button = await boxOf(payButton(page));
+  const hint = await boxOf(page.getByText("You pay by QR Ph, from GCash, Maya or your bank's app."));
+  expect(hint.y - (button.y + button.height), "the room between the button and the hint in px").toBeGreaterThanOrEqual(8);
+});

@@ -25,7 +25,7 @@ import ph.com.ridgewell.county.paymongo.FakePayMongo;
 
 /**
  * Requests of one business that connect, disconnect or pay at the same moment (plan PI17, A-K1,
- * A-K2, B-P2c, B-P2e).
+ * A-K2, B-P2c, B-P2e), and events that come at the same moment (B-W3).
  */
 @QuarkusTest
 class OnlineConcurrencyTest {
@@ -191,6 +191,42 @@ class OnlineConcurrencyTest {
     } finally {
       pool.shutdownNow();
       payMongo.reset();
+    }
+  }
+
+  // B-W3, T6
+  @Test
+  @TestSecurity(
+      user = "online-event-at-once",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-event-at-once")})
+  void oneEventDeliveredTwiceAtOnceWritesOnePayment() throws Exception {
+    clock.pin(AT);
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-event-at-once");
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.liveKey('e')).then().statusCode(200);
+    OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    var session = OnlineEventApi.opened(source, payMongo, rosa.thousand());
+    var answers =
+        BlockedRequest.whileHeldByAll(
+            source,
+            holder ->
+                TestSql.rows(holder, "SELECT id FROM reseller WHERE id = ? FOR UPDATE", rosa.id()),
+            true,
+            List.of(() -> session.paid(AT, 100_000), () -> session.paid(AT, 100_000)));
+    assertEquals(
+        List.of(200, 200), answers.stream().map(answer -> answer.statusCode()).toList());
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          1,
+          TestSql.rows(c, "SELECT id FROM payment WHERE tenant_id = ?", s.tenant()).size());
+      assertEquals(
+          1,
+          TestSql.rows(c, "SELECT id FROM payment_allocation WHERE tenant_id = ?", s.tenant())
+              .size());
     }
   }
 

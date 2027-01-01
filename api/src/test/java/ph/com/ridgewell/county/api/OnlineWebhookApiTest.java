@@ -26,7 +26,7 @@ import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 import ph.com.ridgewell.county.paymongo.Sessions;
 
-/** PayMongo tells county that a session was paid (plan PI17, B-W1). */
+/** PayMongo tells county that a session was paid (plan PI17, B-W1 and B-W3). */
 @QuarkusTest
 class OnlineWebhookApiTest {
   /** Half past midnight of the next day in Manila. */
@@ -49,12 +49,22 @@ class OnlineWebhookApiTest {
 
   /** A business that is connected with a live key. */
   private PaymentShop shop(String subject) throws SQLException {
+    return shop(subject, OnlineApi.liveKey('w'));
+  }
+
+  private PaymentShop shop(String subject, String key) throws SQLException {
     PaymentShop s;
     try (Connection c = source.getConnection()) {
       s = PaymentShop.make(c, subject);
     }
-    OnlineApi.connect(OnlineApi.liveKey('w')).then().statusCode(200);
+    OnlineApi.connect(key).then().statusCode(200);
     return s;
+  }
+
+  private List<Object> payments(PaymentShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return PaymentApi.stored(c, s.tenant());
+    }
   }
 
   /** The reseller has pressed Pay for the order. */
@@ -196,5 +206,81 @@ class OnlineWebhookApiTest {
         .body("items.online", is(List.of(true, false)))
         .body("items[1].id", is((int) hand))
         .body("items[1].onlineChannel", nullValue());
+  }
+
+  // B-W3, T6
+  @Test
+  @TestSecurity(
+      user = "online-event-again",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-event-again")})
+  void theSameEventAgainWritesNothing() throws SQLException {
+    var s = shop("online-event-again");
+    var rosa = s.rosa();
+    var session = opened(rosa, rosa.thousand());
+    session.paid(AT, 100_000).then().statusCode(200);
+    var payments = payments(s);
+    var stored = session(rosa.thousand());
+    for (int hours : List.of(0, 1, 24 * 400)) {
+      clock.pin(AT.plusSeconds(hours * 3600L));
+      session.paid(AT, 100_000).then().statusCode(200);
+      session.paid(AT.plusSeconds(hours * 3600L), 100_000).then().statusCode(200);
+      assertEquals(payments, payments(s));
+      assertEquals(stored, session(rosa.thousand()));
+    }
+  }
+
+  // B-W3, T20
+  @Test
+  @TestSecurity(
+      user = "online-event-test",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-event-test")})
+  void aTestPaymentPaysItsSessionAndWritesNoMoney() throws SQLException {
+    var s = shop("online-event-test", OnlineApi.testKey('w'));
+    var rosa = s.rosa();
+    order(rosa.thousand()).body("onlinePayment", nullValue());
+    var session = opened(rosa, rosa.thousand());
+    order(rosa.thousand())
+        .body("onlinePayment.state", is("open"))
+        .body("onlinePayment.size()", is(3))
+        .body("onlinePayment.amount", is(1000.0f))
+        .body("onlinePayment.startedAt", is("2026-12-31T16:30:00Z"));
+
+    for (int time = 1; time <= 2; time++) {
+      session.paid(AT, 100_000).then().statusCode(200);
+      assertEquals(List.of(), payments(s));
+      var stored = session(rosa.thousand());
+      assertEquals("paid", stored.get("state"));
+      assertEquals("qrph", stored.get("channel"));
+      order(rosa.thousand())
+          .body("paymentStatus", is("unpaid"))
+          .body("payments", hasSize(0))
+          .body("onlinePayment.state", is("test_paid"))
+          .body("onlinePayment.amount", is(1000.0f))
+          .body("onlinePayment.startedAt", is("2026-12-31T16:30:00Z"));
+      assertEquals(
+          OnlineApi.offered("1000.00", true, false),
+          OnlineApi.offer(rosa.token(), rosa.thousand()).asString());
+    }
+  }
+
+  @Test
+  @TestSecurity(
+      user = "online-event-owner",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-event-owner")})
+  void anOrderWhoseSessionBroughtItsPaymentAwaitsNone() throws SQLException {
+    var s = shop("online-event-owner");
+    var rosa = s.rosa();
+    var session = opened(rosa, rosa.placed());
+    PaymentApi.confirm(rosa.placed())
+        .then()
+        .statusCode(200)
+        .body("onlinePayment.state", is("open"))
+        .body("onlinePayment.amount", is(200.0f));
+    session.paid(AT, 20_000).then().statusCode(200);
+    order(rosa.placed()).body("onlinePayment", nullValue()).body("payments[0].online", is(true));
+    order(s.ben().placed()).body("onlinePayment", nullValue());
   }
 }

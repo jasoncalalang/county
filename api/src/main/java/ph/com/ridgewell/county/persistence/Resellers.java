@@ -12,7 +12,6 @@ import java.util.HashMap;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
 import ph.com.ridgewell.county.domain.Caller;
@@ -31,12 +30,10 @@ import ph.com.ridgewell.county.domain.Results;
  */
 @ApplicationScoped
 public class Resellers {
-  @ConfigProperty(name = "county.public-url")
-  String publicUrl;
-
   @Inject AuditLog auditLog;
   @Inject Branches branches;
   @Inject Clock clock;
+  @Inject PublicAddress address;
   @Inject ResellerLinks links;
   @Inject Receivables receivables;
   @Inject Tenants tenants;
@@ -221,7 +218,7 @@ public class Resellers {
         r.mobile,
         r.currentStatus(),
         r.token,
-        publicUrl.replaceAll("/$", "") + "/order/" + r.token,
+        address.of("/order/" + r.token),
         r.tokenExpiresAt,
         lastOrderAt,
         r.priceTierId,

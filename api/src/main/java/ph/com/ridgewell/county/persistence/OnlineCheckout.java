@@ -2,7 +2,6 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 import ph.com.ridgewell.county.domain.OnlineRecords.Checkout;
 import ph.com.ridgewell.county.domain.OnlineRules;
 import ph.com.ridgewell.county.paymongo.PayMongoClient;
@@ -15,10 +14,8 @@ import ph.com.ridgewell.county.persistence.OnlineSessionStore.Next;
 @ApplicationScoped
 public class OnlineCheckout {
   @Inject PayMongoClient payMongo;
+  @Inject PublicAddress address;
   @Inject OnlineSessionStore sessions;
-
-  @ConfigProperty(name = "county.public-url")
-  String publicUrl;
 
   /** Where to pay what the order owes now: in the session it has, or in one made for it. */
   public Checkout start(String token, long orderId) {
@@ -40,7 +37,7 @@ public class OnlineCheckout {
             session.requestKey(),
             session.orderNumber(),
             OnlineRules.centavos(session.amount()),
-            publicUrl.replaceAll("/$", "") + "/order/payment-return");
+            address.of("/order/payment-return"));
     sessions.opened(session.id(), made);
   }
 }

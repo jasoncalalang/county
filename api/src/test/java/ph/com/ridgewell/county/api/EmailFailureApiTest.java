@@ -152,6 +152,57 @@ class EmailFailureApiTest {
     }
   }
 
+  // T24: what the cases below are held against. The login goes over TLS only.
+  @Test
+  void anEmailIsTakenOverTlsAndTheLoginIsToldOnlyThen() throws SQLException {
+    server.takes();
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      NotificationFixtures.placements(c, s, 1, AT);
+
+      assertEquals(0, failed());
+
+      assertEquals(List.of("sent", 0, AT, true), email(c, s));
+      assertEquals(
+          List.of("EHLO", "STARTTLS", "EHLO", "AUTH", "MAIL", "RCPT", "DATA"),
+          server.told().stream().limit(7).map(line -> line.split("[ :]")[0]).toList());
+      var taken = server.taken();
+      assertEquals(1, taken.size());
+      assertTrue(taken.getFirst().to().startsWith("owner-"), taken.getFirst().to());
+      assertTrue(taken.getFirst().lines().contains("From: county@example.test"));
+    }
+  }
+
+  @Test
+  void nothingIsToldToAServerWithTheCertificateOfAnotherHost() throws SQLException {
+    server.ofAnotherHost();
+    nothingIsToldBeforeTls();
+  }
+
+  @Test
+  void nothingIsToldToAServerWhoseCertificateNobodyTrustedGave() throws SQLException {
+    server.ofNobodyTrusted();
+    nothingIsToldBeforeTls();
+  }
+
+  /** Neither the first time nor the second, when the mailer has been used already. */
+  private void nothingIsToldBeforeTls() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      NotificationFixtures.placements(c, s, 1, AT);
+
+      assertEquals(1, failed());
+      clock.pin(AT.plusSeconds(60));
+      assertEquals(1, failed());
+
+      assertEquals("pending", email(c, s).getFirst());
+      var told = server.told();
+      assertEquals(4, told.size(), "told: " + told);
+      for (int i = 0; i < told.size(); i++)
+        assertTrue(told.get(i).startsWith(i % 2 == 0 ? "EHLO" : "STARTTLS"), "told: " + told);
+    }
+  }
+
   // T20
   @Test
   void aServerThatSaysNothingIsGivenUp() throws SQLException {

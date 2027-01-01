@@ -22,6 +22,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.api.ContractOperations.Operation;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.persistence.NotificationMarks;
 
 /**
  * Who may call what, over the whole contract: every operation is tried as each kind of caller, and
@@ -30,6 +32,7 @@ import ph.com.ridgewell.county.domain.Access;
 @QuarkusTest
 class StaffAccessApiTest {
   @Inject AgroalDataSource source;
+  @Inject NotificationMarks marks;
 
   /** The operation with an empty body, or with everything it needs to be a valid request. */
   private static Response call(Operation operation, boolean valid) {
@@ -196,6 +199,10 @@ class StaffAccessApiTest {
                   token));
       long ingredient = RecipeShop.notForSale(c, tenant, "Pork", "kg").variant();
       long supplier = PurchaseFixtures.supplier(c, tenant, "Acme");
+      long order = deliveredOrder(c, tenant, reseller);
+      // A mark goes no further than what happened: with nothing told, none would ever be stored.
+      TestSql.execute(
+          c, NotificationFixtures.NOTIFICATION, reseller, "order_placed", order, null, tenant);
       return new World(
           tenant,
           product,
@@ -205,7 +212,7 @@ class StaffAccessApiTest {
           variant,
           SellingUnitFixtures.base(c, product),
           emptyLot(c, variant),
-          deliveredOrder(c, tenant, reseller),
+          order,
           ingredient,
           RecipeShop.run(c, variant, AuditRows.owner(c, tenant), "5"),
           supplier,
@@ -277,7 +284,9 @@ class StaffAccessApiTest {
               "payment",
               "payment_allocation",
               "payment_void",
-              "payment_connection"))
+              "payment_connection",
+              "notification",
+              "notification_read"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -1360,6 +1369,11 @@ class StaffAccessApiTest {
     String before = everythingOf(w);
     for (var answer : notificationWalk())
       answer.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+    // AccessFilter answered those. Whoever is removed once it let them in gets this far.
+    var refusal =
+        assertThrows(Refusal.class, () -> marks.read("access-removed-notifications", 1));
+    assertEquals(Refusal.Kind.NOT_FOUND, refusal.kind());
     assertEquals(before, everythingOf(w));
   }
 

@@ -772,7 +772,7 @@ Nobody is told of what a member did, of a request that was refused or of one tha
   The row holds ids, a kind and a time alone: the numbers and the name are read from the order, the quote and the reseller, so a name is the one the reseller has now. The branch is the order's; of a declined quote it is the one its reseller ordered from at that moment. Nothing is deleted after the 30 days.
 - `GET /notifications/count` is `{unread}`: how much of that the caller has not read, counted to 100. 100 means that or more.
 - `POST /notifications/read` `{upTo}` is 204: the caller has read everything up to that id. The mark is the caller's own, and the audit log has no entry of it. It never goes back, goes no further than the newest notification of the business, and is safe to send again, so it takes no idempotency key.
-  An id of another business is a number like any other, and marks nothing of that business. A missing `upTo`, or one that is no id, is 422 on `upTo`.
+  An id of another business is a number like any other, and marks nothing of that business. A missing `upTo`, or one that is no id, is 422 on `upTo`; a whole number too large to be read as one is 400, with no field.
 - **A mark can pass one that comes in late.** A row has its id before its transaction commits, so one with a lower id can appear just after a member marked a higher one. It is then in the list as read, although nobody saw it arrive. This is accepted, with no lock for it (decision 23 of the plan).
 
 `Notices` writes the row in the transaction of what it tells of, from what the caller holds, so the two are saved or undone as one. `notification.dispatched_at` is for the release that sends emails: this one never writes it, and nothing reads it yet.

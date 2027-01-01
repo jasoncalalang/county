@@ -358,7 +358,7 @@ section 5 names the cycle in which the last of it lands.
 | A-L1 | The list: newest first, number, reseller's name, branch, `unread`; a second page by cursor; nothing older than 30 days | `NotificationListApiTest` | 404: no operation |
 | A-L2 | The count, and 100 for more | same | 404 |
 | A-K1 | Marking up to an id makes those read; a lower id afterwards changes nothing; an id above the newest marks only what exists | `NotificationReadApiTest` | 404 |
-| A-V1 | `upTo` missing, 0, negative, not a number: 422 on `upTo`; `limit` and `after` as every list | `NotificationInputApiTest` | 404 |
+| A-V1 | `upTo` missing, 0, negative, not a number: 422 on `upTo`; an empty body 422 on `body`; a body that is no object, or an `upTo` too large to be read: 400, no field; `limit` and `after` as every list | `NotificationInputApiTest` | 404 |
 | A-I1 | Tenant B lists none of A's, counts 0, and its mark, with A's id or A's cursor, changes nothing of A | `NotificationIsolationTest` | 404 |
 | A-Z1 | Staff may call all three; removed staff 404; a link's token 401; none 401; `AccessTable` and `AuditTable` have the rows | `StaffAccessApiTest`, `AuditCoverageTest` | the tables lack the rows |
 | A-X1 | `Notices` has no `@Transactional`, no lock mode and no injected field | `NotificationStructureTest` | passes at once: a guard, which fails once `placed` has the annotation or a field is injected |

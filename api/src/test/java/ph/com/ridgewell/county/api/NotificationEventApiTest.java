@@ -50,6 +50,12 @@ class NotificationEventApiTest {
     }
   }
 
+  private long first(PaymentShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return BranchFixtures.first(c, s.tenant());
+    }
+  }
+
   // A-E1
   @Test
   void anOrderPlacedFromALinkIsToldWithItsResellerAndBranch() throws SQLException {
@@ -58,5 +64,17 @@ class NotificationEventApiTest {
     long order = NotificationApi.placed(s.rosa().token(), s.ham());
     assertEquals(
         List.of(new Told("order_placed", cebu, s.rosa().id(), order, null, AT)), told(source, s));
+  }
+
+  // A-E2: of the order's branch, wherever its reseller orders from by now.
+  @Test
+  void anOrderItsResellerCancelledIsTold() throws SQLException {
+    var s = shop("cancelled");
+    long main = first(s);
+    rosaInCebu(s);
+    PaymentApi.cancelByLink(s.rosa().token(), s.rosa().placed()).then().statusCode(200);
+    assertEquals(
+        List.of(new Told("order_cancelled", main, s.rosa().id(), s.rosa().placed(), null, AT)),
+        told(source, s));
   }
 }

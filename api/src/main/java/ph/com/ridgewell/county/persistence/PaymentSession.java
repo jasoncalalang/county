@@ -104,21 +104,19 @@ public class PaymentSession extends PanacheEntityBase {
     return PaymentSession.<PaymentSession>find(
             "tenantId = ?1 and orderId = ?2 order by id desc", order.tenantId, order.id)
         .firstResultOptional()
-        .filter(
+        .flatMap(
             session ->
-                switch (session.currentState()) {
-                  case OPEN -> true;
-                  case PAID -> session.paymentId == null;
-                  case CREATING, EXPIRED, ABANDONED -> false;
-                })
-        .map(
-            session ->
-                new OrderSession(
-                    session.currentState() == SessionState.OPEN
-                        ? OrderSessionState.OPEN
-                        : OrderSessionState.TEST_PAID,
-                    session.amount,
-                    session.createdAt));
+                session
+                    .shownState()
+                    .map(shown -> new OrderSession(shown, session.amount, session.createdAt)));
+  }
+
+  private Optional<OrderSessionState> shownState() {
+    return switch (currentState()) {
+      case OPEN -> Optional.of(OrderSessionState.OPEN);
+      case PAID -> paymentId == null ? Optional.of(OrderSessionState.TEST_PAID) : Optional.empty();
+      case CREATING, EXPIRED, ABANDONED -> Optional.empty();
+    };
   }
 
   /** The session PayMongo calls this, made with the key of this connection; its id. */

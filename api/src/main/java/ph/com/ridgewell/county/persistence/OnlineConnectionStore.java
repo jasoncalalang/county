@@ -31,6 +31,9 @@ public class OnlineConnectionStore {
   /** A PayMongo account as it was connected: its key, and the endpoint registered with it. */
   record Account(String hook, Mode mode, Secret key, Webhook endpoint) {}
 
+  /** The account a business can be paid into: it is not ended, and nothing of it is lost. */
+  record Current(long id, Mode mode, Secret key) {}
+
   private record Secrets(Secret key, Secret webhook) {}
 
   @Transactional
@@ -38,6 +41,16 @@ public class OnlineConnectionStore {
     return PaymentConnection.current(caller.tenantId())
         .map(this::connection)
         .orElseGet(this::none);
+  }
+
+  /** In the transaction of who asks, or in one of its own. */
+  @Transactional
+  Optional<Current> current(long tenantId) {
+    return PaymentConnection.current(tenantId)
+        .flatMap(
+            stored ->
+                opened(stored)
+                    .map(secrets -> new Current(stored.id, mode(stored), secrets.key())));
   }
 
   /** The connection this very key made, when nothing of it is lost. */

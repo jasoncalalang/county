@@ -9,7 +9,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import ph.com.ridgewell.county.domain.OnlineRules.SessionState;
+import ph.com.ridgewell.county.domain.Wire;
 
 /**
  * A PayMongo checkout session for what one order owed (ADR 0027), and the payment it brought. It is
@@ -18,6 +22,9 @@ import java.util.UUID;
 @Entity
 @Table(name = "payment_session")
 public class PaymentSession extends PanacheEntityBase {
+  private static final List<String> LIVE =
+      List.of(SessionState.CREATING.wire(), SessionState.OPEN.wire());
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   public Long id;
@@ -42,7 +49,7 @@ public class PaymentSession extends PanacheEntityBase {
   /** What the order owed when the session was made. */
   public BigDecimal amount;
 
-  /** One of {@code OnlineRules.SessionState}, as it is stored. */
+  /** One of {@link SessionState}, as it is stored. */
   public String state;
 
   /** What PayMongo calls it; null until PayMongo answered. */
@@ -73,4 +80,18 @@ public class PaymentSession extends PanacheEntityBase {
 
   @Column(name = "closed_at")
   public Instant closedAt;
+
+  public SessionState currentState() {
+    return Wire.parse(SessionState.class, state);
+  }
+
+  /** The session of this order that is being made or is open. */
+  static Optional<PaymentSession> live(SalesOrder order) {
+    return find(
+            "tenantId = ?1 and orderId = ?2 and state in ?3",
+            order.tenantId,
+            order.id,
+            LIVE)
+        .firstResultOptional();
+  }
 }

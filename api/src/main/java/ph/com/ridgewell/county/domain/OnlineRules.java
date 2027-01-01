@@ -34,6 +34,18 @@ public final class OnlineRules {
     LIVE
   }
 
+  /**
+   * Where a session of PayMongo's is: one being made or open can still be paid. It ends paid,
+   * expired at PayMongo, or given up by county, which then knows that nobody can pay it with money.
+   */
+  public enum SessionState implements Wire {
+    CREATING,
+    OPEN,
+    PAID,
+    EXPIRED,
+    ABANDONED
+  }
+
   /** The mode of a secret key by its form, or the refusal of what is none, which does not repeat it. */
   public static Mode mode(Secret key) {
     if (key.length() <= KEY_MAX) {

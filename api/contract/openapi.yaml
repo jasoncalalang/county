@@ -966,6 +966,23 @@ components:
           type: integer
           format: int64
           exclusiveMinimum: 0
+    OnlineOfferView:
+      description: What can be paid online of an order
+      type: object
+      properties:
+        offered:
+          type: boolean
+        amount:
+          type:
+          - number
+          - "null"
+          description: What the order owes; null when it is not offered
+        test:
+          type: boolean
+          description: "With a test key: no money moves, and nothing is recorded"
+        waiting:
+          type: boolean
+          description: Whether a payment was started and is not confirmed yet
     OnlinePaymentsView:
       description: The business's PayMongo account
       type: object
@@ -5015,6 +5032,32 @@ paths:
       summary: Decline
       tags:
       - Reseller Discrepancy Resource
+  /api/order/{token}/orders/{id}/online-payment:
+    get:
+      description: "What can be paid online of an order, and whether a payment is\
+        \ awaited"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlineOfferView"
+      summary: Offer
+      tags:
+      - Reseller Payment Resource
   /api/order/{token}/quotes:
     get:
       parameters:

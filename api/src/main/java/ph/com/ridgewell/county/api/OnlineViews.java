@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import java.math.BigDecimal;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.OnlineRecords;
 
@@ -23,5 +24,19 @@ public final class OnlineViews {
   static OnlinePayments payments(OnlineRecords.Connection c) {
     return new OnlinePayments(
         c.available(), c.state().wire(), WireTimes.instant(c.connectedAt()));
+  }
+
+  @Schema(name = "OnlineOfferView", description = "What can be paid online of an order")
+  public record OnlineOffer(
+      boolean offered,
+      @Schema(nullable = true, description = "What the order owes; null when it is not offered")
+          BigDecimal amount,
+      @Schema(description = "With a test key: no money moves, and nothing is recorded")
+          boolean test,
+      @Schema(description = "Whether a payment was started and is not confirmed yet")
+          boolean waiting) {}
+
+  static OnlineOffer offer(OnlineRecords.Offer o) {
+    return new OnlineOffer(o.offered(), o.amount(), o.test(), o.waiting());
   }
 }

@@ -29,6 +29,15 @@ public final class OnlineRecords {
   public record Connection(boolean available, ConnectionState state, Instant connectedAt) {}
 
   /**
+   * What an order's link says can be paid online: the whole of what a reseller is told of payments.
+   *
+   * @param amount what the order owes; null when it is not offered
+   * @param test whether no money would move; false when it is not offered
+   * @param waiting whether a session is open, and so may be paid: also when nothing more is offered
+   */
+  public record Offer(boolean offered, BigDecimal amount, boolean test, boolean waiting) {}
+
+  /**
    * What PayMongo says came into a session.
    *
    * @param paymentRef its id of the payment; empty when it named none county keeps

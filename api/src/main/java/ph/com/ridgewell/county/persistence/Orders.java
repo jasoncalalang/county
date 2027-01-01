@@ -24,6 +24,7 @@ public class Orders {
   @Inject Branches branches;
   @Inject Clock clock;
   @Inject DeliverySchedule schedule;
+  @Inject Notices notices;
   @Inject OrderHistory history;
   @Inject OrderMinimums minimums;
   @Inject OrderWindows windows;
@@ -95,6 +96,7 @@ public class Orders {
     }
     reseller.hasOrdered = true;
     reseller.status = ResellerStatus.ACTIVE.wire();
+    notices.placed(order);
     SalesOrder.flush();
     return new Placement(false, view(order, lines));
   }

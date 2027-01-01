@@ -10,7 +10,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import org.hibernate.annotations.Immutable;
 
-/** That the other side did something a member is told of (ADR 0028). Never changed by a member. */
+/** That the other side did something members are told of (ADR 0028). {@link Notices} writes it, once. */
 @Entity
 @Immutable
 @Table(name = "notification")

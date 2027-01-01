@@ -24,6 +24,10 @@ public class EmailOutbox {
           + " left join Quote q on q.tenantId = n.tenantId and q.id = n.quoteId"
           + " where n.tenantId = :tenant and n.id = :id";
 
+  private static final String DUE =
+      "closedAt is null and (state = ?1 and notBefore <= ?2 or state = ?3 and claimedAt <= ?4)"
+          + " order by notBefore, id";
+
   @Inject PublicAddress site;
   @Inject Clock clock;
 
@@ -41,9 +45,11 @@ public class EmailOutbox {
   Optional<Taken> claim() {
     var now = Times.now(clock);
     return EmailDelivery.<EmailDelivery>find(
-            "state = ?1 and notBefore <= ?2 order by notBefore, id",
+            DUE,
             EmailState.PENDING.wire(),
-            now)
+            now,
+            EmailState.SENDING.wire(),
+            NotificationRules.staleSince(now))
         .firstResultOptional()
         .map(
             delivery -> {

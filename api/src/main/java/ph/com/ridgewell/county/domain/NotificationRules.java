@@ -28,6 +28,12 @@ public final class NotificationRules {
   /** So long after its event an email still goes, or is tried again. */
   private static final Duration EMAIL_WORTH = Duration.ofHours(24);
 
+  /**
+   * So long after an email's sending was begun, and nobody wrote what became of it, it is begun
+   * again: whoever began it is gone. It may have gone out, so it can arrive twice.
+   */
+  private static final Duration EMAIL_STALE = Duration.ofMinutes(10);
+
   /** So long the mail server has to take one email, from the first word to the last. */
   public static final Duration MAIL_DEADLINE = Duration.ofSeconds(10);
 
@@ -59,6 +65,11 @@ public final class NotificationRules {
   /** Whether what happened then is still worth an email now. */
   public static boolean worthEmail(Instant at, Instant now) {
     return !at.isBefore(now.minus(EMAIL_WORTH));
+  }
+
+  /** An email whose sending was begun by then is begun again. */
+  public static Instant staleSince(Instant now) {
+    return now.minus(EMAIL_STALE);
   }
 
   /** How long an email waits that was tried so many times and did not go. */

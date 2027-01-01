@@ -21,8 +21,8 @@ import ph.com.ridgewell.county.persistence.OnlineConnectionStore.Current;
 public class OnlineCheckStore {
   @Inject Clock clock;
   @Inject OnlineConnectionStore connections;
+  @Inject OnlineOffers offers;
   @Inject Orders orders;
-  @Inject Receivables receivables;
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
 
@@ -82,7 +82,7 @@ public class OnlineCheckStore {
         account.key(),
         session.providerId,
         session.connectionId != account.id(),
-        OnlineRules.offered(receivables.of(order), order.currentStatus(), order.paid));
+        offers.due(order).isPresent());
   }
 
   private static Due notInThisMode() {

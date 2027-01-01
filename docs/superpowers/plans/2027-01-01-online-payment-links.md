@@ -401,8 +401,9 @@ writes as recording a payment does. No lock and no transaction is held during a 
   now", or that a test payment came and nothing was recorded; a payment with `online` reads "Paid online (QR
   Ph)", or "Paid online" with no channel, and names nobody as its recorder; its void dialog adds "This
   does not refund the money at PayMongo." "Check now": a 200 whose order still has its open session
-  says "PayMongo was asked just now: not paid yet"; a 409 or a 503 shows its message; so the member
-  always reads whether PayMongo was asked.
+  says "PayMongo was asked just now: not paid yet", and one whose order has none "No online payment is
+  awaited any more" (6.1, 32); a 409 or a 503 shows its message; so the member always reads whether
+  PayMongo was asked. What was said is gone once the page is left.
 - `lib/dashboard/audit.ts`: `online_payments_connected` reads "Connected online payments",
   `online_payments_disconnected` "Disconnected online payments", and the field `online_payments_mode`
   is "Online payments", with `test` as "test mode" and `live` as "live mode": "Online payments: none →
@@ -526,7 +527,7 @@ succeeding and that nothing was written. The shop is `PaymentShop`.
 |---|---|---|---|
 | C-W1 | `keyProblem`: each bad key of T11 with its message, and none for a test or a live key; `connectionText` for none, test, live, unreadable and unavailable; `connect` and `disconnect`: the body, the API's message under the field, 503 as "try again", a 404 of an older API as "Reload"; the typed key is in no message | `web/lib/dashboard/online-payments.test.ts` (new) | no module |
 | C-W2 | `showOrder` with an offer: the button with the amount, the test wording, the line while waiting, "Paid"; nothing when the offer cannot be read or is not offered; the check is called only while waiting, and one that has not answered in 2 seconds is given up and the page shown with the waiting line (T14); a check that answers not waiting, because it recorded the payment, is followed by a second read of the order and the page says "Paid", with no button and no waiting line; a check that answers still waiting reads the order once. `payOnline`: 303 to the address; 409 and 503 show the order with the message; 404 is the inactive page. The return page holds no token and no data | `web/lib/order-page/pay.test.ts` (new), `handlers.test.ts` | no module |
-| C-W3 | `sessionText` for an open and a test-paid session; a payment with `online` reads "Paid online (QR Ph)", and with no channel "Paid online", each with no recorder and with the void dialog's extra line; one with `online` false names its recorder (T26); "Check now" for every member: a 200 with the session still open says PayMongo was asked just now and it is not paid yet; a 409's and a 503's message are shown; a 200 with no session says nothing more | `online-payments.test.ts`, `payments.test.ts` | no function |
+| C-W3 | `sessionText` for an open and a test-paid session; a payment with `online` reads "Paid online (QR Ph)", and with no channel "Paid online", each with no recorder and with the void dialog's extra line; one with `online` false names its recorder (T26); "Check now" for every member: a 200 with the session still open says PayMongo was asked just now and it is not paid yet; a 409's and a 503's message are shown; a 200 with no session says that none is awaited any more (6.1, 32; "says nothing more" before the build of PR C) | `online-payments.test.ts`, `payments.test.ts` | no function |
 | C-W4 | No new source says receipt, invoice or official; the new components stay under the page limit and parse no input; Settings stays under it; the two fakes under `web/e2e` and `web/e2e-real`, which name PayMongo's field, are outside that list as every e2e file is (T27) | `statement.test.ts`, `structure.test.ts` | guard; mutation: "Receipt" on the return page |
 | C-W5 | `auditSentence` for the two audit actions of online payments, and `auditChangeLines` for a connection made, replaced by one of the other mode, and ended: the words of 3.9 | `web/lib/dashboard/audit.test.ts` | "Made a change"; "online_payments_mode: none → test" |
 | C-E1 | Fake API. The owner connects with a test key: the field is empty afterwards and the page says test mode, what an Individual account cannot do, and how to mend a switched-off webhook and which webhook may be deleted at PayMongo (T23); a public key is refused under the field; replace; disconnect behind its dialog; staff do not see the section. At 390 px nothing scrolls sideways, in both fonts | `web/e2e/demo.spec.ts`, `fake-online-payments.mjs` | no screen |
@@ -701,6 +702,10 @@ evidence.
     sessions being made or open: with 200,000 sessions of 20 businesses, an order with none cost 7,206
     pages, and 3 with the index. `V33` is not released, so it needs no `V34`. The cost is one more index
     to write for each session. Overrule by dropping it in a later migration.
+32. **A check that leaves nothing awaited says "No online payment is awaited any more".** Decided in the
+    build of PR C, and it overrules what row C-W3 had, "says nothing more". The line that the press was
+    about is gone then, and without a word the member cannot tell whether PayMongo was asked (3.9). Of a
+    test payment that came, the order itself says it. Overrule by saying nothing.
 
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 

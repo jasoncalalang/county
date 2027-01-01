@@ -203,6 +203,26 @@ class SecretsTest(unittest.TestCase):
         self.assertEqual([d for d in docs if d["kind"] == "Secret"], [])
         self.assertEqual(config_map(docs, "county-api"), config_map(objects(), "county-api"))
 
+    # Plan PI19, B-H1, T24
+    def test_without_a_mail_secret_the_api_has_no_mail_server(self):
+        variables = env(container(objects(), "Deployment", "county-api"))
+        self.assertEqual([name for name in variables if name.startswith("COUNTY_MAIL")], [])
+
+    def test_the_mail_server_and_its_login_come_by_reference_and_nowhere_else(self):
+        sets = ("secrets.mail=mail-secret",)
+        docs = objects(*sets)
+        self.assertSecretRefs("Deployment", "county-api", {
+            "COUNTY_MAIL_HOST": ("mail-secret", "host"),
+            "COUNTY_MAIL_PORT": ("mail-secret", "port"),
+            "COUNTY_MAIL_USERNAME": ("mail-secret", "username"),
+            "COUNTY_MAIL_PASSWORD": ("mail-secret", "password"),
+            "COUNTY_MAIL_FROM": ("mail-secret", "from"),
+        }, *sets)
+        self.assertEqual([d for d in docs if d["kind"] == "Secret"], [])
+        self.assertEqual(config_map(docs, "county-api"), config_map(objects(), "county-api"))
+        web = env(container(docs, "Deployment", "county-web"))
+        self.assertEqual([name for name in web if name.startswith("COUNTY_MAIL")], [])
+
     def test_no_config_map_key_looks_like_a_secret(self):
         docs = [d for d in objects() if d["kind"] == "ConfigMap"]
         self.assertEqual(len(docs), 2)

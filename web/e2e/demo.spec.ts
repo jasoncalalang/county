@@ -10520,3 +10520,35 @@ test("the pointer says what can be pressed or chosen, and what cannot", async ({
     "its label": "pointer",
   });
 });
+
+test("a dashboard page's title names the screen and the business, and is county's again once the business is gone", async ({ browser, baseURL, request }) => {
+  const { orderId } = await ordinaryPhoneBusiness(request);
+  const settings = { name: "Nena's <b>House</b>", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
+  expect((await request.put(`${API}/settings`, { headers: OWNER, data: settings })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  await page.goto("/orders");
+  await expect(page).toHaveTitle("Orders, Nena's <b>House</b>");
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await nav.getByRole("link", { name: "Products" }).click();
+  await expect(page.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
+  await expect(page).toHaveTitle("Products, Nena's <b>House</b>");
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
+  await expect(page).toHaveTitle("Orders, Nena's <b>House</b>");
+  await page.goto(`/orders/${orderId}`);
+  await expect(page).toHaveTitle("Orders, Nena's <b>House</b>");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Order #1" })).toBeVisible();
+  await expect(page).toHaveTitle("Orders, Nena's <b>House</b>");
+
+  await nav.getByRole("link", { name: "Settings" }).click();
+  await page.getByLabel("Business name").fill("Nena's Longganisa");
+  await page.locator("form", { has: page.getByLabel("Business name") }).getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveTitle("Settings, Nena's Longganisa");
+
+  expect((await request.post(`${API}/__role`, { data: { role: "none" } })).status()).toBe(204);
+  await page.clock.runFor(31_000);
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(page).toHaveTitle("county");
+});

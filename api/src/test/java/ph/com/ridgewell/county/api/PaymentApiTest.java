@@ -86,12 +86,14 @@ class PaymentApiTest {
         .body("recordedByRole", is("staff"))
         .body("unapplied", is(0.0f))
         .body("allocations.size()", is(1))
-        .body("allocations[0].size()", is(5))
+        .body("allocations[0].size()", is(7))
         .body("allocations[0].orderId", is((int) order))
         .body("allocations[0].orderNumber", is(1))
         .body("allocations[0].amount", is(400.0f))
         .body("allocations[0].counted", is(true))
         .body("allocations[0].at", is("2026-12-31T07:00:00Z"))
+        .body("allocations[0].byName", nullValue())
+        .body("allocations[0].byRole", nullValue())
         .body("voided", nullValue());
     PaymentApi.recorded(s.rosa().id(), "600", line(order, "600"));
   }

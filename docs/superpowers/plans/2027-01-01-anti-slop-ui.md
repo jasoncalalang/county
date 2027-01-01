@@ -58,7 +58,9 @@ bound, lock or log line changes, so there is no new isolation or field-rejection
   sections a server `layout.tsx` with its `title`: the eleven of the bar, "Price tiers" and "Import".
 - **`web/app/(dashboard)/_components/dashboard-nav.tsx`** (new): the `<nav aria-label="Dashboard">`, one `div`
   per group, the current link, the placed count, and an effect on the path that brings the current link into
-  the nav's view by scrolling the nav only, never the page, with no smooth behaviour. **`shell.tsx` (201 lines)
+  the nav's view by scrolling the nav only, never the page, with no smooth behaviour. The shell reads the path
+  and hands it down: read in this component, it leaves the shell that the server streamed in the document, hidden,
+  on every page with an id (O1). **`shell.tsx` (201 lines)
   is the oversized file: the navigation moves out of it instead of growing it.** The shell gains only: the skip
   link as its first element (`<a href="#content">`), `id="content"` and `tabIndex={-1}` on `<main>`, and in `Placeholder` the text "Loading" in a
   visually hidden element, with `aria-hidden` moved from the wrapper to the grey rows. No `role="status"` is
@@ -68,12 +70,13 @@ bound, lock or log line changes, so there is no new isolation or field-rejection
 - **Order page**: `lib/order-page/styles.ts` and `render.ts` as the prototype has them, without the tape on the
   quote card (`parcel` on the delivery banner and the confirmation card; about 400 bytes, under 8 KB; decision 3
   of section 6). No script change.
-- The prototype's `shell.tsx` hunk is not used. Its other hunks are the look; where a test of section 4
+- The prototype's `shell.tsx` hunk is not used, and its `a:hover` has no weight of its own (`:where`): with it, a
+  link drawn as the main button turned the green of its ground (S3). Its other hunks are the look; where a test of section 4
   disagrees with the prototype, the builder stops and reports instead of changing either.
 - **Next's metadata**: the root layout's static `title: "county"` stays, for sign-in and set-up.
 - Migrations: none. Locks: none. OpenAPI: no change. `PAGE_LINE_LIMIT` and `proxy.ts` do not change.
 - **Docs** (last commit): `docs/superpowers/specs/2026-10-31-county-v1-ui-design.md`, so it says what is built,
-  each with its one-line reason (the skill's R-31):
+  each with its one-line reason (the skill's R-31); and the line of `web/README.md` on the app bar:
   - 3: tokens `border-control` (edges of inputs, buttons, chips, the off switch; WCAG 1.4.11; both ratios) and
     `tape` (`#D98E04`, decoration that carries no information, so it has no ratio to meet); `border` is for
     hairlines only; what `accent` is for (finding 9) and why one green; `label` is 14 / 20, 600, sentence case
@@ -105,6 +108,8 @@ empty value so the first failure is an assertion.
 | E3 | The edge a browser draws for a text input, a select, a secondary button, an unpressed chip, a date arrow and the off switch, and for the reseller's quantity input and note, is 3:1 or more against the ground behind it | e2e | 1.53:1 |
 | S1 | A secondary, a text and a danger button, a chip, a date arrow, a nav link that is not current, and the reseller's Cancel each look different hovered than at rest, and held down than at rest (colour, ground, edge or underline) | e2e | the secondary button is the same in all three |
 | S2 | A disabled button shows `not-allowed`; a button, a select, a checkbox with its label and a file input show a pointer | e2e | `progress` on the disabled button |
+| S3 | Guard: a main button that is a link keeps its text at 4.5:1 or more when hovered | e2e | passes when written; mutation for the commit body: the prototype's `a:hover` |
+| O1 | A page with an id in its address has one `main` and one `nav` in the document (found in the build) | e2e | two of each |
 | T1 | Each link of the bar, pressed one after another, titles its page "<label>, county"; so do `/price-tiers` and `/import`, and a page under a section has its section's title, after a reload too; with a business named `Nena's <b>House</b>` no title has the name; the set-up screen, when the business is taken away, is "county" again (A1, A2) | e2e | the title is "county" |
 | L1 | While `/me` is held back, `<main>` has the text "Loading", not under `aria-hidden` and at most 1 px in size; it is gone once the page shows | e2e | no such text |
 | K1 | The first Tab on `/orders` lands on "Skip to content", which is then in view and was outside it before; Enter then Tab lands inside `<main>`, on no nav link (A5) | e2e | the first Tab lands on Orders |
@@ -116,7 +121,7 @@ empty value so the first failure is an assertion.
 
 ## 5. Commit sequence
 
-Ten cycles. Each `test:` body has the failures; each green commit has a `refactor:` or says none is needed.
+Eleven cycles. Each `test:` body has the failures; each green commit has a `refactor:` or says none is needed.
 
 1. `docs: plan anti-slop ui` (this file, alone).
 2. `test: the dashboard's links are two rows in two groups, the current one in view` (N1 to N4) →
@@ -126,6 +131,8 @@ Ten cycles. Each `test:` body has the failures; each green commit has a `refacto
 5. `test: a dashboard page's title names its screen` (T1) → `feat:` (the layouts). The commit before it, `test: a
    dashboard page's title names the screen and the business`, is of the first design and was given up: decision 2.
 6. `test: the first load says Loading to a screen reader` (L1) → `fix:`.
+   Then O1, a defect of cycle 2 that L1 brought to light: `test: a page with an id in its address is in the
+   document once` → `fix:`.
 7. `test: a keyboard user can skip the links` (K1) → `fix:`.
 8. `test: labels, headers, terms and badges are sentence case` (C1) → `fix:`.
 9. `test: green is the main action, links, the current page and on` (C2) → `fix:`.
@@ -141,7 +148,7 @@ Decided by the coordinating session on 2027-01-01, under Jason's delegation of 2
 
 1. If in the wider font (DejaVu Sans, which CI used) the eleven links do not fit one row at 1280 px (N3): first
    8 px of padding beside each link instead of 10, then 13 px for the second group. If that fails too, N3 holds
-   the single row for the default font, and in the wider one the second group wraps whole.
+   the single row for the default font, and in the wider one the second group wraps whole. None was needed: with 10 px they fit in both fonts.
 2. If Next puts "county" back after a navigation, each section gets a server `layout.tsx` with metadata. It does:
    its `<title>` for the next page lands after the effect has run, so the title that the shell set is lost at the
    first press of a link. The server does not know the business (ADR 0010), so the name after the comma is

@@ -251,6 +251,16 @@ class EmailFailureApiTest {
     }
   }
 
+  // T6: a round hands over no such address (EmailRoundApiTest), and the mailbox takes none either.
+  @Test
+  void anAddressWithALineBreakIsToldToNobody() {
+    server.takes();
+
+    assertFalse(sent("one@example.test\r\nRCPT TO:<two@example.test"));
+
+    assertEquals(List.of(), server.told());
+  }
+
   // T9, T20: a server that answers within the deadline each time and is over it in all. Who was
   // removed or turned email off meanwhile gets nothing of what was given up before.
   @Test

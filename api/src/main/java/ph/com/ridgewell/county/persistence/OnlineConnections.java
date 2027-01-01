@@ -18,6 +18,7 @@ import ph.com.ridgewell.county.paymongo.ProviderFailure;
 public class OnlineConnections {
   @Inject OnlineConnectionStore store;
   @Inject PayMongoClient payMongo;
+  @Inject SecretBox box;
   @Inject Tenants tenants;
 
   @ConfigProperty(name = "county.public-url")
@@ -33,6 +34,8 @@ public class OnlineConnections {
    */
   public OnlineRecords.Connection connect(String subject, Secret key) {
     var mode = Refusal.within("secretKey", () -> OnlineRules.mode(key));
+    if (!box.available())
+      throw Refusal.unavailable("Online payments are not set up on this server");
     var caller = tenants.caller(subject);
     var same = store.of(caller, key);
     if (same.isPresent()) return same.get();

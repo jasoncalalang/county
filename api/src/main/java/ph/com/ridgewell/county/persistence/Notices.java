@@ -41,6 +41,11 @@ public class Notices {
     notification.persist();
   }
 
+  /** A reseller reported what came short of a delivery. */
+  public void reported(SalesOrder order, Instant at) {
+    write(order, Kind.DISCREPANCY_REPORTED, at);
+  }
+
   private static void write(SalesOrder order, Kind kind, Instant at) {
     of(order, kind, at).persist();
   }

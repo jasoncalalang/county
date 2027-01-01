@@ -42,6 +42,7 @@ import ph.com.ridgewell.county.domain.VariantRules;
 @ApplicationScoped
 public class Discrepancies {
   @Inject Clock clock;
+  @Inject Notices notices;
   @Inject ResellerLinks links;
   @Inject Tenants tenants;
   @Inject Orders orders;
@@ -90,7 +91,9 @@ public class Discrepancies {
       String note,
       UUID idempotencyKey) {
     var order = resellersOrder(token, orderId);
-    return file(order, received, note, idempotencyKey, Side.reseller());
+    var filing = file(order, received, note, idempotencyKey, Side.reseller());
+    if (!filing.replay()) notices.reported(order, filing.report().filedAt());
+    return filing;
   }
 
   @Transactional

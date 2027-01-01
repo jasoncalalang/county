@@ -10650,6 +10650,16 @@ test("a keyboard user skips the links: the first Tab shows the way to the conten
   await expect(nav.locator(":focus")).toHaveCount(0);
 });
 
+test("Tab goes through the bar as it is read: Sign out, at the end of the first row, before the links", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const { page, nav } = await barWithCount(browser, baseURL!, 1280, "/orders");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link").first()).toBeFocused();
+});
+
 /** Fails with every text drawn in capitals or tracked, and with every one of `sized` that is not 14 px. */
 async function expectSentenceCase(sized: Record<string, Locator>, others: Record<string, Locator>) {
   const wrong: string[] = [];

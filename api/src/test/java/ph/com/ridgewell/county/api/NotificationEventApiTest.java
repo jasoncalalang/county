@@ -1,0 +1,62 @@
+package ph.com.ridgewell.county.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.NotificationFixtures.told;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
+import ph.com.ridgewell.county.api.NotificationFixtures.Told;
+
+/** What the other side does that members are told of, once each (plan PI19, A-E1 to A-E6). */
+@QuarkusTest
+class NotificationEventApiTest {
+  private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");
+
+  @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @BeforeEach
+  void onTheShopsDay() {
+    clock.pin(AT);
+  }
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
+
+  private PaymentShop shop(String name) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return PaymentShop.make(c, "notification-" + name + "-" + UUID.randomUUID());
+    }
+  }
+
+  /** Opens a second branch, and has Rosa order from it from now on; its id. */
+  private long rosaInCebu(PaymentShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      long cebu = BranchFixtures.cebu(c, s.tenant());
+      BranchFixtures.move(c, s.rosa().id(), cebu);
+      return cebu;
+    }
+  }
+
+  // A-E1
+  @Test
+  void anOrderPlacedFromALinkIsToldWithItsResellerAndBranch() throws SQLException {
+    var s = shop("placed");
+    long cebu = rosaInCebu(s);
+    long order = NotificationApi.placed(s.rosa().token(), s.ham());
+    assertEquals(
+        List.of(new Told("order_placed", cebu, s.rosa().id(), order, null, AT)), told(source, s));
+  }
+}

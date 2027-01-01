@@ -2,9 +2,12 @@ package ph.com.ridgewell.county.api;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import javax.sql.DataSource;
 
 /** The notifications of a business as stored, and a quote its reseller can answer (plan PI19). */
 final class NotificationFixtures {
@@ -22,6 +25,26 @@ final class NotificationFixtures {
   /** The notifications of a business, oldest first, with every column. */
   static List<Map<String, Object>> rows(Connection c, long tenant) throws SQLException {
     return TestSql.rows(c, "SELECT * FROM notification WHERE tenant_id = ? ORDER BY id", tenant);
+  }
+
+  /** What a stored notification tells, and of what; null for no order or no quote. */
+  record Told(String kind, long branch, long reseller, Long order, Long quote, Instant at) {}
+
+  /** What the members of a business were told, oldest first. */
+  static List<Told> told(DataSource source, PaymentShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return rows(c, s.tenant()).stream()
+          .map(
+              row ->
+                  new Told(
+                      (String) row.get("kind"),
+                      (Long) row.get("branch_id"),
+                      (Long) row.get("reseller_id"),
+                      (Long) row.get("order_id"),
+                      (Long) row.get("quote_id"),
+                      ((Timestamp) row.get("at")).toInstant()))
+          .toList();
+    }
   }
 
   /** A quote of 200.00 that was sent to a reseller of the shop and can be answered; its id. */

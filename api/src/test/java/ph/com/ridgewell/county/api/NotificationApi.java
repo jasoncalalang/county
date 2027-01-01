@@ -1,0 +1,51 @@
+package ph.com.ridgewell.county.api;
+
+import static io.restassured.RestAssured.given;
+
+import io.restassured.response.Response;
+import java.util.UUID;
+
+/** What a reseller sends on their link that members are told of, or not (plan PI19). */
+final class NotificationApi {
+  private NotificationApi() {}
+
+  private static Response post(String token, String path, String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .post("/api/order/" + token + "/" + path);
+  }
+
+  /** Places an order of so many of a product under this key. */
+  static Response place(String token, long product, String quantity, UUID key) {
+    return post(
+        token,
+        "orders",
+        "{\"lines\":[{"
+            + CatalogFixtures.baseOf(product)
+            + ",\"quantity\":"
+            + quantity
+            + "}],\"idempotencyKey\":\""
+            + key
+            + "\"}");
+  }
+
+  /** The id of an order of one of a product, placed now. */
+  static long placed(String token, long product) {
+    return place(token, product, "1", UUID.randomUUID())
+        .then()
+        .statusCode(201)
+        .extract()
+        .jsonPath()
+        .getLong("id");
+  }
+
+  static Response accept(String token, long quote, UUID key) {
+    return post(token, "quotes/" + quote + "/accept", "{\"idempotencyKey\":\"" + key + "\"}");
+  }
+
+  static Response decline(String token, long quote) {
+    return post(token, "quotes/" + quote + "/decline", "{}");
+  }
+}

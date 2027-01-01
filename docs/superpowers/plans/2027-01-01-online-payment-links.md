@@ -101,7 +101,7 @@ calls out to PayMongo. The deployment's `COUNTY_SECRETS_KEY`.
 | T21 | An owner signs events for their own orders | Accepted: an owner can record a payment anyway (ADR 0026, 7) | — |
 | T22 | A flood on the public webhook | The edge's to limit (deploy note). Before a signature holds, the API does one indexed read and one HMAC | B-W2 |
 | T23 | PayMongo switches the endpoint off after 3 events fail for good | Every signed event county cannot use is 2xx; the check of T15 reads what no event told; the settings say to switch it on in PayMongo and then press "Check now", and that the same key again registers nothing | B-W2, B-C1, B-C4, C-E1 |
-| T24 | A key goes on working after Disconnect, or is read back | The sealed key is erased in the transaction that ends the connection (`CHECK`); the signing secret stays, to verify only | A-C3, A-M2 |
+| T24 | A key goes on working after Disconnect, or is read back | The sealed key is erased in the transaction that ends the connection (`CHECK`); the signing secret stays, to verify only | A-C3, A-M2, A-K2 |
 | T25 | The order link, the reseller's name or mobile reaches PayMongo | A session carries the order's number, the amount and a return address without a token (6.1, 6) | B-P1 |
 | T26 | Markup in what PayMongo names: the channel, the payment's id | Kept only when `[a-z0-9_]{1,20}` and `[A-Za-z0-9_]{1,60}`; shown as text. A payment is known as online by its session, not by its channel, so a dropped channel is never shown as a person's entry | B-W1, C-W3, C-E2 |
 | T27 | A payment record is passed off as a receipt; PayMongo mails one in county's name | `send_email_receipt: false`; `ReportWordingTest` and its web twin cover the new sources, all but `PayMongoClient`, which has to write that field's name (3.8) | B-X2, B-P1, C-W4 |
@@ -206,7 +206,8 @@ actor. A provider's payment is a row the release before reads as any other.
   one; it writes, through `OnlineLog` (3.8), how many it sealed again and how many it could not open, and
   no more. With the chart's
   rolling update the pod before can still seal a connection under the old key after this ran. So the old
-  key is removed only after one more restart with both keys whose log says 0 were sealed again.
+  key is removed only after one more restart with both keys whose log, read from the new pod once the
+  rollout is done, says 0 were sealed again.
 
 ### 3.5 Services (`persistence`)
 
@@ -376,9 +377,10 @@ held during a call to PayMongo." Connecting takes the business alone, as a setti
   resellers see "test mode" and nothing is recorded; and, when connected: if payments stop
   showing, switch the webhook back on in PayMongo and press "Check now" on the order; sending the same
   key again registers nothing; a key regenerated at PayMongo is replaced here; county uses the webhook
-  it registered last, and an older one to county's address that PayMongo reports as failing can be
-  deleted there; if the one in use was deleted, Disconnect and connect again, then "Check now" on
-  orders still not confirmed (3.10); after a change to another PayMongo account, an order whose
+  registered by the last connecting that succeeded, and an older one to county's address that PayMongo
+  reports as failing can be deleted there, but after another key failed to connect, connect that key
+  first, because until then the older one may be the one in use; if the one in use was deleted,
+  Disconnect and connect again, then "Check now" on orders still not confirmed (3.10); after a change to another PayMongo account, an order whose
   online payment was already started is paid another way.
 - `lib/order-page/pay.ts` and `app/order/[token]/orders/[id]/pay/route.ts`: `showOrder` reads the offer
   (left out when it cannot be read) and, when it is `waiting`, calls the check with a limit of 2 seconds
@@ -414,9 +416,11 @@ held during a call to PayMongo." Connecting takes the business alone, as a setti
   with it, and that losing it means each wholesaler connects again; a Cloudflare rate limit on
   `/api/webhooks/` with no browser challenge; rolling back (3.11); webhooks left at PayMongo: each
   connecting registers one, and a lost answer or a replaced key leaves one county no longer uses. The
-  one in use is the one registered last to `<publicUrl>/api/webhooks/paymongo/...`; an older one may be
-  deleted in PayMongo's dashboard, after which a payment into a session started under it is recorded by
-  a check and not by an event. When it is not clear which is which, or the one in use was deleted:
+  one in use, at `<publicUrl>/api/webhooks/paymongo/...`, is the one registered by the last connecting
+  that succeeded (the key already in use registers none). After a connecting that failed, the one
+  registered last may be one that is not in use, so connect again with the new key before deleting any.
+  An older one may then be deleted in PayMongo's dashboard, after which a payment into a session
+  started under it is recorded by a check and not by an event. When it is not clear which is which, or the one in use was deleted:
   delete them all, Disconnect, connect again, and press "Check now" on orders not confirmed; sessions
   of the same mode are read with the current key. Connecting again never releases a live session: a
   Pay or a check that goes on answering "not understood" is a fault in county, found by its log line
@@ -460,6 +464,7 @@ succeeding and that nothing was written. The shop is `PaymentShop`.
 | A-C2 | The fake answers 500, stalls before its headers, sends its headers and stalls in the body, answers more than 1 MiB, or redirects to a second server that counts its calls: 503 within the deadline (shortened for the test), nothing stored, the second server got none (T13); while it stalls, a settings save and a placement of the business finish (T14) | `api/OnlineProviderFailureTest` (new) | the call waits or follows |
 | A-C3 | The same key again: 200 and no call. Another key: a new hook, the first connection ended with its key erased and its signing secret kept (T24). `DELETE`: `state: none`, the key erased; again: 200. Each writes its audit entry, which holds the mode and no secret | `OnlineConnectionApiTest`, `AuditSettingsApiTest` | a second call; no entry |
 | A-K1 | Two owner's requests connect at once, with two keys, behind a holder of the business: both answer 200; one connection is live, the other ended with its key erased | `api/OnlineConcurrencyTest` (new) | the second answers the generic 409 "A record with those details already exists": nothing ends the connection before. The `feat:` body shows that without the business's lock it does so again |
+| A-K2 | A disconnect while a holder of the business replaces the connection: 200 `state: none`, and no connection is left that is not ended, nor any key (T24) | `OnlineConcurrencyTest` | guard; mutation: `OnlineConnectionStore.disconnected` does not lock the business, and the new connection stays in use |
 | A-U1 | With no sealing key (a test profile): `available: false`; `PUT` is 503 and calls nothing; the rest of the API works (T12) | `api/OnlineUnavailableApiTest` (new) | 200 |
 | A-U2 | The startup observer, run on a configuration whose `COUNTY_SECRETS_KEY` is 31 bytes, and on one whose `COUNTY_SECRETS_KEY_PREVIOUS` is: it throws, and the message holds the variable's name and nothing of the value. In an application started for this class alone (a profile of its own) the box is among the beans already made before any request (Arc's application context lists them), with or without a connection stored (T12) | `persistence/SecretStartTest`, `api/SecretStartApiTest` (new) | stub; the box is made only on first use |
 | A-L1 | The one log (T9, T19). `OnlineLog.sealedAgain(2, 1)` writes one INFO line that holds both counts. Under `src/main/java` the files that name a logger or print are exactly `persistence/OnlineLog.java`, and every method of `OnlineLog` takes only `long`, `int` or an enum. This changes `NoLoggingTest`, and the commit says so | `NoLoggingTest`, `persistence/OnlineLogTest` (new) | stub; no file names a logger yet, where the guard now expects the one |
@@ -666,7 +671,8 @@ evidence.
 26. **"Check now" answers 200 only when PayMongo was asked and read; otherwise 409 or 503 with the
     reason.** A button that does nothing and looks done leaves an order taken as unpaid.
 27. **county deletes no endpoint at PayMongo; the settings and the deploy note say which one may be
-    deleted there** (the one in use is the one registered last) **and what to do when the wrong one
+    deleted there** (the one in use is the one registered by the last connecting that succeeded, which
+    after one that failed may not be the one registered last) **and what to do when the wrong one
     was.** Overrule by showing the end of the hook in the settings.
 28. **The API writes its first log lines, through one class that takes only county's own ids, counts
     and a kind.** A person has to be told when PayMongo's answer is not understood and when the old

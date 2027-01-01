@@ -359,19 +359,31 @@ Change the key in this order. The old key has to stay until nothing needs it:
 
 ```bash
 OLD="$(kubectl -n county-demo get secret county-payments -o jsonpath='{.data.COUNTY_SECRETS_KEY}' | base64 -d)"
-kubectl -n county-demo create secret generic county-payments \
+test -n "$OLD" && kubectl -n county-demo create secret generic county-payments \
   --from-literal=COUNTY_SECRETS_KEY="$(openssl rand -base64 32)" \
   --from-literal=COUNTY_SECRETS_KEY_PREVIOUS="$OLD" --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n county-demo rollout restart deployment/county-api
-kubectl -n county-demo logs deploy/county-api | grep "Online payments:"
 ```
 
-1. Each start seals again under the new key what the old one sealed, and logs "Online payments: N stored secrets were sealed again under the current key, M did not open".
-2. While the pods change over, the old one cannot open what the new one sealed, and can still seal under the old key. So restart once more with both keys.
-3. Only when a start says that 0 were sealed again, make the Secret again without `COUNTY_SECRETS_KEY_PREVIOUS`, with the same `COUNTY_SECRETS_KEY`, and restart. What "did not open" was sealed under a key that is in neither variable.
+Go on only when that printed "secret/county-payments configured". If the old key could not be read, nothing is changed and that line is missing. Run it once: a second run makes another key, and the first
+old one is then in neither variable. Then restart, wait, and read the newest pod's log:
 
-**Endpoints left at PayMongo.** Each connecting registers one, and county deletes none: a replaced key, or an answer that was lost, leaves one that county no longer uses. The one in use is the one registered last to
-`<publicUrl>/api/webhooks/paymongo/...`. An older one may be deleted in PayMongo's dashboard. When it is not clear which is which, or the one in use was deleted, delete them all, disconnect, and connect again.
+```bash
+kubectl -n county-demo rollout restart deployment/county-api &&
+  kubectl -n county-demo rollout status deployment/county-api &&
+  kubectl -n county-demo logs "$(kubectl -n county-demo get pods -l app.kubernetes.io/component=api \
+    --sort-by=.metadata.creationTimestamp -o name | tail -n 1)" | grep "Online payments:"
+```
+
+`rollout restart` does not wait, and the pod before serves until the new one is ready. Its log has a line of its own start, which usually says 0 and says nothing about the new key.
+
+1. Each start seals again under the new key what the old one sealed, and logs "Online payments: N stored secrets were sealed again under the current key, M did not open".
+2. While the pods change over, the old one cannot open what the new one sealed, and can still seal under the old key. So once the first restart is done, restart once more with both keys: the second block again, not the first.
+3. Only when the new pod of such a further restart says that 0 were sealed again, make the Secret again without `COUNTY_SECRETS_KEY_PREVIOUS`, with the same `COUNTY_SECRETS_KEY`, and restart. What "did not open" was sealed under a key that is in neither variable.
+
+**Endpoints left at PayMongo.** Each connecting registers one, and county deletes none: a replaced key, or an answer that was lost, leaves one that county does not use. The one in use, at
+`<publicUrl>/api/webhooks/paymongo/...`, is the one registered by the last connecting that succeeded; sending the key already in use succeeds and registers none. **After a connecting that failed, the one registered last may be one that is not in use, and
+an older one is.** So before deleting any, connect again with the new key until it succeeds: the one registered last is then the one in use, and the older ones may be deleted in PayMongo's dashboard. Or, to stay with the old key, when it is not clear
+which is which, or when the one in use was deleted: delete them all, disconnect, and connect again.
 
 **Rolling back to the release before.** `V32__online_payment_connections.sql` adds one table, which that release ignores. No statement is needed, before the rollback or after rolling forward: accounts stay connected, and can be seen and
 changed again once this release is back. A change of the key waits until then. V32 takes `business` against whoever writes it until it is done, which is short, but it first waits for every open transaction that wrote the row, and placements and saves queue behind it.

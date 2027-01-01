@@ -239,6 +239,24 @@ class OnlineSchemaTest {
     }
   }
 
+  // Opening an order reads its newest session in any state; most orders have none.
+  @Test
+  void theSessionsOfAnOrderHaveAnIndexInEveryState() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var definitions =
+          TestSql.rows(
+                  c,
+                  "SELECT indexdef AS definition FROM pg_indexes WHERE schemaname ="
+                      + " current_schema() AND tablename = 'payment_session'")
+              .stream()
+              .map(row -> (String) row.get("definition"))
+              .toList();
+      assertTrue(
+          definitions.stream().anyMatch(d -> d.endsWith("(tenant_id, order_id)")),
+          definitions.toString());
+    }
+  }
+
   @Test
   void aSessionIsForAPesoOrMoreAndInAStateCountyKnows() throws SQLException {
     try (Connection c = source.getConnection()) {

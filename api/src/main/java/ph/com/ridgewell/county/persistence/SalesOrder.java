@@ -71,6 +71,18 @@ public class SalesOrder extends PanacheEntityBase {
     status = target.wire();
   }
 
+  /** Whose order it is, or empty for none of the tenant's: read before its reseller is held. */
+  static Optional<Long> resellerOf(long tenant, long id) {
+    return getEntityManager()
+        .createQuery(
+            "select o.resellerId from SalesOrder o where o.tenantId = :tenant and o.id = :id",
+            Long.class)
+        .setParameter("tenant", tenant)
+        .setParameter("id", id)
+        .getResultStream()
+        .findFirst();
+  }
+
   /** Scoped to the tenant, and to the reseller when one is given. */
   public static Optional<SalesOrder> inTenant(
       long tenant, long id, Long reseller, LockModeType lock) {

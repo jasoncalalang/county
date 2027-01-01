@@ -82,6 +82,9 @@ public final class PaymentInputs {
     }
   }
 
+  /** That the credit of an order's reseller goes on it: the server works out how much. */
+  public record UseOfCredit(@NotNull UUID idempotencyKey) {}
+
   /** So much of a payment for an order of the reseller. */
   public record PaymentLine(
       @NotNull @Positive @JsonDeserialize(using = BranchInputs.Id.class) Long orderId,

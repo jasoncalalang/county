@@ -1,11 +1,11 @@
-import type { OrderSummaryView, PaymentAllocationView, PaymentMethod, PaymentStatus, PaymentView, ReceivableView } from "../api-types";
+import type { OpenReceivableView, OrderSummaryView, OrderView, PaymentAllocationView, PaymentMethod, PaymentStatus, PaymentView, ReceivableView } from "../api-types";
 import { formatLongDate, formatLongDateTime, formatMoney } from "../format";
 import type { Verbs } from "./api";
 import { auditActor } from "./audit";
-import { fieldErrors, hasStatus, unexpectedFailure } from "./errors";
+import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import type { Get } from "./paging";
 import { isOwner, type Role } from "./roles";
-import type { Read } from "./stock-forms";
+import type { Read, SaveKey } from "./stock-forms";
 
 // What resellers paid and owe, as the dashboard says it (plan PI16).
 
@@ -85,6 +85,27 @@ export async function voidPayment(api: Pick<Verbs, "post">, { id }: Pick<Payment
   }
 }
 
+/** What a press of "Use credit" came to, and what to say of it: null on the way to sign-in. Either way the figures are read again. */
+export type CreditUse = { kind: "used"; message: string } | { kind: "refused"; message: string | null };
+
+/** Whether credit is offered beside an order: it owes, and its reseller has some. */
+export const offersCredit = ({ credit }: Pick<ReceivableView, "credit">, { amountDue }: Pick<OpenReceivableView, "amountDue">): boolean => credit > 0 && amountDue > 0;
+
+/** Puts the credit of its reseller on an order. The API says how much, by what is owed and left when it comes. */
+export async function applyCredit(api: Pick<Verbs, "post">, key: SaveKey, { id, number }: Pick<OpenReceivableView, "id" | "number">): Promise<CreditUse> {
+  try {
+    const order = await api.post<OrderView>(`/orders/${id}/credit`, { idempotencyKey: key.current() });
+    // A body that was cut off is read as {}. The next press gets the whole answer, under the same key.
+    if (!order.id) throw new Error("The answer does not hold the order");
+    key.settled();
+    return { kind: "used", message: `Credit used on order #${number}` };
+  } catch (error) {
+    if (hasStatus(error, 404)) return { kind: "refused", message: NOT_THERE };
+    if (hasStatus(error, 409)) return { kind: "refused", message: error.problem.detail ?? TRY_AGAIN };
+    return { kind: "refused", message: unexpectedFailure(error) };
+  }
+}
+
 /** A payment as a screen lists it. Its reference, its note and the reason of its void are the text a person typed. */
 export interface PaymentSaid {
   amount: string;
@@ -97,9 +118,14 @@ export interface PaymentSaid {
   voided: string | null;
 }
 
-/** "₱300.00 for order #4, cancelled": the money of an order that was cancelled is credit. */
-function lineSaid({ orderNumber, amount, counted }: PaymentAllocationView, voided: boolean): string {
-  return `${formatMoney(amount)} for order #${orderNumber}${counted || voided ? "" : ", cancelled"}`;
+/**
+ * "₱300.00 for order #4, cancelled": the money of an order that was cancelled is credit. A use of credit says whose it
+ * was and when, because the line stands under a payment that somebody else may have recorded.
+ */
+function lineSaid({ orderNumber, amount, counted, at, byName = null, byRole }: PaymentAllocationView, voided: boolean): string {
+  const cancelled = counted || voided ? "" : ", cancelled";
+  const used = byRole ? `, credit used ${formatLongDateTime(at)} by ${auditActor({ actorName: byName, actorRole: byRole })}` : "";
+  return `${formatMoney(amount)} for order #${orderNumber}${cancelled}${used}`;
 }
 
 export function paymentSaid({ amount, method, paidOn, allocations, unapplied, recordedAt, recordedByName, recordedByRole, voided }: PaymentView): PaymentSaid {

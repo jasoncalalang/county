@@ -22,6 +22,7 @@ import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.PaymentCredit;
 import ph.com.ridgewell.county.persistence.PaymentLists;
 import ph.com.ridgewell.county.persistence.Payments;
 import ph.com.ridgewell.county.persistence.Receivables;
@@ -33,6 +34,7 @@ import ph.com.ridgewell.county.persistence.Receivables;
 @Tag(name = "Owner Resource")
 public class OwnerPaymentResource {
   @Inject SecurityIdentity identity;
+  @Inject PaymentCredit credit;
   @Inject PaymentLists lists;
   @Inject Payments payments;
   @Inject Receivables receivables;
@@ -106,5 +108,31 @@ public class OwnerPaymentResource {
   public PaymentViews.Payment voided(
       @PathParam("id") long id, @NotNull @Valid PaymentInputs.Void input) {
     return PaymentViews.payment(payments.voided(subject(), id, input.toReason()));
+  }
+
+  @Requires(Access.MEMBER)
+  @POST
+  @Path("orders/{id}/credit")
+  @Operation(
+      description =
+          "Puts the credit of its reseller on an order: as much as it owes, or all there is")
+  @APIResponse(
+      responseCode = "200",
+      description = "Idempotent replay",
+      content = @Content(schema = @Schema(implementation = BranchViews.OwnerOrder.class)))
+  @APIResponse(
+      responseCode = "201",
+      content = @Content(schema = @Schema(implementation = BranchViews.OwnerOrder.class)))
+  @APIResponse(
+      responseCode = "409",
+      description =
+          "The key was used for another order, the order is cancelled, marked paid or owes"
+              + " nothing, or its reseller has no credit")
+  public Response useCredit(
+      @PathParam("id") long id, @NotNull @Valid PaymentInputs.UseOfCredit input) {
+    var outcome = credit.use(subject(), id, input.idempotencyKey());
+    return Response.status(outcome.replay() ? 200 : 201)
+        .entity(OrderViews.ownerOrder(outcome.order()))
+        .build();
   }
 }

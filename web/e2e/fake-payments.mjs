@@ -1,5 +1,5 @@
 // Payments (plan PI16) of the in-memory API in fake-api.mjs: what a reseller paid, what of it is for which order,
-// the void of one recorded by mistake, and every figure worked out from them when it is read.
+// the void of one recorded by mistake, the use of what is left of them, and every figure worked out from them when it is read.
 
 const METHODS = ["cash", "gcash", "maya", "bank_transfer", "cheque", "other"];
 const MAX_AMOUNT = 9_999_999_999.99;
@@ -20,7 +20,7 @@ function amountProblem(amount) {
 }
 
 /** Payments over the fake's records: a business has them in `payments`, each with its lines and its void. */
-export function fakePayments(db, { send, problem, field, pageOf, now, today, actor, isDate, body }) {
+export function fakePayments(db, { send, problem, field, pageOf, now, today, actor, isDate, body, orderView }) {
   const all = () => db().payments;
   const orderOf = (id) => db().orders.find((o) => o.id === id);
   const counted = (payment, line) => payment.voided === null && orderOf(line.orderId).status !== "cancelled";
@@ -45,7 +45,7 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
 
   function view(payment) {
     const { id, resellerId, amount, method, reference, note, paidOn, recordedAt, recordedByName, recordedByRole, voided, lines } = payment;
-    const allocations = lines.map((line) => ({ orderId: line.orderId, orderNumber: orderOf(line.orderId).number, amount: line.amount, counted: counted(payment, line), at: recordedAt }));
+    const allocations = lines.map((line) => ({ orderId: line.orderId, orderNumber: orderOf(line.orderId).number, amount: line.amount, counted: counted(payment, line), at: line.at, byName: line.byName ?? null, byRole: line.byRole ?? null }));
     return { id, resellerId, amount, method, reference, note, paidOn, recordedAt, recordedByName, recordedByRole, unapplied: unapplied(payment), allocations, voided };
   }
 
@@ -106,9 +106,10 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
     if (spent) return spent.asked === asked ? send(res, 200, view(spent)) : problem(res, 409, "Idempotency key already used");
     if (dayRefused(res, paidOn) || overtaken(res, resellerId, allocations)) return undefined;
     const { actorName: recordedByName, actorRole: recordedByRole } = actor();
-    const lines = allocations.map(({ orderId, amount: part }) => ({ orderId, amount: part }));
+    const recordedAt = now();
+    const lines = allocations.map(({ orderId, amount: part }) => ({ orderId, amount: part, at: recordedAt }));
     // Its own count, far from the orders' numbers: an id that is shown is seen.
-    const payment = { id: 770_001 + all().length, resellerId, amount, method, reference: reference.trim(), note: note.trim(), paidOn, recordedAt: now(), recordedByName, recordedByRole, voided: null, lines, key: input.idempotencyKey, asked };
+    const payment = { id: 770_001 + all().length, resellerId, amount, method, reference: reference.trim(), note: note.trim(), paidOn, recordedAt, recordedByName, recordedByRole, voided: null, lines, key: input.idempotencyKey, asked };
     all().push(payment);
     return send(res, 201, view(payment));
   }
@@ -122,6 +123,32 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
     // Voided again, it keeps its first reason.
     payment.voided ??= { reason, at: now(), byName: actor().actorName };
     return send(res, 200, view(payment));
+  }
+
+  /** Puts what is left of the reseller's payments on an order: the earliest day paid first, a line for each payment. */
+  function putCredit(res, orderId, input) {
+    const order = orderOf(orderId);
+    if (!order) return problem(res, 404, "Not found");
+    const key = input?.idempotencyKey ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(key)) return field(res, "idempotencyKey", "must not be null");
+    const spent = all().flatMap(({ lines }) => lines.filter((line) => line.creditKey === key));
+    if (spent.some((line) => line.orderId === orderId)) return send(res, 200, orderView(order));
+    if (spent.length) return problem(res, 409, "Idempotency key already used");
+    if (order.status === "cancelled") return problem(res, 409, `Order ${order.number} is cancelled`);
+    if (order.paid) return problem(res, 409, `Order ${order.number} is marked paid`);
+    let due = money(order).amountDue;
+    if (due === 0) return problem(res, 409, `Order ${order.number} has nothing left to pay`);
+    const left = all()
+      .filter((payment) => payment.resellerId === order.resellerId && unapplied(payment) > 0)
+      .sort((a, b) => a.paidOn.localeCompare(b.paidOn) || a.id - b.id);
+    if (left.length === 0) return problem(res, 409, "This reseller has no credit");
+    const { actorName: byName, actorRole: byRole } = actor();
+    for (const payment of left) {
+      const amount = Math.min(due, unapplied(payment));
+      if (amount > 0) payment.lines.push({ orderId, amount, at: now(), byName, byRole, creditKey: key });
+      due = less(due, amount);
+    }
+    return send(res, 201, orderView(order));
   }
 
   /** The orders that owe, delivered or not, by delivery date then number. */
@@ -155,7 +182,7 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
     view,
   };
 
-  const PATHS = /^\/(?:resellers\/(\d+)\/(payments|receivable)|payments\/(\d+)\/void)$/;
+  const PATHS = /^\/(?:resellers\/(\d+)\/(payments|receivable)|payments\/(\d+)\/void|orders\/(\d+)\/credit)$/;
   return {
     money,
     account,
@@ -163,10 +190,11 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
     onStatement,
     owns: (path) => PATHS.test(path),
     async answer(req, res, url, path) {
-      const [, reseller, what, payment] = PATHS.exec(path);
+      const [, reseller, what, payment, order] = PATHS.exec(path);
       // An API of before payments has none of these paths.
       if (db().legacy) return problem(res, 404, "Not found");
       if (payment) return voidIt(res, Number(payment), await body(req));
+      if (order) return putCredit(res, Number(order), await body(req));
       const resellerId = Number(reseller);
       if (!db().resellers.some((r) => r.id === resellerId)) return problem(res, 404, "Not found");
       if (what === "receivable") return send(res, 200, receivable(resellerId));

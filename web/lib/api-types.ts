@@ -1240,6 +1240,10 @@ export interface PaymentAllocationView {
   /** False once the payment is voided or the order cancelled. */
   counted: boolean;
   at: string;
+  /** The name now of who used credit for it. */
+  byName?: string | null;
+  /** Null for a line written with its payment. Absent from an API of before the use of credit. */
+  byRole?: "owner" | "staff" | null;
 }
 
 /** That a payment was recorded by mistake. */

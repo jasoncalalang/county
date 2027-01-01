@@ -8977,7 +8977,7 @@ async function confirmedOrder(request: APIRequestContext): Promise<{ link: strin
   return { link, orderId };
 }
 
-type Paid = { amount: number; method: string; allocations: { orderId: number; amount: number }[]; voided: { reason: string } | null; reference: string; note: string };
+type Paid = { amount: number; unapplied: number; method: string; allocations: { orderId: number; amount: number }[]; voided: { reason: string } | null; reference: string; note: string };
 
 /** What the API holds of a reseller's payments, the newest first. */
 async function paymentsOf(request: APIRequestContext, resellerName = "Aling Rosa"): Promise<Paid[]> {
@@ -9275,6 +9275,7 @@ async function paymentsPage(page: Page, request: APIRequestContext, resellerId: 
     rows: page.getByRole("list", { name: "Payments" }).getByRole("listitem"),
     record: page.getByRole("button", { name: "Record payment" }),
     form: page.getByRole("dialog", { name: "Record payment", exact: true }),
+    useCredit: page.getByRole("button", { name: "Use credit" }),
   };
 }
 
@@ -9487,6 +9488,150 @@ test("payments page: the owner voids a payment with a reason, and it stays on th
   await expect(onOrder.getByRole("button")).toHaveCount(0);
 });
 
+/** The money of the third order, ₱320.00, which is then cancelled. */
+async function cancelledMoney(request: APIRequestContext) {
+  const { resellerId, orders } = await owingReseller(request);
+  await pay(request, resellerId, 320, [[orders[2], 320]]);
+  expect((await request.post(`${API}/orders/${orders[2]}/cancel`, { headers: OWNER })).status()).toBe(200);
+  return { resellerId, orders };
+}
+
+test("payments page: the money of a cancelled order is credit, Use credit puts it on another, and no button is left without credit", async ({ browser, baseURL, request }) => {
+  const { resellerId, orders } = await owingReseller(request);
+  await pay(request, resellerId, 320, [[orders[2], 320]]);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  const { balance, owing, rows, useCredit } = await paymentsPage(page, request, resellerId);
+  await expect(owing).toHaveCount(2);
+  await expect(useCredit).toHaveCount(0);
+
+  expect((await request.post(`${API}/orders/${orders[2]}/cancel`, { headers: OWNER })).status()).toBe(200);
+  await page.reload();
+  await expect(balance).toContainText("₱1,840.00 owed for deliveries · ₱320.00 credit");
+  await expect(rows.first()).toContainText("₱320.00 for order #3, cancelled");
+  await expect(owing.getByRole("button", { name: "Use credit" })).toHaveCount(2);
+  // It acts at once, so its name says which order the money goes on.
+  for (const number of [1, 2]) {
+    await expect(owing.nth(number - 1).getByRole("button", { name: `Use credit on order #${number}`, exact: true })).toHaveText("Use credit");
+  }
+  await shot(page, "payments-credit");
+  const sent = changesSent(page);
+  await owing.nth(1).getByRole("button", { name: "Use credit" }).click();
+  await expect(page.getByRole("status").getByText("Credit used on order #2")).toBeVisible();
+  await expect(owing).toHaveText([/#1.*₱1,200\.00 left of ₱1,200\.00/, /#2.*₱320\.00 left of ₱640\.00/]);
+  await expect(balance).toContainText("₱1,520.00 owed for deliveries · ₱0.00 credit");
+  await expect(rows.first()).toContainText(/₱320\.00 for order #2, credit used \w+, \d+ \w+ \d{4}, \d\d:\d\d by E2E \(owner\)/);
+  await expect(rows.first()).not.toContainText("is credit");
+  await expect(useCredit).toHaveCount(0);
+  await shot(page, "payments-credit-used");
+  // How much is the API's to say.
+  expect(sent).toEqual([{ path: `/api/orders/${orders[1]}/credit`, body: { idempotencyKey: expect.any(String) } }]);
+
+  await page.goto(`/orders/${orders[1]}`);
+  await expect(page.getByRole("main").getByText("Part paid", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Payments" }).getByRole("listitem")).toContainText("₱320.00 for order #2");
+  expect(errors).toEqual([]);
+});
+
+test("payments page: credit whose answer is lost is used once, and what comes later is used under a key of its own", async ({ browser, baseURL, request }) => {
+  const { resellerId, orders } = await cancelledMoney(request);
+  const page = await signedIn(browser, baseURL!);
+  const { balance, owing, useCredit } = await paymentsPage(page, request, resellerId);
+  await expect(useCredit).toHaveCount(2);
+  const sent = changesSent(page);
+  // Used, but neither that nor the figures after it arrive.
+  await page.route(/\/credit$/, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.route(/\/receivable$/, (route) => route.abort());
+  await useCredit.first().click();
+  await expect(page.getByRole("status").getByText("Could not save, try again")).toBeVisible();
+  await pay(request, resellerId, 100, []);
+  await page.unroute(/\/credit$/);
+  await page.unroute(/\/receivable$/);
+  await useCredit.first().click();
+  await expect(page.getByRole("status").getByText("Credit used on order #1")).toBeVisible();
+  await expect(owing.first()).toContainText("₱880.00 left of ₱1,200.00");
+  await expect(balance).toContainText("₱100.00 credit");
+
+  await useCredit.first().click();
+  await expect(owing.first()).toContainText("₱780.00 left of ₱1,200.00");
+  await expect(useCredit).toHaveCount(0);
+  const keys = sent.map(({ body }) => (body as { idempotencyKey: string }).idempotencyKey);
+  expect(sent.map(({ path }) => path)).toEqual(Array(3).fill(`/api/orders/${orders[0]}/credit`));
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
+test("payments page: staff use credit too, and one that a colleague used first is told and read again", async ({ browser, baseURL, request }) => {
+  const { resellerId, orders } = await cancelledMoney(request);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const { refused } = watch(page);
+  const { owing, useCredit } = await paymentsPage(page, request, resellerId);
+  await expect(useCredit).toHaveCount(2);
+  const colleague = { headers: OWNER, data: { idempotencyKey: randomUUID() } };
+  expect((await request.post(`${API}/orders/${orders[1]}/credit`, colleague)).status()).toBe(201);
+  await useCredit.first().click();
+  await expect(page.getByRole("status").getByText("This reseller has no credit")).toBeVisible();
+  await expect(owing).toHaveText([/#1.*₱1,200\.00 left/, /#2.*₱320\.00 left/]);
+  await expect(useCredit).toHaveCount(0);
+
+  await pay(request, resellerId, 50, []);
+  await page.reload();
+  await useCredit.first().click();
+  await expect(owing.first()).toContainText("₱1,150.00 left of ₱1,200.00");
+  expect(refused).toEqual([]);
+});
+
+// C-W3
+test("payments page: Use credit takes no second press until the figures of after the first are there", async ({ browser, baseURL, request }) => {
+  const { resellerId } = await cancelledMoney(request);
+  const page = await signedIn(browser, baseURL!);
+  const { owing, useCredit } = await paymentsPage(page, request, resellerId);
+  await expect(useCredit).toHaveCount(2);
+  const answer = await holdAnswer(page, "GET", /\/receivable$/, { times: 1 });
+  await useCredit.first().click();
+  await expect(page.getByRole("status").getByText("Credit used on order #1")).toBeVisible();
+  await expect(owing.first()).toContainText("₱1,200.00 left of ₱1,200.00");
+  await expect(useCredit.first()).toBeDisabled();
+  await letIn(page, /\/receivable$/, answer);
+  await expect(owing.first()).toContainText("₱880.00 left of ₱1,200.00");
+  await expect(useCredit).toHaveCount(0);
+});
+
+// C-W2, T23
+test("payments page: credit that staff used reads as theirs to the owner, there and on the order, not as of who recorded the payment", async ({ browser, baseURL, request }) => {
+  const { resellerId, orders } = await cancelledMoney(request);
+  const as = async (role: string) => expect((await request.post(`${API}/__role`, { data: { role } })).status()).toBe(204);
+  await as("staff");
+  const page = await signedIn(browser, baseURL!);
+  const { rows, useCredit } = await paymentsPage(page, request, resellerId);
+  await useCredit.first().click();
+  await expect(useCredit).toHaveCount(0);
+
+  await as("owner");
+  const onOrder = page.getByRole("region", { name: "Payments" }).getByRole("listitem");
+  for (const [address, payment] of [[`/resellers/${resellerId}/payments`, rows], [`/orders/${orders[0]}`, onOrder]] as const) {
+    await page.goto(address);
+    await expect(payment).toHaveCount(1);
+    await expect(payment).toContainText(/₱320\.00 for order #1, credit used \w+, \d+ \w+ \d{4}, \d\d:\d\d by Ramon Cruz \(staff\)/);
+    await expect(payment).toContainText(/Recorded .* by E2E \(owner\)/);
+  }
+});
+
+test("payments page: against an API of before the use of credit, the button says to reload", async ({ browser, baseURL, request }) => {
+  const { resellerId } = await cancelledMoney(request);
+  const page = await signedIn(browser, baseURL!);
+  const { useCredit } = await paymentsPage(page, request, resellerId);
+  await expect(useCredit).toHaveCount(2);
+  await page.route(/\/credit$/, (route) => route.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ status: 404, detail: "Not found" }) }));
+  await useCredit.first().click();
+  await expect(page.getByRole("status").getByText("Payments are not available yet, or this record no longer exists. Reload and try again.")).toBeVisible();
+  await expect(useCredit).toHaveCount(2);
+});
+
 test("payments page: staff record a payment and are not offered to void one", async ({ browser, baseURL, request }) => {
   const { resellerId, orders } = await owingReseller(request);
   await pay(request, resellerId, 100, [[orders[0], 100]]);
@@ -9561,10 +9706,15 @@ for (const [what, wide] of [["ordinary words", false], ["a name, a reference, a 
       await pay(request, resellerId, amount, [[orderId, part]], { reference: typed("M", 60), note: typed("W", 200) });
     }
     const page = await signedIn(browser, baseURL!, PHONE);
-    const { balance, rows, record, form } = await paymentsPage(page, request, resellerId);
+    const { balance, rows, record, form, useCredit } = await paymentsPage(page, request, resellerId);
     await expect(rows).toHaveCount(2);
     await expectInView(balance, "the balance");
+    await expect(useCredit).toHaveCount(1);
+    await expectInView(useCredit, "Use credit");
     await expectFits(page, "the payments page");
+    await useCredit.click();
+    await expect(rows.nth(1)).toContainText("₱0.99 for order #1, credit used");
+    await expectFits(page, "the payments page with credit used");
     await record.click();
     await form.getByLabel("Amount").fill("9999999999.99");
     await expectDialogFits(page, form, "Record payment");

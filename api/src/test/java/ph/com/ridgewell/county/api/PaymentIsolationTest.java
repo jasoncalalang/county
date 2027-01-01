@@ -24,7 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 
-/** Payments across tenants, and for callers who are of none (plan PI16, A-I1, A-I2 and A-Z2). */
+/** Payments across tenants, and for callers who are of none (plan PI16, A-I1, A-I2, A-Z2 and C-I1). */
 @QuarkusTest
 class PaymentIsolationTest {
   @Inject AgroalDataSource source;
@@ -111,6 +111,30 @@ class PaymentIsolationTest {
     assertEquals(1, stored(b).size());
   }
 
+  // C-I1, T5: nor is one that put credit on an order there.
+  @Test
+  @TestSecurity(
+      user = "payment-iso-credit-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-iso-credit-key")})
+  void aKeyThatAnotherBusinessUsedCreditUnderPutsCreditOnAnOrderHere() throws SQLException {
+    var a = shop("payment-iso-credit-key-" + UUID.randomUUID());
+    var b = shop("payment-iso-credit-key");
+    var key = UUID.randomUUID();
+    try (Connection c = source.getConnection()) {
+      long payment =
+          PaymentFixtures.payment(c, a.tenant(), a.rosa().id(), "100", PaymentShop.TODAY);
+      PaymentFixtures.credited(c, a, payment, a.rosa().thousand(), "100", key);
+    }
+    var before = stored(a);
+    PaymentApi.recorded(b.rosa().id(), "100");
+    PaymentApi.credit(b.rosa().thousand(), PaymentApi.creditKey(key))
+        .then()
+        .statusCode(201)
+        .body("amountPaid", is(100.0f));
+    assertEquals(before, stored(a));
+  }
+
   // A-Z2
   @Test
   void aLinkIsNoCredentialOnAnyOperationOfPayments() throws SQLException {
@@ -182,6 +206,29 @@ class PaymentIsolationTest {
         .then()
         .statusCode(200)
         .body("items", org.hamcrest.Matchers.empty());
+  }
+
+  // C-I1, T1: both have credit and an order that owes, so only the business is in the way.
+  @Test
+  @TestSecurity(
+      user = "payment-iso-credit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-iso-credit")})
+  void noCreditIsPutOnAnOrderOfAnotherBusiness() throws SQLException {
+    var a = shop("payment-iso-credit-" + UUID.randomUUID());
+    var b = shop("payment-iso-credit");
+    try (Connection c = source.getConnection()) {
+      PaymentFixtures.payment(c, a.tenant(), a.rosa().id(), "100", PaymentShop.TODAY);
+    }
+    PaymentApi.recorded(b.rosa().id(), "100");
+    var before = stored(a, b);
+    notFound(PaymentApi.credit(a.rosa().thousand()));
+    notFound(PaymentApi.credit(Long.MAX_VALUE));
+    assertEquals(before, stored(a, b));
+    PaymentApi.credit(b.rosa().thousand())
+        .then()
+        .statusCode(201)
+        .body("amountPaid", is(100.0f));
   }
 
   // A-I2, T2: the two businesses have resellers of one name and orders of the same numbers.

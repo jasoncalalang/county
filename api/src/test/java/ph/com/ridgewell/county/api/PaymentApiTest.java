@@ -86,12 +86,14 @@ class PaymentApiTest {
         .body("recordedByRole", is("staff"))
         .body("unapplied", is(0.0f))
         .body("allocations.size()", is(1))
-        .body("allocations[0].size()", is(5))
+        .body("allocations[0].size()", is(7))
         .body("allocations[0].orderId", is((int) order))
         .body("allocations[0].orderNumber", is(1))
         .body("allocations[0].amount", is(400.0f))
         .body("allocations[0].counted", is(true))
         .body("allocations[0].at", is("2026-12-31T07:00:00Z"))
+        .body("allocations[0].byName", nullValue())
+        .body("allocations[0].byRole", nullValue())
         .body("voided", nullValue());
     PaymentApi.recorded(s.rosa().id(), "600", line(order, "600"));
   }
@@ -252,6 +254,37 @@ class PaymentApiTest {
     first.then().statusCode(201);
     clock.pin(manila("2028-01-10T09:00:00"));
     replayed(PaymentApi.record(s.rosa().id(), sent), first);
+  }
+
+  // T5: what credit put on an order later is no part of what the request brought it.
+  @Test
+  @TestSecurity(
+      user = "payment-again-credit",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "payment-again-credit")})
+  void aPaymentIsFoundAgainOnceWhatWasLeftOfItIsUsed() throws SQLException {
+    var s = shop("payment-again-credit");
+    long rosa = s.rosa().id();
+    var sent = payment("500", line(s.rosa().thousand(), "100"));
+    long payment =
+        PaymentApi.record(rosa, sent).then().statusCode(201).extract().jsonPath().getLong("id");
+    try (Connection c = source.getConnection()) {
+      var key = java.util.UUID.randomUUID();
+      PaymentFixtures.credited(c, s, payment, s.rosa().thousand(), "250", key);
+      PaymentFixtures.credited(c, s, payment, s.rosa().fiveHundred(), "150", key);
+    }
+    var before = stored(s);
+    PaymentApi.record(rosa, sent)
+        .then()
+        .statusCode(200)
+        .body("id", is((int) payment))
+        .body("unapplied", is(0.0f))
+        .body("allocations.amount", contains(100.0f, 250.0f, 150.0f));
+    conflict(
+        PaymentApi.record(
+            rosa, with(sent, "allocations", "[" + line(s.rosa().thousand(), "350") + "]")),
+        "Idempotency key already used");
+    assertEquals(before, stored(s));
   }
 
   // A-P5, T22: what is owed is asked by nothing that moves an order.

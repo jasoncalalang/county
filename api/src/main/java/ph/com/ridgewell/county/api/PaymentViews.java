@@ -35,7 +35,18 @@ public final class PaymentViews {
       BigDecimal amount,
       @Schema(description = "False once the payment is voided or the order cancelled")
           boolean counted,
-      @Schema(format = "date-time") String at) {}
+      @Schema(format = "date-time") String at,
+      @Schema(
+              nullable = true,
+              description =
+                  "The name now of who used credit for it. Null for a line written with its"
+                      + " payment: that is of who recorded the payment")
+          String byName,
+      @Schema(
+              nullable = true,
+              enumeration = {"owner", "staff"},
+              description = "Null for a line written with its payment")
+          String byRole) {}
 
   @Schema(name = "PaymentVoidView", description = "That a payment was recorded by mistake")
   public record Void(
@@ -149,6 +160,12 @@ public final class PaymentViews {
 
   private static Allocation allocation(PaymentRecords.Allocation a) {
     return new Allocation(
-        a.orderId(), a.orderNumber(), a.amount(), a.counted(), WireTimes.instant(a.at()));
+        a.orderId(),
+        a.orderNumber(),
+        a.amount(),
+        a.counted(),
+        WireTimes.instant(a.at()),
+        a.byName(),
+        a.byRole() == null ? null : a.byRole().wire());
   }
 }

@@ -80,7 +80,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 53 operations are `MEMBER` (the owner or a staff member of the business); 62 are `OWNER` only (the 11 before staff,
+verified token; 54 operations are `MEMBER` (the owner or a staff member of the business); 62 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -133,8 +133,8 @@ one row per field with its value before and after as text (at most 80 characters
 An import (PI8) records what the same creates one by one would, one entry for each created row and none of its own; a refused or
 replayed import records nothing.
 Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. Nor is stock received, removed, counted or sorted into a lot: a
-`stock_movement` names its own, and so does a receipt of a purchase order, also when it closes the purchase order. Nor is a payment or
-its void: each names its user and its time and cannot be changed. The entry is
+`stock_movement` names its own, and so does a receipt of a purchase order, also when it closes the purchase order. Nor is a payment, its
+void or a use of credit: each names its user and its time and cannot be changed. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
 action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller, quote, unit, selling
@@ -674,9 +674,10 @@ that does not verify, is not: it comes from the authentication layer before the 
 `WWW-Authenticate: Bearer` and no `Content-Type`, on a file as on any other operation. Addresses hold dates and a reseller id
 only, so no name or number reaches an access log.
 
-Payments (PI16 PR A, ADR 0026; V30 `payment`, `payment_allocation` and `payment_void`): what a reseller paid, what of it is for which
-order, and the void of a payment recorded by mistake, in `OwnerPaymentResource`. The three tables are append-only: triggers refuse
-`UPDATE`, `DELETE` and `TRUNCATE`, and `PaymentStructureTest` pins their one writer, `Payments`. Nothing that can be added up is stored:
+Payments (PI16 PR A and PR C, ADR 0026; V30 `payment`, `payment_allocation` and `payment_void`, V31 `payment_allocation.credit_key`): what a
+reseller paid, what of it is for which order, and the void of a payment recorded by mistake, in `OwnerPaymentResource`. The three tables are
+append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`, and `PaymentStructureTest` pins their writers: `Payments`, and `PaymentCredit` for
+the lines that use credit. Nothing that can be added up is stored:
 `Receivables` works out every figure when it is read. Nothing asks what is owed before an order is placed, confirmed, delivered or cancelled.
 
 - `POST /resellers/{id}/payments`, for the owner and staff: `{amount, method, reference, note, paidOn, idempotencyKey, allocations: [{orderId, amount}]}`.
@@ -690,11 +691,18 @@ order, and the void of a payment recorded by mistake, in `OwnerPaymentResource`.
   compared, and the first one stands. The key sent for two resellers at the same moment answers the second with the general 409, "A record with those details already exists".
 - `GET /resellers/{id}/payments?limit=&after=`, for both: `{items, nextCursor}`, the newest first, 50 by default and at most 200. A payment says who recorded
   it and when, as owner or staff, what of it is for no order (`unapplied`), and its lines, each `counted` or not: a line counts while its payment is not voided
-  and its order is not cancelled.
+  and its order is not cancelled. A line that a use of credit wrote says who used it (`byName`, `byRole`) and when (`at`); for a line written with its payment
+  both are null, because it is of whoever recorded that.
 - `GET /resellers/{id}/receivable`, for both: `{resellerId, owed, credit, orders, moreOrders}`. `owed` is what is still to be paid of the delivered orders,
   `credit` what was paid that is for no order, and `orders` those that owe, delivered or not, by delivery date then number, the first 200.
 - `POST /payments/{id}/void`, for the owner alone: `{reason}`, not blank and 200 characters at most. The payment stays in every list with its reason and
-  counts for nothing. Voided again, it answers 200 with its first reason. There is no way to edit, delete or refund a payment.
+  counts for nothing, and the credit used of it goes with it. Voided again, it answers 200 with its first reason. There is no way to edit, delete or refund a payment.
+- `POST /orders/{id}/credit`, for the owner and staff: `{idempotencyKey}`. It puts the reseller's credit on the order, as much as the order owes or all there is
+  if that is less, from the payment with the earliest day first, as new lines of those payments; no payment is written. The order may be placed, confirmed or
+  delivered. It answers 201 with the order, and the same key for the same order again 200 with the order as it is now, whatever has happened to it since. Under 409 it says
+  "This reseller has no credit", "Order 12 has nothing left to pay", "Order 12 is cancelled", "Order 12 is marked paid", or, for a key that was used for another order,
+  "Idempotency key already used". An order of another business is a 404. Used credit is taken back only by a void of the payment it came from, or by cancelling the order, which makes it credit again.
+  The one key sent at the same moment for orders of two resellers is used for both, each with its own reseller's money and once: a use can be several lines, so no unique key stands behind it.
 
 What `paid` means on the wire: an order owes nothing. `amountPaid`, `amountDue` and `paymentStatus` (`unpaid`, `part_paid` or `paid`) stand beside it
 in the order list and on an opened order, which also lists its newest 50 `payments`, voided ones too, with `morePayments` true when it has older ones
@@ -704,7 +712,7 @@ gets `paid` and none of the rest. **The mark of before stands:** `POST /orders/{
 `sales_order.paid`, and an order marked so reads as paid in full, owes nothing and takes no payment. If a part was paid before, the mark wins and the part
 stays applied: it is not credit. `paidAt` is the time of the mark, and null for an order paid by payments. No payment was made up for the orders marked before V30.
 `mark-paid`, and `paid` in the body of a delivery, go with playbook item PI16-F1; the delivery itself stays.
-Deploy note: V30 only adds, so the previous release starts on it and ignores the tables; see "Rolling back from the payments release" in `deploy/README.md`.
+Deploy note: V30 and V31 only add, so the previous release starts on them and ignores what it does not know; see "Rolling back from the payments release" in `deploy/README.md`.
 
 Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the
 file: the dashboard reads the CSV and sends typed rows. `POST /imports/products` and `POST /imports/resellers`, both `OWNER` only, in
@@ -800,7 +808,7 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   setting (up to county #42) never start on a schema newer than their own, whatever a rollback
   note in this file says about them.
   A reseller's `payment`, `payment_allocation` and `payment_void` rows are written only under that reseller's lock, for writing, and are
-  not lock targets. Recording a payment then holds the orders of its split, shared, by ascending id; a void holds no order. Neither takes
+  not lock targets. Recording a payment then holds the orders of its split, shared, by ascending id; a void holds no order, and using credit holds its one order, shared. None takes
   the business, a product or a stock level (PI16, ADR 0026).
 - Added lock targets (ADR 0015 in county-architecture): a row outside those four is
   locked only after every one of the four the workflow takes, and added targets are

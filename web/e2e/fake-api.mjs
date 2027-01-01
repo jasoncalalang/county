@@ -630,7 +630,7 @@ const purchasing = fakePurchasing(() => db, {
   lineTotal,
   sumTotals,
 });
-const payments = fakePayments(() => db, { send, problem, field, pageOf, now, today: manilaToday, actor, isDate, body });
+const payments = fakePayments(() => db, { send, problem, field, pageOf, now, today: manilaToday, actor, isDate, body, orderView });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */

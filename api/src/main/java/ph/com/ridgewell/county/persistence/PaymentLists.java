@@ -32,8 +32,9 @@ public class PaymentLists {
           + " where p.tenantId = :tenant";
 
   private static final String LINES =
-      "select l, o.number, o.status from PaymentAllocation l"
+      "select l, o.number, o.status, u.displayName from PaymentAllocation l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
+          + " join AppUser u on u.id = l.actorUserId"
           + " where l.tenantId = :tenant and l.paymentId in :payments"
           + " order by l.id";
 
@@ -139,19 +140,30 @@ public class PaymentLists {
         .collect(Collectors.groupingBy(row -> ((PaymentAllocation) row[0]).paymentId));
   }
 
-  /** A line counts while its payment stands and its order is not cancelled. */
-  private static PaymentRecords.Allocation line(Object[] row, boolean stands) {
+  /**
+   * A line counts while its payment stands and its order is not cancelled. One written with its
+   * payment is of whoever recorded that; a use of credit can be of somebody else, and names them.
+   */
+  private static PaymentRecords.Allocation line(Object[] row, boolean stands, long ownerUserId) {
     var line = (PaymentAllocation) row[0];
     boolean counted = stands && !OrderRules.Status.CANCELLED.wire().equals(row[2]);
+    boolean credit = line.creditKey != null;
     return new PaymentRecords.Allocation(
-        line.orderId, (Long) row[1], line.amount, counted, line.at);
+        line.orderId,
+        (Long) row[1],
+        line.amount,
+        counted,
+        line.at,
+        credit ? (String) row[3] : null,
+        credit ? OrderHistory.roleOf(line.actorUserId, ownerUserId) : null);
   }
 
   private static PaymentRecords.Payment payment(Object[] row, List<Object[]> itsLines) {
     var payment = (Payment) row[0];
     var voided = (PaymentVoid) row[3];
+    long owner = (Long) row[2];
     boolean stands = voided == null;
-    var lines = itsLines.stream().map(line -> line(line, stands)).toList();
+    var lines = itsLines.stream().map(line -> line(line, stands, owner)).toList();
     return new PaymentRecords.Payment(
         payment.id,
         payment.resellerId,
@@ -162,7 +174,7 @@ public class PaymentLists {
         payment.paidOn,
         payment.at,
         (String) row[1],
-        OrderHistory.roleOf(payment.actorUserId, (Long) row[2]),
+        OrderHistory.roleOf(payment.actorUserId, owner),
         stands ? unapplied(payment, lines) : BigDecimal.ZERO.setScale(2),
         lines,
         stands ? null : new PaymentRecords.Void(voided.reason, voided.at, (String) row[4]));

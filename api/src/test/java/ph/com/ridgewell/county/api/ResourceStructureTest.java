@@ -227,7 +227,7 @@ class ResourceStructureTest {
         .removeIf(
             operation ->
                 operation.matches(
-                    "[A-Z]+ (payments(/.*)?|resellers/\\{id}/(payments|receivable))"));
+                    "[A-Z]+ (payments(/.*)?|resellers/\\{id}/(payments|receivable)|orders/\\{id}/credit)"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -273,6 +273,7 @@ class ResourceStructureTest {
     areas.put("resellers/{id}/statement", "OwnerReportResource");
     areas.put("resellers/{id}/payments", "OwnerPaymentResource");
     areas.put("resellers/{id}/receivable", "OwnerPaymentResource");
+    areas.put("orders/{id}/credit", "OwnerPaymentResource");
     areas.put("resellers/{id}/branch", "OwnerBranchResource");
     areas.put("branches", "OwnerBranchResource");
     areas.put("payments", "OwnerPaymentResource");
@@ -547,7 +548,7 @@ class ResourceStructureTest {
         Access.MEMBER, "OwnerTransferResource", "POST stock/transfers", "GET stock/transfers");
   }
 
-  /** Plan PI16, A-Z1 and A-X2. */
+  /** Plan PI16, A-Z1, A-X2 and C-I1. */
   @Test
   void thePaymentsAreOnlyInTheirOwnResourceAndOnlyAVoidIsForTheOwnerAlone() {
     assertEquals(
@@ -555,7 +556,8 @@ class ResourceStructureTest {
             "POST resellers/{id}/payments",
             "GET resellers/{id}/payments",
             "GET resellers/{id}/receivable",
-            "POST payments/{id}/void"),
+            "POST payments/{id}/void",
+            "POST orders/{id}/credit"),
         operations("OwnerPaymentResource"));
     Class<?> resource = load(API + "OwnerPaymentResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

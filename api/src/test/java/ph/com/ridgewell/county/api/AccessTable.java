@@ -77,7 +77,8 @@ final class AccessTable {
           "GET stock/transfers",
           "POST resellers/{id}/payments",
           "GET resellers/{id}/payments",
-          "GET resellers/{id}/receivable"
+          "GET resellers/{id}/receivable",
+          "POST orders/{id}/credit"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {
@@ -232,6 +233,7 @@ final class AccessTable {
       case "POST stock/transfers" ->
           TransferApi.body(1, 2, UUID.randomUUID(), TransferApi.line(1, "5"));
       case "POST payments/{id}/void" -> "{\"reason\":\"Walk\"}";
+      case "POST orders/{id}/credit" -> PaymentApi.creditKey(UUID.randomUUID());
       // Of today: a payment is of no later day, and not of long ago.
       case "POST resellers/{id}/payments" ->
           PaymentApi.body(

@@ -167,4 +167,19 @@ class PaymentSchemaTest {
           definitions.toString());
     }
   }
+
+  // C-M1: a use of credit looks its key up before anything else, over every line there is.
+  @Test
+  void theKeyOfAUseOfCreditHasAnIndex() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          1,
+          TestSql.rows(
+                  c,
+                  "SELECT 1 AS one FROM pg_indexes WHERE schemaname = current_schema() AND"
+                      + " tablename = 'payment_allocation' AND indexdef LIKE"
+                      + " '%(tenant_id, credit_key)'")
+              .size());
+    }
+  }
 }

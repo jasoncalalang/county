@@ -50,8 +50,9 @@ Each file is a story on its own owner, so tenants never share data.
 - `isolation.spec.ts`: two owners, one UI each, and guessed ids.
 - `history.spec.ts`: order history on the owner's order page: placed by the reseller, then confirmed
   and delivered by the owner, whose payment adds no line to it, and a reseller's cancel from the link.
-- `payments.spec.ts`: payments (PI16 B). The owner delivers an order of ₱1,200.00 and records ₱400.00 of it at once, then the rest from its page, and voids the first as a mistake.
+- `payments.spec.ts`: payments (PI16 B and C). The owner delivers an order of ₱1,200.00 and records ₱400.00 of it at once, then the rest from its page, and voids the first as a mistake.
   The reseller's payments page, the list of resellers and the statement say what is owed again. Another business is 404 to voiding the payment and finds nothing on that page.
+  Then credit: a paid order is cancelled, its money shows as credit, "Use credit" puts it on another order, whose line names who used it, and the button goes when none is left. Another business is 404 to using it.
 - `fractions.spec.ts`: a kg product takes 1.5 and 0.333, the total rounds half up, a half pack is refused
   with 422 by the order page and by the API (and makes no order), and the owner's order page and production run show the same quantities.
 - `price-tiers.spec.ts`: price tiers end to end. The owner creates a tier, prices a product and assigns a reseller through

@@ -39,9 +39,18 @@ public final class PaymentRecords {
       List<Allocation> allocations,
       Void voided) {}
 
-  /** So much of a payment for an order, and whether it counts as paid there. */
+  /**
+   * So much of a payment for an order, and whether it counts as paid there. Who put it there is
+   * said of a use of credit alone, with a null role for a line written with its payment.
+   */
   public record Allocation(
-      long orderId, long orderNumber, BigDecimal amount, boolean counted, Instant at) {}
+      long orderId,
+      long orderNumber,
+      BigDecimal amount,
+      boolean counted,
+      Instant at,
+      String byName,
+      Role byRole) {}
 
   /** The newest payments for an order, voided ones too, and whether there are older ones. */
   public record OrderPayments(List<Payment> newest, boolean more) {}
@@ -65,6 +74,9 @@ public final class PaymentRecords {
 
   /** What a reseller owes on what was delivered to them, and what they paid that is for no order. */
   public record Account(BigDecimal owed, BigDecimal credit) {}
+
+  /** What of a payment that stands is for no order, or for one that was cancelled. */
+  public record Unapplied(long paymentId, BigDecimal amount) {}
 
   /** An order that owes something, whatever its status. */
   public record OpenOrder(

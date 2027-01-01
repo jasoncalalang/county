@@ -1,17 +1,18 @@
 "use client";
 // What a reseller paid and owes (plan PI16): the balance, the orders that owe, and the payments, the newest first.
-// Every member records a payment, the owner voids one. Its address holds the reseller's id only.
+// Every member records a payment and uses credit, the owner voids a payment. Its address holds the reseller's id only.
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useId, useState } from "react";
 import type { PaymentView, ReceivableView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { forReseller, type PaymentTarget } from "@/lib/dashboard/payment-form";
-import { balanceOf, paymentsFailure, readReceivable } from "@/lib/dashboard/payments";
+import { balanceOf, offersCredit, paymentsFailure, readReceivable } from "@/lib/dashboard/payments";
 import { resellerById } from "@/lib/dashboard/resellers";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { formatLongDate, formatMoney } from "@/lib/format";
+import { CreditButton } from "../../../_components/credit-button";
 import { closing } from "../../../_components/dialog";
 import { LoadMore } from "../../../_components/load-more";
 import { PaymentDialog } from "../../../_components/payment-dialog";
@@ -37,10 +38,11 @@ export default function PaymentsPage() {
   });
   const failure = (error ? paymentsFailure(error) : null) ?? rowsFailure;
 
+  /** Settles once what is owed is read again, or could not be. */
   function reload() {
     setRowsFailure(null);
-    reloadReceivable();
     payments.reload();
+    return reloadReceivable();
   }
   /** Saved or not, all of it is read again: a save whose answer was lost may be kept. */
   function close() {
@@ -70,7 +72,7 @@ export default function PaymentsPage() {
           </button>
         </div>
       )}
-      {receivable && <Balance receivable={receivable} />}
+      {receivable && <Balance receivable={receivable} onCredit={reload} />}
       {payments.rows === null ? (
         !failure && <Placeholder />
       ) : payments.rows.length === 0 ? (
@@ -88,8 +90,9 @@ export default function PaymentsPage() {
   );
 }
 
-/** How the reseller stands now, and the orders that owe. */
-function Balance({ receivable: { owed, credit, orders, moreOrders } }: { receivable: ReceivableView }) {
+/** How the reseller stands now, and the orders that owe, each with "Use credit" while there is some. */
+function Balance({ receivable, onCredit }: { receivable: ReceivableView; onCredit: () => Promise<void> }) {
+  const { owed, credit, orders, moreOrders } = receivable;
   const heading = useId();
   const balance = balanceOf(owed, credit);
   return (
@@ -119,6 +122,7 @@ function Balance({ receivable: { owed, credit, orders, moreOrders } }: { receiva
                   <Link href={`/orders/${order.id}`}>#{order.number}</Link> · {formatLongDate(order.deliveryDate)} · {formatMoney(order.amountDue)} left of {formatMoney(order.total)}
                   {order.status !== "delivered" && " · not delivered yet"}
                 </div>
+                {offersCredit(receivable, order) && <CreditButton order={order} onDone={onCredit} />}
               </li>
             ))}
           </ul>

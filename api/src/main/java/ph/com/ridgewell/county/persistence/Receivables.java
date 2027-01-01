@@ -56,12 +56,14 @@ public class Receivables {
           + ")";
 
   /** What is for an order that was not cancelled: what a cancelled one was paid is credit. */
-  private static final String APPLIED =
+  private static final String ON_ORDERS =
       "(select coalesce(sum(l.amount), 0) from PaymentAllocation l"
           + " join SalesOrder o on o.tenantId = l.tenantId and o.id = l.orderId"
-          + " where l.tenantId = r.tenantId and l.resellerId = r.id"
-          + " and o.status <> :cancelledStatus"
-          + " and "
+          + " where o.status <> :cancelledStatus and ";
+
+  private static final String APPLIED =
+      ON_ORDERS
+          + "l.tenantId = r.tenantId and l.resellerId = r.id and "
           + STANDS
           + ")";
 
@@ -86,6 +88,19 @@ public class Receivables {
           + " and o.total > "
           + PAID_OF
           + " order by o.deliveryDate, o.number";
+
+  /** The same of one payment {@code p}. */
+  private static final String APPLIED_OF =
+      ON_ORDERS + "l.tenantId = p.tenantId and l.paymentId = p.id)";
+
+  private static final String UNAPPLIED =
+      "select p.id, p.amount - "
+          + APPLIED_OF
+          + " from Payment p where p.tenantId = :tenant and p.resellerId = :resellerId"
+          + PaymentVoid.NONE_OF
+          + " and p.amount > "
+          + APPLIED_OF
+          + " order by p.paidOn, p.id";
 
   @Inject Tenants tenants;
 
@@ -137,6 +152,19 @@ public class Receivables {
         .setMaxResults(PaymentRules.OPEN_ORDERS_MAX + 1)
         .getResultStream()
         .map(Receivables::openOrder)
+        .toList();
+  }
+
+  /**
+   * The credit of a reseller by the payment it is left of, the earliest day paid first and then as
+   * it was recorded. It comes to the credit of their account.
+   */
+  List<PaymentRecords.Unapplied> unapplied(long tenantId, long resellerId) {
+    return query(UNAPPLIED, tenantId)
+        .setParameter("resellerId", resellerId)
+        .setParameter("cancelledStatus", OrderRules.Status.CANCELLED.wire())
+        .getResultStream()
+        .map(row -> new PaymentRecords.Unapplied((Long) row[0], pesos(row[1])))
         .toList();
   }
 

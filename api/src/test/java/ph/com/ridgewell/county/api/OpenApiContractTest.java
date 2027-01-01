@@ -435,6 +435,7 @@ class OpenApiContractTest {
     for (String operation : PaymentApi.operations()) {
       String[] pieces = operation.split(" ");
       var item = paths.get("/api/" + pieces[1]);
+      assertTrue(item != null, "the contract has no " + operation);
       var parameters =
           (java.util.List<?>)
               item.get(pieces[0].toLowerCase(java.util.Locale.ROOT))
@@ -454,6 +455,8 @@ class OpenApiContractTest {
             "POST resellers/{id}/payments",
             java.util.Set.of("path id"),
             "POST payments/{id}/void",
+            java.util.Set.of("path id"),
+            "POST orders/{id}/credit",
             java.util.Set.of("path id")),
         taken);
   }

@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -15,7 +16,9 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -415,5 +418,125 @@ class OnlineCheckApiTest {
         .body("items[0].online", is(true))
         .body("items[0].amount", is(200.0f))
         .body("items[0].unapplied", is(200.0f));
+  }
+
+  private static final String NOT_UNDERSTOOD =
+      "PayMongo's answer was not understood. Nothing was changed.";
+  private static final String NO_ANSWER = "PayMongo did not answer. Try again.";
+
+  /** What a check hears, what a member is then told, and what is in the log for it; null for none. */
+  private record Failure(Runnable answer, String says, String logged) {}
+
+  // B-C4, T14, T23, T31
+  @Test
+  @TestSecurity(
+      user = "online-check-failed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-failed")})
+  void aCheckThatIsNotAnsweredChangesNothingAndSaysSoToTheMemberAlone() throws SQLException {
+    var rosa = shop("online-check-failed", OnlineApi.liveKey('c')).rosa();
+    String session = opened(rosa, rosa.thousand());
+    PaymentApi.recorded(rosa.id(), "400", PaymentApi.line(rosa.thousand(), "400"));
+    String told = "what PayMongo tells of it was NOT_UNDERSTOOD";
+    Map<String, Failure> failures = new LinkedHashMap<>();
+    failures.put(
+        "another status",
+        new Failure(() -> payMongo.has(session, "\"canceled\""), NOT_UNDERSTOOD, told));
+    failures.put(
+        "a payment in dollars",
+        new Failure(
+            () ->
+                payMongo.has(
+                    session,
+                    "\"active\"",
+                    Sessions.payment("\"pay_1\"", "\"paid\"", "100000", "\"USD\"", null)),
+            NOT_UNDERSTOOD,
+            told));
+    failures.put(
+        "unknown",
+        new Failure(
+            () -> payMongo.answers(404, "{}"), NOT_UNDERSTOOD, "PayMongo's answer was UNKNOWN"));
+    failures.put(
+        "refused",
+        new Failure(
+            () -> payMongo.answers(400, "{}"), NOT_UNDERSTOOD, "PayMongo's answer was REFUSED"));
+    failures.put("down", new Failure(payMongo::hangsUp, NO_ANSWER, null));
+    failures.put("at fault", new Failure(() -> payMongo.answers(500, "{}"), NO_ANSWER, null));
+    failures.put(
+        "a rejected key",
+        new Failure(
+            () -> payMongo.answers(401, "{}"),
+            "PayMongo no longer accepts the stored key. The owner replaces it in Settings.",
+            null));
+
+    String line = "WARN Online payments: session " + column(rosa.thousand(), "id").getLast() + ", ";
+    String offer = OnlineApi.offered("600.00", false, true);
+    for (var failure : failures.entrySet())
+      try (var log = new CapturedLog(OnlineLog.class)) {
+        String name = failure.getKey();
+        var expected = failure.getValue();
+        payMongo.answersAgain();
+        payMongo.forgetsItsCalls();
+        expected.answer().run();
+        List<String> lines =
+            expected.logged() == null ? List.of() : List.of(line + expected.logged());
+
+        after(60);
+        assertEquals(offer, OnlineApi.check(rosa.token(), rosa.thousand()).asString(), name);
+        assertEquals(lines, log.lines(), name);
+        assertEquals(List.of(read(session)), operations(), name);
+        after(70);
+        OnlineApi.checkAsMember(rosa.thousand())
+            .then()
+            .statusCode(409)
+            .body("detail", is("PayMongo was asked less than a minute ago. Try again shortly."));
+        assertEquals(1, payMongo.calls().size(), name);
+        after(120);
+        OnlineApi.checkAsMember(rosa.thousand())
+            .then()
+            .statusCode(503)
+            .body("detail", is(expected.says()));
+        assertEquals(List.of(read(session), read(session)), operations(), name);
+
+        OnlineApi.pay(rosa.token(), rosa.thousand()).then().statusCode(503);
+        assertFalse(operations().contains("POST /v2/checkout_sessions"), name);
+        assertEquals(List.of("open"), column(rosa.thousand(), "state"), name);
+        called = called.plusSeconds(120);
+      }
+    PaymentApi.page(rosa.id(), "").then().body("items", hasSize(1));
+  }
+
+  /** PayMongo answered the question, and will not close it now: a later check asks again. */
+  @Test
+  @TestSecurity(
+      user = "online-check-refused",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-refused")})
+  void anExpiryThatPayMongoRefusesACheckIsNoFailure() throws SQLException {
+    var rosa = shop("online-check-refused", OnlineApi.testKey('c')).rosa();
+    String session = opened(rosa, rosa.placed());
+    settled(rosa);
+    payMongo.answers(expiry(session), 400, "{}");
+    after(60);
+    try (var log = new CapturedLog(OnlineLog.class)) {
+      OnlineApi.checkAsMember(rosa.placed())
+          .then()
+          .statusCode(200)
+          .body("onlinePayment.state", is("open"));
+      assertEquals(List.of(), log.lines());
+    }
+    assertEquals(List.of(read(session), expiry(session)), operations());
+
+    // One that it does not understand, or does not answer, is.
+    payMongo.answers(expiry(session), 500, "{}");
+    after(120);
+    OnlineApi.checkAsMember(rosa.placed()).then().statusCode(503).body("detail", is(NO_ANSWER));
+    payMongo.answers(expiry(session), 404, "{}");
+    after(180);
+    OnlineApi.checkAsMember(rosa.placed())
+        .then()
+        .statusCode(503)
+        .body("detail", is(NOT_UNDERSTOOD));
+    assertEquals(List.of("open"), column(rosa.placed(), "state"));
   }
 }

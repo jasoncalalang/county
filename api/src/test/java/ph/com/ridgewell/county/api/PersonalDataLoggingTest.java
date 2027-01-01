@@ -386,6 +386,39 @@ class PersonalDataLoggingTest {
     payMongo.reset();
   }
 
+  /** The same when it is asked, and the caller is told what county makes of it (B-C4). */
+  @Test
+  @TestSecurity(
+      user = "online-check-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-logs")})
+  void whatPayMongoSaidToACheckIsNotWrittenToTheLogNorAnswered() throws Exception {
+    PaymentShop s;
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "online-check-logs");
+    }
+    payMongo.reset();
+    OnlineApi.connect(OnlineApi.liveKey('q')).then().statusCode(200);
+    var rosa = s.rosa();
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    try (Connection c = dataSource.getConnection()) {
+      TestSql.execute(
+          c,
+          "UPDATE payment_session SET called_at = now() - interval '1 day' WHERE tenant_id = ?",
+          s.tenant());
+    }
+    payMongo.answers(400, "{\"errors\":[{\"detail\":\"Nenita Umali, " + address + "\"}]}");
+
+    String said =
+        OnlineApi.checkAsMember(rosa.thousand()).then().statusCode(503).extract().asString();
+
+    assertEquals(
+        List.of(),
+        OF_PAYMONGO.stream().filter(said.toLowerCase(java.util.Locale.ROOT)::contains).toList());
+    nothingIsToldBut(1, rosa);
+    payMongo.reset();
+  }
+
   /** So many lines of sessions, and in the whole log no word of PayMongo's, no key and no link. */
   private void nothingIsToldBut(int lines, PaymentShop.Buyer buyer) {
     List<String> written;

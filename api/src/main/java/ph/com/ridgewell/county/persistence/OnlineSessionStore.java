@@ -9,6 +9,7 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.OnlineRules;
 import ph.com.ridgewell.county.domain.OnlineRules.SessionState;
@@ -56,8 +57,9 @@ public class OnlineSessionStore {
     var session = live.get();
     if (session.currentState() == SessionState.OPEN) return new Next.HandOut(session.checkoutUrl);
     if (session.calledAt.isAfter(now.minus(OnlineRules.CREATING_WAIT)))
-      throw Refusal.conflict("A payment for this order is in progress. Try again in a few minutes.");
-    if (session.createdAt.isBefore(now.minus(OnlineRules.CREATING_LOST))) {
+      throw inProgress();
+    if (session.connectionId != account.id()
+        || session.createdAt.isBefore(now.minus(OnlineRules.CREATING_LOST))) {
       session.close(SessionState.ABANDONED, now);
       return make(order, account, begun(order, account, now));
     }
@@ -70,10 +72,13 @@ public class OnlineSessionStore {
         session.id, account.key(), session.requestKey, order.number, session.amount);
   }
 
-  /** Keeps what PayMongo answered: the session can now be paid. */
+  /**
+   * Keeps what PayMongo answered: the session can now be paid. One that is no longer being made was
+   * given up or paid meanwhile, and its address is handed to nobody.
+   */
   @Transactional
   void opened(long id, PayMongoClient.Session made) {
-    var session = held(id);
+    var session = beingMade(id).orElseThrow(OnlineSessionStore::inProgress);
     session.providerId = made.id();
     session.checkoutUrl = made.address();
     session.moveTo(SessionState.OPEN);
@@ -85,7 +90,7 @@ public class OnlineSessionStore {
    */
   @Transactional
   void refused(long id) {
-    held(id).requestKey = UUID.randomUUID();
+    beingMade(id).ifPresent(session -> session.requestKey = UUID.randomUUID());
   }
 
   private PaymentSession begun(SalesOrder order, Current account, Instant now) {
@@ -103,9 +108,14 @@ public class OnlineSessionStore {
     return session;
   }
 
-  /** The session, read only once its reseller is held. */
-  private static PaymentSession held(long id) {
+  /** The session if it is still being made, read only once its reseller is held. */
+  private static Optional<PaymentSession> beingMade(long id) {
     Reseller.findById(PaymentSession.resellerOf(id), PESSIMISTIC_WRITE);
-    return PaymentSession.findById(id);
+    return PaymentSession.<PaymentSession>findByIdOptional(id)
+        .filter(session -> session.currentState() == SessionState.CREATING);
+  }
+
+  private static Refusal inProgress() {
+    return Refusal.conflict("A payment for this order is in progress. Try again in a few minutes.");
   }
 }

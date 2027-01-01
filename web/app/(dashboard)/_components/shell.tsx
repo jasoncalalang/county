@@ -171,13 +171,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Three grey rows for a first load only (UI design, section 8). */
+/** Three grey rows for a first load only (UI design, section 8), which a screen reader hears as "Loading". */
 export function Placeholder() {
   return (
-    <div aria-hidden="true">
-      <div className={ui.placeholderRow} />
-      <div className={ui.placeholderRow} />
-      <div className={ui.placeholderRow} />
-    </div>
+    <>
+      <p className="visually-hidden">Loading</p>
+      <div aria-hidden="true">
+        <div className={ui.placeholderRow} />
+        <div className={ui.placeholderRow} />
+        <div className={ui.placeholderRow} />
+      </div>
+    </>
   );
 }

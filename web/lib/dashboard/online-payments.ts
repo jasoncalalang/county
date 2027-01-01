@@ -1,10 +1,10 @@
 import type { OnlinePaymentsInput, OnlinePaymentsView, OrderView } from "../api-types";
-import { formatLongDate, manilaDate } from "../format";
+import { formatLongDate, formatLongDateTime, formatMoney, manilaDate } from "../format";
 import type { Verbs } from "./api";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
 import type { Get } from "./paging";
 
-// Online payments on Settings (plan PI17): the business's PayMongo account.
+// Online payments (plan PI17): the business's PayMongo account on Settings, and what a reseller started to pay on its order.
 
 /** What an API of before online payments answers. */
 const NOT_THERE = "Online payments are not available yet. Reload and try again.";
@@ -91,16 +91,32 @@ export const connect = (api: Pick<Verbs, "put">, secretKey: string): Promise<Con
 
 export const disconnect = (api: Pick<Verbs, "delete">): Promise<ConnectionSave> => saved(() => api.delete<OnlinePaymentsView>(PATH));
 
-/** What is said of a payment that a reseller started, or null. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function sessionText(order: Pick<OrderView, "onlinePayment">): string | null {
-  throw new Error("not implemented");
+/** What is said of a payment that a reseller started, or null when there is none. */
+export function sessionText({ onlinePayment }: Pick<OrderView, "onlinePayment">): string | null {
+  if (!onlinePayment) return null;
+  const { state, amount, startedAt } = onlinePayment;
+  const started = `started ${formatLongDateTime(startedAt)}`;
+  return state === "test_paid"
+    ? `Test payment of ${formatMoney(amount)} came, ${started}. No money moved and nothing was recorded.`
+    : `Online payment of ${formatMoney(amount)} ${started}, not confirmed`;
 }
+
+/** Whether its reseller started a payment that is not confirmed yet: PayMongo can be asked for it. */
+export const isAwaited = ({ onlinePayment }: Pick<OrderView, "onlinePayment">): boolean => onlinePayment?.state === "open";
 
 /** What a press of "Check now" came to: the order as it then is, and what to say of it. */
 export type PaymentCheck = { kind: "asked"; order: OrderView; message: string | null } | { kind: "refused"; message: string | null };
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function checkNow(api: Pick<Verbs, "post">, order: Pick<OrderView, "id">): Promise<PaymentCheck> {
-  throw new Error("not implemented");
+/** Has PayMongo asked for it. The message says whether it was, unless the order itself does by then. */
+export async function checkNow(api: Pick<Verbs, "post">, { id }: Pick<OrderView, "id">): Promise<PaymentCheck> {
+  try {
+    const order = await api.post<OrderView>(`/orders/${id}/online-payment/check`);
+    // A body that was cut off is read as {}.
+    if (!order.id) throw new Error("The answer does not hold the order");
+    return { kind: "asked", order, message: isAwaited(order) ? "PayMongo was asked just now: not paid yet" : null };
+  } catch (error) {
+    if (hasStatus(error, 404)) return { kind: "refused", message: NOT_THERE };
+    if (hasStatus(error, 401)) return { kind: "refused", message: null };
+    return { kind: "refused", message: (hasStatus(error, 409, 503) && error.problem.detail) || "Could not check, try again" };
+  }
 }

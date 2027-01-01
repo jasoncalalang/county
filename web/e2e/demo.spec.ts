@@ -10035,6 +10035,21 @@ test("online payments: a key that was typed is gone when the page is left", asyn
   await expect(key).toHaveValue("");
 });
 
+test("online payments: what was said of a refused key is gone with it when the page is left", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  const { section, key, connect } = await onlineSection(page);
+  await key.fill(PUBLIC_KEY);
+  await connect.click();
+  await expect(section).toContainText("This is the public key");
+  await toProducts(page);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(key).toBeVisible();
+  await expect(key).toHaveValue("");
+  await expect(section).not.toContainText("This is the public key");
+});
+
 test("online payments: staff see nothing of the account and ask for nothing, and an API of before it says to reload", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, CALENDAR_SEED);
   const page = await signedIn(browser, baseURL!);

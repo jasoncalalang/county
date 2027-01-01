@@ -38,10 +38,11 @@ export default function PaymentsPage() {
   });
   const failure = (error ? paymentsFailure(error) : null) ?? rowsFailure;
 
+  /** Settles once what is owed is read again, or could not be. */
   function reload() {
     setRowsFailure(null);
-    reloadReceivable();
     payments.reload();
+    return reloadReceivable();
   }
   /** Saved or not, all of it is read again: a save whose answer was lost may be kept. */
   function close() {
@@ -90,7 +91,7 @@ export default function PaymentsPage() {
 }
 
 /** How the reseller stands now, and the orders that owe, each with "Use credit" while there is some. */
-function Balance({ receivable, onCredit }: { receivable: ReceivableView; onCredit: () => void }) {
+function Balance({ receivable, onCredit }: { receivable: ReceivableView; onCredit: () => Promise<void> }) {
   const { owed, credit, orders, moreOrders } = receivable;
   const heading = useId();
   const balance = balanceOf(owed, credit);

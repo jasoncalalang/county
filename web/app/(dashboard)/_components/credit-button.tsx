@@ -11,8 +11,8 @@ import { useShell } from "./shell";
 
 interface Props {
   order: OpenReceivableView;
-  /** Used or not: what is behind it is read again. */
-  onDone: () => void;
+  /** Used or not: what is behind it is read again. Until that settles the figures are those of before, and it takes no press. */
+  onDone: () => Promise<void>;
 }
 
 export function CreditButton({ order, onDone }: Props) {
@@ -24,9 +24,9 @@ export function CreditButton({ order, onDone }: Props) {
   async function press() {
     setBusy(true);
     const { kind, message } = await applyCredit(api, key, order);
-    setBusy(false);
     if (message) toast(message, kind === "used" ? "info" : "error");
-    onDone();
+    await onDone();
+    setBusy(false);
   }
 
   return (

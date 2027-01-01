@@ -15,6 +15,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -23,7 +25,7 @@ import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 import ph.com.ridgewell.county.persistence.OnlineConnections;
 
-/** A business's PayMongo account and who is not of it (plan PI17, A-I1 and A-Z1). */
+/** A business's PayMongo account and who is not of it (plan PI17, A-I1, A-Z1 and B-I1). */
 @QuarkusTest
 class OnlineIsolationTest {
   FakePayMongo payMongo;
@@ -97,9 +99,67 @@ class OnlineIsolationTest {
     assertEquals(3, payMongo.calls().size());
   }
 
+  // B-I1, T2
+  @Test
+  @TestSecurity(
+      user = "online-links",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-links")})
+  void aLinkReachesItsOwnResellersOrdersAndADeadLinkNone() throws SQLException {
+    payMongo.reset();
+    PaymentShop s;
+    PaymentShop b;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-links");
+      b = PaymentShop.make(c, "online-links-b");
+    }
+    connections.connect("online-links-b", new Secret(OnlineApi.testKey('b')));
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    int calls = payMongo.calls().size();
+    var before = List.of(stored(s.tenant()), stored(b.tenant()));
+    var rosa = s.rosa();
+
+    String said = refusal(rosa.token(), s.ben().thousand());
+    assertEquals(said, refusal(rosa.token(), b.rosa().thousand()));
+    assertEquals(said, refusal(rosa.token(), Long.MAX_VALUE));
+    assertEquals(said, refusal("A".repeat(22), rosa.thousand()));
+    for (String dead :
+        List.of("status = 'blocked'", "status = 'active', token_expires_at = now() - interval '1 day'")) {
+      OnlineApi.offer(rosa.token(), rosa.thousand()).then().statusCode(200);
+      try (Connection c = source.getConnection()) {
+        TestSql.execute(c, "UPDATE reseller SET " + dead + " WHERE id = ?", rosa.id());
+      }
+      assertEquals(said, refusal(rosa.token(), rosa.thousand()), dead);
+      try (Connection c = source.getConnection()) {
+        TestSql.execute(
+            c,
+            "UPDATE reseller SET status = 'active', token_expires_at = now() + interval '9 days'"
+                + " WHERE id = ?",
+            rosa.id());
+      }
+    }
+    assertEquals(before, List.of(stored(s.tenant()), stored(b.tenant())));
+    assertEquals(calls, payMongo.calls().size());
+  }
+
+  /** The one 404 of every operation of a link on the online payment of this order. */
+  private static String refusal(String token, long order) {
+    Set<String> said = new TreeSet<>();
+    for (var answer : List.of(OnlineApi.offer(token, order)))
+      said.add(answer.then().statusCode(404).extract().asString());
+    assertEquals(1, said.size(), said.toString());
+    return said.iterator().next();
+  }
+
+  /** What a business has of online payments, and its audit log. */
   private List<Object> stored(long tenant) throws SQLException {
     try (Connection c = source.getConnection()) {
-      return List.of(OnlineFixtures.connections(c, tenant), AuditRows.entries(c, tenant));
+      return List.of(
+          OnlineFixtures.connections(c, tenant),
+          TestSql.rows(
+              c, "SELECT * FROM payment_session WHERE tenant_id = ? ORDER BY id", tenant),
+          PaymentApi.stored(c, tenant),
+          AuditRows.entries(c, tenant));
     }
   }
 }

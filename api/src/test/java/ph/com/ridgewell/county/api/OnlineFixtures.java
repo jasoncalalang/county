@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /** The PayMongo connections of a business as stored (plan PI17). */
 final class OnlineFixtures {
@@ -24,6 +25,24 @@ final class OnlineFixtures {
       "INSERT INTO payment_session(tenant_id,reseller_id,order_id,connection_id,request_key,"
           + "amount,state,provider_id,payment_id,created_at,called_at) VALUES"
           + " (?,?,?,?,?,?::numeric,?,?,?::bigint,now(),now())";
+
+  /** A session for an order of Rosa's, of the connection the shop has; its id. */
+  static long session(Connection c, PaymentShop s, long order, String amount, String state)
+      throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            SESSION + " RETURNING id",
+            s.tenant(),
+            s.rosa().id(),
+            order,
+            TestSql.id(connections(c, s.tenant()).getLast()),
+            UUID.randomUUID(),
+            amount,
+            state,
+            "cs_fixture_" + order,
+            null));
+  }
 
   /** The connections of a business, oldest first, with every column. */
   static List<Map<String, Object>> connections(Connection c, long tenant) throws SQLException {

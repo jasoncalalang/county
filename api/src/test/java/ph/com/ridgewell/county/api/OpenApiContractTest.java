@@ -384,7 +384,10 @@ class OpenApiContractTest {
     assertEquals(java.util.Set.of(), properties);
   }
 
-  /** Plan PI16, A-X1 (T12): a reseller is told of no payment, and records none. */
+  /**
+   * Plan PI16, A-X1 (T12): a reseller is told of no payment, and records none. Plan PI17, 3.8: what
+   * an order's link can pay online is beside the operations it had.
+   */
   @Test
   void nothingAResellersLinkAnswersOrTakesIsOfAPaymentAndItHasTheOperationsItHad() {
     var link = Link.read();
@@ -407,6 +410,7 @@ class OpenApiContractTest {
             "post/orders",
             "get/orders/{id}",
             "post/orders/{id}/cancel",
+            "get/orders/{id}/online-payment",
             "get/orders/{id}/discrepancy",
             "post/orders/{id}/discrepancy/approve",
             "post/orders/{id}/discrepancy/decline",

@@ -576,6 +576,12 @@ class ResourceStructureTest {
         "DELETE settings/online-payments");
   }
 
+  /** Plan PI17, 3.6. */
+  @Test
+  void whatALinkPaysOnlineIsOnlyInItsOwnResource() {
+    assertEquals(Set.of("GET "), operations("ResellerPaymentResource"));
+  }
+
   /** The class is authenticated and has exactly these operations, each for the owner alone. */
   private static void onlyTheOwners(String name, String... expected) {
     only(Access.OWNER, name, expected);

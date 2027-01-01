@@ -4,7 +4,10 @@ import static io.restassured.RestAssured.given;
 
 import io.restassured.response.Response;
 
-/** The requests of an owner's PayMongo account, as the signed-in caller (plan PI17). */
+/**
+ * The requests of an owner's PayMongo account, as the signed-in caller, and those of a reseller who
+ * pays with their link (plan PI17).
+ */
 final class OnlineApi {
   private OnlineApi() {}
 
@@ -39,5 +42,31 @@ final class OnlineApi {
 
   static Response send(String body) {
     return given().basePath("").contentType("application/json").body(body).put("/api/" + PATH);
+  }
+
+  /** Where the online payment of an order is, for a reseller's link. */
+  static String link(String token, long order) {
+    return "/api/order/" + token + "/orders/" + order + "/online-payment";
+  }
+
+  /** What a link says can be paid online of an order. */
+  static Response offer(String token, long order) {
+    return given().basePath("").get(link(token, order));
+  }
+
+  /** The same, as it is when the order is offered: for so much, in this mode. */
+  static String offered(String amount, boolean test, boolean waiting) {
+    return "{\"offered\":true,\"amount\":"
+        + amount
+        + ",\"test\":"
+        + test
+        + ",\"waiting\":"
+        + waiting
+        + "}";
+  }
+
+  /** The same, when it is not. */
+  static String notOffered(boolean waiting) {
+    return "{\"offered\":false,\"amount\":null,\"test\":false,\"waiting\":" + waiting + "}";
   }
 }

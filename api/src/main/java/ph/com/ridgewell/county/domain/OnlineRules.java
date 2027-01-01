@@ -21,6 +21,9 @@ public final class OnlineRules {
   /** Most an answer of PayMongo's may hold, in bytes. */
   public static final int ANSWER_MAX = 1_048_576;
 
+  /** Most an event of PayMongo's may hold, in bytes. */
+  public static final int BODY_MAX = 262_144;
+
   /** So much later than county's clock an event may say it was signed. An old one is no matter. */
   public static final Duration AHEAD = Duration.ofMinutes(5);
 

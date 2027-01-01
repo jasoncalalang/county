@@ -93,6 +93,12 @@ public class OnlineSessionStore {
     beingMade(id).ifPresent(session -> session.requestKey = UUID.randomUUID());
   }
 
+  /** The session PayMongo calls this, made with the key of this connection; its id. */
+  @Transactional
+  Optional<Long> named(long connectionId, String providerId) {
+    return PaymentSession.named(connectionId, providerId);
+  }
+
   private PaymentSession begun(SalesOrder order, Current account, Instant now) {
     var session = new PaymentSession();
     session.tenantId = order.tenantId;

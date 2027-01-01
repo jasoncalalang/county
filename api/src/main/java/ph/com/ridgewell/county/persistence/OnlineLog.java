@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import org.jboss.logging.Logger;
+import ph.com.ridgewell.county.domain.OnlineRecords;
+import ph.com.ridgewell.county.paymongo.PayMongoJson;
 import ph.com.ridgewell.county.paymongo.ProviderFailure;
 
 /**
@@ -23,5 +25,20 @@ public class OnlineLog {
   /** What PayMongo answered for a session of county's that a person has to look into. */
   void session(ProviderFailure.Kind answer, long id) {
     LOG.warnf("Online payments: session %d, PayMongo's answer was %s", id, answer);
+  }
+
+  /** What PayMongo said of a session of county's, in an event or when asked, and is of no use. */
+  void session(OnlineRecords.Kind told, long id) {
+    LOG.warnf("Online payments: session %d, what PayMongo tells of it was %s", id, told);
+  }
+
+  /** An event for a connection that county cannot say more of. */
+  void connection(PayMongoJson.Topic topic, long id) {
+    LOG.warnf("Online payments: connection %d, an event was %s", id, topic);
+  }
+
+  /** An event for a connection whose signing secret is lost, so that nobody can check it. */
+  void connection(OnlineRecords.ConnectionState state, long id) {
+    LOG.warnf("Online payments: connection %d, an event was %s", id, state);
   }
 }

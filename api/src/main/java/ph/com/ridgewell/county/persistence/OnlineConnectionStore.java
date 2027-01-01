@@ -34,6 +34,9 @@ public class OnlineConnectionStore {
   /** The account a business can be paid into: it is not ended, and nothing of it is lost. */
   record Current(long id, Mode mode, Secret key) {}
 
+  /** What an event is checked with; no secret when it is lost. */
+  record Endpoint(long id, Mode mode, Optional<Secret> secret) {}
+
   private record Secrets(Secret key, Secret webhook) {}
 
   @Transactional
@@ -51,6 +54,19 @@ public class OnlineConnectionStore {
             stored ->
                 opened(stored)
                     .map(secrets -> new Current(stored.id, mode(stored), secrets.key())));
+  }
+
+  /** Where the events with this hook are for, also once the connection has ended. */
+  @Transactional
+  Optional<Endpoint> endpoint(String hook) {
+    if (!hook.matches("[A-Za-z0-9_-]{22}")) return Optional.empty();
+    return PaymentConnection.byHook(hook)
+        .map(
+            stored ->
+                new Endpoint(
+                    stored.id,
+                    mode(stored),
+                    box.open(stored.webhookSealed, stored.place(Purpose.WEBHOOK))));
   }
 
   /** The connection this very key made, when nothing of it is lost. */

@@ -6,6 +6,7 @@ import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import ph.com.ridgewell.county.domain.NotificationRules;
 import ph.com.ridgewell.county.mail.Mailbox;
 
 /** Makes of something that happened the emails that are to go of it (ADR 0028). */
@@ -13,6 +14,9 @@ import ph.com.ridgewell.county.mail.Mailbox;
 public class EmailFanOut {
   private static final String OLDEST =
       "select * from notification where dispatched_at is null order by id limit 1";
+
+  private static final String EARLIER_THAT_DAY =
+      "tenantId = ?1 and resellerId = ?2 and id < ?3 and at >= ?4 and at < ?5";
 
   private static final String SEEN_TO =
       "update notification set dispatched_at = :now where id = :id";
@@ -36,7 +40,7 @@ public class EmailFanOut {
   }
 
   private void seeTo(Notification event, Instant now) {
-    if (mailbox.available())
+    if (mailbox.available() && withinTheDaysLimit(event))
       for (long user : NotificationSetting.wantEmail(event.tenantId))
         EmailDelivery.of(event, user, now).persist();
     Notification.getEntityManager()
@@ -44,5 +48,19 @@ public class EmailFanOut {
         .setParameter("now", now)
         .setParameter("id", event.id)
         .executeUpdate();
+  }
+
+  /** Whether few enough events of the same reseller came before it in its day. */
+  private static boolean withinTheDaysLimit(Notification event) {
+    var day = event.at.atZone(Orders.ZONE).toLocalDate();
+    long earlier =
+        Notification.count(
+            EARLIER_THAT_DAY,
+            event.tenantId,
+            event.resellerId,
+            event.id,
+            day.atStartOfDay(Orders.ZONE).toInstant(),
+            day.plusDays(1).atStartOfDay(Orders.ZONE).toInstant());
+    return earlier < NotificationRules.EMAIL_EVENTS_A_DAY;
   }
 }

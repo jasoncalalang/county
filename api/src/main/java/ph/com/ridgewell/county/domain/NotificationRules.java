@@ -17,6 +17,14 @@ public final class NotificationRules {
   /** So many events, and then so many emails, one round sees to; the next goes on from there. */
   public static final int ROUND = 20;
 
+  /**
+   * So many events of one reseller in a Manila day make email; the rest are in the list only, so
+   * that a link which places and cancels without end fills no mailbox. They are counted among those
+   * committed when a round looks: one that commits late, with an id given before, can make it one
+   * more, which does no harm.
+   */
+  public static final int EMAIL_EVENTS_A_DAY = 10;
+
   /** So long the mail server has to take one email, from the first word to the last. */
   public static final Duration MAIL_DEADLINE = Duration.ofSeconds(10);
 

@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -29,7 +30,7 @@ import ph.com.ridgewell.county.paymongo.FakePayMongo;
 
 /**
  * Requests of one business that connect, disconnect or pay at the same moment (plan PI17, A-K1,
- * A-K2, B-P2c, B-P2e, B-P3b, B-P3e), and events that come at the same moment (B-W3).
+ * A-K2, B-P2c, B-P2e, B-P3b, B-P3e), and events that come at the same moment (B-W3, B-D1).
  */
 @QuarkusTest
 class OnlineConcurrencyTest {
@@ -347,6 +348,56 @@ class OnlineConcurrencyTest {
           TestSql.rows(c, "SELECT id FROM payment_allocation WHERE tenant_id = ?", s.tenant())
               .size());
     }
+  }
+
+  // B-D1, T17: marking takes the order and not its reseller, so the order alone is between the two.
+  @Test
+  @TestSecurity(
+      user = "online-event-marked",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-event-marked")})
+  void moneyThatComesWhileItsOrderIsBeingMarkedPaidIsCredit() throws Exception {
+    creditOnceItsOrderIsHeldBy(
+        "UPDATE sales_order SET paid = true, paid_at = now() WHERE id = ?", "online-event-marked");
+  }
+
+  // B-D1, T17
+  @Test
+  @TestSecurity(
+      user = "online-event-cancelled",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-event-cancelled")})
+  void moneyThatComesWhileItsOrderIsBeingCancelledIsCredit() throws Exception {
+    creditOnceItsOrderIsHeldBy(
+        "UPDATE sales_order SET status = 'cancelled', cancelled_at = now() WHERE id = ?",
+        "online-event-cancelled");
+  }
+
+  /** An event of 1,000.00 that waits for who writes this to its order, and finds it written. */
+  private void creditOnceItsOrderIsHeldBy(String write, String subject) throws Exception {
+    clock.pin(AT);
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, subject);
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.liveKey('m')).then().statusCode(200);
+    OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    var session = OnlineEventApi.opened(source, payMongo, rosa.thousand());
+    BlockedRequest.whileHeld(
+            source,
+            holder -> TestSql.execute(holder, write, rosa.thousand()),
+            true,
+            () -> session.paid(AT, 100_000))
+        .then()
+        .statusCode(200);
+    PaymentApi.page(rosa.id(), "")
+        .then()
+        .statusCode(200)
+        .body("items", hasSize(1))
+        .body("items[0].amount", is(1000.0f))
+        .body("items[0].unapplied", is(1000.0f))
+        .body("items[0].allocations", hasSize(0));
   }
 
   /** What connecting another key writes under the business, in the holder's open transaction. */

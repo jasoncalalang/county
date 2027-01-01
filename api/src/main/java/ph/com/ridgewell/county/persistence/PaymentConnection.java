@@ -73,4 +73,9 @@ public class PaymentConnection extends PanacheEntityBase {
       case WEBHOOK -> webhookSealed = value;
     }
   }
+
+  /** Where that value belongs. */
+  SecretBox.Place place(SecretBox.Purpose purpose) {
+    return new SecretBox.Place(tenantId, hook, purpose);
+  }
 }

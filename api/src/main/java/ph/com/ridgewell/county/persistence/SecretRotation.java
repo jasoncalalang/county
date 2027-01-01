@@ -15,15 +15,15 @@ import jakarta.inject.Provider;
 @ApplicationScoped
 public class SecretRotation {
   @Inject Provider<SecretBox> box;
-  @Inject OnlineConnectionStore store;
   @Inject OnlineLog log;
+  @Inject SecretResealing resealing;
 
   public void atStart(@Observes StartupEvent start) {
     if (!box.get().available()) return;
     int sealed = 0;
     int notOpened = 0;
-    for (long tenantId : store.sealedUnderAnotherKey()) {
-      var again = store.sealAgain(tenantId);
+    for (long tenantId : resealing.sealedUnderAnotherKey()) {
+      var again = resealing.sealAgain(tenantId);
       sealed += again.sealed();
       notOpened += again.notOpened();
     }

@@ -32,8 +32,8 @@ import ph.com.ridgewell.county.paymongo.Sessions;
 
 /**
  * Requests of one business that connect, disconnect or pay at the same moment (plan PI17, A-K1,
- * A-K2, B-P2c, B-P2e, B-P3b, B-P3e), and events, checks and answers that come at the same moment
- * (B-W3, B-D1, B-C1, B-P3c).
+ * A-K2, B-P2a, B-P2c, B-P2e, B-P3b, B-P3e), and events, checks and answers that come at the same
+ * moment (B-W3, B-D1, B-C1, B-P3c).
  */
 @QuarkusTest
 class OnlineConcurrencyTest {
@@ -401,6 +401,46 @@ class OnlineConcurrencyTest {
         .body("items[0].amount", is(1000.0f))
         .body("items[0].unapplied", is(1000.0f))
         .body("items[0].allocations", hasSize(0));
+  }
+
+  /** Pay reads what the order owes only once who marks or cancels it is done (B-P2a, T17). */
+  @Test
+  @TestSecurity(
+      user = "online-pay-closed",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-closed")})
+  void aPressWhileItsOrderIsBeingMarkedPaidOrCancelledMakesNoSession() throws Exception {
+    clock.pin(AT);
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-pay-closed");
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.testKey('p')).then().statusCode(200);
+    payMongo.reset();
+    notPayableOnceItsOrderIsHeldBy(
+        "UPDATE sales_order SET paid = true, paid_at = now() WHERE id = ?",
+        rosa.token(),
+        rosa.thousand());
+    notPayableOnceItsOrderIsHeldBy(
+        "UPDATE sales_order SET status = 'cancelled', cancelled_at = now() WHERE id = ?",
+        rosa.token(),
+        rosa.fiveHundred());
+    assertEquals(List.of(), payMongo.calls());
+  }
+
+  /** A press that waits for who writes this to its order, and finds it written. */
+  private void notPayableOnceItsOrderIsHeldBy(String write, String token, long order)
+      throws Exception {
+    BlockedRequest.whileHeld(
+            source,
+            holder -> TestSql.execute(holder, write, order),
+            true,
+            () -> OnlineApi.pay(token, order))
+        .then()
+        .statusCode(409)
+        .body("detail", is("This order cannot be paid online"));
+    assertEquals(List.of(), states(order));
   }
 
   /** The second reads when PayMongo was called only once the first has written it (B-C1, T15). */

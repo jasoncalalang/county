@@ -1,5 +1,5 @@
 // Server-side calls from the web pod to the API with the reseller's token (ADR 0010).
-import type { CatalogView, DiscrepancyInput, DiscrepancyView, LineItem, LinkOrderView, Problem, QuoteSummaryView, QuoteView } from "../api-types";
+import type { CatalogView, CheckoutView, DiscrepancyInput, DiscrepancyView, LineItem, LinkOrderView, OnlineOfferView, Problem, QuoteSummaryView, QuoteView } from "../api-types";
 
 export type Fetch = typeof fetch;
 
@@ -21,6 +21,7 @@ async function call<T>(fetchImpl: Fetch, path: string, init?: RequestInit): Prom
 }
 
 const tokenPath = (token: string) => `/order/${encodeURIComponent(token)}`;
+const paymentPath = (token: string, id: number) => `${tokenPath(token)}/orders/${id}/online-payment`;
 
 export const resellerApi = (fetchImpl: Fetch = fetch) => ({
   catalog: (token: string) => call<CatalogView>(fetchImpl, tokenPath(token)),
@@ -40,6 +41,13 @@ export const resellerApi = (fetchImpl: Fetch = fetch) => ({
     }),
   decline: (token: string, id: number) =>
     call<QuoteView>(fetchImpl, `${tokenPath(token)}/quotes/${id}/decline`, { method: "POST" }),
+  /** What can be paid online of the order. */
+  offer: (token: string, id: number) => call<OnlineOfferView>(fetchImpl, paymentPath(token, id)),
+  /** Has the API ask PayMongo for a payment that was started, until the signal gives it up. */
+  checkPayment: (token: string, id: number, signal: AbortSignal) =>
+    call<OnlineOfferView>(fetchImpl, `${paymentPath(token, id)}/check`, { method: "POST", signal }),
+  /** Where to pay what the order owes. */
+  pay: (token: string, id: number) => call<CheckoutView>(fetchImpl, paymentPath(token, id), { method: "POST" }),
   /** The order's short-delivery report; 404 when there is none. */
   report: (token: string, id: number) => call<DiscrepancyView>(fetchImpl, `${tokenPath(token)}/orders/${id}/discrepancy`),
   /** 201 with the new report, or 200 with the one the same key already filed. */

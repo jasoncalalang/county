@@ -115,7 +115,13 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
   return htmlResponse(unavailablePage(token), 503);
 }
 
-export async function showOrder(token: string, rawId: string, fetchImpl?: Fetch): Promise<Response> {
+interface ShowOrder {
+  /** How long the page waits for what PayMongo says of a payment, in milliseconds. */
+  checkLimit?: number;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function showOrder(token: string, rawId: string, fetchImpl?: Fetch, _options: ShowOrder = {}): Promise<Response> {
   const id = orderId(rawId);
   if (id === null) return inactive();
   const api = resellerApi(fetchImpl);

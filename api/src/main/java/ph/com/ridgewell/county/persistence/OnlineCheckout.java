@@ -59,7 +59,7 @@ public class OnlineCheckout {
       if (e.kind() == Kind.REFUSED) sessions.refused(session.id());
       if (e.kind() == Kind.REFUSED || e.kind() == Kind.KEY_REJECTED)
         log.session(e.kind(), session.id());
-      throw notNow();
+      throw OnlineSessionStore.notNow();
     }
   }
 
@@ -79,7 +79,7 @@ public class OnlineCheckout {
       case ACTIVE -> throw OnlineSessionStore.inProgress();
       case NOT_UNDERSTOOD -> {
         log.session(reading.kind(), session.id());
-        throw notNow();
+        throw OnlineSessionStore.notNow();
       }
     }
   }
@@ -90,7 +90,7 @@ public class OnlineCheckout {
       return expiredOrRead(session.key(), session.providerId());
     } catch (ProviderFailure e) {
       if (e.kind() == Kind.REFUSED || e.kind() == Kind.UNKNOWN) log.session(e.kind(), session.id());
-      throw notNow();
+      throw OnlineSessionStore.notNow();
     }
   }
 
@@ -102,9 +102,5 @@ public class OnlineCheckout {
       if (e.kind() != Kind.REFUSED) throw e;
       return payMongo.readSession(key, providerId);
     }
-  }
-
-  private static Refusal notNow() {
-    return Refusal.unavailable("Online payment is not available right now");
   }
 }

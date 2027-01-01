@@ -59,14 +59,18 @@ public class OnlineSessionStore {
     if (live.isEmpty()) return begun(order, account, now);
     var session = live.get();
     return session.currentState() == SessionState.OPEN
-        ? ofOpen(session, order, account)
+        ? ofOpen(session, order, account, now)
         : ofBeingMade(session, order, account, now);
   }
 
-  private Next ofOpen(PaymentSession session, SalesOrder order, Current account) {
-    return session.amount.compareTo(receivables.of(order).due()) == 0
-        ? new Next.HandOut(session.checkoutUrl)
-        : new Next.Expire(session.id, account.key(), session.providerId);
+  /** Its address, unless the order owes another amount by now and nobody just began to expire it. */
+  private Next ofOpen(PaymentSession session, SalesOrder order, Current account, Instant now) {
+    if (session.amount.compareTo(receivables.of(order).due()) == 0)
+      return new Next.HandOut(session.checkoutUrl);
+    if (session.expiryCalledAt != null
+        && session.expiryCalledAt.isAfter(now.minus(OnlineRules.EXPIRY_WAIT))) throw notNow();
+    session.expiryCalledAt = now;
+    return new Next.Expire(session.id, account.key(), session.providerId);
   }
 
   /** The request again, unless PayMongo was just asked or nobody would know the answer. */
@@ -140,6 +144,10 @@ public class OnlineSessionStore {
   private static Optional<PaymentSession> beingMade(long id) {
     return Optional.of(PaymentSession.held(id))
         .filter(session -> session.currentState() == SessionState.CREATING);
+  }
+
+  static Refusal notNow() {
+    return Refusal.unavailable("Online payment is not available right now");
   }
 
   static Refusal inProgress() {

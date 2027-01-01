@@ -36,6 +36,9 @@ public final class OnlineRules {
   /** Until so long after a call to make a session, nobody makes another for the order. */
   public static final Duration CREATING_WAIT = Duration.ofSeconds(30);
 
+  /** Until so long after Pay last began to expire a session, no press calls for it. */
+  public static final Duration EXPIRY_WAIT = Duration.ofSeconds(30);
+
   /**
    * So long after it was begun a session whose making was never answered is given up: PayMongo
    * answers a request sent again as the same one for 24 hours, and later makes a second session.

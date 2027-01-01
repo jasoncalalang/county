@@ -68,8 +68,13 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   private final Map<String, String> secrets = new ConcurrentHashMap<>();
   /** What making a session was answered, by the key of the request, as PayMongo keeps it. */
   private final Map<String, Reply> made = new ConcurrentHashMap<>();
-  /** The status of every session it made, by its id. */
-  private final Map<String, String> statuses = new ConcurrentHashMap<>();
+  /** A session as PayMongo has it: its status as JSON, and its payments. */
+  private record Known(String status, List<String> payments) {}
+
+  private static final Known WAITS = new Known("\"active\"", List.of());
+
+  /** Every session it made, by its id. */
+  private final Map<String, Known> known = new ConcurrentHashMap<>();
   /** What the calls wait for, by the key they came with or the operation. */
   private final Map<String, CountDownLatch> holds = new ConcurrentHashMap<>();
   private final AtomicInteger sessions = new AtomicInteger();
@@ -226,6 +231,16 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     }
   }
 
+  /** As if nobody had called it yet; it knows its sessions still. */
+  public void forgetsItsCalls() {
+    calls.clear();
+  }
+
+  /** Has this session with this status, as JSON, and these payments from now on. */
+  public void has(String session, String status, String... payments) {
+    known.put(session, new Known(status, List.of(payments)));
+  }
+
   /** Does this whenever it has made a session, before it answers. */
   public void onceMade(Runnable work) {
     next =
@@ -291,28 +306,28 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
     };
   }
 
-  private static final Pattern EXPIRY =
-      Pattern.compile("POST /v1/checkout_sessions/(\\w+)/expire");
+  private static final Pattern OF_SESSION =
+      Pattern.compile("(GET|POST) /v1/checkout_sessions/(\\w+?)(/expire)?");
 
   /** What is asked of a session by its id; whose key asks is no matter. */
   private Reply ofSession(Call call) {
-    var expiry = EXPIRY.matcher(call.operation());
-    if (!expiry.matches() || !statuses.containsKey(expiry.group(1)))
+    var asked = OF_SESSION.matcher(call.operation());
+    if (!asked.matches() || !known.containsKey(asked.group(2)))
       return new Reply(404, "{\"errors\":[{\"code\":\"resource_not_found\"}]}");
-    return expired(expiry.group(1));
-  }
-
-  /** Only one that waits for its payment expires; of any other PayMongo refuses it. */
-  private Reply expired(String id) {
-    if (!statuses.replace(id, "active", "expired"))
+    String id = asked.group(2);
+    // Only one that waits for its payment expires; of any other PayMongo refuses it.
+    if (call.method().equals("POST") && !known.replace(id, WAITS, new Known("\"expired\"", List.of())))
       return new Reply(400, "{\"errors\":[{\"detail\":\"words of PayMongo\"}]}");
-    return new Reply(200, Sessions.read(Sessions.session(id, "\"expired\"")));
+    var now = known.get(id);
+    return new Reply(
+        200,
+        Sessions.read(Sessions.session(id, now.status(), now.payments().toArray(String[]::new))));
   }
 
   /** A new session that waits for its payment. */
   private Reply session() {
     String id = "cs_fake" + sessions.incrementAndGet();
-    statuses.put(id, "active");
+    known.put(id, WAITS);
     return new Reply(
         200,
         """

@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -13,6 +15,7 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -25,12 +28,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
+import ph.com.ridgewell.county.paymongo.Sessions;
 
 /** A reseller presses Pay on their order (plan PI17, B-P1 and B-P3). */
 @QuarkusTest
 class OnlineCheckoutApiTest {
   private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");
   private static final String MAKE = "POST /v2/checkout_sessions";
+  private static final String NOT_NOW = "Online payment is not available right now";
+  private static final String IN_PROGRESS =
+      "A payment for this order is in progress. Try again in a few minutes.";
 
   FakePayMongo payMongo;
   @Inject AgroalDataSource source;
@@ -52,11 +59,15 @@ class OnlineCheckoutApiTest {
 
   /** A business connected with a test key, and nothing called since. */
   private PaymentShop shop(String subject) throws SQLException {
+    return shop(subject, OnlineApi.testKey('p'));
+  }
+
+  private PaymentShop shop(String subject, String key) throws SQLException {
     PaymentShop s;
     try (Connection c = source.getConnection()) {
       s = PaymentShop.make(c, subject);
     }
-    OnlineApi.connect(OnlineApi.testKey('p')).then().statusCode(200);
+    OnlineApi.connect(key).then().statusCode(200);
     payMongo.reset();
     return s;
   }
@@ -221,5 +232,97 @@ class OnlineCheckoutApiTest {
         .body("detail", containsString("is in progress"));
     assertEquals(List.of(100_000, 99_900), amounts());
     assertEquals(4, payMongo.calls().size());
+  }
+
+  /** An order of 1,000.00 with an open session for it, of which 400.00 was then paid in cash. */
+  private String changed(PaymentShop.Buyer buyer) throws SQLException {
+    OnlineApi.paidAt(buyer.token(), buyer.thousand());
+    PaymentApi.recorded(buyer.id(), "400", PaymentApi.line(buyer.thousand(), "400"));
+    payMongo.forgetsItsCalls();
+    return (String) sessions(buyer.thousand()).getLast().get("provider_id");
+  }
+
+  private static void refused(int status, String says, Response answer) {
+    answer.then().statusCode(status).body("detail", is(says));
+  }
+
+  // B-P3c: the payer paid it just now, and the event is on its way or will never come.
+  @Test
+  @TestSecurity(
+      user = "online-pay-paid",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-paid")})
+  void aSessionThatWasPaidInsteadOfExpiredIsRecordedOnce() throws SQLException {
+    var rosa = shop("online-pay-paid", OnlineApi.liveKey('p')).rosa();
+    String session = changed(rosa);
+    payMongo.has(session, "\"active\"", Sessions.paid(session, 100_000));
+
+    refused(409, "This order was just paid", OnlineApi.pay(rosa.token(), rosa.thousand()));
+    assertEquals(
+        List.of(
+            "POST /v1/checkout_sessions/" + session + "/expire",
+            "GET /v1/checkout_sessions/" + session),
+        operations());
+    PaymentApi.page(rosa.id(), "")
+        .then()
+        .body("items", hasSize(2))
+        .body("items[0].online", is(true))
+        .body("items[0].amount", is(1000.0f))
+        .body("items[0].unapplied", is(400.0f))
+        .body("items[0].reference", is(Sessions.paymentOf(session)));
+    assertEquals("paid", sessions(rosa.thousand()).getLast().get("state"));
+
+    OnlineEventApi.opened(source, payMongo, rosa.thousand())
+        .paid(AT, 100_000)
+        .then()
+        .statusCode(200);
+    PaymentApi.page(rosa.id(), "").then().body("items", hasSize(2));
+    refused(409, "This order cannot be paid online", OnlineApi.pay(rosa.token(), rosa.thousand()));
+  }
+
+  // B-P3c: PayMongo refuses an expiry while a payment is going on.
+  @Test
+  @TestSecurity(
+      user = "online-pay-going",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-going")})
+  void aSessionThatIsBeingPaidStaysOpen() throws SQLException {
+    var rosa = shop("online-pay-going").rosa();
+    String session = changed(rosa);
+    payMongo.has(
+        session, "\"active\"", Sessions.payment("\"pay_1\"", "\"pending\"", "100000", "\"PHP\"", null));
+    refused(409, IN_PROGRESS, OnlineApi.pay(rosa.token(), rosa.thousand()));
+    assertEquals(
+        List.of("open"), sessions(rosa.thousand()).stream().map(s -> s.get("state")).toList());
+    assertEquals(List.of(), amounts());
+  }
+
+  // B-P3c
+  @Test
+  @TestSecurity(
+      user = "online-pay-expired",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-expired")})
+  void anExpiryWhoseAnswerWasLostIsReadAtTheNextPress() throws SQLException {
+    var rosa = shop("online-pay-expired").rosa();
+    String session = changed(rosa);
+    payMongo.losesItsAnswers();
+    refused(503, NOT_NOW, OnlineApi.pay(rosa.token(), rosa.thousand()));
+    assertEquals("open", sessions(rosa.thousand()).getLast().get("state"));
+    payMongo.answersAgain();
+    payMongo.forgetsItsCalls();
+    clock.pin(AT.plusSeconds(31));
+
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    assertEquals(
+        List.of(
+            "POST /v1/checkout_sessions/" + session + "/expire",
+            "GET /v1/checkout_sessions/" + session,
+            MAKE),
+        operations());
+    var stored = sessions(rosa.thousand());
+    assertEquals(List.of("expired", "open"), stored.stream().map(s -> s.get("state")).toList());
+    assertEquals(address, stored.getLast().get("checkout_url"));
+    assertEquals(List.of(60_000), amounts());
   }
 }

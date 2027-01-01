@@ -9,6 +9,8 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -46,6 +48,7 @@ class PersonalDataLoggingTest {
             String message = String.valueOf(record.getMessage());
             if (record.getParameters() != null)
               message += " " + Arrays.toString(record.getParameters());
+            if (record.getThrown() != null) message += "\n" + printed(record.getThrown());
             synchronized (captured) {
               captured.add(record.getLevel() + " [" + record.getLoggerName() + "] " + message);
             }
@@ -58,6 +61,13 @@ class PersonalDataLoggingTest {
           public void close() {}
         };
     Logger.getLogger("").addHandler(handler);
+  }
+
+  /** As a log prints it: with the message of every cause and every suppressed exception. */
+  private static String printed(Throwable thrown) {
+    var text = new StringWriter();
+    thrown.printStackTrace(new PrintWriter(text, true));
+    return text.toString();
   }
 
   @AfterEach

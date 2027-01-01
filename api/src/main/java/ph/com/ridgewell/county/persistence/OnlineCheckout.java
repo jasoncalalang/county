@@ -4,7 +4,9 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import ph.com.ridgewell.county.domain.OnlineRecords.Checkout;
 import ph.com.ridgewell.county.domain.OnlineRules;
+import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.paymongo.PayMongoClient;
+import ph.com.ridgewell.county.paymongo.ProviderFailure;
 import ph.com.ridgewell.county.persistence.OnlineSessionStore.Next;
 
 /**
@@ -31,13 +33,17 @@ public class OnlineCheckout {
 
   /** The payer comes back to a page that has no link in its address (ADR 0027, 4). */
   private void make(Next.Make session) {
-    var made =
-        payMongo.createSession(
-            session.key(),
-            session.requestKey(),
-            session.orderNumber(),
-            OnlineRules.centavos(session.amount()),
-            address.of("/order/payment-return"));
-    sessions.opened(session.id(), made);
+    try {
+      var made =
+          payMongo.createSession(
+              session.key(),
+              session.requestKey(),
+              session.orderNumber(),
+              OnlineRules.centavos(session.amount()),
+              address.of("/order/payment-return"));
+      sessions.opened(session.id(), made);
+    } catch (ProviderFailure e) {
+      throw Refusal.unavailable("Online payment is not available right now");
+    }
   }
 }

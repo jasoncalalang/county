@@ -18,6 +18,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -374,6 +375,49 @@ class OnlineCheckoutFailureTest {
     } finally {
       pool.shutdownNow();
     }
+  }
+
+  // B-P2f, T13
+  @Test
+  @TestSecurity(
+      user = "online-pay-elsewhere",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-elsewhere")})
+  void anAddressThatIsNotOfPayMongosCheckoutIsKeptNowhereAndHandedToNobody() throws SQLException {
+    var rosa = connected("online-pay-elsewhere").rosa();
+    String page = FakePayMongo.CHECKOUT + "/cs_1";
+    List<String> wrong = new ArrayList<>();
+    var at = AT;
+    for (String address :
+        List.of(
+            "https://evil.example.test/cs_1",
+            FakePayMongo.CHECKOUT + ".evil.example.test/cs_1",
+            FakePayMongo.CHECKOUT + "@evil.example.test/cs_1",
+            FakePayMongo.CHECKOUT + ":8443/cs_1",
+            FakePayMongo.CHECKOUT,
+            page.replace("https:", "http:"),
+            "//checkout.example.test/cs_1",
+            "javascript:alert(1)//" + page,
+            page + "\\u00e9",
+            page + "\\u0000",
+            page + "x".repeat(501 - page.length()))) {
+      payMongo.answers(200, made("\"cs_1\"", "\"" + address + "\""));
+      clock.pin(at);
+      var answer = OnlineApi.pay(rosa.token(), rosa.thousand());
+      var session = sessions(rosa.thousand()).getLast();
+      if (answer.statusCode() != 503
+          || session.get("checkout_url") != null
+          || session.get("provider_id") != null
+          || !"creating".equals(session.get("state")))
+        wrong.add(address + ": " + answer.statusCode() + " " + session.get("state"));
+      at = at.plusSeconds(31);
+    }
+    assertEquals(List.of(), wrong);
+
+    String longest = page + "x".repeat(500 - page.length());
+    payMongo.answers(200, made("\"cs_1\"", "\"" + longest + "\""));
+    clock.pin(at);
+    assertEquals(longest, OnlineApi.paidAt(rosa.token(), rosa.thousand()));
   }
 
   /** What PayMongo answers to the making of a session, with these two as JSON. */

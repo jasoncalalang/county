@@ -9,13 +9,14 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 0 16px;
-  min-height: 56px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
 }
-/* county's symbol, then the business name. */
+/* county's symbol, then the business name, with Sign out at the end of the same row. */
 .identity {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -26,16 +27,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The links have the second row: the day's work first, then what runs the business, smaller and apart. */
 .nav {
+  order: 1;
+  flex: 1 1 100%;
+  min-width: 0;
   display: flex;
-  gap: 4px;
-  flex: 1;
+  margin: 0 -10px;
+}
+.navGroup {
+  display: flex;
+}
+.navGroup + .navGroup {
+  margin-left: auto;
+  font-size: 14px;
 }
 .navLink {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 56px;
+  min-height: 44px;
   padding: 0 10px;
   color: var(--ink);
   text-decoration: none;
@@ -57,39 +68,18 @@
   padding: 0 6px;
 }
 @media (max-width: 899px) {
-  .appBarInner {
-    flex-wrap: wrap;
-    gap: 0;
-  }
-  .identity {
-    flex: 1;
-    min-width: 0;
-  }
   .nav {
-    order: 3;
-    flex-basis: 100%;
     overflow-x: auto;
     margin: 0 -16px;
     padding: 0 6px;
     border-top: 1px solid var(--border);
   }
-  .navLink {
-    min-height: 44px;
-  }
 }
-/* From 900 px the name and the links share one row while they fit. When they do not, the links go
-   under the name and wrap there, so the name never shrinks away and no link leaves the screen. */
 @media (min-width: 900px) {
   .appBarInner {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-  .identity {
-    flex-shrink: 0;
-    max-width: 100%;
+    padding: 0 24px;
   }
   .nav {
-    flex: 1 1 auto;
     flex-wrap: wrap;
   }
 }

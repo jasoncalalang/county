@@ -5,6 +5,8 @@ export type Role = "owner" | "staff";
 export interface NavItem {
   href: string;
   label: string;
+  /** What the owner does every day, or what runs the business: the bar shows the two apart. */
+  group: "work" | "business";
   /** Only the owner may open this page: the API answers staff 403. */
   ownerOnly?: boolean;
   /** Shown only when the API itself said owner: an older API sends no role and has no staff. */
@@ -12,17 +14,17 @@ export interface NavItem {
 }
 
 const NAV: NavItem[] = [
-  { href: "/orders", label: "Orders" },
-  { href: "/quotes", label: "Quotes" },
-  { href: "/discrepancies", label: "Delivery reports" },
-  { href: "/production-run", label: "Production run" },
-  { href: "/resellers", label: "Resellers" },
-  { href: "/products", label: "Products" },
-  { href: "/stock", label: "Stock" },
-  { href: "/settings", label: "Settings", ownerOnly: true },
-  { href: "/staff", label: "Staff", ownerOnly: true, roleNamed: true },
-  { href: "/audit-log", label: "Audit log", ownerOnly: true, roleNamed: true },
-  { href: "/reports", label: "Reports", ownerOnly: true, roleNamed: true },
+  { href: "/orders", label: "Orders", group: "work" },
+  { href: "/quotes", label: "Quotes", group: "work" },
+  { href: "/discrepancies", label: "Delivery reports", group: "work" },
+  { href: "/production-run", label: "Production run", group: "work" },
+  { href: "/resellers", label: "Resellers", group: "work" },
+  { href: "/products", label: "Products", group: "work" },
+  { href: "/stock", label: "Stock", group: "work" },
+  { href: "/settings", label: "Settings", group: "business", ownerOnly: true },
+  { href: "/staff", label: "Staff", group: "business", ownerOnly: true, roleNamed: true },
+  { href: "/audit-log", label: "Audit log", group: "business", ownerOnly: true, roleNamed: true },
+  { href: "/reports", label: "Reports", group: "business", ownerOnly: true, roleNamed: true },
 ];
 
 /**
@@ -47,6 +49,6 @@ export function navFor(me: Pick<MeView, "tenant" | "role">): NavItem[] {
 
 /** The same links as the bar shows them: the day's work, then what runs the business. */
 export function navGroups(me: Pick<MeView, "tenant" | "role">): NavItem[][] {
-  void me;
-  return [];
+  const items = navFor(me);
+  return (["work", "business"] as const).map((group) => items.filter((item) => item.group === group)).filter((items) => items.length > 0);
 }

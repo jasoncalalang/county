@@ -3,8 +3,7 @@
 // business and role every page works on. A signed-in user without a business is sent to /setup,
 // when they sign in and on every poll, so a removed staff member leaves within 30 seconds.
 import Image from "next/image";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { BranchView, BusinessView, MeView, OrderCountsView } from "@/lib/api-types";
@@ -12,9 +11,10 @@ import { ICON_PATH } from "@/lib/brand";
 import { useApi } from "@/lib/dashboard/api";
 import { branchesAfter, businessAfter, keepBranch, readBranches } from "@/lib/dashboard/branches";
 import { loadCounts } from "@/lib/dashboard/counts";
-import { navFor, roleOf, type Role } from "@/lib/dashboard/roles";
+import { roleOf, type Role } from "@/lib/dashboard/roles";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
+import { DashboardNav } from "./dashboard-nav";
 
 const POLL_MS = 30_000;
 const NO_BRANCHES: BranchView[] = [];
@@ -45,7 +45,6 @@ export function useShell(): ShellValue {
 export function Shell({ children }: { children: React.ReactNode }) {
   const api = useApi();
   const router = useRouter();
-  const pathname = usePathname();
   const [business, setBusiness] = useState<BusinessView | null>(null);
   const [role, setRole] = useState<Role | null>(null);
   // What the API said, beside the role read from it: an older API names none, and has no staff screen.
@@ -144,24 +143,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Image src={ICON_PATH} alt="" width={24} height={24} loading="eager" />
             <span className={ui.business}>{business?.name ?? "county"}</span>
           </span>
-          <nav className={ui.nav} aria-label="Dashboard">
-            {(business && role ? navFor({ tenant: business, role: apiRole }) : []).map((item) => {
-              const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const showCount = item.href === "/orders" && placed > 0;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={ui.navLink}
-                  aria-current={current ? "page" : undefined}
-                  aria-label={showCount ? `Orders, ${placed} to confirm` : undefined}
-                >
-                  {item.label}
-                  {showCount && <span className={ui.count}>{placed}</span>}
-                </Link>
-              );
-            })}
-          </nav>
+          <DashboardNav me={business && role && { tenant: business, role: apiRole }} placed={placed} />
           <button type="button" className={ui.textButton} onClick={() => signOut({ redirectTo: "/" })}>
             Sign out
           </button>

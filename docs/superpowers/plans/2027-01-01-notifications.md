@@ -90,12 +90,12 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 | T1 | Another tenant's member reads, counts or marks this tenant's notifications, or uses its cursor or an id of its rows | Tenant from the credential; no operation takes a tenant or a row's id but `upTo`, which is cut to the caller's own newest row; a cursor is an id filtered by tenant | A-I1 |
 | T2 | Another tenant reads the connection or the texts, or switches a reseller of this one | The same; 404 for the reseller | C-I1 |
 | T3 | An event of tenant B mails or texts someone of tenant A | Recipients are read by the row's `tenant_id`; composite keys keep a row in its tenant | A-S1, B-I1, C-I1 |
-| T4 | A reseller makes email without end by placing and cancelling | The first 10 events of a reseller in a Manila day make email, judged from the rows committed when the round looks, so one that commits late can make it one more (decision 23); the rest are in the list only. Requests are the edge's to limit | B-L1 |
+| T4 | A reseller makes email without end by placing and cancelling | The first 10 events of a reseller in a Manila day make email, judged from the rows committed when the round looks, so one that commits late can make it one more (decision 23); the rest are in the list only. Requests are the edge's to limit. Its events hold up nobody else's: a round sees to all that wait, 1,000 at most, and only the sending is bounded by 20 (the review of B found both bounded by 20: 200 events of one link held up the email of every business for ten rounds) | B-L1, B-L2 |
 | T5 | A reseller makes the wholesaler pay for texts | No action of a link queues a text: only a member's confirm and a member's cancel do. The first 6 texts of a reseller in a Manila day go | C-Q1, C-O5 |
-| T6 | A reseller's name or note carries CR LF and a header, markup, or an address, into a mail | A mail is built from a kind, numbers, a date and the deployment's own address: no typed text. Plain text only. One recipient, whose stored address must have one `@`, no space and no control character | B-D1, B-N1, B-A1 |
+| T6 | A reseller's name or note carries CR LF and a header, markup, or an address, into a mail | A mail is built from a kind, numbers, a date and the deployment's own address: no typed text. Plain text only. One recipient, whose stored address must have one `@`, no space and no control character | B-D1, B-N1, B-A1, B-A2 |
 | T7 | A business's name reads as a domain or a link in a text, is not GSM 7, starts with "TEST", or makes the text two credits | `SmsText` keeps letters, digits, spaces and `& ' -` of the name, 30 at most; every text begins with "Order"; the finished text is refused unless it is GSM 7, at most 160 long and free of anything shaped like an address | C-D1, C-O3 |
 | T8 | A mobile number, a member's address or an order link in a log, an error or an answer | The tables hold ids; no view of a text has the number or the words; the two classes that log take numbers and enums; failures of a call carry a kind only; the mock mailer's own log is silenced | B-G1, C-L1, C-X1 |
-| T9 | A removed staff member keeps getting mail; one who joins again gets it unasked | Recipients are read when a message is sent, and again before each try: a member now, whose switch was set after they last joined | B-F2, B-F3 |
+| T9 | A removed staff member keeps getting mail; one who joins again gets it unasked | Recipients are read when a message is sent, and again before each try: a member now, whose switch was set after they last joined. A try that was given up is hung up on, so it goes to nobody later | B-F2, B-F3, B-R4 |
 | T10 | A staff member connects Semaphore, reads the connection or the texts, or turns a reseller's texts on | `@Requires(OWNER)`: 403 before the body is read. Stop is `MEMBER` by decision (6.1, 17) | C-Z1 |
 | T11 | A member sets another member's email switch, or mail goes to a typed address | The switch has no user in its request; the address is the caller's stored one | B-P1, B-I1 |
 | T12 | A removed staff member, a link's token as bearer, or no credential, on any new operation | 404, 401, 401 | A-Z1, B-Z1, C-Z1 |
@@ -106,11 +106,11 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 | T17 | A replay of a placement, an acceptance or a report makes a second notification | The replay path returns before the writer | A-E7 |
 | T18 | Two replicas, or two rounds at once, send one message twice | A row is claimed with `FOR UPDATE SKIP LOCKED` and marked in a transaction of its own before the call | B-C1, C-O6 |
 | T19 | A crash between the call and the record; an answer that is unclear | Email: begun again after 10 minutes, so it may double. Text: never begun again; it reads "not known". Only a 2xx with an id and a status that is not failed is "sent" | B-R2, C-O4, C-N1 |
-| T20 | The provider is slow or down and an order waits or fails | No request calls a provider but connecting. A deadline on the whole exchange; no class that calls out has a transaction; a failed round leaves the API serving | B-R1, B-X1, C-X1, B-K1 |
+| T20 | The provider is slow or down and an order waits or fails | No request calls a provider but connecting. A deadline on the whole exchange, which ends it: the connection is closed and nothing stays queued; no class that calls out has a transaction; a failed round leaves the API serving | B-R1, B-R3, B-R4, B-X1, C-X1, B-K1 |
 | T21 | A text at night, very late, or of an order that changed meanwhile; to a reseller switched off or blocked since; after disconnecting | Held until 07:00; dropped 18 hours after its event; every condition is read again as it is claimed | C-O2, C-O3 |
 | T22 | county is made to call another host | Both hosts are configuration with a fixed default; no redirect is followed | C-N1 |
 | T23 | No SMTP settings; no sealing key | Email: `emailAvailable: false`, the switch refuses 503, nothing is queued. Texts: `available: false`, `PUT` refuses 503 | B-U1, C-U1 |
-| T24 | A mail without TLS; an SMTP password in the repository or a value of the chart | `start-tls=REQUIRED` is fixed; the chart names a Secret made outside it | B-H1 |
+| T24 | A mail without TLS; an SMTP password in the repository or a value of the chart | `MailServer` requires STARTTLS in code, and a certificate of this host that the machine trusts: else neither the login nor an address is told; the chart names a Secret made outside it | B-R1, B-T1, B-H1 |
 | T25 | The release before runs on the new schema, or a migration deadlocks with a request | Expand-only; each file names one busy table | A-M1, B-M1, C-M1 |
 | T26 | Old events are mailed when B is first released, or when SMTP is first set | An event older than 24 hours makes no email; without SMTP a row is closed unsent | B-U1, B-R1 |
 
@@ -121,7 +121,7 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 - `NotificationRules` (A): `enum Kind implements Wire { ORDER_PLACED, ORDER_CANCELLED, QUOTE_ACCEPTED,
   QUOTE_DECLINED, DISCREPANCY_REPORTED, PAID_ONLINE }`; `SHOWN` 30 days; `UNREAD_MOST` 100.
   B adds `EMAIL_EVENTS_A_DAY` 10; `EMAIL_WORTH` 24 hours; `EMAIL_STALE` 10 minutes; `MAIL_DEADLINE`
-  10 seconds; `ROUND` 20 rows; `retryAfter(tries)`: 1, 5, 25 minutes, then 2 hours; `enum EmailState
+  10 seconds; `ROUND` 20 emails; `EVENTS_A_ROUND` 1,000; `retryAfter(tries)`: 1, 5, 25 minutes, then 2 hours; `enum EmailState
   { PENDING, SENDING, SENT, SKIPPED }`; `mailable(address)`, which besides spaces, control characters
   and a second `@` refuses `<>(),;:"[]\`: the mailer reads "name <address>" as two things.
 - `NotificationRecords` (A): `Notification(id, kind, at, orderId, orderNumber, quoteId, quoteNumber,
@@ -211,9 +211,16 @@ builder changes a file if its test says so.
 
 - `mail` (new package; imports `domain` only; `PackageDependencyTest` gains its row; only
   `persistence` imports it). `Mailbox`: `available()` is whether `county.mail.from` is set; `send(to,
-  letter)` builds one plain-text mail for one recipient and waits `MAIL_DEADLINE` for the reactive
-  mailer; any failure is `MailFailure`, which holds nothing. It is the only code that names
-  `io.quarkus.mailer`.
+  letter)` builds one plain-text mail for one recipient; any failure is `MailFailure`, which holds
+  nothing. It is the only code that names `io.quarkus.mailer`, whose mock takes the emails of dev mode
+  and the tests (`quarkus.mailer.mock`).
+- `MailServer` (package-private, in `mail`; changed by the review of B, decision 24) sends the email
+  over a connection of its own with the client that `quarkus-mailer` brings, and is the only other code
+  that names it. The client is made in a verticle, which is undeployed when the server took the email or
+  `MAIL_DEADLINE` is over: Vert.x then closes what the verticle opened. Quarkus's own client has no
+  setting for a deadline or an idle timeout, and giving up on it ended only the waiting. STARTTLS is
+  `REQUIRED`. No algorithm is set for the host's name and no configuration is used for two clients:
+  `vertx-mail-client` 4.5.38 checks the name unless one is set, and sets one in what it is given.
 - **New runtime dependency: `io.quarkus:quarkus-mailer`**, version from the platform BOM already
   pinned (3.40.2.1). **`io.vertx:vertx-mail-client` is forced to 4.5.38** in the resolution strategy:
   the platform brings 4.5.36, which has CVE-2026-140858 (6.3, 2), and `enforcedPlatform` wins over a
@@ -222,7 +229,8 @@ builder changes a file if its test says so.
   own, and a provider's HTTP API binds county to a provider that only Jason can choose. The PR's text
   says so and records the advisory check of it and of `vertx-mail-client` (6.3).
 - `application.properties`: `county.mail.from=${COUNTY_MAIL_FROM:}`; `quarkus.mailer.from` the same;
-  host, port, username and password from `COUNTY_MAIL_*`; `quarkus.mailer.start-tls=REQUIRED`; the
+  host, port, username and password from `COUNTY_MAIL_*`; `quarkus.mailer.mock` true in dev mode and
+  the tests and false elsewhere; the
   logger "quarkus-mailer" off, so that neither the mock nor the mailer prints an address;
   `county.dispatch.every=30S`, and empty in `%test`, which is off.
 - `NotificationSettings`: `of(subject)`, `set(subject, email)`; turning on without SMTP is
@@ -241,8 +249,8 @@ builder changes a file if its test says so.
     user is no longer such a recipient, the address is not `mailable` or the event is too old; else
     marks it `sending` and returns the address and the letter's facts. `sent(id)`; `failed(id)`
     sets `pending`, `tries + 1` and `not_before`.
-  - `EmailRound.run()`: no transaction. Up to `ROUND` fan-outs, then up to `ROUND` claims, each sent
-    through `Mailbox` and recorded. Returns how many failed.
+  - `EmailRound.run()`: no transaction. Fan-outs until no event waits, `EVENTS_A_ROUND` at most, then up
+    to `ROUND` claims, each sent through `Mailbox` and recorded. Returns how many failed.
   - `DispatchTimer`: observes `StartupEvent`; one daemon thread of a `ScheduledExecutorService` runs
     each round with a fixed delay of `county.dispatch.every`, catches everything, and tells
     `DispatchLog` when a round failed or left messages unsent; stops on `ShutdownEvent`, after ten
@@ -383,13 +391,18 @@ section 5 names the cycle in which the last of it lands.
 | B-N1 | A reseller named `Rosa\r\nBcc: x@example.com` with a note of markup: the mail has one recipient, no such header, and neither text | same | passes once B-F1 is green; it is the pin of T6 and is committed with B-F1's test |
 | B-L1 | The 11th event of a reseller in a Manila day makes no mail; the first after midnight Manila does | `EmailLimitApiTest` | a mail is there |
 | B-R1 | SMTP refuses, says nothing or has no TLS: the delivery stays `pending` with one more try and the wait of `retryAfter`, and a server without TLS is told nothing; an event older than 24 hours is closed unsent | `EmailFailureApiTest` (profile: `FakeSmtp` on a port of ours, no mock), `EmailRoundApiTest` | the mailer's own exception leaves the round |
+| B-R3 | After more silent sends than a pool holds, the next email reaches a server that is well again, and no connection is left | `EmailFailureApiTest` | the next email does not go |
+| B-R4 | A send that was given up, to a server that answers each time within the deadline and not in all, is never delivered later; its members, one removed and one with email off since, get nothing | same | the email arrives |
+| B-T1 | An email goes over STARTTLS, with the login only then; a trusted certificate of another host, and one of this host from nobody trusted, get neither login nor address, the first time and the second | same (key stores made by the JDK's keytool for each run) | passes at once: guards, which fail once every certificate is trusted or an algorithm is set for the host's name |
+| B-A2 | The mailbox takes no address with a line break, and tells nobody | same | passes at once: a guard, which fails with the constructor of `MailMessage` that checks nothing |
+| B-L2 | Many events of one reseller wait, then one of another business: one round mails the other business; a round sees to 1,000 events and leaves the next | `EmailLimitApiTest`, `EmailUnavailableApiTest` | the other business has no email |
 | B-R2 | A delivery left `sending` 11 minutes ago is sent; one left 9 minutes ago is not | `EmailRoundApiTest` | stub |
 | B-C1 | Two rounds at once over one event: one mail for each recipient | `EmailConcurrencyTest` | two mails |
 | B-I1 | An event of tenant B mails no member of A; the switch has no way to name another user | `NotificationIsolationTest` | passes at once: a guard, which fails once the query drops the tenant of the membership |
 | B-Z1 | Staff may call both; removed 404; link 401; none 401; the tables have the rows | `StaffAccessApiTest`, `AuditCoverageTest` | rows missing |
 | B-G1 | Two files log, both take numbers and enums only; a round over a failing server writes one line with a count; no record of any logger holds the address or the reseller's name | `NoLoggingTest`, `DispatchLogTest`, `PersonalDataLoggingTest` (the mock), `EmailFailureApiTest` (the mailer) | one file is listed |
 | B-K1 | The timer runs a round again after one that threw, and not after shutdown; the application starts it | `DispatchTimerTest`, `DispatchTimerApiTest` (profile: on) | stub |
-| B-X1 | No round and no `Mailbox` has `@Transactional`; `mail` imports `domain` only; only `persistence` imports `mail`; only `Mailbox` names the mailer | `NotificationStructureTest`, `PackageDependencyTest` | passes at once: guards, which fail once a round has the annotation or another class names the mailer |
+| B-X1 | No round and no `Mailbox` has `@Transactional`; `mail` imports `domain` only; only `persistence` imports `mail`; only `Mailbox` and `MailServer` name the mailer | `NotificationStructureTest`, `PackageDependencyTest` | passes at once: guards, which fail once a round has the annotation or another class names the mailer |
 | B-H1 | `secrets.mail` renders the five variables from the Secret; empty renders none | `deploy/tests/test_chart.py` | not rendered |
 
 ### PR C
@@ -437,8 +450,8 @@ or a green body that says there is nothing to clean. A PR ends with `docs:`.
   A-Z1.
   `docs:` the playbook's new `PI19` row, its PI17 row and the gap analysis (county #74), `api/README.md`.
 - **B.** B-D1; B-M1; B-P1 with B-V1; B-U1; B-F1 with B-N1; B-F2; B-F3 with B-A1; B-L1; B-R1; B-R2;
-  B-C1; B-G1; B-K1; B-I1; B-Z1 with B-X1; B-H1. `docs:` `AGENTS.md`, `api/README.md`,
-  `deploy/README.md`, the playbook.
+  B-C1; B-G1; B-K1; B-I1; B-Z1 with B-X1; B-H1. Of its review: B-T1; B-R3 with B-R4; B-A2; B-L2.
+  `docs:` `AGENTS.md`, `api/README.md`, `deploy/README.md`, the playbook.
 - **C.** `refactor: BoundedBody moves to outbound`; C-D1; C-D2; C-N1 (send); C-N1 (account); C-M1;
   C-C1 with C-S1; C-V1; C-U1; C-W1; C-Q1; C-O1; C-O2; C-O3; C-O4; C-O5; C-O6; C-L1; C-I1; C-Z1 with
   C-X1. `docs:` as B.
@@ -484,6 +497,14 @@ None of these is Jason's own answer. ADR 0028 records them.
     the order of the commit; no lock is added for it. The same holds for the first 10 events and the
     first 6 texts of a day: rows precede one another by id among those committed when the round looks, so
     one more than that can go out.
+24. **Each email has a connection of its own, closed when it was taken or given up** (review of B). Ten
+    connections kept by a stalled server stopped all email of the pod, and what had been given up went out
+    later, also to who was removed since. An idle timeout is not enough: a server that answers every few
+    seconds never reaches it. The price is one TLS handshake for each email, 20 a round at most. Overrule
+    by one connection for a round, closed in the same way.
+25. **A round sees to 1,000 events and sends 20 emails** (review of B). Seeing to an event is one short
+    transaction, so one link's events no longer hold up every business. More than 1,000 that wait still
+    go oldest first over all businesses. Overrule by the constant, or by taking the businesses in turn.
 
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 
@@ -499,10 +520,11 @@ None of these is Jason's own answer. ADR 0028 records them.
    `/account` answers to a bad key; the form of a key; whether a sender name may hold a space; whether
    "TEST" is matched in any case; what a character outside GSM 7 costs. The rules above hold whatever
    the answers are: only "sent" needs positive evidence.
-2. `quarkus-mailer`, answered by PR B: the mock's logger is "quarkus-mailer"; `await().atMost` ends a
-   server that says nothing; the API starts in production mode with no SMTP setting. By hand, with the
-   built jar and a server of ours on this machine: an email goes out over STARTTLS and the login is sent
-   only after it, and a certificate of another name gets neither. No provider was tried. The advisories are answered: `vertx-mail-client` 4.5.36, which the
+2. `quarkus-mailer`, answered by PR B: the mock's logger is "quarkus-mailer"; `await().atMost` ends
+   only the waiting for a server that says nothing, and not the sending, which the review of B showed and
+   decision 24 answers; the API starts in production mode with no SMTP setting. An email goes
+   out over STARTTLS, the login is sent only after it, and a certificate of another name gets neither
+   (`EmailFailureApiTest`, B-T1). No provider was tried. The advisories are answered: `vertx-mail-client` 4.5.36, which the
    platform brings, has CVE-2026-140858 (GHSA-hcg4-59wg-g7rw, high, fixed in 4.5.38), a line feed in the
    display name of an address that is written into the SMTP stream. county writes no display name from
    data, and ships 4.5.38 all the same (3.4). CVE-2026-102471 (header values) was fixed before 4.5.36.

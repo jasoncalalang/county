@@ -784,19 +784,23 @@ Email, to a member who asks for it:
 - `GET /notifications/settings` is `{email, emailAvailable}`: whether the caller gets email, and whether this server can send any (`COUNTY_MAIL_FROM` is set). Off until they turn it on.
 - `PUT /notifications/settings` `{email}` turns the caller's own on or off, and answers the same. It names no user and no address: the address is the one of their Google account, as the last sign-in gave it. Anything but true or false is 422 on `email`; true is 503 when the server can send none, and false always works.
   The audit log has no entry of it.
-- **Who gets one** is asked when it is made and again before every try: the owner, and each staff member, if their switch was set on since they last joined. Who was removed gets nothing more, and who joined again turns it on again; until then the settings say that it is off.
+- **Who gets one** is asked when it is made and again before every try, and a try that was given up is over and arrives no later: the owner, and each staff member, if their switch was set on since they last joined. Who was removed gets nothing more, and who joined again turns it on again; until then the settings say that it is off.
 - **What it says** (`domain/NotificationLetters`): what happened, the number of the order or quote, its delivery date, its page in the dashboard, and where to turn email off. Plain text. No name, note or amount, so nothing that anybody typed can reach a header. The sender is `COUNTY_MAIL_FROM` and nothing else.
   A stored address that is not one address and nothing else gets no email (`NotificationRules.mailable`).
 - **How many**: of one reseller's events in a Manila day the first 10 make email, counted by id among those committed when a round looks, so one that commits late can make it one more.
 - **How long**: an event older than 24 hours makes none, and an email is tried for 24 hours: again after 1, 5 and 25 minutes, then every two hours. Without a mail server what happens is closed as it comes in, so nothing old goes out on the day there is one.
-- **It may arrive twice**, when a pod dies between the sending and the writing down: an email whose sending began 10 minutes ago and was not written down is begun again.
+- **It may arrive twice**, when a pod dies between the sending and the writing down: an email whose sending began 10 minutes ago and was not written down is begun again. So it may when the server had all of an email and said so only after the 10 seconds.
 
 Nothing is sent on a request. `DispatchTimer` runs a round 30 seconds after the one before (`county.dispatch.every`; empty in the tests, which run `EmailRound` themselves). `EmailFanOut` takes the oldest event that has no `notification.dispatched_at`, writes an `email_delivery` for each who gets it and sets the time; `EmailOutbox` takes one that is due and
-marks it `sending`; `mail/Mailbox`, the only code that knows the mailer, sends it, in 10 seconds at most, with no transaction open; `EmailOutbox` writes down what came of it. A round does 20 of each at most. `email_delivery` holds ids, a state and times: no address and no words. What went wrong is dropped at `Mailbox`, because it can name the address, so
+marks it `sending`; `mail/Mailbox` sends it with no transaction open; `EmailOutbox` writes down what came of it. A round sees to every event that waits, 1,000 at most, so that many from one link hold up no other business's email, and then sends 20 emails at most. `email_delivery` holds ids, a state and times: no address and no words. What went wrong is dropped at `Mailbox`, because it can name the address, so
 the log has one line for a round, such as "Notifications by EMAIL: 2 were not sent in this round" (`persistence/DispatchLog`), and the mailer's own logger is off.
 
+`mail/MailServer` gives each email a connection of its own and the server 10 seconds for all of it. Then it hangs up, wherever the two were, so nothing stays connected or queued: a server that stalls holds up no email after it, and none that was given up goes out later. It is county's own use of the client that `quarkus-mailer` brings, because Quarkus has no setting for it;
+the mailer of Quarkus itself only keeps the emails of dev mode and the tests (`quarkus.mailer.mock`).
+
 TLS is not a setting: a server that does not offer STARTTLS, or whose certificate is not its host's, is told neither the login nor the address. `quarkus-mailer` is from the platform, and `vertx-mail-client` is held at 4.5.38 in `build.gradle` until the platform has it (CVE-2026-140858).
-The tests use the mailer's mock, and `FakeSmtp` on this machine for a server that fails. No real provider has been tried.
+Never set an algorithm for the host's name on that client, and never give two clients one configuration: it checks the name only while none is set, and sets one itself (`EmailFailureApiTest` holds both).
+The tests use the mailer's mock, and `FakeSmtp` on this machine for a server that takes email over STARTTLS or fails, with certificates made for each run. No real provider has been tried.
 Deploy note: V34, V35 and V36 only add, so the previous release starts on them and ignores them; see "Email to members" and "Rolling back from the notifications release" in `deploy/README.md`.
 
 Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the

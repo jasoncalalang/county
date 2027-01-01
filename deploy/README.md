@@ -426,7 +426,7 @@ read -rs MAIL_PASSWORD && kubectl -n county-demo create secret generic county-ma
 - To change the login, make the Secret again and restart the deployment. To turn email off for everybody, set `secrets.mail` back to empty: the switches are kept.
 - The API reaches the server from the cluster, so a network that lets pods out only to some ports has to let them out to this one. The chart has no egress policy.
 
-**What the log says.** "Notifications by EMAIL: N were not sent in this round" from `DispatchLog`, with nothing about whom or why. They are tried again for 24 hours. A line every few minutes means that the server cannot be reached, has no STARTTLS or does not take the login: try the same five values with a mail client.
+**What the log says.** "Notifications by EMAIL: N were not sent in this round" from `DispatchLog`, with nothing about whom or why. They are tried again for 24 hours. A line every few minutes means that the server cannot be reached, has no STARTTLS or a certificate of another name, does not take the login, or takes longer than 10 seconds over an email: try the same five values with a mail client.
 "Notifications by EMAIL: a round broke off" is a fault of county's or of the database: what was in hand is taken up again after 10 minutes.
 
 ### Rolling back from the notifications release

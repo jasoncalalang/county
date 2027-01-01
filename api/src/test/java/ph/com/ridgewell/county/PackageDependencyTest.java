@@ -58,6 +58,16 @@ class PackageDependencyTest {
     assertEquals(List.of(), hits(BASE.resolve("domain"), outward));
   }
 
+  // Plan PI17, A-X2
+  @Test
+  void payMongoKnowsOnlyTheDomainAndOnlyTheServicesKnowPayMongo() throws IOException {
+    Pattern above = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.(api|persistence)\\b");
+    assertEquals(List.of(), hits(BASE.resolve("paymongo"), above));
+    Pattern payMongo = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.paymongo\\b");
+    assertEquals(List.of(), hits(BASE.resolve("domain"), payMongo));
+    assertEquals(List.of(), hits(BASE.resolve("api"), payMongo));
+  }
+
   @Test
   void noServiceLooksUpTheTenantThroughAStatic() throws IOException {
     assertEquals(List.of(), hits(MAIN, Pattern.compile("\\bOwners\\.tenant\\(")));

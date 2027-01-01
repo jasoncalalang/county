@@ -22,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
+import ph.com.ridgewell.county.paymongo.Sessions;
 
 /**
  * A rejected SQL statement must not put the offending key value into the log: a reseller's mobile
@@ -328,5 +329,172 @@ class PersonalDataLoggingTest {
                         || signing.stream().anyMatch(line::contains))
             .toList(),
         "a secret was written");
+  }
+
+  /** What PayMongo says of a session, with the payer in it, and the refusals in its own words. */
+  private static final List<String> OF_PAYMONGO =
+      List.of("umali", "nenita", "09179998877", "words of paymongo", "checkout.example", "cs_");
+
+  /** Plan PI17, B-P3d, T31: one line with county's id for a person, and nothing of the answer. */
+  @Test
+  @TestSecurity(
+      user = "online-evidence-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-evidence-logs")})
+  void whatPayMongoSaidOfASessionIsNotWrittenToTheLog() throws Exception {
+    PaymentShop s;
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "online-evidence-logs");
+    }
+    payMongo.reset();
+    OnlineApi.connect(OnlineApi.liveKey('q')).then().statusCode(200);
+    var rosa = s.rosa();
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    String session = address.substring(address.lastIndexOf('/') + 1);
+    PaymentApi.recorded(rosa.id(), "400", PaymentApi.line(rosa.thousand(), "400"));
+    payMongo.has(
+        session,
+        "\"umali\"",
+        Sessions.payment("\"nenita\"", "\"paid\"", "100000", "\"USD\"", null));
+
+    OnlineApi.pay(rosa.token(), rosa.thousand()).then().statusCode(503);
+
+    nothingIsToldBut(1, rosa);
+  }
+
+  /** The same of a session that the account of a new key does not know (B-P3f). */
+  @Test
+  @TestSecurity(
+      user = "online-foreign-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-foreign-logs")})
+  void whatPayMongoSaidToANewKeyIsNotWrittenToTheLog() throws Exception {
+    PaymentShop s;
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "online-foreign-logs");
+    }
+    payMongo.reset();
+    OnlineApi.connect(OnlineApi.liveKey('q')).then().statusCode(200);
+    var rosa = s.rosa();
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    OnlineApi.connect(OnlineApi.liveKey('q') + "q").then().statusCode(200);
+    payMongo.answers(404, "{\"errors\":[{\"detail\":\"Nenita Umali, " + address + "\"}]}");
+
+    OnlineApi.pay(rosa.token(), rosa.thousand()).then().statusCode(503);
+
+    nothingIsToldBut(1, rosa);
+    payMongo.reset();
+  }
+
+  /** The same when it is asked, and the caller is told what county makes of it (B-C4). */
+  @Test
+  @TestSecurity(
+      user = "online-check-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-logs")})
+  void whatPayMongoSaidToACheckIsNotWrittenToTheLogNorAnswered() throws Exception {
+    PaymentShop s;
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "online-check-logs");
+    }
+    payMongo.reset();
+    OnlineApi.connect(OnlineApi.liveKey('q')).then().statusCode(200);
+    var rosa = s.rosa();
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    try (Connection c = dataSource.getConnection()) {
+      TestSql.execute(
+          c,
+          "UPDATE payment_session SET called_at = now() - interval '1 day' WHERE tenant_id = ?",
+          s.tenant());
+    }
+    payMongo.answers(400, "{\"errors\":[{\"detail\":\"Nenita Umali, " + address + "\"}]}");
+
+    String said =
+        OnlineApi.checkAsMember(rosa.thousand()).then().statusCode(503).extract().asString();
+
+    assertEquals(
+        List.of(),
+        OF_PAYMONGO.stream().filter(said.toLowerCase(java.util.Locale.ROOT)::contains).toList());
+    nothingIsToldBut(1, rosa);
+    payMongo.reset();
+  }
+
+  /**
+   * Plan PI17, B-N1, T9 and T19: PayMongo's event names who paid. County keeps none of it, and the
+   * log has neither that nor the hook, which opens the endpoint to whoever has the secret too.
+   */
+  @Test
+  @TestSecurity(
+      user = "online-event-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-event-logs")})
+  void whoPaidOnlineIsWrittenNowhere() throws Exception {
+    PaymentShop s;
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "online-event-logs");
+    }
+    payMongo.reset();
+    OnlineApi.connect(OnlineApi.liveKey('q')).then().statusCode(200);
+    var rosa = s.rosa();
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    var event = OnlineEventApi.opened(dataSource, payMongo, rosa.thousand());
+    // Of nobody else in this schema, so that a column that has one got it from here.
+    var who = List.of("Petronila Quiambao", "petronila.quiambao@example.test", "09189990001");
+    String paid =
+        Sessions.envelope(Sessions.PAID, event.pays(100_000))
+            .replace("Nenita Umali", who.get(0))
+            .replace("nenita.umali@example.test", who.get(1))
+            .replace("09179998877", who.get(2));
+    for (String each : who) assertEquals(true, paid.contains(each), each);
+    var now = java.time.Instant.now();
+
+    List<String> said = new ArrayList<>();
+    for (String refused :
+        List.of(
+            paid.replace("\"PHP\"", "\"USD\""),
+            paid.replaceFirst("\\{\"data\":\\{", "{\"data\":{{"),
+            paid.replace(Sessions.PAID, "payment.failed")))
+      said.add(event.tells(now, refused).asString());
+    said.add(OnlineEventApi.send(event.hook(), "t=1,te=,li=" + "0".repeat(64), paid).asString());
+    said.add(OnlineEventApi.send("A".repeat(22), null, paid).asString());
+    said.add(event.tells(now, paid).then().statusCode(200).extract().asString());
+    PaymentApi.page(rosa.id(), "").then().body("items", org.hamcrest.Matchers.hasSize(1));
+
+    synchronized (captured) {
+      said.addAll(captured);
+    }
+    var secret =
+        new ArrayList<>(
+            List.of(event.hook(), event.secret(), address, event.session(), rosa.token()));
+    secret.addAll(who);
+    secret.add("qqqqqqqq");
+    assertEquals(
+        List.of(), said.stream().filter(line -> secret.stream().anyMatch(line::contains)).toList());
+    try (Connection c = dataSource.getConnection()) {
+      for (String each : who) assertEquals(List.of(), OnlineFixtures.tablesHolding(c, each), each);
+      // The search finds what is there.
+      assertEquals(List.of("payment_session"), OnlineFixtures.tablesHolding(c, address));
+    }
+  }
+
+  /** So many lines of sessions, and in the whole log no word of PayMongo's, no key and no link. */
+  private void nothingIsToldBut(int lines, PaymentShop.Buyer buyer) {
+    List<String> written;
+    synchronized (captured) {
+      written = List.copyOf(captured);
+    }
+    assertEquals(
+        List.of(),
+        written.stream()
+            .filter(
+                line ->
+                    line.contains(buyer.token())
+                        || line.contains("qqqqqqqq")
+                        || OF_PAYMONGO.stream()
+                            .anyMatch(line.toLowerCase(java.util.Locale.ROOT)::contains))
+            .toList(),
+        "what PayMongo said reached the log");
+    assertEquals(
+        lines, written.stream().filter(line -> line.contains("Online payments: session ")).count());
   }
 }

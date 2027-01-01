@@ -229,6 +229,23 @@ class OpenApiContractTest {
                     }));
   }
 
+  /** Plan PI17, 3.6 and 3.9: the order page shows the order again with the message of either. */
+  @Test
+  void payingAnOrderOnlineSaysItMayBeRefusedOrUnavailable() {
+    Map<String, Object> responses =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getMap("paths.'/api/order/{token}/orders/{id}/online-payment'.post.responses");
+    for (String status : new String[] {"200", "409", "503"})
+      assertTrue(responses.containsKey(status), status + ": " + responses.keySet());
+  }
+
   /** The operations that answer 204 with no body, as {@code "verb path"}. */
   private static final java.util.List<String> NO_CONTENT =
       java.util.List.of(
@@ -384,7 +401,10 @@ class OpenApiContractTest {
     assertEquals(java.util.Set.of(), properties);
   }
 
-  /** Plan PI16, A-X1 (T12): a reseller is told of no payment, and records none. */
+  /**
+   * Plan PI16, A-X1 (T12): a reseller is told of no payment, and records none. Plan PI17, 3.8: what
+   * an order's link can pay online is beside the operations it had.
+   */
   @Test
   void nothingAResellersLinkAnswersOrTakesIsOfAPaymentAndItHasTheOperationsItHad() {
     var link = Link.read();
@@ -407,6 +427,9 @@ class OpenApiContractTest {
             "post/orders",
             "get/orders/{id}",
             "post/orders/{id}/cancel",
+            "get/orders/{id}/online-payment",
+            "post/orders/{id}/online-payment",
+            "post/orders/{id}/online-payment/check",
             "get/orders/{id}/discrepancy",
             "post/orders/{id}/discrepancy/approve",
             "post/orders/{id}/discrepancy/decline",
@@ -416,6 +439,27 @@ class OpenApiContractTest {
             "post/quotes/{id}/accept",
             "post/quotes/{id}/decline"),
         link.operations());
+  }
+
+  /** Plan PI17, B-X1 (T18): this is the whole of what a link is told of paying online. */
+  @Test
+  void whatALinkIsToldOfPayingOnlineHasTheseFieldsAndNoOther() {
+    Map<String, Map<String, Map<String, Object>>> schemas =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getMap("components.schemas");
+    assertEquals(
+        java.util.Set.of("offered", "amount", "test", "waiting"),
+        schemas.get("OnlineOfferView").get("properties").keySet());
+    assertEquals(
+        java.util.Set.of("checkoutUrl"),
+        schemas.get("CheckoutView").get("properties").keySet());
   }
 
   /** Plan PI16, A-N1 (T15): what a payment says would stand in the address, and so in a log. */

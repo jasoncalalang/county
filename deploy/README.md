@@ -342,7 +342,7 @@ Keep `V28__branch_keys.sql` unchanged on `main` after a rollback.
 ### Online payments
 
 An owner can connect the business's PayMongo account once the API has a sealing key. Without one it starts as before and says that online payments are not available.
-**Leave `secrets.payments` empty until the release that takes PayMongo's events (PI17 PR B) serves.** This release registers an endpoint at PayMongo that it does not answer yet, and PayMongo switches off one that goes on failing.
+**Set it with this release or a later one, not with one that has PI17 PR A alone:** that one registers an endpoint at PayMongo that it does not answer, and PayMongo switches off one after 3 events that failed for good. The screens to connect and to pay come with PI17 PR C.
 
 Make the Secret, set `secrets.payments: county-payments` in the values of the deployment, and release:
 
@@ -351,8 +351,9 @@ kubectl -n county-demo create secret generic county-payments \
   --from-literal=COUNTY_SECRETS_KEY="$(openssl rand -base64 32)"
 ```
 
-- **Keep a copy of the key outside the cluster.** A backup of the database opens only with it. If it is lost, each business reads "unreadable" and its owner connects again; no payment is lost.
+- **Keep a copy of the key outside the cluster.** A backup of the database opens only with it. If it is lost, each business reads "unreadable" and its owner connects again. What resellers pay into sessions started before that cannot be verified as an event any more, so after connecting again press "Check now" on each order that shows an online payment that is not confirmed.
 - A key that is not 32 bytes in base64 stops the start, and the log names the variable. The pod before goes on serving.
+- PayMongo calls `<publicUrl>/api/webhooks/paymongo/...`, which the ingress routes as the rest of `/api`. In Cloudflare, give `/api/webhooks/` a rate limit, and no browser challenge: PayMongo cannot answer one.
 - The API calls `api.paymongo.com` on 443. The chart has no egress policy, and a `NetworkPolicy` cannot name a host, so none is added.
 
 Change the key in this order. The old key has to stay until nothing needs it:
@@ -392,11 +393,16 @@ kubectl -n county-demo rollout restart deployment/county-api &&
 **Endpoints left at PayMongo.** Each connecting registers one, and county deletes none: a replaced key, or an answer that was lost, leaves one that county does not use. The one in use, at
 `<publicUrl>/api/webhooks/paymongo/...`, is the one registered by the last connecting that succeeded; sending the key already in use succeeds and registers none, unless the connection read "unreadable": then it registers one, which is in use. **After a connecting that failed, the one registered last may be one that is not in use, and
 an older one is.** So before deleting any, connect again with the new key until it succeeds: the one registered last is then the one in use, and the older ones may be deleted in PayMongo's dashboard. Or, to stay with the old key, when it is not clear
-which is which, or when the one in use was deleted: delete them all, disconnect, and connect again.
+which is which, or when the one in use was deleted: delete them all, disconnect, and connect again. A payment into a session that was started before then is recorded by "Check now" on the order, not by an event, as long as the key is of the same account and mode.
+
+**What the log says.** `OnlineLog` writes "Online payments: session N, ..." or "connection N, ..." for what a person has to look at, with county's own ids and no more. A session whose line comes again each time it is asked for is a fault in how county reads PayMongo's answers, and is mended in the code:
+connecting again releases no session that money can come into. "connection N, an event was UNREADABLE" means that the owner connects again; PayMongo goes on sending the event for a while, and "Check now" finds the payment after that.
 
 **Rolling back to the release before.** `V32__online_payment_connections.sql` adds one table, which that release ignores. No statement is needed, before the rollback or after rolling forward: accounts stay connected, and can be seen and
 changed again once this release is back. A change of the key waits until then. V32 takes `business` against whoever writes it until it is done, which is short, but it first waits for every open transaction that wrote the row, and placements and saves queue behind it.
-Keep `V32__online_payment_connections.sql` unchanged on `main` after a rollback.
+`V33__online_payment_sessions.sql` adds one table as well. Two releases back, an online payment reads as "other", recorded by the owner. **Do not disconnect an account before a rollback:** that erases the key that reads what was paid meanwhile. Sessions can still be paid while the release before serves;
+it answers PayMongo's events with 404, and after 3 that failed for good PayMongo switches the endpoint off. After rolling forward, switch the endpoint on again in PayMongo's dashboard if it is off, and press "Check now" on each order that shows an online payment that is not confirmed.
+Keep `V32__online_payment_connections.sql` and `V33__online_payment_sessions.sql` unchanged on `main` after a rollback.
 
 ### Rolling back from the payments release
 

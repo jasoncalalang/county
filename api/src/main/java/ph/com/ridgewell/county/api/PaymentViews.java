@@ -26,7 +26,10 @@ public final class PaymentViews {
       @Schema(description = "What of it is for no order that counts it: the reseller's credit")
           BigDecimal unapplied,
       List<Allocation> allocations,
-      @Schema(nullable = true, description = "Null unless it was voided") Void voided) {}
+      @Schema(nullable = true, description = "Null unless it was voided") Void voided,
+      @Schema(description = "Whether PayMongo told of it, and nobody recorded it") boolean online,
+      @Schema(nullable = true, description = "How it was paid online, such as qrph, if PayMongo says")
+          String onlineChannel) {}
 
   @Schema(name = "PaymentAllocationView", description = "So much of a payment for an order")
   public record Allocation(
@@ -151,7 +154,9 @@ public final class PaymentViews {
         p.recordedByRole().wire(),
         p.unapplied(),
         p.allocations().stream().map(PaymentViews::allocation).toList(),
-        p.voided() == null ? null : voided(p.voided()));
+        p.voided() == null ? null : voided(p.voided()),
+        p.online(),
+        p.onlineChannel());
   }
 
   private static Void voided(PaymentRecords.Void v) {

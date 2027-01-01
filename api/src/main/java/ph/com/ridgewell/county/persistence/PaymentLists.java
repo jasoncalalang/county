@@ -24,11 +24,12 @@ import ph.com.ridgewell.county.domain.Wire;
 @ApplicationScoped
 public class PaymentLists {
   private static final String PAYMENTS =
-      "select p, u.displayName, b.ownerUserId, v, w.displayName from Payment p"
+      "select p, u.displayName, b.ownerUserId, v, w.displayName, s from Payment p"
           + " join Business b on b.id = p.tenantId"
           + " join AppUser u on u.id = p.actorUserId"
           + " left join PaymentVoid v on v.tenantId = p.tenantId and v.paymentId = p.id"
           + " left join AppUser w on w.id = v.actorUserId"
+          + " left join PaymentSession s on s.tenantId = p.tenantId and s.paymentId = p.id"
           + " where p.tenantId = :tenant";
 
   private static final String LINES =
@@ -161,6 +162,7 @@ public class PaymentLists {
   private static PaymentRecords.Payment payment(Object[] row, List<Object[]> itsLines) {
     var payment = (Payment) row[0];
     var voided = (PaymentVoid) row[3];
+    var session = (PaymentSession) row[5];
     long owner = (Long) row[2];
     boolean stands = voided == null;
     var lines = itsLines.stream().map(line -> line(line, stands, owner)).toList();
@@ -177,7 +179,9 @@ public class PaymentLists {
         OrderHistory.roleOf(payment.actorUserId, owner),
         stands ? unapplied(payment, lines) : BigDecimal.ZERO.setScale(2),
         lines,
-        stands ? null : new PaymentRecords.Void(voided.reason, voided.at, (String) row[4]));
+        stands ? null : new PaymentRecords.Void(voided.reason, voided.at, (String) row[4]),
+        session != null,
+        session == null ? null : session.channel);
   }
 
   private static BigDecimal unapplied(

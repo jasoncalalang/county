@@ -10,11 +10,14 @@ import ph.com.ridgewell.county.domain.Access;
 
 /**
  * ADR 0022's table of who may call what, pinned: one row for every operation outside a reseller's
- * {@code /api/order/{token}}, as {@code "VERB path"} with no leading slash. A new operation has to
+ * {@code /api/order/{token}} but {@link #WEBHOOK}, as {@code "VERB path"} with no leading slash. A new operation has to
  * be added here, with the level its plan states, before the build passes.
  */
 final class AccessTable {
   private AccessTable() {}
+
+  /** The one operation that nobody signs in for and no link opens (plan PI17, 3.8). */
+  static final String WEBHOOK = "POST webhooks/paymongo/{hook}";
 
   static final Map<String, Access> LEVELS = levels();
 
@@ -78,7 +81,8 @@ final class AccessTable {
           "POST resellers/{id}/payments",
           "GET resellers/{id}/payments",
           "GET resellers/{id}/receivable",
-          "POST orders/{id}/credit"
+          "POST orders/{id}/credit",
+          "POST orders/{id}/online-payment/check"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {

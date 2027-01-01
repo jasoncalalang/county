@@ -2,7 +2,6 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 import ph.com.ridgewell.county.domain.OnlineRecords;
 import ph.com.ridgewell.county.domain.OnlineRules;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -18,11 +17,9 @@ import ph.com.ridgewell.county.paymongo.ProviderFailure;
 public class OnlineConnections {
   @Inject OnlineConnectionStore store;
   @Inject PayMongoClient payMongo;
+  @Inject PublicAddress address;
   @Inject SecretBox box;
   @Inject Tenants tenants;
-
-  @ConfigProperty(name = "county.public-url")
-  String publicUrl;
 
   public OnlineRecords.Connection status(String subject) {
     return store.status(tenants.caller(subject));
@@ -30,7 +27,8 @@ public class OnlineConnections {
 
   /**
    * Registers an endpoint of county's with the key, then keeps the key and what the endpoint signs
-   * with, in the place of the account before. The key already there registers nothing.
+   * with, in the place of the account before. The key already there registers nothing, unless a
+   * stored value no longer opens.
    */
   public OnlineRecords.Connection connect(String subject, Secret key) {
     var mode = Refusal.within("secretKey", () -> OnlineRules.mode(key));
@@ -54,12 +52,11 @@ public class OnlineConnections {
 
   private PayMongoClient.Webhook endpoint(Secret key, String hook) {
     try {
-      return payMongo.registerWebhook(
-          key, publicUrl.replaceAll("/$", "") + "/api/webhooks/paymongo/" + hook);
+      return payMongo.registerWebhook(key, address.of("/api/webhooks/paymongo/" + hook));
     } catch (ProviderFailure e) {
       throw switch (e.kind()) {
         case KEY_REJECTED -> Refusal.field("secretKey", "PayMongo did not accept this key");
-        case UNAVAILABLE ->
+        case UNKNOWN, REFUSED, UNAVAILABLE ->
             Refusal.unavailable(
                 "PayMongo could not confirm this key. Nothing was changed. Try again.");
       };

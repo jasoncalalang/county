@@ -34,11 +34,14 @@ class OnlineStructureTest {
   }
 
   @Test
-  void onlyTheBoxAndTheClientReadTheTextOfASecret() throws IOException {
+  void onlyTheBoxTheClientAndTheSignatureReadTheTextOfASecret() throws IOException {
     List<String> found = new ArrayList<>();
     for (Path source : sources())
       if (Files.readString(source).matches("(?s).*[.:]\\s*reveal\\b.*")) found.add(simple(source));
-    assertEquals(List.of("paymongo.PayMongoClient", "persistence.SecretBox"), found);
+    assertEquals(
+        List.of(
+            "paymongo.PayMongoClient", "paymongo.PayMongoSignature", "persistence.SecretBox"),
+        found);
   }
 
   /** A lock or a connection of the pool would be held for as long as PayMongo takes. */
@@ -56,7 +59,10 @@ class OnlineStructureTest {
         if (method.isAnnotationPresent(Transactional.class))
           transactional.add(simple(source) + "." + method.getName());
     }
-    assertEquals(List.of("persistence.OnlineConnections"), callers);
+    assertEquals(
+        List.of(
+            "persistence.OnlineCheckout", "persistence.OnlineChecks", "persistence.OnlineConnections"),
+        callers);
     assertEquals(List.of(), transactional);
   }
 

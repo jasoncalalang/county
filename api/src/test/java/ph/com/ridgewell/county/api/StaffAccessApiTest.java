@@ -43,7 +43,7 @@ class StaffAccessApiTest {
   }
 
   private static List<Operation> operationsAbove(Access level) {
-    return ContractOperations.all().stream()
+    return ContractOperations.ofPeople().stream()
         .filter(o -> AccessTable.LEVELS.get(o.key()) != null)
         .filter(o -> AccessTable.LEVELS.get(o.key()).compareTo(level) > 0)
         .toList();
@@ -53,7 +53,7 @@ class StaffAccessApiTest {
   void theWalkReachesEveryRowOfTheTable() {
     assertEquals(
         new java.util.TreeSet<>(AccessTable.LEVELS.keySet()),
-        new java.util.TreeSet<>(ContractOperations.all().stream().map(Operation::key).toList()));
+        new java.util.TreeSet<>(ContractOperations.ofPeople().stream().map(Operation::key).toList()));
   }
 
   @Test
@@ -120,7 +120,7 @@ class StaffAccessApiTest {
     given().basePath("").get("/api/settings").then().statusCode(200);
     given().basePath("").get("/api/orders").then().statusCode(200);
     List<String> refused = new ArrayList<>();
-    for (Operation operation : ContractOperations.all())
+    for (Operation operation : ContractOperations.ofPeople())
       for (boolean valid : List.of(false, true)) {
         int status = call(operation, valid).statusCode();
         if (status == 403 || status == 401) refused.add(operation.key() + " -> " + status);
@@ -315,7 +315,7 @@ class StaffAccessApiTest {
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-walk")})
   void staffAreRefusedExactlyOnTheOwnerOnlyOperationsOfTheContract() throws SQLException {
     world("access-staff-walk-owner", "access-staff-walk");
-    var operations = ContractOperations.all();
+    var operations = ContractOperations.ofPeople();
     assertEquals(
         operations.size(),
         AccessTable.at(Access.SIGNED_IN).size()
@@ -751,7 +751,7 @@ class StaffAccessApiTest {
     long colleague = staffMember(w.tenant, "access-staff-audit-colleague");
     List<String> wrong = new ArrayList<>();
     int walked = 0;
-    for (Operation operation : ContractOperations.all()) {
+    for (Operation operation : ContractOperations.ofPeople()) {
       if (!AccessTable.at(Access.OWNER).contains(operation.key())) continue;
       walked++;
       String body =

@@ -176,9 +176,7 @@ class OnlineProviderFailureTest {
     var pool = Executors.newSingleThreadExecutor();
     try {
       var connecting = pool.submit(() -> OnlineApi.connect(OnlineApi.testKey('f')));
-      long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-      while (payMongo.calls().isEmpty() && System.nanoTime() < until) Thread.sleep(10);
-      assertEquals(1, payMongo.calls().size());
+      payMongo.awaitCall();
 
       given()
           .basePath("")

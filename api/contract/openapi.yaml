@@ -411,6 +411,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RecentOrderView"
+    CheckoutView:
+      type: object
+      properties:
+        checkoutUrl:
+          type: string
+          description: "PayMongo's page for this order: send the payer there"
     DayCutoff:
       type: object
       required:
@@ -966,6 +972,23 @@ components:
           type: integer
           format: int64
           exclusiveMinimum: 0
+    OnlineOfferView:
+      description: What can be paid online of an order
+      type: object
+      properties:
+        offered:
+          type: boolean
+        amount:
+          type:
+          - number
+          - "null"
+          description: What the order owes; null when it is not offered
+        test:
+          type: boolean
+          description: "With a test key: no money moves, and nothing is recorded"
+        waiting:
+          type: boolean
+          description: Whether a payment was started and is not confirmed yet
     OnlinePaymentsView:
       description: The business's PayMongo account
       type: object
@@ -1231,6 +1254,22 @@ components:
             $ref: "#/components/schemas/OrderLotView"
           description: In the order they were taken; none for an order that is not
             delivered or whose products were not tracked then
+    OrderOnlinePaymentView:
+      type: object
+      description: A payment that a reseller started
+      properties:
+        state:
+          type: string
+          description: "test_paid: with a test key, so no money moved and nothing\
+            \ is recorded"
+          enum:
+          - open
+          - test_paid
+        amount:
+          type: number
+        startedAt:
+          type: string
+          format: date-time
     OrderSummaryView:
       type: object
       properties:
@@ -1458,6 +1497,12 @@ components:
           type: boolean
           description: "Whether it has older payments: its reseller's list has them\
             \ all"
+        onlinePayment:
+          description: "The online payment it awaits, or had in test mode"
+          type: object
+          anyOf:
+          - $ref: "#/components/schemas/OrderOnlinePaymentView"
+          - type: "null"
     PageAuditEntry:
       type: object
       properties:
@@ -1759,6 +1804,14 @@ components:
           anyOf:
           - $ref: "#/components/schemas/PaymentVoidView"
           - type: "null"
+        online:
+          type: boolean
+          description: "Whether PayMongo told of it, and nobody recorded it"
+        onlineChannel:
+          type:
+          - string
+          - "null"
+          description: "How it was paid online, such as qrph, if PayMongo says"
     PaymentVoidView:
       type: object
       description: That a payment was recorded by mistake
@@ -5015,6 +5068,88 @@ paths:
       summary: Decline
       tags:
       - Reseller Discrepancy Resource
+  /api/order/{token}/orders/{id}/online-payment:
+    post:
+      description: "Where to pay what the order owes. Asked again, it is the same\
+        \ address while the order owes the same. Takes no body"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutView"
+        "409":
+          description: "The order or its business takes no payment online, or the\
+            \ order was just paid or is being paid. The detail says which"
+        "503":
+          description: Nothing can be paid online right now. It can be tried again
+      summary: Start
+      tags:
+      - Reseller Payment Resource
+    get:
+      description: "What can be paid online of an order, and whether a payment is\
+        \ awaited"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlineOfferView"
+      summary: Offer
+      tags:
+      - Reseller Payment Resource
+  /api/order/{token}/orders/{id}/online-payment/check:
+    post:
+      description: "Asks PayMongo for a payment that was started, once in a minute\
+        \ at most, and answers as the read does, whatever came of it. Takes no body"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlineOfferView"
+      summary: Check
+      tags:
+      - Reseller Payment Resource
   /api/order/{token}/quotes:
     get:
       parameters:
@@ -5535,6 +5670,38 @@ paths:
         "403":
           description: Not Allowed
       summary: Paid
+      security:
+      - SecurityScheme: []
+  /api/orders/{id}/online-payment/check:
+    post:
+      description: "Asks PayMongo for the payment that the reseller of an order started,\
+        \ and answers the order as it then is. Takes no body"
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerOrderView"
+        "409":
+          description: "PayMongo was asked less than a minute ago, or cannot know\
+            \ of this payment"
+        "503":
+          description: "PayMongo did not answer, or not in a way that county understands"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Check
       security:
       - SecurityScheme: []
   /api/payments/{id}/void:
@@ -8328,6 +8495,38 @@ paths:
       summary: Unit
       security:
       - SecurityScheme: []
+  /api/webhooks/paymongo/{hook}:
+    post:
+      description: "PayMongo's events of a business's account, and nobody else's"
+      parameters:
+      - name: hook
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: Paymongo-Signature
+        in: header
+        schema:
+          type: string
+      requestBody:
+        content:
+          '*/*':
+            schema:
+              type: string
+              format: binary
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+      summary: Received
+      tags:
+      - Payment Webhook Resource
 info:
   title: county-api API
   version: 1.0.0-SNAPSHOT

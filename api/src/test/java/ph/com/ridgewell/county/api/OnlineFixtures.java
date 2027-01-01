@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /** The PayMongo connections of a business as stored (plan PI17). */
 final class OnlineFixtures {
@@ -15,6 +16,38 @@ final class OnlineFixtures {
       "INSERT INTO payment_connection(tenant_id,hook,live,key_sealed,webhook_sealed,"
           + "provider_webhook_id,connected_at,ended_at) VALUES (?,?,false,?,'v1.none.none',"
           + "'hook_fixture',now(),?::timestamptz)";
+
+  /**
+   * A session for an order of a reseller's, by these columns in turn: the business, the reseller, the
+   * order, the connection, the request's key, the amount, the state, PayMongo's id and the payment.
+   */
+  static final String SESSION =
+      "INSERT INTO payment_session(tenant_id,reseller_id,order_id,connection_id,request_key,"
+          + "amount,state,provider_id,payment_id,created_at,called_at) VALUES"
+          + " (?,?,?,?,?,?::numeric,?,?,?::bigint,now(),now())";
+
+  /** A session for an order of Rosa's, of the connection the shop has; its id. */
+  static long session(Connection c, PaymentShop s, long order, String amount, String state)
+      throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            SESSION + " RETURNING id",
+            s.tenant(),
+            s.rosa().id(),
+            order,
+            TestSql.id(connections(c, s.tenant()).getLast()),
+            UUID.randomUUID(),
+            amount,
+            state,
+            "cs_fixture_" + order,
+            null));
+  }
+
+  /** The sessions of an order, oldest first, with every column. */
+  static List<Map<String, Object>> sessions(Connection c, long order) throws SQLException {
+    return TestSql.rows(c, "SELECT * FROM payment_session WHERE order_id = ? ORDER BY id", order);
+  }
 
   /** The connections of a business, oldest first, with every column. */
   static List<Map<String, Object>> connections(Connection c, long tenant) throws SQLException {

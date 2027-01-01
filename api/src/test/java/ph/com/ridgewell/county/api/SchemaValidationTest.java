@@ -106,12 +106,13 @@ class SchemaValidationTest {
         "PaymentAllocation has no creditKey");
   }
 
-  /** Plan PI17, A-M1: the table of connections is mapped, so the check above covers it. */
+  /** Plan PI17, A-M1 and B-M1: both tables are mapped, so the check above covers them. */
   @Test
   void onlinePaymentsAreMappedAndSoValidated() {
     var mapped =
         sessions.getMetamodel().getEntities().stream().map(entity -> entity.getName()).toList();
-    assertTrue(mapped.contains("PaymentConnection"), "PaymentConnection is not mapped");
+    for (String entity : java.util.List.of("PaymentConnection", "PaymentSession"))
+      assertTrue(mapped.contains(entity), entity + " is not mapped");
   }
 
   @Test

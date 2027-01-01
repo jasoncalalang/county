@@ -55,10 +55,19 @@ class ReportWordingTest {
           "domain/OnlineRecords.java",
           "domain/OnlineRules.java",
           "domain/Secret.java",
+          "persistence/OnlineArrivals.java",
+          "persistence/OnlineCheckStore.java",
+          "persistence/OnlineCheckout.java",
+          "persistence/OnlineChecks.java",
           "persistence/OnlineConnections.java",
           "persistence/OnlineConnectionStore.java",
+          "persistence/OnlineEvents.java",
           "persistence/OnlineLog.java",
+          "persistence/OnlineOffers.java",
+          "persistence/OnlineSessionStore.java",
           "persistence/PaymentConnection.java",
+          "persistence/PaymentSession.java",
+          "persistence/PublicAddress.java",
           "persistence/SecretBox.java",
           "persistence/SecretResealing.java",
           "persistence/SecretRotation.java",
@@ -66,9 +75,28 @@ class ReportWordingTest {
           "api/OnlineInputs.java",
           "api/OnlineViews.java",
           "api/OwnerOnlinePaymentResource.java",
+          "api/PaymentWebhookResource.java",
+          "api/ResellerPaymentResource.java",
           "api/SecretDeserializer.java",
           "paymongo/BoundedBody.java",
+          "paymongo/PayMongoJson.java",
+          "paymongo/PayMongoSignature.java",
           "paymongo/ProviderFailure.java");
+
+  /** Plan PI17, B-X2: a new one cannot be left out without a word. */
+  @Test
+  void everySourceOfOnlinePaymentsIsAmongThemButTheOneThatWritesPayMongosNames()
+      throws IOException {
+    List<String> missing = new ArrayList<>();
+    try (var files = Files.walk(BASE)) {
+      for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+        String source = BASE.relativize(file).toString().replace('\\', '/');
+        if (source.matches("paymongo/.*|.*/[A-Za-z]*(Online|Payment|Secret)[A-Za-z]*\\.java")
+            && !SOURCES.contains(source)) missing.add(source);
+      }
+    }
+    assertEquals(List.of("paymongo/PayMongoClient.java"), missing);
+  }
 
   @Test
   void noHeaderOfTheFourFilesSaysInvoiceReceiptOfficialTinOrVat() {

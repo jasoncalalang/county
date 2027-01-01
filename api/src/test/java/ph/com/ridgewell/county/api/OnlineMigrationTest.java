@@ -57,16 +57,26 @@ class OnlineMigrationTest {
   @Test
   void theConnectionsAreAddedAndTheLedgerIsAsItWasAndTheReleaseBeforeStillWrites()
       throws Exception {
-    try (var scratch = MigrationScratch.before(source, "online_payment_connections")) {
+    isAddedBesideTheLedger("online_payment_connections", "payment_connection");
+  }
+
+  // B-M1
+  @Test
+  void theSessionsAreAddedAndTheLedgerIsAsItWasAndTheReleaseBeforeStillWrites() throws Exception {
+    isAddedBesideTheLedger("online_payment_sessions", "payment_session");
+  }
+
+  private void isAddedBesideTheLedger(String migration, String added) throws Exception {
+    try (var scratch = MigrationScratch.before(source, migration)) {
       Connection c = scratch.connection();
-      var s = PaymentShop.make(c, "online-migration");
+      var s = PaymentShop.make(c, "online-migration-" + added);
       PaymentFixtures.paidInEveryWay(c, s);
       var before = ledger(c);
 
       scratch.migrate();
 
       assertEquals(before, ledger(c));
-      assertEquals(List.of(), TestSql.rows(c, "SELECT * FROM payment_connection"));
+      assertEquals(List.of(), TestSql.rows(c, "SELECT * FROM " + added));
       for (String table : LEDGER) {
         appendOnly(c, table, "UPDATE " + table + " SET at = now()");
         appendOnly(c, table, "DELETE FROM " + table);

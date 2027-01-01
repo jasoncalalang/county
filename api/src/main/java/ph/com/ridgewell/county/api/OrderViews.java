@@ -18,7 +18,8 @@ final class OrderViews {
         o.money().due(),
         o.money().state().wire(),
         o.payments().newest().stream().map(PaymentViews::payment).toList(),
-        o.payments().more());
+        o.payments().more(),
+        o.onlinePayment() == null ? null : OnlineViews.orderSession(o.onlinePayment()));
   }
 
   static Views.Order order(Results.Order o) {

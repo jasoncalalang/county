@@ -138,7 +138,8 @@ An import (PI8) records what the same creates one by one would, one entry for ea
 replayed import records nothing.
 Orders and delivery reports are not recorded here: `order_event` and the report's user ids already name their actor. Nor is stock received, removed, counted or sorted into a lot: a
 `stock_movement` names its own, and so does a receipt of a purchase order, also when it closes the purchase order. Nor is a payment, its
-void or a use of credit: each names its user and its time and cannot be changed. The entry is
+void or a use of credit: each names its user and its time and cannot be changed. A payment that came online is the same, also when a member's
+"Check now" found it: it is of the business's owner. The entry is
 written by `persistence/AuditLog`, the only writer, in the change's own transaction (`@Transactional(MANDATORY)`) after the
 service's last check, so it commits or rolls back with the change; the service hands it the caller and the one clock read of the
 action. The tables are append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. The product, price tier, reseller, quote, unit, selling
@@ -718,8 +719,8 @@ stays applied: it is not credit. `paidAt` is the time of the mark, and null for 
 `mark-paid`, and `paid` in the body of a delivery, go with playbook item PI16-F1; the delivery itself stays.
 Deploy note: V30 and V31 only add, so the previous release starts on them and ignores what it does not know; see "Rolling back from the payments release" in `deploy/README.md`.
 
-Online payments (PI17 PR A, ADR 0027; V32 `payment_connection`): the owner connects the business's own PayMongo account. Nothing is paid through it yet:
-that is PR B. The three operations are `OWNER` only, in `OwnerOnlinePaymentResource`, and each answers `OnlinePaymentsView {available, state, connectedAt}`. No answer has a key or any part of one.
+Online payments (PI17, ADR 0027; V32 `payment_connection`, V33 `payment_session`): the owner connects the business's own PayMongo account, and a reseller then pays there
+what an order owes. Connecting it: the three operations are `OWNER` only, in `OwnerOnlinePaymentResource`, and each answers `OnlinePaymentsView {available, state, connectedAt}`. No answer has a key or any part of one.
 `state` is `none`, `test` (no money moves), `live`, or `unreadable` when a stored value does not open. `available` is false when this deployment has no sealing key.
 - `GET /settings/online-payments`.
 - `PUT /settings/online-payments` `{secretKey}`: a key that starts with `sk_test_` or `sk_live_`. county registers an endpoint of its own with it
@@ -732,8 +733,37 @@ that is PR B. The three operations are `OWNER` only, in `OwnerOnlinePaymentResou
 `paymongo/PayMongoClient` is the only code that calls PayMongo: 3 seconds to connect, 8 for the whole answer, at most 1 MiB of it, and no redirect is followed. What calls it has no transaction, so no lock
 and no connection to the database is held meanwhile. `SecretBox` seals with AES-256-GCM under `COUNTY_SECRETS_KEY`, for one business, one hook and one purpose, so a value copied elsewhere does not open. A start fails when
 that key, or `COUNTY_SECRETS_KEY_PREVIOUS`, is not 32 bytes in base64. Otherwise the start seals again under the current key what the one before sealed, and logs how many. That line is from `persistence/OnlineLog`, the only class that logs:
-its methods take only numbers and enums, and `NoLoggingTest` keeps every other source without a logger. In the code a key is a `Secret`, which prints as `[secret]`; only `SecretBox` and `PayMongoClient` read its text.
+its methods take only numbers and enums, and `NoLoggingTest` keeps every other source without a logger. In the code a key is a `Secret`, which prints as `[secret]`; only `SecretBox`, `PayMongoClient` and `PayMongoSignature` read its text.
+
+Paying an order, by the reseller's link, in `ResellerPaymentResource`. An order can be paid online when it is not cancelled and not marked paid, owes 1.00 or more, and the business has an account
+whose stored values open. What is paid is all that the order owes, by QR Ph, on a page of PayMongo's.
+- `GET /order/{token}/orders/{id}/online-payment`: `OnlineOfferView {offered, amount, test, waiting}`, all a link is ever told of payments. `waiting` says that a session is open, so a payment may be on its way; it stays true when the order
+  can no longer be paid online, until the session is closed. `amount` is null and `test` false when nothing is offered.
+- `POST /order/{token}/orders/{id}/online-payment`, no body: `CheckoutView {checkoutUrl}`. It makes one PayMongo checkout session for what the order owes, or answers the one there is, so it takes no idempotency key. 409 "This order cannot be paid online",
+  "Online payment is not available" (no account, or an open live session and now a test key), "A payment for this order is in progress. Try again in a few minutes." or "This order was just paid"; 503 "Online payment is not available right now".
+- `POST /order/{token}/orders/{id}/online-payment/check`, no body: asks PayMongo what became of the open session, and answers the offer, always 200, whatever came of it.
+- `POST /orders/{id}/online-payment/check`, no body, for the owner and staff, in `OwnerOnlinePaymentResource`: the same, and answers the order. When PayMongo did not say, it is a 409 or 503 with the reason, such as "PayMongo was asked less than a minute ago. Try again shortly."
+  Either check asks only when county last called PayMongo for the session 60 seconds ago or more, not counting an expiry that Pay began.
+- `POST /webhooks/paymongo/{hook}`, in `PaymentWebhookResource`: the one operation that nobody signs in for and no link opens. A signature over the raw body decides, by the connection's own secret: an unknown hook and a signature that does not hold are the same 404, and until
+  then one row is read and nothing is locked, written or logged, but for one case: when the connection's own secret no longer opens nobody can check the signature, and the answer is 503 with one log line of the connection's id. 200 `{}` for what was taken and for what county has no use for; 503 for an event that should have been understood, so that PayMongo sends it again; 413 over 256 KiB.
+
+A `payment_session` is `creating`, `open`, `paid`, `expired` or `abandoned`, and an order has one that is being made or open at most (a unique index). What Pay does with the one there is:
+- Being made: 409 for 30 seconds after the last call, then the same request again under the same `Idempotency-Key`, so an answer that was lost makes no second session; given up after 23 hours, because PayMongo remembers a key for 24. A request that PayMongo refused gets a new key.
+- Open, for what the order owes now, made with the key in use: its address again, and no call.
+- Open, for another amount or of a key since replaced in the same mode: expired at PayMongo first, and only PayMongo's word that it is expired makes room for another. If it was paid, the payment is recorded: 409 "This order was just paid".
+  If PayMongo refuses to expire it and reads it as still open, somebody is paying in it: it stays open, and 409 "A payment for this order is in progress. Try again in a few minutes." A test session of a replaced test key that PayMongo does not know is given up.
+  Anything else leaves it open: 503, and for what county does not understand a log line.
+  Pay begins an expiry once in 30 seconds at most (`expiry_called_at`).
+- Open, of a replaced key of the other mode: given up when it was a test session, and 409 when it was live.
+**A live session is never given up**, also when PayMongo does not know it under the key in use, because county cannot tell another account's key from a read that is at fault, and a payer could be charged twice. Such an order is paid another way. A log line
+"Online payments: session N, ..." that comes again is a fault in county's reading of PayMongo: N is `payment_session.id`.
+
+Money that came, told by an event or found by a check, is written once by `OnlineArrivals`, as an ordinary payment: for what came, `other`, with PayMongo's id of the payment as its `reference`, recorded by the business's owner, on the Manila day on which county learns of it. So much of it as the
+order still owes is for the order, and the rest is credit; all of it is when the order takes no money any more. Money in test mode pays its session and writes no payment. `PaymentView` has `online` and `onlineChannel` (`qrph`, or null), and `OwnerOrderView` has `onlinePayment` `{state, amount, startedAt}` of the order's newest session, while that is `open` or
+when it was paid in test mode (`test_paid`); any later session of the order ends a `test_paid`. A void of an online payment refunds nothing at PayMongo. county keeps no name, email address or number of who paid, and logs none.
+
 The tests run against `FakePayMongo`, on this machine, and nothing here has been tried with a real account.
+Deploy note: V33 only adds, so the previous release starts on it and ignores it; see "Online payments" in `deploy/README.md` before rolling back.
 
 Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the
 file: the dashboard reads the CSV and sends typed rows. `POST /imports/products` and `POST /imports/resellers`, both `OWNER` only, in
@@ -832,7 +862,8 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   not lock targets. Recording a payment then holds the orders of its split, shared, by ascending id; a void holds no order, and using credit holds its one order, shared. None takes
   the business, a product or a stock level (PI16, ADR 0026).
   A business's `payment_connection` rows are written only under the business, for writing, which connecting and disconnecting a PayMongo account and, at a start, sealing again
-  take alone, as a save of the settings does; they are not lock targets. No lock and no transaction is held during a call to PayMongo (PI17, ADR 0027).
+  take alone, as a save of the settings does; they are not lock targets. A reseller's `payment_session` rows are written only under that reseller, for writing; the order is held as well, shared, where what it owes is read: in the first step of Pay, in a check and when money came. They are not
+  lock targets either. Money that came takes the same two and writes as recording a payment does. No lock and no transaction is held during a call to PayMongo (PI17, ADR 0027).
 - Added lock targets (ADR 0015 in county-architecture): a row outside those four is
   locked only after every one of the four the workflow takes, and added targets are
   taken in this order. Add a line here in the PR that adds a target.

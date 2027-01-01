@@ -54,6 +54,11 @@ public class PaymentConnection extends PanacheEntityBase {
     return find("tenantId = ?1 AND endedAt IS NULL", tenantId).firstResultOptional();
   }
 
+  /** The connection PayMongo sends its events to at this address, ended or not. */
+  static Optional<PaymentConnection> byHook(String hook) {
+    return find("hook", hook).singleResultOptional();
+  }
+
   /** Every connection of this business, ended or not. */
   static List<PaymentConnection> all(long tenantId) {
     return list("tenantId", tenantId);

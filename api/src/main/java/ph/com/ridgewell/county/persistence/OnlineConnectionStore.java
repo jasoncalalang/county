@@ -19,7 +19,7 @@ import ph.com.ridgewell.county.persistence.SecretBox.Purpose;
 
 /**
  * Reads a business's {@link PaymentConnection}, and stores and ends it under the business, for
- * writing (ADR 0027, 12), as a save of the settings is. Nothing here calls PayMongo.
+ * writing (ADR 0027, 10), as a save of the settings is. Nothing here calls PayMongo.
  */
 @ApplicationScoped
 public class OnlineConnectionStore {
@@ -31,6 +31,12 @@ public class OnlineConnectionStore {
   /** A PayMongo account as it was connected: its key, and the endpoint registered with it. */
   record Account(String hook, Mode mode, Secret key, Webhook endpoint) {}
 
+  /** The account a business can be paid into: it is not ended, and nothing of it is lost. */
+  record Current(long id, Mode mode, Secret key) {}
+
+  /** What an event is checked with; no secret when it is lost. */
+  record Endpoint(long id, Mode mode, Optional<Secret> secret) {}
+
   private record Secrets(Secret key, Secret webhook) {}
 
   @Transactional
@@ -38,6 +44,34 @@ public class OnlineConnectionStore {
     return PaymentConnection.current(caller.tenantId())
         .map(this::connection)
         .orElseGet(this::none);
+  }
+
+  /** In the transaction of who asks, or in one of its own. */
+  @Transactional
+  Optional<Current> current(long tenantId) {
+    return PaymentConnection.current(tenantId)
+        .flatMap(
+            stored ->
+                opened(stored)
+                    .map(secrets -> new Current(stored.id, mode(stored), secrets.key())));
+  }
+
+  /** Whether money moves in the account of a connection, also once it has ended. */
+  Mode mode(long id) {
+    return mode(PaymentConnection.<PaymentConnection>findById(id));
+  }
+
+  /** Where the events with this hook are for, also once the connection has ended. */
+  @Transactional
+  Optional<Endpoint> endpoint(String hook) {
+    if (!hook.matches("[A-Za-z0-9_-]{22}")) return Optional.empty();
+    return PaymentConnection.byHook(hook)
+        .map(
+            stored ->
+                new Endpoint(
+                    stored.id,
+                    mode(stored),
+                    box.open(stored.webhookSealed, stored.place(Purpose.WEBHOOK))));
   }
 
   /** The connection this very key made, when nothing of it is lost. */

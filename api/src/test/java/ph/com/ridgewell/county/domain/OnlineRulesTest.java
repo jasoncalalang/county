@@ -5,8 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static ph.com.ridgewell.county.domain.OrderRules.Status.CANCELLED;
+import static ph.com.ridgewell.county.domain.OrderRules.Status.CONFIRMED;
+import static ph.com.ridgewell.county.domain.OrderRules.Status.DELIVERED;
+import static ph.com.ridgewell.county.domain.OrderRules.Status.PLACED;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
@@ -84,5 +91,65 @@ class OnlineRulesTest {
     assertEquals(key("sk_test_", BODY), key("sk_test_", BODY));
     assertNotEquals(key("sk_test_", BODY), key("sk_live_", BODY));
     assertEquals(key("sk_test_", BODY).hashCode(), key("sk_live_", BODY).hashCode());
+  }
+
+  // B-R1
+  @Test
+  void anOrderIsOfferedWhileItOwesAPesoAndIsNeitherCancelledNorMarked() {
+    for (var status : List.of(PLACED, CONFIRMED, DELIVERED)) {
+      assertTrue(OnlineRules.offered(owing("1000", "0", status), status, false), status.wire());
+      assertTrue(OnlineRules.offered(owing("1000", "999", status), status, false), status.wire());
+      assertFalse(OnlineRules.offered(owing("1000", "999.01", status), status, false), "0.99");
+      assertFalse(OnlineRules.offered(owing("1000", "1000", status), status, false), "paid");
+      assertFalse(OnlineRules.offered(owing("1000", "0", status), status, true), "marked");
+    }
+    assertFalse(OnlineRules.offered(owing("1000", "0", CANCELLED), CANCELLED, false));
+  }
+
+  private static PaymentRecords.OrderMoney owing(
+      String total, String paid, OrderRules.Status status) {
+    return PaymentRecords.OrderMoney.of(
+        new BigDecimal(total).setScale(2), new BigDecimal(paid), status == CANCELLED);
+  }
+
+  @Test
+  void pesosAndCentavosAreTheSameMoneyExactly() {
+    for (var each :
+        Map.of("0.01", 1L, "1.00", 100L, "1250.50", 125_050L, "9999999999.99", 999_999_999_999L)
+            .entrySet()) {
+      assertEquals(each.getValue(), OnlineRules.centavos(new BigDecimal(each.getKey())));
+      assertEquals(new BigDecimal(each.getKey()), OnlineRules.pesos(each.getValue()));
+    }
+  }
+
+  // T8
+  @Test
+  void noMoneyAndMoreThanAnyAmountHoldsAreRefused() {
+    for (long centavos : new long[] {0, -1, 1_000_000_000_000L, Long.MAX_VALUE, Long.MIN_VALUE})
+      assertThrows(
+          IllegalArgumentException.class, () -> OnlineRules.pesos(centavos), "" + centavos);
+    for (String amount : List.of("0", "-1", "0.001", "10000000000.00", "1e400"))
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> OnlineRules.centavos(new BigDecimal(amount)),
+          amount);
+  }
+
+  // T17
+  @Test
+  void theOrderGetsTheSmallerOfWhatCameAndWhatItOwesAndNothingWhenItTakesNone() {
+    assertEquals(money("400.00"), OnlineRules.line(amount("1000"), amount("400"), true));
+    assertEquals(money("1000.00"), OnlineRules.line(amount("1000"), amount("1200"), true));
+    assertEquals(money("1000.00"), OnlineRules.line(amount("1000"), amount("1000"), true));
+    assertEquals(Optional.empty(), OnlineRules.line(amount("1000"), amount("0"), true));
+    assertEquals(Optional.empty(), OnlineRules.line(amount("1000"), amount("1000"), false));
+  }
+
+  private static BigDecimal amount(String pesos) {
+    return new BigDecimal(pesos).setScale(2);
+  }
+
+  private static Optional<BigDecimal> money(String pesos) {
+    return Optional.of(new BigDecimal(pesos));
   }
 }

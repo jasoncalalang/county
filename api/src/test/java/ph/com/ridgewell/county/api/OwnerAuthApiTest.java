@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Deny by default: every owner operation in the contract, that is everything outside a reseller's
- * {@code /api/order/{token}}, answers 401 to a caller with no credential.
+ * {@code /api/order/{token}} but the one PayMongo calls, answers 401 to a caller with no credential.
  */
 @QuarkusTest
 class OwnerAuthApiTest {
@@ -97,6 +97,7 @@ class OwnerAuthApiTest {
           "get /api/resellers/{id}/receivable",
           "post /api/payments/{id}/void",
           "post /api/orders/{id}/credit",
+          "post /api/orders/{id}/online-payment/check",
           "post /api/imports/products",
           "post /api/imports/resellers",
           "get /api/suppliers",
@@ -150,9 +151,22 @@ class OwnerAuthApiTest {
     return operations;
   }
 
+  /**
+   * Plan PI17, 3.8: this guard let no operation outside a link be open. One is now, which a
+   * signature opens: to a caller with none it is the 404 of no such endpoint.
+   */
   @Test
-  void everyOwnerOperationAnswers401WithoutAToken() {
-    List<String> operations = ownerOperations();
+  void everyOwnerOperationAnswers401WithoutATokenAndTheOneOfPayMongoA404() {
+    List<String> operations = new ArrayList<>(ownerOperations());
+    assertTrue(operations.remove("post /api/webhooks/paymongo/{hook}"), "no webhook");
+    given()
+        .basePath("")
+        .contentType("application/json")
+        .body("{}")
+        .post("/api/webhooks/paymongo/" + "A".repeat(22))
+        .then()
+        .statusCode(404)
+        .contentType("application/problem+json");
     assertTrue(
         new TreeSet<>(operations).containsAll(NAMED),
         "The walk must reach the moved operations; found " + operations);

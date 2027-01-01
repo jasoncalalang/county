@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -11,12 +12,14 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.persistence.OnlineLog;
 
 /**
- * The production sources write no log line and print nothing (plan PI4, threat A8). Search text,
- * cursors, mobile numbers and order links reach the application in request addresses and bodies;
- * with no logger in {@code src/main}, none of them can end in a log from this code. Framework logs
- * are limited in {@code application.properties}.
+ * The production sources print nothing, and one of them logs (plan PI4, threat A8; plan PI17, 3.8).
+ * Search text, cursors, mobile numbers, order links and keys reach the application in request
+ * addresses and bodies; with one logger in {@code src/main}, whose methods take only numbers and
+ * enums, none of them can end in a log from this code. Framework logs are limited in {@code
+ * application.properties}.
  */
 class NoLoggingTest {
   private static final Path MAIN = Path.of("src/main/java");
@@ -27,17 +30,39 @@ class NoLoggingTest {
               + "|\\bjava\\.util\\.logging\\b|\\borg\\.jboss\\.logging\\b|\\borg\\.slf4j\\b"
               + "|\\bSystem\\.(out|err)\\b|\\bprintStackTrace\\b");
 
-  @Test
-  void noFileUnderSrcMainNamesALoggerOrPrints() throws IOException {
+  private static final Pattern PRINTING =
+      Pattern.compile("\\bSystem\\.(out|err)\\b|\\bprintStackTrace\\b");
+
+  /** The files with a line this matches, each once. */
+  private static List<String> files(Pattern pattern) throws IOException {
     List<String> found = new ArrayList<>();
     try (Stream<Path> files = Files.walk(MAIN)) {
-      for (Path file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList()) {
-        List<String> lines = Files.readAllLines(file);
-        for (int i = 0; i < lines.size(); i++)
-          if (LOGGING.matcher(lines.get(i)).find())
-            found.add(MAIN.relativize(file) + ":" + (i + 1) + ": " + lines.get(i).strip());
-      }
+      for (Path file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList())
+        if (Files.readAllLines(file).stream().anyMatch(line -> pattern.matcher(line).find()))
+          found.add(MAIN.relativize(file).toString());
     }
+    return found;
+  }
+
+  @Test
+  void oneFileUnderSrcMainNamesALoggerAndNonePrints() throws IOException {
+    assertEquals(
+        List.of("ph/com/ridgewell/county/persistence/OnlineLog.java"), files(LOGGING));
+    assertEquals(List.of(), files(PRINTING));
+  }
+
+  @Test
+  void theOneThatLogsTakesOnlyNumbersAndEnums() {
+    List<String> found = new ArrayList<>();
+    int methods = 0;
+    for (Method method : OnlineLog.class.getDeclaredMethods()) {
+      if (method.isSynthetic()) continue;
+      methods++;
+      for (Class<?> type : method.getParameterTypes())
+        if (type != long.class && type != int.class && !type.isEnum())
+          found.add(method.getName() + " takes " + type.getName());
+    }
+    assertTrue(methods > 0, "OnlineLog has no method");
     assertEquals(List.of(), found);
   }
 

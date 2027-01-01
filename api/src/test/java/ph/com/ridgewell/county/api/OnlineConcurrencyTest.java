@@ -20,6 +20,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -27,11 +28,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
+import ph.com.ridgewell.county.paymongo.Sessions;
 
 /**
  * Requests of one business that connect, disconnect or pay at the same moment (plan PI17, A-K1,
- * A-K2, B-P2c, B-P2e, B-P3b, B-P3e), and events and checks that come at the same moment (B-W3,
- * B-D1, B-C1).
+ * A-K2, B-P2c, B-P2e, B-P3b, B-P3e), and events, checks and answers that come at the same moment
+ * (B-W3, B-D1, B-C1, B-P3c).
  */
 @QuarkusTest
 class OnlineConcurrencyTest {
@@ -447,6 +449,83 @@ class OnlineConcurrencyTest {
             second);
     assertEquals(1, payMongo.calls().size(), payMongo.calls().toString());
     return answers;
+  }
+
+  /**
+   * PayMongo's answer that a session is expired comes after its event has paid it: what was written
+   * of the payment stays as it is (B-P3c, B-C1).
+   */
+  @Test
+  @TestSecurity(
+      user = "online-expired-late",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-expired-late")})
+  void aSessionPaidWhilePayMongoIsAskedOfItIsNotExpiredByTheAnswer() throws Exception {
+    clock.pin(AT);
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-expired-late");
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.liveKey('x')).then().statusCode(200);
+    payMongo.reset();
+
+    OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    PaymentApi.recorded(rosa.id(), "400", PaymentApi.line(rosa.thousand(), "400"));
+    paidBeforeTheAnswer(
+            rosa.thousand(),
+            "POST /v1/checkout_sessions/%s/expire",
+            () -> OnlineApi.pay(rosa.token(), rosa.thousand()))
+        .then()
+        .statusCode(409)
+        .body("detail", is("This order cannot be paid online"));
+
+    OnlineApi.paidAt(rosa.token(), rosa.fiveHundred());
+    clock.pin(AT.plusSeconds(60));
+    paidBeforeTheAnswer(
+            rosa.fiveHundred(),
+            "GET /v1/checkout_sessions/%s",
+            () -> OnlineApi.check(rosa.token(), rosa.fiveHundred()))
+        .then()
+        .statusCode(200)
+        .body("waiting", is(false));
+    PaymentApi.page(rosa.id(), "").then().body("items.online", is(List.of(true, true, false)));
+  }
+
+  /** The answer to a request whose call is told "expired", once the event of a payment was taken. */
+  private Response paidBeforeTheAnswer(long order, String operation, Supplier<Response> request)
+      throws Exception {
+    var event = OnlineEventApi.opened(source, payMongo, order);
+    payMongo.forgetsItsCalls();
+    payMongo.answers(
+        operation.formatted(event.session()),
+        200,
+        Sessions.read(Sessions.session(event.session(), "\"expired\"")));
+    var held = payMongo.holds(operation.formatted(event.session()));
+    var pool = Executors.newSingleThreadExecutor();
+    try {
+      var asking = pool.submit(request::get);
+      payMongo.awaitCalls(1);
+      event.paid(AT, 100_000).then().statusCode(200);
+      var paid = session(order);
+      assertEquals("paid", paid.get("state"));
+      held.countDown();
+      var answer = asking.get(30, TimeUnit.SECONDS);
+      assertEquals(1, payMongo.calls().size(), payMongo.calls().toString());
+      assertEquals(paid, session(order));
+      event.paid(AT, 100_000).then().statusCode(200);
+      return answer;
+    } finally {
+      pool.shutdownNow();
+      payMongo.reset();
+    }
+  }
+
+  /** The session an order was given last, with every column. */
+  private Map<String, Object> session(long order) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return OnlineFixtures.sessions(c, order).getLast();
+    }
   }
 
   /** What connecting another key writes under the business, in the holder's open transaction. */

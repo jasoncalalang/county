@@ -120,6 +120,28 @@ class NotificationIsolationTest {
     count().then().statusCode(200).body("unread", is(1));
   }
 
+  // A-I1, T1: a removed staff member's mark outlives the membership, and says nothing of the next one.
+  @Test
+  @TestSecurity(
+      user = "notification-iso-mark",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "notification-iso-mark")})
+  void aMarkMadeAtAnotherBusinessReadsNothingHere() throws SQLException {
+    var b = shop("notification-iso-mark");
+    var a = shop("notification-iso-mark-" + UUID.randomUUID());
+    long mine = placements(b, 1).getFirst();
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c,
+          "INSERT INTO notification_read(tenant_id,user_id,read_to) VALUES (?,?,?)",
+          a.tenant(),
+          b.owner(c),
+          mine);
+    }
+    count().then().statusCode(200).body("unread", is(1));
+    list("").then().statusCode(200).body("items.unread", contains(true));
+  }
+
   // A-Z1
   @Test
   void aLinkIsNoCredentialOnAnyOperationOfNotificationsAndNoneIsUnderIt() throws SQLException {

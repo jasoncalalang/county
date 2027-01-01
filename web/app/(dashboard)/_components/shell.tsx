@@ -3,7 +3,7 @@
 // business and role every page works on. A signed-in user without a business is sent to /setup,
 // when they sign in and on every poll, so a removed staff member leaves within 30 seconds.
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { BranchView, BusinessView, MeView, OrderCountsView } from "@/lib/api-types";
@@ -45,6 +45,8 @@ export function useShell(): ShellValue {
 export function Shell({ children }: { children: React.ReactNode }) {
   const api = useApi();
   const router = useRouter();
+  // Read here and handed down: read in a component of this one, it leaves the server's shell in the document, hidden.
+  const pathname = usePathname();
   const [business, setBusiness] = useState<BusinessView | null>(null);
   const [role, setRole] = useState<Role | null>(null);
   // What the API said, beside the role read from it: an older API names none, and has no staff screen.
@@ -143,7 +145,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Image src={ICON_PATH} alt="" width={24} height={24} loading="eager" />
             <span className={ui.business}>{business?.name ?? "county"}</span>
           </span>
-          <DashboardNav me={business && role && { tenant: business, role: apiRole }} placed={placed} />
+          <DashboardNav pathname={pathname} me={business && role && { tenant: business, role: apiRole }} placed={placed} />
           <button type="button" className={ui.textButton} onClick={() => signOut({ redirectTo: "/" })}>
             Sign out
           </button>

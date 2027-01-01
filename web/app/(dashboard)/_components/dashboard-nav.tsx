@@ -1,15 +1,13 @@
 "use client";
 // The dashboard's links: the day's work, then what runs the business, with the count of orders to confirm.
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import type { MeView } from "@/lib/api-types";
 import { navGroups, type NavItem } from "@/lib/dashboard/roles";
 import ui from "../../ui.module.css";
 
 /** `me` is null until the API has answered: the bar then has no links. */
-export function DashboardNav({ me, placed }: { me: Pick<MeView, "tenant" | "role"> | null; placed: number }) {
-  const pathname = usePathname();
+export function DashboardNav({ pathname, me, placed }: { pathname: string; me: Pick<MeView, "tenant" | "role"> | null; placed: number }) {
   const nav = useRef<HTMLElement>(null);
   const known = me !== null;
   const counted = placed > 0;

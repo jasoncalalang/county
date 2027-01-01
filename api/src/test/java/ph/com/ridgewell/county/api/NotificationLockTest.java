@@ -45,10 +45,10 @@ class NotificationLockTest {
   private static void lockAll(Connection c, Scene scene) throws SQLException {
     TestSql.execute(c, "SET LOCAL lock_timeout = '2s'");
     long tenant = scene.shop().tenant();
-    TestSql.rows(c, "SELECT id FROM reseller WHERE tenant_id = ? FOR UPDATE", tenant);
-    TestSql.rows(c, "SELECT id FROM business WHERE id = ? FOR UPDATE", tenant);
-    TestSql.rows(c, "SELECT id FROM sales_order WHERE tenant_id = ? FOR UPDATE", tenant);
-    TestSql.rows(c, "SELECT id FROM quote WHERE tenant_id = ? FOR UPDATE", tenant);
+    TestSql.rows(c, "SELECT id FROM reseller WHERE tenant_id = ? FOR NO KEY UPDATE", tenant);
+    TestSql.rows(c, "SELECT id FROM business WHERE id = ? FOR NO KEY UPDATE", tenant);
+    TestSql.rows(c, "SELECT id FROM sales_order WHERE tenant_id = ? FOR NO KEY UPDATE", tenant);
+    TestSql.rows(c, "SELECT id FROM quote WHERE tenant_id = ? FOR NO KEY UPDATE", tenant);
   }
 
   /** Each of the six things told once, in the transaction of the caller, and written. */

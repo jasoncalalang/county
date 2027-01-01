@@ -25,6 +25,9 @@ public final class NotificationRules {
    */
   public static final int EMAIL_EVENTS_A_DAY = 10;
 
+  /** So long after its event an email still goes, or is tried again. */
+  private static final Duration EMAIL_WORTH = Duration.ofHours(24);
+
   /** So long the mail server has to take one email, from the first word to the last. */
   public static final Duration MAIL_DEADLINE = Duration.ofSeconds(10);
 
@@ -53,9 +56,19 @@ public final class NotificationRules {
     PAID_ONLINE
   }
 
+  /** Whether what happened then is still worth an email now. */
+  public static boolean worthEmail(Instant at, Instant now) {
+    return !at.isBefore(now.minus(EMAIL_WORTH));
+  }
+
   /** How long an email waits that was tried so many times and did not go. */
   public static Duration retryAfter(int tries) {
-    throw new UnsupportedOperationException();
+    return switch (tries) {
+      case 1 -> Duration.ofMinutes(1);
+      case 2 -> Duration.ofMinutes(5);
+      case 3 -> Duration.ofMinutes(25);
+      default -> Duration.ofHours(2);
+    };
   }
 
   /**

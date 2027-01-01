@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import ph.com.ridgewell.county.domain.NotificationRules;
 import ph.com.ridgewell.county.domain.NotificationRules.EmailState;
 
 /** One email to one member of one thing that happened (ADR 0028). It has no address and no words. */
@@ -57,6 +58,13 @@ public class EmailDelivery extends PanacheEntityBase {
   void begin(Instant now) {
     state = EmailState.SENDING.wire();
     claimedAt = now;
+  }
+
+  /** It did not go, and is tried again after a while. */
+  void putOff(Instant now) {
+    state = EmailState.PENDING.wire();
+    tries++;
+    notBefore = now.plus(NotificationRules.retryAfter(tries));
   }
 
   void close(EmailState as, Instant now) {

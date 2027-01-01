@@ -40,7 +40,9 @@ public class EmailFanOut {
   }
 
   private void seeTo(Notification event, Instant now) {
-    if (mailbox.available() && withinTheDaysLimit(event))
+    if (mailbox.available()
+        && NotificationRules.worthEmail(event.at, now)
+        && withinTheDaysLimit(event))
       for (long user : NotificationSetting.wantEmail(event.tenantId))
         EmailDelivery.of(event, user, now).persist();
     Notification.getEntityManager()

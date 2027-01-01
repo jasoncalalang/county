@@ -25,11 +25,18 @@ public class Mailbox {
     return from.isPresent();
   }
 
-  /** Sends a letter to one address, as plain text, and waits until the server took it. */
+  /**
+   * Sends a letter to one address, as plain text, and waits until the server took it, or throws
+   * {@link MailFailure}. What went wrong is dropped here, whatever it is: it can name the address.
+   */
   public void send(String to, Letter letter) {
-    mailer
-        .send(Mail.withText(to, letter.subject(), letter.text()))
-        .await()
-        .atMost(NotificationRules.MAIL_DEADLINE);
+    try {
+      mailer
+          .send(Mail.withText(to, letter.subject(), letter.text()))
+          .await()
+          .atMost(NotificationRules.MAIL_DEADLINE);
+    } catch (RuntimeException e) {
+      throw new MailFailure();
+    }
   }
 }

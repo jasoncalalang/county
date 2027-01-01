@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.NotificationLetters;
@@ -33,8 +34,8 @@ public class EmailOutbox {
   record Taken(long id, Optional<Message> message) {}
 
   /**
-   * Takes the email that waits longest, if one is due. Who it is for is asked again, since it may
-   * have waited: it is closed if they are not to get it, and else its sending has begun.
+   * Takes the email that waits longest, if one is due. It may have waited, so its age and who it is
+   * for are asked again: it is closed if it is not to go, and else its sending has begun.
    */
   @Transactional
   Optional<Taken> claim() {
@@ -46,12 +47,17 @@ public class EmailOutbox {
         .firstResultOptional()
         .map(
             delivery -> {
-              var message =
-                  addressOf(delivery).map(address -> new Message(address, letter(delivery)));
+              var message = message(delivery, now);
               if (message.isPresent()) delivery.begin(now);
               else delivery.close(EmailState.SKIPPED, now);
               return new Taken(delivery.id, message);
             });
+  }
+
+  private Optional<Message> message(EmailDelivery delivery, Instant now) {
+    Notification event = Notification.findById(delivery.notificationId);
+    if (!NotificationRules.worthEmail(event.at, now)) return Optional.empty();
+    return addressOf(delivery).map(address -> new Message(address, letter(delivery)));
   }
 
   /** Where the email goes, if its member still wants it and has an address it can go to. */
@@ -66,6 +72,12 @@ public class EmailOutbox {
   @Transactional
   void sent(long id) {
     EmailDelivery.<EmailDelivery>findById(id).close(EmailState.SENT, Times.now(clock));
+  }
+
+  /** The mail server did not take it, or nobody knows. */
+  @Transactional
+  void failed(long id) {
+    EmailDelivery.<EmailDelivery>findById(id).putOff(Times.now(clock));
   }
 
   private Letter letter(EmailDelivery delivery) {

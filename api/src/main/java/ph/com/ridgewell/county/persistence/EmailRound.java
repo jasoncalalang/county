@@ -3,6 +3,7 @@ package ph.com.ridgewell.county.persistence;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import ph.com.ridgewell.county.domain.NotificationRules;
+import ph.com.ridgewell.county.mail.MailFailure;
 import ph.com.ridgewell.county.mail.Mailbox;
 
 /**
@@ -20,14 +21,24 @@ public class EmailRound {
   public int run() {
     for (int seenTo = 0; seenTo < NotificationRules.ROUND && fanOut.next(); seenTo++) ;
     if (!mailbox.available()) return 0;
+    int failed = 0;
     for (int taken = 0; taken < NotificationRules.ROUND; taken++) {
       var due = outbox.claim();
       if (due.isEmpty()) break;
       var message = due.get().message();
-      if (message.isEmpty()) continue;
-      mailbox.send(message.get().to(), message.get().letter());
-      outbox.sent(due.get().id());
+      if (message.isPresent() && !sent(due.get().id(), message.get())) failed++;
     }
-    return 0;
+    return failed;
+  }
+
+  private boolean sent(long id, EmailOutbox.Message message) {
+    try {
+      mailbox.send(message.to(), message.letter());
+    } catch (MailFailure e) {
+      outbox.failed(id);
+      return false;
+    }
+    outbox.sent(id);
+    return true;
   }
 }

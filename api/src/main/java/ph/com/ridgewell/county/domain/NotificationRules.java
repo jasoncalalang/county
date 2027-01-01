@@ -1,16 +1,27 @@
 package ph.com.ridgewell.county.domain;
 
+import java.time.Duration;
 import java.time.Instant;
 
 /** The rules of notifications that need no database (ADR 0028). */
 public final class NotificationRules {
   private NotificationRules() {}
 
+  /** So long after its event a notification is listed. None is ever deleted. */
+  private static final Duration SHOWN = Duration.ofDays(30);
+
   /** What happened. Each was done by the other side: nobody is told of what a member did. */
-  public enum Kind implements Wire {}
+  public enum Kind implements Wire {
+    ORDER_PLACED,
+    ORDER_CANCELLED,
+    QUOTE_ACCEPTED,
+    QUOTE_DECLINED,
+    DISCREPANCY_REPORTED,
+    PAID_ONLINE
+  }
 
   /** The earliest event a list at this moment still shows. */
   public static Instant shownSince(Instant now) {
-    throw new UnsupportedOperationException();
+    return now.minus(SHOWN);
   }
 }

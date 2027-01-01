@@ -66,9 +66,10 @@ bound, lock or log line changes, so there is no new isolation or field-rejection
   visually hidden element, with `aria-hidden` moved from the wrapper to the grey rows. No `role="status"` is
   added there: 29 tests find the toasts by that role.
 - **CSS**: `tokens.css` (`--border-control`, `--tape`), `globals.css`, `ui.module.css`, as the prototype has
-  them, plus `.skip` and a visually hidden class. `orders/[id]/page.tsx`: `ui.parcel` on the facts card.
-- **Order page**: `lib/order-page/styles.ts` and `render.ts` as the prototype has them (`parcel` on the delivery
-  banner, the confirmation card and the quote card; about 400 bytes, under 8 KB). No script change.
+  them, plus `.skip`; `globals.css` has a visually hidden class. `orders/[id]/page.tsx`: `ui.parcel` on the facts card.
+- **Order page**: `lib/order-page/styles.ts` and `render.ts` as the prototype has them, without the tape on the
+  quote card (`parcel` on the delivery banner and the confirmation card; about 400 bytes, under 8 KB; decision 3
+  of section 6). No script change.
 - The prototype's `shell.tsx` hunk is not used. Its other hunks are the look; where a test of section 4
   disagrees with the prototype, the builder stops and reports instead of changing either.
 - **Next's metadata**: the root layout's static `title: "county"` stays and is what a page shows before the
@@ -82,7 +83,8 @@ bound, lock or log line changes, so there is no new isolation or field-rejection
     and badges 13 / 16 sentence case, with the reason; the motif and why it is the only one.
   - 4: app bar (two rows, no fixed 56 px), navigation (the 11 links, two groups, current in `ink` with a 3 px
     `accent` underline), buttons and row actions (ink, underlined), chips, toggle, hover, pressed, cursors.
-  - 5: the tape on the delivery banner, confirmation and quote; labels; the 8 px under Pay.
+  - 5: the tape on the delivery banner and the confirmation; labels; the 8 px under Pay.
+  - 8: what the first load says, "Loading", to a screen reader.
   - 9: the bar's rows at every width; under 900 px the links scroll and the current one is in view.
   - 10: skip link, page titles, "Loading", 3:1 edges, cursors; "never smaller than 13 px" still holds.
   Playbook section 0, rule 4 ("Update the status board in your PR"): a row `UI6` after `UI5`, priority
@@ -114,12 +116,12 @@ empty value so the first failure is an assertion.
 | C1 | A form label, a column header, a fact's term and a badge on the dashboard, and a label, a header and a badge on the reseller's page, are not capitals and not tracked; labels and headers are 14 px | e2e | `uppercase` |
 | C2 | The main button's ground is `accent`; a row's text action and Sign out are `ink` and underlined; a pressed chip's ground is `ink`; the current link is `ink` over an `accent` line; a checkbox's accent colour is `accent` | e2e | the text action is `accent` |
 | C3 | On an order's page with Pay, the hint starts 8 px or more under the button | e2e | 0 px |
-| P1 | JavaScript off: the facts card of an order, and the reseller's delivery banner, confirmation card and quote card, each have the strip (`::before`, 32 by 8 px, `tape`); a card of Orders, Products and Settings and the reseller's recent orders have none (A4) | e2e | no `::before` content |
+| P1 | JavaScript off: the facts card of an order, and the reseller's delivery banner and confirmation card, each have the strip (`::before`, 32 by 8 px, `tape`); a card of Orders, Products and Settings, a quote's card on both sides and the reseller's recent orders have none (A4) | e2e | no `::before` content |
 | X | Existing, unchanged and green through every commit: the token copies are equal (`tokens.test.ts`); 8 KB of CSS and 50 KB a page (`handlers.test.ts`); the escaping tests; "the app bar keeps the business name whole beside every owner link, from 900 px up"; the staff navigation tests; the titles of sign-in and the reseller's pages; `getByText("Loading")` gone after load | | not new |
 
 ## 5. Commit sequence
 
-Seven cycles. Each `test:` body has the failures; each green commit has a `refactor:` or says none is needed.
+Ten cycles. Each `test:` body has the failures; each green commit has a `refactor:` or says none is needed.
 
 1. `docs: plan anti-slop ui` (this file, alone).
 2. `test: the dashboard's links are two rows in two groups, the current one in view` (N1 to N4) →
@@ -127,23 +129,26 @@ Seven cycles. Each `test:` body has the failures; each green commit has a `refac
 3. `test: the edges of controls are 3:1 on both grounds` (E1 to E3) → `fix:` (tokens, both copies, the edges).
 4. `test: a control shows it can be used: hover, pressed and cursor` (S1, S2) → `fix:`.
 5. `test: a dashboard page's title names the screen and the business` (T1 to T3) → `feat:` (`page-title.ts`, the effect).
-6. `test: the first load says Loading and a keyboard user can skip the links` (L1, K1) → `fix:`.
-7. `test: labels are sentence case, green is the main action, the hint clears Pay` (C1 to C3) → `fix:`.
-8. `test: the parcel's tape marks an order and its delivery, nothing else` (P1) → `feat:`.
-9. `docs: the UI design says what the anti-slop audit built` (the spec's sections, the playbook row).
+6. `test: the first load says Loading to a screen reader` (L1) → `fix:`.
+7. `test: a keyboard user can skip the links` (K1) → `fix:`.
+8. `test: labels, headers, terms and badges are sentence case` (C1) → `fix:`.
+9. `test: green is the main action, links, the current page and on` (C2) → `fix:`.
+10. `test: the hint under Pay clears the button` (C3) → `fix:`.
+11. `test: the parcel's tape marks an order and its delivery, nothing else` (P1) → `feat:`.
+12. `docs: the UI design says what the anti-slop audit built` (the spec's sections, the playbook row).
 
 Checks at the end: the two web checks of `CLAUDE.md`; the real-stack tier if the session has it. No API build.
 
-## 6. Open questions
+## 6. Decisions on what was open
 
-The builder stops at 1 and 2 only if they happen; 3 to 5 do not block.
+Decided by the coordinating session on 2027-01-01, under Jason's delegation of 2026-12-30; none is his own answer.
 
-1. If in CI's wider font the eleven links need a second row of their own at 1280 px (N3), stop: smaller type,
-   less padding or a third row is Jason's choice. The prototype lets them wrap.
-2. If Next puts "county" back after a navigation (T3), stop: the ways round it (a title per route folder
-   without the business name, or watching the head) are a product and a design choice.
-3. The audit puts the tape on "an order or its delivery"; the prototype also puts it on a quote's card. Built
-   as the prototype; Jason can drop it from the quote.
-4. Cycle 6 pairs findings 6 and 7 and cycle 7 pairs 8, 9 and 11, to keep the history short. The rule is one
-   behaviour per cycle; a reviewer who reads it strictly will ask for them to be split.
-5. Section 8 of the UI design also describes the first load but is not among the sections named; "Loading" goes in 10.
+1. If in the wider font (DejaVu Sans, which CI used) the eleven links do not fit one row at 1280 px (N3): first
+   8 px of padding beside each link instead of 10, then 13 px for the second group. If that fails too, N3 holds
+   the single row for the default font, and in the wider one the second group wraps whole.
+2. If Next puts "county" back after a navigation (T3), each section gets a server `layout.tsx` with metadata.
+3. The tape goes on an order or its delivery only: the delivery banner, the reseller's order card and the
+   dashboard order's facts card. A quote's card does not get it, which departs from the prototype: a quote is not
+   an order yet. A cancelled order's card keeps it, so that no branch is added for it.
+4. What were cycles 6 and 7 are five, one finding each: the rule is one behaviour per cycle.
+5. Section 8 of the UI design is updated for "Loading" too.

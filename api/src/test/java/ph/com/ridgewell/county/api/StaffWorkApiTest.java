@@ -112,7 +112,12 @@ class StaffWorkApiTest {
       staff = TestOwners.addStaff(c, s.tenant(), "work-credit");
       PaymentFixtures.payment(c, s.tenant(), s.rosa().id(), "300", PaymentShop.TODAY);
     }
-    PaymentApi.credit(s.rosa().threeHundred()).then().statusCode(201).body("paid", is(true));
+    PaymentApi.credit(s.rosa().threeHundred())
+        .then()
+        .statusCode(201)
+        .body("paid", is(true))
+        .body("payments[0].recordedByRole", is("owner"))
+        .body("payments[0].allocations.byRole", contains("staff"));
     try (Connection c = source.getConnection()) {
       var line =
           TestSql.one(

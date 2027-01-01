@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.api;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.TestClock.manila;
 import static ph.com.ridgewell.county.api.PaymentApi.line;
@@ -291,6 +292,60 @@ class PaymentCreditApiTest {
         .body("owed", is(1800.0f))
         .body("orders[0].amountPaid", is(0.0f));
     conflict(PaymentApi.credit(order), "This reseller has no credit");
+  }
+
+  // C-C5, T23: a staff member keeps the cash of an order and covers it with the reseller's credit.
+  @Test
+  @TestSecurity(
+      user = "credit-who",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "credit-who")})
+  void aUseOfCreditNamesWhoeverMadeItAndNotWhoRecordedThePayment() throws SQLException {
+    var s = shop("credit-who");
+    long rosa = s.rosa().id();
+    long order = s.rosa().thousand();
+    long payment = PaymentApi.recorded(rosa, "500", line(s.rosa().placed(), "200"));
+    PaymentApi.cancel(s.rosa().placed()).then().statusCode(200);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c, "UPDATE app_user SET display_name = 'Aling Cora' WHERE id = ?", s.owner(c));
+      long staff = TestOwners.addStaff(c, s.tenant(), "credit-who-staff");
+      TestSql.execute(c, "UPDATE app_user SET display_name = 'Nena' WHERE id = ?", staff);
+      TestSql.execute(
+          c,
+          "INSERT INTO payment_allocation(tenant_id,reseller_id,payment_id,order_id,amount,"
+              + "actor_user_id,at,credit_key) VALUES (?,?,?,?,400,?,'2026-12-31T07:30:00Z',?)",
+          s.tenant(),
+          rosa,
+          payment,
+          order,
+          staff,
+          UUID.randomUUID());
+    }
+    clock.pin(manila(PaymentShop.TODAY + "T16:30:00"));
+    PaymentApi.credit(order).then().statusCode(201);
+
+    namesWhoUsedIt(PaymentApi.page(rosa, ""), "items[0].");
+    namesWhoUsedIt(
+        io.restassured.RestAssured.given().basePath("").get("/api/orders/" + order),
+        "payments[0].");
+  }
+
+  /** A payment of the owner's, with a line of its own, one by Nena and one by the owner since. */
+  private static void namesWhoUsedIt(Response answer, String payment) {
+    answer
+        .then()
+        .statusCode(200)
+        .body(payment + "recordedByName", is("Aling Cora"))
+        .body(payment + "recordedByRole", is("owner"))
+        .body(payment + "allocations.amount", contains(200.0f, 400.0f, 100.0f))
+        .body(
+            payment + "allocations.byName",
+            contains(nullValue(), is("Nena"), is("Aling Cora")))
+        .body(payment + "allocations.byRole", contains(nullValue(), is("staff"), is("owner")))
+        .body(
+            payment + "allocations.at",
+            contains("2026-12-31T07:00:00Z", "2026-12-31T07:30:00Z", "2026-12-31T08:30:00Z"));
   }
 
   // T15, as every answer of a payment

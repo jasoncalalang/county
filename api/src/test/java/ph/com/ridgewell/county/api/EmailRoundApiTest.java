@@ -14,6 +14,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -157,6 +158,29 @@ class EmailRoundApiTest {
       assertEquals(0, round.run());
 
       assertEquals(expected, letters(owner));
+    }
+  }
+
+  // B-R1, T26
+  @Test
+  void whatHappenedMoreThanADayAgoIsNotMailed() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      var dayBefore = AT.minus(Duration.ofHours(24));
+      EmailFixtures.owner(c, s, someone(), dayBefore);
+      NotificationFixtures.placements(c, s, 1, dayBefore.minusSeconds(1));
+
+      assertEquals(0, round.run());
+
+      assertEquals(0, mailbox.getTotalMessagesSent());
+      assertEquals(List.of(), states(c, s));
+      assertEquals(0, EmailFixtures.waiting(c, s.tenant()));
+
+      NotificationFixtures.placements(c, s, 1, dayBefore);
+
+      assertEquals(0, round.run());
+
+      assertEquals(1, mailbox.getTotalMessagesSent());
     }
   }
 

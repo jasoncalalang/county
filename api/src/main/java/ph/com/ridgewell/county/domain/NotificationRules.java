@@ -53,6 +53,11 @@ public final class NotificationRules {
     PAID_ONLINE
   }
 
+  /** How long an email waits that was tried so many times and did not go. */
+  public static Duration retryAfter(int tries) {
+    throw new UnsupportedOperationException();
+  }
+
   /**
    * Whether a stored address is one address and nothing else. It is a description that Google gave,
    * which nobody checked: a line break would start a header, and brackets, commas and quotes would

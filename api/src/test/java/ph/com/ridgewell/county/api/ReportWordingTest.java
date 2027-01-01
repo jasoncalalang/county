@@ -82,6 +82,7 @@ class ReportWordingTest {
           "domain/NotificationLetters.java",
           "domain/NotificationRecords.java",
           "domain/NotificationRules.java",
+          "mail/MailFailure.java",
           "persistence/EmailDelivery.java",
           "persistence/EmailFanOut.java",
           "persistence/EmailOutbox.java",

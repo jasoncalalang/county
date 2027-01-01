@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.NotificationRules.Kind;
 
@@ -66,6 +68,14 @@ class NotificationRulesTest {
           "rosa@[example.test]",
           "rosa\\@example.test"
         }) assertFalse(NotificationRules.mailable(address), "" + address);
+  }
+
+  // B-R1
+  @Test
+  void anEmailThatDidNotGoWaitsLongerEachTimeAndTwoHoursAtMost() {
+    for (var wait : Map.of(1, 1, 2, 5, 3, 25, 4, 120, 5, 120, 100, 120).entrySet())
+      assertEquals(
+          Duration.ofMinutes(wait.getValue()), NotificationRules.retryAfter(wait.getKey()));
   }
 
   @Test

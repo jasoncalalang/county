@@ -1,0 +1,181 @@
+package ph.com.ridgewell.county.api;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.agroal.api.AgroalDataSource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
+import jakarta.inject.Inject;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
+import ph.com.ridgewell.county.domain.NotificationLetters.Letter;
+import ph.com.ridgewell.county.domain.NotificationRules;
+import ph.com.ridgewell.county.mail.FakeSmtp;
+import ph.com.ridgewell.county.mail.MailFailure;
+import ph.com.ridgewell.county.mail.Mailbox;
+import ph.com.ridgewell.county.persistence.EmailRound;
+
+/** A mail server that does not take an email (plan PI19, B-R1, T20, T24 and T26). */
+@QuarkusTest
+@TestProfile(EmailFailureApiTest.NoMock.class)
+class EmailFailureApiTest {
+  /** The mailer itself, and a server of ours for it to talk to. */
+  public static class NoMock implements QuarkusTestProfile {
+    @Override
+    public List<TestResourceEntry> testResources() {
+      return List.of(new TestResourceEntry(FakeSmtp.class));
+    }
+  }
+
+  private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");
+
+  /** What an email may take and the rest of a round with it. */
+  private static final Duration LONGEST = NotificationRules.MAIL_DEADLINE.plusSeconds(5);
+
+  FakeSmtp server;
+  @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+  @Inject EmailRound round;
+  @Inject Mailbox mailbox;
+
+  @BeforeEach
+  void onTheShopsDay() throws SQLException {
+    EmailFixtures.nothingLeft(source);
+    clock.pin(AT);
+  }
+
+  @AfterEach
+  void release() {
+    server.down();
+    clock.release();
+  }
+
+  private static PaymentShop shop(Connection c) throws SQLException {
+    var s = PaymentShop.make(c, "email-failure-" + UUID.randomUUID());
+    EmailFixtures.owner(c, s, "owner-" + UUID.randomUUID() + "@example.test", AT);
+    return s;
+  }
+
+  /** One round, and how many emails of it did not go. */
+  private int failed() {
+    return assertDoesNotThrow(round::run);
+  }
+
+  /** The one email of a shop: its state, how often it was tried, when it is due and if it is done. */
+  private static List<Object> email(Connection c, PaymentShop s) throws SQLException {
+    var rows = EmailFixtures.deliveries(c, s.tenant());
+    assertEquals(1, rows.size());
+    var row = rows.getFirst();
+    return List.of(
+        row.get("state"),
+        row.get("tries"),
+        ((Timestamp) row.get("not_before")).toInstant(),
+        row.get("closed_at") != null);
+  }
+
+  @Test
+  void anEmailThatDoesNotGoIsTriedAgainLaterEachTimeAndForADay() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      NotificationFixtures.placements(c, s, 1, AT);
+      var due = AT;
+      int tries = 0;
+      for (int minutes : new int[] {1, 5, 25, 120, 120}) {
+        clock.pin(due);
+        assertEquals(1, failed());
+        due = due.plus(Duration.ofMinutes(minutes));
+        assertEquals(List.of("pending", ++tries, due, false), email(c, s));
+        clock.pin(due.minusSeconds(1));
+        assertEquals(0, failed());
+        assertEquals(List.of("pending", tries, due, false), email(c, s));
+      }
+
+      clock.pin(AT.plus(Duration.ofHours(24)));
+      assertEquals(1, failed());
+      var last = AT.plus(Duration.ofHours(26));
+      assertEquals(List.of("pending", ++tries, last, false), email(c, s));
+
+      clock.pin(last);
+      assertEquals(0, failed());
+      assertEquals(List.of("skipped", tries, last, true), email(c, s));
+    }
+  }
+
+  // One that does not go holds up none of the others.
+  @Test
+  void theRestOfTheRoundIsTriedToo() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      NotificationFixtures.placements(c, s, 3, AT);
+
+      assertEquals(3, failed());
+
+      for (var row : EmailFixtures.deliveries(c, s.tenant()))
+        assertEquals(List.of("pending", 1), List.of(row.get("state"), row.get("tries")));
+    }
+  }
+
+  // T24: a server without TLS is told neither the password nor the address.
+  @Test
+  void nothingIsToldToAServerWithoutTls() throws SQLException {
+    server.withoutTls();
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      NotificationFixtures.placements(c, s, 1, AT);
+
+      assertEquals(1, failed());
+
+      assertEquals(List.of("pending", 1, AT.plusSeconds(60), false), email(c, s));
+      var told = server.told();
+      assertTrue(told.getFirst().startsWith("EHLO"), "told: " + told.getFirst());
+      for (String line : told.subList(1, told.size()))
+        assertTrue(line.equals("QUIT"), "told: " + line);
+    }
+  }
+
+  // T20
+  @Test
+  void aServerThatSaysNothingIsGivenUp() throws SQLException {
+    server.silent();
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      NotificationFixtures.placements(c, s, 1, AT);
+      long began = System.nanoTime();
+
+      assertEquals(1, failed());
+
+      var took = Duration.ofNanos(System.nanoTime() - began);
+      assertTrue(took.compareTo(LONGEST) < 0, "took " + took);
+      assertEquals(List.of("pending", 1, AT.plusSeconds(60), false), email(c, s));
+    }
+  }
+
+  // T8
+  @Test
+  void theFailureSaysNothingOfTheEmail() {
+    var failure =
+        assertThrows(
+            MailFailure.class,
+            () -> mailbox.send("rosa@example.test", new Letter("New order 12", "A reseller")));
+    assertEquals("The mail server did not take an email", failure.getMessage());
+    assertNull(failure.getCause());
+    assertEquals(0, failure.getSuppressed().length);
+    assertFalse(failure.toString().contains("rosa"));
+  }
+}

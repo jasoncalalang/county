@@ -169,12 +169,23 @@ describe("a payment that was started and is not confirmed yet", () => {
   test.each([
     ["fails", refused(503)],
     ["gets no answer", new TypeError("fetch failed")],
+    ["is answered in part, which is read as {}", ok({})],
   ])("is shown as it was when the check %s", async (_what, answer) => {
     answers[CHECK] = [answer];
     const page = await shown();
 
     expect(textOf(page)).toContain(WAITING);
+    expect(page).toContain(">Pay ₱1,250.00 online</button>");
     expect(times(`GET ${O}`)).toBe(1);
+  });
+
+  test("leaves the order as it was when the second read of it is cut off, which is read as {}", async () => {
+    answers[`GET ${O}`] = [ok(order), ok({})];
+    answers[CHECK] = [ok(offer())];
+    const page = await shown();
+
+    expect(page).toContain("Order #12 placed");
+    expect(page).toContain(">Pay ₱1,250.00 online</button>");
   });
 
   // The session stays open until a check closes it (ADR 0027, 4), but nothing will "show here" of what is paid into it.

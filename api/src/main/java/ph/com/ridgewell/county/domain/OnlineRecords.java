@@ -37,6 +37,9 @@ public final class OnlineRecords {
    */
   public record Offer(boolean offered, BigDecimal amount, boolean test, boolean waiting) {}
 
+  /** Where a payer pays. Whoever has the address can, so it is never logged. */
+  public record Checkout(String address) {}
+
   /**
    * What PayMongo says came into a session.
    *

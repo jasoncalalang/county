@@ -411,6 +411,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RecentOrderView"
+    CheckoutView:
+      type: object
+      properties:
+        checkoutUrl:
+          type: string
+          description: "PayMongo's page for this order: send the payer there"
     DayCutoff:
       type: object
       required:
@@ -5033,6 +5039,31 @@ paths:
       tags:
       - Reseller Discrepancy Resource
   /api/order/{token}/orders/{id}/online-payment:
+    post:
+      description: "Where to pay what the order owes. Asked again, it is the same\
+        \ address while the order owes the same. Takes no body"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutView"
+      summary: Start
+      tags:
+      - Reseller Payment Resource
     get:
       description: "What can be paid online of an order, and whether a payment is\
         \ awaited"

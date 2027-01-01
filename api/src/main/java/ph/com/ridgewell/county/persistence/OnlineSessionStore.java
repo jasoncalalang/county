@@ -1,0 +1,82 @@
+package ph.com.ridgewell.county.persistence;
+
+import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
+import static jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.UUID;
+import ph.com.ridgewell.county.domain.OnlineRules.SessionState;
+import ph.com.ridgewell.county.domain.Secret;
+import ph.com.ridgewell.county.paymongo.PayMongoClient;
+import ph.com.ridgewell.county.persistence.OnlineConnectionStore.Current;
+
+/**
+ * Writes the sessions of orders, each under its reseller, for writing, and then the order, shared
+ * (ADR 0027, 12). Nothing here calls PayMongo: it says what to call it for, and keeps the answer.
+ */
+@ApplicationScoped
+public class OnlineSessionStore {
+  @Inject Clock clock;
+  @Inject OnlineConnectionStore connections;
+  @Inject Orders orders;
+  @Inject Receivables receivables;
+  @Inject ResellerLinks links;
+
+  /** What Pay does with the session of an order. */
+  sealed interface Next {
+    /** Hands out the address of the open one. */
+    record HandOut(String address) implements Next {}
+
+    /** Has PayMongo make it, by a request that is the same one each time. */
+    record Make(long id, Secret key, UUID requestKey, long orderNumber, BigDecimal amount)
+        implements Next {}
+  }
+
+  /** What is to be done for the order of a link, with a session stored when it has none. */
+  @Transactional
+  Next next(String token, long orderId) {
+    var reseller = links.resolve(token, PESSIMISTIC_WRITE);
+    var order = orders.order(reseller.tenantId, orderId, reseller.id, PESSIMISTIC_READ);
+    var account = connections.current(order.tenantId).orElseThrow();
+    var session =
+        PaymentSession.live(order).orElseGet(() -> begun(order, account, Times.now(clock)));
+    if (session.currentState() == SessionState.OPEN) return new Next.HandOut(session.checkoutUrl);
+    return new Next.Make(
+        session.id, account.key(), session.requestKey, order.number, session.amount);
+  }
+
+  /** Keeps what PayMongo answered: the session can now be paid. */
+  @Transactional
+  void opened(long id, PayMongoClient.Session made) {
+    var session = held(id);
+    session.providerId = made.id();
+    session.checkoutUrl = made.address();
+    session.moveTo(SessionState.OPEN);
+  }
+
+  private PaymentSession begun(SalesOrder order, Current account, Instant now) {
+    var session = new PaymentSession();
+    session.tenantId = order.tenantId;
+    session.resellerId = order.resellerId;
+    session.orderId = order.id;
+    session.connectionId = account.id();
+    session.requestKey = UUID.randomUUID();
+    session.amount = receivables.of(order).due();
+    session.moveTo(SessionState.CREATING);
+    session.createdAt = now;
+    session.calledAt = now;
+    session.persist();
+    return session;
+  }
+
+  /** The session, read only once its reseller is held. */
+  private static PaymentSession held(long id) {
+    Reseller.findById(PaymentSession.resellerOf(id), PESSIMISTIC_WRITE);
+    return PaymentSession.findById(id);
+  }
+}

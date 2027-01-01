@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -25,12 +26,14 @@ import ph.com.ridgewell.county.paymongo.ProviderFailure.Kind;
 
 /**
  * The calls to PayMongo (ADR 0027), each with the key of the business it is for. The address is the
- * deployment's configuration: never a request's, a row's or an answer's.
+ * deployment's configuration: never a request's, a row's or an answer's. ReportWordingTest leaves
+ * this one source out, because a field of PayMongo's has the word that county's own text may not.
  */
 @ApplicationScoped
 public class PayMongoClient {
   private static final Duration CONNECT = Duration.ofSeconds(3);
   private static final Pattern SECRET = Pattern.compile("\\S+");
+  private static final Pattern ADDRESS = SECRET;
 
   private final HttpClient http =
       HttpClient.newBuilder()
@@ -69,6 +72,39 @@ public class PayMongoClient {
         new Secret(text(endpoint, "/data/attributes/secret_key", SECRET)));
   }
 
+  /** A checkout session as PayMongo made it, and the address where it is paid. */
+  public record Session(String id, String address) {}
+
+  /**
+   * Makes a session for an order, or answers the one this request key made already. It is paid by QR
+   * Ph alone, with no fee added and nothing mailed in county's name, and says nothing of who pays.
+   */
+  public Session createSession(
+      Secret key, UUID requestKey, long orderNumber, long centavos, String returnUrl) {
+    var line =
+        Map.of("name", "Order " + orderNumber, "amount", centavos, "currency", "PHP", "quantity", 1);
+    var made =
+        post(
+            key,
+            "/v2/checkout_sessions",
+            Map.of(
+                "data",
+                Map.of(
+                    "attributes",
+                    Map.of(
+                        "line_items", List.of(line),
+                        "payment_method_types", List.of("qrph"),
+                        "reference_number", "" + orderNumber,
+                        "send_email_receipt", false,
+                        "success_url", returnUrl,
+                        "cancel_url", returnUrl))),
+            "Idempotency-Key",
+            requestKey.toString());
+    return new Session(
+        text(made, "/data/id", PayMongoJson.ID),
+        text(made, "/data/attributes/checkout_url", ADDRESS));
+  }
+
   /** What the answer has there, when it is text of this form; anything else is no answer. */
   private static String text(JsonNode answer, String at, Pattern form) {
     var value = answer.at(at);
@@ -77,15 +113,15 @@ public class PayMongoClient {
     return value.textValue();
   }
 
-  private JsonNode post(Secret key, String path, Map<String, Object> body) {
+  private JsonNode post(Secret key, String path, Map<String, Object> body, String... headers) {
     try {
-      var answer =
-          answer(
-              HttpRequest.newBuilder(URI.create(api + path))
-                  .header("Authorization", "Basic " + credentials(key))
-                  .header("Content-Type", "application/json")
-                  .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
-                  .build());
+      var request =
+          HttpRequest.newBuilder(URI.create(api + path))
+              .header("Authorization", "Basic " + credentials(key))
+              .header("Content-Type", "application/json")
+              .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)));
+      if (headers.length > 0) request.headers(headers);
+      var answer = answer(request.build());
       if (answer.statusCode() == 401) throw new ProviderFailure(Kind.KEY_REJECTED);
       if (answer.statusCode() / 100 != 2) throw new ProviderFailure(Kind.UNAVAILABLE);
       return json.readTree(answer.body());

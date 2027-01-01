@@ -36,6 +36,15 @@ public final class OnlineViews {
       @Schema(description = "Whether a payment was started and is not confirmed yet")
           boolean waiting) {}
 
+  @Schema(name = "CheckoutView")
+  public record Checkout(
+      @Schema(description = "PayMongo's page for this order: send the payer there")
+          String checkoutUrl) {}
+
+  static Checkout checkout(OnlineRecords.Checkout c) {
+    return new Checkout(c.address());
+  }
+
   static OnlineOffer offer(OnlineRecords.Offer o) {
     return new OnlineOffer(o.offered(), o.amount(), o.test(), o.waiting());
   }

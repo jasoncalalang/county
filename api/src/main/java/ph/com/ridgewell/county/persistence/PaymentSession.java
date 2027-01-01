@@ -85,6 +85,18 @@ public class PaymentSession extends PanacheEntityBase {
     return Wire.parse(SessionState.class, state);
   }
 
+  void moveTo(SessionState target) {
+    state = target.wire();
+  }
+
+  /** Whose session it is: read before its reseller is held. */
+  static long resellerOf(long id) {
+    return getEntityManager()
+        .createQuery("select s.resellerId from PaymentSession s where s.id = :id", Long.class)
+        .setParameter("id", id)
+        .getSingleResult();
+  }
+
   /** The session of this order that is being made or is open. */
   static Optional<PaymentSession> live(SalesOrder order) {
     return find(

@@ -208,7 +208,12 @@ public final class AuditChanges {
 
   /** The PayMongo account a business had and has, by its mode; null is none. */
   public static List<Audit.Change> onlinePayments(OnlineRules.Mode before, OnlineRules.Mode after) {
-    throw new UnsupportedOperationException();
+    return List.of(
+        new Audit.Change(Audit.Field.ONLINE_PAYMENTS_MODE, text(before), text(after)));
+  }
+
+  private static String text(OnlineRules.Mode mode) {
+    return mode == null ? null : mode.wire();
   }
 
   private static Map<Audit.Field, String> values(Results.Product p) {

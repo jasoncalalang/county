@@ -1,0 +1,38 @@
+package ph.com.ridgewell.county.persistence;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+import ph.com.ridgewell.county.domain.OnlineRecords;
+import ph.com.ridgewell.county.domain.OnlineRules;
+import ph.com.ridgewell.county.domain.Secret;
+import ph.com.ridgewell.county.paymongo.PayMongoClient;
+
+/**
+ * The owner's PayMongo account (ADR 0027). It calls PayMongo, so it has no transaction of its own
+ * and holds no lock: {@link OnlineConnectionStore} has each short one.
+ */
+@ApplicationScoped
+public class OnlineConnections {
+  @Inject OnlineConnectionStore store;
+  @Inject PayMongoClient payMongo;
+  @Inject Tenants tenants;
+
+  @ConfigProperty(name = "county.public-url")
+  String publicUrl;
+
+  public OnlineRecords.Connection status(String subject) {
+    return store.status(tenants.caller(subject));
+  }
+
+  /** Registers an endpoint of county's with the key, then keeps the key and what the endpoint signs with. */
+  public OnlineRecords.Connection connect(String subject, Secret key) {
+    var mode = OnlineRules.mode(key);
+    var caller = tenants.caller(subject);
+    String hook = ResellerLinks.newToken();
+    var endpoint =
+        payMongo.registerWebhook(
+            key, publicUrl.replaceAll("/$", "") + "/api/webhooks/paymongo/" + hook);
+    return store.connected(caller, new OnlineConnectionStore.Account(hook, mode, key, endpoint));
+  }
+}

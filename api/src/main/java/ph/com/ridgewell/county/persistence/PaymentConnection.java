@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * The PayMongo account a business connected (ADR 0027), or one before it: a business has one that
@@ -46,4 +47,9 @@ public class PaymentConnection extends PanacheEntityBase {
 
   @Column(name = "ended_at")
   public Instant endedAt;
+
+  /** The connection of this business that is not ended. */
+  static Optional<PaymentConnection> current(long tenantId) {
+    return find("tenantId = ?1 AND endedAt IS NULL", tenantId).firstResultOptional();
+  }
 }

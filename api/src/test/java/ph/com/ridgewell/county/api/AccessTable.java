@@ -83,7 +83,8 @@ final class AccessTable {
           "GET resellers/{id}/receivable",
           "POST orders/{id}/credit",
           "POST orders/{id}/online-payment/check",
-          "GET notifications"
+          "GET notifications",
+          "GET notifications/count"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {

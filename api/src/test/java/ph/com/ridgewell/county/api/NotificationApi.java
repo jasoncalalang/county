@@ -31,6 +31,11 @@ final class NotificationApi {
     return given().basePath("").get("/api/notifications" + query);
   }
 
+  /** How much of it the signed-in member has not read. */
+  static Response count() {
+    return given().basePath("").get("/api/notifications/count");
+  }
+
   /** Places an order of so many of a product under this key. */
   static Response place(String token, long product, String quantity, UUID key) {
     return post(

@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.NotificationApi.count;
 import static ph.com.ridgewell.county.api.NotificationApi.list;
 
 import io.agroal.api.AgroalDataSource;
@@ -191,5 +192,30 @@ class NotificationListApiTest {
         .body(
             "components.schemas.NotificationView.properties.kind.enum",
             is(Arrays.stream(NotificationRules.Kind.values()).map(Wire::wire).toList()));
+  }
+
+  // A-L2
+  @Test
+  @TestSecurity(
+      user = "notification-count",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "notification-count")})
+  void whatIsUnreadIsCountedToAHundredAndNoFurtherBackThanTheList() throws SQLException {
+    var s = shop("notification-count");
+    count()
+        .then()
+        .statusCode(200)
+        .header("Cache-Control", "no-store")
+        .body("unread", is(0))
+        .body("size()", is(1));
+    placements(s, 1, AT.minus(Duration.ofDays(30)).minusMillis(1));
+    placements(s, 1, AT.minus(Duration.ofDays(30)));
+    count().then().statusCode(200).body("unread", is(1));
+    placements(s, 98, AT);
+    count().then().statusCode(200).body("unread", is(99));
+    placements(s, 1, AT);
+    count().then().statusCode(200).body("unread", is(100));
+    placements(s, 1, AT);
+    count().then().statusCode(200).body("unread", is(100));
   }
 }

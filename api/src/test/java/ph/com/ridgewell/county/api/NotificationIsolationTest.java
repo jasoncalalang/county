@@ -3,7 +3,9 @@ package ph.com.ridgewell.county.api;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static ph.com.ridgewell.county.api.NotificationApi.count;
 import static ph.com.ridgewell.county.api.NotificationApi.list;
 
 import io.agroal.api.AgroalDataSource;
@@ -76,6 +78,20 @@ class NotificationIsolationTest {
         .body("items", empty());
   }
 
+  // A-I1, T1
+  @Test
+  @TestSecurity(
+      user = "notification-iso-count",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "notification-iso-count")})
+  void whatHappenedAtAnotherBusinessIsNotCounted() throws SQLException {
+    var b = shop("notification-iso-count");
+    placements(shop("notification-iso-count-" + UUID.randomUUID()), 3);
+    count().then().statusCode(200).body("unread", is(0));
+    placements(b, 1);
+    count().then().statusCode(200).body("unread", is(1));
+  }
+
   // A-Z1
   @Test
   void aLinkIsNoCredentialOnAnyOperationOfNotificationsAndNoneIsUnderIt() throws SQLException {
@@ -104,5 +120,5 @@ class NotificationIsolationTest {
     assertEquals(OPERATIONS, operations);
   }
 
-  private static final List<String> OPERATIONS = List.of("GET notifications");
+  private static final List<String> OPERATIONS = List.of("GET notifications", "GET notifications/count");
 }

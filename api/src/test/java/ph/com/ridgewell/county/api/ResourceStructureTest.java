@@ -602,13 +602,13 @@ class ResourceStructureTest {
   /** Plan PI19, 3.3 and A-Z1. */
   @Test
   void theNotificationsAreOnlyInTheirOwnResourceAndForEveryMember() {
-    only(Access.MEMBER, "OwnerNotificationResource", "GET notifications");
+    only(Access.MEMBER, "OwnerNotificationResource", "GET notifications", "GET notifications/count");
   }
 
   /** Plan PI19, 3.7. */
   @Test
   void soManyOperationsAreForEveryMemberAndSoManyForTheOwner() {
-    assertEquals(56, count(AccessTable.LEVELS, Access.MEMBER));
+    assertEquals(57, count(AccessTable.LEVELS, Access.MEMBER));
     assertEquals(65, count(AccessTable.LEVELS, Access.OWNER));
   }
 

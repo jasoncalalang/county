@@ -52,6 +52,7 @@ public class QuoteAnswers {
     Quotes.move(q, Status.DECLINED, Actor.RESELLER, today);
     q.status = Status.DECLINED.wire();
     q.declinedAt = now;
+    notices.declined(q, reseller);
     Quote.flush();
     return quotes.view(q, today);
   }

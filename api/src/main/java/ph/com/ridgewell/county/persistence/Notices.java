@@ -29,6 +29,18 @@ public class Notices {
     notification.persist();
   }
 
+  /** A reseller declined a quote. It is of no order, so the branch is the one they order from. */
+  public void declined(Quote quote, Reseller reseller) {
+    var notification = new Notification();
+    notification.tenantId = quote.tenantId;
+    notification.branchId = reseller.branchId;
+    notification.resellerId = quote.resellerId;
+    notification.kind = Kind.QUOTE_DECLINED.wire();
+    notification.quoteId = quote.id;
+    notification.at = quote.declinedAt;
+    notification.persist();
+  }
+
   private static void write(SalesOrder order, Kind kind, Instant at) {
     of(order, kind, at).persist();
   }

@@ -1,5 +1,6 @@
 package ph.com.ridgewell.county.api;
 
+import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
@@ -10,6 +11,8 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -138,5 +141,51 @@ class OnlineOfferApiTest {
     assertEquals(OnlineApi.notOffered(true), offer(s, rosa.placed()));
     assertEquals(OnlineApi.offered("500.00", true, false), offer(s, rosa.fiveHundred()));
     assertEquals(OnlineApi.offered("300.00", true, false), offer(s, rosa.threeHundred()));
+  }
+
+  // B-X1, T18: an order with a payment that came online and another that is awaited.
+  @Test
+  @TestSecurity(
+      user = "online-offer-keys",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-offer-keys")})
+  void anOrderReadByTheLinkSaysNothingOfItsOnlinePayments() throws SQLException {
+    var rosa = shop("online-offer-keys").rosa();
+    OnlineApi.connect(OnlineApi.liveKey('o')).then().statusCode(200);
+    OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    OnlineEventApi.opened(source, payMongo, rosa.thousand())
+        .paid(TestClock.manila(PaymentShop.TODAY + "T10:00:00"), 40_000)
+        .then()
+        .statusCode(200);
+    OnlineApi.paidAt(rosa.token(), rosa.thousand());
+
+    for (long order : List.of(rosa.thousand(), rosa.fiveHundred()))
+      assertEquals(
+          Set.of(
+              "id",
+              "resellerId",
+              "resellerName",
+              "number",
+              "placedAt",
+              "deliveryDate",
+              "status",
+              "total",
+              "note",
+              "paid",
+              "confirmedAt",
+              "deliveredAt",
+              "cancelledAt",
+              "paidAt",
+              "lines",
+              "events"),
+          given()
+              .basePath("")
+              .get("/api/order/" + rosa.token() + "/orders/" + order)
+              .then()
+              .statusCode(200)
+              .extract()
+              .jsonPath()
+              .getMap("$")
+              .keySet());
   }
 }

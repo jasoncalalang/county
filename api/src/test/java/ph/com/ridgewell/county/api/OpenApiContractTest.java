@@ -424,6 +424,27 @@ class OpenApiContractTest {
         link.operations());
   }
 
+  /** Plan PI17, B-X1 (T18): this is the whole of what a link is told of paying online. */
+  @Test
+  void whatALinkIsToldOfPayingOnlineHasTheseFieldsAndNoOther() {
+    Map<String, Map<String, Map<String, Object>>> schemas =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath()
+            .getMap("components.schemas");
+    assertEquals(
+        java.util.Set.of("offered", "amount", "test", "waiting"),
+        schemas.get("OnlineOfferView").get("properties").keySet());
+    assertEquals(
+        java.util.Set.of("checkoutUrl"),
+        schemas.get("CheckoutView").get("properties").keySet());
+  }
+
   /** Plan PI16, A-N1 (T15): what a payment says would stand in the address, and so in a log. */
   @Test
   void noOperationOfAPaymentTakesAnythingInItsAddressButAnIdAndThePageOfTheList() {

@@ -419,6 +419,64 @@ class PersonalDataLoggingTest {
     payMongo.reset();
   }
 
+  /**
+   * Plan PI17, B-N1, T9 and T19: PayMongo's event names who paid. County keeps none of it, and the
+   * log has neither that nor the hook, which opens the endpoint to whoever has the secret too.
+   */
+  @Test
+  @TestSecurity(
+      user = "online-event-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-event-logs")})
+  void whoPaidOnlineIsWrittenNowhere() throws Exception {
+    PaymentShop s;
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "online-event-logs");
+    }
+    payMongo.reset();
+    OnlineApi.connect(OnlineApi.liveKey('q')).then().statusCode(200);
+    var rosa = s.rosa();
+    String address = OnlineApi.paidAt(rosa.token(), rosa.thousand());
+    var event = OnlineEventApi.opened(dataSource, payMongo, rosa.thousand());
+    // Of nobody else in this schema, so that a column that has one got it from here.
+    var who = List.of("Petronila Quiambao", "petronila.quiambao@example.test", "09189990001");
+    String paid =
+        Sessions.envelope(Sessions.PAID, event.pays(100_000))
+            .replace("Nenita Umali", who.get(0))
+            .replace("nenita.umali@example.test", who.get(1))
+            .replace("09179998877", who.get(2));
+    for (String each : who) assertEquals(true, paid.contains(each), each);
+    var now = java.time.Instant.now();
+
+    List<String> said = new ArrayList<>();
+    for (String refused :
+        List.of(
+            paid.replace("\"PHP\"", "\"USD\""),
+            paid.replaceFirst("\\{\"data\":\\{", "{\"data\":{{"),
+            paid.replace(Sessions.PAID, "payment.failed")))
+      said.add(event.tells(now, refused).asString());
+    said.add(OnlineEventApi.send(event.hook(), "t=1,te=,li=" + "0".repeat(64), paid).asString());
+    said.add(OnlineEventApi.send("A".repeat(22), null, paid).asString());
+    said.add(event.tells(now, paid).then().statusCode(200).extract().asString());
+    PaymentApi.page(rosa.id(), "").then().body("items", org.hamcrest.Matchers.hasSize(1));
+
+    synchronized (captured) {
+      said.addAll(captured);
+    }
+    var secret =
+        new ArrayList<>(
+            List.of(event.hook(), event.secret(), address, event.session(), rosa.token()));
+    secret.addAll(who);
+    secret.add("qqqqqqqq");
+    assertEquals(
+        List.of(), said.stream().filter(line -> secret.stream().anyMatch(line::contains)).toList());
+    try (Connection c = dataSource.getConnection()) {
+      for (String each : who) assertEquals(List.of(), OnlineFixtures.tablesHolding(c, each), each);
+      // The search finds what is there.
+      assertEquals(List.of("payment_session"), OnlineFixtures.tablesHolding(c, address));
+    }
+  }
+
   /** So many lines of sessions, and in the whole log no word of PayMongo's, no key and no link. */
   private void nothingIsToldBut(int lines, PaymentShop.Buyer buyer) {
     List<String> written;

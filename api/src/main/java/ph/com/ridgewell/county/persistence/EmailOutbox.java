@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.NotificationLetters;
 import ph.com.ridgewell.county.domain.NotificationLetters.Letter;
+import ph.com.ridgewell.county.domain.NotificationRules;
 import ph.com.ridgewell.county.domain.NotificationRules.EmailState;
 import ph.com.ridgewell.county.domain.NotificationRules.Kind;
 import ph.com.ridgewell.county.domain.Wire;
@@ -22,15 +23,21 @@ public class EmailOutbox {
           + " left join Quote q on q.tenantId = n.tenantId and q.id = n.quoteId"
           + " where n.tenantId = :tenant and n.id = :id";
 
-  @Inject PublicAddress address;
+  @Inject PublicAddress site;
   @Inject Clock clock;
 
   /** What is to be sent, and to whom. */
-  record Message(long id, String to, Letter letter) {}
+  record Message(String to, Letter letter) {}
 
-  /** Takes the email that waits longest, if one is due, and marks that its sending has begun. */
+  /** An email that was due, and what is to be sent of it: nothing if it is not to go any more. */
+  record Taken(long id, Optional<Message> message) {}
+
+  /**
+   * Takes the email that waits longest, if one is due. Who it is for is asked again, since it may
+   * have waited: it is closed if they are not to get it, and else its sending has begun.
+   */
   @Transactional
-  Optional<Message> claim() {
+  Optional<Taken> claim() {
     var now = Times.now(clock);
     return EmailDelivery.<EmailDelivery>find(
             "state = ?1 and notBefore <= ?2 order by notBefore, id",
@@ -39,10 +46,20 @@ public class EmailOutbox {
         .firstResultOptional()
         .map(
             delivery -> {
-              delivery.begin(now);
-              AppUser member = AppUser.findById(delivery.userId);
-              return new Message(delivery.id, member.email, letter(delivery));
+              var message =
+                  addressOf(delivery).map(address -> new Message(address, letter(delivery)));
+              if (message.isPresent()) delivery.begin(now);
+              else delivery.close(EmailState.SKIPPED, now);
+              return new Taken(delivery.id, message);
             });
+  }
+
+  /** Where the email goes, if its member still wants it and has an address it can go to. */
+  private static Optional<String> addressOf(EmailDelivery delivery) {
+    if (!NotificationSetting.wantsEmail(delivery.tenantId, delivery.userId))
+      return Optional.empty();
+    AppUser member = AppUser.findById(delivery.userId);
+    return Optional.ofNullable(member.email).filter(NotificationRules::mailable);
   }
 
   /** The mail server took it. */
@@ -64,6 +81,6 @@ public class EmailOutbox {
         (Long) row[answered ? 4 : 1],
         (LocalDate) row[2],
         (Long) row[answered ? 5 : 3],
-        address.of(""));
+        site.of(""));
   }
 }

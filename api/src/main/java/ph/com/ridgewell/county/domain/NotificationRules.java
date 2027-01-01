@@ -2,6 +2,7 @@ package ph.com.ridgewell.county.domain;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.regex.Pattern;
 
 /** The rules of notifications that need no database (ADR 0028). */
 public final class NotificationRules {
@@ -18,6 +19,10 @@ public final class NotificationRules {
 
   /** So long the mail server has to take one email, from the first word to the last. */
   public static final Duration MAIL_DEADLINE = Duration.ofSeconds(10);
+
+  /** One @, and around it no space, no character that is not seen and none that ends an address. */
+  private static final Pattern ADDRESS =
+      Pattern.compile("[^\\p{Z}\\p{C}<>(),;:\"\\[\\]\\\\@]+@[^\\p{Z}\\p{C}<>(),;:\"\\[\\]\\\\@]+");
 
   /** How an email to one member stands. */
   public enum EmailState implements Wire {
@@ -40,9 +45,13 @@ public final class NotificationRules {
     PAID_ONLINE
   }
 
-  /** Whether a stored address is one that an email can be handed to a mail server for. */
+  /**
+   * Whether a stored address is one address and nothing else. It is a description that Google gave,
+   * which nobody checked: a line break would start a header, and brackets, commas and quotes would
+   * name somebody else. An address that needs quotes gets no email.
+   */
   public static boolean mailable(String address) {
-    throw new UnsupportedOperationException();
+    return address != null && ADDRESS.matcher(address).matches();
   }
 
   /** The earliest event a list at this moment still shows. */

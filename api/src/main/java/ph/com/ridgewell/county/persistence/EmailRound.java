@@ -21,10 +21,12 @@ public class EmailRound {
     for (int seenTo = 0; seenTo < NotificationRules.ROUND && fanOut.next(); seenTo++) ;
     if (!mailbox.available()) return 0;
     for (int taken = 0; taken < NotificationRules.ROUND; taken++) {
-      var message = outbox.claim();
-      if (message.isEmpty()) break;
+      var due = outbox.claim();
+      if (due.isEmpty()) break;
+      var message = due.get().message();
+      if (message.isEmpty()) continue;
       mailbox.send(message.get().to(), message.get().letter());
-      outbox.sent(message.get().id());
+      outbox.sent(due.get().id());
     }
     return 0;
   }

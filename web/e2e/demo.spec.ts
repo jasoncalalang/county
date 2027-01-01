@@ -10243,6 +10243,49 @@ test("online payments: a payment that no event told of is awaited on both pages,
   await expect(reseller.getByText("Paid", { exact: true })).toBeVisible();
 });
 
+/** An order whose payment was started, opened by its owner, who can have PayMongo asked for it; and its payer's page. */
+async function askedFor(browser: Browser, baseURL: string, request: APIRequestContext) {
+  const { link, orderId } = await confirmedOrder(request);
+  await connectAccount(request, LIVE_KEY);
+  const payer = await resellerPage(browser);
+  await payer.goto(`${link}/orders/${orderId}`);
+  await payButton(payer).click();
+  await expect(payer.getByRole("heading", { name: "A page for PayMongo's" })).toBeVisible();
+  await online(request, { minute: true });
+  const page = await signedIn(browser, baseURL);
+  await page.goto(`/orders/${orderId}`);
+  return { payer, page, orderId, check: onlineOf(page).getByRole("button", { name: "Check now" }) };
+}
+async function toProducts(page: Page) {
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await expect(page).toHaveURL(/\/products$/);
+}
+
+test("online payments: what was said of a check is gone when the order is left, and it is paid by the time it is come back to", async ({ browser, baseURL, request }) => {
+  const { payer, page, check } = await askedFor(browser, baseURL!, request);
+  await check.click();
+  await expect(onlineOf(page).getByRole("status")).toHaveText("PayMongo was asked just now: not paid yet");
+  await toProducts(page);
+  await payer.getByRole("button", { name: "Pay with QR Ph" }).click();
+  await expect(payer.getByText("To see your order, open the link your supplier sent you.")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("region", { name: "Payments" }).getByRole("listitem")).toContainText("Paid online (QR Ph)");
+  await expect(onlineOf(page)).toHaveCount(0);
+});
+
+test("online payments: what a check is answered after its order was left is not said when it is come back to", async ({ browser, baseURL, request }) => {
+  const { page, orderId, check } = await askedFor(browser, baseURL!, request);
+  const asked = /\/online-payment\/check$/;
+  const release = await holdAnswer(page, "POST", asked);
+  await check.click();
+  await toProducts(page);
+  await letIn(page, asked, release);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+  await expect(check).toBeEnabled();
+  await expect(onlineOf(page).getByRole("status")).toHaveText("");
+});
+
 test("online payments: a reseller who opens the order again has it asked for, and reads Paid at once", async ({ browser, request }) => {
   const { link, orderId } = await confirmedOrder(request);
   await connectAccount(request, LIVE_KEY);

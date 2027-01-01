@@ -20,7 +20,7 @@ function amountProblem(amount) {
 }
 
 /** Payments over the fake's records: a business has them in `payments`, each with its lines and its void. */
-export function fakePayments(db, { send, problem, field, pageOf, now, today, actor, isDate, body, orderView }) {
+export function fakePayments(db, { send, problem, field, pageOf, now, today, actor, isDate, body, orderView, ownerName }) {
   const all = () => db().payments;
   const orderOf = (id) => db().orders.find((o) => o.id === id);
   const counted = (payment, line) => payment.voided === null && orderOf(line.orderId).status !== "cancelled";
@@ -44,9 +44,9 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
   }
 
   function view(payment) {
-    const { id, resellerId, amount, method, reference, note, paidOn, recordedAt, recordedByName, recordedByRole, voided, lines } = payment;
+    const { id, resellerId, amount, method, reference, note, paidOn, recordedAt, recordedByName, recordedByRole, voided, lines, online = false, onlineChannel = null } = payment;
     const allocations = lines.map((line) => ({ orderId: line.orderId, orderNumber: orderOf(line.orderId).number, amount: line.amount, counted: counted(payment, line), at: line.at, byName: line.byName ?? null, byRole: line.byRole ?? null }));
-    return { id, resellerId, amount, method, reference, note, paidOn, recordedAt, recordedByName, recordedByRole, unapplied: unapplied(payment), allocations, voided };
+    return { id, resellerId, amount, method, reference, note, paidOn, recordedAt, recordedByName, recordedByRole, unapplied: unapplied(payment), allocations, voided, online, onlineChannel };
   }
 
   /** An opened order lists its newest payments. */
@@ -112,6 +112,14 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
     const payment = { id: 770_001 + all().length, resellerId, amount, method, reference: reference.trim(), note: note.trim(), paidOn, recordedAt, recordedByName, recordedByRole, voided: null, lines, key: input.idempotencyKey, asked };
     all().push(payment);
     return send(res, 201, view(payment));
+  }
+
+  /** One that came online is for its order as far as it still owes, and the owner's account of it is the record's. */
+  function cameOnline(order, { amount, channel }) {
+    const recordedAt = now();
+    const part = Math.min(amount, money(order).amountDue);
+    const lines = part > 0 ? [{ orderId: order.id, amount: part, at: recordedAt }] : [];
+    all().push({ id: 770_001 + all().length, resellerId: order.resellerId, amount, method: "other", reference: "", note: "", paidOn: today(), recordedAt, recordedByName: ownerName, recordedByRole: "owner", voided: null, lines, online: true, onlineChannel: channel });
   }
 
   function voidIt(res, id, input) {
@@ -188,6 +196,7 @@ export function fakePayments(db, { send, problem, field, pageOf, now, today, act
     account,
     ofOrder,
     onStatement,
+    cameOnline,
     owns: (path) => PATHS.test(path),
     async answer(req, res, url, path) {
       const [, reseller, what, payment, order] = PATHS.exec(path);

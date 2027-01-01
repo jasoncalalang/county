@@ -386,23 +386,28 @@ writes as recording a payment does. No lock and no transaction is held during a 
   first, because until then the older one may be the one in use; if the one in use was deleted,
   Disconnect and connect again, then "Check now" on orders still not confirmed (3.10); after a change to another PayMongo account, an order whose
   online payment was already started is paid another way.
-- `lib/order-page/pay.ts` and `app/order/[token]/orders/[id]/pay/route.ts`: `showOrder` reads the offer
-  (left out when it cannot be read) and, when it is `waiting`, calls the check with a limit of 2 seconds
-  (an abort signal; the limit is an argument), showing the offer it has when the check is late or fails.
-  `showOrder` reads the order before the offer, so when the check answers an offer that is no longer
-  `waiting` it reads the order once more and renders that one: a payment the check itself recorded
-  shows as "Paid" at once. The page says "Paid" when
-  `paid`; offers a form with the button "Pay ₱1,250.00 online", "(test mode: no money moves)" for a test
-  connection, and one line on QR Ph; says "If you have paid, it shows here within a few minutes" while
-  `waiting`. `payOnline`: 303 to `checkoutUrl`; 409 and 503 show the order again with the message; 404
-  is the inactive page. `app/order/payment-return/route.ts`: a page with no data: "To see your order,
-  open the link your supplier sent you."
+- `lib/order-page/offer.ts`: `payable`, which `showOrder` (`handlers.ts`) calls once it has read the order,
+  reads the offer (left out when it cannot be read) and, when it is `waiting`, calls the check with a
+  limit of 2 seconds (an abort signal; the limit is an argument), keeping the offer it has when the check
+  is late or fails. The order is read before the offer, so when the check answers an offer that is no
+  longer `waiting` the order is read once more and that one is rendered: a payment the check itself
+  recorded shows as "Paid" at once.
+- `lib/order-page/pay-render.ts`: what the order's page says of paying online, and the return page. The
+  page says "Paid" when `paid` (the badge is in `render.ts`); offers a form with the button "Pay ₱1,250.00
+  online", "(test mode: no money moves)" for a test connection, and one line on QR Ph; says "If you have
+  paid, it shows here within a few minutes." while `waiting`, unless the order is paid or cancelled.
+- `lib/order-page/pay.ts` and `app/order/[token]/orders/[id]/pay/route.ts`: `payOnline`: 303 to
+  `checkoutUrl`; 409 and 503 show the order again with the message; 404 is the inactive page.
+  `app/order/payment-return/route.ts`: a page with no data: "To see your order, open the link your
+  supplier sent you." and, under it, "If you have paid, it shows there within a few minutes."
 - Dashboard: the order's page says "Online payment of ₱1,250.00 started ..., not confirmed" with "Check
   now", or that a test payment came and nothing was recorded; a payment with `online` reads "Paid online (QR
   Ph)", or "Paid online" with no channel, and names nobody as its recorder; its void dialog adds "This
   does not refund the money at PayMongo." "Check now": a 200 whose order still has its open session
-  says "PayMongo was asked just now: not paid yet"; a 409 or a 503 shows its message; so the member
-  always reads whether PayMongo was asked.
+  says "PayMongo was asked just now: not paid yet", and one whose order has none "No online payment is
+  awaited any more" (6.1, 32); a 409 or a 503 shows its message; so the member reads whether PayMongo
+  was asked. What was said is of the order as the page then shows it: it is gone once the page is left,
+  and once the order is read or changed again on the same page (delivered, or a payment recorded).
 - `lib/dashboard/audit.ts`: `online_payments_connected` reads "Connected online payments",
   `online_payments_disconnected` "Disconnected online payments", and the field `online_payments_mode`
   is "Online payments", with `test` as "test mode" and `live` as "live mode": "Online payments: none →
@@ -525,9 +530,9 @@ succeeding and that nothing was written. The shop is `PaymentShop`.
 | # | Behaviour | Class | Fails first because |
 |---|---|---|---|
 | C-W1 | `keyProblem`: each bad key of T11 with its message, and none for a test or a live key; `connectionText` for none, test, live, unreadable and unavailable; `connect` and `disconnect`: the body, the API's message under the field, 503 as "try again", a 404 of an older API as "Reload"; the typed key is in no message | `web/lib/dashboard/online-payments.test.ts` (new) | no module |
-| C-W2 | `showOrder` with an offer: the button with the amount, the test wording, the line while waiting, "Paid"; nothing when the offer cannot be read or is not offered; the check is called only while waiting, and one that has not answered in 2 seconds is given up and the page shown with the waiting line (T14); a check that answers not waiting, because it recorded the payment, is followed by a second read of the order and the page says "Paid", with no button and no waiting line; a check that answers still waiting reads the order once. `payOnline`: 303 to the address; 409 and 503 show the order with the message; 404 is the inactive page. The return page holds no token and no data | `web/lib/order-page/pay.test.ts` (new), `handlers.test.ts` | no module |
-| C-W3 | `sessionText` for an open and a test-paid session; a payment with `online` reads "Paid online (QR Ph)", and with no channel "Paid online", each with no recorder and with the void dialog's extra line; one with `online` false names its recorder (T26); "Check now" for every member: a 200 with the session still open says PayMongo was asked just now and it is not paid yet; a 409's and a 503's message are shown; a 200 with no session says nothing more | `online-payments.test.ts`, `payments.test.ts` | no function |
-| C-W4 | No new source says receipt, invoice or official; the new components stay under the page limit and parse no input; Settings stays under it; the two fakes under `web/e2e` and `web/e2e-real`, which name PayMongo's field, are outside that list as every e2e file is (T27) | `statement.test.ts`, `structure.test.ts` | guard; mutation: "Receipt" on the return page |
+| C-W2 | `showOrder` with an offer: the button with the amount, the test wording, the line while waiting, "Paid"; nothing when the offer cannot be read or is not offered; the check is called only while waiting, and one that has not answered in 2 seconds is given up and the page shown with the waiting line (T14); a check that answers not waiting, because it recorded the payment, is followed by a second read of the order and the page says "Paid", with no button and no waiting line; a check that answers still waiting reads the order once. `payOnline`: 303 to the address; 409 and 503 show the order with the message; 404 is the inactive page. The return page holds no token and no data | `web/lib/order-page/pay.test.ts` (new) | no module |
+| C-W3 | `sessionText` for an open and a test-paid session; a payment with `online` reads "Paid online (QR Ph)", and with no channel "Paid online", each with no recorder and with the void dialog's extra line; one with `online` false names its recorder (T26); "Check now" for every member: a 200 with the session still open says PayMongo was asked just now and it is not paid yet; a 409's and a 503's message are shown; a 200 with no session says that none is awaited any more (6.1, 32; "says nothing more" before the build of PR C) | `online-payments.test.ts`, `payments.test.ts` | no function |
+| C-W4 | No new source says receipt, invoice or official; the new components stay under the page limit and parse no input; Settings stays under it; the two fakes are outside that list, as every file under `web/e2e` and `web/e2e-real` is: `web/e2e-real/paymongo-fake.mjs` has to name PayMongo's field (T27) | `statement.test.ts`, `structure.test.ts` | guard; mutation: "Receipt" on the return page |
 | C-W5 | `auditSentence` for the two audit actions of online payments, and `auditChangeLines` for a connection made, replaced by one of the other mode, and ended: the words of 3.9 | `web/lib/dashboard/audit.test.ts` | "Made a change"; "online_payments_mode: none → test" |
 | C-E1 | Fake API. The owner connects with a test key: the field is empty afterwards and the page says test mode, what an Individual account cannot do, and how to mend a switched-off webhook and which webhook may be deleted at PayMongo (T23); a public key is refused under the field; replace; disconnect behind its dialog; staff do not see the section. At 390 px nothing scrolls sideways, in both fonts | `web/e2e/demo.spec.ts`, `fake-online-payments.mjs` | no screen |
 | C-E2 | Fake API, JavaScript off: the reseller presses "Pay ₱1,200.00 online", pays on the fake's page, lands on the return page, opens the link again and reads "Paid"; the owner's order shows the payment as paid online; with the provider down the order page says so and ordering still works; a channel of `<b>x</b>` shows as text (T26) | `web/e2e/demo.spec.ts` | no button |
@@ -657,7 +662,7 @@ evidence.
     Overrule by a column that a rejected call sets, and a line in the settings.
 22. **A call to PayMongo has 8 seconds in all and an answer of at most 1 MiB; the order page waits 2
     seconds for the check.** PayMongo gives its own callers 10. Overrule by other numbers in
-    `OnlineRules` and `pay.ts`.
+    `OnlineRules` and `offer.ts`.
 23. **A creation PayMongo refuses is tried again at most once in 30 seconds for the order, under the
     same row and a new key of county's.** A refusal may be lasting (QR Ph not on), and Pay must not
     grow a table or spend the wholesaler's quota; a refusal means no session exists, so a new key
@@ -701,6 +706,10 @@ evidence.
     sessions being made or open: with 200,000 sessions of 20 businesses, an order with none cost 7,206
     pages, and 3 with the index. `V33` is not released, so it needs no `V34`. The cost is one more index
     to write for each session. Overrule by dropping it in a later migration.
+32. **A check that leaves nothing awaited says "No online payment is awaited any more".** Decided in the
+    build of PR C, and it overrules what row C-W3 had, "says nothing more". The line that the press was
+    about is gone then, and without a word the member cannot tell whether PayMongo was asked (3.9). Of a
+    test payment that came, the order itself says it. Overrule by saying nothing.
 
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 

@@ -51,7 +51,7 @@ Reference scale on the other side: Itemcount ships **132 routes / 1 299 GraphQL 
 | Audit trail | timestamps only (no actor, no event table) | `/audit-trails/{generate,signout}`, `audit-logs` route, `audit-trail` entity | **P0 for multi-user** |
 | Search / pagination | none (`GET /orders?date=&status=`; 0 page/limit params) | 333 input types incl. `CommonPaginationInput`, `ItemPaginationInput`; `/search/v1/api` | P1 |
 | Realtime | 30 s polling | 58 WS subscriptions + invalidation bus (`ForceReloadByAccount`) | P2 (fine for v1) |
-| Payments | payments with a method and a reference, part payments, credit, its use for another order and a balance per reseller, in the API and on the screens (PI16 PR A, PR B and PR C, under review); a `paid` mark on older orders | GCash/Maya/GrabPay taxonomy, Xendit links, PayPal, `payment`, `remittance` | P2 ceiling |
+| Payments | payments with a method and a reference, part payments, credit, its use for another order and a balance per reseller, in the API and on the screens (PI16); an order paid online by QR Ph through the business's own PayMongo account (PI17: in the API, and its screens under review as PR C); a `paid` mark on older orders | GCash/Maya/GrabPay taxonomy, Xendit links, PayPal, `payment`, `remittance` | P2 ceiling |
 | Receipts / BIR | none | `/transaction-report/{x-reading,z-reading,e-journal,bir-sales-report}`, `tin`, `isVatExempt`, `serialNumber` | P2 ceiling |
 | Notifications | manual copy-paste | Knock feeds, SMS credits, `NewNotification`, `NewGroupSalesOrder` | P2 |
 | Exports | print-only production run | 10+ report exports + CSV importer (`usecsv`) | P2 |
@@ -167,7 +167,7 @@ more backend is built.
 | **BIR / receipts** | county records money as `paid` but issues no document. The day a wholesaler needs a reseller-facing sales invoice, PH rules apply: registered series, VAT breakdown, Z-reading, e-journal. | 11 `/transaction-report/*` endpoints, `GenerateXReading/GenerateZReading/GenerateEJournal`, `tin`, `isVatExempt`, `privilegeDiscountPortion`, `serialNumber` |
 | **Multi-user roles** | Staff confirming/delivering. Requires the P0 event log first, then a permission matrix. | 6 roles + `accountPermissions.permissions` + `updateItemDetailsTabsPermission` |
 | **Realtime** | Kitchen/production screen needs < 5 s updates; 30 s polling is visible there. | 58 subscriptions + invalidation bus (`ForceReloadByAccount`, `RealtimeInvalidations`) |
-| **Payments beyond a flag** | GCash/Maya references, partial payments, receivables. Reached: built as PI16 (parity increment 16, ADR 0026), the API first; online payment is increment 17. | payment-method taxonomy, `XenditLink`, PayPal buttons, `payment`/`remittance`/`disbursement` |
+| **Payments beyond a flag** | GCash/Maya references, partial payments, receivables. Reached: built as PI16 (parity increment 16, ADR 0026), the API first; online payment is built as PI17 (increment 17, ADR 0027), by QR Ph alone. | payment-method taxonomy, `XenditLink`, PayPal buttons, `payment`/`remittance`/`disbursement` |
 
 ---
 

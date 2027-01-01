@@ -31,7 +31,7 @@ async function render(token: string, id: number, fetchImpl: Fetch | undefined, o
   if (report.ok) return htmlResponse(reportPage(token, report.body, options.notice), options.status ?? 200);
   if (report.status !== 404) return htmlResponse(unavailablePage(token), 503);
   if (!canFile(order.body.status, false)) {
-    return htmlResponse(confirmationPage(token, order.body, "Only a delivered order can be reported."), 409);
+    return htmlResponse(confirmationPage(token, order.body, { notice: "Only a delivered order can be reported." }), 409);
   }
   const { state } = options;
   const form = state ?? { received: receivedDefaults(order.body.lines), note: "", errors: noErrors() };

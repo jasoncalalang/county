@@ -132,12 +132,18 @@ function reportSection(token: string, order: LinkOrderView, report: DiscrepancyV
     : html`<p><a href="${reportPath(token, order.id)}">Report a problem with this delivery</a></p>`;
 }
 
-/**
- * 7.3 confirmation. `notice` replaces the "what happens next" line, e.g. after a refused cancel.
- * `report` is the order's short-delivery report: null when there is none, undefined when it
- * could not be read, which leaves the section out.
- */
-export function confirmationPage(token: string, order: LinkOrderView, notice?: string, report?: DiscrepancyView | null): string {
+/** What an order's page says beside the order itself. */
+interface Beside {
+  /** Why what was asked of it was refused, e.g. a cancel. */
+  notice?: string;
+  /** How it is paid online. */
+  payment?: Html | "";
+  /** Its short-delivery report: null when there is none, undefined when it could not be read, which leaves the section out. */
+  report?: DiscrepancyView | null;
+}
+
+/** 7.3 confirmation. */
+export function confirmationPage(token: string, order: LinkOrderView, { notice, payment, report }: Beside = {}): string {
   const heading =
     order.status === "cancelled" ? `Order #${order.number} cancelled` : `Order #${order.number} placed`;
   const placed = order.status === "placed";
@@ -145,7 +151,7 @@ export function confirmationPage(token: string, order: LinkOrderView, notice?: s
     heading,
     html`${notice ? html`<p class="errors" role="alert">${notice}</p>` : ""}<div class="card">
 <h1 class="title">${heading}</h1>
-<p>Delivery on ${formatShortDate(order.deliveryDate)} ${badge(order.status)}</p>
+<p>Delivery on ${formatShortDate(order.deliveryDate)} ${badge(order.status)}${order.paid ? html` <span class="badge paid">Paid</span>` : ""}</p>
 <table><thead><tr><th scope="col">Product</th><th scope="col" class="r">Qty × price</th><th scope="col" class="r">Total</th></tr></thead>
 <tbody>${order.lines.map(
       (l) =>
@@ -153,6 +159,7 @@ export function confirmationPage(token: string, order: LinkOrderView, notice?: s
     )}</tbody>
 <tfoot><tr><td colspan="2">Total</td><td class="r">${formatMoney(order.total)}</td></tr></tfoot></table>
 ${order.note ? html`<p class="small">Your note</p><blockquote>${order.note}</blockquote>` : ""}
+${payment}
 ${placed ? html`<p class="small">Your supplier will confirm this order. You can cancel it until then.</p>` : ""}
 ${order.status === "delivered" && report !== undefined ? reportSection(token, order, report) : ""}
 </div>

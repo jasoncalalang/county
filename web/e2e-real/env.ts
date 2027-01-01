@@ -3,9 +3,11 @@
 export const WEB_PORT = 3200;
 export const API_PORT = 3299;
 export const OIDC_PORT = 3298;
+export const PAYMONGO_PORT = 3297;
 export const WEB_URL = `http://127.0.0.1:${WEB_PORT}`;
 export const API_URL = `http://127.0.0.1:${API_PORT}/api`;
 export const OIDC_URL = `http://127.0.0.1:${OIDC_PORT}`;
+export const PAYMONGO_URL = `http://127.0.0.1:${PAYMONGO_PORT}`;
 export const AUTH_SECRET = "e2e-real-only-secret-not-for-any-real-environment";
 export const CLIENT_ID = "county-e2e-real";
 

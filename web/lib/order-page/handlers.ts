@@ -4,6 +4,8 @@ import type { CatalogView, LineItem, Problem } from "../api-types";
 import { findItem, itemKey, lineItem, sellingUnitsOf, type SoldAs } from "../items";
 import { parseQuantity } from "../quantity";
 import { resellerApi, type Fetch } from "./api";
+import { payable } from "./offer";
+import { paymentSection } from "./pay-render";
 import { base, htmlResponse, inactive, orderId, PRICE_LIST_CACHE, redirect } from "./response";
 import {
   confirmCancelPage,
@@ -115,17 +117,27 @@ export async function placeOrder(token: string, form: FormData, fetchImpl?: Fetc
   return htmlResponse(unavailablePage(token), 503);
 }
 
-export async function showOrder(token: string, rawId: string, fetchImpl?: Fetch): Promise<Response> {
+interface ShowOrder {
+  /** Why what was asked of the order was refused, and the status of that. */
+  notice?: string;
+  status?: number;
+  /** How long the page waits for what PayMongo says of a payment, in milliseconds. */
+  checkLimit?: number;
+}
+
+export async function showOrder(token: string, rawId: string, fetchImpl?: Fetch, { notice, status, checkLimit }: ShowOrder = {}): Promise<Response> {
   const id = orderId(rawId);
   if (id === null) return inactive();
   const api = resellerApi(fetchImpl);
-  const order = await api.order(token, id);
-  if (!order.ok) return order.status === 404 ? inactive() : htmlResponse(unavailablePage(token), 503);
-  if (order.body.status !== "delivered") return htmlResponse(confirmationPage(token, order.body));
+  const read = await api.order(token, id);
+  if (!read.ok) return read.status === 404 ? inactive() : htmlResponse(unavailablePage(token), 503);
+  const { order, offer } = await payable(api, token, read.body, checkLimit);
+  const payment = paymentSection(token, order, offer);
+  if (order.status !== "delivered") return htmlResponse(confirmationPage(token, order, { notice, payment }), status);
   const report = await api.report(token, id);
   // No report is a 404; any other failure leaves the report out rather than the order.
   const known = report.ok ? report.body : report.status === 404 ? null : undefined;
-  return htmlResponse(confirmationPage(token, order.body, undefined, known));
+  return htmlResponse(confirmationPage(token, order, { notice, payment, report: known }), status);
 }
 
 export async function cancelOrder(token: string, rawId: string, form: FormData, fetchImpl?: Fetch): Promise<Response> {
@@ -149,7 +161,7 @@ export async function cancelOrder(token: string, rawId: string, form: FormData, 
         confirmationPage(
           token,
           now.body,
-          `Order #${now.body.number} is ${now.body.status}. Contact your supplier to change it.`,
+          { notice: `Order #${now.body.number} is ${now.body.status}. Contact your supplier to change it.` },
         ),
         409,
       );

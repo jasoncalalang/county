@@ -143,6 +143,26 @@ describe("auditSentence", () => {
     expect(auditSentence(entry({ action: "purchase_order_ordered" }))).toBe("Ordered a purchase order");
   });
 
+  // Plan PI17, C-W5
+  it("says that an account for online payments was connected, replaced and disconnected, and its mode", () => {
+    const online = (action: string, from: string | null, to: string | null) => entry({ action, changes: [{ field: "online_payments_mode", from, to }] });
+    const made = online("online_payments_connected", null, "test");
+    expect(auditSentence(made)).toBe("Connected online payments");
+    expect(auditChangeLines(made)).toEqual(["Online payments: none → test mode"]);
+    expect(auditChangeLines(online("online_payments_connected", "test", "live"))).toEqual(["Online payments: test mode → live mode"]);
+    const ended = online("online_payments_disconnected", "live", null);
+    expect(auditSentence(ended)).toBe("Disconnected online payments");
+    expect(auditChangeLines(ended)).toEqual(["Online payments: live mode → none"]);
+  });
+
+  // Plan PI17: the entry holds the mode alone, and "test mode → test mode" reads as if nothing was changed.
+  // It is another key, or the same one connected anew because what was stored could no longer be read.
+  it("says that an account of the same mode was connected again", () => {
+    const replaced = (mode: string) => auditChangeLines({ changes: [{ field: "online_payments_mode", from: mode, to: mode }] });
+    expect(replaced("test")).toEqual(["Online payments: test mode, connected again"]);
+    expect(replaced("live")).toEqual(["Online payments: live mode, connected again"]);
+  });
+
   // Plan PI15, B-W4
   it("ends with the branch it is about, once the business has two", () => {
     const about = (action: string, fields: Partial<AuditEntryView>, branches = [MAIN, CEBU]) => auditSentence(entry({ action, ...named, variantLabel: "250 g", purchaseOrderNumber: 12, ...fields }), branches);

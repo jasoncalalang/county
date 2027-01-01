@@ -97,6 +97,8 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   purchase_order_ordered: (e) => `Ordered ${purchaseOrder(e)}`,
   purchase_order_closed: (e) => `Closed ${purchaseOrder(e)}`,
   purchase_order_cancelled: (e) => `Cancelled ${purchaseOrder(e)}`,
+  online_payments_connected: () => "Connected online payments",
+  online_payments_disconnected: () => "Disconnected online payments",
 };
 
 /** What was done to a branch itself: its name is the record's, and not where that is. */
@@ -125,8 +127,16 @@ const dayCutoffs = (value: string) =>
     })
     .join(", ");
 
-/** How each field the API records is called, and how its stored text reads. */
-const FIELDS: Record<string, { label: string; value: (stored: string) => string }> = {
+interface Field {
+  label: string;
+  /** How its stored text reads. */
+  value: (stored: string) => string;
+  /** What is said of one that is stored as it was before. */
+  again?: string;
+}
+
+/** How each field the API records is called and read. */
+const FIELDS: Record<string, Field> = {
   name: { label: "Name", value: text },
   label: { label: "Label", value: (stored) => stored || "none" },
   unit: { label: "Unit", value: text },
@@ -153,14 +163,17 @@ const FIELDS: Record<string, { label: string; value: (stored: string) => string 
   reseller_mobile: { label: "Mobile number", value: text },
   supplier_name: { label: "Name", value: text },
   supplier_contact: { label: "Contact", value: text },
+  // The mode is all that is stored of an account: another key of the same mode reads as it was.
+  online_payments_mode: { label: "Online payments", value: (mode) => `${mode} mode`, again: "connected again" },
 };
 
 /** One line for each field the entry changed: from and to, or "changed" for a field with no value. */
 export function auditChangeLines(entry: Pick<AuditEntryView, "changes">): string[] {
   return entry.changes.map(({ field, from, to }) => {
-    const known = Object.hasOwn(FIELDS, field) ? FIELDS[field] : { label: field, value: text };
+    const known: Field = Object.hasOwn(FIELDS, field) ? FIELDS[field] : { label: field, value: text };
     if (from === null && to === null) return `${known.label} changed`;
     const read = (value: string | null) => (value === null ? "none" : known.value(value));
+    if (known.again && from === to) return `${known.label}: ${read(to)}, ${known.again}`;
     return `${known.label}: ${read(from)} → ${read(to)}`;
   });
 }

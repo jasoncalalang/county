@@ -342,7 +342,8 @@ Keep `V28__branch_keys.sql` unchanged on `main` after a rollback.
 ### Online payments
 
 An owner can connect the business's PayMongo account once the API has a sealing key. Without one it starts as before and says that online payments are not available.
-**Set it with this release or a later one, not with one that has PI17 PR A alone:** that one registers an endpoint at PayMongo that it does not answer, and PayMongo switches off one after 3 events that failed for good. The screens to connect and to pay come with PI17 PR C.
+**Set it with this release or a later one, not with one that has PI17 PR A alone:** that one registers an endpoint at PayMongo that it does not answer, and PayMongo switches off one after 3 events that failed for good. The screens to connect and to pay are in the web app from PI17 PR C on: release it with this API or after it, never before. In front of an older API no order has a button to pay,
+and Settings says that online payments are not available yet.
 
 Make the Secret, set `secrets.payments: county-payments` in the values of the deployment, and release:
 

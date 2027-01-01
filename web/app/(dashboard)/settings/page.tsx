@@ -11,6 +11,7 @@ import { formatShortDate } from "@/lib/format";
 import { BranchesSection } from "../_components/branches-section";
 import { BusinessFields, NameField } from "../_components/business-fields";
 import { DeliveryCalendarForm } from "../_components/delivery-calendar-form";
+import { OnlinePaymentsSection } from "../_components/online-payments-section";
 import { OrderWindowForm } from "../_components/order-window-form";
 import { OwnerOnly } from "../_components/owner-only";
 import { useShell } from "../_components/shell";
@@ -112,6 +113,7 @@ function Settings() {
       <BranchesSection />
       <OrderWindowForm />
       <DeliveryCalendarForm onChanged={askPreview} />
+      <OnlinePaymentsSection />
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { lineName } from "@/lib/items";
 import { PaidBadge, StatusBadge } from "../../_components/badges";
 import { DiscrepancySection } from "../../_components/discrepancy-section";
 import { LotsDelivered } from "../../_components/lots-delivered";
+import { OnlinePayment } from "../../_components/online-payment";
 import { useOrderActions } from "../../_components/order-actions";
 import { OrderPayments } from "../../_components/payment-rows";
 import { Placeholder, useShell } from "../../_components/shell";
@@ -112,6 +113,7 @@ export default function OrderDetailPage() {
           {order.note && <blockquote className={ui.quote}>{order.note}</blockquote>}
           <LotsDelivered order={order} />
           <DiscrepancySection order={order} />
+          <OnlinePayment order={order} onChecked={setOrder} />
           <OrderPayments order={order} />
         </section>
 

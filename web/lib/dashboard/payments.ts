@@ -128,17 +128,34 @@ function lineSaid({ orderNumber, amount, counted, at, byName = null, byRole }: P
   return `${formatMoney(amount)} for order #${orderNumber}${cancelled}${used}`;
 }
 
-export function paymentSaid({ amount, method, paidOn, allocations, unapplied, recordedAt, recordedByName, recordedByRole, voided }: PaymentView): PaymentSaid {
+/** How PayMongo names what county offers, as a screen does. Another name is shown as it came. */
+const channelLabel = (channel: string): string => (channel === "qrph" ? "QR Ph" : channel);
+
+/** How it came. Of one that came online the method says nothing: the release before reads it as "other". */
+function cameBy({ online, onlineChannel, method }: PaymentView): string {
+  if (!online) return methodLabel(method);
+  return onlineChannel ? `Paid online (${channelLabel(onlineChannel)})` : "Paid online";
+}
+
+/** Who recorded it: nobody, when it came online. The ledger then names the owner, on whose account it came (ADR 0027, 10). */
+const recorder = ({ online, recordedByName, recordedByRole }: PaymentView): string =>
+  online ? "" : ` by ${auditActor({ actorName: recordedByName, actorRole: recordedByRole })}`;
+
+export function paymentSaid(payment: PaymentView): PaymentSaid {
+  const { amount, paidOn, allocations, unapplied, recordedAt, voided } = payment;
   return {
     amount: formatMoney(amount),
-    method: methodLabel(method),
+    method: cameBy(payment),
     day: formatLongDate(paidOn),
     split: [...allocations.map((line) => lineSaid(line, voided !== null)), ...(unapplied > 0 ? [`${formatMoney(unapplied)} is credit`] : [])],
-    who: `Recorded ${formatLongDateTime(recordedAt)} by ${auditActor({ actorName: recordedByName, actorRole: recordedByRole })}`,
+    who: `Recorded ${formatLongDateTime(recordedAt)}${recorder(payment)}`,
     // Only the owner voids.
     voided: voided && `Voided ${formatLongDateTime(voided.at)} by ${auditActor({ actorName: voided.byName, actorRole: "owner" })}`,
   };
 }
+
+/** What a void does not do of a payment that came online, or null. */
+export const voidNote = ({ online }: Pick<PaymentView, "online">): string | null => (online ? "This does not refund the money at PayMongo." : null);
 
 /** Whether this caller is offered to void it: the owner, once. */
 export const canVoid = (role: Role | null, { voided }: Pick<PaymentView, "voided">): boolean => isOwner(role) && voided === null;

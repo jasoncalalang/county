@@ -1,4 +1,4 @@
-import type { OnlinePaymentsInput, OnlinePaymentsView } from "../api-types";
+import type { OnlinePaymentsInput, OnlinePaymentsView, OrderView } from "../api-types";
 import { formatLongDate, manilaDate } from "../format";
 import type { Verbs } from "./api";
 import { fieldErrors, hasStatus, TRY_AGAIN, unexpectedFailure } from "./errors";
@@ -90,3 +90,17 @@ export const connect = (api: Pick<Verbs, "put">, secretKey: string): Promise<Con
   saved(() => api.put<OnlinePaymentsView>(PATH, { secretKey } satisfies OnlinePaymentsInput));
 
 export const disconnect = (api: Pick<Verbs, "delete">): Promise<ConnectionSave> => saved(() => api.delete<OnlinePaymentsView>(PATH));
+
+/** What is said of a payment that a reseller started, or null. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function sessionText(order: Pick<OrderView, "onlinePayment">): string | null {
+  throw new Error("not implemented");
+}
+
+/** What a press of "Check now" came to: the order as it then is, and what to say of it. */
+export type PaymentCheck = { kind: "asked"; order: OrderView; message: string | null } | { kind: "refused"; message: string | null };
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function checkNow(api: Pick<Verbs, "post">, order: Pick<OrderView, "id">): Promise<PaymentCheck> {
+  throw new Error("not implemented");
+}

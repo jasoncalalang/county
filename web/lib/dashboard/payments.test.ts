@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PaymentView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
 import type { Get } from "./paging";
-import { applyCredit, balanceOf, canVoid, methodLabel, METHODS, offersCredit, paymentSaid, paymentsFailure, paymentState, readReceivable, voidPayment, voidReason } from "./payments";
+import { applyCredit, balanceOf, canVoid, methodLabel, METHODS, offersCredit, paymentSaid, paymentsFailure, paymentState, readReceivable, voidNote, voidPayment, voidReason } from "./payments";
 import { saveKey } from "./stock-forms";
 
 // Plan PI16, B-W1, B-W5, C-W1 and C-W2: how an order and a reseller stand, how a payment reads, its void, and the use of credit.
@@ -246,6 +246,27 @@ describe("a payment in a list", () => {
       voided: "Voided Thu, 31 Dec 2026, 11:00 by Nena Santos (owner)",
     });
     expect(paymentSaid(payment({ voided: { ...voided, byName: null } })).voided).toBe("Voided Thu, 31 Dec 2026, 11:00 by Owner");
+  });
+
+  // Plan PI17, C-W3, T26: PayMongo wrote it, in the owner's name.
+  it("came online when the API says so, as PayMongo names it, and was then recorded by nobody", () => {
+    const online = (onlineChannel: string | null) => paymentSaid(payment({ method: "other", recordedByName: "Nena Santos", recordedByRole: "owner", online: true, onlineChannel }));
+    expect(online("qrph")).toMatchObject({ method: "Paid online (QR Ph)", who: "Recorded Thu, 31 Dec 2026, 10:00" });
+    expect(online(null)).toMatchObject({ method: "Paid online", who: "Recorded Thu, 31 Dec 2026, 10:00" });
+    expect(online("<b>x</b>").method).toBe("Paid online (<b>x</b>)");
+    expect(online("constructor").method).toBe("Paid online (constructor)");
+  });
+
+  it("names its recorder when it did not, also as an older API sends it", () => {
+    const who = "Recorded Thu, 31 Dec 2026, 10:00 by Ramon Cruz (staff)";
+    expect(paymentSaid(payment({ method: "other", online: false, onlineChannel: null }))).toMatchObject({ method: "Other", who });
+    expect(paymentSaid(payment({ method: "other" }))).toMatchObject({ method: "Other", who });
+  });
+
+  it("is not refunded by its void when it came online", () => {
+    expect(voidNote(payment({ online: true }))).toBe("This does not refund the money at PayMongo.");
+    expect(voidNote(payment({ online: false }))).toBeNull();
+    expect(voidNote(payment())).toBeNull();
   });
 
   it("can be voided by the owner, once", () => {

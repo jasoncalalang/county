@@ -140,5 +140,11 @@ export function paymentSaid({ amount, method, paidOn, allocations, unapplied, re
   };
 }
 
+/** What a void of it does not do, for who is about to void it, or null. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function voidNote(payment: Pick<PaymentView, "online">): string | null {
+  throw new Error("not implemented");
+}
+
 /** Whether this caller is offered to void it: the owner, once. */
 export const canVoid = (role: Role | null, { voided }: Pick<PaymentView, "voided">): boolean => isOwner(role) && voided === null;

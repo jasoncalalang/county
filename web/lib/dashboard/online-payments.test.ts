@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { OnlinePaymentsView } from "../api-types";
+import type { OnlinePaymentsView, OrderOnlinePaymentView, OrderView } from "../api-types";
 import { ApiError, type Verbs } from "./api";
-import { connect, connectionFailure, connectionNotes, connectionText, disconnect, keyProblem, readConnection } from "./online-payments";
+import { checkNow, connect, connectionFailure, connectionNotes, connectionText, disconnect, keyProblem, readConnection, sessionText } from "./online-payments";
 import type { Get } from "./paging";
 
-// Plan PI17, C-W1: the business's PayMongo account on Settings.
+// Plan PI17: the business's PayMongo account on Settings (C-W1), and an online payment on its order's page (C-W3).
 
 // Made here, so that no file holds what looks like a key.
 const testKey = `sk_${"test"}_${"a".repeat(24)}`;
@@ -21,7 +21,7 @@ function api(answer: unknown) {
     if (answer instanceof Error) throw answer;
     return answer;
   };
-  return { asked, get: answers as Get, put: answers as Verbs["put"], delete: answers as Verbs["delete"] };
+  return { asked, get: answers as Get, put: answers as Verbs["put"], post: answers as Verbs["post"], delete: answers as Verbs["delete"] };
 }
 
 const connection = (more: Partial<OnlinePaymentsView> = {}): OnlinePaymentsView => ({ available: true, state: "test", connectedAt: "2027-01-01T02:00:00Z", ...more });
@@ -135,5 +135,59 @@ describe("disconnecting it", () => {
     expect(await disconnect(api(refused(404)))).toEqual({ kind: "refused", errors: { form: RELOAD } });
     expect(await disconnect(api(refused(503)))).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
     expect(await disconnect(api({}))).toEqual({ kind: "refused", errors: { form: "Could not save, try again" } });
+  });
+});
+
+// C-W3
+describe("a payment that a reseller started", () => {
+  const started = (state: OrderOnlinePaymentView["state"]) => ({ onlinePayment: { state, amount: 1250, startedAt: "2027-01-01T02:00:00Z" } });
+
+  it("is said with its amount and when it was started, until it is confirmed", () => {
+    expect(sessionText(started("open"))).toBe("Online payment of ₱1,250.00 started Fri, 1 Jan 2027, 10:00, not confirmed");
+  });
+
+  it("is said to have recorded nothing when it was a test", () => {
+    expect(sessionText(started("test_paid"))).toBe("Test payment of ₱1,250.00 came, started Fri, 1 Jan 2027, 10:00. No money moved and nothing was recorded.");
+  });
+
+  it("is nothing for an order without one, and for one of an older API", () => {
+    expect(sessionText({ onlinePayment: null })).toBeNull();
+    expect(sessionText({})).toBeNull();
+  });
+});
+
+// C-W3
+describe("Check now", () => {
+  const order = (onlinePayment: OrderOnlinePaymentView | null) => ({ id: 41, number: 12, onlinePayment }) as OrderView;
+  const open = order({ state: "open", amount: 1250, startedAt: "2027-01-01T02:00:00Z" });
+  const of = (answer: unknown) => checkNow(api(answer), { id: 41 });
+
+  it("has PayMongo asked, and says when it is not paid yet", async () => {
+    const { post, asked } = api(open);
+    expect(await checkNow({ post }, { id: 41 })).toEqual({ kind: "asked", order: open, message: "PayMongo was asked just now: not paid yet" });
+    expect(asked).toEqual([["/orders/41/online-payment/check"]]);
+  });
+
+  it("says nothing more once the order has no payment that is awaited: the order says it", async () => {
+    for (const now of [order(null), order({ state: "test_paid", amount: 1250, startedAt: "2027-01-01T02:00:00Z" })]) {
+      expect(await of(now)).toEqual({ kind: "asked", order: now, message: null });
+    }
+  });
+
+  it.each([
+    [409, "PayMongo was asked less than a minute ago. Try again shortly."],
+    [409, "PayMongo does not know this payment under the key now stored."],
+    [503, "PayMongo no longer accepts the stored key. The owner replaces it in Settings."],
+    [503, "PayMongo's answer was not understood. Nothing was changed."],
+  ])("says in the API's words why there is no answer, on a %i: %s", async (status, detail) => {
+    expect(await of(refused(status, { detail }))).toEqual({ kind: "refused", message: detail });
+  });
+
+  it("says Reload on the 404 of an older API, nothing on the way to sign-in, else to try again", async () => {
+    expect(await of(refused(404))).toEqual({ kind: "refused", message: RELOAD });
+    expect(await of(refused(401))).toEqual({ kind: "refused", message: null });
+    for (const failure of [refused(503), refused(500, { detail: "The request could not be completed" }), new TypeError("Failed to fetch"), {}]) {
+      expect(await of(failure)).toEqual({ kind: "refused", message: "Could not check, try again" });
+    }
   });
 });

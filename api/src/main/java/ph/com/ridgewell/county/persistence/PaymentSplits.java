@@ -49,11 +49,17 @@ class PaymentSplits {
         .toArray();
   }
 
-  /** Refuses an order that takes no money, whatever is paid of it. */
+  /** Whether an order takes money, whatever is paid of it. */
+  boolean takes(SalesOrder order) {
+    return order.currentStatus() != OrderRules.Status.CANCELLED && !order.paid;
+  }
+
+  /** Refuses an order that takes no money. */
   void takesMoney(SalesOrder order) {
-    if (order.currentStatus() == OrderRules.Status.CANCELLED)
-      throw Refusal.conflict("Order " + order.number + " is cancelled");
-    if (order.paid) throw Refusal.conflict("Order " + order.number + " is marked paid");
+    if (takes(order)) return;
+    boolean cancelled = order.currentStatus() == OrderRules.Status.CANCELLED;
+    throw Refusal.conflict(
+        "Order " + order.number + (cancelled ? " is cancelled" : " is marked paid"));
   }
 
   /** Refuses a line for an order cancelled or marked paid, and one for more than is owed. */

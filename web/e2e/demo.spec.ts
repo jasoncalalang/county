@@ -9904,3 +9904,172 @@ test("phone: Statement fits 390 px with the largest amounts and a reference with
   await expectFits(page, "Statement with a payment");
   await shot(page, "payments-phone-statement");
 });
+
+// Online payments (plan PI17, C-E1): the business's own PayMongo account. The fake API takes a key for its form, and
+// no key stands here: each is put together from its parts.
+const KEY = ["sk", "test", "ofTheEndToEndTests"].join("_");
+const LIVE_KEY = ["sk", "live", "ofTheEndToEndTests"].join("_");
+const PUBLIC_KEY = ["pk", "test", "ofTheEndToEndTests"].join("_");
+
+/** What PayMongo or the stored key is to the fake API from now on. */
+async function online(request: APIRequestContext, data: { down?: boolean; unreadable?: boolean }) {
+  expect((await request.post(`${API}/__online`, { data })).status()).toBe(204);
+}
+async function connectAccount(request: APIRequestContext, secretKey = KEY) {
+  expect((await request.put(`${API}/settings/online-payments`, { headers: OWNER, data: { secretKey } })).status()).toBe(200);
+}
+
+/** The section of Settings. */
+async function onlineSection(page: Page) {
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "Online payments" });
+  const disconnect = section.getByRole("button", { name: "Disconnect" });
+  return { section, key: section.getByLabel("PayMongo secret key"), connect: section.getByRole("button", { name: "Connect", exact: true }), replace: section.getByRole("button", { name: "Replace key" }), disconnect };
+}
+
+test("online payments: the owner connects with a test key, which is not shown again, and reads what it can do and how to mend it", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  const { section, key, connect, replace, disconnect } = await onlineSection(page);
+  await expect(section).toContainText("No PayMongo account is connected, so resellers cannot pay online.");
+  await expect(section).toContainText("can act on the whole of it");
+  await expect(section).toContainText("A PayMongo account of the type Individual has test keys only. Real payments need a registered business.");
+  await expect(section).not.toContainText("switch the webhook on again");
+  await expect(disconnect).toHaveCount(0);
+  await expect(key).toHaveAttribute("type", "password");
+  await expect(key).toHaveAttribute("autocomplete", "new-password");
+  await shot(page, "online-payments-none");
+
+  // By its form, the public key is refused before it is sent.
+  const sent: string[] = [];
+  page.on("request", (r) => r.method() === "PUT" && sent.push(new URL(r.url()).pathname));
+  await key.fill(PUBLIC_KEY);
+  await connect.click();
+  await expect(section.getByText("This is the public key. Enter the secret key, which starts with sk_")).toBeVisible();
+  await expect(key).toHaveAttribute("aria-invalid", "true");
+  await expect(key).toHaveAccessibleDescription(/This is the public key/);
+  expect(sent).toEqual([]);
+
+  // A server that PayMongo does not answer keeps what there was.
+  await online(request, { down: true });
+  await key.fill(KEY);
+  await connect.click();
+  await expect(section.getByRole("alert")).toHaveText("PayMongo could not confirm this key. Nothing was changed. Try again.");
+  await expect(key).toHaveAttribute("aria-invalid", "false");
+  await expect(key).toHaveValue(KEY);
+
+  await online(request, { down: false });
+  await connect.click();
+  await expect(section).toContainText(/Connected in test mode since \w{3}, \d+ \w+ \d{4}/);
+  await expect(key).toHaveValue("");
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(replace).toBeVisible();
+  await expect(connect).toHaveCount(0);
+  await expect(section).toContainText("no money moves and nothing is recorded");
+  await expect(section).toContainText("switch the webhook on again in PayMongo, then press “Check now” on the order");
+  await expect(section).toContainText("can be deleted there");
+  await expect(section).toContainText("After a change to another PayMongo account, an order whose online payment was already started is paid another way.");
+  await shot(page, "online-payments-connected");
+
+  // The key is nowhere in the page, nor is it once the page is loaded again.
+  expect(await page.content()).not.toContain(KEY);
+  await page.reload();
+  await expect(section).toContainText("Connected in test mode");
+  await expect(key).toHaveValue("");
+  expect(errors).toEqual([]);
+});
+
+test("online payments: the owner replaces the key, and disconnects behind a dialog; the audit log says both", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await connectAccount(request);
+  const page = await signedIn(browser, baseURL!);
+  const { section, key, connect, replace, disconnect } = await onlineSection(page);
+  await key.fill(LIVE_KEY);
+  await replace.click();
+  await expect(section).toContainText("Connected in live mode");
+  await expect(key).toHaveValue("");
+
+  await disconnect.click();
+  const dialog = page.getByRole("dialog", { name: "Disconnect online payments?" });
+  await expect(dialog).toContainText("Resellers can no longer start to pay an order online.");
+  await shot(page, "online-payments-disconnect");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(section).toContainText("Connected in live mode");
+  await disconnect.click();
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(section).toContainText("No PayMongo account is connected");
+  await expect(connect).toBeVisible();
+  await expect(disconnect).toHaveCount(0);
+
+  await page.goto("/audit-log");
+  await expect(page.getByText("Disconnected online payments")).toBeVisible();
+  await expect(page.getByText("Online payments: live mode → none")).toBeVisible();
+  await expect(page.getByText("Online payments: test mode → live mode")).toBeVisible();
+});
+
+test("online payments: a stored key that can no longer be read says to connect again, and can be ended too", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await connectAccount(request);
+  await online(request, { unreadable: true });
+  const page = await signedIn(browser, baseURL!);
+  const { section, key, connect, disconnect } = await onlineSection(page);
+  await expect(section).toContainText("The stored key can no longer be read");
+  await expect(disconnect).toBeVisible();
+  await key.fill(KEY);
+  await connect.click();
+  await expect(section).toContainText("Connected in test mode");
+});
+
+test("online payments: a key that was typed is gone when the page is left", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  const { key } = await onlineSection(page);
+  await key.fill(KEY);
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(key).toBeVisible();
+  await expect(key).toHaveValue("");
+});
+
+test("online payments: staff see nothing of the account and ask for nothing, and an API of before it says to reload", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  expect((await request.get(`${API}/settings/online-payments`, { headers: OWNER })).status()).toBe(403);
+  const { asked } = watch(page);
+  const { section, key } = await onlineSection(page);
+  await expect(page.getByText("Only the owner can open this page")).toBeVisible();
+  await expect(section).toHaveCount(0);
+  expect(asked).toEqual([]);
+
+  expect((await request.post(`${API}/__role`, { data: { role: "owner" } })).status()).toBe(204);
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  await page.goto("/settings");
+  await expect(section).toContainText("Online payments are not available yet. Reload and try again.");
+  await expect(key).toHaveCount(0);
+});
+
+test("phone: online payments on Settings and the dialog to end them fit 390 px", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  const { section, key, connect, replace, disconnect } = await onlineSection(page);
+  await key.fill(PUBLIC_KEY);
+  await connect.click();
+  await expect(section.getByText("This is the public key.")).toBeVisible();
+  await expectInView(key, "the key");
+  await expectInView(connect, "Connect");
+  await expectFits(page, "Settings with no account");
+  await key.fill(KEY);
+  await connect.click();
+  await expect(section).toContainText("Connected in test mode");
+  await expectInView(replace, "Replace key");
+  await expectInView(disconnect, "Disconnect");
+  await expectFits(page, "Settings with an account");
+  await shot(page, "online-payments-phone");
+  await disconnect.click();
+  await expectDialogFits(page, page.getByRole("dialog", { name: "Disconnect online payments?" }), "Disconnect online payments");
+});

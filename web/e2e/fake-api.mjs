@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { fakeBranches, oneBranch } from "./fake-branches.mjs";
+import { fakeOnlinePayments, noOnline } from "./fake-online-payments.mjs";
 import { fakePayments } from "./fake-payments.mjs";
 import { fakeProduction } from "./fake-production.mjs";
 import { fakePurchasing } from "./fake-purchasing.mjs";
@@ -20,7 +21,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], branches: oneBranch(), nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [], payments: [] };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], branches: oneBranch(), nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [], payments: [], online: noOnline() };
 }
 reset();
 
@@ -82,6 +83,9 @@ const invitationExpiry = () => new Date(Date.now() + INVITATION_DAYS * 86_400_00
 
 /** The operations the API answers a staff member with 403 (ADR 0022). */
 const OWNER_ONLY = [
+  ["GET", /^\/settings\/online-payments$/],
+  ["PUT", /^\/settings\/online-payments$/],
+  ["DELETE", /^\/settings\/online-payments$/],
   ["GET", /^\/units$/],
   ["POST", /^\/units$/],
   ["PUT", /^\/units\/\d+$/],
@@ -633,12 +637,15 @@ const purchasing = fakePurchasing(() => db, {
 const payments = fakePayments(() => db, { send, problem, field, pageOf, now, today: manilaToday, actor, isDate, body, orderView });
 const pesos = (n) => Math.round(n * 100) / 100;
 
+const onlinePayments = fakeOnlinePayments(() => db, { send, problem, field, now, audit: audited, body });
+
 /** The area of each audit log action, as the API files them (plan PI6, section 3). */
 const AUDIT_AREA = [
   [/^(product|variant|price_tier|tier_price|unit|selling_unit|stock_tracking|lot|lot_tracking|reorder_point)_/, "catalog"],
   [/^reseller_/, "resellers"],
   [/^branch_/, "settings"],
   [/^((settings|order_window|day_cutoffs)_changed|delivery_blackout_(set|removed))$/, "settings"],
+  [/^online_payments_/, "settings"],
   [/^staff_/, "staff"],
   [/^quote_/, "quotes"],
   [/^(supplier|purchase_order)_/, "purchasing"],
@@ -1034,6 +1041,8 @@ createServer(async (req, res) => {
       for (const i of input?.invitations ?? []) db.open.push({ id: db.nextId++, businessName: i.businessName, invitedAt: now(), expiresAt: invitationExpiry() });
       return send(res, 204);
     }
+    // Test hook: PayMongo is down, or the stored key is lost, until the next reset.
+    if (req.method === "POST" && path === "/__online") return onlinePayments.change(req, res);
     // Test hook: ninety days have passed for this link.
     if (req.method === "POST" && (x = m(/^\/__expire\/([^/]+)$/))) {
       const r = db.resellers.find((q) => q.token === x[1]);
@@ -1228,6 +1237,7 @@ createServer(async (req, res) => {
     if (!db.tenant) return problem(res, 404, "Not found");
     // The delivery calendar (plan PI7); an API from before it has none of these paths.
     if (db.legacy && /^\/(settings\/delivery-calendar(\/|$)|resellers\/\d+\/delivery-days$)/.test(path)) return problem(res, 404, "Not found");
+    if (onlinePayments.owns(path)) return onlinePayments.answer(req, res);
     if (payments.owns(path)) return payments.answer(req, res, url, path);
     if (branches.owns(path)) return branches.answer(req.method, res, path, await body(req));
     // What the calendar and the settings are of: the branch named, or the first.

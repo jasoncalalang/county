@@ -1,6 +1,6 @@
 "use client";
 // What a reseller started to pay online, on the page of its order (plan PI17). Until it is confirmed any member has PayMongo asked for it.
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { OrderView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { checkNow, isAwaited, sessionText } from "@/lib/dashboard/online-payments";
@@ -13,11 +13,21 @@ export function OnlinePayment({ order, onChecked }: { order: OrderView; onChecke
   const [busy, setBusy] = useState(false);
   const started = sessionText(order);
 
+  // The router keeps this page once it is left. An answer is of the moment of its press, so none waits there for the return.
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      setSaid(null);
+    };
+  }, []);
+
   async function check() {
     setBusy(true);
     const asked = await checkNow(api, order);
     setBusy(false);
-    setSaid(asked.message);
+    if (!left.current) setSaid(asked.message);
     if (asked.kind === "asked") onChecked(asked.order);
   }
 

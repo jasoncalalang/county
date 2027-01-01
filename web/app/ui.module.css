@@ -1,5 +1,20 @@
 /* Dashboard components (UI design, section 4). Values come from app/tokens.css. */
 
+/* The way past the links, above the screen until the keyboard comes to it. */
+.skip {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  z-index: 10;
+  padding: 10px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+}
+.skip:focus {
+  top: 8px;
+}
+
 /* App bar and navigation */
 .appBar {
   background: var(--surface);
@@ -92,6 +107,10 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 16px 16px 48px;
+}
+/* Skip to content brings the focus here: what it says is where the next Tab goes, not that this can be pressed. */
+.main:focus {
+  outline: none;
 }
 @media (min-width: 900px) {
   .main {

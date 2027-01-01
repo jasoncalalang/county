@@ -139,6 +139,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <a href="#content" className={ui.skip}>
+        Skip to content
+      </a>
       <header className={ui.appBar}>
         <div className={ui.appBarInner}>
           <span className={ui.identity}>
@@ -151,7 +154,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
-      <main className={ui.main}>
+      <main id="content" tabIndex={-1} className={ui.main}>
         {business && role && (branches || failures > 0) ? (
           <ShellContext.Provider
             value={{ business, role, branches: branches ?? NO_BRANCHES, setBusiness: saveBusiness, setBranch: saveBranch, refreshPlaced, toast }}

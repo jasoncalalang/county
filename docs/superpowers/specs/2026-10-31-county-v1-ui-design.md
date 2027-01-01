@@ -63,7 +63,7 @@ their word, so a reader who cannot tell amber from blue is not lost.
 - `border-control` is 4.10:1 on `surface` and 3.67:1 on `surface-page`. A
   control is found by its edge, so it needs the 3:1 of WCAG 1.4.11, which
   `border` (1.53 and 1.37) does not give.
-- There is one green, and it is for the one main action of a screen, for
+- There is one green, and it is for the one main action of a form or a screen, for
   links, and for what is current or on. When every action was green, none was
   the main one. What else can be done is `ink`, underlined as a link is.
 - `tape` is decoration. It tells the reader nothing, so it has no ratio to
@@ -129,8 +129,8 @@ no image.
 | Table | Header row in `label`; rows 56 px; numbers right-aligned | Becomes a card list below 900 px (section 9). |
 | Status badge | Word in a pill, colours above | Paid shows as a second badge, "Paid" in delivered colours or "Unpaid" in cancelled colours. |
 | Buttons | Primary: white on `accent`. Secondary: `ink` on `surface` with `border-control`. Text: `ink` or `danger`, no border, underlined in `border-control`. | All 44 px tall, `body-strong`; 16 px side padding, 8 px for a text button. |
-| Hover and pressed | Primary: `accent-strong`. Secondary, chips, arrows and days: the edge turns `ink`, and the ground `surface-page` while pressed. Text buttons: the line takes the text's colour, 2 px thick while pressed. Navigation: `ink` over a line in `border`. | Whatever can be pressed answers the pointer, by more than its cursor. |
-| Cursor | A pointer on every button, select, checkbox with its label and file input; `not-allowed` on what is disabled | A disabled button is not busy, so it shows no progress. |
+| Hover and pressed | Primary: `accent-strong`. Secondary, chips, arrows and days: the edge turns `ink`, and the ground `surface-page` while pressed. Text buttons: the line takes the text's colour, 2 px thick while pressed. Navigation: `ink` over a line in `border`. | A name, unit or price that is edited in place is underlined. A switch has only its cursor. What is disabled does not answer. |
+| Cursor | A pointer on every button, select, checkbox with its label and file input; a text cursor on what is edited in place; `not-allowed` on what is disabled | A disabled button is not busy, so it shows no progress. |
 | Row actions | Right-aligned; the main action is a secondary button, cancel is a danger text button, and other actions are `ink` text buttons | Placed: Confirm, Cancel. Confirmed: Deliver, Cancel. Delivered unpaid: Mark paid. |
 | Dialog | Centred card, 400 px, title, one line of body, buttons right | Deliver: "Was order #3 paid?" with No and Yes. Cancel: "Cancel order #3?" with Keep and Cancel order. |
 | Toast | Bottom centre, `ink` on `surface`, 4 s | "Order #3 confirmed", "This order is now confirmed". |

@@ -226,8 +226,8 @@
   background: var(--accent);
   border: 1px solid var(--accent);
 }
-.primary:hover,
-.primary:active {
+/* A control that is disabled does not answer the pointer. :where keeps the weight these rules had. */
+.primary:is(:hover, :active):where(:not(:disabled)) {
   background: var(--accent-strong);
 }
 .secondary {
@@ -235,18 +235,19 @@
   background: var(--surface);
   border: 1px solid var(--border-control);
 }
-.secondary:hover,
+.secondary:hover:where(:not(:disabled)),
 .arrow:hover,
 .chip:hover,
 .day:hover {
   border-color: var(--ink);
 }
-.secondary:active,
+.secondary:active:where(:not(:disabled)),
 .arrow:active,
-.chip:active {
+.chip:active,
+.day:active {
   background: var(--surface-page);
 }
-/* Green is the one main action of a screen. What else can be done is ink, underlined as a link is. */
+/* Green is the one main action of a form or a screen. What else can be done is ink, underlined as a link is. */
 .textButton {
   color: var(--ink);
   background: none;
@@ -265,14 +266,15 @@
   text-decoration-color: var(--border-control);
   text-underline-offset: 4px;
 }
-.textButton:is(:hover, :active),
-.dangerButton:is(:hover, :active),
-.nameButton:is(:hover, :active) {
+.textButton:is(:hover, :active):where(:not(:disabled)),
+.dangerButton:is(:hover, :active):where(:not(:disabled)),
+.nameButton:is(:hover, :active),
+.cellButton:is(:hover, :active):where(:not(:disabled)) {
   text-decoration: underline;
   text-decoration-color: currentcolor;
 }
-.textButton:active,
-.dangerButton:active,
+.textButton:active:where(:not(:disabled)),
+.dangerButton:active:where(:not(:disabled)),
 .nameButton:active {
   text-decoration-thickness: 2px;
 }

@@ -28,15 +28,12 @@ a:where(:hover) {
   color: var(--accent-strong);
 }
 
-/* A pointer on everything that can be pressed or chosen. */
-button,
-select,
-label:has(> input[type="checkbox"]),
-input[type="checkbox"],
-input[type="file"] {
+/* A pointer on everything that can be pressed or chosen, with no weight, so that what is disabled is barred. */
+:where(button, select, label:has(> input[type="checkbox"]), input[type="checkbox"], input[type="file"]) {
   cursor: pointer;
 }
-:disabled {
+:disabled,
+label:has(> input:disabled) {
   cursor: not-allowed;
 }
 

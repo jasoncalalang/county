@@ -19,7 +19,7 @@ public class EmailRound {
 
   /** One round, and how many emails of it did not go. */
   public int run() {
-    for (int seenTo = 0; seenTo < NotificationRules.ROUND && fanOut.next(); seenTo++) ;
+    for (int seenTo = 0; seenTo < NotificationRules.EVENTS_A_ROUND && fanOut.next(); seenTo++) ;
     if (!mailbox.available()) return 0;
     int failed = 0;
     for (int taken = 0; taken < NotificationRules.ROUND; taken++) {

@@ -73,10 +73,11 @@ class EmailLimitApiTest {
       NotificationFixtures.placements(c, s, 1, TestClock.manila("2026-12-30T23:59:59"));
       NotificationFixtures.placements(c, s, 1, TestClock.manila("2026-12-31T00:00:00"));
       NotificationFixtures.placements(c, s, 9, AT);
-      clock.pin(midnight);
+      clock.pin(midnight.minusSeconds(60));
       assertEquals(0, round.run());
       assertEquals(11, mailbox.getTotalMessagesSent());
 
+      clock.pin(midnight);
       NotificationFixtures.placements(c, s, 1, midnight.minusSeconds(1));
       assertEquals(0, round.run());
       assertEquals(11, mailbox.getTotalMessagesSent());

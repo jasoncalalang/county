@@ -36,6 +36,20 @@ final class NotificationApi {
     return given().basePath("").get("/api/notifications/count");
   }
 
+  /** The signed-in member has read everything up to this id. */
+  static Response read(Object upTo) {
+    return send("{\"upTo\":" + upTo + "}");
+  }
+
+  /** The same with this body. */
+  static Response send(String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .post("/api/notifications/read");
+  }
+
   /** Places an order of so many of a product under this key. */
   static Response place(String token, long product, String quantity, UUID key) {
     return post(

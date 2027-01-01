@@ -84,7 +84,8 @@ final class AccessTable {
           "POST orders/{id}/credit",
           "POST orders/{id}/online-payment/check",
           "GET notifications",
-          "GET notifications/count"
+          "GET notifications/count",
+          "POST notifications/read"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {
@@ -190,6 +191,7 @@ final class AccessTable {
     return switch (operation) {
       case "POST tenants", "PUT settings" -> business;
       case "PUT settings/online-payments" -> OnlineApi.body(OnlineApi.testKey('w'));
+      case "POST notifications/read" -> "{\"upTo\":1}";
       case "PUT settings/order-window" -> "{\"restrictedDays\":[]}";
       case "PUT settings/delivery-calendar/cutoffs" -> "{\"cutoffs\":[]}";
       case "PUT resellers/{id}/delivery-days" -> "{\"deliveryDays\":[]}";

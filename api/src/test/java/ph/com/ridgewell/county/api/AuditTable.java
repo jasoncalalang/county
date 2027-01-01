@@ -33,6 +33,9 @@ final class AuditTable {
   /** Recorded elsewhere: the payment, the line and the void name their user and their time (PI16). */
   static final String PAYMENT_LEDGER = "payment ledger";
 
+  /** Recorded nowhere: how far a member has read is theirs, and changes nothing of the business (PI19). */
+  static final String OWN_MARK = "a member's own mark";
+
   /** The operations that write an entry, and the actions each one writes. */
   static final Map<String, List<Action>> RECORDED = recorded();
 
@@ -131,6 +134,7 @@ final class AuditTable {
     rows.put("POST orders/{id}/credit", PAYMENT_LEDGER);
     rows.put(AccessTable.WEBHOOK, PAYMENT_LEDGER);
     rows.put("POST orders/{id}/online-payment/check", PAYMENT_LEDGER);
+    rows.put("POST notifications/read", OWN_MARK);
     rows.put(
         "POST tenants",
         "creates the business: business.owner_user_id records who, and there is no log before it");

@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static ph.com.ridgewell.county.api.NotificationApi.count;
 import static ph.com.ridgewell.county.api.NotificationApi.list;
+import static ph.com.ridgewell.county.api.NotificationApi.read;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -17,6 +18,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -92,6 +94,32 @@ class NotificationIsolationTest {
     count().then().statusCode(200).body("unread", is(1));
   }
 
+  // A-I1, T5: an id of another business's is only a number, and marks no further than one's own.
+  @Test
+  @TestSecurity(
+      user = "notification-iso-read",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "notification-iso-read")})
+  void aMarkByAnIdOfAnotherBusinessReadsNothingOfItAndNoneToCome() throws SQLException {
+    var b = shop("notification-iso-read");
+    var a = shop("notification-iso-read-" + UUID.randomUUID());
+    long mine = placements(b, 1).getFirst();
+    long theirs = placements(a, 1).getFirst();
+    read(theirs).then().statusCode(204);
+    count().then().statusCode(200).body("unread", is(0));
+    try (Connection c = source.getConnection()) {
+      assertEquals(
+          List.of(Map.of("tenant_id", b.tenant(), "user_id", b.owner(c), "read_to", mine)),
+          TestSql.rows(
+              c,
+              "SELECT * FROM notification_read WHERE tenant_id IN (?,?)",
+              a.tenant(),
+              b.tenant()));
+    }
+    placements(b, 1);
+    count().then().statusCode(200).body("unread", is(1));
+  }
+
   // A-Z1
   @Test
   void aLinkIsNoCredentialOnAnyOperationOfNotificationsAndNoneIsUnderIt() throws SQLException {
@@ -120,5 +148,5 @@ class NotificationIsolationTest {
     assertEquals(OPERATIONS, operations);
   }
 
-  private static final List<String> OPERATIONS = List.of("GET notifications", "GET notifications/count");
+  private static final List<String> OPERATIONS = List.of("GET notifications", "GET notifications/count", "POST notifications/read");
 }

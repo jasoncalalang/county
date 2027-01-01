@@ -66,6 +66,7 @@ class OwnerAuthApiTest {
           "get /api/quotes",
           "get /api/notifications",
           "get /api/notifications/count",
+          "post /api/notifications/read",
           "get /api/quotes/counts",
           "post /api/quotes",
           "get /api/quotes/{id}",

@@ -328,9 +328,11 @@ class StaffAccessApiTest {
       boolean ownerOnly = AccessTable.at(Access.OWNER).contains(operation.key());
       for (boolean valid : List.of(false, true)) {
         var response = call(operation, valid);
-        boolean problem =
-            "Only the owner can do this".equals(response.jsonPath().getString("detail"));
-        if (ownerOnly != (response.statusCode() == 403 && problem))
+        // The answer is read only then: a 204 has no body to read.
+        boolean refused =
+            response.statusCode() == 403
+                && "Only the owner can do this".equals(response.jsonPath().getString("detail"));
+        if (ownerOnly != refused)
           wrong.add(
               operation.key() + (valid ? " valid" : " empty") + " -> " + response.statusCode());
       }

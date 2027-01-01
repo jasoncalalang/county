@@ -197,7 +197,6 @@
   font: inherit;
   font-weight: 600;
   border-radius: var(--radius-control);
-  cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
@@ -261,7 +260,6 @@
   padding: 8px 0;
   min-height: 44px;
   text-align: left;
-  cursor: pointer;
   overflow-wrap: anywhere;
 }
 button:disabled {
@@ -404,7 +402,6 @@ button:disabled {
   background: var(--surface);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
-  cursor: pointer;
   color: var(--ink);
 }
 .dateLabel {
@@ -447,7 +444,6 @@ button:disabled {
   background: var(--surface);
   border: 1px solid var(--border-control);
   border-radius: 22px;
-  cursor: pointer;
   white-space: nowrap;
 }
 .chip[aria-pressed="true"] {
@@ -616,7 +612,6 @@ button:disabled {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  cursor: pointer;
 }
 .toggle input {
   appearance: none;

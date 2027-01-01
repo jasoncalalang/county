@@ -86,8 +86,9 @@ record TestCertificates(
     try (var out = Files.newOutputStream(file)) {
       store.store(out, password.toCharArray());
     }
-    file.toFile().deleteOnExit();
+    // The last one registered is deleted first, and only an empty directory can be.
     file.getParent().toFile().deleteOnExit();
+    file.toFile().deleteOnExit();
     Map<String, String> before = new HashMap<>();
     Map.of(TRUST, file.toString(), TRUST_PASSWORD, password, TRUST_TYPE, TYPE)
         .forEach((property, value) -> before.put(property, System.setProperty(property, value)));

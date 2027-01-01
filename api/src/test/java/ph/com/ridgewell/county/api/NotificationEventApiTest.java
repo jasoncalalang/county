@@ -101,4 +101,16 @@ class NotificationEventApiTest {
         List.of(new Told("quote_accepted", cebu, s.rosa().id(), order, quote, AT)),
         told(source, s));
   }
+
+  // A-E4: it has no order, so the branch is the one that would have delivered it.
+  @Test
+  void aDeclinedQuoteIsTold() throws SQLException {
+    var s = shop("declined");
+    long cebu = rosaInCebu(s);
+    long quote = quote(s);
+    NotificationApi.decline(s.rosa().token(), quote).then().statusCode(200);
+    assertEquals(
+        List.of(new Told("quote_declined", cebu, s.rosa().id(), null, quote, AT)),
+        told(source, s));
+  }
 }

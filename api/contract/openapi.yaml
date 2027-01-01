@@ -5091,6 +5091,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CheckoutView"
+        "409":
+          description: "The order or its business takes no payment online, or the\
+            \ order was just paid or is being paid. The detail says which"
+        "503":
+          description: Nothing can be paid online right now. It can be tried again
       summary: Start
       tags:
       - Reseller Payment Resource

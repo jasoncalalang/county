@@ -7,6 +7,9 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import ph.com.ridgewell.county.persistence.OnlineCheckout;
 import ph.com.ridgewell.county.persistence.OnlineChecks;
 import ph.com.ridgewell.county.persistence.OnlineOffers;
@@ -31,6 +34,17 @@ public class ResellerPaymentResource {
       description =
           "Where to pay what the order owes. Asked again, it is the same address while the order"
               + " owes the same. Takes no body")
+  @APIResponse(
+      responseCode = "200",
+      content = @Content(schema = @Schema(implementation = OnlineViews.Checkout.class)))
+  @APIResponse(
+      responseCode = "409",
+      description =
+          "The order or its business takes no payment online, or the order was just paid or is being"
+              + " paid. The detail says which")
+  @APIResponse(
+      responseCode = "503",
+      description = "Nothing can be paid online right now. It can be tried again")
   public OnlineViews.Checkout start(@PathParam("token") String token, @PathParam("id") long id) {
     return OnlineViews.checkout(checkout.start(token, id));
   }

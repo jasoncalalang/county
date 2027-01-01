@@ -12,6 +12,9 @@ public final class OnlineRules {
   /** Most a secret key may hold, in characters. */
   public static final int KEY_MAX = 200;
 
+  /** The least PayMongo takes. */
+  private static final BigDecimal MINIMUM = new BigDecimal("1.00");
+
   /** Longest county waits for a whole answer of PayMongo's. */
   public static final Duration DEADLINE = Duration.ofSeconds(8);
 
@@ -41,20 +44,30 @@ public final class OnlineRules {
         "Enter the secret key as PayMongo shows it, starting with sk_test_ or sk_live_");
   }
 
-  static boolean offered(
+  /** Whether an order can be paid online: it is neither cancelled nor marked, and owes enough. */
+  public static boolean offered(
       PaymentRecords.OrderMoney money, OrderRules.Status status, boolean marked) {
-    throw new UnsupportedOperationException();
+    return status != OrderRules.Status.CANCELLED
+        && !marked
+        && money.due().compareTo(MINIMUM) >= 0;
   }
 
-  static long centavos(BigDecimal amount) {
-    throw new UnsupportedOperationException();
+  /** An amount as PayMongo writes it. */
+  public static long centavos(BigDecimal amount) {
+    return PaymentRules.amount(amount).movePointRight(2).longValueExact();
   }
 
-  static BigDecimal pesos(long centavos) {
-    throw new UnsupportedOperationException();
+  /** An amount PayMongo wrote, or the refusal of what is none or more than an amount can be. */
+  public static BigDecimal pesos(long centavos) {
+    return PaymentRules.amount(BigDecimal.valueOf(centavos, 2));
   }
 
-  static Optional<BigDecimal> line(BigDecimal came, BigDecimal due, boolean takesMoney) {
-    throw new UnsupportedOperationException();
+  /**
+   * So much of what came is for the order it was paid for: what the order still owes at most, and
+   * nothing once it takes no money. The rest is the reseller's credit.
+   */
+  public static Optional<BigDecimal> line(BigDecimal came, BigDecimal due, boolean takesMoney) {
+    if (!takesMoney || due.signum() == 0) return Optional.empty();
+    return Optional.of(came.min(due));
   }
 }

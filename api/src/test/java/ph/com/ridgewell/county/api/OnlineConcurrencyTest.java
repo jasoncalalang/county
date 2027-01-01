@@ -14,18 +14,31 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 
 /**
  * Requests of one business that connect, disconnect or pay at the same moment (plan PI17, A-K1,
- * A-K2, B-P2c).
+ * A-K2, B-P2c, B-P2e).
  */
 @QuarkusTest
 class OnlineConcurrencyTest {
+  private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");
+
   FakePayMongo payMongo;
   @Inject AgroalDataSource source;
+  @Inject TestClock clock;
+
+  @AfterEach
+  void releaseClock() {
+    clock.release();
+  }
 
   @Test
   @TestSecurity(
@@ -129,6 +142,55 @@ class OnlineConcurrencyTest {
           assertEquals(stored.getFirst().get("checkout_url"), answer.path("checkoutUrl"));
         else answer.then().statusCode(409).body("detail", containsString("is in progress"));
       assertTrue(answers.stream().anyMatch(answer -> answer.statusCode() == 200));
+    }
+  }
+
+  /**
+   * The answer to the first press comes when its session was given up and another is being made: the
+   * database would refuse a second open one, with words that say nothing (B-P2e, T16).
+   */
+  @Test
+  @TestSecurity(
+      user = "online-pay-late",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-late")})
+  void aPressWhoseAnswerComesAfterItsSessionWasGivenUpOpensNothing() throws Exception {
+    clock.pin(AT);
+    PaymentShop s;
+    try (Connection c = source.getConnection()) {
+      s = PaymentShop.make(c, "online-pay-late");
+    }
+    var rosa = s.rosa();
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    payMongo.reset();
+    var first = payMongo.holds(OnlineApi.testKey('a'));
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var one = pool.submit(() -> OnlineApi.pay(rosa.token(), rosa.thousand()));
+      payMongo.awaitCalls(1);
+      OnlineApi.connect(OnlineApi.testKey('b')).then().statusCode(200);
+      var second = payMongo.holds(OnlineApi.testKey('b'));
+      clock.pin(AT.plusSeconds(31));
+      var two = pool.submit(() -> OnlineApi.pay(rosa.token(), rosa.thousand()));
+      payMongo.awaitCalls(3);
+
+      first.countDown();
+      one.get(30, TimeUnit.SECONDS)
+          .then()
+          .statusCode(409)
+          .body("detail", containsString("is in progress"));
+      try (Connection c = source.getConnection()) {
+        var stored = OnlineFixtures.sessions(c, rosa.thousand());
+        assertEquals(
+            List.of("abandoned", "creating"), stored.stream().map(each -> each.get("state")).toList());
+        assertNull(stored.getFirst().get("provider_id"));
+        assertNull(stored.getFirst().get("checkout_url"));
+      }
+      second.countDown();
+      two.get(30, TimeUnit.SECONDS).then().statusCode(200);
+    } finally {
+      pool.shutdownNow();
+      payMongo.reset();
     }
   }
 

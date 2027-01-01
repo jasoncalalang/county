@@ -65,6 +65,8 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   private final List<String> issued = new CopyOnWriteArrayList<>();
   /** What making a session was answered, by the key of the request, as PayMongo keeps it. */
   private final Map<String, Reply> made = new ConcurrentHashMap<>();
+  /** What the calls wait for, by the key they came with. */
+  private final Map<String, CountDownLatch> holds = new ConcurrentHashMap<>();
   private final AtomicInteger sessions = new AtomicInteger();
   private volatile Answer next = this::usual;
   private volatile CountDownLatch stall = new CountDownLatch(1);
@@ -120,6 +122,8 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
   public void reset() {
     calls.clear();
     made.clear();
+    holds.values().forEach(CountDownLatch::countDown);
+    holds.clear();
     next = this::usual;
     stall.countDown();
     stall = new CountDownLatch(1);
@@ -204,11 +208,24 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
 
   /** Waits for the first call since the last {@link #reset()}. */
   public void awaitCall() throws InterruptedException {
+    awaitCalls(1);
+  }
+
+  /** Waits for so many calls since the last {@link #reset()}. */
+  public void awaitCalls(int expected) throws InterruptedException {
     long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-    while (calls.isEmpty()) {
-      if (System.nanoTime() > until) throw new AssertionError("PayMongo was never called");
+    while (calls.size() < expected) {
+      if (System.nanoTime() > until)
+        throw new AssertionError("PayMongo was called " + calls.size() + " times");
       Thread.sleep(10);
     }
+  }
+
+  /** Has the calls with this key wait, until the latch is counted down. */
+  public CountDownLatch holds(String key) {
+    var held = new CountDownLatch(1);
+    holds.put(key, held);
+    return held;
   }
 
   /** The signing secret of the endpoint registered last. */
@@ -226,6 +243,8 @@ public final class FakePayMongo implements QuarkusTestResourceLifecycleManager {
               exchange.getRequestHeaders().getFirst("Idempotency-Key"),
               new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
       calls.add(call);
+      var held = holds.get(call.key());
+      if (held != null) stall(held);
       next.to(exchange, call);
     }
   }

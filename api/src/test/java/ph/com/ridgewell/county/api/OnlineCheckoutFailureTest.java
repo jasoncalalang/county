@@ -342,6 +342,40 @@ class OnlineCheckoutFailureTest {
     }
   }
 
+  // B-P2e, T16
+  @Test
+  @TestSecurity(
+      user = "online-pay-over",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-pay-over")})
+  void whatIsNoLongerBeingMadeIsLeftAsItIsByALateAnswer() throws Exception {
+    var rosa = connected("online-pay-over").rosa();
+    var late = lateAnswer(rosa, rosa.thousand(), "paid");
+    refused(409, IN_PROGRESS, late);
+    payMongo.refusesToMake();
+    late = lateAnswer(rosa, rosa.placed(), "abandoned");
+    refused(503, NOT_NOW, late);
+  }
+
+  /** Pay for an order whose session comes into this state while PayMongo is asked to make it. */
+  private Response lateAnswer(PaymentShop.Buyer buyer, long order, String state) throws Exception {
+    int before = payMongo.calls().size();
+    var held = payMongo.holds(OnlineApi.testKey('p'));
+    var pool = Executors.newSingleThreadExecutor();
+    try {
+      var paying = pool.submit(() -> OnlineApi.pay(buyer.token(), order));
+      payMongo.awaitCalls(before + 1);
+      sql("UPDATE payment_session SET state = ?, closed_at = now() WHERE order_id = ?", state, order);
+      var stored = sessions(order);
+      held.countDown();
+      var answer = paying.get(30, TimeUnit.SECONDS);
+      assertEquals(stored, sessions(order));
+      return answer;
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
   /** What PayMongo answers to the making of a session, with these two as JSON. */
   private static String made(String id, String address) {
     return "{\"data\":{\"id\":" + id + ",\"attributes\":{\"checkout_url\":" + address + "}}}";

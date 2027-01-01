@@ -10521,31 +10521,30 @@ test("the pointer says what can be pressed or chosen, and what cannot", async ({
   });
 });
 
-test("a dashboard page's title names the screen and the business, and is county's again once the business is gone", async ({ browser, baseURL, request }) => {
+test("a dashboard page's title names its screen, and nothing of the business or of the address", async ({ browser, baseURL, request }) => {
   const { orderId } = await ordinaryPhoneBusiness(request);
   const settings = { name: "Nena's <b>House</b>", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
   expect((await request.put(`${API}/settings`, { headers: OWNER, data: settings })).status()).toBe(200);
   const page = await signedIn(browser, baseURL!);
   await page.clock.install();
-  await page.goto("/orders");
-  await expect(page).toHaveTitle("Orders, Nena's <b>House</b>");
+  await page.goto("/price-tiers");
+  await expect(page).toHaveTitle("Price tiers, county");
+  await page.goto("/import");
+  await expect(page).toHaveTitle("Import, county");
+
   const nav = page.getByRole("navigation", { name: "Dashboard" });
-  await nav.getByRole("link", { name: "Products" }).click();
-  await expect(page.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
-  await expect(page).toHaveTitle("Products, Nena's <b>House</b>");
-  await page.goBack();
-  await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
-  await expect(page).toHaveTitle("Orders, Nena's <b>House</b>");
+  await expect(nav.getByRole("link")).toHaveCount(11);
+  for (const label of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock", "Settings", "Staff", "Audit log", "Reports"]) {
+    await nav.getByRole("link", { name: label }).click();
+    await expect(page.getByRole("heading", { name: label, level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle(`${label}, county`);
+  }
+
   await page.goto(`/orders/${orderId}`);
-  await expect(page).toHaveTitle("Orders, Nena's <b>House</b>");
+  await expect(page).toHaveTitle("Orders, county");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Order #1" })).toBeVisible();
-  await expect(page).toHaveTitle("Orders, Nena's <b>House</b>");
-
-  await nav.getByRole("link", { name: "Settings" }).click();
-  await page.getByLabel("Business name").fill("Nena's Longganisa");
-  await page.locator("form", { has: page.getByLabel("Business name") }).getByRole("button", { name: "Save" }).click();
-  await expect(page).toHaveTitle("Settings, Nena's Longganisa");
+  await expect(page).toHaveTitle("Orders, county");
 
   expect((await request.post(`${API}/__role`, { data: { role: "none" } })).status()).toBe(204);
   await page.clock.runFor(31_000);

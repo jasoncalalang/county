@@ -29,7 +29,7 @@ public class OnlineConnections {
   public OnlineRecords.Connection connect(String subject, Secret key) {
     var mode = OnlineRules.mode(key);
     var caller = tenants.caller(subject);
-    String hook = ResellerLinks.newToken();
+    String hook = Tokens.random();
     var endpoint =
         payMongo.registerWebhook(
             key, publicUrl.replaceAll("/$", "") + "/api/webhooks/paymongo/" + hook);

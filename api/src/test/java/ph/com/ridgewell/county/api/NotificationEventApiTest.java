@@ -113,4 +113,21 @@ class NotificationEventApiTest {
         List.of(new Told("quote_declined", cebu, s.rosa().id(), null, quote, AT)),
         told(source, s));
   }
+
+  // A-E5
+  @Test
+  void aResellersReportOfADeliveryIsTold() throws SQLException {
+    var s = shop("reported");
+    long main = first(s);
+    rosaInCebu(s);
+    DiscrepancyFixtures.fileAsReseller(
+            s.rosa().token(),
+            s.rosa().thousand(),
+            DiscrepancyFixtures.body(DiscrepancyFixtures.line(s.ham(), "8")))
+        .then()
+        .statusCode(201);
+    assertEquals(
+        List.of(new Told("discrepancy_reported", main, s.rosa().id(), s.rosa().thousand(), null, AT)),
+        told(source, s));
+  }
 }

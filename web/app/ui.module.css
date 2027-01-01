@@ -150,7 +150,7 @@
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 0 12px;
 }
@@ -213,7 +213,7 @@
 .secondary {
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
 }
 .textButton {
   color: var(--accent);
@@ -311,7 +311,7 @@ button:disabled {
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 0 12px;
 }
@@ -347,14 +347,14 @@ button:disabled {
   gap: 6px;
   min-height: 44px;
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
 }
 .prefix {
   display: flex;
   align-items: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
   padding-left: 12px;
@@ -378,7 +378,7 @@ button:disabled {
   font: inherit;
   font-size: 20px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   cursor: pointer;
   color: var(--ink);
@@ -391,7 +391,7 @@ button:disabled {
 .dateInput {
   min-height: 44px;
   font: inherit;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 0 8px;
   background: var(--surface);
@@ -421,7 +421,7 @@ button:disabled {
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 22px;
   cursor: pointer;
   white-space: nowrap;
@@ -582,7 +582,7 @@ button:disabled {
 .inlineEdit select {
   min-height: 44px;
   font: inherit;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 0 8px;
   max-width: 220px;
@@ -600,7 +600,7 @@ button:disabled {
   width: 40px;
   height: 24px;
   border-radius: 12px;
-  background: var(--border);
+  background: var(--border-control);
   position: relative;
   cursor: pointer;
   margin: 0;
@@ -877,7 +877,7 @@ button:disabled {
   font: inherit;
   text-align: right;
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
@@ -993,7 +993,7 @@ button:disabled {
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 8px 12px;
 }

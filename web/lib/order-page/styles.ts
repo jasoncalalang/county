@@ -4,7 +4,7 @@
 // its column, so the amounts stay in the card. An amount never breaks. The min-width of the unit's column is the room
 // that keeps an ordinary unit whole. A browser that ignores the max-width of a table cell scrolls the card.
 export const ORDER_PAGE_CSS = `
-:root{--ink:#1c1917;--ink-muted:#57534e;--surface:#ffffff;--surface-page:#f5f2ee;--border:#d6d0c8;--accent:#176b3a;--accent-strong:#125530;--danger:#b42318;--placed-ink:#7c4a03;--placed-ground:#fef3c7;--confirmed-ink:#1e3a8a;--confirmed-ground:#dbeafe;--delivered-ink:#14532d;--delivered-ground:#dcfce7;--cancelled-ink:#57534e;--cancelled-ground:#e7e5e4}
+:root{--ink:#1c1917;--ink-muted:#57534e;--surface:#ffffff;--surface-page:#f5f2ee;--border:#d6d0c8;--border-control:#857c72;--accent:#176b3a;--accent-strong:#125530;--danger:#b42318;--placed-ink:#7c4a03;--placed-ground:#fef3c7;--confirmed-ink:#1e3a8a;--confirmed-ground:#dbeafe;--delivered-ink:#14532d;--delivered-ground:#dcfce7;--cancelled-ink:#57534e;--cancelled-ground:#e7e5e4}
 *{box-sizing:border-box}
 html{font:16px/24px system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;color:var(--ink);background:var(--surface-page)}
 body{margin:0 auto;max-width:480px;padding:16px;overflow-wrap:anywhere}
@@ -31,11 +31,11 @@ legend{padding:0}
 .row b,.product b{font-weight:600;display:block}
 .product{padding-top:12px}
 .product .small,.row .small,.banner .small{display:block}
-input[type=number]{width:64px;height:44px;font:inherit;text-align:right;padding:0 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink)}
+input[type=number]{width:64px;height:44px;font:inherit;text-align:right;padding:0 8px;border:1px solid var(--border-control);border-radius:6px;background:var(--surface);color:var(--ink)}
 .bad input,input.bad{border-color:var(--danger)}
 .bad .small{color:var(--danger)}
 label.block{display:block;font-size:13px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin:16px 0 4px}
-textarea{width:100%;min-height:88px;font:inherit;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink)}
+textarea{width:100%;min-height:88px;font:inherit;padding:8px 12px;border:1px solid var(--border-control);border-radius:6px;background:var(--surface);color:var(--ink)}
 .bar{margin:16px 0;background:var(--surface-page);padding:8px 0}
 .js .bar{position:sticky;bottom:0}
 .total{font-weight:600;margin-bottom:8px}

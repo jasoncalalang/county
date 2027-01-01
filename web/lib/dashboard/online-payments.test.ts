@@ -168,10 +168,10 @@ describe("Check now", () => {
     expect(asked).toEqual([["/orders/41/online-payment/check"]]);
   });
 
-  it("says nothing more once the order has no payment that is awaited: the order says it", async () => {
-    for (const now of [order(null), order({ state: "test_paid", amount: 1250, startedAt: "2027-01-01T02:00:00Z" })]) {
-      expect(await of(now)).toEqual({ kind: "asked", order: now, message: null });
-    }
+  it("says that none is awaited any more when it was paid or ended, and leaves a test payment to the order", async () => {
+    expect(await of(order(null))).toEqual({ kind: "asked", order: order(null), message: "No online payment is awaited any more" });
+    const test = order({ state: "test_paid", amount: 1250, startedAt: "2027-01-01T02:00:00Z" });
+    expect(await of(test)).toEqual({ kind: "asked", order: test, message: null });
   });
 
   it.each([

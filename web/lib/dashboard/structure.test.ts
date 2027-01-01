@@ -129,7 +129,7 @@ describe("the money of an order", () => {
     expect(pages.map((page) => page.name)).toContain("app/(dashboard)/resellers/[id]/payments/page.tsx");
   });
 
-  it.each(["credit-button.tsx", "online-payments-section.tsx", "payment-dialog.tsx", "payment-rows.tsx", "reseller-balance.tsx", "void-dialog.tsx"])("%s is short and parses no input", (name) => {
+  it.each(["credit-button.tsx", "online-payment.tsx", "online-payments-section.tsx", "payment-dialog.tsx", "payment-rows.tsx", "reseller-balance.tsx", "void-dialog.tsx"])("%s is short and parses no input", (name) => {
     const text = files.find((file) => file.name === `app/(dashboard)/_components/${name}`)?.text ?? "";
     expect(text).not.toBe("");
     expect(text.trimEnd().split("\n").length).toBeLessThanOrEqual(PAGE_LINE_LIMIT);

@@ -35,6 +35,7 @@ describe("the statement's words", () => {
       ["app", "order", "payment-return", "route.ts"],
       ["app", "order", "[token]", "orders", "[id]", "pay", "route.ts"],
       ["app", "(dashboard)", "_components", "badges.tsx"],
+      ["app", "(dashboard)", "_components", "online-payment.tsx"],
       ["app", "(dashboard)", "_components", "online-payments-section.tsx"],
       ["app", "(dashboard)", "_components", "credit-button.tsx"],
       ["app", "(dashboard)", "_components", "order-actions.tsx"],

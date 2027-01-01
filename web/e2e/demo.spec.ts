@@ -9912,7 +9912,7 @@ const LIVE_KEY = ["sk", "live", "ofTheEndToEndTests"].join("_");
 const PUBLIC_KEY = ["pk", "test", "ofTheEndToEndTests"].join("_");
 
 /** What PayMongo or the stored key is to the fake API from now on. */
-async function online(request: APIRequestContext, data: { down?: boolean; unreadable?: boolean }) {
+async function online(request: APIRequestContext, data: { down?: boolean; unreadable?: boolean; silent?: boolean; channel?: string; minute?: boolean }) {
   expect((await request.post(`${API}/__online`, { data })).status()).toBe(204);
 }
 async function connectAccount(request: APIRequestContext, secretKey = KEY) {
@@ -10072,4 +10072,186 @@ test("phone: online payments on Settings and the dialog to end them fit 390 px",
   await shot(page, "online-payments-phone");
   await disconnect.click();
   await expectDialogFits(page, page.getByRole("dialog", { name: "Disconnect online payments?" }), "Disconnect online payments");
+});
+
+// Paying an order online (plan PI17, C-E2), from the reseller's link and on a page of the fake API that stands for
+// PayMongo's. The order is the ₱1,200.00 one of confirmedOrder.
+
+/** The order's page as its reseller opens it, on a phone with JavaScript off. */
+async function resellerPage(browser: Browser): Promise<Page> {
+  return (await browser.newContext({ javaScriptEnabled: false, viewport: { width: PHONE, height: 844 } })).newPage();
+}
+const payButton = (page: Page) => page.getByRole("button", { name: /^Pay ₱/ });
+
+/** What the reseller does from the order's page to the page they come back to. */
+async function payOnline(page: Page) {
+  await payButton(page).click();
+  await expect(page.getByRole("heading", { name: "A page for PayMongo's" })).toBeVisible();
+  await expect(page.getByText("₱1200.00")).toBeVisible();
+  await page.getByRole("button", { name: "Pay with QR Ph" }).click();
+  await expect(page).toHaveURL(/\/order\/payment-return$/);
+  await expect(page.getByRole("heading", { name: "To see your order, open the link your supplier sent you." })).toBeVisible();
+}
+/** What an opened order says of an online payment. */
+const onlineOf = (page: Page) => page.getByRole("region", { name: "Online payment", exact: true });
+
+test("online payments: with JavaScript off a reseller pays an order, and reads Paid when the link is opened again; its owner sees how it was paid", async ({ browser, baseURL, request }) => {
+  const { link, orderId } = await confirmedOrder(request);
+  const reseller = await resellerPage(browser);
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await expect(reseller.getByRole("heading", { name: /#1/ })).toBeVisible();
+  await expect(payButton(reseller)).toHaveCount(0);
+
+  await connectAccount(request, LIVE_KEY);
+  await reseller.reload();
+  await expect(payButton(reseller)).toHaveText("Pay ₱1,200.00 online");
+  await expect(reseller.getByText("You pay by QR Ph, from GCash, Maya or your bank's app.")).toBeVisible();
+  await expectInView(payButton(reseller), "Pay");
+  await expectFits(reseller, "the order with its button to pay");
+  await shot(reseller, "online-payments-reseller");
+  await payOnline(reseller);
+  await expectFits(reseller, "the page a payer comes back to");
+  await shot(reseller, "online-payments-return");
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await expect(reseller.getByText("Paid", { exact: true })).toBeVisible();
+  await expect(payButton(reseller)).toHaveCount(0);
+  await shot(reseller, "online-payments-reseller-paid");
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByText("Paid", { exact: true }).first()).toBeVisible();
+  const payment = page.getByRole("region", { name: "Payments" }).getByRole("listitem");
+  await expect(payment).toHaveCount(1);
+  await expect(payment).toContainText("₱1,200.00 · Paid online (QR Ph)");
+  await expect(payment).not.toContainText(" by ");
+  await expect(onlineOf(page)).toHaveCount(0);
+
+  // To void it takes nothing back at PayMongo, and the dialog says so.
+  await page.goto(`/resellers/${await resellerIdOf(request, "Aling Rosa")}/payments`);
+  await page.getByRole("button", { name: "Void" }).click();
+  const dialog = page.getByRole("dialog", { name: "Void the payment of ₱1,200.00?" });
+  await expect(dialog).toContainText("This does not refund the money at PayMongo.");
+  await shot(page, "online-payments-void");
+});
+
+test("online payments: of a payment a person recorded, the void dialog says nothing of PayMongo", async ({ browser, baseURL, request }) => {
+  const { orderId } = await confirmedOrder(request);
+  const resellerId = await resellerIdOf(request, "Aling Rosa");
+  await pay(request, resellerId, 1200, [[orderId, 1200]]);
+  const page = await signedIn(browser, baseURL!);
+  const { rows } = await paymentsPage(page, request, resellerId);
+  await rows.getByRole("button", { name: "Void" }).click();
+  const dialog = page.getByRole("dialog", { name: "Void the payment of ₱1,200.00?" });
+  await expect(dialog).toContainText("This cannot be undone.");
+  await expect(dialog).not.toContainText("PayMongo");
+});
+
+test("online payments: while PayMongo is down the order page says so, and ordering works", async ({ browser, request }) => {
+  const { link, orderId } = await confirmedOrder(request);
+  await connectAccount(request, LIVE_KEY);
+  await online(request, { down: true });
+  const reseller = await resellerPage(browser);
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await payButton(reseller).click();
+  await expect(reseller.getByText("Online payment is not available right now")).toBeVisible();
+  await expect(reseller.getByRole("heading", { name: /#1/ })).toBeVisible();
+  await shot(reseller, "online-payments-down");
+
+  await reseller.goto(link);
+  await reseller.getByLabel("Quantity of Longganisa Hamonado").fill("3");
+  await reseller.getByRole("button", { name: "Place order" }).click();
+  await expect(reseller.getByRole("heading", { name: /#2/ })).toBeVisible();
+});
+
+test("online payments: markup in how it was paid is shown as text", async ({ browser, baseURL, request }) => {
+  const { link, orderId } = await confirmedOrder(request);
+  await connectAccount(request, LIVE_KEY);
+  await online(request, { channel: "<b>x</b>" });
+  const reseller = await resellerPage(browser);
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await payOnline(reseller);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders/${orderId}`);
+  const payment = page.getByRole("region", { name: "Payments" }).getByRole("listitem");
+  await expect(payment).toContainText("Paid online (<b>x</b>)");
+  await expect(payment.locator("b")).toHaveCount(0);
+});
+
+test("online payments: with a test key the button says so, nothing is recorded, and the owner's order says what came", async ({ browser, baseURL, request }) => {
+  const { link, orderId } = await confirmedOrder(request);
+  await connectAccount(request);
+  const reseller = await resellerPage(browser);
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await expect(payButton(reseller)).toHaveText("Pay ₱1,200.00 online (test mode: no money moves)");
+  await payOnline(reseller);
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await expect(payButton(reseller)).toBeVisible();
+  await expect(reseller.getByText("Paid", { exact: true })).toHaveCount(0);
+  expect(await paymentsOf(request)).toEqual([]);
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders/${orderId}`);
+  await expect(onlineOf(page)).toContainText(/Test payment of ₱1,200\.00 came, started .+\. No money moved and nothing was recorded\./);
+  await expect(onlineOf(page).getByRole("button")).toHaveCount(0);
+});
+
+test("online payments: a payment that no event told of is awaited on both pages, until staff press Check now", async ({ browser, baseURL, request }) => {
+  const { link, orderId } = await confirmedOrder(request);
+  await connectAccount(request, LIVE_KEY);
+  await online(request, { silent: true });
+  const reseller = await resellerPage(browser);
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await payButton(reseller).click();
+  await expect(reseller.getByRole("heading", { name: "A page for PayMongo's" })).toBeVisible();
+
+  expect((await request.post(`${API}/__role`, { data: { role: "staff" } })).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  const errors = failures(page);
+  await page.goto(`/orders/${orderId}`);
+  const awaited = onlineOf(page);
+  const check = awaited.getByRole("button", { name: "Check now" });
+  const said = awaited.getByRole("status");
+  await expect(awaited).toContainText(/Online payment of ₱1,200\.00 started .+, not confirmed/);
+  await check.click();
+  await expect(said).toHaveText("PayMongo was asked less than a minute ago. Try again shortly.");
+  await expectInView(check, "Check now");
+  await expectFits(page, "an order whose online payment is awaited");
+  await shot(page, "online-payments-awaited");
+
+  await online(request, { minute: true });
+  await check.click();
+  await expect(said).toHaveText("PayMongo was asked just now: not paid yet");
+  await online(request, { minute: true, down: true });
+  await check.click();
+  await expect(said).toHaveText("PayMongo did not answer. Try again.");
+
+  await online(request, { down: false });
+  await reseller.getByRole("button", { name: "Pay with QR Ph" }).click();
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await expect(reseller.getByText("If you have paid, it shows here within a few minutes.")).toBeVisible();
+  await expect(reseller.getByText("Paid", { exact: true })).toHaveCount(0);
+
+  await online(request, { minute: true });
+  await check.click();
+  await expect(said).toHaveText("No online payment is awaited any more");
+  await expect(check).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Payments" }).getByRole("listitem")).toContainText("Paid online (QR Ph)");
+  await expectFits(page, "an order that was paid online");
+  expect(errors).toEqual([]);
+
+  await reseller.reload();
+  await expect(reseller.getByText("Paid", { exact: true })).toBeVisible();
+});
+
+test("online payments: a reseller who opens the order again has it asked for, and reads Paid at once", async ({ browser, request }) => {
+  const { link, orderId } = await confirmedOrder(request);
+  await connectAccount(request, LIVE_KEY);
+  await online(request, { silent: true });
+  const reseller = await resellerPage(browser);
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await payOnline(reseller);
+  await online(request, { minute: true });
+  await reseller.goto(`${link}/orders/${orderId}`);
+  await expect(reseller.getByText("Paid", { exact: true })).toBeVisible();
+  await expect(reseller.getByText("If you have paid")).toHaveCount(0);
 });

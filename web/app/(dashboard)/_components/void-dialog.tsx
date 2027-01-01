@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { PaymentView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
-import { voidPayment, voidReason } from "@/lib/dashboard/payments";
+import { voidNote, voidPayment, voidReason } from "@/lib/dashboard/payments";
 import { formatMoney } from "@/lib/format";
 import { Dialog } from "./dialog";
 import { useShell } from "./shell";
@@ -30,6 +30,7 @@ function Form({ payment, onClose }: { payment: PaymentView; onClose: () => void 
   const [typed, setTyped] = useState("");
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState(false);
+  const note = voidNote(payment);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,6 +48,7 @@ function Form({ payment, onClose }: { payment: PaymentView; onClose: () => void 
   return (
     <form onSubmit={submit} noValidate>
       <p>It stays on this page, struck through, and pays for nothing any more. This cannot be undone.</p>
+      {note && <p>{note}</p>}
       <StockField name="reason" label="Reason" error={errors.reason}>
         {(input) => <input {...input} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />}
       </StockField>

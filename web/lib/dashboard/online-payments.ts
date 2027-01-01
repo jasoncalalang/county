@@ -107,13 +107,19 @@ export const isAwaited = ({ onlinePayment }: Pick<OrderView, "onlinePayment">): 
 /** What a press of "Check now" came to: the order as it then is, and what to say of it. */
 export type PaymentCheck = { kind: "asked"; order: OrderView; message: string | null } | { kind: "refused"; message: string | null };
 
-/** Has PayMongo asked for it. The message says whether it was, unless the order itself does by then. */
+/** What to say of the order once PayMongo was asked. Of a test payment that came, the order itself says it. */
+function answered(order: OrderView): string | null {
+  if (isAwaited(order)) return "PayMongo was asked just now: not paid yet";
+  return order.onlinePayment ? null : "No online payment is awaited any more";
+}
+
+/** Has PayMongo asked for it. The message says what came of it, or why it was not asked. */
 export async function checkNow(api: Pick<Verbs, "post">, { id }: Pick<OrderView, "id">): Promise<PaymentCheck> {
   try {
     const order = await api.post<OrderView>(`/orders/${id}/online-payment/check`);
     // A body that was cut off is read as {}.
     if (!order.id) throw new Error("The answer does not hold the order");
-    return { kind: "asked", order, message: isAwaited(order) ? "PayMongo was asked just now: not paid yet" : null };
+    return { kind: "asked", order, message: answered(order) };
   } catch (error) {
     if (hasStatus(error, 404)) return { kind: "refused", message: NOT_THERE };
     if (hasStatus(error, 401)) return { kind: "refused", message: null };

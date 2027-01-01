@@ -18,9 +18,11 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.CapturedLog;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 import ph.com.ridgewell.county.paymongo.Sessions;
+import ph.com.ridgewell.county.persistence.OnlineLog;
 
 /**
  * Asking PayMongo for a payment whose event did not come, by the link and by a member of the
@@ -246,5 +248,95 @@ class OnlineCheckApiTest {
     }
     assertEquals(List.of(), operations());
     assertEquals(List.of("creating"), column(rosa.fiveHundred(), "state"));
+  }
+
+  // B-C2, T29: PayMongo has one account behind both keys, and the session is in it.
+  @Test
+  @TestSecurity(
+      user = "online-check-key",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-key")})
+  void aCheckAsksWithTheNewKeyForASessionOfTheKeyBefore() throws SQLException {
+    var rosa = shop("online-check-key", OnlineApi.liveKey('c')).rosa();
+    for (long order : List.of(rosa.thousand(), rosa.fiveHundred())) {
+      String session = opened(rosa, order);
+      payMongo.has(
+          session, "\"active\"", Sessions.paid(session, order == rosa.thousand() ? 100_000 : 50_000));
+    }
+    OnlineApi.connect(OnlineApi.liveKey('d')).then().statusCode(200);
+    payMongo.forgetsItsCalls();
+    after(60);
+
+    assertEquals(
+        OnlineApi.notOffered(false), OnlineApi.check(rosa.token(), rosa.thousand()).asString());
+    OnlineApi.checkAsMember(rosa.fiveHundred())
+        .then()
+        .statusCode(200)
+        .body("onlinePayment", nullValue())
+        .body("payments", hasSize(1));
+    assertEquals(
+        List.of(OnlineApi.liveKey('d'), OnlineApi.liveKey('d')),
+        payMongo.calls().stream().map(FakePayMongo.Call::key).toList());
+    for (long order : List.of(rosa.thousand(), rosa.fiveHundred())) {
+      assertEquals(List.of("paid"), column(order, "state"));
+      OnlineEventApi.opened(source, payMongo, order).paid(AT, 100_000).then().statusCode(200);
+    }
+    PaymentApi.page(rosa.id(), "").then().body("items", hasSize(2));
+  }
+
+  // B-C2, T23: each says why, and a reseller is not told.
+  @Test
+  @TestSecurity(
+      user = "online-check-cannot",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-check-cannot")})
+  void aCheckThatTheAccountCannotAnswerChangesNothingAndTellsTheMemberWhy() throws SQLException {
+    var s = shop("online-check-cannot", OnlineApi.liveKey('c'));
+    var rosa = s.rosa();
+    String session = opened(rosa, rosa.thousand());
+    payMongo.has(session, "\"active\"", Sessions.paid(session, 100_000));
+
+    try (var log = new CapturedLog(OnlineLog.class)) {
+      OnlineApi.connect(OnlineApi.liveKey('e')).then().statusCode(200);
+      payMongo.answers(read(session), 404, "{}");
+      cannot(rosa, "PayMongo does not know this payment under the key now stored.", 2);
+
+      OnlineApi.connect(OnlineApi.testKey('c')).then().statusCode(200);
+      cannot(rosa, NOT_IN_THIS_MODE, 0);
+
+      OnlineApi.connect(OnlineApi.liveKey('c')).then().statusCode(200);
+      sql(
+          "UPDATE payment_connection SET key_sealed = 'v1.none.none' WHERE tenant_id = ?"
+              + " AND ended_at IS NULL",
+          s.tenant());
+      cannot(rosa, NOT_IN_THIS_MODE, 0);
+
+      OnlineApi.disconnect().then().statusCode(200);
+      cannot(rosa, NOT_IN_THIS_MODE, 0);
+      assertEquals(List.of(), log.lines());
+    }
+    assertEquals(List.of("open"), column(rosa.thousand(), "state"));
+    PaymentApi.page(rosa.id(), "").then().body("items", hasSize(0));
+  }
+
+  private static final String NOT_IN_THIS_MODE =
+      "Online payments are not connected in this payment's mode, so PayMongo cannot be asked.";
+
+  /** A link's check and then a member's, a minute later; PayMongo is called so often. */
+  private void cannot(PaymentShop.Buyer rosa, String why, int calls) {
+    payMongo.forgetsItsCalls();
+    String offer = OnlineApi.offer(rosa.token(), rosa.thousand()).asString();
+    after(60);
+    assertEquals(offer, OnlineApi.check(rosa.token(), rosa.thousand()).asString(), why);
+    after(120);
+    OnlineApi.checkAsMember(rosa.thousand()).then().statusCode(409).body("detail", is(why));
+    assertEquals(calls, payMongo.calls().size(), why);
+    called = called.plusSeconds(120);
+  }
+
+  private void sql(String sql, Object... args) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, sql, args);
+    }
   }
 }

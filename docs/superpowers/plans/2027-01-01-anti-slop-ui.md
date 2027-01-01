@@ -117,11 +117,13 @@ empty value so the first failure is an assertion.
 | C2 | The main button's ground is `accent`; a row's text action and Sign out are `ink` and underlined; a pressed chip's ground is `ink`; the current link is `ink` over an `accent` line; a checkbox's accent colour is `accent` | e2e | the text action is `accent` |
 | C3 | On an order's page with Pay, the hint starts 8 px or more under the button | e2e | 0 px |
 | P1 | JavaScript off: the facts card of an order, and the reseller's delivery banner and confirmation card, each have the strip (`::before`, 32 by 8 px, `tape`); a card of Orders, Products and Settings, a quote's card on both sides and the reseller's recent orders have none (A4) | e2e | no `::before` content |
+| S4 | A disabled switch with its label and a disabled file input show `not-allowed`, and a disabled button does not answer the pointer; a day of the calendar and a price that can be edited each look different hovered and held down than at rest (found in review) | e2e | a switch and a file input show a pointer, disabled buttons answer it, and a day held down looks as it does hovered |
+| K2 | Tab goes through the bar in the order it is read: the name's row with Sign out, then the links (found in review) | e2e | Sign out comes after the links |
 | X | Existing, unchanged and green through every commit: the token copies are equal (`tokens.test.ts`); 8 KB of CSS and 50 KB a page (`handlers.test.ts`); the escaping tests; "the app bar keeps the business name whole beside every owner link, from 900 px up"; the staff navigation tests; the titles of sign-in and the reseller's pages; `getByText("Loading")` gone after load | | not new |
 
 ## 5. Commit sequence
 
-Eleven cycles. Each `test:` body has the failures; each green commit has a `refactor:` or says none is needed.
+Eleven cycles, and two after the first review. Each `test:` body has the failures; each green commit has a `refactor:` or says none is needed.
 
 1. `docs: plan anti-slop ui` (this file, alone).
 2. `test: the dashboard's links are two rows in two groups, the current one in view` (N1 to N4) →
@@ -139,6 +141,11 @@ Eleven cycles. Each `test:` body has the failures; each green commit has a `refa
 10. `test: the hint under Pay clears the button` (C3) → `fix:`.
 11. `test: the parcel's tape marks an order and its delivery, nothing else` (P1) → `feat:`.
 12. `docs: the UI design says what the anti-slop audit built` (the spec's sections, the playbook row).
+
+After the first review, two more cycles:
+
+13. `test: a disabled control is barred, and a day and a price answer the pointer` (S4) → `fix:`.
+14. `test: Tab goes through the bar as it is read` (K2) → `fix:`.
 
 Checks at the end: the two web checks of `CLAUDE.md`; the real-stack tier if the session has it. No API build.
 

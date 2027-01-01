@@ -13,6 +13,9 @@ public final class NotificationRules {
   /** So many unread are counted: more than these show as no other number. */
   public static final int UNREAD_MOST = 100;
 
+  /** So many events, and then so many emails, one round sees to; the next goes on from there. */
+  public static final int ROUND = 20;
+
   /** What happened. Each was done by the other side: nobody is told of what a member did. */
   public enum Kind implements Wire {
     ORDER_PLACED,

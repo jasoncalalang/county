@@ -17,14 +17,23 @@ describe("the statement's words", () => {
     expect(NOT_FOR_INPUT_TAX).toBe("THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX");
   });
 
-  // Plan PI16, B-W6: nor may a payment, which passes for a receipt more easily.
+  // Plan PI16, B-W6: nor may a payment, which passes for a receipt more easily. Plan PI17, C-W4: nor one that is
+  // made online, to whoever pays it or reads of it. The fakes under e2e and e2e-real are not in the list, as no file
+  // there is: a field of PayMongo's has the word, and a fake has to write it.
   it("is said nowhere to be an invoice, a receipt or official, in the logic or on the pages of money", () => {
     const sources = [
       ["lib", "dashboard", "statement.ts"],
       ["lib", "dashboard", "reports.ts"],
       ["lib", "dashboard", "payments.ts"],
       ["lib", "dashboard", "payment-form.ts"],
+      ["lib", "dashboard", "online-payments.ts"],
       ["lib", "dashboard", "orders.ts"],
+      ["lib", "order-page", "offer.ts"],
+      ["lib", "order-page", "pay.ts"],
+      ["lib", "order-page", "pay-render.ts"],
+      ["lib", "order-page", "render.ts"],
+      ["app", "order", "payment-return", "route.ts"],
+      ["app", "order", "[token]", "orders", "[id]", "pay", "route.ts"],
       ["app", "(dashboard)", "_components", "badges.tsx"],
       ["app", "(dashboard)", "_components", "credit-button.tsx"],
       ["app", "(dashboard)", "_components", "order-actions.tsx"],

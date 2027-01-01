@@ -118,9 +118,14 @@ export interface PaymentSaid {
   voided: string | null;
 }
 
-/** "₱300.00 for order #4, cancelled": the money of an order that was cancelled is credit. */
-function lineSaid({ orderNumber, amount, counted }: PaymentAllocationView, voided: boolean): string {
-  return `${formatMoney(amount)} for order #${orderNumber}${counted || voided ? "" : ", cancelled"}`;
+/**
+ * "₱300.00 for order #4, cancelled": the money of an order that was cancelled is credit. A use of credit says whose it
+ * was and when, because the line stands under a payment that somebody else may have recorded.
+ */
+function lineSaid({ orderNumber, amount, counted, at, byName = null, byRole }: PaymentAllocationView, voided: boolean): string {
+  const cancelled = counted || voided ? "" : ", cancelled";
+  const used = byRole ? `, credit used ${formatLongDateTime(at)} by ${auditActor({ actorName: byName, actorRole: byRole })}` : "";
+  return `${formatMoney(amount)} for order #${orderNumber}${cancelled}${used}`;
 }
 
 export function paymentSaid({ amount, method, paidOn, allocations, unapplied, recordedAt, recordedByName, recordedByRole, voided }: PaymentView): PaymentSaid {

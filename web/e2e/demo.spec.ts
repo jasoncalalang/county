@@ -10632,3 +10632,40 @@ test("labels, column headers, terms and badges are in sentence case, on the dash
   await page.goto(`${link}/orders/${orderId}`);
   await expectSentenceCase({ "the reseller's column header": page.getByRole("columnheader", { name: "Product" }) }, {});
 });
+
+test("green is the main action, the current page and a checked box; what else can be done is ink, underlined", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const { page, nav } = await barWithCount(browser, baseURL!, 1280, "/orders");
+  const drawn = (of: Locator, style: string) => of.evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), style);
+  const INK = "rgb(28, 25, 23)";
+  const GREEN = "rgb(23, 107, 58)";
+  const signOut = page.getByRole("button", { name: "Sign out" });
+  const current = nav.getByRole("link", { name: "Orders, 1 to confirm" });
+  const pressed = page.getByRole("button", { name: /^All/ });
+  await expect(pressed).toHaveAttribute("aria-pressed", "true");
+  const found: Record<string, string> = {
+    "Sign out": await drawn(signOut, "color"),
+    "its line": await drawn(signOut, "text-decoration-line"),
+    "the current link": await drawn(current, "color"),
+    "the line under it": await drawn(current, "border-bottom-color"),
+    "a pressed chip": await drawn(pressed, "background-color"),
+  };
+  await page.goto("/resellers");
+  const inRow = page.getByRole("row").getByRole("button", { name: "Link", exact: true });
+  found["an action in a row"] = await drawn(inRow, "color");
+  found["the line of an action in a row"] = await drawn(inRow, "text-decoration-line");
+  found["the main button"] = await drawn(page.getByRole("button", { name: "Add reseller" }), "background-color");
+  await page.goto("/settings");
+  found["a checkbox"] = await drawn(page.getByRole("group", { name: "Delivery days" }).getByLabel("Mon"), "accent-color");
+  expect(found).toEqual({
+    "Sign out": INK,
+    "its line": "underline",
+    "the current link": INK,
+    "the line under it": GREEN,
+    "a pressed chip": INK,
+    "an action in a row": INK,
+    "the line of an action in a row": "underline",
+    "the main button": GREEN,
+    "a checkbox": GREEN,
+  });
+});

@@ -16,6 +16,15 @@ final class OnlineFixtures {
           + "provider_webhook_id,connected_at,ended_at) VALUES (?,?,false,?,'v1.none.none',"
           + "'hook_fixture',now(),?::timestamptz)";
 
+  /**
+   * A session for an order of a reseller's, by these columns in turn: the business, the reseller, the
+   * order, the connection, the request's key, the amount, the state, PayMongo's id and the payment.
+   */
+  static final String SESSION =
+      "INSERT INTO payment_session(tenant_id,reseller_id,order_id,connection_id,request_key,"
+          + "amount,state,provider_id,payment_id,created_at,called_at) VALUES"
+          + " (?,?,?,?,?,?::numeric,?,?,?::bigint,now(),now())";
+
   /** The connections of a business, oldest first, with every column. */
   static List<Map<String, Object>> connections(Connection c, long tenant) throws SQLException {
     return TestSql.rows(

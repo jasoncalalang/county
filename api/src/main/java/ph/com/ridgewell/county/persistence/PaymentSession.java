@@ -99,16 +99,18 @@ public class PaymentSession extends PanacheEntityBase {
     flush();
   }
 
-  /** What the business is told of this order: its open session, or the last one paid in test mode. */
+  /** What the business is told of this order: its newest session, when open or paid in test mode. */
   static Optional<OrderSession> shown(SalesOrder order) {
     return PaymentSession.<PaymentSession>find(
-            "tenantId = ?1 and orderId = ?2 and (state = ?3 or state = ?4 and paymentId is null)"
-                + " order by id desc",
-            order.tenantId,
-            order.id,
-            SessionState.OPEN.wire(),
-            SessionState.PAID.wire())
+            "tenantId = ?1 and orderId = ?2 order by id desc", order.tenantId, order.id)
         .firstResultOptional()
+        .filter(
+            session ->
+                switch (session.currentState()) {
+                  case OPEN -> true;
+                  case PAID -> session.paymentId == null;
+                  case CREATING, EXPIRED, ABANDONED -> false;
+                })
         .map(
             session ->
                 new OrderSession(

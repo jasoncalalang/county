@@ -296,4 +296,27 @@ class StaffRemovalApiTest {
       assertEquals(before, PaymentApi.stored(c, shop.tenant()));
     }
   }
+
+  // Plan PI17, A-Z1, T3
+  @Test
+  @TestSecurity(
+      user = "removed-online",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "removed-online")})
+  void aRemovedMemberIsNotFoundOnThePayMongoAccount() throws SQLException {
+    long tenant = business("removed-online-owner");
+    member(tenant, "removed-online", null);
+    OnlineApi.status().then().statusCode(403);
+    try (Connection c = source.getConnection()) {
+      assertEquals(1, TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", tenant));
+    }
+    for (var answer :
+        List.of(
+            OnlineApi.status(),
+            OnlineApi.connect(OnlineApi.testKey('r')),
+            OnlineApi.disconnect()))
+      answer.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(
+        0, count("SELECT count(*) AS n FROM payment_connection WHERE tenant_id = ?", tenant));
+  }
 }

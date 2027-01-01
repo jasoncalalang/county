@@ -50,6 +50,7 @@ public class Problems implements ExceptionMapper<Exception> {
           case NOT_FOUND -> 404;
           case CONFLICT -> 409;
           case INVALID -> 422;
+          case UNAVAILABLE -> 503;
         };
     return Problem.response(status, refusal.detail(), refusal.errors());
   }

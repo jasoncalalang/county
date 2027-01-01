@@ -13,7 +13,8 @@ public final class Refusal extends RuntimeException {
     UNAUTHENTICATED,
     NOT_FOUND,
     CONFLICT,
-    INVALID
+    INVALID,
+    UNAVAILABLE
   }
 
   private final Kind kind;
@@ -53,6 +54,11 @@ public final class Refusal extends RuntimeException {
   /** The request is refused as a whole, with no field to blame. */
   public static Refusal invalid(String detail) {
     return new Refusal(Kind.INVALID, detail, Map.of());
+  }
+
+  /** What was asked needs something that is not there now: another company's service, or a setting. */
+  public static Refusal unavailable(String detail) {
+    return new Refusal(Kind.UNAVAILABLE, detail, Map.of());
   }
 
   public Kind kind() {

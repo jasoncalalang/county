@@ -185,6 +185,24 @@ class SecretsTest(unittest.TestCase):
             "POSTGRES_PASSWORD": ("p-secret", "POSTGRES_PASSWORD"),
         }, *sets)
 
+    # Plan PI17, A-H1
+    def test_without_a_payments_secret_the_api_has_no_sealing_key(self):
+        variables = env(container(objects(), "Deployment", "county-api"))
+        self.assertEqual([name for name in variables if name.startswith("COUNTY_SECRETS_KEY")], [])
+
+    def test_the_sealing_keys_come_by_reference_and_the_previous_one_is_optional(self):
+        sets = ("secrets.payments=pay-secret",)
+        docs = objects(*sets)
+        variables = env(container(docs, "Deployment", "county-api"))
+        for variable, optional in (("COUNTY_SECRETS_KEY", {}), ("COUNTY_SECRETS_KEY_PREVIOUS", {"optional": True})):
+            with self.subTest(variable=variable):
+                self.assertNotIn("value", variables[variable])
+                self.assertEqual(
+                    variables[variable]["valueFrom"]["secretKeyRef"],
+                    {"name": "pay-secret", "key": variable, **optional})
+        self.assertEqual([d for d in docs if d["kind"] == "Secret"], [])
+        self.assertEqual(config_map(docs, "county-api"), config_map(objects(), "county-api"))
+
     def test_no_config_map_key_looks_like_a_secret(self):
         docs = [d for d in objects() if d["kind"] == "ConfigMap"]
         self.assertEqual(len(docs), 2)

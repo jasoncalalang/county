@@ -25,13 +25,16 @@ app.kubernetes.io/instance: {{ .root.Release.Name }}
 app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 
-{{/* An environment variable read from a key of an existing Secret. */}}
+{{/* An environment variable read from a key of an existing Secret, which may lack it if `optional`. */}}
 {{- define "county.secretEnv" -}}
 - name: {{ .name }}
   valueFrom:
     secretKeyRef:
       name: {{ .secret }}
       key: {{ .key }}
+      {{- if .optional }}
+      optional: true
+      {{- end }}
 {{- end -}}
 
 {{/* Container security settings shared by api and web. */}}

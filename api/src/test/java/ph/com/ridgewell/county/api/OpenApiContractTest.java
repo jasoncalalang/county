@@ -460,4 +460,32 @@ class OpenApiContractTest {
             java.util.Set.of("path id")),
         taken);
   }
+
+  /** Plan PI17, A-X1, T9: a key goes in once and nothing of it, or of its endpoint, comes out. */
+  @Test
+  void theOnlySecretOfTheContractIsTheKeyAnOwnerSendsAndItIsWriteOnly() {
+    var contract =
+        given()
+            .basePath("")
+            .accept("application/json")
+            .get("/q/openapi")
+            .then()
+            .statusCode(200)
+            .extract()
+            .jsonPath();
+    Map<String, Map<String, Object>> schemas = contract.getMap("components.schemas");
+    var secrets = new java.util.TreeSet<String>();
+    for (var schema : schemas.entrySet())
+      if (schema.getValue().get("properties") instanceof Map<?, ?> properties)
+        for (Object name : properties.keySet())
+          if (name.toString().matches("(?i).*(secret|seal|hook|password|credential).*"))
+            secrets.add(schema.getKey() + "." + name);
+    assertEquals(java.util.Set.of("PayMongoKey.secretKey"), secrets);
+    Map<String, Object> key =
+        contract.getMap("components.schemas.PayMongoKey.properties.secretKey");
+    assertEquals(true, key.get("writeOnly"));
+    assertEquals(
+        java.util.Set.of("available", "state", "connectedAt"),
+        contract.getMap("components.schemas.OnlinePaymentsView.properties").keySet());
+  }
 }

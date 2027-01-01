@@ -50,7 +50,25 @@ class ReportWordingTest {
           "persistence/Receivables.java",
           "api/OwnerPaymentResource.java",
           "api/PaymentInputs.java",
-          "api/PaymentViews.java");
+          "api/PaymentViews.java",
+          // PI17, but for paymongo/PayMongoClient, which has to write names of PayMongo's own.
+          "domain/OnlineRecords.java",
+          "domain/OnlineRules.java",
+          "domain/Secret.java",
+          "persistence/OnlineConnections.java",
+          "persistence/OnlineConnectionStore.java",
+          "persistence/OnlineLog.java",
+          "persistence/PaymentConnection.java",
+          "persistence/SecretBox.java",
+          "persistence/SecretResealing.java",
+          "persistence/SecretRotation.java",
+          "persistence/Tokens.java",
+          "api/OnlineInputs.java",
+          "api/OnlineViews.java",
+          "api/OwnerOnlinePaymentResource.java",
+          "api/SecretDeserializer.java",
+          "paymongo/BoundedBody.java",
+          "paymongo/ProviderFailure.java");
 
   @Test
   void noHeaderOfTheFourFilesSaysInvoiceReceiptOfficialTinOrVat() {

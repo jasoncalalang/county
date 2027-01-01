@@ -38,6 +38,10 @@ spec:
           env:
             {{- include "county.secretEnv" (dict "name" "COUNTY_DB_PASSWORD" "secret" .Values.secrets.postgres "key" "POSTGRES_PASSWORD") | nindent 12 }}
             {{- include "county.secretEnv" (dict "name" "GOOGLE_CLIENT_ID" "secret" .Values.secrets.google "key" "GOOGLE_CLIENT_ID") | nindent 12 }}
+            {{- with .Values.secrets.payments }}
+            {{- include "county.secretEnv" (dict "name" "COUNTY_SECRETS_KEY" "secret" . "key" "COUNTY_SECRETS_KEY") | nindent 12 }}
+            {{- include "county.secretEnv" (dict "name" "COUNTY_SECRETS_KEY_PREVIOUS" "secret" . "key" "COUNTY_SECRETS_KEY_PREVIOUS" "optional" true) | nindent 12 }}
+            {{- end }}
           startupProbe:
             httpGet: {path: /q/health/started, port: 8080}
             periodSeconds: 5

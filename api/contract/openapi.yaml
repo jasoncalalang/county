@@ -56,6 +56,7 @@ components:
           - reseller_mobile
           - supplier_name
           - supplier_contact
+          - online_payments_mode
         from:
           type:
           - string
@@ -114,6 +115,8 @@ components:
           - branch_created
           - branch_updated
           - branch_closed
+          - online_payments_connected
+          - online_payments_disconnected
           - staff_invited
           - staff_invitation_cancelled
           - staff_joined
@@ -963,6 +966,29 @@ components:
           type: integer
           format: int64
           exclusiveMinimum: 0
+    OnlinePaymentsView:
+      description: The business's PayMongo account
+      type: object
+      properties:
+        available:
+          type: boolean
+          description: "False when this deployment cannot keep a key: nothing can\
+            \ be connected"
+        state:
+          type: string
+          description: "With a test key no money moves; unreadable: the stored key\
+            \ was lost, and the owner connects again"
+          enum:
+          - none
+          - test
+          - live
+          - unreadable
+        connectedAt:
+          type:
+          - string
+          - "null"
+          description: Null when there is none
+          format: date-time
     OpenInvitationView:
       type: object
       properties:
@@ -1576,6 +1602,16 @@ components:
           - string
           - "null"
           description: The after value that asks for the next page; null at the end
+    PayMongoKey:
+      type: object
+      required:
+      - secretKey
+      properties:
+        secretKey:
+          type: string
+          maxLength: 200
+          description: The secret key of the business's own PayMongo account
+          writeOnly: true
     Payment:
       type: object
       required:
@@ -7451,6 +7487,66 @@ paths:
         "400":
           description: Bad Request
       summary: Cutoffs
+      security:
+      - SecurityScheme: []
+  /api/settings/online-payments:
+    get:
+      tags:
+      - Owner Resource
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlinePaymentsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Status
+      security:
+      - SecurityScheme: []
+    delete:
+      tags:
+      - Owner Resource
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlinePaymentsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Disconnect
+      security:
+      - SecurityScheme: []
+    put:
+      tags:
+      - Owner Resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PayMongoKey"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlinePaymentsView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+        "400":
+          description: Bad Request
+      summary: Connect
       security:
       - SecurityScheme: []
   /api/settings/order-window:

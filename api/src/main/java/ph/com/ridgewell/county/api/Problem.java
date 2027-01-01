@@ -53,6 +53,7 @@ public final class Problem extends WebApplicationException {
       case 409 -> "Conflict";
       case 415 -> "Unsupported Media Type";
       case 422 -> "Unprocessable Content";
+      case 503 -> "Service Unavailable";
       default -> "Internal Server Error";
     };
   }

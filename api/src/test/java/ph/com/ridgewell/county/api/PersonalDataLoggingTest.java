@@ -9,6 +9,8 @@ import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
 import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,6 +21,7 @@ import java.util.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.paymongo.FakePayMongo;
 
 /**
  * A rejected SQL statement must not put the offending key value into the log: a reseller's mobile
@@ -30,6 +33,7 @@ class PersonalDataLoggingTest {
   private static final String MOBILE = "09171234567";
   private static final String NORMALISED = "639171234567";
 
+  FakePayMongo payMongo;
   @Inject AgroalDataSource dataSource;
 
   private final List<String> captured = new ArrayList<>();
@@ -44,6 +48,7 @@ class PersonalDataLoggingTest {
             String message = String.valueOf(record.getMessage());
             if (record.getParameters() != null)
               message += " " + Arrays.toString(record.getParameters());
+            if (record.getThrown() != null) message += "\n" + printed(record.getThrown());
             synchronized (captured) {
               captured.add(record.getLevel() + " [" + record.getLoggerName() + "] " + message);
             }
@@ -56,6 +61,13 @@ class PersonalDataLoggingTest {
           public void close() {}
         };
     Logger.getLogger("").addHandler(handler);
+  }
+
+  /** As a log prints it: with the message of every cause and every suppressed exception. */
+  private static String printed(Throwable thrown) {
+    var text = new StringWriter();
+    thrown.printStackTrace(new PrintWriter(text, true));
+    return text.toString();
   }
 
   @AfterEach
@@ -263,5 +275,58 @@ class PersonalDataLoggingTest {
               .toList();
     }
     assertEquals(List.of(), leaks, "what is written about a payment reached the log");
+  }
+
+  /** Plan PI17, A-X1, T9: a key and a signing secret, in the log, an answer or the audit log. */
+  @Test
+  @TestSecurity(
+      user = "online-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "online-logs")})
+  void aPayMongoKeyAndItsSigningSecretAreWrittenNowhereAsText() throws Exception {
+    try (Connection c = dataSource.getConnection()) {
+      TestOwners.createBusiness(c, "online-logs");
+    }
+    List<String> said = new ArrayList<>();
+    List<String> signing = new ArrayList<>();
+    String echo = "{\"errors\":[{\"detail\":\"" + OnlineApi.testKey('q') + "\"}]}";
+    payMongo.reset();
+    for (String key : List.of(OnlineApi.testKey('q'), OnlineApi.liveKey('q'))) {
+      said.add(OnlineApi.connect(key).then().statusCode(200).extract().asString());
+      signing.add(payMongo.signingSecret());
+    }
+    String other = OnlineApi.testKey('q') + "q";
+    for (int status : new int[] {401, 500, 200}) {
+      payMongo.answers(status, echo);
+      said.add(
+          OnlineApi.connect(other)
+              .then()
+              .statusCode(status == 401 ? 422 : 503)
+              .extract()
+              .asString());
+    }
+    payMongo.hangsUp();
+    said.add(OnlineApi.connect(other).then().statusCode(503).extract().asString());
+    said.add(OnlineApi.connect("pk_test_" + "q".repeat(24)).then().statusCode(422).extract().asString());
+    said.add(OnlineApi.connect("q".repeat(24)).then().statusCode(422).extract().asString());
+    said.add(OnlineApi.status().asString());
+    said.add(OnlineApi.disconnect().then().statusCode(200).extract().asString());
+    said.add(
+        given().basePath("").get("/api/audit-log").then().statusCode(200).extract().asString());
+    payMongo.reset();
+
+    synchronized (captured) {
+      said.addAll(captured);
+    }
+    assertEquals(
+        List.of(),
+        said.stream()
+            .filter(
+                line ->
+                    line.contains("qqqqqqqq")
+                        || line.contains("whsk_")
+                        || signing.stream().anyMatch(line::contains))
+            .toList(),
+        "a secret was written");
   }
 }

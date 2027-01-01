@@ -173,4 +173,64 @@ class AuditSettingsApiTest {
             "restricted_days 6,7 -> null"),
         changes(entries.get(1)));
   }
+
+  // Plan PI17, A-C3: the mode is all an entry says of an account.
+  @Test
+  @TestSecurity(
+      user = "audit-online",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-online")})
+  void connectingAPayMongoAccountRecordsItsModeAndNothingElse() throws SQLException {
+    long tenant = business("audit-online");
+    clock.pin(AT);
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    var entries = entries(tenant);
+    assertEquals(1, entries.size());
+    var entry = entries.getFirst();
+    assertEquals("online_payments_connected", entry.get("action"));
+    assertEquals(owner(tenant), AuditRows.id(entry, "actor_user_id"));
+    assertEquals(AT, AuditCatalogApiTest.at(entry));
+    assertEquals(List.of("online_payments_mode null -> test"), changes(entry));
+  }
+
+  // Plan PI17, A-C3
+  @Test
+  @TestSecurity(
+      user = "audit-online-replaced",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-online-replaced")})
+  void replacingAPayMongoAccountRecordsTheModeBeforeAndAfter() throws SQLException {
+    long tenant = business("audit-online-replaced");
+    clock.pin(AT);
+    OnlineApi.connect(OnlineApi.testKey('a')).then().statusCode(200);
+    OnlineApi.connect(OnlineApi.liveKey('b')).then().statusCode(200);
+    var entries = entries(tenant);
+    assertEquals(2, entries.size());
+    assertEquals("online_payments_connected", entries.getLast().get("action"));
+    assertEquals(
+        List.of("online_payments_mode test -> live"), changes(entries.getLast()));
+  }
+
+  // Plan PI17, A-C3
+  @Test
+  @TestSecurity(
+      user = "audit-online-gone",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-online-gone")})
+  void disconnectingAPayMongoAccountIsRecordedOnceAndOnlyWhenThereIsOne() throws SQLException {
+    long tenant = business("audit-online-gone");
+    clock.pin(AT);
+    OnlineApi.disconnect().then().statusCode(200);
+    assertEquals(List.of(), entries(tenant));
+    OnlineApi.connect(OnlineApi.liveKey('a')).then().statusCode(200);
+    OnlineApi.disconnect().then().statusCode(200);
+    OnlineApi.disconnect().then().statusCode(200);
+    var entries = entries(tenant);
+    assertEquals(2, entries.size());
+    var entry = entries.getLast();
+    assertEquals("online_payments_disconnected", entry.get("action"));
+    assertEquals(owner(tenant), AuditRows.id(entry, "actor_user_id"));
+    assertEquals(AT, AuditCatalogApiTest.at(entry));
+    assertEquals(List.of("online_payments_mode live -> null"), changes(entry));
+  }
 }

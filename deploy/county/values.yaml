@@ -36,3 +36,5 @@ secrets:
   google: county-google
   postgres: county-postgres
   web: county-web
+  # What seals the PayMongo keys of a business (ADR 0027). Empty: online payments are not offered.
+  payments: ""

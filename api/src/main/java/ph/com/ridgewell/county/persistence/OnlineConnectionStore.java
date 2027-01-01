@@ -1,0 +1,142 @@
+package ph.com.ridgewell.county.persistence;
+
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import ph.com.ridgewell.county.domain.Audit;
+import ph.com.ridgewell.county.domain.AuditChanges;
+import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.OnlineRecords.Connection;
+import ph.com.ridgewell.county.domain.OnlineRecords.ConnectionState;
+import ph.com.ridgewell.county.domain.OnlineRules.Mode;
+import ph.com.ridgewell.county.domain.Secret;
+import ph.com.ridgewell.county.paymongo.PayMongoClient.Webhook;
+import ph.com.ridgewell.county.persistence.SecretBox.Purpose;
+
+/**
+ * Reads a business's {@link PaymentConnection}, and stores and ends it under the business, for
+ * writing (ADR 0027, 12), as a save of the settings is. Nothing here calls PayMongo.
+ */
+@ApplicationScoped
+public class OnlineConnectionStore {
+  @Inject AuditLog auditLog;
+  @Inject SecretBox box;
+  @Inject Clock clock;
+  @Inject Tenants tenants;
+
+  /** A PayMongo account as it was connected: its key, and the endpoint registered with it. */
+  record Account(String hook, Mode mode, Secret key, Webhook endpoint) {}
+
+  private record Secrets(Secret key, Secret webhook) {}
+
+  @Transactional
+  Connection status(Caller caller) {
+    return PaymentConnection.current(caller.tenantId())
+        .map(this::connection)
+        .orElseGet(this::none);
+  }
+
+  /** The connection this very key made, when nothing of it is lost. */
+  @Transactional
+  Optional<Connection> of(Caller caller, Secret key) {
+    return PaymentConnection.current(caller.tenantId())
+        .filter(stored -> opened(stored).map(Secrets::key).equals(Optional.of(key)))
+        .map(this::connection);
+  }
+
+  /**
+   * Keeps the account, its two secrets sealed, in the place of the one before, if any, and records
+   * it.
+   */
+  @Transactional
+  Connection connected(Caller caller, Account account) {
+    tenants.locked(caller);
+    var now = Times.now(clock);
+    var before = ended(caller, now);
+    var connection = stored(caller, account, now);
+    record(
+        caller,
+        now,
+        Audit.Action.ONLINE_PAYMENTS_CONNECTED,
+        AuditChanges.onlinePayments(before.orElse(null), account.mode()));
+    return connection(connection);
+  }
+
+  /** Ends the account there is and records it; with none there is nothing to record. */
+  @Transactional
+  Connection disconnected(Caller caller) {
+    tenants.locked(caller);
+    var now = Times.now(clock);
+    ended(caller, now)
+        .ifPresent(
+            before ->
+                record(
+                    caller,
+                    now,
+                    Audit.Action.ONLINE_PAYMENTS_DISCONNECTED,
+                    AuditChanges.onlinePayments(before, null)));
+    return none();
+  }
+
+  private void record(Caller caller, Instant now, Audit.Action action, List<Audit.Change> changes) {
+    auditLog.record(caller, now, action, Audit.Target.business(), changes);
+  }
+
+  /** Ends the connection there is, if any, and erases its key; the mode it had. */
+  private static Optional<Mode> ended(Caller caller, Instant now) {
+    var current = PaymentConnection.current(caller.tenantId());
+    current.ifPresent(
+        connection -> {
+          connection.endedAt = now;
+          connection.keySealed = null;
+          // Before the next is stored: a business has one that is not ended, at every moment.
+          PaymentConnection.flush();
+        });
+    return current.map(OnlineConnectionStore::mode);
+  }
+
+  private PaymentConnection stored(Caller caller, Account account, Instant now) {
+    var connection = new PaymentConnection();
+    connection.tenantId = caller.tenantId();
+    connection.hook = account.hook();
+    connection.live = account.mode() == Mode.LIVE;
+    connection.keySealed = box.seal(account.key(), connection.place(Purpose.KEY));
+    connection.webhookSealed =
+        box.seal(account.endpoint().secret(), connection.place(Purpose.WEBHOOK));
+    connection.providerWebhookId = account.endpoint().id();
+    connection.connectedAt = now;
+    connection.persistAndFlush();
+    return connection;
+  }
+
+  private Connection none() {
+    return new Connection(box.available(), ConnectionState.NONE, null);
+  }
+
+  private Connection connection(PaymentConnection stored) {
+    return new Connection(box.available(), state(stored), stored.connectedAt);
+  }
+
+  private ConnectionState state(PaymentConnection stored) {
+    return opened(stored).isPresent()
+        ? ConnectionState.of(mode(stored))
+        : ConnectionState.UNREADABLE;
+  }
+
+  /** The two secrets of a connection that is not ended, or nothing when either does not open. */
+  private Optional<Secrets> opened(PaymentConnection stored) {
+    return box.open(stored.keySealed, stored.place(Purpose.KEY))
+        .flatMap(
+            key ->
+                box.open(stored.webhookSealed, stored.place(Purpose.WEBHOOK))
+                    .map(webhook -> new Secrets(key, webhook)));
+  }
+
+  private static Mode mode(PaymentConnection stored) {
+    return stored.live ? Mode.LIVE : Mode.TEST;
+  }
+}

@@ -56,6 +56,11 @@ public class OnlineConnectionStore {
                     .map(secrets -> new Current(stored.id, mode(stored), secrets.key())));
   }
 
+  /** Whether money moves in the account of a connection, also once it has ended. */
+  Mode mode(long id) {
+    return mode(PaymentConnection.<PaymentConnection>findById(id));
+  }
+
   /** Where the events with this hook are for, also once the connection has ended. */
   @Transactional
   Optional<Endpoint> endpoint(String hook) {

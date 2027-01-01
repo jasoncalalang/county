@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.OnlineRules;
+import ph.com.ridgewell.county.domain.OnlineRules.Mode;
 import ph.com.ridgewell.county.domain.OnlineRules.SessionState;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Secret;
@@ -39,8 +40,11 @@ public class OnlineSessionStore {
     record Make(long id, Secret key, UUID requestKey, long orderNumber, BigDecimal amount)
         implements Next {}
 
-    /** Has PayMongo close it, because it is not for what the order owes now. */
-    record Expire(long id, Secret key, String providerId) implements Next {}
+    /**
+     * Has PayMongo close it, because it is not for what the order owes now, or not of the key in use.
+     * One without money, and of another key, is given up when PayMongo does not know it.
+     */
+    record Expire(long id, Secret key, String providerId, boolean mayBeUnknown) implements Next {}
   }
 
   /** What is to be done for the order of a link, with a session stored when it has none. */
@@ -53,7 +57,7 @@ public class OnlineSessionStore {
     var account =
         connections
             .current(order.tenantId)
-            .orElseThrow(() -> Refusal.conflict("Online payment is not available"));
+            .orElseThrow(OnlineSessionStore::noAccount);
     var now = Times.now(clock);
     var live = PaymentSession.live(order);
     if (live.isEmpty()) return begun(order, account, now);
@@ -63,14 +67,26 @@ public class OnlineSessionStore {
         : ofBeingMade(session, order, account, now);
   }
 
-  /** Its address, unless the order owes another amount by now and nobody just began to expire it. */
+  /**
+   * Its address, when it is of the account in use and for what the order owes now. Any other is
+   * expired first, with the key in use: a key made again is of the same account. A key of the other
+   * mode cannot ask for it, and it is given up only when no money can come of it.
+   */
   private Next ofOpen(PaymentSession session, SalesOrder order, Current account, Instant now) {
-    if (session.amount.compareTo(receivables.of(order).due()) == 0)
+    boolean ofAnother = session.connectionId != account.id();
+    if (!ofAnother && session.amount.compareTo(receivables.of(order).due()) == 0)
       return new Next.HandOut(session.checkoutUrl);
+    var mode = connections.mode(session.connectionId);
+    if (mode != account.mode()) {
+      if (mode == Mode.LIVE) throw noAccount();
+      session.close(SessionState.ABANDONED, now);
+      return begun(order, account, now);
+    }
     if (session.expiryCalledAt != null
         && session.expiryCalledAt.isAfter(now.minus(OnlineRules.EXPIRY_WAIT))) throw notNow();
     session.expiryCalledAt = now;
-    return new Next.Expire(session.id, account.key(), session.providerId);
+    return new Next.Expire(
+        session.id, account.key(), session.providerId, ofAnother && mode == Mode.TEST);
   }
 
   /** The request again, unless PayMongo was just asked or nobody would know the answer. */
@@ -105,9 +121,18 @@ public class OnlineSessionStore {
   /** PayMongo closed it, so that nobody can pay it any more. */
   @Transactional
   void expired(long id) {
+    closed(id, SessionState.EXPIRED);
+  }
+
+  /** PayMongo does not know it, and no money can come of it. */
+  @Transactional
+  void abandoned(long id) {
+    closed(id, SessionState.ABANDONED);
+  }
+
+  private void closed(long id, SessionState state) {
     var session = PaymentSession.held(id);
-    if (session.currentState() == SessionState.OPEN)
-      session.close(SessionState.EXPIRED, Times.now(clock));
+    if (session.currentState() == SessionState.OPEN) session.close(state, Times.now(clock));
   }
 
   /**
@@ -144,6 +169,10 @@ public class OnlineSessionStore {
   private static Optional<PaymentSession> beingMade(long id) {
     return Optional.of(PaymentSession.held(id))
         .filter(session -> session.currentState() == SessionState.CREATING);
+  }
+
+  private static Refusal noAccount() {
+    return Refusal.conflict("Online payment is not available");
   }
 
   static Refusal notNow() {

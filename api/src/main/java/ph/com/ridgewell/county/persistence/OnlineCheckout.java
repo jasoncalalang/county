@@ -69,28 +69,30 @@ public class OnlineCheckout {
    * person, and the session stays as it is.
    */
   private void expire(Next.Expire session) {
-    var reading = expiredOrRead(session);
+    try {
+      release(session.id(), expiredOrRead(session.key(), session.providerId()));
+    } catch (ProviderFailure e) {
+      if (e.kind() == Kind.UNKNOWN && session.mayBeUnknown()) {
+        sessions.abandoned(session.id());
+        return;
+      }
+      if (e.kind() == Kind.REFUSED || e.kind() == Kind.UNKNOWN) log.session(e.kind(), session.id());
+      throw OnlineSessionStore.notNow();
+    }
+  }
+
+  private void release(long id, Reading reading) {
     switch (reading.kind()) {
-      case EXPIRED -> sessions.expired(session.id());
+      case EXPIRED -> sessions.expired(id);
       case PAID -> {
-        arrivals.arrived(session.id(), reading.arrival());
+        arrivals.arrived(id, reading.arrival());
         throw Refusal.conflict("This order was just paid");
       }
       case ACTIVE -> throw OnlineSessionStore.inProgress();
       case NOT_UNDERSTOOD -> {
-        log.session(reading.kind(), session.id());
+        log.session(reading.kind(), id);
         throw OnlineSessionStore.notNow();
       }
-    }
-  }
-
-  /** What PayMongo says of the session once it was asked to expire it. */
-  private Reading expiredOrRead(Next.Expire session) {
-    try {
-      return expiredOrRead(session.key(), session.providerId());
-    } catch (ProviderFailure e) {
-      if (e.kind() == Kind.REFUSED || e.kind() == Kind.UNKNOWN) log.session(e.kind(), session.id());
-      throw OnlineSessionStore.notNow();
     }
   }
 

@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.NotificationRules;
 import ph.com.ridgewell.county.mail.Mailbox;
@@ -35,10 +36,11 @@ public class EmailFanOut {
   }
 
   private static Optional<Notification> oldest() {
-    return Notification.getEntityManager()
-        .createNativeQuery(OLDEST, Notification.class)
-        .getResultStream()
-        .findFirst();
+    List<?> rows =
+        Notification.getEntityManager()
+            .createNativeQuery(OLDEST, Notification.class)
+            .getResultList();
+    return rows.stream().map(Notification.class::cast).findFirst();
   }
 
   private void seeTo(Notification event, Instant now) {

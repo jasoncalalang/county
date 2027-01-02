@@ -19,6 +19,7 @@ import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.persistence.Invitations;
+import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
 /**
  * Removing a staff member also withdraws the invitations of the business still open for the address
@@ -324,5 +325,27 @@ class StaffRemovalApiTest {
       answer.then().statusCode(404).body("detail", is("Not found"));
     assertEquals(
         0, count("SELECT count(*) AS n FROM payment_connection WHERE tenant_id = ?", tenant));
+  }
+
+  // Plan PI19, C-Z1, T12
+  @Test
+  @TestSecurity(
+      user = "removed-sms",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "removed-sms")})
+  void aRemovedMemberIsNotFoundOnTheSemaphoreAccount() throws SQLException {
+    PaymentShop shop;
+    try (Connection c = source.getConnection()) {
+      shop = PaymentShop.make(c, "removed-sms-owner");
+    }
+    long tenant = shop.tenant();
+    member(tenant, "removed-sms", null);
+    SmsApi.status().then().statusCode(403);
+    try (Connection c = source.getConnection()) {
+      assertEquals(1, TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", tenant));
+    }
+    for (var answer : List.of(SmsApi.status(), SmsApi.connect(FakeSemaphore.key('r'))))
+      answer.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(0, count("SELECT count(*) AS n FROM sms_connection WHERE tenant_id = ?", tenant));
   }
 }

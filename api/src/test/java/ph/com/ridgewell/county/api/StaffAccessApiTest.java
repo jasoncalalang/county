@@ -25,6 +25,7 @@ import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.persistence.NotificationMarks;
 import ph.com.ridgewell.county.persistence.NotificationSettings;
+import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
 /**
  * Who may call what, over the whole contract: every operation is tried as each kind of caller, and
@@ -287,6 +288,8 @@ class StaffAccessApiTest {
               "payment_allocation",
               "payment_void",
               "payment_connection",
+              "sms_connection",
+              "sms_message",
               "notification",
               "notification_read",
               "notification_setting",
@@ -1787,6 +1790,28 @@ class StaffAccessApiTest {
       for (String body : List.of(OnlineApi.body(OnlineApi.testKey('s')), "{}", "not JSON"))
         refusedAsOwnerOnly(OnlineApi.send(body));
       refusedAsOwnerOnly(OnlineApi.disconnect());
+      assertEquals(before, everythingOf(w));
+    }
+  }
+
+  // Plan PI19, C-Z1, T10
+  @Test
+  @TestSecurity(
+      user = "access-staff-sms",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-sms")})
+  void staffAreRefusedTheSemaphoreAccountAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-sms-owner", "access-staff-sms");
+    for (boolean connected : List.of(false, true)) {
+      if (connected)
+        try (Connection c = source.getConnection()) {
+          TestSql.execute(
+              c, SmsFixtures.CONNECTION, w.tenant, "staff".repeat(4) + "ab", "v1.none.none", null);
+        }
+      String before = everythingOf(w);
+      refusedAsOwnerOnly(SmsApi.status());
+      for (String body : List.of(SmsApi.body(FakeSemaphore.key('s')), "{}", "not JSON"))
+        refusedAsOwnerOnly(SmsApi.send(body));
       assertEquals(before, everythingOf(w));
     }
   }

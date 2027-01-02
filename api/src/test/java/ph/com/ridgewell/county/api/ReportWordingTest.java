@@ -99,21 +99,30 @@ class ReportWordingTest {
           "api/NotificationInputs.java",
           "api/NotificationViews.java",
           "api/OwnerNotificationResource.java",
+          "domain/SmsRecords.java",
+          "domain/SmsRules.java",
+          "domain/SmsText.java",
+          "persistence/SmsConnection.java",
+          "persistence/SmsConnectionStore.java",
+          "persistence/SmsConnections.java",
+          "api/OwnerSmsResource.java",
+          "api/SmsInputs.java",
+          "api/SmsViews.java",
           "mail/Mailbox.java",
           "outbound/BoundedBody.java",
           "paymongo/PayMongoJson.java",
           "paymongo/PayMongoSignature.java",
           "paymongo/ProviderFailure.java");
 
-  /** Plan PI17, B-X2: a new one cannot be left out without a word. */
+  /** Plan PI17, B-X2, and PI19, 3.7: a new one cannot be left out without a word. */
   @Test
-  void everySourceOfOnlinePaymentsIsAmongThemButTheOneThatWritesPayMongosNames()
+  void everySourceOfOnlinePaymentsAndOfTextsIsAmongThemButTheOneThatWritesPayMongosNames()
       throws IOException {
     List<String> missing = new ArrayList<>();
     try (var files = Files.walk(BASE)) {
       for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
         String source = BASE.relativize(file).toString().replace('\\', '/');
-        if (source.matches("paymongo/.*|.*/[A-Za-z]*(Online|Payment|Secret)[A-Za-z]*\\.java")
+        if (source.matches("paymongo/.*|.*/[A-Za-z]*(Online|Payment|Secret|Sms)[A-Za-z]*\\.java")
             && !SOURCES.contains(source)) missing.add(source);
       }
     }

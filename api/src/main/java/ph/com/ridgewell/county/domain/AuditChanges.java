@@ -212,6 +212,11 @@ public final class AuditChanges {
         new Audit.Change(Audit.Field.ONLINE_PAYMENTS_MODE, text(before), text(after)));
   }
 
+  /** The sender name that texts had and have; null is none of the business's own. */
+  public static List<Audit.Change> smsSenderName(String before, String after) {
+    throw new UnsupportedOperationException();
+  }
+
   private static String text(OnlineRules.Mode mode) {
     return mode == null ? null : mode.wire();
   }

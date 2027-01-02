@@ -36,7 +36,9 @@ public class SecretBox {
   /** What a sealed value is for. */
   public enum Purpose {
     KEY,
-    WEBHOOK
+    WEBHOOK,
+    /** The key of a Semaphore account. */
+    SMS
   }
 
   /** Where a sealed value belongs: it opens nowhere else. */

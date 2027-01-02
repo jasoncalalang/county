@@ -83,6 +83,7 @@ public final class Audit {
     BRANCH_CLOSED(Area.SETTINGS, Kind.BRANCH),
     ONLINE_PAYMENTS_CONNECTED(Area.SETTINGS, Kind.BUSINESS),
     ONLINE_PAYMENTS_DISCONNECTED(Area.SETTINGS, Kind.BUSINESS),
+    SMS_CONNECTED(Area.SETTINGS, Kind.BUSINESS),
     STAFF_INVITED(Area.STAFF, Kind.INVITATION),
     STAFF_INVITATION_CANCELLED(Area.STAFF, Kind.INVITATION),
     STAFF_JOINED(Area.STAFF, Kind.INVITATION),
@@ -167,7 +168,9 @@ public final class Audit {
      */
     SUPPLIER_CONTACT,
     /** What kind of PayMongo account is connected, {@code test} or {@code live}, and never its key. */
-    ONLINE_PAYMENTS_MODE;
+    ONLINE_PAYMENTS_MODE,
+    /** The sender name that texts to resellers carry, null for the account's own; never the key. */
+    SMS_SENDER_NAME;
 
     private static final Set<Field> WITHOUT_VALUE =
         EnumSet.of(

@@ -245,7 +245,9 @@ class ResourceStructureTest {
                 operation.matches(
                     "[A-Z]+ (settings/online-payments|orders/\\{id}/online-payment/check)"));
     // And the notifications, which PI19 added after that.
-    before.keySet().removeIf(operation -> operation.matches("[A-Z]+ notifications(/.*)?"));
+    before
+        .keySet()
+        .removeIf(operation -> operation.matches("[A-Z]+ (notifications(/.*)?|settings/sms)"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -305,6 +307,7 @@ class ResourceStructureTest {
     areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings/delivery-calendar", "OwnerDeliveryCalendarResource");
     areas.put("settings/online-payments", "OwnerOnlinePaymentResource");
+    areas.put("settings/sms", "OwnerSmsResource");
     areas.put("settings", "OwnerResource");
     areas.put("staff", "OwnerStaffResource");
     areas.put("invitations", "InvitationResource");
@@ -616,7 +619,16 @@ class ResourceStructureTest {
   @Test
   void soManyOperationsAreForEveryMemberAndSoManyForTheOwner() {
     assertEquals(60, count(AccessTable.LEVELS, Access.MEMBER));
-    assertEquals(65, count(AccessTable.LEVELS, Access.OWNER));
+    assertEquals(67, count(AccessTable.LEVELS, Access.OWNER));
+  }
+
+  /** Plan PI19, 3.5: {@link AccessTable} has the level of each. */
+  @Test
+  void theTextsAreOnlyInTheirOwnAuthenticatedResource() {
+    assertEquals(
+        Set.of("GET settings/sms", "PUT settings/sms"), operations("OwnerSmsResource"));
+    Class<?> resource = load(API + "OwnerSmsResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
   /** Plan PI17, 3.6. */

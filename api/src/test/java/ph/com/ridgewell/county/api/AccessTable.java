@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
 /**
  * ADR 0022's table of who may call what, pinned: one row for every operation outside a reseller's
@@ -155,7 +156,9 @@ final class AccessTable {
           "POST payments/{id}/void",
           "GET settings/online-payments",
           "PUT settings/online-payments",
-          "DELETE settings/online-payments"
+          "DELETE settings/online-payments",
+          "GET settings/sms",
+          "PUT settings/sms"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }
@@ -193,6 +196,7 @@ final class AccessTable {
     return switch (operation) {
       case "POST tenants", "PUT settings" -> business;
       case "PUT settings/online-payments" -> OnlineApi.body(OnlineApi.testKey('w'));
+      case "PUT settings/sms" -> SmsApi.body(FakeSemaphore.key('w'), "WALK");
       case "POST notifications/read" -> "{\"upTo\":1}";
       case "PUT notifications/settings" -> "{\"email\":true}";
       case "PUT settings/order-window" -> "{\"restrictedDays\":[]}";

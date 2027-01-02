@@ -530,4 +530,16 @@ class AuditChangesTest {
         List.of(new Change(mode, "live", null)),
         AuditChanges.onlinePayments(OnlineRules.Mode.LIVE, null));
   }
+
+  // Plan PI19, C-C1
+  @Test
+  void aSemaphoreAccountIsRecordedByItsSenderNameWhenThatChanges() {
+    var name = Field.SMS_SENDER_NAME;
+    assertEquals(List.of(new Change(name, null, "ROSA")), AuditChanges.smsSenderName(null, "ROSA"));
+    assertEquals(
+        List.of(new Change(name, "ROSA", "NENA")), AuditChanges.smsSenderName("ROSA", "NENA"));
+    assertEquals(List.of(new Change(name, "ROSA", null)), AuditChanges.smsSenderName("ROSA", null));
+    assertEquals(List.of(), AuditChanges.smsSenderName("ROSA", "ROSA"));
+    assertEquals(List.of(), AuditChanges.smsSenderName(null, null));
+  }
 }

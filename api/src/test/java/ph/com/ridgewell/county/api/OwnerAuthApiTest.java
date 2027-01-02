@@ -80,6 +80,8 @@ class OwnerAuthApiTest {
           "get /api/settings/online-payments",
           "put /api/settings/online-payments",
           "delete /api/settings/online-payments",
+          "get /api/settings/sms",
+          "put /api/settings/sms",
           "get /api/staff",
           "post /api/staff/invitations",
           "delete /api/staff/invitations/{id}",

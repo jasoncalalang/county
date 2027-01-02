@@ -64,11 +64,12 @@ public class PaymentConnection extends PanacheEntityBase {
     return list("tenantId", tenantId);
   }
 
-  /** The sealed value for this purpose; null for the key of an ended connection. */
+  /** The sealed value for this purpose; null for the key of an ended connection, and for no value. */
   String sealed(SecretBox.Purpose purpose) {
     return switch (purpose) {
       case KEY -> keySealed;
       case WEBHOOK -> webhookSealed;
+      case SMS -> null;
     };
   }
 
@@ -76,6 +77,7 @@ public class PaymentConnection extends PanacheEntityBase {
     switch (purpose) {
       case KEY -> keySealed = value;
       case WEBHOOK -> webhookSealed = value;
+      case SMS -> throw new IllegalArgumentException("A PayMongo account has no such value");
     }
   }
 

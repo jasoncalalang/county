@@ -11551,6 +11551,37 @@ test("texts: the owner replaces the key and goes back to the account's own name,
   await expect(section.getByRole("heading", { name: "Text messages" }), "the button that asked is gone").toBeFocused();
 });
 
+test("texts: who leaves the question while Disconnect is saved has the keyboard at the heading, or where they went", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const { section, status, sender, disconnect } = textsSection(page);
+  const dialog = page.getByRole("dialog", { name: "Disconnect text messages?", exact: true });
+  /** Disconnects, and leaves the question with Escape before the answer. */
+  async function leave() {
+    await connectTexts(request);
+    await page.reload();
+    const release = await holdAnswer(page, "DELETE", SMS_SETTINGS);
+    await disconnect.click();
+    await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    return release;
+  }
+
+  const first = await leave();
+  await expect(disconnect).toBeFocused();
+  first();
+  await expect(status).toHaveText(NO_ACCOUNT);
+  await expect(section.getByRole("heading", { name: "Text messages" }), "the button that asked is gone").toBeFocused();
+
+  const second = await leave();
+  await sender.focus();
+  second();
+  await expect(status).toHaveText(NO_ACCOUNT);
+  await expect(sender, "where the owner went meanwhile").toBeFocused();
+});
+
 test("texts: a key that was typed, and what was said of one, are gone when the page is left", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, CALENDAR_SEED);
   const page = await signedIn(browser, baseURL!);

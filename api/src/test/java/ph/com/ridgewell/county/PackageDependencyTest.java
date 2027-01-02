@@ -68,6 +68,16 @@ class PackageDependencyTest {
     assertEquals(List.of(), hits(BASE.resolve("api"), payMongo));
   }
 
+  // Plan PI19, 3.5: what every client of another company's service uses, and nothing of county's.
+  @Test
+  void outboundKnowsNothingOfCountyAndHasTheBoundOnAnAnswer() throws IOException {
+    Path outbound = BASE.resolve("outbound");
+    assertTrue(Files.exists(outbound.resolve("BoundedBody.java")), "outbound has no BoundedBody");
+    assertEquals(
+        List.of(),
+        hits(outbound, Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.(?!outbound;)")));
+  }
+
   // Plan PI19, B-X1
   @Test
   void mailKnowsOnlyTheDomainOnlyTheServicesKnowItAndOnlyTwoOfItKnowTheMailer()

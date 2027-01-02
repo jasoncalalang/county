@@ -100,7 +100,7 @@ class ReportWordingTest {
           "api/NotificationViews.java",
           "api/OwnerNotificationResource.java",
           "mail/Mailbox.java",
-          "paymongo/BoundedBody.java",
+          "outbound/BoundedBody.java",
           "paymongo/PayMongoJson.java",
           "paymongo/PayMongoSignature.java",
           "paymongo/ProviderFailure.java");

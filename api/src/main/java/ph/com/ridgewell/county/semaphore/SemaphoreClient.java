@@ -26,6 +26,7 @@ import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.domain.SmsRules;
 import ph.com.ridgewell.county.domain.SmsRules.State;
 import ph.com.ridgewell.county.outbound.BoundedBody;
+import ph.com.ridgewell.county.semaphore.SemaphoreFailure.Kind;
 
 /**
  * The calls to Semaphore (ADR 0028), each with the key of the business it is for. The address is the
@@ -36,7 +37,7 @@ import ph.com.ridgewell.county.outbound.BoundedBody;
 public class SemaphoreClient {
   private static final Duration CONNECT = Duration.ofSeconds(3);
 
-  /** What Semaphore calls a text, for county to keep. */
+  /** What Semaphore calls a text or an account. */
   private static final Pattern ID = Pattern.compile("[0-9]{1,40}");
 
   private static final Receipt UNKNOWN = new Receipt(State.UNKNOWN, null);
@@ -94,9 +95,26 @@ public class SemaphoreClient {
         .orElse(UNKNOWN);
   }
 
-  /** Has Semaphore say that it knows an account of this key, or throws {@link SemaphoreFailure}. */
+  /**
+   * Has Semaphore say that it knows an account of this key, or throws {@link SemaphoreFailure}. The
+   * one call with the key in its address: Semaphore takes it nowhere else here.
+   */
   public void account(Secret key) {
-    throw new UnsupportedOperationException();
+    var answer =
+        answer(
+                HttpRequest.newBuilder(
+                        URI.create(api + "/api/v4/account?" + form(Map.of("apikey", key.reveal()))))
+                    .GET()
+                    .build())
+            .orElseThrow(() -> new SemaphoreFailure(Kind.UNAVAILABLE));
+    switch (answer.statusCode()) {
+      case 200 -> {
+        if (!ID.matcher(json(answer).path("account_id").asText()).matches())
+          throw new SemaphoreFailure(Kind.KEY_REFUSED);
+      }
+      case 401, 403 -> throw new SemaphoreFailure(Kind.KEY_REFUSED);
+      default -> throw new SemaphoreFailure(Kind.UNAVAILABLE);
+    }
   }
 
   /** What Semaphore says of the one text it was asked for. */

@@ -11582,6 +11582,33 @@ test("texts: who leaves the question while Disconnect is saved has the keyboard 
   await expect(sender, "where the owner went meanwhile").toBeFocused();
 });
 
+test("texts: who leaves the form while Connect is saved stays where they went, refused or saved", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const { section, status, key, connect } = textsSection(page);
+  const elsewhere = section.getByRole("link", { name: "See the list of texts", exact: true });
+  /** Presses Connect, and goes to the link under the form before the answer. */
+  async function leave() {
+    const release = await holdAnswer(page, "PUT", SMS_SETTINGS, { times: 1 });
+    await key.fill(SMS_KEY);
+    await connect.press("Enter");
+    await expect(connect).toBeDisabled();
+    await elsewhere.focus();
+    release();
+  }
+
+  await sms(request, { refuse: true });
+  await leave();
+  await expect(key).toHaveAccessibleDescription("Semaphore did not accept this key");
+  await expect(elsewhere, "after a refusal").toBeFocused();
+
+  await sms(request, { refuse: false });
+  await leave();
+  await expect(status).toHaveText(/^Connected since/);
+  await expect(elsewhere, "after it was saved").toBeFocused();
+});
+
 test("texts: a key that was typed, and what was said of one, are gone when the page is left", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, CALENDAR_SEED);
   const page = await signedIn(browser, baseURL!);
@@ -11767,6 +11794,23 @@ test("texts: a refusal changes nothing on the row, says so, and leaves the keybo
   await expect(stop).toBeFocused();
   await expect(again).toHaveCount(1);
   await expect(line).toBeVisible();
+});
+
+test("texts: who goes to another control while Stop is saved stays there", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await textsOn(request, "Aling Rosa");
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const { line, stop } = textsOf(page, "Aling Rosa");
+  const elsewhere = notificationsLink(page);
+  const release = await holdAnswer(page, "POST", STOP_TEXTS);
+  await stop.press("Enter");
+  await expect(stop).toBeDisabled();
+  await elsewhere.focus();
+  release();
+  await expect(page.getByText("Texts stopped for Aling Rosa", { exact: true })).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await expect(elsewhere).toBeFocused();
 });
 
 test("texts: a reseller's name like markup is text on the row, in the question and in what is said after", async ({ browser, baseURL, request }) => {

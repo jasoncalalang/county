@@ -32,6 +32,10 @@ public class SmsConnections {
     return store.connected(caller, new SmsConnectionStore.Account(key, senderName));
   }
 
+  public SmsRecords.Connection disconnect(String subject) {
+    throw new UnsupportedOperationException();
+  }
+
   private void known(Secret key) {
     try {
       semaphore.account(key);

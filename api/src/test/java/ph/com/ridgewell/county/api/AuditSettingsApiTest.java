@@ -257,4 +257,27 @@ class AuditSettingsApiTest {
     assertEquals(List.of(), changes(entries.get(1)));
     assertEquals(List.of("sms_sender_name ROSA -> NENA"), changes(entries.get(2)));
   }
+
+  // Plan PI19, C-C1
+  @Test
+  @TestSecurity(
+      user = "audit-sms-gone",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "audit-sms-gone")})
+  void disconnectingASemaphoreAccountIsRecordedOnceAndOnlyWhenThereIsOne() throws SQLException {
+    long tenant = business("audit-sms-gone");
+    clock.pin(AT);
+    SmsApi.disconnect().then().statusCode(200);
+    assertEquals(List.of(), entries(tenant));
+    SmsApi.connect(FakeSemaphore.key('a'), "ROSA").then().statusCode(200);
+    SmsApi.disconnect().then().statusCode(200);
+    SmsApi.disconnect().then().statusCode(200);
+    var entries = entries(tenant);
+    assertEquals(2, entries.size());
+    var entry = entries.getLast();
+    assertEquals("sms_disconnected", entry.get("action"));
+    assertEquals(owner(tenant), AuditRows.id(entry, "actor_user_id"));
+    assertEquals(AT, AuditCatalogApiTest.at(entry));
+    assertEquals(List.of("sms_sender_name ROSA -> null"), changes(entry));
+  }
 }

@@ -158,7 +158,8 @@ final class AccessTable {
           "PUT settings/online-payments",
           "DELETE settings/online-payments",
           "GET settings/sms",
-          "PUT settings/sms"
+          "PUT settings/sms",
+          "DELETE settings/sms"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }

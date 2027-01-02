@@ -81,7 +81,7 @@ class SmsIsolationTest {
       user = "sms-tenant-b",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "sms-tenant-b")})
-  void anotherBusinessConnectsAndReplacesWithoutSeeingOrTouchingThisOne() throws SQLException {
+  void anotherBusinessConnectsReplacesAndDisconnectsWithoutSeeingOrTouchingThisOne() throws SQLException {
     long a;
     try (Connection c = source.getConnection()) {
       a = TestOwners.createBusiness(c, "sms-tenant-a");
@@ -98,5 +98,8 @@ class SmsIsolationTest {
       assertEquals(before, stored(a));
       assertEquals(ofA, connections.status("sms-tenant-a"));
     }
+    SmsApi.disconnect().then().statusCode(200).body("connected", is(false));
+    assertEquals(before, stored(a));
+    assertEquals(ofA, connections.status("sms-tenant-a"));
   }
 }

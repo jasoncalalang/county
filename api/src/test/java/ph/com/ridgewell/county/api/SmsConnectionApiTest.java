@@ -243,4 +243,32 @@ class SmsConnectionApiTest {
     clock.pin(LATER);
     connected(SmsApi.connect(key('u'), "ROSA"), "ROSA", LATER);
   }
+
+  // C-C1
+  @Test
+  @TestSecurity(
+      user = "sms-disconnect",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sms-disconnect")})
+  void disconnectingErasesTheKeyAndAsksSemaphoreNothing() throws SQLException {
+    long tenant = business("sms-disconnect");
+    notConnected(SmsApi.disconnect());
+    assertEquals(List.of(), connections(tenant));
+
+    SmsApi.connect(key('d'), "ROSA").then().statusCode(200);
+    clock.pin(LATER);
+    for (int time = 1; time <= 2; time++) {
+      notConnected(SmsApi.disconnect());
+      notConnected(SmsApi.status());
+      var stored = connections(tenant);
+      assertEquals(1, stored.size());
+      assertEquals(LATER, AuditRows.instant(stored.getFirst().get("ended_at")));
+      assertNull(stored.getFirst().get("key_sealed"));
+      clock.pin(LATER.plusSeconds(60));
+    }
+    assertEquals(1, semaphore.calls().size());
+
+    connected(SmsApi.connect(key('d')), null, LATER.plusSeconds(60));
+    assertEquals(2, connections(tenant).size());
+  }
 }

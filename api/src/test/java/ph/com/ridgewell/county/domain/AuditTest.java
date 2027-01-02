@@ -27,12 +27,12 @@ class AuditTest {
       assertNotNull(action.kind(), action.name());
       perArea.merge(action.area(), 1, Integer::sum);
     }
-    assertEquals(53, Action.values().length);
+    assertEquals(54, Action.values().length);
     assertEquals(
         Map.of(
             Area.CATALOG, 20,
             Area.RESELLERS, 8,
-            Area.SETTINGS, 11,
+            Area.SETTINGS, 12,
             Area.STAFF, 4,
             Area.QUOTES, 3,
             Area.PURCHASING, 7),
@@ -99,6 +99,8 @@ class AuditTest {
     assertEquals(Kind.BUSINESS, Action.ONLINE_PAYMENTS_DISCONNECTED.kind());
     assertEquals(Area.SETTINGS, Action.SMS_CONNECTED.area());
     assertEquals(Kind.BUSINESS, Action.SMS_CONNECTED.kind());
+    assertEquals(Area.SETTINGS, Action.SMS_DISCONNECTED.area());
+    assertEquals(Kind.BUSINESS, Action.SMS_DISCONNECTED.kind());
     assertEquals(Kind.INVITATION, Action.STAFF_INVITED.kind());
     assertEquals(Kind.INVITATION, Action.STAFF_INVITATION_CANCELLED.kind());
     assertEquals(Kind.INVITATION, Action.STAFF_JOINED.kind());

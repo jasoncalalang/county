@@ -89,6 +89,7 @@ final class AuditTable {
     rows.put("PUT settings/online-payments", List.of(Action.ONLINE_PAYMENTS_CONNECTED));
     rows.put("DELETE settings/online-payments", List.of(Action.ONLINE_PAYMENTS_DISCONNECTED));
     rows.put("PUT settings/sms", List.of(Action.SMS_CONNECTED));
+    rows.put("DELETE settings/sms", List.of(Action.SMS_DISCONNECTED));
     rows.put("PUT settings/delivery-calendar/cutoffs", List.of(Action.DAY_CUTOFFS_CHANGED));
     rows.put(
         "PUT settings/delivery-calendar/blackouts/{date}", List.of(Action.DELIVERY_BLACKOUT_SET));

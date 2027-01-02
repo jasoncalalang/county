@@ -619,14 +619,15 @@ class ResourceStructureTest {
   @Test
   void soManyOperationsAreForEveryMemberAndSoManyForTheOwner() {
     assertEquals(60, count(AccessTable.LEVELS, Access.MEMBER));
-    assertEquals(67, count(AccessTable.LEVELS, Access.OWNER));
+    assertEquals(68, count(AccessTable.LEVELS, Access.OWNER));
   }
 
   /** Plan PI19, 3.5: {@link AccessTable} has the level of each. */
   @Test
   void theTextsAreOnlyInTheirOwnAuthenticatedResource() {
     assertEquals(
-        Set.of("GET settings/sms", "PUT settings/sms"), operations("OwnerSmsResource"));
+        Set.of("GET settings/sms", "PUT settings/sms", "DELETE settings/sms"),
+        operations("OwnerSmsResource"));
     Class<?> resource = load(API + "OwnerSmsResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }

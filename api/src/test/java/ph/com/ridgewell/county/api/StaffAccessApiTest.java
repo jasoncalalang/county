@@ -1812,6 +1812,7 @@ class StaffAccessApiTest {
       refusedAsOwnerOnly(SmsApi.status());
       for (String body : List.of(SmsApi.body(FakeSemaphore.key('s')), "{}", "not JSON"))
         refusedAsOwnerOnly(SmsApi.send(body));
+      refusedAsOwnerOnly(SmsApi.disconnect());
       assertEquals(before, everythingOf(w));
     }
   }

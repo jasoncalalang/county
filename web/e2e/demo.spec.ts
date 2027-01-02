@@ -11813,6 +11813,26 @@ test("texts: who goes to another control while Stop is saved stays there", async
   await expect(elsewhere).toBeFocused();
 });
 
+// Safari has checkVisibility only since 17.4, and the browsers Next.js builds for start at Safari 16.4.
+test("texts: in a browser without checkVisibility the keyboard stays with the reseller after Turn on and Stop", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.addInitScript(() => Reflect.deleteProperty(Element.prototype, "checkVisibility"));
+  const errors = failures(page);
+  await page.goto("/resellers");
+  const { row, line, turnOn, stop } = textsOf(page, "Aling Rosa");
+  const first = row.getByRole("button", { name: "Link", exact: true });
+  await turnOn.click();
+  await turnOnDialog(page, "Aling Rosa").getByRole("button", { name: "Turn on", exact: true }).click();
+  await expect(line).toBeVisible();
+  await expect(first, "after Turn on").toBeFocused();
+
+  await stop.press("Enter");
+  await expect(line).toHaveCount(0);
+  await expect(first, "after Stop").toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 test("texts: a reseller's name like markup is text on the row, in the question and in what is said after", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, { resellers: [[MARKUP, "0917 123 4567"]] });
   const page = await signedIn(browser, baseURL!);

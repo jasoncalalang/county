@@ -31,7 +31,8 @@ CREATE TABLE sms_message (
   CONSTRAINT sms_message_tenant_id_unique UNIQUE (tenant_id, id),
   FOREIGN KEY (tenant_id, reseller_id, order_id) REFERENCES sales_order(tenant_id, reseller_id, id)
 );
--- What a round looks through every half minute: the few that wait, of all there ever were.
-CREATE INDEX sms_message_pending ON sms_message (not_before, id) WHERE state = 'pending';
+-- What a round looks through every half minute: the few that wait, of all there ever were. By business,
+-- because it takes the next of each in turn, up to 1,000 times, whatever the others have waiting.
+CREATE INDEX sms_message_pending ON sms_message (tenant_id, not_before, id) WHERE state = 'pending';
 -- How many texts a reseller had in a day.
 CREATE INDEX sms_message_reseller ON sms_message (reseller_id, at);

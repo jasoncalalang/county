@@ -26,10 +26,16 @@ public final class SmsRules {
   static final int A_DAY = 6;
 
   /**
-   * Most texts that one round sees to: a round ends, and Semaphore takes 120 calls a minute of an
+   * Most texts that one round sends: a round ends, and Semaphore takes 120 calls a minute of an
    * account.
    */
   public static final int ROUND = 20;
+
+  /**
+   * Most texts that one round sees to, with those that it closes unsent, which is a short
+   * transaction each.
+   */
+  public static final int SEEN_TO_A_ROUND = 1000;
 
   /** Longest county waits for a whole answer of Semaphore's. */
   public static final Duration DEADLINE = Duration.ofSeconds(8);

@@ -47,14 +47,14 @@ public class SmsOutbox {
   /** A text that was due, and what is to be sent of it: nothing if it is not to go any more. */
   record Taken(long id, Optional<Text> text) {}
 
-  /** The businesses with a text that is due, as many as one round can serve. */
+  /** The businesses with a text that is due, as many as one round can see to. */
   @Transactional
   List<Long> waiting() {
     return SmsMessage.getEntityManager()
         .createQuery(WAITING, Long.class)
         .setParameter("pending", State.PENDING.wire())
         .setParameter("now", Times.now(clock))
-        .setMaxResults(SmsRules.ROUND)
+        .setMaxResults(SmsRules.SEEN_TO_A_ROUND)
         .getResultList();
   }
 

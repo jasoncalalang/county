@@ -18,20 +18,26 @@ public class SmsRound {
 
   /**
    * One round, and how many texts of it are not known to have gone. The businesses take turns, a text
-   * at a time, so that what one has waiting holds up no other's.
+   * at a time, so that what one has waiting holds up no other's. One that is closed unsent takes no
+   * place of one that is sent.
    */
   public int run() {
     int notSent = 0;
-    int taken = 0;
+    int calls = 0;
+    int seenTo = 0;
     var turns = new ArrayDeque<>(outbox.waiting());
-    while (taken < SmsRules.ROUND && !turns.isEmpty()) {
+    while (calls < SmsRules.ROUND
+        && seenTo < SmsRules.SEEN_TO_A_ROUND
+        && !turns.isEmpty()) {
       long tenant = turns.remove();
       var due = outbox.claim(tenant);
       if (due.isEmpty()) continue;
-      taken++;
+      seenTo++;
       turns.add(tenant);
       var text = due.get().text();
-      if (text.isPresent() && !sent(due.get().id(), text.get())) notSent++;
+      if (text.isEmpty()) continue;
+      calls++;
+      if (!sent(due.get().id(), text.get())) notSent++;
     }
     return notSent;
   }

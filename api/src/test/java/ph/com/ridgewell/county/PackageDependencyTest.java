@@ -101,6 +101,18 @@ class PackageDependencyTest {
         naming.toList());
   }
 
+  // Plan PI19, C-X1
+  @Test
+  void semaphoreKnowsOnlyTheDomainAndOutboundAndOnlyTheServicesKnowIt() throws IOException {
+    Pattern county =
+        Pattern.compile(
+            "\\bph\\.com\\.ridgewell\\.county\\.(?!(domain|outbound)\\b|semaphore(;|\\.SemaphoreFailure))");
+    assertEquals(List.of(), hits(BASE.resolve("semaphore"), county));
+    Pattern semaphore = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.semaphore\\b");
+    for (String other : List.of("domain", "api", "mail", "outbound", "paymongo"))
+      assertEquals(List.of(), hits(BASE.resolve(other), semaphore));
+  }
+
   @Test
   void noServiceLooksUpTheTenantThroughAStatic() throws IOException {
     assertEquals(List.of(), hits(MAIN, Pattern.compile("\\bOwners\\.tenant\\(")));

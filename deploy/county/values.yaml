@@ -36,7 +36,8 @@ secrets:
   google: county-google
   postgres: county-postgres
   web: county-web
-  # What seals the PayMongo keys of a business (ADR 0027). Empty: online payments are not offered.
+  # What seals the PayMongo and Semaphore keys of a business (ADR 0027, ADR 0028). Empty: neither
+  # online payments nor texts are offered.
   payments: ""
   # The mail server for email to members (ADR 0028): host, port, username, password and from.
   # Empty: nobody can turn email on, and the rest works.

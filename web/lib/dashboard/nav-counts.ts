@@ -3,6 +3,8 @@
 export interface NavCounts {
   /** The orders to confirm, of every date. */
   placed: number;
+  /** What the member has not read, 100 for that or more; null when it is not known. */
+  unread: number | null;
 }
 
 /** The count beside a link: the pill, and what a screen reader says for the link. Null when there is nothing to count. */

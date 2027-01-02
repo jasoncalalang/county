@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { fakeBranches, oneBranch } from "./fake-branches.mjs";
+import { fakeNotifications, noNotifications } from "./fake-notifications.mjs";
 import { fakeOnlinePayments, noOnline } from "./fake-online-payments.mjs";
 import { fakePayments } from "./fake-payments.mjs";
 import { fakeProduction } from "./fake-production.mjs";
@@ -21,7 +22,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], branches: oneBranch(), nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [], payments: [], online: noOnline() };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], branches: oneBranch(), nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [], payments: [], online: noOnline(), notifications: noNotifications() };
 }
 reset();
 
@@ -635,6 +636,7 @@ const purchasing = fakePurchasing(() => db, {
   sumTotals,
 });
 const payments = fakePayments(() => db, { send, problem, field, pageOf, now, today: manilaToday, actor, isDate, body, orderView, ownerName: OWNER_NAME });
+const notifications = fakeNotifications(() => db, { send, problem, now });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 const onlinePayments = fakeOnlinePayments(() => db, {
@@ -1200,6 +1202,7 @@ createServer(async (req, res) => {
         };
         db.orders.push(order);
         db.keys.set(input.idempotencyKey, order);
+        notifications.add("order_placed", { order });
         reseller.status = "active";
         reseller.lastOrderAt = order.placedAt;
         return send(res, 201, orderView(order, "reseller"));
@@ -1259,6 +1262,7 @@ createServer(async (req, res) => {
     // The delivery calendar (plan PI7); an API from before it has none of these paths.
     if (db.legacy && /^\/(settings\/delivery-calendar(\/|$)|resellers\/\d+\/delivery-days$)/.test(path)) return problem(res, 404, "Not found");
     if (onlinePayments.owns(path)) return onlinePayments.answer(req, res, path);
+    if (notifications.owns(path)) return notifications.answer(req, res, path);
     if (payments.owns(path)) return payments.answer(req, res, url, path);
     if (branches.owns(path)) return branches.answer(req.method, res, path, await body(req));
     // What the calendar and the settings are of: the branch named, or the first.

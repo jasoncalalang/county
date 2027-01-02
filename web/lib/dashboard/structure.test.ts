@@ -68,6 +68,14 @@ describe("dashboard structure", () => {
     expect(matched).toContain("/reports");
   });
 
+  it("guards the Notifications screen's path, and shows it to every member", () => {
+    expect(guarded).toContain("/notifications");
+    expect(matched).toContain("/notifications");
+    const page = pages.find(({ name }) => name === "app/(dashboard)/notifications/page.tsx");
+    expect(page?.text).toBeDefined();
+    expect(page?.text).not.toContain("OwnerOnly");
+  });
+
   it("guards the Import screen's path, whatever pages exist yet", () => {
     expect(guarded).toContain("/import");
     expect(matched).toContain("/import");

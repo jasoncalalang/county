@@ -1349,3 +1349,9 @@ export interface OnlineOfferView {
 export interface CheckoutView {
   checkoutUrl: string;
 }
+
+/** `GET /notifications/count`: absent from an API release before notifications. */
+export interface NotificationCountView {
+  /** What the caller has not marked as read, 100 for that or more. */
+  unread: number;
+}

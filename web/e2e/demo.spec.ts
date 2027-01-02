@@ -2212,7 +2212,7 @@ test("staff: no Price tiers or Settings link, and Products and Resellers offer o
 
   await page.goto("/orders");
   const nav = page.getByRole("navigation", { name: "Dashboard" });
-  for (const name of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock"]) {
+  for (const name of ["Orders", "Notifications", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock"]) {
     await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
@@ -10336,7 +10336,7 @@ async function barWithCount(browser: Browser, baseURL: string, width: number, pa
   await page.goto(path);
   const nav = page.getByRole("navigation", { name: "Dashboard" });
   await expect(nav.getByRole("link", { name: "Orders, 1 to confirm" })).toBeAttached();
-  await expect(nav.getByRole("link")).toHaveCount(11);
+  await expect(nav.getByRole("link")).toHaveCount(12);
   return { page, nav };
 }
 
@@ -10359,7 +10359,7 @@ test("navigation: Sign out is beside the business name and the links are under i
     if (width === 1280) {
       expect(new Set(links.map(({ y }) => y)).size, "rows of links at 1280 px").toBe(1);
       const gap = (i: number) => links[i].x - (links[i - 1].x + links[i - 1].width);
-      expect(gap(7), "the room between Stock and Settings").toBeGreaterThan(gap(6) + 8);
+      expect(gap(8), "the room between Stock and Settings").toBeGreaterThan(gap(7) + 8);
     }
     await page.context().close();
   }
@@ -10582,8 +10582,8 @@ test("a dashboard page's title names its screen, and nothing of the business or 
   await expect(page).toHaveTitle("Import, county");
 
   const nav = page.getByRole("navigation", { name: "Dashboard" });
-  await expect(nav.getByRole("link")).toHaveCount(11);
-  for (const label of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock", "Settings", "Staff", "Audit log", "Reports"]) {
+  await expect(nav.getByRole("link")).toHaveCount(12);
+  for (const label of ["Orders", "Notifications", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock", "Settings", "Staff", "Audit log", "Reports"]) {
     await nav.getByRole("link", { name: new RegExp(`^${label}`) }).click();
     await expect(page.getByRole("heading", { name: label, level: 1 })).toBeVisible();
     await expect(page).toHaveTitle(`${label}, county`);
@@ -10792,3 +10792,56 @@ test("the parcel's tape is on an order and on its delivery, with JavaScript off 
     "a card of Products": null,
   });
 });
+
+// Notifications (plan PI19, D). The fake API writes one for each thing a reseller or a payer does, as the API does.
+
+const navigation = (page: Page) => page.getByRole("navigation", { name: "Dashboard" });
+const notificationsLink = (page: Page, name = "Notifications") => navigation(page).getByRole("link", { name, exact: true });
+
+/** Everything the page says to a screen reader by itself from now on: what changes in a live region. */
+async function announced(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const said: string[] = [];
+    (window as unknown as { said: string[] }).said = said;
+    for (const region of document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')) {
+      new MutationObserver(() => said.push(region.textContent ?? "")).observe(region, { childList: true, subtree: true, characterData: true });
+    }
+  });
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+}
+
+const asMember = async (request: APIRequestContext, role: "owner" | "staff" | "none") => expect((await request.post(`${API}/__role`, { data: { role } })).status()).toBe(204);
+
+// D-E1: one look at the bar is how a member learns of it. It is not read aloud every 30 seconds.
+for (const role of ["owner", "staff"] as const) {
+  for (const width of [1280, PHONE]) {
+    test(`notifications: the link is second for ${role} at ${width} px, and counts an order within a poll without a word`, async ({ browser, baseURL, request }) => {
+      const [link] = await freshBusiness(request, STAFF_SEED);
+      await asMember(request, role);
+      const page = await signedIn(browser, baseURL!, width);
+      await page.clock.install();
+      await page.goto("/orders");
+      await expect(page.getByRole("heading", { name: /^No orders for / })).toBeVisible();
+      await expect(navigation(page).getByRole("link").nth(1)).toHaveText("Notifications");
+      await expect(notificationsLink(page)).toBeVisible();
+      const said = await announced(page);
+
+      await placeOrder(request, link, ORDINARY_LINES);
+      await page.clock.runFor(31_000);
+      const counted = notificationsLink(page, "Notifications, 1 unread");
+      await expect(counted).toBeVisible();
+      await expect(counted.locator("span")).toHaveText("1");
+      await expect(navigation(page).getByRole("link", { name: "Orders, 1 to confirm" })).toBeVisible();
+      if (width === PHONE) await expectInView(counted, "the link with its count");
+      await expectFits(page, "Orders with a notification");
+      await shot(page, `notifications-link-${role}-${width}`);
+
+      // A read that fails leaves the number there.
+      await page.route(/\/api\/notifications\/count$/, (route) => route.abort());
+      await page.clock.runFor(31_000);
+      await expect(counted).toBeVisible();
+      expect(await said(), "what was announced").toEqual([]);
+      await expect(page).toHaveTitle("Orders, county");
+    });
+  }
+}

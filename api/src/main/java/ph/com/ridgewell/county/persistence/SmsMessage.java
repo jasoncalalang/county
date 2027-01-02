@@ -39,6 +39,14 @@ public class SmsMessage extends PanacheEntityBase {
   @Column(name = "not_before")
   public Instant notBefore;
 
+  /** When a round took it, which happens once. */
+  @Column(name = "claimed_at")
+  public Instant claimedAt;
+
+  /** What Semaphore calls it, once it was sent. */
+  @Column(name = "provider_ref")
+  public String providerRef;
+
   /** One of this order that waits, until the hours in which a text goes. */
   static SmsMessage of(SalesOrder order, SmsRules.Kind kind, Instant at) {
     var message = new SmsMessage();
@@ -50,5 +58,15 @@ public class SmsMessage extends PanacheEntityBase {
     message.at = at;
     message.notBefore = SmsRules.dueAt(at);
     return message;
+  }
+
+  void begin(Instant now) {
+    state = SmsRules.State.SENDING.wire();
+    claimedAt = now;
+  }
+
+  void sent(String ref) {
+    state = SmsRules.State.SENT.wire();
+    providerRef = ref;
   }
 }

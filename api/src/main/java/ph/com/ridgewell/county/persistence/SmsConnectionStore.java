@@ -29,9 +29,23 @@ public class SmsConnectionStore {
   @Transactional
   Connection status(Caller caller) {
     return SmsConnection.current(caller.tenantId())
-        .filter(stored -> box.open(stored.keySealed, stored.place()).isPresent())
+        .filter(stored -> opened(stored).isPresent())
         .map(this::connection)
         .orElseGet(this::none);
+  }
+
+  /**
+   * The account a business can send texts with, in the transaction of who asks: not one whose key is
+   * lost.
+   */
+  Optional<Account> account(long tenantId) {
+    return SmsConnection.current(tenantId)
+        .flatMap(stored -> opened(stored).map(key -> new Account(key, stored.senderName)));
+  }
+
+  /** The key of a connection that is not ended, or nothing when it does not open. */
+  private Optional<Secret> opened(SmsConnection stored) {
+    return box.open(stored.keySealed, stored.place());
   }
 
   /** Keeps the account, its key sealed, in the place of the one before, if any, and records it. */

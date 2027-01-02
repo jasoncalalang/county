@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { NotificationView } from "../api-types";
 import { ApiError } from "./api";
-import { listFailure, notificationLine, readUnread } from "./notifications";
+import { listFailure, markedRead, markRead, markUpTo, notificationLine, readUnread } from "./notifications";
 
 const answering = (body: unknown) => vi.fn().mockResolvedValue(body);
 const refusing = (error: unknown) => vi.fn().mockRejectedValue(error);
@@ -77,5 +77,38 @@ describe("listFailure", () => {
 
   it("says nothing of a 401, which is on its way to sign-in", () => {
     expect(listFailure(new ApiError({ status: 401 }))).toBeNull();
+  });
+});
+
+describe("Mark all as read", () => {
+  const rows = [
+    { id: 9, unread: true, at: "now" },
+    { id: 7, unread: true, at: "then" },
+    { id: 3, unread: false, at: "before" },
+  ];
+
+  it("marks up to the newest row on the screen, and there is nothing to mark once that is read", () => {
+    expect(markUpTo(rows)).toBe(9);
+    expect(markUpTo(rows.slice(2))).toBeNull();
+    expect(markUpTo([])).toBeNull();
+  });
+
+  it("leaves a later one unread, and everything else of a row as it was", () => {
+    expect(markedRead(rows, 7)).toEqual([rows[0], { id: 7, unread: false, at: "then" }, rows[2]]);
+    expect(markedRead(rows, 9).some(({ unread }) => unread)).toBe(false);
+    expect(rows[0].unread).toBe(true);
+  });
+
+  it("sends the id and nothing else", async () => {
+    const post = answering(undefined);
+    expect(await markRead({ post }, 9)).toEqual({ kind: "marked" });
+    expect(post.mock.calls).toEqual([["/notifications/read", { upTo: 9 }]]);
+  });
+
+  it("says of a refusal to try again, and nothing of a 401", async () => {
+    for (const error of [new ApiError({ status: 500 }), new ApiError({ status: 422 }), new ApiError({ status: 404 }), new ApiError({ status: 403 }), new TypeError("network")]) {
+      expect(await markRead({ post: refusing(error) }, 9)).toEqual({ kind: "refused", message: "Could not save, try again" });
+    }
+    expect(await markRead({ post: refusing(new ApiError({ status: 401 })) }, 9)).toEqual({ kind: "refused", message: null });
   });
 });

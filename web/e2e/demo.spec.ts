@@ -11020,3 +11020,111 @@ test("notifications: a name as wide as a name can be breaks in its place, at 128
     await page.context().close();
   }
 });
+
+const markButton = (page: Page) => page.getByRole("button", { name: "Mark all as read", exact: true });
+const isNew = (page: Page) => notices(page).filter({ hasText: "New" });
+const READ = /\/api\/notifications\/read$/;
+/** What the page sends when it marks. */
+function marks(page: Page) {
+  const sent: unknown[] = [];
+  page.on("request", (r) => {
+    if (READ.test(r.url())) sent.push(r.postDataJSON());
+  });
+  return sent;
+}
+/** What the notifications are to the fake API from now on. */
+async function notified(request: APIRequestContext, data: { failRead?: boolean }) {
+  expect((await request.post(`${API}/__notifications`, { data })).status()).toBe(204);
+}
+
+// D-E3: once, up to the newest on the screen (T31, T32).
+for (const width of [1280, PHONE]) {
+  test(`notifications: Mark all as read takes every New and the number away, once for two presses, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const { link } = await ordinaryPhoneBusiness(request);
+    await placeOrder(request, link, ORDINARY_LINES);
+    const [newest] = await notificationsOf(request);
+    const page = await signedIn(browser, baseURL!, width);
+    const sent = marks(page);
+    await page.goto("/notifications");
+    await expect(isNew(page)).toHaveCount(2);
+    await expect(notificationsLink(page, "Notifications, 2 unread")).toBeVisible();
+    await expectFits(page, "Notifications with the button");
+    const [button, title] = [await boxOf(markButton(page)), await boxOf(page.getByRole("heading", { name: "Notifications", level: 1 }))];
+    if (width === PHONE) {
+      expect(button.y, "the button is under the title").toBeGreaterThanOrEqual(title.y + title.height);
+      expect(button.width, "the button's width").toBe(PHONE - 32);
+    } else {
+      expect(button.x + button.width, "the button ends where the page does").toBe((await boxOf(page.getByRole("table"))).x + (await boxOf(page.getByRole("table"))).width);
+    }
+    await shot(page, `notifications-mark-${width}`);
+
+    const release = await holdAnswer(page, "POST", READ);
+    await markButton(page).press("Enter");
+    await expect(markButton(page)).toBeDisabled();
+    await markButton(page).click({ force: true });
+    await expect(isNew(page)).toHaveCount(2);
+    release();
+    await expect(page.getByText("All marked as read", { exact: true })).toBeVisible();
+    await expect(isNew(page)).toHaveCount(0);
+    await expect(notices(page)).toHaveCount(2);
+    await expect(notificationsLink(page)).toBeVisible();
+    await expect(markButton(page)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeFocused();
+    expect(sent).toEqual([{ upTo: newest.id }]);
+    await shot(page, `notifications-marked-${width}`);
+  });
+}
+
+test("notifications: one that came after the list was read stays New and counted when the rest is marked", async ({ browser, baseURL, request }) => {
+  const { link } = await ordinaryPhoneBusiness(request);
+  const [seen] = await notificationsOf(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  const sent = marks(page);
+  await page.goto("/notifications");
+  await expect(isNew(page)).toHaveCount(1);
+  await placeOrder(request, link, ORDINARY_LINES);
+  await markButton(page).click();
+  await expect(notices(page)).toHaveCount(2);
+  await expect(isNew(page)).toHaveCount(1);
+  await expect(isNew(page)).toContainText("order #2");
+  await expect(notificationsLink(page, "Notifications, 1 unread")).toBeVisible();
+  await expect(markButton(page)).toBeEnabled();
+  expect(sent).toEqual([{ upTo: seen.id }]);
+});
+
+test("notifications: a poll that was under way when everything was marked brings no New back", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  await page.goto("/notifications");
+  await expect(isNew(page)).toHaveCount(1);
+  const release = await holdAnswer(page, "GET", /\/api\/notifications(\/count$|\?)/, { times: 2 });
+  const asked = Promise.all([page.waitForRequest(/\/api\/notifications\?/), page.waitForRequest(/\/api\/notifications\/count$/)]);
+  await page.clock.runFor(31_000);
+  await asked;
+  await markButton(page).click();
+  await expect(isNew(page)).toHaveCount(0);
+  await expect(notificationsLink(page)).toBeVisible();
+  const late = Promise.all([page.waitForResponse(/\/api\/notifications\?/), page.waitForResponse(/\/api\/notifications\/count$/)]);
+  release();
+  for (const answer of await late) await onScreen(page, Promise.resolve(answer));
+  await expect(isNew(page)).toHaveCount(0);
+  await expect(notificationsLink(page)).toBeVisible();
+});
+
+test("notifications: a refusal to mark changes nothing and says to try again", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(isNew(page)).toHaveCount(1);
+  await notified(request, { failRead: true });
+  await markButton(page).click();
+  await expect(page.getByText("Could not save, try again", { exact: true })).toBeVisible();
+  await expect(isNew(page)).toHaveCount(1);
+  await expect(notificationsLink(page, "Notifications, 1 unread")).toBeVisible();
+  await expect(markButton(page)).toBeEnabled();
+  await notified(request, { failRead: false });
+  await markButton(page).click();
+  await expect(isNew(page)).toHaveCount(0);
+});

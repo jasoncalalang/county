@@ -1063,6 +1063,7 @@ createServer(async (req, res) => {
     }
     // Test hook: PayMongo is down or tells nothing, or the stored key is lost, until the next reset.
     if (req.method === "POST" && path === "/__online") return onlinePayments.change(req, res);
+    if (req.method === "POST" && path === "/__notifications") return notifications.change(req, res);
     // The page that stands for PayMongo's, where an order is paid.
     if ((x = m(/^\/__checkout\/(\d+)$/))) return onlinePayments.checkout(req, res, Number(x[1]));
     // Test hook: ninety days have passed for this link.

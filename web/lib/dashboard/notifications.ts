@@ -2,6 +2,7 @@ import type { NotificationCountView, NotificationKind, NotificationView } from "
 import { quoteNumber } from "../format";
 import { loadCounts } from "./counts";
 import { hasStatus } from "./errors";
+import type { Verbs } from "./api";
 import type { Get } from "./paging";
 
 // What members are told of (plan PI19, ADR 0028): what resellers and payers did, and what of it the member has read.
@@ -65,4 +66,21 @@ export function notificationLine(n: NotificationView): NotificationLine {
 export function listFailure(error: unknown): string | null {
   if (hasStatus(error, 401)) return null;
   return hasStatus(error, 404) ? "Notifications are not available yet. Reload and try again." : "Could not load notifications, try again";
+}
+
+type Mark = Pick<NotificationView, "id" | "unread">;
+
+/** How far "Mark all as read" marks: the newest one on the screen, so that none is marked unseen. Null when it is read. */
+export function markUpTo(rows: Mark[]): number | null {
+  throw new Error(`not implemented: ${rows.length}`);
+}
+
+/** The rows once everything up to this one is read. */
+export function markedRead<T extends Mark>(rows: T[], upTo: number): T[] {
+  throw new Error(`not implemented: ${rows.length} ${upTo}`);
+}
+
+/** Tells the API. A refusal has no message when it is on its way to sign-in. */
+export async function markRead(api: Pick<Verbs, "post">, upTo: number): Promise<{ kind: "marked" } | { kind: "refused"; message: string | null }> {
+  throw new Error(`not implemented: ${typeof api} ${upTo}`);
 }

@@ -4,7 +4,7 @@
 const UNREAD_MOST = 100;
 
 /** What a business has of it: nothing happened yet, so nobody has read anything. */
-export const noNotifications = () => ({ rows: [], nextId: 50_001, readTo: { owner: 0, staff: 0 } });
+export const noNotifications = () => ({ rows: [], nextId: 50_001, readTo: { owner: 0, staff: 0 }, failRead: false });
 
 /** Notifications over the fake's records: a business has them in `notifications`. */
 export function fakeNotifications(db, { send, problem, field, body, now, pageOf, resellerName }) {
@@ -35,6 +35,7 @@ export function fakeNotifications(db, { send, problem, field, body, now, pageOf,
       if (path === "/notifications") return pageOf(res, url, told().rows, LIST);
       if (path === "/notifications/count") return send(res, 200, { unread: Math.min(UNREAD_MOST, told().rows.filter(isUnread).length) });
       if (path === "/notifications/read" && req.method === "POST") {
+        if (told().failRead) return problem(res, 500, "Something went wrong");
         const upTo = (await body(req))?.upTo;
         if (!Number.isInteger(upTo) || upTo < 1) return field(res, "upTo", "Use the id of a notification");
         // No further than the newest there is, and never back.
@@ -42,6 +43,11 @@ export function fakeNotifications(db, { send, problem, field, body, now, pageOf,
         return send(res, 204);
       }
       return problem(res, 404, "Not found");
+    },
+    /** Test hook: what fails from now on, until the next reset. */
+    async change(req, res) {
+      Object.assign(told(), await body(req));
+      return send(res, 204);
     },
   };
 }

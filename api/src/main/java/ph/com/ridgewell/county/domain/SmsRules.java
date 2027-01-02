@@ -26,8 +26,8 @@ public final class SmsRules {
   static final int A_DAY = 6;
 
   /**
-   * Most texts that one round sends: a round ends, and Semaphore takes 120 calls a minute of an
-   * account.
+   * Most texts that one round of each pod sends: a round ends, and Semaphore takes 120 calls a
+   * minute of an account, from all pods together.
    */
   public static final int ROUND = 20;
 

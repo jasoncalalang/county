@@ -105,7 +105,7 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 | T16 | A message goes out for an event whose transaction rolled back | The row is written by the event's own transaction, with no commit of its own; only the timer sends | A-T1, A-X1 |
 | T17 | A replay of a placement, an acceptance or a report makes a second notification | The replay path returns before the writer | A-E7 |
 | T18 | Two replicas, or two rounds at once, send one message twice | A row is claimed with `FOR UPDATE SKIP LOCKED` and marked in a transaction of its own before the call | B-C1, C-O6 |
-| T19 | A crash between the call and the record; an answer that is unclear | Email: begun again after 10 minutes, so it may double. Text: never begun again; it reads "not known". Only a 2xx with an id and a status that is not failed is "sent" | B-R2, C-O4, C-N1 |
+| T19 | A crash between the call and the record; an answer that is unclear | Email: begun again after 10 minutes, so it may double. Text: never begun again; it reads "not known". Only a 2xx with an id and the status queued, pending or sent is "sent"; failed or refunded is "failed", and any other word reads "not known" | B-R2, C-O4, C-N1 |
 | T20 | The provider is slow or down and an order waits or fails | No request calls a provider but connecting. A deadline on the whole exchange, which ends it: the connection is closed and nothing stays queued; no class that calls out has a transaction; a failed round leaves the API serving | B-R1, B-R3, B-R4, B-X1, C-X1, B-K1 |
 | T21 | A text at night, very late, or of an order that changed meanwhile; to a reseller switched off or blocked since; after disconnecting | Held until 07:00; dropped 18 hours after its event; every condition is read again as it is claimed | C-O2, C-O3 |
 | T22 | county is made to call another host | Both hosts are configuration with a fixed default; no redirect is followed | C-N1 |
@@ -258,7 +258,7 @@ builder changes a file if its test says so.
   - `DispatchTimer`: observes `StartupEvent`; one daemon thread of a `ScheduledExecutorService` runs
     each round with a fixed delay of `county.dispatch.every`, catches everything, and tells
     `DispatchLog` when a round failed or left messages unsent; stops on `ShutdownEvent`, after ten
-    seconds at most for the round in hand. It reads no clock. Tests call the rounds themselves.
+    seconds at most for the round in hand (since C the longer of `MAIL_DEADLINE` and `SmsRules.DEADLINE`). It reads no clock. Tests call the rounds themselves.
 - `DispatchLog` (new, the second class that logs): `unsent(Channel, int)`, `broke(Channel)`.
   `NoLoggingTest` lists two files and holds both to numbers and enums.
 - `OwnerNotificationResource` gains `GET` and `PUT /notifications/settings` (`MEMBER`), answering

@@ -72,12 +72,16 @@ public final class SmsText {
     return "Order " + number + " from " + name(business);
   }
 
-  /** What a text calls a business: what is left of its name, its spaces made single. */
+  /**
+   * What a text calls a business: what is left of its name, its spaces made single. No name leaves
+   * anything that {@link #sendable} refuses.
+   */
   private static String name(String business) {
     String kept =
         NOT_OF_A_NAME
             .matcher(business.replaceAll("\\s", " "))
             .replaceAll("")
+            .replaceAll("(?i)www", "")
             .replaceAll(" +", " ")
             .strip();
     String cut = kept.substring(0, Math.min(kept.length(), NAME_MAX)).strip();

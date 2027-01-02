@@ -8,6 +8,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
+import ph.com.ridgewell.county.domain.Manila;
 import java.time.*;
 import java.util.*;
 import ph.com.ridgewell.county.domain.*;
@@ -19,8 +20,6 @@ import ph.com.ridgewell.county.domain.*;
  */
 @ApplicationScoped
 public class Orders {
-  static final ZoneId ZONE = ZoneId.of("Asia/Manila");
-
   @Inject Branches branches;
   @Inject Clock clock;
   @Inject DeliverySchedule schedule;
@@ -74,7 +73,7 @@ public class Orders {
     Instant now = Times.now(clock);
     windows.check(business, now);
     LocalDate deliveryDate =
-        schedule.of(branches.of(reseller), reseller, now).dateFor(now, ZONE);
+        schedule.of(branches.of(reseller), reseller, now).dateFor(now, Manila.ZONE);
     minimums.check(reseller, deliveryDate, priced);
     stock.check(held, Quotes.today(now));
     var lines =

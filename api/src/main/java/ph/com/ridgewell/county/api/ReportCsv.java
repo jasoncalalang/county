@@ -1,11 +1,11 @@
 package ph.com.ridgewell.county.api;
 
 import jakarta.ws.rs.core.Response;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import ph.com.ridgewell.county.domain.Csv;
+import ph.com.ridgewell.county.domain.Manila;
 import ph.com.ridgewell.county.domain.Period;
 import ph.com.ridgewell.county.domain.PhilippineMobile;
 import ph.com.ridgewell.county.domain.ReportRows;
@@ -13,8 +13,6 @@ import ph.com.ridgewell.county.domain.ReportRows;
 /** The owner's downloaded files: rows to records through {@link Csv}, and the attachment. */
 final class ReportCsv {
   private ReportCsv() {}
-
-  private static final ZoneId MANILA = ZoneId.of("Asia/Manila");
 
   static final List<String> ORDERS =
       List.of(
@@ -61,7 +59,7 @@ final class ReportCsv {
   private static List<String> order(ReportRows.OrderLine l) {
     return List.of(
         Long.toString(l.orderNumber()),
-        Csv.timestamp(l.placedAt(), MANILA),
+        Csv.timestamp(l.placedAt(), Manila.ZONE),
         Csv.date(l.deliveryDate()),
         l.status().wire(),
         l.paid() ? "yes" : "no",

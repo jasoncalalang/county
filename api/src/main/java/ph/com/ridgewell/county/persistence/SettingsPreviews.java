@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import ph.com.ridgewell.county.domain.DeliveryCalendar;
+import ph.com.ridgewell.county.domain.Manila;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
 import ph.com.ridgewell.county.domain.Results;
@@ -51,6 +52,6 @@ public class SettingsPreviews {
             .map(caller -> schedule.of(branches.read(caller.tenantId(), of), time, weekdays, now))
             .orElseGet(() -> DeliverySchedule.plain(time, weekdays));
     return new Results.SettingsPreview(
-        calendar.dateFor(now, Orders.ZONE), calendar.cutoffAt(now, Orders.ZONE), Orders.ZONE.getId());
+        calendar.dateFor(now, Manila.ZONE), calendar.cutoffAt(now, Manila.ZONE), Manila.ZONE.getId());
   }
 }

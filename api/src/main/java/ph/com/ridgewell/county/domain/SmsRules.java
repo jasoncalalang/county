@@ -3,15 +3,12 @@ package ph.com.ridgewell.county.domain;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** The rules of texts to resellers that need no database and no provider (ADR 0028). */
 public final class SmsRules {
   private SmsRules() {}
-
-  private static final ZoneId MANILA = ZoneId.of("Asia/Manila");
 
   /** Nobody is texted before the one or from the other on. */
   private static final LocalTime OPENS = LocalTime.of(7, 0);
@@ -75,18 +72,18 @@ public final class SmsRules {
 
   /** Whether texts go out at this moment. */
   public static boolean open(Instant now) {
-    var time = LocalTime.ofInstant(now, MANILA);
+    var time = LocalTime.ofInstant(now, Manila.ZONE);
     return !time.isBefore(OPENS) && time.isBefore(CLOSES);
   }
 
   /** When a text of something that happened then is to go, at the earliest. */
   public static Instant dueAt(Instant at) {
     if (open(at)) return at;
-    var local = at.atZone(MANILA);
+    var local = at.atZone(Manila.ZONE);
     var day = local.toLocalDate();
     return (local.toLocalTime().isBefore(OPENS) ? day : day.plusDays(1))
         .atTime(OPENS)
-        .atZone(MANILA)
+        .atZone(Manila.ZONE)
         .toInstant();
   }
 

@@ -103,6 +103,12 @@
   }
   .nav {
     flex-wrap: wrap;
+    margin: 0 -6px;
+  }
+  /* Twelve links and two counts fit one row of 1100 px. */
+  .navLink {
+    gap: 4px;
+    padding: 0 6px;
   }
 }
 

@@ -1,20 +1,20 @@
 "use client";
-// The dashboard frame: app bar, navigation with the placed-order count, toasts, and the
+// The dashboard frame: app bar, navigation with its counts, toasts, and the
 // business and role every page works on. A signed-in user without a business is sent to /setup,
 // when they sign in and on every poll, so a removed staff member leaves within 30 seconds.
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import type { BranchView, BusinessView, MeView, OrderCountsView } from "@/lib/api-types";
+import type { BranchView, BusinessView, MeView } from "@/lib/api-types";
 import { ICON_PATH } from "@/lib/brand";
 import { useApi } from "@/lib/dashboard/api";
 import { branchesAfter, businessAfter, keepBranch, readBranches } from "@/lib/dashboard/branches";
-import { loadCounts } from "@/lib/dashboard/counts";
 import { roleOf, type Role } from "@/lib/dashboard/roles";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
 import { DashboardNav } from "./dashboard-nav";
+import { useNavCounts } from "./use-nav-counts";
 
 const POLL_MS = 30_000;
 const NO_BRANCHES: BranchView[] = [];
@@ -25,12 +25,15 @@ interface ShellValue {
   business: BusinessView;
   /** What the caller is in this business; the API refuses staff whatever the page shows. */
   role: Role;
+  /** The address the caller signs in with, or null when Google gave none. It is for text on the screen: never for a web address, a title, a toast or a log. */
+  email: string | null;
   /** Every branch, closed ones too; none when they could not be read, or the API is of a release before them. */
   branches: BranchView[];
   setBusiness: (business: BusinessView) => void;
   /** Holds a branch as it was saved, and the business by it. */
   setBranch: (branch: BranchView) => void;
   refreshPlaced: () => void;
+  refreshUnread: () => void;
   toast: (message: string, kind?: ToastKind) => void;
 }
 
@@ -51,7 +54,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<Role | null>(null);
   // What the API said, beside the role read from it: an older API names none, and has no staff screen.
   const [apiRole, setApiRole] = useState<MeView["role"]>(null);
-  const [placed, setPlaced] = useState(0);
+  const [email, setEmail] = useState<string | null>(null);
+  const { counts, refreshPlaced, refreshUnread } = useNavCounts(api, { enabled: api.ready && business !== null, pollMs: POLL_MS });
   const [toasts, setToasts] = useState<{ id: number; message: string; kind: ToastKind }[]>([]);
   const nextToast = useRef(0);
 
@@ -66,6 +70,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       }
       setRole(mine);
       setApiRole(me.role ?? null);
+      setEmail(me.user.email ?? null);
       // The business this person belongs to now: a different one replaces the one held.
       setBusiness((current) => (current?.id === tenant.id ? current : tenant));
     },
@@ -114,22 +119,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
       .catch(() => undefined);
   }, [api, readMe]);
 
-  const refreshPlaced = useCallback(() => {
-    if (!api.ready) return;
-    loadCounts<OrderCountsView>(api.get, "/orders/counts")
-      .then((counts) => setPlaced(counts?.placed.count ?? 0))
-      .catch(() => undefined);
-  }, [api]);
-
   useEffect(() => {
     if (!business) return;
-    refreshPlaced();
-    const timer = setInterval(() => {
-      refreshPlaced();
-      checkMe();
-    }, POLL_MS);
+    const timer = setInterval(checkMe, POLL_MS);
     return () => clearInterval(timer);
-  }, [business, refreshPlaced, checkMe]);
+  }, [business, checkMe]);
 
   const toast = useCallback((message: string, kind: ToastKind = "info") => {
     const id = (nextToast.current += 1);
@@ -151,13 +145,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <button type="button" className={`${ui.textButton} ${ui.signOut}`} onClick={() => signOut({ redirectTo: "/" })}>
             Sign out
           </button>
-          <DashboardNav pathname={pathname} me={business && role && { tenant: business, role: apiRole }} placed={placed} />
+          <DashboardNav pathname={pathname} me={business && role && { tenant: business, role: apiRole }} counts={counts} />
         </div>
       </header>
       <main id="content" tabIndex={-1} className={ui.main}>
         {business && role && (branches || failures > 0) ? (
           <ShellContext.Provider
-            value={{ business, role, branches: branches ?? NO_BRANCHES, setBusiness: saveBusiness, setBranch: saveBranch, refreshPlaced, toast }}
+            value={{ business, role, email, branches: branches ?? NO_BRANCHES, setBusiness: saveBusiness, setBranch: saveBranch, refreshPlaced, refreshUnread, toast }}
           >
             {children}
           </ShellContext.Provider>

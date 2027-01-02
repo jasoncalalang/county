@@ -103,6 +103,12 @@
   }
   .nav {
     flex-wrap: wrap;
+    margin: 0 -6px;
+  }
+  /* At 1280 px twelve links and two counts fit one row; in a wide font, such as DejaVu Sans, on every page only with one digit on each. */
+  .navLink {
+    gap: 4px;
+    padding: 0 6px;
   }
 }
 
@@ -153,6 +159,15 @@
 }
 .pageHeader .title {
   margin: 0;
+}
+/* Focus comes to a title when the button beside it is gone: not that it can be pressed. */
+.title:focus {
+  outline: none;
+}
+@media (max-width: 899px) {
+  .underTitle {
+    width: 100%;
+  }
 }
 .controls {
   display: flex;
@@ -528,6 +543,14 @@ button:disabled {
   align-items: center;
 }
 
+/* A link in a sentence stays on one line. In a card it is 44 px to the thumb, and no more than its line to the sentence. */
+.inSentence {
+  white-space: nowrap;
+}
+.cards .inSentence {
+  padding: 13px 0;
+}
+
 /* Tables, and cards below 900 px (UI design, section 9) */
 .table {
   width: 100%;
@@ -664,6 +687,26 @@ button:disabled {
 }
 .toggle input:checked::after {
   left: 19px;
+}
+
+.toggle input:disabled {
+  opacity: 0.6;
+}
+/* A switch of its own in a card: what it is, how it stands, and the lines about it. */
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.switchRow > span {
+  flex: none;
+}
+.emailCard {
+  padding: 4px 16px 12px;
+  margin-bottom: 16px;
+}
+.emailCard p {
+  margin: 4px 0 0;
 }
 
 /* States */

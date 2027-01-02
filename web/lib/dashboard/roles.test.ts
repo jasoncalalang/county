@@ -46,6 +46,7 @@ describe("navFor", () => {
   it("gives an owner every link, in the dashboard's order", () => {
     expect(hrefs({ tenant, role: "owner" })).toEqual([
       "/orders",
+      "/notifications",
       "/quotes",
       "/discrepancies",
       "/production-run",
@@ -61,7 +62,7 @@ describe("navFor", () => {
 
   it("gives staff the daily links, Stock among them", () => {
     const staff = hrefs({ tenant, role: "staff" });
-    expect(staff).toEqual(["/orders", "/quotes", "/discrepancies", "/production-run", "/resellers", "/products", "/stock"]);
+    expect(staff).toEqual(["/orders", "/notifications", "/quotes", "/discrepancies", "/production-run", "/resellers", "/products", "/stock"]);
     for (const href of OWNER_ONLY) expect(staff).not.toContain(href);
   });
 
@@ -70,6 +71,11 @@ describe("navFor", () => {
       hrefs({ tenant, role: "owner" }).filter((href) => href !== "/staff" && href !== "/audit-log" && href !== "/reports"),
     );
     expect(hrefs({ tenant, role: null })).not.toContain("/staff");
+  });
+
+  // Plan PI19, D-W2: second, because on a phone only the first few links are in view.
+  it("has Notifications second, for the owner, for staff and for an API that names no role", () => {
+    for (const role of ["owner", "staff", null, undefined] as const) expect(hrefs({ tenant, role })[1]).toBe("/notifications");
   });
 
   it("shows Staff only when the API said the caller is the owner", () => {
@@ -106,6 +112,7 @@ describe("navFor", () => {
   it("names each link", () => {
     const labels = Object.fromEntries(navFor({ tenant, role: "owner" }).map((item) => [item.href, item.label]));
     expect(labels["/stock"]).toBe("Stock");
+    expect(labels["/notifications"]).toBe("Notifications");
     expect(labels["/settings"]).toBe("Settings");
     expect(labels["/staff"]).toBe("Staff");
     expect(labels["/audit-log"]).toBe("Audit log");
@@ -116,7 +123,7 @@ describe("navFor", () => {
 
 describe("navGroups", () => {
   const groups = (me: Parameters<typeof navGroups>[0]) => navGroups(me).map((group) => group.map((item) => item.label));
-  const WORK = ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock"];
+  const WORK = ["Orders", "Notifications", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock"];
 
   it("gives an owner the day's work, then what runs the business", () => {
     expect(groups({ tenant, role: "owner" })).toEqual([WORK, ["Settings", "Staff", "Audit log", "Reports"]]);

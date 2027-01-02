@@ -57,6 +57,8 @@ Each file is a story on its own owner, so tenants never share data.
 - `online-payments.spec.ts`: online payments (PI17 C), on `paymongo-fake.mjs`. The owner connects an account on Settings with a key the spec makes; a reseller (JavaScript off) pays ₱1,200.00 from the link and reads "Paid" once the signed event came; an event
   with another signature is 404 and leaves its order awaited. A second payment is told to nobody: "Check now" says that PayMongo was asked less than a minute ago, because making the session was a call too, and finds it a minute later, so this test takes over a minute. Another business is 404 to the check.
   The run makes the API's sealing key.
+- `notifications.spec.ts`: notifications (PI19 D). An order from a reseller's link is in the list and the count of the owner and of a staff member; the owner marks all as read and the staff member's is still new.
+  The switch of email is off under "Email is not set up on this server", because this stack sends none. A second business has no row and no number, and marking with the first one's id marks nothing of the first.
 - `fractions.spec.ts`: a kg product takes 1.5 and 0.333, the total rounds half up, a half pack is refused
   with 422 by the order page and by the API (and makes no order), and the owner's order page and production run show the same quantities.
 - `price-tiers.spec.ts`: price tiers end to end. The owner creates a tier, prices a product and assigns a reseller through

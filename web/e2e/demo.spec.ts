@@ -2212,7 +2212,7 @@ test("staff: no Price tiers or Settings link, and Products and Resellers offer o
 
   await page.goto("/orders");
   const nav = page.getByRole("navigation", { name: "Dashboard" });
-  for (const name of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock"]) {
+  for (const name of ["Orders", "Notifications", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock"]) {
     await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
   }
   await expect(nav.getByRole("link", { name: "Price tiers" })).toHaveCount(0);
@@ -8386,6 +8386,7 @@ test("branches: with one, no page says the word but the button that adds another
     ["/stock/purchase-orders", "Purchase orders"],
     ["/stock/purchase-orders/1", "Purchase order 1"],
     ["/stock/purchase-orders/new", "New purchase order"],
+    ["/notifications", "Notifications"],
     ["/audit-log", "Audit log"],
     ["/settings", "Settings"],
   ] as const) {
@@ -10336,7 +10337,7 @@ async function barWithCount(browser: Browser, baseURL: string, width: number, pa
   await page.goto(path);
   const nav = page.getByRole("navigation", { name: "Dashboard" });
   await expect(nav.getByRole("link", { name: "Orders, 1 to confirm" })).toBeAttached();
-  await expect(nav.getByRole("link")).toHaveCount(11);
+  await expect(nav.getByRole("link")).toHaveCount(12);
   return { page, nav };
 }
 
@@ -10359,7 +10360,7 @@ test("navigation: Sign out is beside the business name and the links are under i
     if (width === 1280) {
       expect(new Set(links.map(({ y }) => y)).size, "rows of links at 1280 px").toBe(1);
       const gap = (i: number) => links[i].x - (links[i - 1].x + links[i - 1].width);
-      expect(gap(7), "the room between Stock and Settings").toBeGreaterThan(gap(6) + 8);
+      expect(gap(8), "the room between Stock and Settings").toBeGreaterThan(gap(7) + 8);
     }
     await page.context().close();
   }
@@ -10582,8 +10583,8 @@ test("a dashboard page's title names its screen, and nothing of the business or 
   await expect(page).toHaveTitle("Import, county");
 
   const nav = page.getByRole("navigation", { name: "Dashboard" });
-  await expect(nav.getByRole("link")).toHaveCount(11);
-  for (const label of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock", "Settings", "Staff", "Audit log", "Reports"]) {
+  await expect(nav.getByRole("link")).toHaveCount(12);
+  for (const label of ["Orders", "Notifications", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock", "Settings", "Staff", "Audit log", "Reports"]) {
     await nav.getByRole("link", { name: new RegExp(`^${label}`) }).click();
     await expect(page.getByRole("heading", { name: label, level: 1 })).toBeVisible();
     await expect(page).toHaveTitle(`${label}, county`);
@@ -10791,4 +10792,580 @@ test("the parcel's tape is on an order and on its delivery, with JavaScript off 
     "a card of Orders": null,
     "a card of Products": null,
   });
+});
+
+// Notifications (plan PI19, D). The fake API writes one for each thing a reseller or a payer does, as the API does.
+
+const navigation = (page: Page) => page.getByRole("navigation", { name: "Dashboard" });
+const notificationsLink = (page: Page, name = "Notifications") => navigation(page).getByRole("link", { name, exact: true });
+
+/** Everything the page says to a screen reader by itself from now on: what changes in a live region. */
+async function announced(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const said: string[] = [];
+    (window as unknown as { said: string[] }).said = said;
+    for (const region of document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')) {
+      new MutationObserver(() => said.push(region.textContent ?? "")).observe(region, { childList: true, subtree: true, characterData: true });
+    }
+  });
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+}
+
+const asMember = async (request: APIRequestContext, role: "owner" | "staff" | "none") => expect((await request.post(`${API}/__role`, { data: { role } })).status()).toBe(204);
+
+// D-E1: one look at the bar is how a member learns of it. It is not read aloud every 30 seconds.
+for (const role of ["owner", "staff"] as const) {
+  for (const width of [1280, PHONE]) {
+    test(`notifications: the link is second for ${role} at ${width} px, and counts an order within a poll without a word`, async ({ browser, baseURL, request }) => {
+      const [link] = await freshBusiness(request, STAFF_SEED);
+      await asMember(request, role);
+      const page = await signedIn(browser, baseURL!, width);
+      await page.clock.install();
+      await page.goto("/orders");
+      await expect(page.getByRole("heading", { name: /^No orders for / })).toBeVisible();
+      await expect(navigation(page).getByRole("link").nth(1)).toHaveText("Notifications");
+      await expect(notificationsLink(page)).toBeVisible();
+      const said = await announced(page);
+
+      await placeOrder(request, link, ORDINARY_LINES);
+      await page.clock.runFor(31_000);
+      const counted = notificationsLink(page, "Notifications, 1 unread");
+      await expect(counted).toBeVisible();
+      await expect(counted.locator("span")).toHaveText("1");
+      await expect(navigation(page).getByRole("link", { name: "Orders, 1 to confirm" })).toBeVisible();
+      if (width === PHONE) await expectInView(counted, "the link with its count");
+      await expectFits(page, "Orders with a notification");
+      await shot(page, `notifications-link-${role}-${width}`);
+
+      // A read that fails leaves the number there.
+      await page.route(/\/api\/notifications\/count$/, (route) => route.abort());
+      await page.clock.runFor(31_000);
+      await expect(counted).toBeVisible();
+      expect(await said(), "what was announced").toEqual([]);
+      await expect(page).toHaveTitle("Orders, county");
+    });
+  }
+}
+
+/** What the API holds, the newest first. */
+const notificationsOf = async (request: APIRequestContext) => (await (await request.get(`${API}/notifications?limit=200`, { headers: OWNER })).json()).items as { id: number; kind: string; unread: boolean }[];
+
+/** The member has read everything up to now. */
+async function readAll(request: APIRequestContext) {
+  const [newest] = await notificationsOf(request);
+  expect((await request.post(`${API}/notifications/read`, { headers: OWNER, data: { upTo: newest.id } })).status()).toBe(204);
+}
+
+/** Each notification that is on the screen: a row of the table, or a card. */
+const notices = (page: Page) => page.getByRole("main").locator("tbody tr, ul > li").filter({ visible: true });
+/** Its text with what only a screen reader gets, on one line. */
+const oneLine = async (what: Locator) => (await what.innerText()).replace(/\s+/g, " ").replace(" ,", ",").trim();
+
+/** A quote that was sent to the first reseller. */
+async function sentQuote(request: APIRequestContext): Promise<number> {
+  const id = await draftQuote(request);
+  expect((await request.post(`${API}/quotes/${id}/send`, { headers: OWNER })).status()).toBe(200);
+  return id;
+}
+
+/** One of each of the six, on Saturday 13 June 2099 at 10:00, by what a reseller and a payer do. The first three are read. */
+async function oneOfEach(browser: Browser, request: APIRequestContext, name: string): Promise<{ orderId: number; quoteId: number }> {
+  const [link] = await freshBusiness(request, { ...CALENDAR_SEED, resellers: [[name, "0917 123 4567"]] });
+  await connectAccount(request, LIVE_KEY);
+  await pinDay(request, SATURDAY_13_JUNE_2099);
+  const orderId = await placeOrder(request, link, TEN_PACKS);
+  expect((await request.post(`${resellerApi(link)}/orders/${orderId}/cancel`)).status()).toBe(200);
+  const accepted = await sentQuote(request);
+  const ordered = await request.post(`${resellerApi(link)}/quotes/${accepted}/accept`, { data: { idempotencyKey: randomUUID() } });
+  expect(ordered.status()).toBe(201);
+  await readAll(request);
+  const quoteId = await sentQuote(request);
+  expect((await request.post(`${resellerApi(link)}/quotes/${quoteId}/decline`)).status()).toBe(200);
+  const delivered = (await ordered.json()).id;
+  await confirmOrder(request, delivered);
+  await deliverOrder(request, delivered);
+  await fileReport(request, delivered, [["Longganisa Hamonado", 8]], "Two short", link);
+  const paid = await placeOrder(request, link, TEN_PACKS);
+  await confirmOrder(request, paid);
+  const payer = await resellerPage(browser);
+  await payer.goto(`${link}/orders/${paid}`);
+  await payOnline(payer);
+  await payer.context().close();
+  return { orderId, quoteId };
+}
+
+// D-E2: what each says, and where its link leads. A name that is markup is text (T27).
+for (const width of [1280, PHONE]) {
+  test(`notifications: one of each kind is said in a sentence that leads to the order or the quote, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const { orderId, quoteId } = await oneOfEach(browser, request, MARKUP);
+    const page = await signedIn(browser, baseURL!, width);
+    await pinDay(request, SATURDAY_13_JUNE_2099, page);
+    const expectText = markupCheck(page);
+    const errors = failures(page);
+    await page.goto("/notifications");
+    await expect(notices(page)).toHaveCount(7);
+    const said = await Promise.all((await notices(page).all()).map(oneLine));
+    const at = "Sat, 13 Jun 10:00";
+    expect(said).toEqual([
+      `New, An online payment came in for order #3 of ${MARKUP} ${at}`,
+      `New, ${MARKUP} placed order #3 ${at}`,
+      `New, ${MARKUP} reported a problem with the delivery of order #2 ${at}`,
+      `New, ${MARKUP} declined quote #Q2 ${at}`,
+      `${MARKUP} accepted quote #Q1, now order #2 ${at}`,
+      `${MARKUP} cancelled order #1 ${at}`,
+      `${MARKUP} placed order #1 ${at}`,
+    ]);
+    await expectText();
+    await expect(page.getByText("Notifications stay here for 30 days.")).toBeVisible();
+    await expect(page.getByText(/^Updated \d+ seconds? ago$/)).toBeVisible();
+    await expectFits(page, "Notifications");
+    await expect(page.getByRole("table")).toHaveCount(width === PHONE ? 0 : 1);
+    if (width === 1280) {
+      await expect(page.getByRole("columnheader")).toHaveText(["What happened", "When"]);
+    } else {
+      for (const link of await notices(page).getByRole("link").all()) expect((await boxOf(link)).height, "a link").toBeGreaterThanOrEqual(44);
+    }
+    await shot(page, `notifications-${width}`);
+
+    await notices(page).filter({ hasText: "declined" }).getByRole("link", { name: "quote #Q2", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/quotes/${quoteId}$`));
+    await expect(page.getByRole("heading", { name: "Quote #Q2", level: 1 })).toBeVisible();
+    await page.goBack();
+    await notices(page).filter({ hasText: "cancelled" }).getByRole("link", { name: "order #1", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+    await expect(page.getByRole("heading", { name: "Order #1", level: 1 })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test(`notifications: with two branches each says at which, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const { link, cebu } = await twoBranches(request);
+    await placeOrder(request, link, [["Longganisa Hamonado", 10]]);
+    const reseller = await resellerIdOf(request, "Aling Rosa");
+    expect((await request.put(`${API}/resellers/${reseller}/branch`, { headers: OWNER, data: { branchId: cebu } })).status()).toBe(200);
+    await placeOrder(request, link, [["Longganisa Hamonado", 10]]);
+    const page = await signedIn(browser, baseURL!, width);
+    await page.goto("/notifications");
+    await expect(notices(page)).toHaveCount(2);
+    await expect(notices(page).nth(0)).toContainText("Cebu");
+    await expect(notices(page).nth(1)).toContainText("Main");
+    if (width === 1280) await expect(page.getByRole("columnheader")).toHaveText(["What happened", "When", "Branch"]);
+    await expectFits(page, "Notifications of two branches");
+    await shot(page, `notifications-branches-${width}`);
+  });
+}
+
+test("notifications: fifty are shown, and Load more brings the one that is left", async ({ browser, baseURL, request }) => {
+  await fiftyOneOrders(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(notices(page)).toHaveCount(50);
+  await expect(notices(page).first()).toContainText("placed order #51");
+  await expect(notificationsLink(page, "Notifications, 51 unread")).toBeVisible();
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(notices(page)).toHaveCount(51);
+  await expect(notices(page).last()).toContainText("placed order #1");
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+});
+
+test("notifications: nothing yet says what will show here, and one that comes shows within a poll", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, STAFF_SEED);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.clock.install();
+  await page.goto("/notifications");
+  await expect(page.getByRole("heading", { name: "No notifications yet", level: 2 })).toBeVisible();
+  await expect(page.getByText("When a reseller places or cancels an order, answers a quote or reports a delivery, or a payment comes in online, it shows here.")).toBeVisible();
+  await expect(page.getByText("Notifications stay here for 30 days.")).toHaveCount(0);
+  await expectFits(page, "Notifications with none");
+  await shot(page, "notifications-none-390");
+  await placeOrder(request, link, ORDINARY_LINES);
+  await page.clock.runFor(31_000);
+  await expect(notices(page)).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "No notifications yet" })).toHaveCount(0);
+});
+
+test("notifications: a first read that fails says so in the list's place, never in a toast, and a later one leaves the rows", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  const list = /\/api\/notifications\?/;
+  await page.route(list, (route) => route.abort());
+  await page.goto("/notifications");
+  const failure = page.getByRole("main").getByText("Could not load notifications, try again", { exact: true });
+  await expect(failure).toBeVisible();
+  // Until the card of the email has its answer it says "Loading…", in a status of its own.
+  await expect(emailSwitch(page)).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("Could not load notifications, try again");
+  const said = await announced(page);
+  await page.clock.runFor(61_000);
+  await expect(failure).toBeVisible();
+  await expect(page.getByText("Could not load notifications, try again")).toHaveCount(1);
+  expect(await said(), "what was announced").toEqual([]);
+
+  await page.unroute(list);
+  await page.clock.runFor(31_000);
+  await expect(notices(page)).toHaveCount(1);
+  await expect(failure).toHaveCount(0);
+  await page.route(list, (route) => route.abort());
+  await page.clock.runFor(61_000);
+  await expect(page.getByText("Could not refresh, retrying")).toBeVisible();
+  await expect(notices(page)).toHaveCount(1);
+});
+
+test("notifications: a name as wide as a name can be breaks in its place, at 1280 and at 390 px", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, { ...CALENDAR_SEED, resellers: [[WIDE_NAME, "0917 123 4567"]] });
+  await placeOrder(request, link, TEN_PACKS);
+  for (const width of [1280, PHONE]) {
+    const page = await signedIn(browser, baseURL!, width);
+    await page.goto("/notifications");
+    await expect(notices(page).getByRole("link", { name: "order #1" })).toBeVisible();
+    await expectFits(page, `Notifications with a wide name at ${width} px`);
+    await page.context().close();
+  }
+});
+
+const markButton = (page: Page) => page.getByRole("button", { name: "Mark all as read", exact: true });
+const isNew = (page: Page) => notices(page).filter({ hasText: "New" });
+const READ = /\/api\/notifications\/read$/;
+/** What the page sends when it marks. */
+function marks(page: Page) {
+  const sent: unknown[] = [];
+  page.on("request", (r) => {
+    if (READ.test(r.url())) sent.push(r.postDataJSON());
+  });
+  return sent;
+}
+/** What the notifications are to the fake API from now on. */
+async function notified(request: APIRequestContext, data: { emailAvailable?: boolean; failSettings?: boolean; failRead?: boolean }) {
+  expect((await request.post(`${API}/__notifications`, { data })).status()).toBe(204);
+}
+
+// D-E3: once, up to the newest on the screen (T31, T32).
+for (const width of [1280, PHONE]) {
+  test(`notifications: Mark all as read takes every New and the number away, once for two presses, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const { link } = await ordinaryPhoneBusiness(request);
+    await placeOrder(request, link, ORDINARY_LINES);
+    const [newest] = await notificationsOf(request);
+    const page = await signedIn(browser, baseURL!, width);
+    const sent = marks(page);
+    await page.goto("/notifications");
+    await expect(isNew(page)).toHaveCount(2);
+    await expect(notificationsLink(page, "Notifications, 2 unread")).toBeVisible();
+    await expectFits(page, "Notifications with the button");
+    const [button, title] = [await boxOf(markButton(page)), await boxOf(page.getByRole("heading", { name: "Notifications", level: 1 }))];
+    if (width === PHONE) {
+      expect(button.y, "the button is under the title").toBeGreaterThanOrEqual(title.y + title.height);
+      expect(button.width, "the button's width").toBe(PHONE - 32);
+    } else {
+      expect(button.x + button.width, "the button ends where the page does").toBe((await boxOf(page.getByRole("table"))).x + (await boxOf(page.getByRole("table"))).width);
+    }
+    await shot(page, `notifications-mark-${width}`);
+
+    const release = await holdAnswer(page, "POST", READ);
+    await markButton(page).press("Enter");
+    await expect(markButton(page)).toBeDisabled();
+    await markButton(page).click({ force: true });
+    await expect(isNew(page)).toHaveCount(2);
+    release();
+    await expect(page.getByText("All marked as read", { exact: true })).toBeVisible();
+    await expect(isNew(page)).toHaveCount(0);
+    await expect(notices(page)).toHaveCount(2);
+    await expect(notificationsLink(page)).toBeVisible();
+    await expect(markButton(page)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeFocused();
+    expect(sent).toEqual([{ upTo: newest.id }]);
+    await shot(page, `notifications-marked-${width}`);
+  });
+}
+
+test("notifications: one that came after the list was read stays New and counted when the rest is marked", async ({ browser, baseURL, request }) => {
+  const { link } = await ordinaryPhoneBusiness(request);
+  const [seen] = await notificationsOf(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  const sent = marks(page);
+  await page.goto("/notifications");
+  await expect(isNew(page)).toHaveCount(1);
+  await placeOrder(request, link, ORDINARY_LINES);
+  await markButton(page).click();
+  await expect(notices(page)).toHaveCount(2);
+  await expect(isNew(page)).toHaveCount(1);
+  await expect(isNew(page)).toContainText("order #2");
+  await expect(notificationsLink(page, "Notifications, 1 unread")).toBeVisible();
+  await expect(markButton(page)).toBeEnabled();
+  expect(sent).toEqual([{ upTo: seen.id }]);
+});
+
+test("notifications: a poll that was under way when everything was marked brings no New back", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  await page.goto("/notifications");
+  await expect(isNew(page)).toHaveCount(1);
+  const release = await holdAnswer(page, "GET", /\/api\/notifications(\/count$|\?)/, { times: 2 });
+  const asked = Promise.all([page.waitForRequest(/\/api\/notifications\?/), page.waitForRequest(/\/api\/notifications\/count$/)]);
+  await page.clock.runFor(31_000);
+  await asked;
+  await markButton(page).click();
+  await expect(isNew(page)).toHaveCount(0);
+  await expect(notificationsLink(page)).toBeVisible();
+  const late = Promise.all([page.waitForResponse(/\/api\/notifications\?/), page.waitForResponse(/\/api\/notifications\/count$/)]);
+  release();
+  for (const answer of await late) await onScreen(page, Promise.resolve(answer));
+  await expect(isNew(page)).toHaveCount(0);
+  await expect(notificationsLink(page)).toBeVisible();
+});
+
+test("notifications: a refusal to mark changes nothing and says to try again", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(isNew(page)).toHaveCount(1);
+  await notified(request, { failRead: true });
+  await markButton(page).click();
+  await expect(page.getByText("Could not save, try again", { exact: true })).toBeVisible();
+  await expect(isNew(page)).toHaveCount(1);
+  await expect(notificationsLink(page, "Notifications, 1 unread")).toBeVisible();
+  await expect(markButton(page)).toBeEnabled();
+  await notified(request, { failRead: false });
+  await markButton(page).click();
+  await expect(isNew(page)).toHaveCount(0);
+});
+
+const emailCard = (page: Page) => page.getByRole("region", { name: "Email", exact: true });
+const emailSwitch = (page: Page) => emailCard(page).getByRole("switch", { name: "Email me about new notifications", exact: true });
+const SETTING = /\/api\/notifications\/settings$/;
+const DAILY = "At most 100 emails a day go out for the whole business. Everything always shows in this list.";
+/** The signed-in person's address, as Google gave it. */
+const signedInAs = async (request: APIRequestContext, email: string | null) => expect((await request.post(`${API}/__invitations`, { data: { email } })).status()).toBe(204);
+
+/** Everything the page asked for, said in the console or showed in a toast. */
+function told(page: Page) {
+  const all: string[] = [];
+  page.on("request", (r) => all.push(r.url()));
+  page.on("console", (message) => all.push(message.text()));
+  return async () => [...all, page.url(), await page.title(), ...(await page.locator("body > div[role=status], [role=status][aria-live]").allInnerTexts())];
+}
+
+// D-E4: the member's own, off until they turn it on. On this page their address is in the card only, and in no web address, title, toast or log (T29).
+for (const width of [1280, PHONE]) {
+  test(`notifications: a member turns their own email on and off, and reads to whom it goes and the limit, at ${width} px`, async ({ browser, baseURL, request }) => {
+    await ordinaryPhoneBusiness(request);
+    const address = `${unbroken("m", 48)}@example.com`;
+    expect(address).toHaveLength(60);
+    await signedInAs(request, address);
+    const page = await signedIn(browser, baseURL!, width);
+    const all = told(page);
+    const sent: unknown[] = [];
+    page.on("request", (r) => {
+      if (SETTING.test(r.url()) && r.method() === "PUT") sent.push(r.postDataJSON());
+    });
+    await page.goto("/notifications");
+    await expect(emailSwitch(page)).not.toBeChecked();
+    await expect(emailSwitch(page)).toHaveAccessibleDescription(`Emails go to ${address}, the Google account you sign in with. ${DAILY}`);
+    expect((await boxOf(emailCard(page).getByText("Off", { exact: true }))).height, "the word is on one line").toBeLessThanOrEqual(24);
+    await expectFits(page, "Notifications with a long address");
+    expect((await boxOf(emailCard(page).locator("label"))).height, "the switch's row").toBeGreaterThanOrEqual(44);
+    const first = await boxOf(notices(page).first());
+    expect(first.y + first.height, "where the first notification ends").toBeLessThanOrEqual(page.viewportSize()!.height);
+    await shot(page, `notifications-email-${width}`);
+
+    // The button, the switch, the links of the rows.
+    await markButton(page).focus();
+    await page.keyboard.press("Tab");
+    await expect(emailSwitch(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(notices(page).getByRole("link").first()).toBeFocused();
+
+    const release = await holdAnswer(page, "PUT", SETTING);
+    await emailSwitch(page).press("Space");
+    await expect(emailSwitch(page)).toBeDisabled();
+    await expect(emailSwitch(page)).not.toBeChecked();
+    await emailSwitch(page).click({ force: true });
+    release();
+    await expect(emailSwitch(page)).toBeChecked();
+    await expect(emailSwitch(page)).toBeEnabled();
+    await expect(emailSwitch(page), "after Space and the answer").toBeFocused();
+    await expect(emailCard(page).getByText("On", { exact: true })).toBeVisible();
+    expect(sent).toEqual([{ email: true }]);
+    await shot(page, `notifications-email-on-${width}`);
+    await page.reload();
+    await expect(emailSwitch(page)).toBeChecked();
+    const answer = await holdAnswer(page, "PUT", SETTING);
+    await emailCard(page).getByText("Email me about new notifications").click();
+    await expect(emailSwitch(page)).toBeDisabled();
+    await notices(page).getByRole("link").first().focus();
+    answer();
+    await expect(emailSwitch(page)).not.toBeChecked();
+    await expect(notices(page).getByRole("link").first(), "where the member went meanwhile").toBeFocused();
+    expect(sent).toEqual([{ email: true }, { email: false }]);
+    await expect(emailCard(page).getByRole("alert")).toHaveCount(0);
+    expect((await all()).filter((each) => decodeURIComponent(each).includes(address)), "where the address is").toEqual([]);
+  });
+}
+
+test("notifications: while the server sends no email it cannot be turned on, and who has it on can turn it off", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await signedInAs(request, "luz@example.com");
+  await notified(request, { emailAvailable: false });
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/notifications");
+  const cannot = "Email is not set up on this server, so it cannot be turned on.";
+  await expect(emailSwitch(page)).toBeDisabled();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription(cannot);
+  await expect(emailCard(page).getByText(/luz@|At most/)).toHaveCount(0);
+  await shot(page, "notifications-email-none-390");
+
+  await notified(request, { emailAvailable: true });
+  await page.reload();
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).toBeChecked();
+  await notified(request, { emailAvailable: false });
+  await page.reload();
+  await expect(emailSwitch(page)).toBeChecked();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription("Email is not set up on this server, so nothing is sent.");
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).not.toBeChecked();
+  await expect(emailSwitch(page)).toBeDisabled();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription(cannot);
+});
+
+test("notifications: a refusal of the switch leaves it as it was and says why under it, never in a toast", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await signedInAs(request, "luz@example.com");
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(emailSwitch(page)).toBeEnabled();
+  const toasts = page.locator("[role=status][aria-live]");
+  await page.route(SETTING, (route) => (route.request().method() === "PUT" ? route.abort() : route.fallback()));
+  await emailSwitch(page).click();
+  await expect(emailCard(page).getByRole("alert")).toHaveText("Could not save, try again");
+  await expect(emailSwitch(page)).not.toBeChecked();
+  await expect(emailSwitch(page)).toBeEnabled();
+  await page.unroute(SETTING);
+
+  // The server was set up when the page was read, and is not any more.
+  await notified(request, { emailAvailable: false });
+  await emailSwitch(page).click();
+  await expect(emailCard(page).getByRole("alert")).toHaveText("Email is not set up on this server");
+  await expect(emailSwitch(page)).toBeDisabled();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription("Email is not set up on this server, so it cannot be turned on.");
+  await expect(toasts).toHaveText("");
+
+  // Once it is, the same press goes through and the refusal is gone.
+  await notified(request, { emailAvailable: true });
+  await page.reload();
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).toBeChecked();
+  await expect(emailCard(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("notifications: an answer read before the switch was pressed does not turn it back", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(emailSwitch(page)).toBeEnabled();
+  // A gateway's 503 has the setting read again, and that answer is slow.
+  let down = true;
+  await page.route(SETTING, (route) => (down && route.request().method() === "PUT" ? route.fulfill({ status: 503, body: "" }) : route.fallback()));
+  const release = await holdAnswer(page, "GET", SETTING, { times: 1 });
+  const asked = page.waitForRequest((r) => SETTING.test(r.url()) && r.method() === "GET");
+  await emailSwitch(page).click();
+  await expect(emailCard(page).getByRole("alert")).toHaveText("Could not save, try again");
+  const early = await asked;
+  down = false;
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).toBeChecked();
+
+  const late = page.waitForResponse((r) => r.request() === early);
+  release();
+  await onScreen(page, late);
+  await expect(emailSwitch(page)).toBeChecked();
+  expect(await (await request.get(`${API}/notifications/settings`, { headers: OWNER })).json()).toEqual({ email: true, emailAvailable: true });
+});
+
+test("notifications: a setting that cannot be read says so in the card, and the list shows all the same; with no address it says so", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await notified(request, { failSettings: true });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(emailCard(page).getByRole("status")).toHaveText("Could not load your email setting, try again");
+  await expect(emailCard(page).getByRole("switch")).toHaveCount(0);
+  await expect(notices(page)).toHaveCount(1);
+
+  await notified(request, { failSettings: false });
+  await signedInAs(request, null);
+  await page.reload();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription(
+    `county has no email address for you, so no email can reach you. It takes the address from Google when you sign in. ${DAILY}`,
+  );
+  await expect(emailSwitch(page)).toBeEnabled();
+});
+
+// D-E6: guards, which passed when they were written. What of a member is their own, who is no member, and an older API.
+test("notifications: staff have the link, the list, the button and a switch of their own", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  expect((await request.put(`${API}/notifications/settings`, { headers: OWNER, data: { email: true } })).status()).toBe(200);
+  await asMember(request, "staff");
+  const page = await signedIn(browser, baseURL!);
+  const { refused } = watch(page);
+  await page.goto("/orders");
+  await notificationsLink(page, "Notifications, 1 unread").click();
+  await expect(isNew(page)).toHaveCount(1);
+  await expect(emailSwitch(page)).not.toBeChecked();
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).toBeChecked();
+  await markButton(page).click();
+  await expect(isNew(page)).toHaveCount(0);
+  await expect(notificationsLink(page)).toBeVisible();
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).not.toBeChecked();
+  expect(refused).toEqual([]);
+
+  await asMember(request, "owner");
+  await page.reload();
+  await expect(isNew(page)).toHaveCount(1);
+  await expect(notificationsLink(page, "Notifications, 1 unread")).toBeVisible();
+  await expect(emailSwitch(page)).toBeChecked();
+});
+
+test("notifications: a member removed meanwhile is at set-up within a poll, and the list is gone", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await asMember(request, "staff");
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  await page.goto("/notifications");
+  await expect(notices(page)).toHaveCount(1);
+  await asMember(request, "none");
+  await page.clock.runFor(31_000);
+  await expect(page).toHaveURL(/\/setup$/);
+  // Next keeps the page that was left in the document, hidden.
+  await expect(page.getByText("Aling Rosa").filter({ visible: true })).toHaveCount(0);
+});
+
+test("notifications: signed out, /notifications sends you to sign in", async ({ page }) => {
+  await page.goto("/notifications");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("notifications: in front of an API of before them the link has no number, and the page and the card say so without a toast", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  const errors = failures(page);
+  await page.goto("/orders");
+  await expect(orderRow(page, 1)).toBeVisible();
+  const said = await announced(page);
+  await notificationsLink(page).click();
+  await expect(emailCard(page).getByRole("status")).toHaveText("Email is not available yet. Reload and try again.");
+  const list = page.getByText("Notifications are not available yet. Reload and try again.", { exact: true });
+  await expect(list).toBeVisible();
+  await page.clock.runFor(61_000);
+  await expect(list).toHaveCount(1);
+  await expect(page.getByText("Could not")).toHaveCount(0);
+  await expect(notificationsLink(page)).toBeVisible();
+  await expect(markButton(page)).toHaveCount(0);
+  expect(await said(), "what was announced").toEqual([]);
+  expect(errors).toEqual([]);
 });

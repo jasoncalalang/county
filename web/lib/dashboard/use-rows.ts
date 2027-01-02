@@ -36,7 +36,7 @@ export function useRows<T extends { id: number }>(get: Get, path: string, filter
     const asked: Record<string, QueryValue> = JSON.parse(key);
     return hold(await loadRows<T>(get, path, asked, want, keyOf), asked);
   }, [get, path, key, want, keyOf]);
-  const { data: held, loading, reload, edit: editData, loadedAt, failures } = useLoad(fetchRows, options);
+  const { data: held, error, loading, reload, edit: editData, loadedAt, failures } = useLoad(fetchRows, options);
   // Rows read under another query are not this query's rows: the page shows its placeholder.
   const current = rowsUnder(held, key);
   const kept = searchKept(held, q);
@@ -68,6 +68,8 @@ export function useRows<T extends { id: number }>(get: Get, path: string, filter
     /** The search the rows are read under, or null. */
     q,
     search,
+    /** What the newest request failed with, or null. */
+    error,
     loading,
     reload,
     edit,

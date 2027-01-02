@@ -68,6 +68,14 @@ describe("dashboard structure", () => {
     expect(matched).toContain("/reports");
   });
 
+  it("guards the Notifications screen's path, and shows it to every member", () => {
+    expect(guarded).toContain("/notifications");
+    expect(matched).toContain("/notifications");
+    const page = pages.find(({ name }) => name === "app/(dashboard)/notifications/page.tsx");
+    expect(page?.text).toBeDefined();
+    expect(page?.text).not.toContain("OwnerOnly");
+  });
+
   it("guards the Import screen's path, whatever pages exist yet", () => {
     expect(guarded).toContain("/import");
     expect(matched).toContain("/import");
@@ -153,5 +161,16 @@ describe("the sign-in session", () => {
 
   it.each(session.map((name) => [name] as const))("%s names no role and no tenant", (name) => {
     expect(readFileSync(join(WEB, name), "utf8")).not.toMatch(/\brole\b|\btenant|\bstaff\b/i);
+  });
+});
+
+// Plan PI19: what members are told of.
+describe("the notifications", () => {
+  // The page itself is among the pages read above.
+  it.each(["email-switch.tsx", "notification-rows.tsx"])("%s is short and parses no input", (name) => {
+    const text = files.find((file) => file.name === `app/(dashboard)/_components/${name}`)?.text ?? "";
+    expect(text).not.toBe("");
+    expect(text.trimEnd().split("\n").length).toBeLessThanOrEqual(PAGE_LINE_LIMIT);
+    expect(text).not.toMatch(/\bNumber\(|\bparseFloat\(|\bparseInt\(/);
   });
 });

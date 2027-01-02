@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.domain.SmsRecords;
+import ph.com.ridgewell.county.domain.SmsRules;
 import ph.com.ridgewell.county.semaphore.SemaphoreClient;
 import ph.com.ridgewell.county.semaphore.SemaphoreFailure;
 
@@ -27,6 +28,8 @@ public class SmsConnections {
    * same key again is asked for again: an owner may be told so whether it still works.
    */
   public SmsRecords.Connection connect(String subject, Secret key, String senderName) {
+    Refusal.within("apiKey", () -> SmsRules.key(key));
+    Refusal.within("senderName", () -> SmsRules.senderName(senderName));
     var caller = tenants.caller(subject);
     known(key);
     return store.connected(caller, new SmsConnectionStore.Account(key, senderName));

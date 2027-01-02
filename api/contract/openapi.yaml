@@ -3409,6 +3409,8 @@ components:
           description: A retired one cannot be ordered
     SemaphoreAccount:
       type: object
+      required:
+      - apiKey
       properties:
         apiKey:
           type: string

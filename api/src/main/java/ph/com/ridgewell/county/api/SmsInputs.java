@@ -1,6 +1,7 @@
 package ph.com.ridgewell.county.api;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import jakarta.validation.constraints.NotNull;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.domain.SmsRules;
@@ -10,7 +11,8 @@ public final class SmsInputs {
   private SmsInputs() {}
 
   public record SemaphoreAccount(
-      @Schema(
+      @NotNull(message = "Enter the API key")
+          @Schema(
               implementation = String.class,
               writeOnly = true,
               maxLength = SmsRules.KEY_MAX,

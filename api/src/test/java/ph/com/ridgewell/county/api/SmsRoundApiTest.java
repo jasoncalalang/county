@@ -383,8 +383,11 @@ class SmsRoundApiTest {
   void theTextsOfOneBusinessHoldUpNoOtherBusinesssAndARoundTakesTwenty() throws SQLException {
     var many = texting();
     try (Connection c = source.getConnection()) {
-      for (int text = 1; text <= 25; text++)
-        SmsFixtures.waiting(c, many, many.rosa(), "cancelled", AT.minusSeconds(60));
+      for (int reseller = 1; reseller <= 5; reseller++) {
+        var texted = textedToo(c, many, reseller);
+        for (int text = 1; text <= 5; text++)
+          SmsFixtures.waiting(c, many, texted, "cancelled", AT.minusSeconds(60));
+      }
     }
     var one = waiting(AT);
     try (Connection c = source.getConnection()) {
@@ -395,10 +398,20 @@ class SmsRoundApiTest {
 
     assertEquals("sent", stored(one).getFirst().get("state"));
     assertEquals("Order 4 from Nena", words().get(1).substring(0, 17));
-    assertEquals(6, pending(many), "19 of the 25 were seen to beside the one");
+    assertEquals(6, pending(many), "19 of the 25 were sent beside the one");
 
     assertEquals(0, round.run());
     assertEquals(0, pending(many));
+  }
+
+  /** One more reseller of the business who is texted, with an order that is placed. */
+  private static PaymentShop.Buyer textedToo(Connection c, PaymentShop s, int number)
+      throws SQLException {
+    long id = ReportFixtures.reseller(c, s.tenant(), "Nena " + number, "+63917123460" + number);
+    TestSql.execute(c, "UPDATE reseller SET sms = true WHERE id = ?", id);
+    long order =
+        PaymentShop.order(c, s.tenant(), s.ham(), id, 10 + number, "placed", "2027-01-02", "2");
+    return new PaymentShop.Buyer(id, null, 0, 0, 0, order);
   }
 
   private long pending(PaymentShop s) throws SQLException {
